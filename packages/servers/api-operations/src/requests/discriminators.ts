@@ -40,12 +40,20 @@ function branchValues(definition: DiscriminatorDefinition, selected: unknown, re
   }
 }
 
+function parentPresent(path: string, values: Readonly<Record<string, unknown>>): boolean {
+  const end = path.lastIndexOf(MEMBER_SEPARATOR);
+  if (end < 0) return true;
+  const prefix = address(LOCATIONS.body, path.slice(0, end)) + MEMBER_SEPARATOR;
+  return Object.keys(values).some((key) => key.startsWith(prefix));
+}
+
 export function deriveDirectDiscriminators(contract: LoadedOperationContract, values: Record<string, unknown>, known: ReadonlySet<string>, supplied: ReadonlySet<string>, violations: RequestViolation[]): void {
   for (const definition of contract.requestDiscriminators ?? []) {
     const key = address(LOCATIONS.body, definition.path);
     if (!known.has(key)) continue;
     if (definition.ownership === "derived") {
       if (supplied.has(key)) violations.push({ key, path: definition.path, code: codes.unknown_member });
+      if (!parentPresent(definition.path, values)) continue;
       values[key] = definition.derivedValue;
     }
     const found = readOwnDataValue(values, key);

@@ -1,4 +1,9 @@
 {
   "schema_version": "3.0",
-  "document": "operation-contract"
+  "document": "operation-contract",
+  "member_types": {
+    "boolean": "boolean",
+    "integer": "integer",
+    "number": "number"
+  }
 }

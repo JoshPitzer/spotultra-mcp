@@ -2,6 +2,8 @@ import type { JsonObject } from "../shared/json.js";
 
 export type CatalogEffect = "read" | "write";
 
+export type FixedQueryValue = string | number | boolean;
+
 export interface CatalogEntry {
   readonly id: string;
   readonly provider: string;
@@ -19,7 +21,7 @@ export interface CatalogEntry {
   readonly execution_identity: string;
   readonly contract_path: string;
   readonly contract_sha256: string;
-  readonly fixed_query: Readonly<Record<string, string>>;
+  readonly fixed_query: Readonly<Record<string, FixedQueryValue>>;
   readonly selector?: JsonObject;
   readonly summary: string;
   readonly search_terms: readonly string[];

@@ -4,7 +4,7 @@ import { catalogConfig } from "./config.js";
 import type { OperationReference } from "./indexes.js";
 import { parseMarkdown, searchTermsOf, summaryOf } from "./markdown.js";
 import { corpusFile, decodeText, readCorpusBytes } from "./reader.js";
-import type { CatalogEffect, CatalogEntry } from "./types.js";
+import type { CatalogEffect, CatalogEntry, FixedQueryValue } from "./types.js";
 
 const { derivation, markdown } = catalogConfig;
 const layout = shared.corpus;
@@ -18,15 +18,25 @@ interface ContractHead {
   readonly host: string;
   readonly execution_identity: string;
   readonly effect?: CatalogEffect;
+  readonly query_parameters?: { readonly members?: readonly { readonly name: string; readonly type: string }[] };
 }
 
 function effectOf(contract: ContractHead): CatalogEffect {
   return contract.effect === "read" || readMethods.includes(contract.method) ? "read" : "write";
 }
 
-function fixedQuery(path: string | undefined): Record<string, string> {
+const memberTypes = shared.contract.member_types;
+const fixedQueryReaders = new Map<string, (text: string) => FixedQueryValue>([
+  [memberTypes.boolean, (text) => text === shared.text.true_text],
+  [memberTypes.integer, Number],
+  [memberTypes.number, Number],
+]);
+
+function fixedQuery(path: string | undefined, contract: ContractHead): Record<string, FixedQueryValue> {
   const query = path?.split(shared.paths.query_delimiter)[1];
-  return query === undefined ? {} : Object.fromEntries(new URLSearchParams(query));
+  if (query === undefined) return {};
+  const types = new Map((contract.query_parameters?.members ?? []).map((member) => [member.name, member.type]));
+  return Object.fromEntries([...new URLSearchParams(query)].map(([name, text]) => [name, (fixedQueryReaders.get(types.get(name) ?? "") ?? String)(text)]));
 }
 
 export async function deriveEntry(root: string, reference: OperationReference): Promise<CatalogEntry> {
@@ -46,7 +56,7 @@ export async function deriveEntry(root: string, reference: OperationReference): 
     operation: contract.operation, method: contract.method, path: contract.path, host: contract.host,
     effect: effectOf(contract), execution_identity: contract.execution_identity,
     contract_path, contract_sha256: digestHex(contractBytes),
-    fixed_query: fixedQuery(description.fields[markdown.keys.path]),
+    fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
     summary: summaryOf(description),
     search_terms: searchTermsOf(parseMarkdown(decodeText(terms))),
     documents: Object.fromEntries(Object.entries(layout.documents).map(([kind, name]) => [kind, file(name)])),
