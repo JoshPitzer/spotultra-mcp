@@ -4,12 +4,14 @@ import { createGateway, GatewayError, type Gateway, type ResolvedUpstream, type 
 import { createUpstreamProvider } from "@spotultra/upstream-mcp";
 import { ApiOperationsError, createApiOperationsRuntime, createApiOperationsServer, type ApiOperationsRuntime, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
+import { fill } from "../configuration/text.js";
 import { availableDataPaths } from "../data/setup.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
 
 export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
+  readonly instructions: string;
   close(): Promise<void>;
 }
 
@@ -51,7 +53,10 @@ export async function createApplication(configuration: ApplicationConfiguration)
   const metadata = configuration.settings.authored_servers[namespace];
   const enabled = metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id);
   const definitions: UpstreamDefinition[] = [...configuration.definitions];
-  if (enabled) definitions.push({ ...metadata, source: "shipped", kind: "spotultra", endpoint: `http://${configuration.settings.authored_host.hostname}:0${configuration.settings.authored_host.path}`, resource: null, context: [] });
+  const downloads = enabled ? await availableDataPaths(configuration.data_home, namespace, configuration.settings.data).then((paths) => paths?.downloads, () => undefined) : undefined;
+  const notice = downloads === undefined ? configuration.settings.downloads_notice.unavailable : fill(configuration.settings.downloads_notice.available, { downloads });
+  const instructions = enabled ? `${configuration.settings.instructions} ${notice}` : configuration.settings.instructions;
+  if (enabled) definitions.push({ ...metadata, requirements: [...metadata.requirements, notice], source: "shipped", kind: "spotultra", endpoint: `http://${configuration.settings.authored_host.hostname}:0${configuration.settings.authored_host.path}`, resource: null, context: [] });
   let initializing: Promise<StartedServer> | undefined;
   let started: StartedServer | undefined;
   let closing: Promise<void> | undefined;
@@ -158,7 +163,7 @@ export async function createApplication(configuration: ApplicationConfiguration)
   };
   try {
     const gateway = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream });
-    return { gateway, authentication, close() { closing ??= upstream.close(); return closing; } };
+    return { gateway, authentication, instructions, close() { closing ??= upstream.close(); return closing; } };
   } catch (error) {
     await upstream.close();
     throw error;

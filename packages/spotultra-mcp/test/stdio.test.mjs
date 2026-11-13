@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -43,13 +43,53 @@ test("CLI help works outside checkout without creating state", async (t) => {
   assert.deepEqual(await readdir(home), []);
 });
 
-test("auth status is local and creates no token or selection files", async (t) => {
+test("help, --help and -h print the same usage", async (t) => {
+  const { home, env } = await isolated(t);
+  for (const argument of ["help", "--help", "-h"]) {
+    const result = await run(process.execPath, [cli, argument], { env, cwd: home });
+    assert.equal(result.stdout, settings.help);
+  }
+  assert.match(settings.help, /setup --data-home <path>/u);
+});
+
+test("unknown commands, stray arguments and options name the bad token", async (t) => {
   const { home, env, flags } = await isolated(t);
-  const result = await run(process.execPath, [cli, "auth", "status", ...flags], { env, cwd: home });
+  for (const [values, token] of [[["frobnicate"], "frobnicate"], [["auth", "status"], "auth status"], [["setup", "extra"], "extra"], [["--bogus"], "--bogus"]]) {
+    const failure = await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).then(() => assert.fail("expected failure"), (error) => error);
+    assert.equal(failure.code, 1);
+    const reply = JSON.parse(failure.stderr);
+    assert.equal(reply.error.code, "cli_argument_invalid");
+    assert.ok(reply.error.message.includes(`'${token}'`));
+    assert.ok(reply.error.message.includes("help"));
+  }
+});
+
+test("status is local, reports data not set up and creates no token or selection files", async (t) => {
+  const { home, env, flags } = await isolated(t);
+  const result = await run(process.execPath, [cli, "status", ...flags], { env, cwd: home });
   const status = JSON.parse(result.stdout);
-  assert.equal(status.configured, false);
-  assert.equal(status.account_selected, false);
+  assert.equal(status.data.state, "not_set_up");
+  assert.equal(status.data.recorded_in, join(home, settings.storage.data_location_file));
+  assert.equal(status.authentication.configured, false);
+  assert.equal(status.authentication.account_selected, false);
   assert.deepEqual(await readdir(home), []);
+});
+
+test("an unreadable data-location record leaves the product working with one warning", async (t) => {
+  const { home, env, flags } = await isolated(t);
+  const record = join(home, settings.storage.data_location_file);
+  await writeFile(record, "not json{");
+  const result = await run(process.execPath, [cli, "status", ...flags], { env, cwd: home });
+  assert.equal(JSON.parse(result.stdout).data.state, "record_invalid");
+  const warning = JSON.parse(result.stderr.trim());
+  assert.equal(warning.warning.code, "data_location_invalid");
+  assert.ok(warning.warning.message.includes(record));
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
+  const client = new Client({ name: "stdio-corrupt-record", version: "0.0.0" });
+  t.after(() => client.close());
+  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  assert.equal((await client.listTools()).tools.length, 1);
+  assert.match(client.getInstructions(), /File downloads are unavailable/u);
 });
 
 test("real stdio client discovers one broker and pages offline server summaries", async (t) => {

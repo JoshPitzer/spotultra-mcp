@@ -2,7 +2,9 @@
 
 The client sees one broker, `spotultra_gateway`. Adding a catalog entry does not add a client-facing tool or preload its schemas into the client's context.
 
-The same broker reaches the authored `spotultra/api-operations` server once its corpus root is configured. Run `setup --data-home <path>` once to choose where `spotultra-data` lives (needed only for operations that return a file; those files are saved under `spotultra-data/downloads` and the result gives their path), then search and describe its `operation_*` tools. The outer gateway schema digest and the inner `operation_sha256` protect distinct definitions. See [API operations](api-operations.md).
+Register the server with your MCP client as described in [local setup](local-setup.md#first-run); commands in these documents are typed from the repository root as `npx spotultra-mcp …`. The same broker reaches the authored `spotultra/api-operations` server once its corpus root (the folder that contains the reference corpus's `inventory-search/`) is configured. Operations that return a file also need `spotultra-data`, the folder chosen once with `npx spotultra-mcp setup --data-home <path>`; those files are saved under `spotultra-data/downloads` and the result gives their path. Search and describe its `operation_*` tools as with any other server. The outer gateway schema digest and the inner `operation_sha256` protect distinct definitions. See [API operations](api-operations.md).
+
+The gateway's initialize instructions and the `spotultra/api-operations` search entry state, as of server start, whether file downloads are available: either the folder files are saved under, or that downloads are unavailable until the user runs `npx spotultra-mcp setup --data-home <path>` and restarts the client.
 
 ## Search servers offline
 

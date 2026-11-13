@@ -2,6 +2,31 @@ import type { ApplicationAuthenticationConfiguration, AuthenticationSettings } f
 import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } from "@spotultra/gateway-core";
 import type { DataLayoutSettings } from "../data/setup.js";
 
+export type CommandName = "setup" | "status" | "login" | "logout" | "help";
+export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "tenant_id" | "client_id" | "auth_mode" | "resource";
+export type FlagOption = "consent" | "stdio";
+export type DataSource = "option" | "environment" | "record";
+
+export interface CliSettings {
+  readonly commands: Readonly<Record<CommandName, readonly string[]>>;
+  readonly help_flags: readonly string[];
+  readonly options: Readonly<Record<ValueOption, string>>;
+  readonly flags: Readonly<Record<FlagOption, string>>;
+  readonly option_prefix: string;
+  readonly value_separator: string;
+  readonly home_shorthand: string;
+  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "waiting", string>>;
+}
+
+export interface DataMessages {
+  readonly home_required: string;
+  readonly not_directory: string;
+  readonly failed: string;
+  readonly reasons: Readonly<Record<string, string>>;
+  readonly record_invalid: string;
+  readonly status: Readonly<Record<"ready" | "not_set_up" | "missing", string>>;
+}
+
 export interface RuntimeSettings {
   readonly schema_version: number;
   readonly instructions: string;
@@ -13,6 +38,9 @@ export interface RuntimeSettings {
   readonly default_auth_mode: "own-app" | "microsoft-cli";
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root", string>>;
   readonly data: DataLayoutSettings;
+  readonly data_messages: DataMessages;
+  readonly downloads_notice: { readonly available: string; readonly unavailable: string };
+  readonly cli: CliSettings;
   readonly authored_host: {
     readonly hostname: string;
     readonly path: string;
@@ -74,6 +102,8 @@ export interface ApplicationConfiguration {
   readonly profile_path: string;
   readonly home: string;
   readonly data_home?: string;
+  readonly data_source?: DataSource;
+  readonly data_location_invalid: boolean;
   readonly data_location_path: string;
   readonly corpus_root?: string;
   readonly tool_schema: JsonObject;

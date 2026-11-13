@@ -4,7 +4,7 @@ import type { ApplicationConfiguration } from "../../configuration/types.js";
 import { createGatewayServer, errorResult } from "../../server/create-server.js";
 
 export function serveApplication(configuration: ApplicationConfiguration, application: Application): StdioServerHandle {
-  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway), {
+  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, application.instructions), {
     transport: new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: configuration.settings.stdio.max_buffer_bytes }),
     maxSubscriptions: configuration.settings.stdio.max_subscriptions,
     onerror: () => process.stderr.write(`${JSON.stringify(errorResult(undefined))}\n`),

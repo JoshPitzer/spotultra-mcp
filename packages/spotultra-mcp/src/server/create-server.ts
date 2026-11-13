@@ -9,9 +9,9 @@ export function errorResult(error: unknown): JsonObject {
   return { error: { code: "gateway_unavailable", message: "The gateway could not complete the request." } };
 }
 
-export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway): McpServer {
+export function createGatewayServer(configuration: ApplicationConfiguration, gateway: Gateway, instructions = configuration.settings.instructions): McpServer {
   const settings = configuration.settings;
-  const server = new McpServer(configuration.identity, { instructions: settings.instructions });
+  const server = new McpServer(configuration.identity, { instructions });
   server.registerTool(settings.tool.name, {
     description: settings.tool.description,
     inputSchema: fromJsonSchema<GatewayRequest>(configuration.tool_schema),

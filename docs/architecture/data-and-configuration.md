@@ -63,7 +63,7 @@ User-added Microsoft upstream records must pass the same HTTPS origin, route, an
 
 ## Credentials and runtime state
 
-Everything the product keeps on the user's machine apart from the state home lives in one user-chosen directory named `spotultra-data`. There is no default location. `setup --data-home <path>` creates it inside `<path>` (or uses `<path>` when it is already named `spotultra-data`) and records the absolute path in `<state-home>/data-location.json`; launches resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. "Not configured" is a normal state: the gateway and structured-data operations run without it.
+Everything the product keeps on the user's machine apart from the state home lives in one user-chosen directory named `spotultra-data`. There is no default location. `setup --data-home <path>` (or `SPOTULTRA_DATA_HOME`) creates it inside `<path>` (or uses `<path>` when it is already named `spotultra-data`) and records its real path in `<state-home>/data-location.json`; an unreadable record means not configured; launches resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. "Not configured" is a normal state: the gateway and structured-data operations run without it.
 
 ```text
 spotultra-data/

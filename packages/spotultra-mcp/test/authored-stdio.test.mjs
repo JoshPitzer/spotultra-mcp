@@ -40,5 +40,28 @@ test("CLI setup provisions namespaces and stdio discovery stays offline without 
   assert.equal(servers.body.items[0].server_id, "spotultra/api-operations");
   const selected = await execute({ mode: "describe", server_id: "spotultra/api-operations", tool: "operation_search" });
   assert.equal(selected.isError, true);
-  assert.equal(selected.body.error.code, "corpus_root_unconfigured");
+  assert.equal(selected.body.error.code, "corpus_root_unconfigured");  assert.ok(client.getInstructions().includes(join(data, "downloads")));
+  assert.ok(servers.body.items[0].requirements.some((line) => line.includes(join(data, "downloads"))));
+});
+
+test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source, and status confirms it", async (t) => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-source-")));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  for (const key of Object.values(settings.environment)) delete env[key];
+  const home = ["--home", join(directory, "state")];
+  const flagged = JSON.parse((await run(process.execPath, [cli, "setup", `--data-home=${join(directory, "Flag")}`, ...home], { env, cwd: directory })).stdout);
+  assert.equal(flagged.data_root, join(directory, "Flag", "spotultra-data"));
+  assert.equal(flagged.source, "--data-home");
+  const environment = { ...env, [settings.environment.data_home]: join(directory, "Env") };
+  const fromEnvironment = JSON.parse((await run(process.execPath, [cli, "setup", ...home], { env: environment, cwd: directory })).stdout);
+  assert.equal(fromEnvironment.data_root, join(directory, "Env", "spotultra-data"));
+  assert.equal(fromEnvironment.source, settings.environment.data_home);
+  const status = JSON.parse((await run(process.execPath, [cli, "status", ...home], { env, cwd: directory })).stdout);
+  assert.equal(status.data.state, "ready");
+  assert.equal(status.data.data_root, join(directory, "Env", "spotultra-data"));
+  assert.equal(status.data.source, join(directory, "state", settings.storage.data_location_file));
+  const refused = await run(process.execPath, [cli, "setup", ...home], { env, cwd: directory }).then(() => assert.fail("expected failure"), (error) => error);
+  assert.equal(JSON.parse(refused.stderr).error.code, "data_home_required");
 });

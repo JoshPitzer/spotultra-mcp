@@ -27,3 +27,14 @@ Some API operations return a file. The operation executor already streamed such 
 - The `artifact` tool input, the artifact store, its manifest, owner-hash directories and retention, and the unused upload (source) side are removed. `api-operations` takes an optional `downloads_root` instead of `runtime_root`.
 - File downloads are available only where the application supplies a downloads root, which today means stdio after setup. Hosted Streamable HTTP remains deferred; see [limitations](../limitations.md).
 - Existing `spotultra-mcp-data` directories are ignored, not migrated or deleted.
+
+## Addendum, 2026-11-13: setup behaviour after the new-user test
+
+A new-user test of setup found error cases and confirmation weak. The owner accepted these changes; points 1–5 above otherwise stand, including the record's file name and shape and the launch order (`--data-home`, `SPOTULTRA_DATA_HOME`, recorded value).
+
+- **Unreadable record.** A `data-location.json` that is not valid JSON, has the wrong shape or holds a relative path no longer stops the product. The data directory is treated as not configured, everything except file downloads works, and one stderr line names the record file and says to run setup again. Setup with a location rewrites the record.
+- **Symbolic links.** The refusal of paths with a symbolic-link component (`data_path_unsafe`) is removed. Setup resolves the location to its real path and records that. Failures name the path and the reason (`data_path_not_directory` when a path component is a file; `data_setup_failed` with "permission denied", "the file system is read-only" and similar). Downloads stay confined to `spotultra-data` and never overwrite a file.
+- **Existing permissions.** Setup creates only missing folders, with owner-only permissions, and no longer changes the permissions of folders that already exist.
+- **Environment variable.** Setup takes its location from `--data-home` or, when the flag is absent, `SPOTULTRA_DATA_HOME`; the recorded value alone does not satisfy setup. The output names the source used.
+
+User-facing commands are written `npx spotultra-mcp …`, run from the repository root; see [local setup](../development/local-setup.md#first-run).

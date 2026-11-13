@@ -1,6 +1,8 @@
-import { chmod, lstat, mkdir, realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { access, constants, mkdir, realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
+import { fill } from "../configuration/text.js";
+import type { DataMessages } from "../configuration/types.js";
 
 export interface DataLayoutSettings {
   readonly directory: string;
@@ -52,18 +54,13 @@ function absolute(value: string): string {
   return resolve(value);
 }
 
-function nested(parent: string, child: string): boolean {
-  const path = relative(parent, child);
-  return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
-}
-
 export function dataRootFor(chosen: string, settings: DataLayoutSettings): string {
   const path = resolve(chosen);
   return basename(path) === settings.directory ? path : join(path, settings.directory);
 }
 
-export function dataHomeRequired(settings: DataLayoutSettings): GatewayError {
-  return new GatewayError("data_home_required", `Choose where ${settings.directory} lives: run spotultra-mcp setup --data-home <path>. Setup creates ${settings.directory} inside <path> (or uses <path> itself when it is already named ${settings.directory}) and remembers the choice for later launches.`);
+export function dataHomeRequired(messages: DataMessages): GatewayError {
+  return new GatewayError("data_home_required", messages.home_required);
 }
 
 export function serverDataPaths(root: string, id: string, settings: DataLayoutSettings): ServerDataPaths {
@@ -83,40 +80,47 @@ export async function availableDataPaths(root: string | undefined, id: string, s
   catch (error) { if (errorCode(error, "ENOENT")) return undefined; throw error; }
 }
 
-async function directoryPath(path: string, privateRoot?: string): Promise<void> {
-  const resolved = absolute(path);
-  const root = parse(resolved).root;
-  let current = root;
-  for (const part of relative(root, resolved).split(sep)) {
-    current = join(current, part);
-    let status;
+async function existingAncestor(path: string): Promise<string> {
+  let current = path;
+  while (true) {
     try {
-      status = await lstat(current);
-    } catch (error) {
-      if (!errorCode(error, "ENOENT")) throw error;
-      try { await mkdir(current, { mode: 0o700 }); } catch (createError) { if (!errorCode(createError, "EEXIST")) throw createError; }
-      status = await lstat(current);
+      await stat(current);
+      return current;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return current;
+      current = parent;
     }
-    if (!status.isDirectory() || status.isSymbolicLink()) refuse("data_path_unsafe", "A data path contains a symbolic link or a non-directory component.");
-    if (privateRoot !== undefined && nested(privateRoot, current)) await chmod(current, 0o700);
   }
-  if (await realpath(resolved) !== resolved) refuse("data_path_unsafe", "A data path is not its canonical directory.");
 }
 
-export async function setupDataDirectory(input: { readonly root: string; readonly settings: DataLayoutSettings; readonly servers: readonly string[] }): Promise<DataSetupReport> {
+async function failure(error: unknown, path: string, messages: DataMessages): Promise<GatewayError> {
+  const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "";
+  if (code === "ENOTDIR" || code === "EEXIST") {
+    return new GatewayError("data_path_not_directory", fill(messages.not_directory, { path: await existingAncestor(path) }));
+  }
+  const failed = error instanceof Error && "path" in error && typeof error.path === "string" ? error.path : path;
+  return new GatewayError("data_setup_failed", fill(messages.failed, { path: failed, reason: messages.reasons[code] ?? (code || String(error)) }));
+}
+
+async function directory(path: string, messages: DataMessages): Promise<string> {
+  try {
+    await mkdir(path, { recursive: true, mode: 0o700 });
+    await access(path, constants.W_OK);
+    return await realpath(path);
+  } catch (error) {
+    throw await failure(error, path, messages);
+  }
+}
+
+export async function setupDataDirectory(input: { readonly root: string; readonly settings: DataLayoutSettings; readonly messages: DataMessages; readonly servers: readonly string[] }): Promise<DataSetupReport> {
   checkSettings(input.settings);
-  const root = absolute(input.root);
+  const requested = absolute(input.root);
+  for (const id of input.servers) serverDataPaths(requested, id, input.settings);
+  const created = !(await stat(requested).then((status) => status.isDirectory(), () => false));
+  const root = await directory(requested, input.messages);
   const paths = input.servers.map((id) => serverDataPaths(root, id, input.settings));
   const downloads = join(root, input.settings.downloads_directory);
-  let created = false;
-  try { await lstat(root); } catch (error) { if (!errorCode(error, "ENOENT")) throw error; created = true; }
-  try {
-    await directoryPath(root, root);
-    for (const server of paths) await directoryPath(server.user, root);
-    await directoryPath(downloads, root);
-  } catch (error) {
-    if (error instanceof GatewayError) throw error;
-    refuse("data_setup_failed", "The data directory could not be provisioned safely.");
-  }
+  for (const path of [...paths.map((server) => server.user), downloads]) await directory(path, input.messages);
   return { data_root: root, downloads, state: "ready", created, servers: [...input.servers].sort() };
 }

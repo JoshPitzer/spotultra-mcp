@@ -1,30 +1,76 @@
 # Local setup and authentication
 
-Use Node.js 26 and npm 11. From the repository root, install the lockfile dependencies and compile:
+## Terms
 
-```sh
-npm ci
-npm run build
-```
+- **State home**: the folder where the application keeps its own small files: the profile, sign-in metadata and `data-location.json`. On macOS it is `~/Library/Application Support/Spotultra`; `--home` or `SPOTULTRA_HOME` selects another folder.
+- **spotultra-data**: the folder you choose during setup. It holds files that API operations download (`spotultra-data/downloads`) and your own small files (`spotultra-data/user`).
+- **Plane**: one of the three Microsoft API families the corpus describes: Fabric, Power BI or OneLake. Downloads are sorted by plane, for example `downloads/power-bi/289/`.
+- **Corpus root**: the folder of the reference corpus that describes every API operation; it is the folder that contains `inventory-search/`. The API operations server needs it.
+- **Profile**: an optional JSON settings file, `profile.json` in the state home by default (`--config` or `SPOTULTRA_CONFIG` selects another). You do not need one to start.
 
-The executable is `packages/spotultra-mcp/dist/cli.mjs`. Register one command-based MCP server in your client using `node` and the executable's absolute path. No client configuration is modified automatically.
+## First run
 
-Configure the reference corpus root for the authored API operations server with `--corpus-root`, `SPOTULTRA_CORPUS_ROOT` or the profile `corpus_root` setting. To let API operations save the files they return, choose once where the `spotultra-data` directory lives:
+Run every command from the root folder of this repository. `npx spotultra-mcp` runs the copy that the build puts in `node_modules/.bin`; it does not download anything. If npx asks to install a package, answer no: the build has not run yet.
 
-```sh
-node packages/spotultra-mcp/dist/cli.mjs setup --data-home <path>
-```
+1. **Prerequisites.** Install Node.js 26 and npm 11 (`node --version`, `npm --version`).
+2. **Build.**
 
-Setup creates `spotultra-data` inside `<path>` (or uses `<path>` when it is already named `spotultra-data`), never changes existing files, and records the choice in `<state-home>/data-location.json` so the stdio server uses it on every later launch. There is no default location, and `setup` without `--data-home` fails. `--data-home` or `SPOTULTRA_DATA_HOME` at launch overrides the recorded choice. Without `spotultra-data`, everything except file downloads keeps working. See [API operations](api-operations.md).
+   ```sh
+   npm ci
+   npm run build
+   ```
 
-The build also runs `npm run link:bin`, which refreshes the workspace executable link after the bundle exists. This uses npm's bin-link handling with lifecycle scripts disabled. It does not start the CLI or authenticate.
+3. **Set up the data directory.** Choose the folder in which `spotultra-data` is created, for example your Documents folder:
+
+   ```sh
+   npx spotultra-mcp setup --data-home ~/Documents
+   ```
+
+   This creates `~/Documents/spotultra-data` with `downloads/` and `user/servers/api-operations/` inside it. Instead of the flag you can set `SPOTULTRA_DATA_HOME=<path>` and run `npx spotultra-mcp setup`; the flag wins when both are given. The output shows `data_root`, `downloads`, `source` (which of the two you used) and `recorded_in` (the record file in the state home).
+4. **Confirm it worked.**
+
+   ```sh
+   npx spotultra-mcp status
+   ```
+
+   `data.state` is `ready` and `data.data_root` is the folder from step 3. `status` needs no sign-in. Other states are `not_set_up`, `missing` (the recorded folder no longer exists) and `record_invalid` (the record file cannot be read); each comes with a `next_step`.
+5. **Register the server with your MCP client.** The client starts the program itself and talks to it over stdin and stdout. Most clients accept an entry like this; use absolute paths:
+
+   ```json
+   {
+     "mcpServers": {
+       "spotultra": {
+         "command": "node",
+         "args": ["/absolute/path/to/spotultra-mcp/packages/spotultra-mcp/dist/cli.mjs", "--corpus-root", "/absolute/path/to/corpus-root"]
+       }
+     }
+   }
+   ```
+
+   This is the same program that `npx spotultra-mcp` runs. Leave out `--corpus-root` if you do not have the corpus yet. If the client cannot find `node`, put the full path printed by `command -v node` in `command`. Nothing changes your client configuration for you. Restart the client after setup so the server reads the new location.
+6. **What works before sign-in.** Help, `setup`, `status`, starting the server, and offline search of the server catalog (`spotultra_gateway` with `mode: search` and no `server_id`). With the corpus root configured, the API operations server's offline tools also work: `operation_search`, `operation_hierarchy`, `operation_describe` and `operation_form`.
+7. **What needs more.** Selecting `spotultra/api-operations` at all needs the corpus root (`--corpus-root`, `SPOTULTRA_CORPUS_ROOT` or `corpus_root` in the profile); without it you get `corpus_root_unconfigured`. Microsoft servers and executing an API operation need sign-in (below). Operations that return a file need step 3.
+
+Running `npx spotultra-mcp` with no command in a terminal prints one line on stderr saying it is waiting for an MCP client on stdin, then waits. Press Ctrl+C to stop it. Stdout carries only MCP messages. `npx spotultra-mcp help` (or `--help`, `-h`) lists every command and option.
+
+## Data directory
+
+Setup creates `spotultra-data` inside `<path>`, or uses `<path>` itself when it is already named `spotultra-data`. It creates only the folders that are missing and leaves existing folders and files as they are, including their permissions. Folders it creates are private to your user account (mode 0700). A leading `~` in the path means your home folder, even when you quoted it. A relative path is taken from the current folder. A path through a symbolic link works: setup resolves it and records the real folder (on macOS `/tmp/x` is recorded as `/private/tmp/x/spotultra-data`).
+
+Setup records the folder in `data-location.json` in the state home. Each later launch uses, in order, `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded folder. Run setup again with another path to move the data directory; the record then points at the new folder and the old folder is left in place, with its files.
+
+If setup fails it names the folder and the reason, for example `Setup cannot use /Users/me/afile: it exists and is not a folder.` or `Setup could not create or use the folder /Volumes/ro/spotultra-data: permission denied.` The record is not changed.
+
+Without `spotultra-data` everything except file downloads works. If `data-location.json` cannot be read, the server still starts, file downloads are unavailable, and one line on stderr names the file and tells you to run setup again. Over MCP, the gateway's instructions and the `spotultra/api-operations` search entry say whether file downloads are available and where files are saved. See [API operations](api-operations.md).
+
+The build also runs `npm run link:bin`, which creates the `node_modules/.bin/spotultra-mcp` link after the bundle exists. This uses npm's bin-link handling with lifecycle scripts disabled. It does not start the CLI or authenticate.
 
 ## Explicit sign-in
 
 Replace `TENANT_GUID` and `CLIENT_GUID` with your own tenant and public-client application identifiers:
 
 ```sh
-node packages/spotultra-mcp/dist/cli.mjs auth login --tenant TENANT_GUID --client-id CLIENT_GUID
+npx spotultra-mcp auth login --tenant TENANT_GUID --client-id CLIENT_GUID
 ```
 
 The recommended mode uses a public-client app owned by the user or their organization, with a registered localhost browser redirect and the delegated permissions required by the selected Microsoft services. This application does not provision registrations or grant consent. `.default` acquisition uses permissions configured on that app; tenant consent policy still applies.
@@ -32,27 +78,27 @@ The recommended mode uses a public-client app owned by the user or their organiz
 To select the alternative Microsoft CLI client identity explicitly:
 
 ```sh
-node packages/spotultra-mcp/dist/cli.mjs auth login --tenant TENANT_GUID --auth-mode microsoft-cli
+npx spotultra-mcp auth login --tenant TENANT_GUID --auth-mode microsoft-cli
 ```
 
 Both options use MSAL browser sign-in and the application's own protected cache. Neither runs Azure CLI nor reuses its session. macOS uses Keychain; the Windows adapter uses current-user DPAPI. No client secret is accepted. No token is printed or persisted in plaintext.
 
-Login acquires the configured resources separately. `--resource fabric` or `--resource powerbi` selects one; `--consent` explicitly requests another consent interaction. Successful login saves the public configuration identifiers and selected account so new gateway processes can acquire silently.
+Login acquires the configured resources separately. `--resource fabric`, `--resource powerbi` or `--resource onelake` selects one; `--consent` explicitly requests another consent interaction. Successful login saves the public configuration identifiers and selected account so new gateway processes can acquire silently.
 
 ```sh
-node packages/spotultra-mcp/dist/cli.mjs auth status
-node packages/spotultra-mcp/dist/cli.mjs auth logout
+npx spotultra-mcp status
+npx spotultra-mcp auth logout
 ```
 
-Status is local metadata only. Logout removes the selected app-owned cached account; it does not revoke consent or claim browser-wide sign-out. Authenticated tool requests never open a browser automatically.
+`status` reads local metadata only; its `authentication` part shows whether sign-in is configured and an account is selected. Logout removes the selected app-owned cached account; it does not revoke consent or claim browser-wide sign-out. Authenticated tool requests never open a browser automatically.
 
 Mixed-audience MSAL cache operations are serialized without serializing Microsoft tool calls. The maintained silent-attempt limit permits one silent retry for recoverable account/cache or interaction-required failures under the original deadline. A stalled SDK operation can return auth_cache_busy for subsequent requests until it settles; this does not mean the user signed out. No administrative tool call is replayed.
 
 ## User profile and precedence
 
-Storage locations, environment-variable names, browser commands, token-resource scopes, and limits are owned by [runtime.json](../../packages/spotultra-mcp/config/runtime.json). Default macOS user state is beneath the user's Application Support directory. Tokens remain in protected persistence; the user profile and selection metadata contain identifiers and settings only.
+Command names, option names, messages, storage locations, environment-variable names, browser commands, token-resource scopes, and limits are owned by [runtime.json](../../packages/spotultra-mcp/config/runtime.json). Tokens remain in protected persistence; the profile and selection metadata contain identifiers and settings only.
 
-`--home` or `SPOTULTRA_HOME` overrides the state root, which also holds `data-location.json`. `--config` or `SPOTULTRA_CONFIG` selects a profile file. Authentication and corpus-root precedence is command line, environment, then profile; authentication then falls back to the maintained mode default. Tenant and user-owned client identifiers have no built-in default.
+Every option that takes a value accepts `--option value` and `--option=value`. `--home` or `SPOTULTRA_HOME` overrides the state home, which also holds `data-location.json`. `--config` or `SPOTULTRA_CONFIG` selects a profile file. Authentication and corpus-root precedence is command line, environment, then profile; authentication then falls back to the maintained mode default. Tenant and user-owned client identifiers have no built-in default.
 
 The profile follows [profile.schema.json](../../packages/spotultra-mcp/config/profile.schema.json). It can select authentication, set the corpus root, explicitly disable known server IDs, and add Microsoft definitions that satisfy the maintained origin/resource/route policy. Duplicate IDs are rejected. Updates do not write into shipped definitions or overwrite user state.
 

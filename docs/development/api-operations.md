@@ -16,14 +16,14 @@ There is no default. Without a corpus root, gateway startup and offline server d
 
 ```sh
 npm run build
-node packages/spotultra-mcp/dist/cli.mjs setup --data-home <path>
+npx spotultra-mcp setup --data-home <path>
 ```
 
-The user chooses where the `spotultra-data` directory lives; there is no default location. Setup creates `spotultra-data` inside `<path>` (or uses `<path>` itself when its last segment is already `spotultra-data`), creates `user/servers/api-operations` and `downloads/` inside it without changing existing files, and records the chosen absolute path in `<state-home>/data-location.json`. Later launches use it without being told again. A launch resolves the location from `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. Running setup again with another path replaces the recorded value and provisions the new directory; the old one is neither moved nor deleted. `setup` without `--data-home` fails with `data_home_required`. Paths must be canonical, without symbolic-link ancestors.
+The user chooses where the `spotultra-data` directory lives; there is no default location. Setup takes the location from `--data-home` or, when the flag is absent, `SPOTULTRA_DATA_HOME`; without either it fails with `data_home_required`. It creates `spotultra-data` inside `<path>` (or uses `<path>` itself when its last segment is already `spotultra-data`), creates whichever of `user/servers/api-operations` and `downloads/` is missing, leaves existing folders and files unchanged, and records the resolved real path (symbolic links followed) in `data-location.json` in the state home. Later launches use it without being told again. A launch resolves the location from `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. Running setup again with another path replaces the recorded value and provisions the new directory; the old one is neither moved nor deleted. `npx spotultra-mcp status` shows the current location. See [local setup](local-setup.md#data-directory).
 
 `user/servers/api-operations` may hold `credential-bindings.json`, which maps credential binding names to environment variables.
 
-Without `spotultra-data` (never set up, or the recorded directory no longer exists) the gateway and every structured-data operation still work; only file downloads are refused.
+Without `spotultra-data` (never set up, the recorded directory no longer exists, or `data-location.json` cannot be read) the gateway and every structured-data operation still work; only file downloads are refused.
 
 ## File downloads
 
@@ -39,7 +39,7 @@ The client must tell the user where the file was saved. The client is never aske
 - An existing file is never overwritten: a collision gets a short random suffix before the extension (`dax-query-3f9a1c.arrow`).
 - The body is written to a hidden `.<random>.partial` file in the same folder and renamed into place when the stream ends. A failed stream (`download_incomplete`), a write failure (`download_write_failed`) or a cancellation (`operation_cancelled`) removes the partial file.
 - `request_timeout_ms` bounds a download only until its headers arrive. Error statuses still produce `api_error_response`, and a wire policy's `response_media_types` list is still enforced. The Fabric long-running result fetch downloads through the same path.
-- When the application supplied no downloads root, an operation that can return a file is refused with `download_folder_unconfigured` at compose, at a direct send and at an `lro_operation_id` continuation, before any request is sent. The refusal message tells the user to run `spotultra-mcp setup --data-home <path>`.
+- When the application supplied no downloads root, an operation that can return a file is refused with `download_folder_unconfigured` at compose, at a direct send and at an `lro_operation_id` continuation, before any request is sent. The refusal message tells the user to run `npx spotultra-mcp setup --data-home <path>` in the repository folder and restart the MCP client, the same wording the gateway uses in its instructions and search entry.
 
 `operation_form` lists the statuses that return a file under `file_downloads`.
 

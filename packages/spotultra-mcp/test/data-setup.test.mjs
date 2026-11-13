@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { dataRootFor, serverDataPaths, setupDataDirectory } from "../dist/data/setup.js";
@@ -11,13 +11,14 @@ const settings = {
   servers_directory: "servers",
   downloads_directory: "downloads",
 };
+const messages = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).data_messages;
 
 async function fixture(t) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-data-setup-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const root = join(directory, settings.directory);
   const servers = ["api-operations"];
-  return { directory, root, servers, setup: (overrides = {}) => setupDataDirectory({ root, settings, servers, ...overrides }) };
+  return { directory, root, servers, setup: (overrides = {}) => setupDataDirectory({ root, settings, messages, servers, ...overrides }) };
 }
 
 test("the chosen path receives a spotultra-data directory unless it already is one", () => {
@@ -70,12 +71,46 @@ test("setup refuses unsafe namespace and layout segments before creating data", 
   await assert.rejects(lstat(f.root), { code: "ENOENT" });
 });
 
-test("setup rejects symlinked ancestors", async (t) => {
+test("setup follows symlinked ancestors and reports the real path", async (t) => {
   const f = await fixture(t);
   const alias = join(f.directory, "alias");
   await symlink(f.directory, alias, "dir");
-  await assert.rejects(f.setup({ root: join(alias, settings.directory) }), { code: "data_path_unsafe" });
-  await unlink(alias);
+  const report = await f.setup({ root: join(alias, settings.directory) });
+  assert.equal(report.data_root, f.root);
+  assert.equal(report.downloads, join(f.root, "downloads"));
+  assert.equal((await lstat(join(f.root, "downloads"))).isDirectory(), true);
+});
+
+test("setup leaves the permissions of existing folders unchanged", async (t) => {
+  const f = await fixture(t);
+  const paths = serverDataPaths(f.root, "api-operations", settings);
+  await mkdir(paths.downloads, { recursive: true });
+  await mkdir(join(f.root, "user"), { recursive: true });
+  for (const path of [f.root, paths.downloads, join(f.root, "user")]) await chmod(path, 0o755);
+  const report = await f.setup();
+  assert.equal(report.created, false);
+  for (const path of [f.root, paths.downloads, join(f.root, "user")]) assert.equal((await lstat(path)).mode & 0o777, 0o755);
+  assert.equal((await lstat(paths.user)).mode & 0o777, 0o700);
+});
+
+test("a regular file in the location is reported by path", async (t) => {
+  const f = await fixture(t);
+  const file = join(f.directory, "afile");
+  await writeFile(file, "");
+  await assert.rejects(f.setup({ root: join(file, settings.directory) }), (error) => error.code === "data_path_not_directory" && error.message.includes(file) && error.message.includes("not a folder"));
+});
+
+test("an unwritable parent is reported with the path and reason", { skip: process.getuid?.() === 0 }, async (t) => {
+  const f = await fixture(t);
+  const parent = join(f.directory, "readonly");
+  await mkdir(parent);
+  await chmod(parent, 0o555);
+  const target = join(parent, settings.directory);
+  try {
+    await assert.rejects(f.setup({ root: target }), (error) => error.code === "data_setup_failed" && error.message.includes(target) && error.message.includes("permission denied"));
+  } finally {
+    await chmod(parent, 0o755);
+  }
 });
 
 test("a failed setup retries without losing downloads", async (t) => {
@@ -85,12 +120,9 @@ test("a failed setup retries without losing downloads", async (t) => {
   const evidence = join(paths.downloads, "evidence.json");
   await writeFile(evidence, '{"preserve":true}');
   await rm(paths.user, { recursive: true });
-  const outside = join(f.directory, "outside");
-  await mkdir(outside);
-  await symlink(outside, paths.user, "dir");
-  await assert.rejects(f.setup(), { code: "data_path_unsafe" });
-  assert.deepEqual(await readdir(outside), []);
-  await unlink(paths.user);
+  await writeFile(paths.user, "");
+  await assert.rejects(f.setup(), { code: "data_path_not_directory" });
+  await rm(paths.user);
   assert.equal((await f.setup()).state, "ready");
   assert.equal(await readFile(evidence, "utf8"), '{"preserve":true}');
 });

@@ -6,7 +6,7 @@ import { Ajv, type Plugin, type ValidateFunction } from "ajv";
 import formatsModule, { type FormatsPluginOptions } from "ajv-formats";
 import { GatewayError, isObject, type JsonObject } from "@spotultra/gateway-core";
 
-function missing(error: unknown): boolean {
+export function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
