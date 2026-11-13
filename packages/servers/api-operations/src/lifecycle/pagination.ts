@@ -2,8 +2,8 @@ import type { PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
-import type { FailedPage, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, bytes, clock, deadlineSignal, deletePath, LifecycleError, readPath, setPath } from "./support.js";
+import type { FailedRequest, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
+import { active, bytes, clock, deadlineSignal, deletePath, failureCode, LifecycleError, readPath, setPath } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -12,11 +12,6 @@ function pageMetadata(body: Record<string, unknown>, declaration: PaginationDecl
   const metadata = JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
   for (const path of [declaration.collectionPath, declaration.continuationUriPath, declaration.continuationTokenPath]) if (path !== undefined) deletePath(metadata, path);
   return metadata;
-}
-
-function failureCode(error: unknown): FailedPage {
-  const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
-  return typeof code === "string" ? { code } : {};
 }
 
 export async function followPagination(input: LifecycleInput): Promise<LifecycleResult> {
@@ -33,7 +28,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   let requests = 0;
   let stopReason: string = stopReasons.end_of_results;
   let complete = false;
-  let failure: FailedPage | undefined;
+  let failure: FailedRequest | undefined;
   const aggregate = (): Record<string, unknown> => {
     const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
     if (!setPath(value, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);

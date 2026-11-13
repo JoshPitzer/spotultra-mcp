@@ -29,6 +29,10 @@ export interface TransportObservation {
   successful_write_response: boolean;
 }
 
+export function mediaTypeEssence(value: string): string {
+  return value.split(transport.media_type_parameter_separator)[0]!.trim().toLowerCase();
+}
+
 export function createOperationTransport(input: OperationEngineInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
@@ -66,7 +70,7 @@ export function createOperationTransport(input: OperationEngineInput, context: I
     if (request.method !== "GET" && request.method !== "HEAD" && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     const resultHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
-    const mediaType = (response.headers.get(http.headers.content_type) ?? "").split(transport.media_type_parameter_separator)[0]!.trim().toLowerCase();
+    const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");
     const failed = errorStatus(response.status);
     if (request.method === http.methods.head || overlay.no_entity === true && !failed) {
       await response.body?.cancel().catch(() => undefined);

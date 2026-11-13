@@ -46,14 +46,18 @@ function cut(text: string, maxBytes: number): { readonly error_text: string; rea
   return { error_text: new TextDecoder(shared.text.decoder_label).decode(encoded.subarray(0, maxBytes)), error_text_truncated: true };
 }
 
-export function serviceError(response: LifecycleResponse, limits: OperationEngineLimits): Readonly<Record<string, unknown>> {
-  const fields = errorFields(response, limits.json_max_depth);
+function serviceError(response: LifecycleResponse, maxDepth: number, maxTextBytes: number): Readonly<Record<string, unknown>> {
+  const fields = errorFields(response, maxDepth);
   const text = Object.keys(fields).length ? "" : bodyText(response);
   const retryAfter = header(response, http.headers.retry_after);
-  return { http_status: response.status, ...fields, ...(text ? cut(text, limits.result_max_bytes) : {}), ...(retryAfter === undefined ? {} : { retry_after: retryAfter }) };
+  return { http_status: response.status, ...fields, ...(text ? cut(text, maxTextBytes) : {}), ...(retryAfter === undefined ? {} : { retry_after: retryAfter }) };
+}
+
+export function attachedServiceError(response: LifecycleResponse, limits: OperationEngineLimits): Readonly<Record<string, unknown>> {
+  return serviceError(response, limits.json_max_depth, settings.attached_text_max_bytes);
 }
 
 export function unmatchedResponse(response: LifecycleResponse, limits: OperationEngineLimits): OperationEngineError {
   if (!errorStatus(response.status)) return new OperationEngineError(codes.response_contract_violation, { actual_http_status: response.status });
-  return new OperationEngineError(codes.api_error_response, serviceError(response, limits));
+  return new OperationEngineError(codes.api_error_response, serviceError(response, limits.json_max_depth, limits.result_max_bytes));
 }

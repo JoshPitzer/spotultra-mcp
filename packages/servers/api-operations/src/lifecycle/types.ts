@@ -95,10 +95,11 @@ export interface LifecycleResult {
   readonly truncated?: boolean;
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
-  readonly failed_page?: FailedPage;
+  readonly failed_page?: FailedRequest;
+  readonly failed_poll?: FailedRequest;
 }
 
-export interface FailedPage {
+export interface FailedRequest {
   readonly response?: LifecycleResponse;
   readonly code?: string;
 }

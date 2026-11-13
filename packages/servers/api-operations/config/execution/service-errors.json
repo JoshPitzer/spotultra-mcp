@@ -1,5 +1,6 @@
 {
   "code_paths": ["error.code", "error.errorCode", "errorCode", "code", "Code", "error.Code"],
   "message_paths": ["error.message", "message", "Message", "error.Message"],
-  "code_headers": ["x-ms-error-code"]
+  "code_headers": ["x-ms-error-code"],
+  "attached_text_max_bytes": 2048
 }

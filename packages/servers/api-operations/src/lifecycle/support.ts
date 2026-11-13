@@ -4,7 +4,7 @@ import { pattern } from "../shared/pattern.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
-import type { LifecycleLimits, LifecycleServices, LifecycleResponse, LifecycleRequest } from "./types.js";
+import type { FailedRequest, LifecycleLimits, LifecycleServices, LifecycleResponse, LifecycleRequest } from "./types.js";
 
 const { errors, patterns, timing, url } = lifecycleConfig;
 const controlCharacters = pattern(shared.patterns.control_characters);
@@ -23,6 +23,11 @@ export class LifecycleError extends Error {
     super(code);
     this.name = LifecycleError.name;
   }
+}
+
+export function failureCode(error: unknown): FailedRequest {
+  const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
+  return typeof code === "string" ? { code } : {};
 }
 
 export function own(value: unknown, key: string): { readonly present: boolean; readonly value?: unknown } {

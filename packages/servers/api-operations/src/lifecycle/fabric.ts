@@ -1,7 +1,7 @@
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { FabricLroPolicy, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, cleanHttps, clock, deadlineSignal, delay, header, LifecycleError, pause, readPath } from "./support.js";
+import { active, cleanHttps, clock, deadlineSignal, delay, failureCode, header, LifecycleError, pause, readPath } from "./support.js";
 
 const { errors, fabric, stopReasons } = lifecycleConfig;
 
@@ -88,17 +88,22 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     let time: number;
     try { time = now(); } catch { return result("in_progress", stopReasons.time_limit, false, false); }
     if (time < started || time - started + delayMs >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
+    let url: string;
+    let signal: AbortSignal;
     try {
       await pause(delayMs, input);
       active(input.signal);
       const beforeDispatch = now();
       if (beforeDispatch < started || beforeDispatch - started >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
-      const url = operationUrl(input, id, false);
+      url = operationUrl(input, id, false);
       requests += 1;
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)));
-      polls += 1;
+      signal = deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started));
     } catch { return result("in_progress", stopReasons.poll_unavailable, false, false); }
-    if (!input.policy.status_http_statuses.includes(response.status)) return result("in_progress", stopReasons.poll_refused, false, false);
+    try {
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, signal);
+      polls += 1;
+    } catch (error) { return result("in_progress", stopReasons.poll_unavailable, false, false, { failed_poll: failureCode(error) }); }
+    if (!input.policy.status_http_statuses.includes(response.status)) return result("in_progress", stopReasons.poll_refused, false, false, { failed_poll: { response } });
     const state = readPath(response.body, input.policy.state_path);
     if (!state.present) return result("in_progress", stopReasons.poll_response_invalid, false, false);
     if (input.policy.pending_values.some((value) => value === state.value)) {
@@ -118,11 +123,11 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
       const url = operationUrl(input, id, true);
       requests += 1;
       response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)));
-    } catch { return result("succeeded_result_pending", stopReasons.result_unavailable, true, false, { retry_after_ms: 0 }); }
+    } catch (error) { return result("succeeded_result_pending", stopReasons.result_unavailable, true, false, { retry_after_ms: 0, failed_poll: failureCode(error) }); }
     const observed = response.status;
     const alias = input.policy.result_status_aliases[String(observed)];
     const schemaStatus = alias === expected ? expected : observed;
-    if (schemaStatus !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? "succeeded_result_pending" : "succeeded_result_unavailable", stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0 });
+    if (schemaStatus !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? "succeeded_result_pending" : "succeeded_result_unavailable", stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });
     const resultVariant = input.contract.responseVariants.find((variant) => variant.status === schemaStatus);
     if (resultVariant === undefined || resultVariant.lifecycle.kind !== "terminal") return result("succeeded_result_unavailable", stopReasons.result_contract_unavailable, true, false, { result_status: observed, retry_after_ms: 0 });
     if (resultVariant.root !== null && (response.body === null || response.body === undefined)) return result("succeeded_result_unavailable", stopReasons.result_response_invalid, true, false, { result_status: observed, retry_after_ms: 0 });
