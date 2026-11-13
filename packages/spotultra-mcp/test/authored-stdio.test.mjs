@@ -19,7 +19,7 @@ test("CLI setup provisions namespaces and stdio discovery stays offline without 
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   for (const key of Object.values(settings.environment)) delete env[key];
-  const data = join(directory, "spotultra-mcp-data");
+  const data = join(directory, "spotultra-data");
   const args = ["--home", join(directory, "state"), "--data-home", data];
   const setup = await run(process.execPath, [cli, "setup", ...args], { env, cwd: directory });
   assert.equal(JSON.parse(setup.stdout).data_root, data);

@@ -1,6 +1,6 @@
 # Local API operations and product data
 
-Status: first coding round authorized by the owner; Codex implements and Claude reviews. Superseded in part by [0005](0005-corpus-driven-api-operations.md): its operations, DAGs, shipped definitions and setup layout no longer apply.
+Status: first coding round authorized by the owner; Codex implements and Claude reviews. Superseded in part by [0005](0005-corpus-driven-api-operations.md): its operations, DAGs, shipped definitions and setup layout no longer apply. The data-directory default and layout are superseded by [0006](0006-user-data-directory-and-downloads.md).
 
 Date: 2026-11-12.
 

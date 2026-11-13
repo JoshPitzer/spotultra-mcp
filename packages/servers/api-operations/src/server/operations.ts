@@ -36,10 +36,12 @@ function executorReply(reply: CapabilityExecution): JsonObject {
   let value: unknown;
   try { value = JSON.parse(reply.text); } catch { refuse(errors.result_invalid); }
   if (!isObject(value)) refuse(errors.result_invalid);
+  if (reply.outcome !== "refused") return { ...value, execution_metrics: { ...reply.metrics } };
+  const { message, ...fields } = value;
   return {
-    ...value,
+    ...fields,
     execution_metrics: { ...reply.metrics },
-    ...(reply.outcome === "refused" ? { error: { code: reply.code ?? errors.refused.code, message: errors.refused.message } } : {}),
+    error: { code: reply.code ?? errors.refused.code, message: typeof message === "string" ? message : errors.refused.message },
   };
 }
 

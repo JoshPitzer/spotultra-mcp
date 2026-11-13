@@ -9,8 +9,8 @@ import type { InvocationContext, OperationCredentialSource } from "./ports/index
 
 export interface ApiOperationsRuntimeInput {
   readonly corpus_root: string;
-  readonly user_root: string;
-  readonly runtime_root: string;
+  readonly user_root?: string;
+  readonly downloads_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;

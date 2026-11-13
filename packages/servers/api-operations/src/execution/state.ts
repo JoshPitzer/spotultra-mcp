@@ -1,7 +1,6 @@
 import type { ComposedOperationRequest } from "../requests/index.js";
 import type { ResponsePolicy } from "./projection.js";
 import type { ResolvedOperation } from "./resolve.js";
-import type { ArtifactBinding } from "./artifacts.js";
 import type { ReconciliationTracking } from "../lifecycle/index.js";
 
 export interface ComposedTicket {
@@ -9,7 +8,6 @@ export interface ComposedTicket {
   readonly request: ComposedOperationRequest;
   readonly policy: ResponsePolicy;
   readonly linked: Readonly<Record<string, string>>;
-  readonly artifact?: ArtifactBinding;
 }
 
 export interface ResumeTicket {

@@ -126,7 +126,7 @@
     {
       "key": "operation_form",
       "name": "operation_form",
-      "description": "Read the exact input slots, fixed and application-owned fields, enums, wire policies, response choices and identity requirements for an operation identified by its corpus ID <plane-directory>/<number>. No sign-in or Microsoft call.",
+      "description": "Read the exact input slots, fixed and application-owned fields, enums, wire policies, response choices, file downloads and identity requirements for an operation identified by its corpus ID <plane-directory>/<number>. No sign-in or Microsoft call.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -151,7 +151,7 @@
     {
       "key": "operation_compose",
       "name": "operation_compose",
-      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write.",
+      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write. An operation that returns a file is refused with download_folder_unconfigured until the user has run spotultra-mcp setup --data-home <path>.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -186,37 +186,6 @@
           },
           "match": {
             "type": "object"
-          },
-          "artifact": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "mode"
-            ],
-            "properties": {
-              "mode": {
-                "enum": [
-                  "source",
-                  "sink"
-                ]
-              },
-              "binding": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "if": {
-              "properties": {
-                "mode": {
-                  "const": "source"
-                }
-              }
-            },
-            "then": {
-              "required": [
-                "binding"
-              ]
-            }
           }
         },
         "required": [
@@ -235,7 +204,7 @@
     {
       "key": "operation_send",
       "name": "operation_send",
-      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence.",
+      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved. File downloads are refused with download_folder_unconfigured before any request until the user has run spotultra-mcp setup --data-home <path>.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -285,37 +254,6 @@
           },
           "match": {
             "type": "object"
-          },
-          "artifact": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "mode"
-            ],
-            "properties": {
-              "mode": {
-                "enum": [
-                  "source",
-                  "sink"
-                ]
-              },
-              "binding": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "if": {
-              "properties": {
-                "mode": {
-                  "const": "source"
-                }
-              }
-            },
-            "then": {
-              "required": [
-                "binding"
-              ]
-            }
           }
         },
         "oneOf": [
@@ -459,7 +397,7 @@
     {
       "key": "operation_call",
       "name": "operation_call",
-      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. No automatic replay; inspect completion and truncation evidence.",
+      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. No automatic replay; inspect completion and truncation evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved. File downloads are refused with download_folder_unconfigured before any request until the user has run spotultra-mcp setup --data-home <path>.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -499,37 +437,6 @@
           },
           "match": {
             "type": "object"
-          },
-          "artifact": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "mode"
-            ],
-            "properties": {
-              "mode": {
-                "enum": [
-                  "source",
-                  "sink"
-                ]
-              },
-              "binding": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "if": {
-              "properties": {
-                "mode": {
-                  "const": "source"
-                }
-              }
-            },
-            "then": {
-              "required": [
-                "binding"
-              ]
-            }
           }
         }
       },

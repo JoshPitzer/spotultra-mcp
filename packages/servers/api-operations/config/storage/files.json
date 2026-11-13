@@ -1,7 +1,4 @@
 {
   "missing_error": "ENOENT",
-  "exists_error": "EEXIST",
-  "private_directory_mode": 448,
-  "private_file_mode": 384,
-  "group_other_permission_mask": 63
+  "exists_error": "EEXIST"
 }

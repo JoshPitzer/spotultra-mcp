@@ -1,6 +1,6 @@
 # Corpus-driven API operations
 
-Status: accepted by the owner. Supersedes the operation, DAG, shipped-definition and setup parts of [0004](0004-local-api-operations-and-data.md).
+Status: accepted by the owner. Supersedes the operation, DAG, shipped-definition and setup parts of [0004](0004-local-api-operations-and-data.md). Its setup layout is superseded by [0006](0006-user-data-directory-and-downloads.md).
 
 Date: 2026-11-12.
 

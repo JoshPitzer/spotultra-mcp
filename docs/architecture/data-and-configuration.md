@@ -10,7 +10,7 @@ This document defines maintained input ownership. The first pass includes JSON l
 | `packages/spotultra-mcp/data/` | The shipped registry of supported upstream identities, classifications, capabilities, and reference definitions. |
 | `packages/servers/<server>/config/` | Configuration privately owned by an authored server package, compiled into the build as JSON imports. |
 | Configured corpus root outside the installed artifact | The Fabric, Power BI and OneLake reference corpus read by `api-operations`. |
-| User-owned storage outside the installed artifact | User settings and additional permitted upstream definitions. |
+| User-owned storage outside the installed artifact | User settings and additional permitted upstream definitions in the state home; the user-chosen `spotultra-data` directory with user files and downloaded files. |
 | Package manifests | Package metadata and declared package dependencies. |
 
 Maintained data describes what is supported. Configuration selects and configures those supported capabilities for a deployment. Give each value or dataset one owner; keep connection values in configuration and refer to them from registry definitions rather than copying them.
@@ -63,7 +63,15 @@ User-added Microsoft upstream records must pass the same HTTPS origin, route, an
 
 ## Credentials and runtime state
 
-The explicit `setup` command creates `<state-home>/spotultra-mcp-data`, configurable with `--data-home` or `SPOTULTRA_DATA_HOME`, with private `user/servers/<capability>` and `runtime/servers/<capability>` directories. It never changes existing files. For `api-operations`, `user/servers/api-operations` is its `user_root` (optional `credential-bindings.json`) and `runtime/servers/api-operations` its `runtime_root` (private artifacts). See [API operations](../development/api-operations.md).
+Everything the product keeps on the user's machine apart from the state home lives in one user-chosen directory named `spotultra-data`. There is no default location. `setup --data-home <path>` creates it inside `<path>` (or uses `<path>` when it is already named `spotultra-data`) and records the absolute path in `<state-home>/data-location.json`; launches resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. "Not configured" is a normal state: the gateway and structured-data operations run without it.
+
+```text
+spotultra-data/
+  user/servers/<capability>/          user files, such as api-operations' optional credential-bindings.json
+  downloads/<plane>/<number>/<file>   files returned by API operations, as ordinary files
+```
+
+Composition passes `api-operations` its `user_root` (`user/servers/api-operations`) and `downloads_root` (`downloads`) only when `spotultra-data` is configured and present. `api-operations` knows only whether it received a downloads root; it does not assume a transport. No response data is written anywhere else. The state home holds `profile.json`, `data-location.json` and the authentication metadata under `auth/`. See [API operations](../development/api-operations.md) and [decision 0006](../decisions/0006-user-data-directory-and-downloads.md).
 
 Future Azure container hosting must read the corpus and read/write user/runtime content from Azure Storage through matching storage semantics. PostgreSQL is excluded. Local container disk is not planned as authoritative hosted state. Hosted owner namespaces must derive from verified caller authority.
 

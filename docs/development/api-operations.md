@@ -16,10 +16,32 @@ There is no default. Without a corpus root, gateway startup and offline server d
 
 ```sh
 npm run build
-node packages/spotultra-mcp/dist/cli.mjs setup
+node packages/spotultra-mcp/dist/cli.mjs setup --data-home <path>
 ```
 
-Setup creates private `user/servers/api-operations` and `runtime/servers/api-operations` directories under the data root (`<state-home>/spotultra-mcp-data`, or `--data-home` / `SPOTULTRA_DATA_HOME`). It never changes existing files. Use the same data root for setup and serving. The user directory may hold `credential-bindings.json`, which maps binding names to environment variables for artifact sources. The runtime directory holds private artifacts. Paths must be canonical, without symbolic-link ancestors.
+The user chooses where the `spotultra-data` directory lives; there is no default location. Setup creates `spotultra-data` inside `<path>` (or uses `<path>` itself when its last segment is already `spotultra-data`), creates `user/servers/api-operations` and `downloads/` inside it without changing existing files, and records the chosen absolute path in `<state-home>/data-location.json`. Later launches use it without being told again. A launch resolves the location from `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. Running setup again with another path replaces the recorded value and provisions the new directory; the old one is neither moved nor deleted. `setup` without `--data-home` fails with `data_home_required`. Paths must be canonical, without symbolic-link ancestors.
+
+`user/servers/api-operations` may hold `credential-bindings.json`, which maps credential binding names to environment variables.
+
+Without `spotultra-data` (never set up, or the recorded directory no longer exists) the gateway and every structured-data operation still work; only file downloads are refused.
+
+## File downloads
+
+An operation whose contract response variant has a binary root returns a file. The operation executor streams the body, without buffering and with no size limit, to an ordinary file at `spotultra-data/downloads/<plane-directory>/<number>/<filename>` and returns:
+
+```json
+{ "download": { "path": "/Users/me/Documents/spotultra-data/downloads/power-bi/289/dax-query.arrow", "filename": "dax-query.arrow", "media_type": "application/vnd.apache.arrow.stream", "sha256": "…", "bytes": 52428800 } }
+```
+
+The client must tell the user where the file was saved. The client is never asked for, and cannot supply, a destination.
+
+- Filename: the response's `Content-Disposition` filename when the service sends one, otherwise the contract's declared logical filename, otherwise `response.bin`. It is reduced to one safe path segment: `/`, `\` and control characters become `_`, and leading dots and spaces are removed (`../../etc/passwd` becomes `_.._etc_passwd`).
+- An existing file is never overwritten: a collision gets a short random suffix before the extension (`dax-query-3f9a1c.arrow`).
+- The body is written to a hidden `.<random>.partial` file in the same folder and renamed into place when the stream ends. A failed stream (`download_incomplete`), a write failure (`download_write_failed`) or a cancellation (`operation_cancelled`) removes the partial file.
+- `request_timeout_ms` bounds a download only until its headers arrive. Error statuses still produce `api_error_response`, and a wire policy's `response_media_types` list is still enforced. The Fabric long-running result fetch downloads through the same path.
+- When the application supplied no downloads root, an operation that can return a file is refused with `download_folder_unconfigured` at compose, at a direct send and at an `lro_operation_id` continuation, before any request is sent. The refusal message tells the user to run `spotultra-mcp setup --data-home <path>`.
+
+`operation_form` lists the statuses that return a file under `file_downloads`.
 
 ## Operation identity
 
@@ -32,7 +54,7 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 | `operation_search` | Search the corpus by text, provider, domain, area, method, path template or effect. Offline. |
 | `operation_hierarchy` | Browse provider, domain and area categories with counts. Offline. |
 | `operation_describe` | Summary, contract, documents, identity requirements and `operation_sha256`. Offline. |
-| `operation_form` | Input slots, fixed and application-owned fields, enums, wire policies and response choices. Offline. |
+| `operation_form` | Input slots, fixed and application-owned fields, enums, wire policies, response choices and file-download statuses. Offline. |
 | `operation_compose` | Build an exact request from slot-keyed input and return an account-bound, single-use digest for review. Sends nothing. |
 | `operation_send` | Send a composed request once by its digest; a read may instead be sent with `id`, `operation_sha256` and `input`. Also follows a `resume_token` or `lro_operation_id` with declared follow-up reads. |
 | `operation_call` | Execute one read directly. Writes are refused with `compose_required`. |
@@ -49,4 +71,4 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 
 Execution uses the explicitly selected Microsoft account. Operations whose contract requires application identity need confidential application credentials in the same tenant. The server never opens a browser.
 
-See [limitations](../limitations.md) and [decision 0005](../decisions/0005-corpus-driven-api-operations.md).
+See [limitations](../limitations.md), [decision 0005](../decisions/0005-corpus-driven-api-operations.md) and [decision 0006](../decisions/0006-user-data-directory-and-downloads.md).

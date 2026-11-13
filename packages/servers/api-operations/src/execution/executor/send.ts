@@ -1,9 +1,9 @@
 import type { CapabilityExecution } from "../../ports/index.js";
 import { shared } from "../../shared/config.js";
 import type { InvocationContext } from "../../ports/index.js";
-import { revalidateArtifact, sinkArtifact } from "../artifacts.js";
 import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
+import { requireDownloads } from "../download-policy.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
 import { responsePolicy } from "../projection.js";
@@ -29,13 +29,12 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
     const entry = ticket.operation.entry;
     requireOperationDigest({ operation_sha256: entry.contract_sha256 }, await parts.resolver.load(entry.provider, entry.reference_id));
     await verifyLinkedDigests(ticket.linked, parts.resolver);
-    await revalidateArtifact(parts.input, ticket.artifact, context, signal);
     return await sendComposed(parts, ticket, context, observation, input.wait_for_completion === false, signal);
   } finally { clearTicket(ticket); }
 };
 
 const direct: Mode = async (parts, input, context, observation, signal) => {
-  const ticket = await composeOperation(parts.input, parts.resolver, { ...input, values: input.values ?? {} }, context, signal, (operation) => {
+  const ticket = await composeOperation(parts.input, parts.resolver, { ...input, values: input.values ?? {} }, (operation) => {
     if (operation.entry.effect !== "read") throw new OperationExecutorError(codes.write_requires_compose);
   });
   try {
@@ -60,8 +59,8 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
   requireOperationDigest(input, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.lifecycle.kind === "fabric_core_lro");
   if (!variant) throw new OperationExecutorError(shared.codes.lro_not_declared);
-  const artifact = sinkArtifact(parts.input, operation, input.artifact);
-  const plan = { operation, policy: responsePolicy(input, parts.input), linked: {}, ...(artifact ? { artifact } : {}) };
+  requireDownloads(parts.input, operation);
+  const plan = { operation, policy: responsePolicy(input, parts.input), linked: {} };
   const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
   return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId }, context, observation, signal);
 };

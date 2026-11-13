@@ -9,7 +9,13 @@ npm run build
 
 The executable is `packages/spotultra-mcp/dist/cli.mjs`. Register one command-based MCP server in your client using `node` and the executable's absolute path. No client configuration is modified automatically.
 
-Before using the authored API operations server, run `node packages/spotultra-mcp/dist/cli.mjs setup` and configure the reference corpus root with `--corpus-root`, `SPOTULTRA_CORPUS_ROOT` or the profile `corpus_root` setting. Setup creates the user and runtime namespaces in a dedicated `spotultra-mcp-data` directory beneath the configured state home and never changes existing files. `--data-home` or `SPOTULTRA_DATA_HOME` selects another data root for setup and serving. See [API operations](api-operations.md).
+Configure the reference corpus root for the authored API operations server with `--corpus-root`, `SPOTULTRA_CORPUS_ROOT` or the profile `corpus_root` setting. To let API operations save the files they return, choose once where the `spotultra-data` directory lives:
+
+```sh
+node packages/spotultra-mcp/dist/cli.mjs setup --data-home <path>
+```
+
+Setup creates `spotultra-data` inside `<path>` (or uses `<path>` when it is already named `spotultra-data`), never changes existing files, and records the choice in `<state-home>/data-location.json` so the stdio server uses it on every later launch. There is no default location, and `setup` without `--data-home` fails. `--data-home` or `SPOTULTRA_DATA_HOME` at launch overrides the recorded choice. Without `spotultra-data`, everything except file downloads keeps working. See [API operations](api-operations.md).
 
 The build also runs `npm run link:bin`, which refreshes the workspace executable link after the bundle exists. This uses npm's bin-link handling with lifecycle scripts disabled. It does not start the CLI or authenticate.
 
@@ -46,7 +52,7 @@ Mixed-audience MSAL cache operations are serialized without serializing Microsof
 
 Storage locations, environment-variable names, browser commands, token-resource scopes, and limits are owned by [runtime.json](../../packages/spotultra-mcp/config/runtime.json). Default macOS user state is beneath the user's Application Support directory. Tokens remain in protected persistence; the user profile and selection metadata contain identifiers and settings only.
 
-`--home` or `SPOTULTRA_HOME` overrides the state root. `--config` or `SPOTULTRA_CONFIG` selects a profile file. Authentication and corpus-root precedence is command line, environment, then profile; authentication then falls back to the maintained mode default. Tenant and user-owned client identifiers have no built-in default.
+`--home` or `SPOTULTRA_HOME` overrides the state root, which also holds `data-location.json`. `--config` or `SPOTULTRA_CONFIG` selects a profile file. Authentication and corpus-root precedence is command line, environment, then profile; authentication then falls back to the maintained mode default. Tenant and user-owned client identifiers have no built-in default.
 
 The profile follows [profile.schema.json](../../packages/spotultra-mcp/config/profile.schema.json). It can select authentication, set the corpus root, explicitly disable known server IDs, and add Microsoft definitions that satisfy the maintained origin/resource/route policy. Duplicate IDs are rejected. Updates do not write into shipped definitions or overwrite user state.
 

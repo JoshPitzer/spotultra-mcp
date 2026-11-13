@@ -229,10 +229,15 @@
       "additionalProperties": false,
       "required": [
         "profile_file",
+        "data_location_file",
         "platforms"
       ],
       "properties": {
         "profile_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_location_file": {
           "type": "string",
           "minLength": 1
         },
@@ -492,8 +497,8 @@
       "required": [
         "directory",
         "user_directory",
-        "runtime_directory",
-        "servers_directory"
+        "servers_directory",
+        "downloads_directory"
       ],
       "properties": {
         "directory": {
@@ -504,11 +509,11 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
-        "runtime_directory": {
+        "servers_directory": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
-        "servers_directory": {
+        "downloads_directory": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         }

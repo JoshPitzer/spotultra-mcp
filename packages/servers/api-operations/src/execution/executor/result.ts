@@ -1,10 +1,12 @@
 import type { LoadedOperationContract } from "../../contracts/index.js";
 import type { FailedRequest, LifecycleResponse, LifecycleResult } from "../../lifecycle/index.js";
-import type { RequestEnum } from "../../ports/index.js";
+import type { DownloadedFile, RequestEnum } from "../../ports/index.js";
 import type { InvocationContext } from "../../ports/index.js";
 import { shared } from "../../shared/config.js";
 import { executionConfig } from "../config.js";
+import { dispositionFilename } from "../disposition.js";
 import { watchBody } from "../download.js";
+import { downloadsUnconfigured } from "../download-policy.js";
 import { OperationExecutorError } from "../errors.js";
 import { contractStatus } from "../lifecycle.js";
 import { isBinaryResponse, projectResponse } from "../projection.js";
@@ -30,30 +32,30 @@ async function responseTarget(parts: ExecutorParts, plan: SendPlan, result: Life
   return undefined;
 }
 
-async function sink(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
-  if (plan.artifact?.mode !== "sink") throw new OperationExecutorError(codes.artifact_sink_required);
-  const store = parts.input.artifacts;
-  if (!store) throw new OperationExecutorError(codes.artifact_store_unavailable);
-  if (!(response.body instanceof ReadableStream)) throw new OperationExecutorError(codes.artifact_download_incomplete, { http_status: response.status });
-  const declaration = target.contract.responseVariants.find((variant) => variant.status === target.status)?.privateArtifactOutput;
+async function save(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, signal?: AbortSignal): Promise<DownloadedFile> {
+  const writer = parts.input.downloads;
+  if (!writer) throw downloadsUnconfigured();
+  if (!(response.body instanceof ReadableStream)) throw new OperationExecutorError(codes.download_incomplete, { http_status: response.status });
+  const declared = target.contract.responseVariants.find((variant) => variant.status === target.status)?.privateArtifactOutput?.logicalFilename;
+  const sent = dispositionFilename(response.headers);
   const mediaType = "media_type" in response && typeof response.media_type === "string" && response.media_type ? response.media_type : shared.http.media_types.octet_stream;
   const entry = plan.operation.entry;
-  const filename = declaration?.logicalFilename ?? executionConfig.artifacts.default_logical_filename;
+  const filenames = [sent, declared].filter((name): name is string => typeof name === "string");
   const body = watchBody(response.body);
   try {
-    return await store.write({ body: body.stream, filename, media_type: mediaType, operation_id: entry.id, contract_sha256: entry.contract_sha256 }, context, signal);
+    return await writer.write({ body: body.stream, plane: entry.provider, number: entry.reference_id, filenames, media_type: mediaType }, signal);
   } catch (error) {
     await body.stream.cancel().catch(() => undefined);
     if (signal?.aborted) throw new OperationExecutorError(codes.operation_cancelled);
-    if (body.failed()) throw new OperationExecutorError(codes.artifact_download_incomplete, { http_status: response.status });
+    if (body.failed()) throw new OperationExecutorError(codes.download_incomplete, { http_status: response.status });
     throw error;
   }
 }
 
-async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, context: InvocationContext, signal?: AbortSignal): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
+async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, signal?: AbortSignal): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
   const target = await responseTarget(parts, plan, result);
   if (!target) return { document: {}, truncated: false };
-  if (isBinaryResponse(target.contract, target.status)) return { document: { artifact: await sink(parts, plan, target, result.response, context, signal) }, truncated: false };
+  if (isBinaryResponse(target.contract, target.status)) return { document: { download: await save(parts, plan, target, result.response, signal) }, truncated: false };
   const wirePolicy = plan.operation.entry.wire_policy;
   const response = projectResponse(parts.input, target.contract, result.response, target.enums, plan.policy, {
     status: target.status,
@@ -82,7 +84,7 @@ export async function finish(parts: ExecutorParts, plan: SendPlan, status: numbe
   const resume = tracking
     ? { resume_token: parts.resumes.issue({ provider: entry.provider, id: entry.reference_id, source_digest: entry.contract_sha256, variant_status: status, tracking, policy: plan.policy, linked: plan.linked }, context) }
     : {};
-  const projected = await responseDocument(parts, plan, result, context, signal);
+  const projected = await responseDocument(parts, plan, result, signal);
   return {
     plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status,
     ...lifecycle, ...resume, ...failureDocument(parts, result), ...projected.document,

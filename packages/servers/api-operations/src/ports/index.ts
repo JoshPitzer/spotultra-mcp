@@ -53,17 +53,24 @@ export interface OperationExecutorLimits {
   readonly projection: ProjectionLimits;
 }
 
-export interface ArtifactSource {
-  readonly binding: string;
-  readonly filename: string;
+export interface DownloadRequest {
+  readonly body: ReadableStream<Uint8Array>;
+  readonly plane: string;
+  readonly number: string;
+  readonly filenames: readonly string[];
   readonly media_type: string;
-  readonly bytes: Uint8Array;
-  readonly sha256: string;
 }
 
-export interface OperationArtifactStore {
-  read(binding: string, context: InvocationContext, signal?: AbortSignal): Promise<ArtifactSource>;
-  write(input: { readonly body: ReadableStream<Uint8Array>; readonly filename: string; readonly media_type: string; readonly operation_id: string; readonly contract_sha256: string }, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
+export interface DownloadedFile {
+  readonly path: string;
+  readonly filename: string;
+  readonly media_type: string;
+  readonly sha256: string;
+  readonly bytes: number;
+}
+
+export interface OperationDownloadWriter {
+  write(request: DownloadRequest, signal?: AbortSignal): Promise<DownloadedFile>;
 }
 
 export interface OperationExecutorInput {
@@ -74,7 +81,7 @@ export interface OperationExecutorInput {
   readonly lifecycle: LifecycleLimits;
   readonly contract: ContractLoaderOptions;
   readonly bindings?: { resolve(name: string): Uint8Array | null };
-  readonly artifacts?: OperationArtifactStore;
+  readonly downloads?: OperationDownloadWriter;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;

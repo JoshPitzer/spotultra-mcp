@@ -1,10 +1,9 @@
 import { composeRequest, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
-import type { InvocationContext } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
-import { composeArtifact } from "./artifacts.js";
 import { executionConfig } from "./config.js";
+import { requireDownloads } from "./download-policy.js";
 import { linkedDigests } from "./links.js";
 import { object, OperationExecutorError } from "./errors.js";
 import { responsePolicy } from "./projection.js";
@@ -32,17 +31,17 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
   });
 }
 
-export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, context: InvocationContext, signal?: AbortSignal, admit?: (operation: ResolvedOperation) => void): Promise<ComposedTicket> {
+export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void): Promise<ComposedTicket> {
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
   if (!object(request.values)) throw new OperationExecutorError(codes.invalid_input);
   const policy = responsePolicy(request, input);
   admit?.(operation);
+  requireDownloads(input, operation);
   const composed = composeResolved(input, operation, request.values);
-  const artifact = await composeArtifact(input, operation, composed, request.artifact, context, signal);
   const linked = await linkedDigests(operation, resolver);
-  return { operation, request: artifact.request, policy, linked, ...(artifact.binding ? { artifact: artifact.binding } : {}) };
+  return { operation, request: composed, policy, linked };
 }
 
 export function compositionDocument(ticket: ComposedTicket, digest: string, ttl: number): Readonly<Record<string, unknown>> {
@@ -53,6 +52,5 @@ export function compositionDocument(ticket: ComposedTicket, digest: string, ttl:
     effect: ticket.operation.entry.effect, response_policy: ticket.policy,
     linked_contracts: ticket.linked,
     ...(ticket.operation.contract.concurrency ? { server_managed_concurrency: ticket.operation.contract.concurrency } : {}),
-    ...(ticket.artifact ? { artifact: ticket.artifact } : {}),
   };
 }

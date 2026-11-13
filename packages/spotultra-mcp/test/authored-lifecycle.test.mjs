@@ -10,7 +10,7 @@ async function configured(t) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-lifecycle-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, {
-    home: join(directory, "state"), data_home: join(directory, "spotultra-mcp-data"), profile: join(directory, "profile.json"),
+    home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"),
   });
   const { corpus_root: _ignored, ...unconfigured } = configuration;
   return { directory, unconfigured };

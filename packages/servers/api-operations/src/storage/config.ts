@@ -1,6 +1,6 @@
-import artifacts from "../../config/storage/artifacts.json" with { type: "json" };
 import bindings from "../../config/storage/bindings.json" with { type: "json" };
+import downloads from "../../config/storage/downloads.json" with { type: "json" };
 import errors from "../../config/storage/errors.json" with { type: "json" };
 import files from "../../config/storage/files.json" with { type: "json" };
 
-export const storageConfig = { artifacts, bindings, errors, files };
+export const storageConfig = { bindings, downloads, errors, files };

@@ -4,7 +4,7 @@ import { createGateway, GatewayError, type Gateway, type ResolvedUpstream, type 
 import { createUpstreamProvider } from "@spotultra/upstream-mcp";
 import { ApiOperationsError, createApiOperationsRuntime, createApiOperationsServer, type ApiOperationsRuntime, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { serverDataPaths } from "../data/setup.js";
+import { availableDataPaths } from "../data/setup.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
 
 export interface Application {
@@ -71,11 +71,10 @@ export async function createApplication(configuration: ApplicationConfiguration)
       let runtime: ApiOperationsRuntime | undefined;
       let host: PrivateServerHandle | undefined;
       try {
-        const paths = serverDataPaths(configuration.data_home, namespace, configuration.settings.data);
+        const paths = await availableDataPaths(configuration.data_home, namespace, configuration.settings.data);
         runtime = await createApiOperationsRuntime({
           corpus_root: corpusRoot,
-          user_root: paths.user,
-          runtime_root: paths.runtime,
+          ...(paths === undefined ? {} : { user_root: paths.user, downloads_root: paths.downloads }),
           invocation,
           credentials: {
             async acquire(resource, context, signal) {

@@ -19,13 +19,13 @@ The implementation targets Node.js 26 and npm 11. Build from the repository root
 ```sh
 npm ci
 npm run build
-node packages/spotultra-mcp/dist/cli.mjs setup
+node packages/spotultra-mcp/dist/cli.mjs setup --data-home <path>
 node packages/spotultra-mcp/dist/cli.mjs --help
 ```
 
 Register one command-based MCP connection using `node` and the absolute path to `packages/spotultra-mcp/dist/cli.mjs`, adding `--corpus-root <corpus-root>` (or setting `SPOTULTRA_CORPUS_ROOT`) to enable the API operations server. See [local setup](docs/development/local-setup.md) for sign-in and configuration, [gateway usage](docs/development/gateway-usage.md) for progressive discovery, and [limitations](docs/limitations.md) for the exact first-pass boundaries.
 
-Setup provisions a dedicated `spotultra-mcp-data` directory with separate user and runtime namespaces. See [API operations and data setup](docs/development/api-operations.md). The [first-pass decision](docs/decisions/0003-stdio-first-implementation.md), [local API/data decision](docs/decisions/0004-local-api-operations-and-data.md) and [corpus-driven API operations decision](docs/decisions/0005-corpus-driven-api-operations.md) record concrete choices. Remaining choices are maintained in the [open-decisions list](docs/decisions/open-decisions.md).
+Setup requires you to choose where the `spotultra-data` directory lives (there is no default); it holds your user files and the files that API operations download, and the choice is remembered for later launches. See [API operations and data setup](docs/development/api-operations.md). The [first-pass decision](docs/decisions/0003-stdio-first-implementation.md), [local API/data decision](docs/decisions/0004-local-api-operations-and-data.md) [corpus-driven API operations decision](docs/decisions/0005-corpus-driven-api-operations.md) and [user data directory decision](docs/decisions/0006-user-data-directory-and-downloads.md) record concrete choices. Remaining choices are maintained in the [open-decisions list](docs/decisions/open-decisions.md).
 
 The reference repositories supply context and do not constrain implementation choices.
 

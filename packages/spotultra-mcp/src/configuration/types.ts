@@ -30,6 +30,7 @@ export interface RuntimeSettings {
   }>>;
   readonly storage: {
     readonly profile_file: string;
+    readonly data_location_file: string;
     readonly platforms: Readonly<Record<string, { readonly base: "home" | "environment"; readonly environment?: string; readonly segments: readonly string[] }>>;
   };
   readonly endpoint_policy: {
@@ -72,7 +73,8 @@ export interface ApplicationConfiguration {
   readonly profile: UserProfile;
   readonly profile_path: string;
   readonly home: string;
-  readonly data_home: string;
+  readonly data_home?: string;
+  readonly data_location_path: string;
   readonly corpus_root?: string;
   readonly tool_schema: JsonObject;
   readonly definitions: readonly UpstreamDefinition[];

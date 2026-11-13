@@ -3,7 +3,7 @@ import { executionConfig } from "./config.js";
 import { resolveRequestSlots, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import type { ResolvedOperation } from "./resolve.js";
-import { artifactDeclarations } from "./artifacts.js";
+import { downloadDeclarations } from "./download-policy.js";
 import { object, OperationExecutorError } from "./errors.js";
 
 export async function operationForm(input: OperationExecutorInput, operation: ResolvedOperation): Promise<Readonly<Record<string, unknown>>> {
@@ -21,7 +21,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
     execution_identity: operation.contract.executionIdentity, slots,
     selectable_response_paths: operation.contract.selectablePaths,
     response_variants: operation.contract.responseVariants.map((variant) => ({ status: variant.status, lifecycle: variant.lifecycle, selectable_paths: variant.selectablePaths, headers: variant.headers ?? [] })),
-    artifact_policies: artifactDeclarations(operation), instructions: instructions.members,
+    file_downloads: downloadDeclarations(operation), instructions: instructions.members,
     ...(operation.entry.wire_policy ? { wire_policy: operation.entry.wire_policy } : {}),
     response_limits: input.limits.projection,
   };

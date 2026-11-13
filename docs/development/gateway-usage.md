@@ -2,7 +2,7 @@
 
 The client sees one broker, `spotultra_gateway`. Adding a catalog entry does not add a client-facing tool or preload its schemas into the client's context.
 
-The same broker reaches the authored `spotultra/api-operations` server once its corpus root is configured. Run the CLI `setup` command to provision its user and runtime directories, then search and describe its `operation_*` tools. The outer gateway schema digest and the inner `operation_sha256` protect distinct definitions. See [API operations](api-operations.md).
+The same broker reaches the authored `spotultra/api-operations` server once its corpus root is configured. Run `setup --data-home <path>` once to choose where `spotultra-data` lives (needed only for operations that return a file; those files are saved under `spotultra-data/downloads` and the result gives their path), then search and describe its `operation_*` tools. The outer gateway schema digest and the inner `operation_sha256` protect distinct definitions. See [API operations](api-operations.md).
 
 ## Search servers offline
 

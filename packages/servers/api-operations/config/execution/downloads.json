@@ -1,0 +1,8 @@
+{
+  "disposition_header": "content-disposition",
+  "extended_filename": { "source": "(?:^|;)\\s*filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)", "flags": "iu" },
+  "plain_filename": { "source": "(?:^|;)\\s*filename\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^;]+))", "flags": "iu" },
+  "quoted_escape": { "source": "\\\\(.)", "flags": "gu" },
+  "quoted_escape_replacement": "$1",
+  "unconfigured_message": "This operation returns a file, and file downloads need the spotultra-data folder, which is not set up. No request was sent. Ask the user to run 'spotultra-mcp setup --data-home <path>' to choose the folder in which spotultra-data is created, then restart the MCP client and try again."
+}
