@@ -1,0 +1,43 @@
+{
+  "name": "spotultra-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
+  "bin": {
+    "spotultra-mcp": "dist/cli.mjs"
+  },
+  "files": [
+    "dist/cli.mjs",
+    "dist/cli.mjs.LEGAL.txt",
+    "config",
+    "data"
+  ],
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "spotultra": {
+    "runtime": "config/runtime.json",
+    "runtime_schema": "config/runtime.schema.json",
+    "profile_schema": "config/profile.schema.json",
+    "upstreams_schema": "config/upstreams.schema.json",
+    "tool_schema": "config/gateway-tool.schema.json",
+    "catalog": "data/microsoft-upstreams.json"
+  },
+  "dependencies": {
+    "@azure/msal-node": "7.2.1",
+    "@azure/msal-node-extensions": "5.6.1",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1"
+  },
+  "devDependencies": {
+    "@spotultra/authentication": "0.0.0",
+    "@spotultra/gateway-core": "0.0.0",
+    "@spotultra/upstream-mcp": "0.0.0",
+    "@spotultra/server-api-operations": "0.0.0"
+  }
+}

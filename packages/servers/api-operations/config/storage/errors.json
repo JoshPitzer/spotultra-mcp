@@ -1,0 +1,20 @@
+{
+  "unavailable": { "code": "storage_unavailable", "message": "The local data store could not complete the request." },
+  "path_invalid": { "code": "storage_path_invalid", "message": "A local data directory must be an absolute non-root path." },
+  "path_outside": { "code": "storage_path_invalid", "message": "A data object is outside its configured directory." },
+  "path_refused": { "code": "storage_path_refused", "message": "A data directory must not contain symbolic links or non-directory components." },
+  "path_unresolved": { "code": "storage_path_refused", "message": "A data directory did not resolve to its configured location." },
+  "permissions_refused": { "code": "storage_permissions_refused", "message": "Runtime directories require owner-only permissions." },
+  "bindings_invalid": { "code": "credential_bindings_invalid", "message": "A credential binding must reference a named environment value and an encoding." },
+  "artifact": {
+    "message": "The private artifact store could not complete the request.",
+    "codes": {
+      "owner_invalid": "artifact_owner_invalid",
+      "permissions_refused": "artifact_permissions_refused",
+      "source_unavailable": "artifact_source_unavailable",
+      "sink_failed": "artifact_sink_failed",
+      "capacity_exceeded": "artifact_capacity_exceeded",
+      "cleanup_failed": "artifact_cleanup_failed"
+    }
+  }
+}

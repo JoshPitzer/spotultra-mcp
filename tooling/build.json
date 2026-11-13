@@ -1,0 +1,22 @@
+{
+  "entryPoints": ["packages/spotultra-mcp/src/cli/main.ts"],
+  "outfile": "packages/spotultra-mcp/dist/cli.mjs",
+  "bundle": true,
+  "platform": "node",
+  "format": "esm",
+  "target": "node26",
+  "minify": true,
+  "legalComments": "external",
+  "sourcemap": false,
+  "external": [
+    "@modelcontextprotocol/server",
+    "@modelcontextprotocol/server/*",
+    "@modelcontextprotocol/client",
+    "@modelcontextprotocol/client/*",
+    "@azure/msal-node",
+    "@azure/msal-node-extensions",
+    "ajv",
+    "ajv/*",
+    "ajv-formats"
+  ]
+}

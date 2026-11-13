@@ -1,0 +1,25 @@
+{
+  "roots": ["packages/servers/api-operations/src"],
+  "extensions": [".ts"],
+  "allowedNumbers": [0, 1],
+  "allowedStrings": [""],
+  "parserPlugins": ["typescript"],
+  "valueExpressionTypes": ["TSAsExpression", "TSNonNullExpression", "TSSatisfiesExpression", "TSInstantiationExpression"],
+  "valueExpressionField": "expression",
+  "typePrefix": "TS",
+  "moduleDeclarationTypes": ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"],
+  "moduleDeclarationSkippedFields": ["source", "attributes"],
+  "keyParents": { "ObjectProperty": "key", "ObjectMethod": "key", "ClassProperty": "key", "ClassMethod": "key", "MemberExpression": "property", "OptionalMemberExpression": "property" },
+  "propertyOperators": ["in"],
+  "typeofOperator": "typeof",
+  "negation": "-",
+  "ignoredFields": ["loc", "type", "leadingComments", "trailingComments", "innerComments", "extra"],
+  "labels": {
+    "string": "string literal",
+    "number": "numeric literal",
+    "regex": "regular expression literal",
+    "template": "template literal text",
+    "clean": "Authored source holds no data literals.",
+    "summary": "data literals found"
+  }
+}

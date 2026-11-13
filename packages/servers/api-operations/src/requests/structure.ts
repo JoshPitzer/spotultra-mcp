@@ -1,0 +1,43 @@
+import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
+import { dataKeys, place } from "./json.js";
+import { MEMBER_SEPARATOR, indexPath, memberPath } from "../shared/addresses.js";
+import { requestsConfig } from "./config.js";
+import type { RequestViolation, ResolvedDescriptor, ResolvedMember } from "./types.js";
+
+const codes = requestsConfig.violations.codes;
+
+export function normalizeStructure(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[]): unknown {
+  if (descriptor.type === "dynamic_scalar") return value;
+  if (descriptor.type === "array" && descriptor.items && Array.isArray(value)) return value.map((entry, index) => normalizeStructure(entry, descriptor.items!, key, indexPath(path, index), violations));
+  if (!descriptor.members || !isPlainJsonObject(value)) return value;
+  const declared = new Map(descriptor.members.map((member) => [member.name, member]));
+  const output = Object.create(null) as Record<string, unknown>;
+  for (const name of dataKeys(value)) {
+    const raw = readOwnDataValue(value, name).value;
+    const member = declared.get(name);
+    const branch = descriptor.members.filter((entry) => entry.name.startsWith(name + MEMBER_SEPARATOR)).map((entry) => ({ ...entry, name: entry.name.slice(name.length + MEMBER_SEPARATOR.length) }));
+    const normalized = member ? normalizeStructure(raw, member, key, memberPath(path, name), violations)
+      : branch.length && isPlainJsonObject(raw) ? normalizeStructure(raw, { type: "object", members: branch }, key, memberPath(path, name), violations) : raw;
+    if (!place(output, name, normalized)) violations.push({ key, path: memberPath(path, name), code: codes.malformed_value });
+  }
+  return output;
+}
+
+export function validateUnknownMembers(value: object, members: readonly ResolvedMember[], key: string, path: string, violations: RequestViolation[]): void {
+  const branches = new Map<string, ResolvedMember[]>();
+  for (const member of members) {
+    const [head, ...tail] = member.name.split(MEMBER_SEPARATOR);
+    if (!head) continue;
+    const existing = branches.get(head) ?? [];
+    existing.push(tail.length ? { ...member, name: tail.join(MEMBER_SEPARATOR) } : member);
+    branches.set(head, existing);
+  }
+  for (const name of dataKeys(value)) {
+    const branch = branches.get(name);
+    if (!branch) { violations.push({ key, path: memberPath(path, name), code: codes.unknown_member }); continue; }
+    if (members.some((member) => member.name === name)) continue;
+    const nested = readOwnDataValue(value, name).value;
+    if (!isPlainJsonObject(nested)) { violations.push({ key, path: memberPath(path, name), code: codes.wrong_type }); continue; }
+    validateUnknownMembers(nested, branch, key, memberPath(path, name), violations);
+  }
+}

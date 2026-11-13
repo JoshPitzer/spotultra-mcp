@@ -1,0 +1,42 @@
+import type { JsonObject, JsonValue, UpstreamDefinition, UpstreamTool } from "../contracts/types.js";
+
+function matches(query: string | undefined, text: string): boolean {
+  const terms = (query ?? "").normalize("NFKC").toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  const haystack = text.normalize("NFKC").toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
+
+function summary(text: string, chars: number): JsonObject {
+  return { description: text.slice(0, chars), description_truncated: text.length > chars };
+}
+
+export function page(items: readonly JsonValue[], offset: number, limit: number): JsonObject {
+  const values = items.slice(offset, offset + limit);
+  const next = offset + values.length;
+  return { items: values, total: items.length, offset, limit, next_offset: next < items.length ? next : null };
+}
+
+export function searchServers(definitions: readonly UpstreamDefinition[], query: string | undefined, chars: number): JsonObject[] {
+  return definitions
+    .filter((server) => matches(query, [server.id, server.name, server.description, ...server.keywords].join(" ")))
+    .map((server) => ({
+      server_id: server.id,
+      name: server.name,
+      kind: server.kind,
+      source: server.source ?? "unknown",
+      ...summary(server.description, chars),
+      required_context: [...server.context],
+      requirements: [...server.requirements],
+    }));
+}
+
+export function searchTools(tools: readonly UpstreamTool[], query: string | undefined, chars: number): JsonObject[] {
+  return tools
+    .filter((tool) => matches(query, [tool.name, tool.title ?? "", tool.description ?? ""].join(" ")))
+    .map((tool) => ({
+      tool: tool.name,
+      ...(tool.title === undefined ? {} : { title: tool.title }),
+      ...summary(tool.description ?? "", chars),
+      ...(tool.annotations === undefined ? {} : { annotations: tool.annotations }),
+    }));
+}

@@ -1,0 +1,7 @@
+{
+  "separator": "/",
+  "network_prefix": "//",
+  "query_delimiter": "?",
+  "current_segment": ".",
+  "parent_segment": ".."
+}

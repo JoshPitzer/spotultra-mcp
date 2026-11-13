@@ -1,0 +1,96 @@
+import type { LoadedOperationContract, ResponseMember } from "../contracts/index.js";
+import { normalizeResponseMatch, projectOperationResponse } from "../responses/index.js";
+import type { OperationEngineInput, RequestEnum } from "../ports/index.js";
+import type { LifecycleResponse } from "../lifecycle/index.js";
+import { shared } from "../shared/config.js";
+import { pattern } from "../shared/pattern.js";
+import { executionConfig } from "./config.js";
+import { OperationEngineError } from "./errors.js";
+import { decodeXmlResponse } from "./xml.js";
+
+const codes = executionConfig.codes;
+const projection = executionConfig.projection;
+const headerBoolean = pattern(projection.header_boolean);
+const decimalInteger = pattern(shared.patterns.decimal_integer);
+
+export interface ResponsePolicy {
+  readonly select: readonly string[];
+  readonly maxItems: number;
+  readonly maxBytes: number;
+  readonly match?: unknown;
+}
+
+export function responsePolicy(input: Record<string, unknown>, settings: OperationEngineInput): ResponsePolicy {
+  const limits = settings.limits.projection;
+  const select = input.select ?? [];
+  const maxItems = input.max_items ?? limits.defaultMaxItems;
+  const maxBytes = input.max_bytes ?? limits.defaultMaxBytes;
+  if (!Array.isArray(select) || select.length > limits.maxSelectPaths || new Set(select).size !== select.length
+    || select.some((path) => typeof path !== "string" || !path || Buffer.byteLength(path) > limits.maxPathBytes)
+    || !Number.isSafeInteger(maxItems) || (maxItems as number) < limits.minMaxItems || (maxItems as number) > limits.maxMaxItems
+    || !Number.isSafeInteger(maxBytes) || (maxBytes as number) < limits.minMaxBytes || (maxBytes as number) > limits.maxMaxBytes) throw new OperationEngineError(codes.projection_request_invalid);
+  return { select: select as string[], maxItems: maxItems as number, maxBytes: maxBytes as number, ...(input.match === undefined ? {} : { match: input.match }) };
+}
+
+function headerValue(value: string, member: ResponseMember): unknown {
+  if (member.type === "string") return value;
+  if (member.type === "boolean" && headerBoolean.test(value)) return value.toLowerCase() === shared.text.true_text;
+  if (member.type === "integer" && decimalInteger.test(value) && Number.isSafeInteger(Number(value))) return Number(value);
+  if (member.type === "number" && value.trim() === value && value !== "" && Number.isFinite(Number(value))) return Number(value);
+  throw new OperationEngineError(codes.api_response_invalid, { header: member.name });
+}
+
+export function projectHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): Readonly<Record<string, unknown>> {
+  const result: Record<string, unknown> = {};
+  const variant = contract.responseVariants.find((candidate) => candidate.status === status);
+  for (const member of variant?.headers ?? []) {
+    if (member.name.endsWith(shared.http.response_header_wildcard_suffix) && member.type === "object") {
+      const prefix = member.name.slice(0, -shared.http.response_header_wildcard_suffix.length).toLowerCase();
+      const record: Record<string, string> = {};
+      for (const [name, value] of Object.entries(response.headers)) if (name.toLowerCase().startsWith(prefix)) record[name] = value;
+      if (Object.keys(record).length) result[member.name] = record;
+      continue;
+    }
+    const found = Object.entries(response.headers).find(([name]) => name.toLowerCase() === member.name.toLowerCase());
+    if (found) result[member.name] = headerValue(found[1], member);
+    else if (member.alwaysPresent === true) throw new OperationEngineError(codes.api_response_invalid, { header: member.name });
+  }
+  return result;
+}
+
+export function projectResponse(input: OperationEngineInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly wire_policy?: Readonly<Record<string, unknown>> } = {}): Readonly<Record<string, unknown>> {
+  const status = options.status ?? response.status;
+  const variant = contract.responseVariants.find((candidate) => candidate.status === status);
+  if (!variant) throw new OperationEngineError(codes.response_contract_violation);
+  const headers = projectHeaders(contract, response, status);
+  if (contract.method === "HEAD") return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
+  let body = response.body;
+  if (variant.wireFormat === shared.xml.wire_format && variant.root) {
+    if (typeof body !== "string") throw new OperationEngineError(codes.api_response_invalid);
+    body = decodeXmlResponse(body, variant.root, input.limits.json_max_depth, options.wire_policy);
+  } else if (body instanceof Uint8Array && variant.root && variant.root.type !== "binary" && !variant.root.binaryFormat) {
+    try { body = JSON.parse(new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(body)); }
+    catch { throw new OperationEngineError(codes.api_response_invalid); }
+  }
+  const match = policy.match === undefined ? undefined : normalizeResponseMatch(contract, policy.match, enums, input.limits.projection);
+  if (match === null) throw new OperationEngineError(codes.projection_request_invalid);
+  const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
+    limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0,
+    ...(match === undefined ? {} : { match }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
+  });
+  if (result.outcome === "refused") throw new OperationEngineError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
+  return {
+    data: "data" in result ? result.data : null,
+    ...(Object.keys(headers).length ? { headers } : {}),
+    truncated: result.truncated.length > 0,
+    truncated_paths: result.truncated,
+    projection_outcome: result.outcome,
+    ...("credentialMaterialWithheld" in result ? { credential_material_withheld: result.credentialMaterialWithheld } : {}),
+    ...("match" in result && result.match ? { match_outcome: result.match.matchOutcome, scanned_items: result.match.scannedItems, scan_complete: result.match.scanComplete, stop_reason: result.match.stopReason } : {}),
+  };
+}
+
+export function isBinaryResponse(contract: LoadedOperationContract, status: number): boolean {
+  const root = contract.responseVariants.find((variant) => variant.status === status)?.root;
+  return root?.type === "binary" || root?.binaryFormat === true;
+}

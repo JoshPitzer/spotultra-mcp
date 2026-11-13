@@ -1,0 +1,22 @@
+{
+  "wire_format": "xml",
+  "markup": {
+    "processing_instruction_open": "<?",
+    "comment_open": "<!--",
+    "cdata_open": "<![CDATA[",
+    "cdata_close": "]]>",
+    "end_tag_open": "</",
+    "tag_open": "<",
+    "tag_close": ">",
+    "empty_tag_close": "/>",
+    "entity_open": "&",
+    "entity_close": ";"
+  },
+  "entities": {
+    "amp": "&",
+    "lt": "<",
+    "gt": ">",
+    "quot": "\"",
+    "apos": "'"
+  }
+}

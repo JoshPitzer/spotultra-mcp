@@ -1,0 +1,22 @@
+{
+  "patterns": {
+    "entity_reference": { "source": "&(#x[0-9a-f]+|#\\d+|amp|lt|gt|quot|apos);", "flags": "giu" },
+    "forbidden_declaration": { "source": "<!DOCTYPE|<!ENTITY", "flags": "iu" },
+    "token": { "source": "<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<[^>]+>|[^<]+", "flags": "gu" },
+    "start_tag": { "source": "^<([A-Za-z_][A-Za-z0-9_.:-]*)(?:\\s[^<>]*)?\\s*\\/?>$", "flags": "u" }
+  },
+  "character_reference": {
+    "hex_prefix": "#x",
+    "decimal_prefix": "#",
+    "hex_radix": 16,
+    "decimal_radix": 10,
+    "max_code_point": 1114111,
+    "surrogate_first": 55296,
+    "surrogate_last": 57343
+  },
+  "namespace_separator": ":",
+  "boolean": {
+    "true_texts": ["true", "1"],
+    "false_texts": ["false", "0"]
+  }
+}

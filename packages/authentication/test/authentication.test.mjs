@@ -1,0 +1,326 @@
+import assert from "node:assert/strict";
+import test, { mock } from "node:test";
+import { GatewayError } from "@spotultra/gateway-core";
+import { configuredIdentity } from "../dist/configuration.js";
+import { authenticationInput, deferred, gatewayCode, nextTurn } from "./fixtures/authentication.mjs";
+
+const { selectionKey } = await import("../dist/selection.js");
+let scenario;
+
+mock.module(new URL("../dist/runtime.js", import.meta.url).href, {
+  exports: {
+    createRuntime: async (...args) => {
+      scenario.runtimeCalls += 1;
+      return scenario.createRuntime ? scenario.createRuntime(...args) : scenario.runtime;
+    },
+    openBrowser: async () => {
+      scenario.browserCalls += 1;
+      throw new Error("Browser access is forbidden in authentication regression tests.");
+    },
+  },
+});
+
+mock.module(new URL("../dist/selection.js", import.meta.url).href, {
+  exports: {
+    selectionKey,
+    readSelection: async (...args) => {
+      scenario.selectionReads += 1;
+      return scenario.readSelection ? scenario.readSelection(...args) : structuredClone(scenario.selection);
+    },
+    writeSelection: async (_identity, selection) => {
+      scenario.selectionWrites += 1;
+      scenario.selection = structuredClone(selection);
+    },
+    removeSelection: async () => {
+      scenario.selectionRemoves += 1;
+      scenario.selection = undefined;
+    },
+  },
+});
+
+const { createAuthentication } = await import("../dist/authentication.js");
+
+function setup(settings) {
+  const input = authenticationInput(settings);
+  const identity = configuredIdentity(input);
+  const account = {
+    homeAccountId: "synthetic-home-account",
+    environment: "login.example.invalid",
+    tenantId: identity.tenantId,
+    username: "synthetic@example.invalid",
+    localAccountId: "synthetic-local-account",
+  };
+  const current = {
+    input,
+    identity,
+    account,
+    selection: {
+      homeAccountId: account.homeAccountId,
+      tenantId: identity.tenantId,
+      clientId: identity.clientId,
+      authority: identity.authority,
+      username: account.username,
+    },
+    runtimeCalls: 0,
+    browserCalls: 0,
+    selectionReads: 0,
+    selectionWrites: 0,
+    selectionRemoves: 0,
+    accountReads: 0,
+    removals: 0,
+    interactiveCalls: 0,
+    silentCalls: [],
+    result(token = "synthetic-token") {
+      return { account: current.account, tenantId: identity.tenantId, accessToken: token };
+    },
+  };
+  const cache = {
+    getAccountByHomeId: async (homeAccountId) => {
+      current.accountReads += 1;
+      assert.equal(homeAccountId, current.selection?.homeAccountId ?? account.homeAccountId);
+      return current.lookup ? current.lookup(homeAccountId) : current.account;
+    },
+    removeAccount: async (selected) => {
+      current.removals += 1;
+      return current.remove ? current.remove(selected) : undefined;
+    },
+  };
+  current.runtime = {
+    app: {
+      getTokenCache: () => cache,
+      acquireTokenSilent: async (request) => {
+        current.silentCalls.push(request);
+        return current.silent ? current.silent(request) : current.result();
+      },
+      acquireTokenInteractive: async () => {
+        current.interactiveCalls += 1;
+        throw new Error("Interactive sign-in is forbidden in acquisition regression tests.");
+      },
+    },
+    interactionRequired: (error) => error?.kind === "interaction_required",
+    accountUnavailable: (error) => error?.kind === "account_unavailable",
+  };
+  scenario = current;
+  return current;
+}
+
+function noInteractive(current) {
+  assert.equal(current.interactiveCalls, 0);
+  assert.equal(current.browserCalls, 0);
+  assert.equal(current.selectionWrites, 0);
+}
+
+test("20 fresh authentication instances serialize 80 staggered mixed resource acquisitions", async () => {
+  let maximumSdkConcurrency = 0;
+  let totalSilentCalls = 0;
+  let totalLookups = 0;
+  let totalRuntimes = 0;
+  const resources = ["fabric", "powerbi", "fabric", "powerbi"];
+  for (let round = 0; round < 20; round += 1) {
+    const current = setup();
+    const started = deferred();
+    let sdkConcurrency = 0;
+    current.silent = async ({ scopes }) => {
+      sdkConcurrency += 1;
+      maximumSdkConcurrency = Math.max(maximumSdkConcurrency, sdkConcurrency);
+      try {
+        if (sdkConcurrency > 1) throw { kind: "interaction_required" };
+        started.resolve();
+        await nextTurn();
+        return current.result(`synthetic-token:${scopes[0]}`);
+      } finally {
+        sdkConcurrency -= 1;
+      }
+    };
+    const authentication = createAuthentication(current.input);
+    const acquisitions = [authentication.acquire(resources[0])];
+    await started.promise;
+    acquisitions.push(authentication.acquire(resources[1]));
+    await Promise.resolve();
+    acquisitions.push(authentication.acquire(resources[2]));
+    await Promise.resolve();
+    acquisitions.push(authentication.acquire(resources[3]));
+    const tokens = await Promise.all(acquisitions);
+    assert.deepEqual(tokens, resources.map((resource) => `synthetic-token:${current.input.settings.resources[resource].scopes[0]}`));
+    assert.equal(current.silentCalls.length, 4);
+    assert.equal(current.accountReads, 1);
+    assert.equal(current.runtimeCalls, 1);
+    assert.equal(sdkConcurrency, 0);
+    noInteractive(current);
+    totalSilentCalls += current.silentCalls.length;
+    totalLookups += current.accountReads;
+    totalRuntimes += current.runtimeCalls;
+  }
+  assert.equal(totalSilentCalls, 80);
+  assert.equal(totalLookups, 20);
+  assert.equal(totalRuntimes, 20);
+  assert.equal(maximumSdkConcurrency, 1);
+});
+
+test("a transient interaction requirement retries silently and succeeds on attempt two", async () => {
+  const current = setup();
+  current.silent = async () => {
+    if (current.silentCalls.length === 1) throw { kind: "interaction_required" };
+    return current.result("second-attempt");
+  };
+  const authentication = createAuthentication(current.input);
+  assert.equal(await authentication.acquire("fabric"), "second-attempt");
+  assert.equal(current.input.settings.silent_acquire_attempts, 2);
+  assert.equal(current.silentCalls.length, 2);
+  assert.equal(current.accountReads, 1);
+  assert.equal(current.silentCalls[0].account, current.silentCalls[1].account);
+  noInteractive(current);
+});
+
+test("a permanent interaction requirement exhausts two silent attempts and returns typed login required", async () => {
+  const current = setup();
+  current.silent = async () => { throw { kind: "interaction_required" }; };
+  const authentication = createAuthentication(current.input);
+  await assert.rejects(authentication.acquire("powerbi"), gatewayCode("auth_login_required"));
+  assert.equal(current.silentCalls.length, current.input.settings.silent_acquire_attempts);
+  assert.equal(current.silentCalls.length, 2);
+  assert.equal(current.accountReads, 1);
+  noInteractive(current);
+});
+
+test("nonretryable SDK failures make one silent attempt and return typed token unavailable", async () => {
+  const current = setup();
+  current.silent = async () => { throw new Error("Synthetic SDK failure"); };
+  await assert.rejects(createAuthentication(current.input).acquire("fabric"), gatewayCode("auth_token_unavailable"));
+  assert.equal(current.silentCalls.length, 1);
+  assert.equal(current.accountReads, 1);
+  noInteractive(current);
+});
+
+test("a missing cached account invalidates the lookup and recovers within the configured attempt limit", async () => {
+  const current = setup();
+  current.lookup = async () => current.accountReads === 1 ? null : current.account;
+  assert.equal(await createAuthentication(current.input).acquire("fabric"), "synthetic-token");
+  assert.equal(current.accountReads, 2);
+  assert.equal(current.silentCalls.length, 1);
+  noInteractive(current);
+});
+
+test("a permanently missing cached account exhausts account lookup attempts without calling the SDK", async () => {
+  const current = setup();
+  current.lookup = async () => null;
+  await assert.rejects(createAuthentication(current.input).acquire("fabric"), gatewayCode("auth_login_required"));
+  assert.equal(current.accountReads, current.input.settings.silent_acquire_attempts);
+  assert.equal(current.silentCalls.length, 0);
+  noInteractive(current);
+});
+
+test("SDK account unavailable errors invalidate the selected account before retrying", async () => {
+  const current = setup();
+  current.silent = async () => {
+    if (current.silentCalls.length === 1) throw { kind: "account_unavailable" };
+    return current.result();
+  };
+  assert.equal(await createAuthentication(current.input).acquire("powerbi"), "synthetic-token");
+  assert.equal(current.silentCalls.length, 2);
+  assert.equal(current.accountReads, 2);
+  noInteractive(current);
+});
+
+test("an external selection change is rejected before another SDK call", async () => {
+  const current = setup();
+  const authentication = createAuthentication(current.input);
+  assert.equal(await authentication.acquire("fabric"), "synthetic-token");
+  current.selection.homeAccountId = "different-synthetic-account";
+  await assert.rejects(authentication.acquire("powerbi"), gatewayCode("auth_selection_changed"));
+  assert.equal(current.silentCalls.length, 1);
+  assert.equal(current.accountReads, 1);
+  noInteractive(current);
+});
+
+test("a selection read started before logout cannot resume acquisition after the selection generation changes", async () => {
+  const current = setup();
+  const selectionRead = deferred();
+  const waiting = deferred();
+  const initialSelection = structuredClone(current.selection);
+  current.readSelection = async () => {
+    if (current.selectionReads === 1) {
+      waiting.resolve();
+      return selectionRead.promise;
+    }
+    return structuredClone(current.selection);
+  };
+  const authentication = createAuthentication(current.input);
+  const acquire = authentication.acquire("fabric");
+  const rejected = assert.rejects(acquire, gatewayCode("auth_selection_changed"));
+  await waiting.promise;
+  assert.deepEqual(await authentication.logout(), { removed: true, browser_sign_out: false });
+  selectionRead.resolve(initialSelection);
+  await rejected;
+  assert.equal(current.silentCalls.length, 0);
+  assert.equal(current.removals, 1);
+  assert.equal(current.selectionRemoves, 1);
+  noInteractive(current);
+});
+
+test("active cancellation discards a late token and keeps later acquisitions out of the SDK until it settles", async () => {
+  const current = setup();
+  const started = deferred();
+  const response = deferred();
+  current.silent = async () => {
+    if (current.silentCalls.length === 1) {
+      started.resolve();
+      return response.promise;
+    }
+    return current.result("recovered-token");
+  };
+  const authentication = createAuthentication(current.input);
+  const caller = new AbortController();
+  const acquire = authentication.acquire("fabric", caller.signal);
+  const rejected = assert.rejects(acquire, gatewayCode("auth_cancelled"));
+  await started.promise;
+  caller.abort();
+  await rejected;
+  await assert.rejects(authentication.acquire("powerbi"), gatewayCode("auth_cache_busy"));
+  assert.equal(current.silentCalls.length, 1);
+  response.resolve(current.result("late-token-must-be-discarded"));
+  await nextTurn();
+  assert.equal(await authentication.acquire("powerbi"), "recovered-token");
+  assert.equal(current.silentCalls.length, 2);
+  noInteractive(current);
+});
+
+test("a failed runtime initialization is retried on the next acquisition", async () => {
+  const current = setup();
+  current.createRuntime = async () => {
+    if (current.runtimeCalls === 1) throw new GatewayError("auth_cache_unavailable", "Synthetic runtime failure.");
+    return current.runtime;
+  };
+  const authentication = createAuthentication(current.input);
+  await assert.rejects(authentication.acquire("fabric"), gatewayCode("auth_cache_unavailable"));
+  assert.equal(await authentication.acquire("fabric"), "synthetic-token");
+  assert.equal(current.runtimeCalls, 2);
+  assert.equal(current.accountReads, 1);
+  assert.equal(current.silentCalls.length, 1);
+  noInteractive(current);
+});
+
+test("silent results must retain the selected account and both expected tenant identities", async (context) => {
+  for (const variant of ["account", "account-tenant", "result-tenant"]) {
+    await context.test(variant, async () => {
+      const current = setup();
+      current.silent = async () => {
+        const result = current.result();
+        result.account = { ...result.account };
+        if (variant === "account") result.account.homeAccountId = "unexpected-synthetic-account";
+        if (variant === "account-tenant") result.account.tenantId = "33333333-3333-4333-8333-333333333333";
+        if (variant === "result-tenant") result.tenantId = "33333333-3333-4333-8333-333333333333";
+        return result;
+      };
+      await assert.rejects(createAuthentication(current.input).acquire("fabric"), gatewayCode(variant === "account" ? "auth_account_mismatch" : "auth_tenant_mismatch"));
+      assert.equal(current.silentCalls.length, 1);
+      noInteractive(current);
+    });
+  }
+});
+
+test("invalid silent attempt limits are rejected at construction", () => {
+  for (const silent_acquire_attempts of [0, -1, 1.5, Number.NaN]) {
+    assert.throws(() => createAuthentication(authenticationInput({ silent_acquire_attempts })), gatewayCode("auth_configuration_invalid"));
+  }
+});

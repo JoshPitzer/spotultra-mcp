@@ -1,0 +1,5 @@
+{
+  "token_timeout_ms": 1000,
+  "login_timeout_ms": 1000,
+  "deadline_timeout_ms": 20
+}

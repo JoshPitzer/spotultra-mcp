@@ -1,0 +1,40 @@
+{
+  "name": "spotultra-mcp-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.x",
+    "npm": "11.x"
+  },
+  "packageManager": "npm@11.19.1",
+  "scripts": {
+    "pretest": "npm run build",
+    "test": "node --experimental-test-module-mocks --test --test-concurrency=3 --test-timeout=30000 packages/*/test/*.test.mjs packages/servers/*/test/*.test.mjs",
+    "build": "tsc -b && node scripts/bundle.mjs && npm run link:bin",
+    "link:bin": "npm rebuild --workspace spotultra-mcp --ignore-scripts --cache .cache/npm",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:source": "node scripts/check-source.mjs",
+    "check:literals": "node scripts/check-literals.mjs",
+    "start": "node packages/spotultra-mcp/dist/cli.mjs"
+  },
+  "devDependencies": {
+    "@babel/parser": "8.1.2",
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "@spotultra/server-api-operations": "0.0.0"
+  },
+  "workspaces": [
+    "packages/spotultra-mcp",
+    "packages/gateway-core",
+    "packages/authentication",
+    "packages/upstream-mcp",
+    "packages/servers/*"
+  ],
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@azure/msal-node-extensions@5.6.1": true,
+    "keytar@7.9.0": true
+  }
+}

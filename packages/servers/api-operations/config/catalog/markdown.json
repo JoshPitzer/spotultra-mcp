@@ -1,0 +1,31 @@
+{
+  "frontmatter": {
+    "source": "^---\\r?\\n([\\s\\S]*?)\\r?\\n---(?:\\r?\\n|$)",
+    "flags": "u"
+  },
+  "frontmatter_field": {
+    "source": "^([a-z_]+): (.*)$",
+    "flags": "gmu"
+  },
+  "keys": {
+    "capability": "capability",
+    "path": "path"
+  },
+  "summary_section": {
+    "source": "^## What it does[ \\t]*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))",
+    "flags": "mu"
+  },
+  "paragraph_break": {
+    "source": "\\r?\\n[ \\t]*\\r?\\n",
+    "flags": "u"
+  },
+  "search_term": {
+    "source": "^\\d+\\.\\s+(.+)$",
+    "flags": "gmu"
+  },
+  "whitespace_run": {
+    "source": "\\s+",
+    "flags": "gu"
+  },
+  "whitespace_replacement": " "
+}

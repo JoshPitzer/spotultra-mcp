@@ -1,0 +1,118 @@
+import type { CredentialSensitivity, RequestBodySection, RequestDescriptor, RequestDescriptorType, RequestMember } from "../model/types.js";
+import { shared } from "../../shared/config.js";
+import { pattern } from "../../shared/pattern.js";
+import { contractsConfig } from "../config.js";
+import { CLOSED_KEYS, KEYS, PATTERNS, SCALAR_TYPES } from "../schema/vocabulary.js";
+import { fail } from "../validation/errors.js";
+import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { bounds } from "../validation/options.js";
+
+const OCTET_STREAM = shared.http.media_types.octet_stream;
+const BASE64 = shared.text.base64;
+const SAFE_FILENAME = pattern(shared.patterns.safe_filename);
+const PART_NAME = contractsConfig.grammar.multipart_part_name;
+
+export function requireBoundedByteCap(obj: object, key: string, ceiling: number): number {
+  const { present, value } = readOwnDataValue(obj, key);
+  if (!present || typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > ceiling) {
+    fail();
+  }
+  return value;
+}
+
+export function loadInlineBinary(
+  raw: unknown,
+  root: RequestDescriptor,
+  required: boolean,
+  membersPresent: boolean,
+  effectiveWrite: boolean,
+): NonNullable<RequestBodySection["inlineBinary"]> {
+  if (!isPlainJsonObject(raw)) {fail();}
+  requireClosedKeys(raw, CLOSED_KEYS.inline_binary);
+  if (
+    !required || membersPresent || !effectiveWrite ||
+    root.type !== "string" || root.format !== shared.formats.names.binary ||
+    requireString(raw, KEYS.content_type) !== OCTET_STREAM ||
+    requireString(raw, KEYS.input_encoding) !== BASE64
+  ) {
+    fail();
+  }
+  return Object.freeze({
+    contentType: OCTET_STREAM as "application/octet-stream",
+    inputEncoding: BASE64 as "base64",
+    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxInlineDecodedBytes),
+  });
+}
+
+export function loadInlineMultipartFile(
+  raw: unknown,
+  root: RequestDescriptor,
+  required: boolean,
+  membersPresent: boolean,
+  effectiveWrite: boolean,
+): NonNullable<RequestBodySection["inlineMultipartFile"]> {
+  if (!isPlainJsonObject(raw)) {fail();}
+  requireClosedKeys(raw, CLOSED_KEYS.inline_multipart_file);
+  if (
+    !required || membersPresent || !effectiveWrite ||
+    root.type !== "string" || root.format !== shared.formats.names.binary ||
+    requireString(raw, KEYS.part_name) !== PART_NAME ||
+    requireString(raw, KEYS.content_type) !== OCTET_STREAM ||
+    requireString(raw, KEYS.input_encoding) !== BASE64
+  ) {
+    fail();
+  }
+  const suffixPrefix = contractsConfig.syntax.filename.suffix_prefix;
+  const policyRaw = readOwnDataValue(raw, KEYS.filename_policy);
+  if (!policyRaw.present || !isPlainJsonObject(policyRaw.value)) {fail();}
+  requireClosedKeys(policyRaw.value, CLOSED_KEYS.filename_policy);
+  const readNames = (key: string, suffix: boolean): readonly string[] => {
+    const found = readOwnDataValue(policyRaw.value as object, key);
+    if (!found.present || !isPlainJsonArray(found.value, bounds().maxArrayLength) || found.value.length === 0) {fail();}
+    const names: string[] = [];
+    for (const entry of found.value) {
+      if (
+        typeof entry !== "string" || entry.length === 0 || entry.length > bounds().maxPrivateFilenameLength ||
+        !SAFE_FILENAME.test(entry) || (suffix ? !entry.startsWith(suffixPrefix) : entry.startsWith(suffixPrefix))
+      ) {
+        fail();
+      }
+      names.push(entry);
+    }
+    for (let index = 1; index < names.length; index += 1) {
+      if ((names[index - 1] as string) >= (names[index] as string)) {fail();}
+    }
+    return Object.freeze(names);
+  };
+  return Object.freeze({
+    partName: PART_NAME as "file",
+    contentType: OCTET_STREAM as "application/octet-stream",
+    inputEncoding: BASE64 as "base64",
+    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxInlineDecodedBytes),
+    filenamePolicy: Object.freeze({
+      allowedExactNames: readNames(KEYS.allowed_exact_names, false),
+      allowedSuffixes: readNames(KEYS.allowed_suffixes, true),
+    }),
+  });
+}
+
+export function loadCredentialInput(
+  raw: unknown,
+  type: RequestDescriptorType,
+  required: boolean,
+  sensitivity: CredentialSensitivity | undefined,
+): NonNullable<RequestMember["credentialInput"]> {
+  if (!isPlainJsonObject(raw)) {fail();}
+  requireClosedKeys(raw, CLOSED_KEYS.credential_input);
+  if (
+    !required || sensitivity?.when !== "always" ||
+    !SCALAR_TYPES.has(type) ||
+    requireString(raw, KEYS.mode) !== "opaque_binding"
+  ) {
+    fail();
+  }
+  return Object.freeze({
+    mode: "opaque_binding" as const,
+    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxCredentialDecodedBytes),
+  });
+}

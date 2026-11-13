@@ -1,0 +1,61 @@
+import { applyConcurrency, followPagination, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type ReconciliationTracking } from "../lifecycle/index.js";
+import type { OperationEngineInput } from "../ports/index.js";
+import { shared } from "../shared/config.js";
+import { composeResolved } from "./compose.js";
+import { executionConfig } from "./config.js";
+import { OperationEngineError } from "./errors.js";
+import { operationKey } from "./links.js";
+import type { OperationResolver, ResolvedOperation } from "./resolve.js";
+
+const http = shared.http;
+const codes = executionConfig.codes;
+
+export function linkedServices(input: OperationEngineInput, resolver: OperationResolver) {
+  const loaded = new Map<string, ResolvedOperation>();
+  async function resolve(plane: string, id: string): Promise<LinkedOperation> {
+    const operation = await resolver.load(resolver.providerForPlane(plane), id);
+    loaded.set(operationKey(plane, id), operation);
+    return { contract: operation.contract, digest: operation.entry.contract_sha256 };
+  }
+  function compose(operation: LinkedOperation, values: Readonly<Record<string, unknown>>): LifecycleRequest {
+    const resolved = loaded.get(operationKey(operation.contract.plane, operation.contract.spotultraId));
+    if (!resolved || resolved.contract !== operation.contract) throw new OperationEngineError(codes.linked_operation_invalid);
+    return composeResolved(input, resolved, values);
+  }
+  return { resolve, compose };
+}
+
+export async function preconditionRequest(input: OperationEngineInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, linked: Readonly<Record<string, string>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<LifecycleRequest> {
+  const reference = operation.contract.concurrency?.read;
+  const expected = reference ? linked[operationKey(resolver.providerForPlane(reference.plane), reference.spotultraId)] : undefined;
+  const result = await applyConcurrency({ contract: operation.contract, request, values, dispatch, limits: input.lifecycle, ...linkedServices(input, resolver), ...(signal ? { signal } : {}), ...(expected ? { expected_read_digest: expected } : {}) });
+  return result.request;
+}
+
+export function contractStatus(operation: ResolvedOperation, observed: number): number {
+  const aliases = operation.entry.wire_policy?.response_status_aliases;
+  const alias = aliases && typeof aliases === "object" && !Array.isArray(aliases) ? (aliases as Readonly<Record<string, unknown>>)[String(observed)] : undefined;
+  if (typeof alias === "number" && operation.contract.responseVariants.some((variant) => variant.status === alias)) return alias;
+  return observed;
+}
+
+export async function operationLifecycle(input: OperationEngineInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking } = {}): Promise<LifecycleResult> {
+  const status = contractStatus(operation, response.status);
+  const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
+  if (!variant) throw new OperationEngineError(codes.response_contract_violation, { actual_http_status: response.status });
+  const shared = {
+    contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
+    limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.now ? { now: input.now } : {}), ...(input.sleep ? { sleep: input.sleep } : {}),
+  };
+  if (variant.lifecycle.kind === "fabric_core_lro") {
+    const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];
+    if (!policy || typeof policy !== "object") throw new OperationEngineError(codes.lifecycle_configuration_required);
+    return pollFabricOperation({ ...shared, policy: policy as unknown as FabricLroPolicy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}) });
+  }
+  if (variant.lifecycle.kind === "accepted_with_reconciliation_read") {
+    return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
+  }
+  if (variant.lifecycle.kind === "accepted_untrackable") return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: variant.lifecycle.kind, requests: 0, retry_safe: false };
+  if (variant.pagination) return followPagination(shared);
+  return { response, complete: true, operation_complete: true, result_complete: true, outcome: "completed", stop_reason: variant.lifecycle.kind, requests: 0, retry_safe: false, response_contract_status: status };
+}

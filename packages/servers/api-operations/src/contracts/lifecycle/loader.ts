@@ -1,0 +1,85 @@
+import { canonicalControlJson, loadBindings, loadReconciliationCandidate, loadReconciliationCompletion, loadResponseLocationTarget, readIdentityReference } from "./reconciliation.js";
+import { contractsConfig } from "../config.js";
+import type { Plane, ReconciliationReadCandidate, ResponseLifecycle } from "../model/types.js";
+import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
+import { fail } from "../validation/errors.js";
+import { compareUtf8, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { bounds, lifecyclePlanePermitted } from "../validation/options.js";
+
+const ACCEPTED_STATUS = contractsConfig.bounds.accepted_status;
+
+export function loadLifecycle(obj: object, status: number, plane: Plane): ResponseLifecycle {
+  const kind = requireString(obj, KEYS.kind);
+  if (kind === "terminal") {
+    requireClosedKeys(obj, CLOSED_KEYS.lifecycle_terminal);
+    return Object.freeze({ kind });
+  }
+  if (kind === "fabric_core_lro") {
+    requireClosedKeys(obj, CLOSED_KEYS.lifecycle_fabric_core_lro);
+    if (status !== ACCEPTED_STATUS || !lifecyclePlanePermitted(kind, plane)) {
+      fail();
+    }
+    const resultStatusRaw = readOwnDataValue(obj, KEYS.result_status);
+    if (!resultStatusRaw.present) {
+      return Object.freeze({ kind });
+    }
+    if (!isSuccessStatus(resultStatusRaw.value)) {
+      fail();
+    }
+    return Object.freeze({ kind, resultStatus: resultStatusRaw.value });
+  }
+  if (kind === "accepted_untrackable") {
+    requireClosedKeys(obj, CLOSED_KEYS.lifecycle_accepted_untrackable);
+    if (status !== ACCEPTED_STATUS) {
+      fail();
+    }
+    return Object.freeze({ kind });
+  }
+  if (kind !== "accepted_with_reconciliation_read") {
+    fail();
+  }
+  requireClosedKeys(obj, CLOSED_KEYS.lifecycle_reconciliation);
+  if (status !== ACCEPTED_STATUS) {
+    fail();
+  }
+  const readRaw = readOwnDataValue(obj, KEYS.read);
+  const readsRaw = readOwnDataValue(obj, KEYS.reads);
+  if (readRaw.present === readsRaw.present) {
+    fail();
+  }
+  if (readsRaw.present) {
+    if (!isPlainJsonArray(readsRaw.value, bounds().maxReconciliationReads) || readsRaw.value.length < contractsConfig.bounds.minimum_reconciliation_reads) {fail();}
+    const reads: ReconciliationReadCandidate[] = [];
+    let previous: string | undefined;
+    for (const raw of readsRaw.value) {
+      const canonicalCandidate = canonicalControlJson(raw);
+      if (previous !== undefined && compareUtf8(previous, canonicalCandidate) >= 0) {fail();}
+      previous = canonicalCandidate;
+      reads.push(loadReconciliationCandidate(raw));
+    }
+    return Object.freeze({ kind, reads: Object.freeze(reads) }) as unknown as ResponseLifecycle;
+  }
+  if (!isPlainJsonObject(readRaw.value)) {fail();}
+  const read = readRaw.value;
+  requireClosedKeys(read, CLOSED_KEYS.reconciliation_read);
+  const identity = readIdentityReference(read);
+  const targetRaw = readOwnDataValue(read, KEYS.target);
+  const target = targetRaw.present ? loadResponseLocationTarget(targetRaw.value) : undefined;
+  const bindingsRaw = readOwnDataValue(read, KEYS.bindings);
+  if (!targetRaw.present && !bindingsRaw.present) {
+    fail();
+  }
+  const bindings = bindingsRaw.present ? loadBindings(bindingsRaw.value, target !== undefined) : Object.freeze([]);
+  const completionRaw = readOwnDataValue(read, KEYS.completion);
+  if (!completionRaw.present) {fail();}
+  const completion = loadReconciliationCompletion(completionRaw.value);
+  return Object.freeze({
+    kind,
+    read: Object.freeze({
+      ...identity,
+      bindings,
+      ...(target === undefined ? {} : { target }),
+      completion,
+    }),
+  });
+}

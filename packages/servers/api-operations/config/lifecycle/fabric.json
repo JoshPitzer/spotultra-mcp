@@ -1,0 +1,5 @@
+{
+  "operation_id_pattern_prefix": "^(?:",
+  "operation_id_pattern_suffix": ")$",
+  "operation_id_pattern_flags": "u"
+}

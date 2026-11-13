@@ -1,0 +1,4 @@
+{
+  "token_separator": { "source": "[^\\p{L}\\p{N}]+", "flags": "gu" },
+  "token_joiner": " "
+}

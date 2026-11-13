@@ -1,0 +1,45 @@
+import type { JsonObject } from "../shared/json.js";
+
+export type CatalogEffect = "read" | "write";
+
+export interface CatalogEntry {
+  readonly id: string;
+  readonly provider: string;
+  readonly plane: string;
+  readonly reference_id: string;
+  readonly domain: string;
+  readonly area: string;
+  readonly action: string;
+  readonly capability: string;
+  readonly operation: string;
+  readonly method: string;
+  readonly path: string;
+  readonly host: string;
+  readonly effect: CatalogEffect;
+  readonly execution_identity: string;
+  readonly contract_path: string;
+  readonly contract_sha256: string;
+  readonly fixed_query: Readonly<Record<string, string>>;
+  readonly selector?: JsonObject;
+  readonly summary: string;
+  readonly search_terms: readonly string[];
+  readonly documents: Readonly<Record<string, string>>;
+}
+
+export interface CatalogFilters {
+  readonly provider?: string;
+  readonly domain?: string;
+  readonly area?: string;
+  readonly effect?: CatalogEffect;
+  readonly method?: string;
+  readonly path?: string;
+}
+
+export interface OperationCatalog {
+  search(query?: string, offset?: number, limit?: number, filters?: CatalogFilters): Promise<JsonObject>;
+  hierarchy(filters?: CatalogFilters): JsonObject;
+  describe(id: string): Promise<JsonObject>;
+  entry(id: string): CatalogEntry;
+  readText(relativePath: string, maxBytes: number): Promise<string>;
+  list(): readonly CatalogEntry[];
+}

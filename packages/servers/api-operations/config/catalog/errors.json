@@ -1,0 +1,6 @@
+{
+  "not_found": { "message": "The requested operation does not exist in the operation corpus." },
+  "page_invalid": { "message": "The requested operation catalog page exceeds its configured limits." },
+  "path_invalid": { "code": "operation_corpus_path_invalid", "message": "The operation corpus file request is outside the corpus root." },
+  "file_too_large": { "code": "operation_corpus_file_too_large", "message": "The requested operation corpus file exceeds the requested read limit." }
+}

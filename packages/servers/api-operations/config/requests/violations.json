@@ -1,0 +1,25 @@
+{
+  "codes": {
+    "wrong_type": "wrong_type",
+    "value_not_permitted": "value_not_permitted",
+    "constraint_violated": "constraint_violated",
+    "missing_required": "missing_required",
+    "unknown_member": "unknown_member",
+    "malformed_value": "malformed_value"
+  },
+  "bounds": {
+    "not_values": "not_values",
+    "min_length": "min_length",
+    "max_length": "max_length",
+    "pattern": "pattern",
+    "format": "format",
+    "minimum": "minimum",
+    "maximum": "maximum",
+    "min_items": "min_items",
+    "max_items": "max_items",
+    "max_value_bytes": "max_value_bytes",
+    "max_values_bytes": "max_values_bytes",
+    "max_value_nodes": "max_value_nodes"
+  },
+  "aggregate_key": "values"
+}

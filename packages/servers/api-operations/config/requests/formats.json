@@ -1,0 +1,7 @@
+{
+  "patterns": {
+    "http_date": { "source": "^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \\d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{4} \\d{2}:\\d{2}:\\d{2} GMT$", "flags": "u" },
+    "uri_forbidden": { "source": "[\\u0000-\\u0020\\u007f]", "flags": "u" }
+  },
+  "contract_pattern_flags": "u"
+}

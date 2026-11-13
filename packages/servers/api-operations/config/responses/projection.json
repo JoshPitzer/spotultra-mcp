@@ -1,0 +1,4 @@
+{
+  "literal_bytes": { "true": 4, "false": 5, "null": 4 },
+  "item_limit_search_divisor": 2
+}

@@ -1,0 +1,51 @@
+import type { CapabilityExecution } from "../../ports/index.js";
+import { RequestCompositionError } from "../../requests/index.js";
+import { executionConfig } from "../config.js";
+import { finiteJson, OperationEngineError } from "../errors.js";
+import type { TransportObservation } from "../transport.js";
+import type { EngineParts } from "./parts.js";
+
+export type EngineStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
+
+function errorCode(error: unknown): string {
+  const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
+  return typeof code === "string" ? code : executionConfig.codes.engine_failure;
+}
+
+function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
+  if (error instanceof OperationEngineError) return error.details;
+  if (error instanceof RequestCompositionError) return { violations: error.violations };
+  return {};
+}
+
+export async function run(parts: EngineParts, request: unknown, step: EngineStep): Promise<CapabilityExecution> {
+  const clock = parts.input.now ?? Date.now;
+  const started = clock();
+  const limits = parts.input.limits;
+  const observation: TransportObservation = { attempted: 0, successful_write_response: false };
+  let code: string | null = null;
+  let truncated = false;
+  let text: string;
+  try {
+    const document = await step(observation);
+    truncated = document.truncated === true;
+    text = finiteJson(document, limits.result_max_bytes, limits.json_max_depth);
+  } catch (error) {
+    code = errorCode(error);
+    text = JSON.stringify({ ...errorDetails(error), code, requests_attempted: observation.attempted, successful_write_response: observation.successful_write_response });
+  }
+  return {
+    outcome: code === null ? "succeeded" : "refused",
+    code,
+    text,
+    metrics: {
+      durationMs: clock() - started,
+      inputBytes: Buffer.byteLength(JSON.stringify(request) ?? ""),
+      outputBytes: Buffer.byteLength(text),
+      statusCode: observation.last_status ?? 0,
+      count: observation.attempted,
+      success: code === null,
+      truncated,
+    },
+  };
+}

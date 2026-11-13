@@ -1,0 +1,37 @@
+{
+  "scheme": "https:",
+  "origin_prefix": "https://",
+  "authorization_scheme": "Bearer",
+  "methods": {
+    "get": "GET",
+    "head": "HEAD",
+    "post": "POST",
+    "put": "PUT",
+    "patch": "PATCH",
+    "delete": "DELETE"
+  },
+  "headers": {
+    "accept": "accept",
+    "authorization": "authorization",
+    "content_type": "content-type",
+    "content_length": "content-length",
+    "etag": "etag",
+    "location": "location",
+    "retry_after": "retry-after"
+  },
+  "outgoing_headers": {
+    "content_type": "Content-Type",
+    "content_length": "Content-Length"
+  },
+  "response_header_wildcard_suffix": "*",
+  "media_types": {
+    "json": "application/json",
+    "octet_stream": "application/octet-stream",
+    "xml": "application/xml",
+    "multipart_form": "multipart/form-data"
+  },
+  "success_status": {
+    "minimum": 200,
+    "maximum": 299
+  }
+}

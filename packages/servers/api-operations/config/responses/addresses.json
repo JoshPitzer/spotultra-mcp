@@ -1,0 +1,7 @@
+{
+  "patterns": {
+    "array_marker": { "source": "\\[\\]", "flags": "gu" },
+    "unclosed_index": { "source": "\\[(?!\\])", "flags": "u" },
+    "leading_member_separator": { "source": "^\\.", "flags": "u" }
+  }
+}

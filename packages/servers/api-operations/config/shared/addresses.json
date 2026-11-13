@@ -1,0 +1,17 @@
+{
+  "location_separator": ":",
+  "member_separator": ".",
+  "array_suffix": "[]",
+  "index_open": "[",
+  "index_close": "]",
+  "root": "$root",
+  "locations": {
+    "path": "path",
+    "query": "query",
+    "header": "header",
+    "body": "body",
+    "response": "response",
+    "location": "location"
+  },
+  "reserved_member_names": ["__proto__", "prototype", "constructor"]
+}

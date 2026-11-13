@@ -1,0 +1,60 @@
+import { loadOperationContractJson, type LoadedOperationContract } from "../contracts/index.js";
+import type { OperationEngineInput, OperationEntry, ProviderPolicy, RequestEnum } from "../ports/index.js";
+import { shared } from "../shared/config.js";
+import { pattern } from "../shared/pattern.js";
+import { executionConfig } from "./config.js";
+import { digestHex } from "../shared/digest.js";
+import { object, OperationEngineError } from "./errors.js";
+
+const codes = executionConfig.codes;
+const operationId = pattern(executionConfig.addresses.operation_id);
+
+export interface ResolvedOperation {
+  readonly entry: OperationEntry;
+  readonly contract: LoadedOperationContract;
+  readonly enums: ReadonlyMap<number, RequestEnum>;
+  readonly provider: ProviderPolicy;
+}
+
+export interface OperationResolver {
+  load(provider: string, id: string): Promise<ResolvedOperation>;
+  providerForPlane(plane: string): string;
+}
+
+export function createOperationResolver(input: OperationEngineInput): OperationResolver {
+  function providerForPlane(plane: string): string {
+    const matches = Object.entries(input.providers).filter(([, policy]) => policy.plane === plane);
+    if (matches.length !== 1) throw new OperationEngineError(codes.provider_invalid);
+    return matches[0]![0];
+  }
+  async function load(provider: string, id: string): Promise<ResolvedOperation> {
+    const policy = Object.hasOwn(input.providers, provider) ? input.providers[provider] : undefined;
+    if (!policy || !operationId.test(id)) throw new OperationEngineError(shared.codes.operation_not_found);
+    const entry = await input.catalog.resolve(provider, id);
+    if (entry.provider !== provider || entry.reference_id !== id || entry.plane !== policy.plane) throw new OperationEngineError(codes.catalog_invalid);
+    const text = await input.catalog.readText(entry.contract_path, shared.limits.contract_max_bytes);
+    if (digestHex(text) !== entry.contract_sha256) throw new OperationEngineError(codes.contract_changed);
+    let contract: LoadedOperationContract;
+    try { contract = loadOperationContractJson(text, input.contract); }
+    catch { throw new OperationEngineError(codes.contract_invalid); }
+    if (contract.plane !== entry.plane || contract.spotultraId !== id) throw new OperationEngineError(codes.contract_invalid);
+    const url = new URL(shared.http.origin_prefix + contract.host + contract.path);
+    if (!policy.origins.includes(url.origin)) throw new OperationEngineError(codes.endpoint_refused);
+    const enumIds = new Set<number>();
+    function collect(value: unknown): void {
+      if (Array.isArray(value)) { for (const item of value) collect(item); return; }
+      if (!object(value)) return;
+      if (typeof value.enum_ref === "number") enumIds.add(value.enum_ref);
+      for (const item of Object.values(value)) collect(item);
+    }
+    collect(contract.sourceDocument);
+    const enums = new Map<number, RequestEnum>();
+    await Promise.all([...enumIds].map(async (number) => {
+      const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.dataset_directory, shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
+      if (!object(document) || document.id !== number || !["string", "integer", "number", "boolean"].includes(String(document.type)) || typeof document.closed !== "boolean" || !Array.isArray(document.values) || document.values.some((value) => value !== null && !["string", "number", "boolean"].includes(typeof value))) throw new OperationEngineError(codes.enum_invalid);
+      enums.set(number, { id: number, type: String(document.type), values: document.values as RequestEnum["values"], closed: document.closed });
+    }));
+    return Object.freeze({ entry, contract, enums, provider: policy });
+  }
+  return Object.freeze({ load, providerForPlane });
+}

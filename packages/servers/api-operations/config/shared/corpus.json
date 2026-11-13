@@ -1,0 +1,18 @@
+{
+  "dataset_directory": "inventory-search",
+  "inventory_index": "index.json",
+  "routing_index": "index-inventory-search.json",
+  "enum_directory": "enum",
+  "enum_document": "enum.json",
+  "documents": {
+    "contract": "operation-contract/operation-contract.json",
+    "value_directory": "operation-contract/operation-contract-value-directory.json",
+    "execution_identity": "execution-identity.json",
+    "what_it_does": "what-it-does.md",
+    "when_to_use": "when-to-use.md",
+    "use_cases": "use-cases.md",
+    "disambiguation": "disambiguation.md",
+    "search_terms": "search-terms.md",
+    "evidence": "evidence.md"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "encoding": "utf8",
+  "decoder_label": "utf-8",
+  "hex": "hex",
+  "base64": "base64",
+  "normalization": "NFKC",
+  "digest_algorithm": "sha256",
+  "true_text": "true",
+  "false_text": "false"
+}

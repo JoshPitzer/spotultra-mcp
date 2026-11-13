@@ -1,0 +1,17 @@
+{
+  "name": "@spotultra/authentication",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@spotultra/gateway-core": "0.0.0",
+    "@azure/msal-node": "7.2.1",
+    "@azure/msal-node-extensions": "5.6.1"
+  }
+}

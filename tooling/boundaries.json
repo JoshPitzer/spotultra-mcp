@@ -1,0 +1,26 @@
+{
+  "packages": {
+    "spotultra-mcp": [
+      "@spotultra/gateway-core",
+      "@spotultra/upstream-mcp",
+      "@spotultra/authentication",
+      "@spotultra/server-api-operations"
+    ],
+    "@spotultra/gateway-core": [],
+    "@spotultra/upstream-mcp": [
+      "@spotultra/gateway-core"
+    ],
+    "@spotultra/authentication": [
+      "@spotultra/gateway-core"
+    ],
+    "@spotultra/server-api-operations": []
+  },
+  "sourceExtensions": [
+    ".ts",
+    ".mts",
+    ".cts",
+    ".js",
+    ".mjs",
+    ".cjs"
+  ]
+}

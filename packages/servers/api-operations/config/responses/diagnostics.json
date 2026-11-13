@@ -1,0 +1,18 @@
+{
+  "violation_message": "response contract violation",
+  "shapes": { "null": "null", "array": "array" },
+  "no_selectable_paths": {
+    "constraint": "no_selectable_response_paths",
+    "expected": "at_least_one_contract_declared_path",
+    "actual": "zero"
+  },
+  "shape_mismatch": {
+    "constraint": "declared_response_shape",
+    "expected": "operation_contract",
+    "actual": "mismatch"
+  },
+  "too_large": {
+    "budget_constraint": "projection_budget",
+    "bytes_constraint": "max_bytes"
+  }
+}

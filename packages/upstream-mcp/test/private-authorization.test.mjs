@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { GatewayError } from "@spotultra/gateway-core";
+import { createUpstreamFetch } from "../dist/transports/streamable-http/fetch.js";
+
+const limits = { request_timeout_ms: 1000, response_max_bytes: 1024 };
+
+function selected(kind = "spotultra", resource = null) {
+  const endpoint = kind === "spotultra" ? "http://127.0.0.1:8765/mcp" : "https://microsoft-fixture.invalid/mcp";
+  return {
+    endpoint,
+    connection_key: endpoint,
+    definition: { id: "fixture", kind, resource, endpoint, name: "Fixture", description: "Fixture", context: [], keywords: [], requirements: [] },
+  };
+}
+
+function transport(target, overrides = {}) {
+  return createUpstreamFetch({
+    target,
+    endpoint: new URL(target.endpoint),
+    credentials: { acquire: async () => { throw new Error("Unexpected Microsoft credential request"); } },
+    limits,
+    lifetime: new AbortController().signal,
+    ...overrides,
+  });
+}
+
+test("private requests use their injected instance credential and never Microsoft tokens", async (t) => {
+  const target = selected();
+  let authorizations = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async (_request, init) => {
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("authorization"), "Bearer private-instance-token");
+    assert.equal(headers.has("cookie"), false);
+    assert.equal(headers.has("proxy-authorization"), false);
+    assert.equal(init.redirect, "error");
+    assert.equal(init.credentials, "omit");
+    return new Response(null, { status: 204 });
+  });
+  const request = transport(target, { authorize_private_request: async (received, signal) => {
+    assert.equal(received, target);
+    assert.equal(signal.aborted, false);
+    authorizations += 1;
+    return "private-instance-token";
+  } });
+  await request(target.endpoint, { headers: { Authorization: "Bearer caller-token", Cookie: "secret", "Proxy-Authorization": "secret" } });
+  await request(target.endpoint, { method: "GET" });
+  assert.equal(authorizations, 2);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("private authentication is required before any network dispatch", async (t) => {
+  const target = selected();
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
+  await assert.rejects(transport(target)(target.endpoint), { code: "upstream_private_auth_required" });
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("invalid private credentials cannot become request headers", async (t) => {
+  const target = selected();
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
+  for (const token of ["", "contains space", "header\r\ninjection", "x".repeat(4097), undefined, null]) {
+    const request = transport(target, { authorize_private_request: async () => token });
+    await assert.rejects(request(target.endpoint), { code: "upstream_private_auth_invalid" });
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("private credential failures are sanitized and typed safe failures retain their cause", async (t) => {
+  const target = selected();
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
+  const unavailable = transport(target, { authorize_private_request: async () => { throw new Error("secret-private-diagnostic"); } });
+  await assert.rejects(unavailable(target.endpoint), (error) => {
+    assert.equal(error.code, "upstream_private_auth_unavailable");
+    assert.equal(error.message.includes("secret-private-diagnostic"), false);
+    return true;
+  });
+  const sentinel = new GatewayError("private_fixture_refused", "Synthetic safe refusal.");
+  const refused = transport(target, { authorize_private_request: async () => { throw sentinel; } });
+  await assert.rejects(refused(target.endpoint), (error) => error === sentinel);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("private credential waiting honors caller cancellation without dispatch", async (t) => {
+  const target = selected();
+  const caller = new AbortController();
+  const entered = Promise.withResolvers();
+  let authorizationSignal;
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
+  const request = transport(target, { authorize_private_request: async (_target, signal) => {
+    authorizationSignal = signal;
+    entered.resolve();
+    return new Promise(() => {});
+  } });
+  const pending = request(target.endpoint, { signal: caller.signal });
+  const rejected = assert.rejects(pending, { code: "upstream_cancelled" });
+  await entered.promise;
+  caller.abort();
+  await rejected;
+  assert.equal(authorizationSignal.aborted, true);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("private endpoints refuse Microsoft resource bindings", async (t) => {
+  const target = selected("spotultra", "fabric");
+  let authorizations = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
+  const request = transport(target, { authorize_private_request: async () => { authorizations += 1; return "private-token"; } });
+  await assert.rejects(request(target.endpoint), { code: "upstream_credential_binding_refused" });
+  assert.equal(authorizations, 0);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("Microsoft and public upstreams never use the private credential supplier", async (t) => {
+  const resources = [];
+  let privateAuthorizations = 0;
+  const expectedHeaders = ["Bearer microsoft-resource-token", null];
+  t.mock.method(globalThis, "fetch", async (_request, init) => {
+    assert.equal(new Headers(init.headers).get("authorization"), expectedHeaders.shift());
+    return new Response(null, { status: 204 });
+  });
+  const overrides = {
+    credentials: { acquire: async (resource) => { resources.push(resource); return "microsoft-resource-token"; } },
+    authorize_private_request: async () => { privateAuthorizations += 1; return "private-instance-token"; },
+  };
+  const authenticated = selected("microsoft", "fabric");
+  await transport(authenticated, overrides)(authenticated.endpoint);
+  const anonymous = selected("microsoft", null);
+  await transport(anonymous, overrides)(anonymous.endpoint);
+  assert.deepEqual(resources, ["fabric"]);
+  assert.equal(privateAuthorizations, 0);
+});

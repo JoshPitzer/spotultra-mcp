@@ -1,0 +1,12 @@
+{
+  "reserved_request_headers": ["proxy-authorization", "host", "connection", "cookie", "transfer-encoding"],
+  "authorization_separator": " ",
+  "redirect": "manual",
+  "media_type_parameter_separator": ";",
+  "content_length": { "source": "^(?:0|[1-9][0-9]*)$", "flags": "u" },
+  "text_media": {
+    "json_suffix": "+json",
+    "xml_marker": "xml",
+    "text_prefix": "text/"
+  }
+}

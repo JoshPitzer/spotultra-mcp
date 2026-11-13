@@ -1,0 +1,76 @@
+# Data and configuration ownership
+
+This document defines maintained input ownership. The first pass includes JSON loaders, schemas, runtime settings, and the Microsoft upstream catalog; no tenant-specific profile or credentials are shipped.
+
+## Maintained inputs and their owners
+
+| Location | Responsibility |
+| --- | --- |
+| `packages/spotultra-mcp/config/` | Application-owned configuration definitions and maintained settings for endpoint selection, transport settings, limits, and defaults. |
+| `packages/spotultra-mcp/data/` | The shipped registry of supported upstream identities, classifications, capabilities, and reference definitions. |
+| `packages/servers/<server>/config/` | Configuration privately owned by an authored server package, compiled into the build as JSON imports. |
+| Configured corpus root outside the installed artifact | The Fabric, Power BI and OneLake reference corpus read by `api-operations`. |
+| User-owned storage outside the installed artifact | User settings and additional permitted upstream definitions. |
+| Package manifests | Package metadata and declared package dependencies. |
+
+Maintained data describes what is supported. Configuration selects and configures those supported capabilities for a deployment. Give each value or dataset one owner; keep connection values in configuration and refer to them from registry definitions rather than copying them.
+
+The application configuration boundary loads and validates these inputs and supplies the relevant values through explicit interfaces. The gateway core does not locate resource files or read ambient process settings itself. Keep changeable URLs, ports, limits, and defaults out of executable code wherever feasible.
+
+## Authored server configuration
+
+An authored server keeps every changeable value in JSON under `packages/servers/<server>/config/<module>/`, mirroring `src/<module>/`. Each source folder has one `config.ts` that imports its JSON with `with { type: "json" }` and exports one typed object, so a missing or misspelled key is a compile error. The JSON is compiled into `dist/config/**` and inlined by the bundle; nothing is loaded from a resource directory at runtime, and no loaders or schemas exist for these files. `npm run check:literals` rejects data literals in `api-operations` source.
+
+Inside `api-operations`, folders depend only on folders earlier in this list (type-only imports included):
+
+1. `shared/`: config access, pattern builder, JSON and error primitives
+2. `contracts/`: contract model and loader
+3. `requests/`, `responses/`, `lifecycle/`: siblings that do not import each other
+4. `catalog/`: corpus indexes, search, hierarchy, describe and corpus documents (imports `shared/` only)
+5. `ports/`: interfaces only
+6. `execution/`: the engine that wires contracts, requests, responses, lifecycle and ports
+7. `storage/`: filesystem adapters implementing ports
+8. `composition/` and `runtime`: build the object graph
+9. `server/`: the MCP tool surface
+10. `index.ts`: public exports
+
+## Reference corpus
+
+The corpus is the only operation format. `api-operations` reads it as-is from the configured corpus root (the directory that contains `inventory-search/`); there is no import step, copy, manifest or derived index. An operation is identified by `<plane-directory>/<number>`, for example `power-bi/164`. The application resolves the root from `--corpus-root`, then `SPOTULTRA_CORPUS_ROOT`, then the profile's `corpus_root`. There is no built-in default; without one, selecting the server fails with `corpus_root_unconfigured` while other upstreams stay available.
+
+## Permitted upstream definitions
+
+The registry distinguishes two upstream categories:
+
+- Spotultra-authored MCP servers, separately packaged and hosted in the application's process through private loopback Streamable HTTP endpoints.
+- Remote Microsoft MCP servers reached through Streamable HTTP over HTTPS.
+
+The application composes the release-owned authored server factories. Registry records describe how the gateway discovers and reaches them; records do not import code. User-supplied records cannot establish trusted first-party status by declaring it themselves.
+
+User additions remain restricted to the permitted categories. They do not introduce arbitrary module imports, local third-party commands, or other transports. No third-party MCP software or runtime installation is required for the shipped Microsoft collection. Upstream stdio and production in-memory transport definitions are outside this architecture.
+
+The gateway's client-facing transport selection is independent of these upstream definitions; see [MCP transport boundaries](mcp-transports.md).
+
+## Shipped inputs and user-owned inputs
+
+Shipped inputs are maintained as part of the release. User settings and definitions live outside the installed artifact so application updates do not overwrite them. The application owns validation and combination of both sources.
+
+The profile schema allows authentication settings, the corpus root, additional Microsoft definitions, and explicit disabling of known IDs. Duplicate IDs are rejected rather than overriding shipped records. Authentication settings use command-line values before environment, profile, and the maintained mode default; tenant and user-owned app IDs have no built-in default. Storage layout is maintained in the application runtime configuration and can be overridden explicitly.
+
+After validating those inputs, composition assigns record provenance as `shipped` or `user`. This field is runtime-owned metadata, not a user-configurable trust claim. The progressive gateway carries it into server search, live tool search, descriptions, and call results.
+
+User-added Microsoft upstream records must pass the same HTTPS origin, route, and resource admission policy as shipped records. They cannot introduce executable modules or trusted authored-server status. The [open decisions list](../decisions/open-decisions.md) tracks future extension and migration choices.
+
+## Credentials and runtime state
+
+The explicit `setup` command creates `<state-home>/spotultra-mcp-data`, configurable with `--data-home` or `SPOTULTRA_DATA_HOME`, with private `user/servers/<capability>` and `runtime/servers/<capability>` directories. It never changes existing files. For `api-operations`, `user/servers/api-operations` is its `user_root` (optional `credential-bindings.json`) and `runtime/servers/api-operations` its `runtime_root` (private artifacts). See [API operations](../development/api-operations.md).
+
+Future Azure container hosting must read the corpus and read/write user/runtime content from Azure Storage through matching storage semantics. PostgreSQL is excluded. Local container disk is not planned as authoritative hosted state. Hosted owner namespaces must derive from verified caller authority.
+
+Definitions refer to resource IDs, not credentials. Tracked resources must not contain credential values. Account selection, tokens, execution results, caches, and other runtime state remain outside installed resources and source-controlled reference data. The authentication package uses Keychain on macOS and current-user DPAPI on Windows, with no plaintext fallback. User profile and selected-account metadata contain configuration identifiers but no tokens.
+
+## Distribution boundary
+
+The application artifact must include its required implementation, shipped configuration, and registry data. Authored server configuration is compiled into the bundle. The reference corpus is not part of the artifact; it is supplied through the configured corpus root.
+
+Resource loading must work from the installed artifact without depending on a developer's checkout path or the client's current working directory. Source implements validated behavior; maintained inputs describe settings and capabilities without becoming an executable extension mechanism.

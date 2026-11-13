@@ -1,0 +1,7 @@
+{
+  "error_name": "OperationContractError",
+  "messages": {
+    "unsupported_schema": "Operation contract schema is not supported",
+    "invalid_contract": "Operation contract is invalid"
+  }
+}

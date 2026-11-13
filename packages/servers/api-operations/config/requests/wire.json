@@ -1,0 +1,15 @@
+{
+  "path": {
+    "forbidden_text": "\\",
+    "placeholder_open": "{",
+    "placeholder_close": "}",
+    "unresolved_placeholder": { "source": "\\{[^{}]+\\}", "flags": "u" }
+  },
+  "query": {
+    "list_separator": ","
+  },
+  "headers": {
+    "name_pattern": { "source": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$", "flags": "u" },
+    "value_forbidden": { "source": "[\\r\\n\\u0000]", "flags": "u" }
+  }
+}

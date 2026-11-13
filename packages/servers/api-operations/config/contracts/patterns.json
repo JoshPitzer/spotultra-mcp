@@ -1,0 +1,62 @@
+{
+  "plane": {
+    "source": "^[A-Za-z][A-Za-z0-9_-]*$",
+    "flags": "u"
+  },
+  "spotultra_id": {
+    "source": "^[1-9][0-9]*$",
+    "flags": ""
+  },
+  "host": {
+    "source": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
+    "flags": "u"
+  },
+  "forbidden_path_characters": {
+    "source": "[\\\\#\\u0000-\\u001F\\u007F]",
+    "flags": ""
+  },
+  "invalid_percent_escape": {
+    "source": "%(?![0-9A-Fa-f]{2})",
+    "flags": "u"
+  },
+  "path_brace": {
+    "source": "[{}]",
+    "flags": "u"
+  },
+  "unsafe_name_characters": {
+    "source": "[:[\\]]",
+    "flags": ""
+  },
+  "safe_name_segment": {
+    "source": "^[A-Za-z0-9_@$-]+$",
+    "flags": "u"
+  },
+  "private_filename": {
+    "source": "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
+    "flags": ""
+  },
+  "private_extension": {
+    "source": "^\\.[a-z0-9][a-z0-9_-]*$",
+    "flags": ""
+  },
+  "private_media_type": {
+    "source": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$",
+    "flags": ""
+  },
+  "control_header_name": {
+    "source": "^[A-Za-z0-9-]+$",
+    "flags": "u"
+  },
+  "response_header_name": {
+    "source": "^[A-Za-z0-9!#$%&'+.^_`|~-]+\\*?$",
+    "flags": "u"
+  },
+  "slot_address": {
+    "source": "^(path|query|header|body):",
+    "flags": "u"
+  },
+  "location_binding_source": {
+    "source": "^location:(path|query):",
+    "flags": "u"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "file": "credential-bindings.json",
+  "encodings": ["base64", "utf8"]
+}

@@ -1,0 +1,146 @@
+{
+  "providers": {
+    "fabric": {
+      "plane": "Fabric",
+      "resource": "fabric",
+      "origins": [
+        "https://api.fabric.microsoft.com"
+      ],
+      "lifecycle": {
+        "fabric_core_lro": {
+          "status_path_template": "/v1/operations/{operationId}",
+          "result_path_template": "/v1/operations/{operationId}/result",
+          "operation_id_placeholder": "{operationId}",
+          "operation_id_header": "x-ms-operation-id",
+          "operation_id_pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+          "state_path": "status",
+          "pending_values": [
+            "Undefined",
+            "NotStarted",
+            "Running"
+          ],
+          "succeeded_values": [
+            "Succeeded"
+          ],
+          "failed_values": [
+            "Failed"
+          ],
+          "status_http_statuses": [
+            200
+          ],
+          "transient_result_statuses": [
+            202,
+            404,
+            409,
+            429
+          ],
+          "result_status_aliases": {
+            "200": 201
+          }
+        }
+      }
+    },
+    "power-bi": {
+      "plane": "PowerBI",
+      "resource": "powerbi",
+      "origins": [
+        "https://api.powerbi.com"
+      ]
+    },
+    "onelake": {
+      "plane": "OneLake",
+      "resource": "onelake",
+      "origins": [
+        "https://api.onelake.fabric.microsoft.com",
+        "https://onelake.table.fabric.microsoft.com"
+      ]
+    }
+  },
+  "limits": {
+    "enum_max_bytes": 16384,
+    "value_directory_max_bytes": 65536,
+    "request_timeout_ms": 30000,
+    "response_max_bytes": 67108864,
+    "request_max_bytes": 1048576,
+    "result_max_bytes": 262144,
+    "ticket_ttl_ms": 900000,
+    "max_tickets": 256,
+    "json_max_depth": 64,
+    "requests": {
+      "max_value_bytes": 1048576,
+      "max_values_bytes": 1048576,
+      "max_value_nodes": 32768,
+      "max_value_depth": 32,
+      "max_slots": 1024,
+      "max_body_bytes": 1048576
+    },
+    "projection": {
+      "defaultMaxItems": 20,
+      "defaultMaxBytes": 8192,
+      "minMaxItems": 1,
+      "maxMaxItems": 100,
+      "minMaxBytes": 256,
+      "maxMaxBytes": 32768,
+      "maxSelectPaths": 64,
+      "maxPathBytes": 512,
+      "workUnits": 4096,
+      "storedMaxItems": 10000,
+      "storedMaxBytes": 67108864,
+      "storedWorkUnits": 1048576,
+      "maxResponseMatchScanItems": 1000,
+      "maxCollectionScanContainers": 256
+    }
+  },
+  "contract": {
+    "limits": {
+      "maxDepth": 16,
+      "maxNodes": 4096,
+      "maxArrayLength": 4096,
+      "maxInlineDecodedBytes": 16384,
+      "maxCredentialDecodedBytes": 4096,
+      "maxPrivateArtifactBytes": 1073741824,
+      "maxPrivateFileNames": 8,
+      "maxPrivateMediaTypes": 16,
+      "maxPrivateMediaTypeLength": 127,
+      "maxPrivateFilenameLength": 128,
+      "maxPrivateExtensionLength": 17,
+      "maxPathBytes": 2048,
+      "maxNameBytes": 256,
+      "maxIdentifierBytes": 32,
+      "maxOperationNameBytes": 256,
+      "maxAliases": 16,
+      "maxControlPathBytes": 256,
+      "maxBindings": 32,
+      "maxScalarSetItems": 32,
+      "maxReconciliationReads": 8,
+      "maxDiscriminators": 32,
+      "maxDiscriminatorBranches": 32,
+      "maxBranchMembers": 64,
+      "maxRequiredWrappers": 64,
+      "maxNullableContainers": 128,
+      "maxVariants": 16,
+      "maxHeaderNameBytes": 128,
+      "maxSourceDepth": 32,
+      "maxSourceNodes": 32768
+    },
+    "lifecyclePlanes": {
+      "fabric_core_lro": [
+        "Fabric"
+      ]
+    }
+  },
+  "lifecycle": {
+    "max_pages": 50,
+    "max_items": 100,
+    "max_response_bytes": 67108864,
+    "max_duration_ms": 60000,
+    "max_polls": 30,
+    "min_delay_ms": 1000,
+    "max_delay_ms": 10000,
+    "default_delay_ms": 2000,
+    "max_continuation_uri_bytes": 16384,
+    "max_continuation_token_bytes": 8192,
+    "max_continuation_query_names": 8,
+    "max_continuation_query_name_bytes": 256
+  }
+}

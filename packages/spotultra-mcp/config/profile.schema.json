@@ -1,0 +1,109 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "application_authentication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant_id",
+        "client_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "client_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "client_secret_env": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "certificate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "private_key_file",
+            "thumbprint_sha256"
+          ],
+          "properties": {
+            "private_key_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "thumbprint_sha256": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{64}$"
+            },
+            "passphrase_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "client_secret_env"
+          ],
+          "not": {
+            "required": [
+              "certificate"
+            ]
+          }
+        },
+        {
+          "required": [
+            "certificate"
+          ],
+          "not": {
+            "required": [
+              "client_secret_env"
+            ]
+          }
+        }
+      ]
+    },
+    "authentication": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "own-app",
+            "microsoft-cli"
+          ]
+        },
+        "tenant_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "client_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "corpus_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "disabled_servers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "additional_servers": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

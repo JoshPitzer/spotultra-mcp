@@ -1,0 +1,43 @@
+import { shared } from "../shared/config.js";
+import { isObject } from "../shared/json.js";
+import { lifecycleConfig } from "./config.js";
+import type { ConcurrencyInput, LifecycleRequest } from "./types.js";
+import { active, boundedText, deadlineSignal, header, LifecycleError, readPath, setPath, withBody } from "./support.js";
+import { linkedValues, requireLinkedRead } from "./bindings.js";
+
+const { errors } = lifecycleConfig;
+
+export interface ConcurrencyResult {
+  readonly request: LifecycleRequest;
+  readonly requests: number;
+  readonly read_contract_digest?: string;
+}
+
+export async function applyConcurrency(input: ConcurrencyInput): Promise<ConcurrencyResult> {
+  const policy = input.contract.concurrency;
+  if (policy == null) return { request: input.request, requests: 0 };
+  const operation = await input.resolve(policy.read.plane, policy.read.spotultraId);
+  requireLinkedRead(operation.contract);
+  if (input.expected_read_digest !== undefined && input.expected_read_digest !== operation.digest) throw new LifecycleError(shared.codes.linked_contract_changed);
+  const values = linkedValues(input.values, policy.read.bindings);
+  const request = await input.compose(operation, values);
+  if (request.method !== shared.http.methods.get) throw new LifecycleError(errors.invalid_linked_read_contract);
+  active(input.signal);
+  const response = await input.dispatch(request, deadlineSignal(input.signal, input.limits.max_duration_ms));
+  active(input.signal);
+  if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === "terminal")) throw new LifecycleError(errors.precondition_read_refused);
+  const etag = policy.read.etag.source === "header" ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;
+  if (!boundedText(etag, input.limits.max_continuation_token_bytes)) throw new LifecycleError(errors.etag_unavailable);
+  let next: LifecycleRequest;
+  if (policy.apply.location === "header") {
+    if (Object.keys(input.request.headers).some((name) => name.toLowerCase() === policy.apply.name.toLowerCase())) throw new LifecycleError(errors.etag_override_refused);
+    next = { ...input.request, headers: { ...input.request.headers, [policy.apply.name]: etag } };
+  } else {
+    if (typeof input.request.body !== "string") throw new LifecycleError(errors.etag_body_invalid);
+    let body: unknown;
+    try { body = JSON.parse(input.request.body); } catch { throw new LifecycleError(errors.etag_body_invalid); }
+    if (!isObject(body) || !setPath(body, policy.apply.name, etag)) throw new LifecycleError(errors.etag_body_invalid);
+    next = withBody(input.request, JSON.stringify(body));
+  }
+  return { request: next, requests: 1, ...(operation.digest === undefined ? {} : { read_contract_digest: operation.digest }) };
+}

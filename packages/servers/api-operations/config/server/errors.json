@@ -1,0 +1,8 @@
+{
+  "unavailable": { "code": "api_operations_unavailable", "message": "The API operations server could not complete the request." },
+  "field_missing": { "message": "A required tool input field is missing." },
+  "result_invalid": { "code": "operation_result_invalid", "message": "The operation engine returned invalid data." },
+  "refused": { "code": "operation_refused", "message": "The operation could not complete. Inspect its completion and request-attempt evidence before taking further action." },
+  "schema_changed": { "code": "operation_schema_changed", "message": "The operation contract changed. Describe it again before executing." },
+  "tools_unmatched": { "code": "api_tools_invalid", "message": "The configured API tools and the server's tool handlers do not match." }
+}

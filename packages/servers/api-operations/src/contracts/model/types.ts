@@ -1,0 +1,293 @@
+
+export type Plane = string;
+
+export type OperationMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE" | "HEAD";
+
+export type ScalarType = "string" | "integer" | "number" | "boolean";
+
+export type DescriptorType = ScalarType | "array" | "object" | "binary";
+
+export type ResponseDescriptorType = DescriptorType | "dynamic_scalar_record";
+
+export type RequestDescriptorType = ScalarType | "array" | "object" | "binary" | "dynamic_scalar";
+
+export type JsonScalar = string | number | boolean | null;
+
+export type OperationContractErrorCode = "unsupported_schema" | "invalid_contract";
+
+export type ContractSide = "request" | "response";
+
+export type ExecutionIdentity = "delegated_only" | "application_only" | "either";
+
+export interface CredentialSensitivity {
+  readonly kind: "credential";
+  readonly when: "always" | "uri_has_userinfo_or_query";
+}
+
+export interface UnsupportedCredentialInput {
+  readonly path: string;
+  readonly required: boolean;
+  readonly supported: false;
+}
+
+export interface RequestDescriptor {
+  readonly fixedValue?: JsonScalar;
+  readonly nullable?: boolean;
+  readonly type: RequestDescriptorType;
+  readonly sensitivity?: CredentialSensitivity;
+  readonly format?: string;
+  readonly enum_ref?: number;
+  readonly min_length?: number;
+  readonly max_length?: number;
+  readonly pattern?: string;
+  readonly minimum?: number;
+  readonly exclusive_minimum?: boolean;
+  readonly maximum?: number;
+  readonly exclusive_maximum?: boolean;
+  readonly min_items?: number;
+  readonly max_items?: number;
+  readonly not_values?: readonly JsonScalar[];
+  readonly items?: RequestDescriptor;
+  readonly members?: readonly RequestMember[];
+}
+
+export interface RequestMember extends RequestDescriptor {
+  readonly name: string;
+  readonly required: boolean;
+  readonly recursive?: true;
+
+  readonly credentialInput?: {
+    readonly mode: "opaque_binding";
+    readonly maxDecodedBytes: number;
+  };
+}
+
+export interface RequestSection {
+  readonly members: readonly RequestMember[];
+}
+
+export interface RequestBodySection {
+  readonly wireFormat?: string;
+  readonly mediaType?: string;
+  readonly required: boolean;
+  readonly additionalPropertiesAllowed: boolean;
+  readonly root: RequestDescriptor;
+  readonly members?: readonly RequestMember[];
+
+  readonly inlineBinary?: {
+    readonly contentType: "application/octet-stream";
+    readonly inputEncoding: "base64";
+    readonly maxDecodedBytes: number;
+  };
+
+  readonly inlineMultipartFile?: {
+    readonly partName: "file";
+    readonly contentType: "application/octet-stream";
+    readonly inputEncoding: "base64";
+    readonly maxDecodedBytes: number;
+    readonly filenamePolicy: {
+      readonly allowedExactNames: readonly string[];
+      readonly allowedSuffixes: readonly string[];
+    };
+  };
+
+  readonly privateMultipartFile?: {
+    readonly fieldName: "file";
+    readonly maximumBytes: number;
+    readonly allowedFilenames: readonly string[];
+    readonly allowedExtensions: readonly string[];
+    readonly allowedMediaTypes: readonly string[];
+  };
+}
+
+export interface ResponseMember {
+  readonly nullable?: boolean;
+  readonly members?: readonly ResponseMember[];
+  readonly additionalPropertiesType?: ScalarType;
+  readonly name: string;
+  readonly type: DescriptorType | "discriminated_scalar";
+  readonly alwaysPresent: boolean | null;
+
+  readonly nameSemantics?: "literal";
+  readonly binaryFormat: boolean;
+  readonly format?: string;
+  readonly enum_ref?: number;
+  readonly aliases?: readonly string[];
+  readonly coercion?: "canonical_base10_integer_string";
+  readonly items?: ResponseDescriptor;
+  readonly sensitivity?: CredentialSensitivity;
+}
+
+export interface ResponseDescriptor {
+  readonly nullable?: boolean;
+  readonly additionalPropertiesType?: ScalarType;
+  readonly type: ResponseDescriptorType;
+  readonly binaryFormat: boolean;
+  readonly format?: string;
+  readonly enum_ref?: number;
+  readonly aliases?: readonly string[];
+  readonly coercion?: "canonical_base10_integer_string";
+  readonly items?: ResponseDescriptor;
+  readonly members?: readonly ResponseMember[];
+  readonly sensitivity?: CredentialSensitivity;
+}
+
+export type LifecycleKind =
+  | "terminal"
+  | "fabric_core_lro"
+  | "accepted_with_reconciliation_read"
+  | "accepted_untrackable";
+
+export interface OperationIdentityReference {
+  readonly plane: Plane;
+  readonly spotultraId: string;
+}
+
+export interface SlotBinding {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface ReconciliationCompletion {
+  readonly path: string;
+  readonly pendingValues: readonly JsonScalar[];
+  readonly succeededValues: readonly JsonScalar[];
+  readonly failedValues: readonly JsonScalar[];
+}
+
+export interface ResponseLocationTarget {
+  readonly kind: "response_location";
+  readonly header: string;
+  readonly retryAfterHeader?: string;
+}
+
+export type ReconciliationRead = OperationIdentityReference & {
+  readonly completion: ReconciliationCompletion;
+} & (
+  | {
+      readonly target?: undefined;
+      readonly bindings: readonly SlotBinding[];
+    }
+  | {
+      readonly target: ResponseLocationTarget;
+      readonly bindings: readonly SlotBinding[];
+    }
+);
+
+export type ReconciliationReadCandidate = OperationIdentityReference & {
+  readonly target: ResponseLocationTarget;
+  readonly bindings: readonly SlotBinding[];
+} & (
+  | {
+      readonly disposition: "poll";
+      readonly completion: ReconciliationCompletion;
+    }
+  | {
+      readonly disposition: "accepted_untrackable";
+      readonly completion?: undefined;
+    }
+);
+
+export type ResponseLifecycle =
+  | { readonly kind: "terminal" }
+  | { readonly kind: "fabric_core_lro"; readonly resultStatus?: number }
+  | { readonly kind: "accepted_untrackable" }
+  | {
+      readonly kind: "accepted_with_reconciliation_read";
+    } & (
+      | { readonly read: ReconciliationRead; readonly reads?: undefined }
+      | { readonly read: never; readonly reads: readonly ReconciliationReadCandidate[] }
+    );
+
+export interface PaginationDeclaration {
+  readonly collectionPath: string;
+  readonly continuationUriPath?: string;
+  readonly continuationTokenPath?: string;
+  readonly tokenQueryParameter?: string;
+  readonly tokenBodyMember?: string;
+  readonly continuationMode?: "token_only";
+  readonly tokenTransform?: "url_decode_then_single_quote";
+}
+
+export interface DiscriminatorBranch {
+  readonly value: JsonScalar;
+  readonly members: readonly string[];
+  readonly required: readonly string[];
+  readonly memberTypes?: readonly DiscriminatorMemberType[];
+}
+
+export interface DiscriminatorMemberType {
+  readonly path: string;
+  readonly type: ScalarType;
+}
+
+export interface DiscriminatorDefinition {
+  readonly path: string;
+  readonly ownership: "person_owned" | "derived";
+  readonly derivedValue?: JsonScalar;
+  readonly branches: readonly DiscriminatorBranch[];
+}
+
+export interface RequiredWrapper {
+  readonly path: string;
+  readonly when: "always" | "parent_present";
+}
+
+export interface ResponseVariant {
+  readonly headers?: readonly ResponseMember[];
+  readonly wireFormat?: string;
+  readonly mediaType?: string;
+  readonly status: number;
+  readonly lifecycle: ResponseLifecycle;
+  readonly root: ResponseDescriptor | null;
+  readonly pagination?: PaginationDeclaration;
+
+  readonly resultCollection?: { readonly collectionPath: string };
+  readonly discriminators?: readonly DiscriminatorDefinition[];
+  readonly selectablePaths: readonly string[];
+  readonly nullableContainers?: readonly string[];
+  readonly credentialMaterialWithheld?: readonly string[];
+
+  readonly privateArtifactOutput?: {
+    readonly maximumBytes: number;
+    readonly allowedMediaTypes: readonly string[];
+    readonly logicalFilename: string;
+  };
+}
+
+export interface EtagConcurrencyPolicy {
+  readonly kind: "etag";
+  readonly read: OperationIdentityReference & {
+    readonly bindings: readonly SlotBinding[];
+    readonly etag:
+      | { readonly source: "header"; readonly name: string }
+      | { readonly source: "response"; readonly path: string };
+  };
+  readonly apply:
+    | { readonly location: "header"; readonly name: string }
+    | { readonly location: "body"; readonly name: string };
+}
+
+export interface LoadedOperationContract {
+  readonly sourceDocument: Readonly<Record<string, unknown>>;
+  readonly plane: Plane;
+  readonly spotultraId: string;
+  readonly operation: string;
+  readonly method: OperationMethod;
+  readonly effect?: "read";
+  readonly path: string;
+  readonly host: string;
+  readonly executionIdentity?: ExecutionIdentity;
+  readonly pathParameters?: RequestSection | null;
+  readonly queryParameters?: RequestSection | null;
+  readonly headerParameters?: RequestSection | null;
+  readonly body?: RequestBodySection | null;
+  readonly responseVariants: readonly ResponseVariant[];
+  readonly requestDiscriminators?: readonly DiscriminatorDefinition[];
+  readonly requiredWrappers?: readonly RequiredWrapper[];
+  readonly concurrency?: EtagConcurrencyPolicy | null;
+  readonly selectablePaths: readonly string[];
+  readonly unsupportedCredentialInputs?: readonly UnsupportedCredentialInput[];
+  readonly conditionalCredentialInputPaths?: readonly string[];
+  readonly credentialMaterialWithheld?: readonly string[];
+}

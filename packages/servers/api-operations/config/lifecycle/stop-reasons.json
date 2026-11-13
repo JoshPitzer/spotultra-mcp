@@ -1,0 +1,22 @@
+{
+  "end_of_results": "end_of_results",
+  "max_items": "max_items",
+  "aggregate_limit": "aggregate_limit",
+  "max_pages": "max_pages",
+  "time_limit": "time_limit",
+  "location_invalid": "location_invalid",
+  "location_untrackable": "location_untrackable",
+  "accepted_deferred": "accepted_deferred",
+  "max_polls": "max_polls",
+  "poll_unavailable": "poll_unavailable",
+  "poll_refused": "poll_refused",
+  "poll_response_invalid": "poll_response_invalid",
+  "operation_failed": "operation_failed",
+  "succeeded": "succeeded",
+  "succeeded_no_result": "succeeded_no_result",
+  "result_unavailable": "result_unavailable",
+  "result_refused": "result_refused",
+  "result_contract_unavailable": "result_contract_unavailable",
+  "result_response_invalid": "result_response_invalid",
+  "reconciliation_contract_unavailable": "reconciliation_contract_unavailable"
+}

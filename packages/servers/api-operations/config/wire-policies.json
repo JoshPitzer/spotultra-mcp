@@ -1,0 +1,726 @@
+{
+  "schema_version": 1,
+  "authority": "supplemental-operation-wire-policy",
+  "reviewed_on": "2026-11-12",
+  "operations": {
+    "fabric/165": {
+      "source_contract_sha256": "124b93cd8feeaa09e109ac80960f1f98cf2c4af21406df47bf4d3132e52a26c2",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/fabric/mirroredcatalog/discovery/list-scopes(beta)"
+      ],
+      "query_serialization": {
+        "parent": "repeat"
+      }
+    },
+    "fabric/166": {
+      "source_contract_sha256": "a97ec51f65e3ab053febe326aff98db80b6ee056f6b8ecec7af3391c1f63e008",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/fabric/mirroredcatalog/discovery/list-tables(beta)"
+      ],
+      "query_serialization": {
+        "scope": "repeat"
+      }
+    },
+    "fabric/343": {
+      "source_contract_sha256": "47c2de1fcc1cd8e36a9b5ef83371e32a463f783d926acaf75a4d72de10467ec0",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/fabric/core/items/list-items"
+      ],
+      "query_serialization": {
+        "include": "comma"
+      }
+    },
+    "fabric/350": {
+      "source_contract_sha256": "88a3d55f76cbce64b3ad3cb63a7774160f78150c6fc8bd3609af8a96c24a52f5",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/fabric/core/items/get-item"
+      ],
+      "query_serialization": {
+        "include": "comma"
+      }
+    },
+    "onelake/1": {
+      "source_contract_sha256": "c1aef5eece0771a1d489403d3a514519b62584b4add0432e267a0e9c1feb18b3",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/2": {
+      "source_contract_sha256": "bf0fe06de4852c42ef2be886bfa80e1c3047b34217e5fbe0b1c086fd7c82e7a7",
+      "response_xml_root": "BlockList",
+      "response_xml_array_items": {
+        "CommittedBlocks": "Block",
+        "UncommittedBlocks": "Block"
+      },
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/get-block-list",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/3": {
+      "source_contract_sha256": "a666506c3a5460f6bdc5828b15d5258e9185ad61034fc1761c5fe052a901a522",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/4": {
+      "source_contract_sha256": "c4b85e9fb122ca04aaaec581d38ded05c181e219b11502e8858699f2db109957",
+      "response_xml_root": "PageList",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/get-page-ranges",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/5": {
+      "source_contract_sha256": "0d5e8e3c63b44941b038ce21ea63f31d43e76f217bacc9f819d1ddf744ca16c2",
+      "response_xml_root": "Tags",
+      "response_xml_array_items": {
+        "TagSet": "Tag"
+      },
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob-tags",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/6": {
+      "source_contract_sha256": "acee09823c149b0c23c1e2551208ac87b34e48e4ba85e10167e97d62c4c6334b",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/7": {
+      "source_contract_sha256": "506c4df6e5ed14314a8b24110fce507fb739c15a9d1052258886f0f747a8cab5",
+      "response_xml_root": "SignedIdentifiers",
+      "response_body": "none",
+      "discrepancies": [
+        {
+          "field": "response.variants[0].root",
+          "source": "XML object body declared on HEAD",
+          "resolution": "HEAD has no response entity; preserve declared response headers.",
+          "authority": "HTTP HEAD semantics; OneLake admits only HEAD at workspace/container level."
+        }
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/get-container-acl",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-api-parity"
+      ]
+    },
+    "onelake/11": {
+      "source_contract_sha256": "e52213286c6d5181c1ac2d7daa4be6819b27ed71d5dcc4d74a8fe150946f8a9b",
+      "xml_root": "QueryRequest",
+      "xml_array_items": {
+        "InputSerialization.Format.ArrowConfiguration.Schema": "Field",
+        "OutputSerialization.Format.ArrowConfiguration.Schema": "Field"
+      },
+      "media_type": "application/xml; charset=UTF-8",
+      "discrepancies": [
+        {
+          "field": "response.variants[0]",
+          "source": "Status 200 and application/octet-stream artifact type.",
+          "documented": "The current Azure Blob operation documents status 202 and avro/binary streaming.",
+          "resolution": "Admit documented HTTP 202 through the preserved binary variant while retaining actual status and observed media type; the result is an opaque transferred artifact, not a decoded query-result certification."
+        },
+        {
+          "field": "body.InputSerialization.Format.ArrowConfiguration",
+          "source": "Shared source schema admits Arrow configuration in input.",
+          "documented": "The current operation reference documents Arrow output and delimited/CSV/JSON input.",
+          "resolution": "Preserve source; use the same explicitly declared Schema/Field layout without asserting service acceptance of input Arrow."
+        }
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/query-blob-contents",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "response_status_aliases": {
+        "202": 200
+      },
+      "response_media_types": [
+        "application/octet-stream",
+        "avro/binary"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/12": {
+      "source_contract_sha256": "ec2b9ba396c1e5299cc3595496ba67775f9bd2329798bbcfe1051fd9621199b9",
+      "xml_root": "KeyInfo",
+      "response_xml_root": "UserDelegationKey",
+      "media_type": "application/xml; charset=UTF-8",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/get-user-delegation-key"
+      ]
+    },
+    "onelake/13": {
+      "source_contract_sha256": "6f2cd76d4d56cd0b4d561dc02c5dd2f9d46b282e2bd6e3d9ac312d4052a69db6",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/14": {
+      "source_contract_sha256": "622e762aeec3545fcb05a617b61f43cc566a7e650b3ab21ebce3b690ee8cc92e",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/15": {
+      "source_contract_sha256": "cf36b019669f618dde386f6a2f78135b9dbc9dbda7f75ba45d51252bccbd3c47",
+      "binary_encoding": "base64",
+      "media_type": "application/octet-stream",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/16": {
+      "source_contract_sha256": "c510e1ba246d13232c0f9713573fa0f89dc55711147dc3cf3464682c4e373c7a",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/17": {
+      "source_contract_sha256": "3ed006e9030a3c480ced6548fceecb7b4e7fc60e312f0f185a66c2b10d101ac9",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/18": {
+      "source_contract_sha256": "bf7b47fc8a03788285a07df4d55b0b2b7ecb2d58fd6ef1f772223076d93511ea",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/19": {
+      "source_contract_sha256": "4b0e57b221819de9b5b05894317ae616e06573a3901913ad36ca385bc0310468",
+      "binary_encoding": "base64",
+      "media_type": "application/octet-stream",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/put-block",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/20": {
+      "source_contract_sha256": "0d97e2490d518898195e7d473dc86a0c6c0563f76afa08cc91ea8f1ca4ca0cc3",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/21": {
+      "source_contract_sha256": "587bfcd013d6446b49733372d79e74640d90ead686425da62996f7dd34604c67",
+      "binary_encoding": "base64",
+      "media_type": "application/octet-stream",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/append-block",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/22": {
+      "source_contract_sha256": "a75b40dfaaebe3619ca99af2833006b317661212c0e8f9e14e3fb1992c53de4d",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/23": {
+      "source_contract_sha256": "70098d0941330bd9c253fb712a04903d48b2476e19ee7e8295fa99d81c89156a",
+      "xml_root": "BlockList",
+      "media_type": "application/xml; charset=UTF-8",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/24": {
+      "source_contract_sha256": "b452a816f30fbcab716dbabbe06e36b324d0840b38034841e59be9425fc5a6ca",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/25": {
+      "source_contract_sha256": "81d49d061d6caabc985a3a5d262001705f3520025ec2aa9c4d9e1526f0c66af9",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/26": {
+      "source_contract_sha256": "58fc247a258a4cee21d2338247f7860550ebed234f62817257ee7232bc4c2512",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/27": {
+      "source_contract_sha256": "77cbeebf7709d585878d1652b9f132dd8393bc85638359d68d5ce1dbac112e10",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/28": {
+      "source_contract_sha256": "ffda182953e1bd0199934c38df2e2affd79a94032db0d2f8feb33068922cf5b6",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/29": {
+      "source_contract_sha256": "fe75f2ac7f2b2c50fc4d0f9a90c9e2475bb99c8194f8a2c5dd35f21123ad9ed3",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/30": {
+      "source_contract_sha256": "18d245357eef9b2daa5750230c76e254a4af6bb45645542de9870171bddc990b",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/31": {
+      "source_contract_sha256": "36f9465533b55dd7e87902c3f892f170dc2a6ea66cfe28f2d95a9d2779bf3c69",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/32": {
+      "source_contract_sha256": "45d2b20209db7293d09431413787e5c474c5d44e8317da3f231c7a9588e952fd",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/33": {
+      "source_contract_sha256": "23d80b4cea53eb8c5285b98eb2dd33e88c4c88afee53ba9d2be5d1b587e3f41e",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/34": {
+      "source_contract_sha256": "59f2b70b7f6c208df13da545963c908da93478bf812a7bbc928c9e9f7093fcdf",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/35": {
+      "source_contract_sha256": "ce0933cd9f3600e427d6d982681dfd2fc96a077e37b5e35f0e064f96290afb83",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/36": {
+      "source_contract_sha256": "9443695942e9311c854d7327249ae2cba0ebda589443f4e64f97eedde42113b5",
+      "binary_encoding": "base64",
+      "media_type": "application/octet-stream",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/put-page",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/37": {
+      "source_contract_sha256": "31a0e3a1cb831777d87f362a778ce7cdef8448402460f57ceddd003229f99929",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/38": {
+      "source_contract_sha256": "55afbe5043ff36f6bf7390e6ac0971cc684ecd0a53eb6c0318e4fc7330e743f1",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/39": {
+      "source_contract_sha256": "9a6d23104e2c0dfd64cf721916efc9bfc8241f0b2b202ee43d41e0b9092e036e",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/40": {
+      "source_contract_sha256": "37be5e47363d5e27e86b7caf58172699f3b995ec9f0a0c6eb78376cec72514b3",
+      "xml_root": "Tags",
+      "xml_array_items": {
+        "TagSet": "Tag"
+      },
+      "media_type": "application/xml; charset=UTF-8",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/set-blob-tags",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/41": {
+      "source_contract_sha256": "b517bec3ffb67f2c762917f7dbc11663019cb89e357cc95305acdafa51eb203b",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/42": {
+      "source_contract_sha256": "82ff10612418d100312ca722aff46aa3b6f0b745d7416ca96ada37fcac4922f3",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/43": {
+      "source_contract_sha256": "403a3e4da65ae7200592e33dc7cc1cb47e0b14d520f00039616a23e2d2f453b0",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/44": {
+      "source_contract_sha256": "b091f083a31429f891a4310a0d3aa50a13f768240dbb1040a4d8d888d7ee925f",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/45": {
+      "source_contract_sha256": "3662c139dd25deab57bebae171cd51af98929dc334d2a339a4445ca1c9755a4b",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/46": {
+      "source_contract_sha256": "3c9efe0754f3131e3d343cc646691e3a04148901417176f793ea331cc224f9a0",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/47": {
+      "source_contract_sha256": "c8f8a34c6814e9494706703ceebc09255d107439d7024285956ff45fa794a706",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/49": {
+      "source_contract_sha256": "d1243f8f1186fa8ec839e1d6ada2402490f66a094e102ae9ff02042cb4e82e88",
+      "binary_encoding": "base64",
+      "media_type": "application/octet-stream",
+      "response_body": "none",
+      "discrepancies": [
+        {
+          "field": "response.variants[0]",
+          "source": "Status 200 and shared recursive-ACL response object.",
+          "documented": "Append returns 202 with response headers and no response entity.",
+          "resolution": "Response entity is absent for this selected action; actual HTTP status must remain visible."
+        }
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/datalakestoragegen2/path/update",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "response_status_aliases": {
+        "202": 200
+      },
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/50": {
+      "source_contract_sha256": "190430c37fd4c016f29a409157b57d65d74b080d3e7652780b1e72a615046c00",
+      "binary_encoding": "base64",
+      "binary_max_bytes": 0,
+      "media_type": "application/octet-stream",
+      "request_body": "none",
+      "response_body": "none",
+      "discrepancies": [
+        {
+          "field": "body",
+          "source": "The shared Path_Update schema requires a binary body.",
+          "documented": "Request content is valid only for append; this action is flush.",
+          "resolution": "Omit the entity body. Flush uses Content-Length 0."
+        },
+        {
+          "field": "response.variants[0].root",
+          "source": "The shared response object describes recursive ACL results.",
+          "documented": "A response entity is valid only for the recursive ACL action.",
+          "resolution": "Preserve headers and omit response-entity projection for this selected action."
+        }
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/datalakestoragegen2/path/update",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/51": {
+      "source_contract_sha256": "01ad6ec633e717082c74244644ee079f3710ffbe94f305de11b9ccc8fffe8b38",
+      "binary_encoding": "base64",
+      "binary_max_bytes": 0,
+      "media_type": "application/octet-stream",
+      "request_body": "none",
+      "response_body": "none",
+      "discrepancies": [
+        {
+          "field": "body",
+          "source": "The shared Path_Update schema requires a binary body.",
+          "documented": "Request content is valid only for append; this action is setProperties.",
+          "resolution": "Omit the entity body. Flush uses Content-Length 0."
+        },
+        {
+          "field": "response.variants[0].root",
+          "source": "The shared response object describes recursive ACL results.",
+          "documented": "A response entity is valid only for the recursive ACL action.",
+          "resolution": "Preserve headers and omit response-entity projection for this selected action."
+        }
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/datalakestoragegen2/path/update",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/52": {
+      "source_contract_sha256": "06b50c07bf2427b2ece29c525963305ee0f7ae1c720e0ff117fec93924f374fc",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/53": {
+      "source_contract_sha256": "a351bb7d3c205e61d291c2da0d05f68eaea5191ec39f0d6d1fe0f511b06bfabb",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/54": {
+      "source_contract_sha256": "a79c58bbb080012a8fe89b61af9fe325731e4d9e2042d6a8f7c2321dc897dcdf",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/55": {
+      "source_contract_sha256": "60947620ded1b7638b9f4344134dd7bae2f7336cc2514a1b8842c46d45f931af",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/56": {
+      "source_contract_sha256": "7af8e07cc063547a66c2d4862ea920452cc76ee02d91be8e39bc6f0d4c357ca0",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/57": {
+      "source_contract_sha256": "c8a32f5cd586766cada94aad9cc6ce2d9b3127933e0a100a788db52410d1e882",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/58": {
+      "source_contract_sha256": "9288a99eebee119bb95a8a96dd0a21a0e92bf2a37582f844e4560bab8905bbd7",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/59": {
+      "source_contract_sha256": "7b7a599f190c6878a34b1b29fad74a6423fe794b014903e57400f78fd2de5be3",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/60": {
+      "source_contract_sha256": "22ec3048e46dff5884623a4e43f78429ea5c0744d81842b1f0edfe7078714da5",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/61": {
+      "source_contract_sha256": "b7abbe374ec2e7148e2e9437eb22152f457ed03ae23062c738df39be4cc49ddb",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
+      ],
+      "path_encoding": {
+        "itemRelativePath": "segments"
+      }
+    },
+    "onelake/67": {
+      "source_contract_sha256": "a9e133fffb70825cfcabc17f5006f7404506836059c7f09804871d9367b3d560",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/table-apis/iceberg-table-apis-get-started"
+      ],
+      "path_encoding": {
+        "prefix": "segments"
+      }
+    },
+    "onelake/68": {
+      "source_contract_sha256": "f0a7c8593150f1f5920a290ea15531d2b8faeb879108d5ac40e146ae178af3bb",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/table-apis/iceberg-table-apis-get-started"
+      ],
+      "path_encoding": {
+        "prefix": "segments"
+      }
+    },
+    "onelake/69": {
+      "source_contract_sha256": "d9b4fce25615560722a3af59d22cd1039147a4783dd3893777555a3a387f1571",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/table-apis/iceberg-table-apis-get-started"
+      ],
+      "path_encoding": {
+        "prefix": "segments"
+      }
+    },
+    "onelake/70": {
+      "source_contract_sha256": "f99ebb1766fad799cd81c2179bdacc7b0359ba839eb1c82d40a174e9898ec1b4",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/fabric/onelake/table-apis/iceberg-table-apis-get-started"
+      ],
+      "path_encoding": {
+        "prefix": "segments"
+      }
+    }
+  },
+  "policy_notes": {
+    "binary_encoding": "Base64 is the MCP JSON input representation; Microsoft receives decoded bytes, not Base64 text.",
+    "binary_limits": "Runtime request limits bound decoded bytes when an operation policy supplies no tighter bound. Zero is an exact empty-entity constraint, not a missing limit.",
+    "xml_arrays": "A mapping at a descriptor path means the property is a wrapper container and its value names repeated child elements. An absent mapping means array elements repeat the descriptor property name directly.",
+    "source_integrity": "Every policy is pinned to the raw preserved source contract SHA-256. The overlay does not replace or rewrite the source contract.",
+    "evidence_scope": "Microsoft Storage references define the wire grammar; OneLake parity and access documentation establish compatibility and endpoint applicability. No live Microsoft call is certified by this evidence.",
+    "path_encoding": "The segments policy preserves hierarchy separators and percent-encodes each segment; other parameters use ordinary component encoding. Namespace and table identities remain single components.",
+    "query_serialization": "Array-valued query parameters use explicitly evidenced repeated-key or comma-separated form; neither JSON text nor another guessed default is used."
+  }
+}

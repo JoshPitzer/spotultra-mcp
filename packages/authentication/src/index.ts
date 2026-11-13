@@ -1,0 +1,4 @@
+export { createAuthentication } from "./authentication.js";
+export { createApplicationAuthentication } from "./application/authentication.js";
+export type { ApplicationAuthentication, ApplicationAuthenticationConfiguration, ApplicationAuthenticationContext, ApplicationAuthenticationInput } from "./application/types.js";
+export type { Authentication, AuthenticationContext, AuthenticationInput, AuthenticationSettings, LoginOptions } from "./types.js";

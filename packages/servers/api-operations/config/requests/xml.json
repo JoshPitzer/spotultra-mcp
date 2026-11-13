@@ -1,0 +1,4 @@
+{
+  "name_pattern": { "source": "^[A-Za-z_][A-Za-z0-9._-]*$", "flags": "u" },
+  "forbidden_characters": { "source": "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ufffe\\uffff]", "flags": "u" }
+}

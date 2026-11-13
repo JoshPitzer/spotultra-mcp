@@ -1,0 +1,17 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.log
+.cache/
+node_modules/
+.npm/
+npm-debug.log*
+*.tsbuildinfo
+dist/
+build/
+coverage/
+/.runtime/
+/local/
+/spotultra-mcp-data/

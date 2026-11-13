@@ -1,0 +1,11 @@
+{
+  "sha256_hex": { "source": "^[a-f0-9]{64}$", "flags": "u" },
+  "uuid": { "source": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "flags": "iu" },
+  "control_characters": { "source": "[\\u0000-\\u001f\\u007f]", "flags": "u" },
+  "line_break": { "source": "[\\r\\n]", "flags": "u" },
+  "unsafe_url_characters": { "source": "[\\\\\\u0000-\\u0020\\u007f]", "flags": "u" },
+  "whitespace_run": { "source": "\\s+", "flags": "u" },
+  "decimal_integer": { "source": "^-?(?:0|[1-9][0-9]*)$", "flags": "u" },
+  "safe_filename": { "source": "^[A-Za-z0-9._-]+$", "flags": "u" },
+  "path_placeholder": { "source": "\\{([^{}]+)\\}", "flags": "gu" }
+}

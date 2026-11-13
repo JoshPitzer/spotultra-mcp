@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "upstreams": [
+    {
+      "id": "microsoft/fabric-core",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Core",
+      "description": "Discover and administer Fabric workspaces, items, definitions, folders, and related platform resources.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/core",
+      "resource": "fabric",
+      "context": [],
+      "keywords": ["fabric", "workspaces", "items", "folders", "definitions", "administration"],
+      "requirements": [
+        "Microsoft sign-in with consented Fabric delegated permissions and access to the target workspaces.",
+        "Administrative operations require the relevant workspace roles and operation-specific permissions."
+      ]
+    },
+    {
+      "id": "microsoft/powerbi",
+      "kind": "microsoft",
+      "name": "Microsoft Power BI Consumption",
+      "description": "Query semantic models and inspect Power BI model schemas and report metadata, including Copilot-assisted query generation.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/powerbi",
+      "resource": "powerbi",
+      "context": [],
+      "keywords": ["power bi", "semantic models", "dax", "reports", "schema", "copilot"],
+      "requirements": [
+        "The Power BI MCP tenant setting must be enabled, and the signed-in user needs access to the requested model or report.",
+        "Copilot-backed query generation requires an eligible paid capacity; the proof did not establish support on trial capacity."
+      ]
+    },
+    {
+      "id": "microsoft/powerbi-authoring",
+      "kind": "microsoft",
+      "name": "Microsoft Power BI Authoring",
+      "description": "Connect to a semantic model and author model objects through a stateful Power BI authoring session.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/powerbi/authoring",
+      "resource": "powerbi",
+      "context": [],
+      "keywords": ["power bi", "authoring", "semantic models", "measures", "relationships", "dax"],
+      "requirements": [
+        "The Power BI MCP tenant setting must be enabled, with delegated authoring permissions and access to the semantic model.",
+        "Model operations require an authoring connection in the current upstream session."
+      ]
+    },
+    {
+      "id": "microsoft/fabric-iq",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric IQ",
+      "description": "Discover Fabric reports and semantic models, resolve artifacts, inspect metadata, and query model data.",
+      "endpoint": "https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq",
+      "resource": "powerbi",
+      "context": [],
+      "keywords": ["fabric iq", "power bi", "artifacts", "discovery", "reports", "semantic models"],
+      "requirements": [
+        "Microsoft sign-in with the delegated item permissions required by the endpoint and access to the requested artifacts."
+      ]
+    },
+    {
+      "id": "microsoft/fabric-iq-m365",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric IQ M365 Integration",
+      "description": "Access the tested Fabric IQ integration endpoint for artifact discovery, report metadata, and semantic model queries.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/fabricaihub/integrations/m365",
+      "resource": "fabric",
+      "context": [],
+      "keywords": ["fabric iq", "m365", "integration", "discovery", "reports", "semantic models"],
+      "requirements": [
+        "Microsoft sign-in with applicable delegated item permissions and access to the requested artifacts.",
+        "This is a separately tested integration endpoint; its availability remains subject to Microsoft service changes."
+      ]
+    },
+    {
+      "id": "microsoft/warehouse",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Data Warehouse",
+      "description": "Execute SQL against accessible Fabric Warehouses and SQL analytics endpoints using workspace and item arguments.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/dataPlane/sqlEndpoint",
+      "resource": "fabric",
+      "context": [],
+      "keywords": ["fabric", "warehouse", "sql", "sql analytics endpoint", "query"],
+      "requirements": [
+        "An accessible Warehouse or SQL analytics endpoint, with the workspace and item identifiers supplied to the selected tool.",
+        "The tested user-owned app required Item.ReadWrite.All and Item.Execute.All; the live tool can execute writes."
+      ]
+    },
+    {
+      "id": "microsoft/warehouse-item",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Data Warehouse Item",
+      "description": "Connect to a particular Fabric Warehouse or SQL analytics endpoint for SQL execution.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/{workspaceId}/items/{itemId}/sqlEndpoint",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric", "warehouse", "sql", "item", "sql analytics endpoint"],
+      "requirements": [
+        "Supply the workspaceId and itemId of an accessible Warehouse or SQL analytics endpoint.",
+        "The tested user-owned app required Item.ReadWrite.All and Item.Execute.All; the live tool can execute writes."
+      ]
+    },
+    {
+      "id": "microsoft/eventhouse",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Eventhouse",
+      "description": "Query KQL databases and discover Eventhouse query examples and schema through the global endpoint.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/dataPlane/kqlEndpoint",
+      "resource": "fabric",
+      "context": [],
+      "keywords": ["fabric", "eventhouse", "kql", "kusto", "query", "schema"],
+      "requirements": [
+        "An accessible Eventhouse KQL database in a workspace with an eligible Fabric capacity; tools select the workspace and database item.",
+        "The tested user-owned app required Item.ReadWrite.All and Item.Execute.All. Schema assistance may require Copilot eligibility.",
+        "Supply an explicit maxRecords when calling the global executeQuery tool. The observed service rejected its omission even though the advertised schema marks it optional."
+      ]
+    },
+    {
+      "id": "microsoft/eventhouse-item",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Eventhouse Item",
+      "description": "Query a particular KQL database through its item-scoped Eventhouse endpoint.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/{workspaceId}/items/{itemId}/kqlEndpoint",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric", "eventhouse", "kql", "kusto", "database", "item"],
+      "requirements": [
+        "Supply the workspaceId and the KQL database itemId, rather than the containing Eventhouse identifier.",
+        "The tested user-owned app required Item.ReadWrite.All and Item.Execute.All. Live annotations differ from the global endpoint."
+      ]
+    },
+    {
+      "id": "microsoft/activator",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Activator",
+      "description": "Inspect and manage rules and activations for a particular Fabric Activator item.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/workspaces/{workspaceId}/reflexes/{itemId}",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric", "activator", "reflex", "rules", "alerts", "activations"],
+      "requirements": [
+        "Supply the workspaceId and Reflex itemId of an accessible Activator item, with applicable delegated permissions.",
+        "Configured rule execution depends on the item's data source and actions; rule writes were not exercised in the proof."
+      ]
+    },
+    {
+      "id": "microsoft/operations-agent-configure",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Operations Agent Configuration",
+      "description": "Inspect and configure instructions, knowledge sources, actions, and playbooks for an Operations Agent item.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/workspaces/{workspaceId}/operationsAgents/{itemId}/configure",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric", "operations agent", "configure", "instructions", "knowledge sources", "playbook"],
+      "requirements": [
+        "Supply an accessible Operations Agent workspaceId and itemId, with the roles and delegated permissions required for the requested operation.",
+        "Executing an agent requires its own configured knowledge sources and playbook; action updates returned an unresolved server error in the proof."
+      ]
+    },
+    {
+      "id": "microsoft/operations-agent-query",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Operations Agent Query",
+      "description": "Inspect an Operations Agent's state, monitored rules, and operation details.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/workspaces/{workspaceId}/operationsAgents/{itemId}/query",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric", "operations agent", "query", "state", "rules", "operations"],
+      "requirements": [
+        "Supply an accessible Operations Agent workspaceId and itemId, with applicable delegated permissions.",
+        "Operational results depend on the agent's configuration and activity; the proof used a newly created agent."
+      ]
+    },
+    {
+      "id": "microsoft/data-agent",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric Data Agent",
+      "description": "Ask questions of a published Fabric Data Agent connected to its configured data sources.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/workspaces/{workspaceId}/dataagents/{itemId}/agent",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric", "data agent", "questions", "natural language", "data sources"],
+      "requirements": [
+        "Supply the workspaceId and itemId of a published Data Agent with at least one configured data source.",
+        "Eligible paid capacity and applicable Copilot tenant settings are required; the proof succeeded on paid F2 and not on trial capacity."
+      ]
+    },
+    {
+      "id": "microsoft/ontology",
+      "kind": "microsoft",
+      "name": "Microsoft Fabric IQ Ontology",
+      "description": "Inspect and query an Ontology item's entities, rules, and natural-language capabilities.",
+      "endpoint": "https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/{workspaceId}/items/{itemId}/ontologyEndpoint",
+      "resource": "fabric",
+      "context": ["workspaceId", "itemId"],
+      "keywords": ["fabric iq", "ontology", "entities", "rules", "knowledge", "natural language"],
+      "requirements": [
+        "Supply the workspaceId and itemId of an accessible Ontology item with applicable tenant preview settings and capacity eligibility.",
+        "The tested user-owned app required Item.ReadWrite.All and Item.Execute.All. Natural-language behavior was not exercised in the proof."
+      ]
+    },
+    {
+      "id": "microsoft/learn",
+      "kind": "microsoft",
+      "name": "Microsoft Learn",
+      "description": "Search Microsoft documentation, retrieve documentation pages, and find official code examples.",
+      "endpoint": "https://learn.microsoft.com/api/mcp",
+      "resource": null,
+      "context": [],
+      "keywords": ["microsoft", "learn", "documentation", "search", "code examples", "reference"],
+      "requirements": [
+        "Public service; no Microsoft sign-in token is sent."
+      ]
+    }
+  ]
+}

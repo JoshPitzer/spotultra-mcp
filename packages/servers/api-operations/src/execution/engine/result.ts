@@ -1,0 +1,65 @@
+import type { LoadedOperationContract } from "../../contracts/index.js";
+import type { LifecycleResponse, LifecycleResult } from "../../lifecycle/index.js";
+import type { RequestEnum } from "../../ports/index.js";
+import type { InvocationContext } from "../../ports/index.js";
+import { executionConfig } from "../config.js";
+import { OperationEngineError } from "../errors.js";
+import { contractStatus } from "../lifecycle.js";
+import { isBinaryResponse, projectResponse } from "../projection.js";
+import type { EngineParts, SendPlan } from "./parts.js";
+
+const codes = executionConfig.codes;
+
+interface ResponseTarget {
+  readonly contract: LoadedOperationContract;
+  readonly enums: ReadonlyMap<number, RequestEnum>;
+  readonly status: number;
+}
+
+async function responseTarget(parts: EngineParts, plan: SendPlan, result: LifecycleResult): Promise<ResponseTarget | undefined> {
+  const operation = plan.operation;
+  if (result.contract) {
+    const linked = await parts.resolver.load(parts.resolver.providerForPlane(result.contract.plane), result.contract.spotultraId);
+    return { contract: result.contract, enums: linked.enums, status: result.response.status };
+  }
+  if (result.response_contract_status !== undefined) return { contract: operation.contract, enums: operation.enums, status: result.response_contract_status };
+  if (result.pages_fetched !== undefined) return { contract: operation.contract, enums: operation.enums, status: contractStatus(operation, result.response.status) };
+  return undefined;
+}
+
+async function sink(parts: EngineParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+  if (plan.artifact?.mode !== "sink") throw new OperationEngineError(codes.artifact_sink_required);
+  if (!parts.input.artifacts) throw new OperationEngineError(codes.artifact_store_unavailable);
+  const declaration = target.contract.responseVariants.find((variant) => variant.status === target.status)?.privateArtifactOutput;
+  if (!declaration || !(response.body instanceof Uint8Array)) throw new OperationEngineError(codes.artifact_policy_refused);
+  const mediaType = "media_type" in response && typeof response.media_type === "string" ? response.media_type : "";
+  const entry = plan.operation.entry;
+  return parts.input.artifacts.write({ bytes: response.body, filename: declaration.logicalFilename, media_type: mediaType, operation_id: entry.id, contract_sha256: entry.contract_sha256 }, context, signal);
+}
+
+async function responseDocument(parts: EngineParts, plan: SendPlan, result: LifecycleResult, context: InvocationContext, signal?: AbortSignal): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
+  const target = await responseTarget(parts, plan, result);
+  if (!target) return { document: {}, truncated: false };
+  if (isBinaryResponse(target.contract, target.status)) return { document: { artifact: await sink(parts, plan, target, result.response, context, signal) }, truncated: false };
+  const wirePolicy = plan.operation.entry.wire_policy;
+  const response = projectResponse(parts.input, target.contract, result.response, target.enums, plan.policy, {
+    status: target.status,
+    ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
+    ...(wirePolicy ? { wire_policy: wirePolicy } : {}),
+  });
+  return { document: { response }, truncated: response.truncated === true };
+}
+
+export async function finish(parts: EngineParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+  const { response, contract: _contract, tracking, ...lifecycle } = result;
+  const entry = plan.operation.entry;
+  const resume = tracking
+    ? { resume_token: parts.resumes.issue({ provider: entry.provider, id: entry.reference_id, source_digest: entry.contract_sha256, variant_status: status, tracking, policy: plan.policy, linked: plan.linked }, context) }
+    : {};
+  const projected = await responseDocument(parts, plan, result, context, signal);
+  return {
+    plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status,
+    ...lifecycle, ...resume, ...projected.document,
+    truncated: lifecycle.truncated === true || projected.truncated,
+  };
+}

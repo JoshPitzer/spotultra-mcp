@@ -1,0 +1,9 @@
+import binary from "../../config/requests/binary.json" with { type: "json" };
+import credentials from "../../config/requests/credentials.json" with { type: "json" };
+import errors from "../../config/requests/errors.json" with { type: "json" };
+import formats from "../../config/requests/formats.json" with { type: "json" };
+import violations from "../../config/requests/violations.json" with { type: "json" };
+import wire from "../../config/requests/wire.json" with { type: "json" };
+import xml from "../../config/requests/xml.json" with { type: "json" };
+
+export const requestsConfig = { binary, credentials, errors, formats, violations, wire, xml };

@@ -1,0 +1,257 @@
+import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves, responseDescriptorAt } from "./paths.js";
+import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, JsonScalar, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
+import { contractsConfig } from "../config.js";
+import { MEMBER_SEPARATOR, arrayItems, memberPath } from "../../shared/addresses.js";
+import { CLOSED_KEYS, KEYS, SCALAR_TYPES } from "../schema/vocabulary.js";
+import { consumeNode } from "../validation/budget.js";
+import type { NodeBudget } from "../validation/budget.js";
+import { fail } from "../validation/errors.js";
+import { isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { bounds } from "../validation/options.js";
+
+const MINIMUM_BRANCHES = contractsConfig.bounds.minimum_branches;
+
+export function loadDiscriminators(
+  value: unknown,
+  response: boolean,
+  budget?: NodeBudget,
+): readonly DiscriminatorDefinition[] {
+  if (!isPlainJsonArray(value, bounds().maxDiscriminators) || value.length === 0) {
+    fail();
+  }
+  const result: DiscriminatorDefinition[] = [];
+  const seenPaths = new Set<string>();
+  for (const raw of value) {
+    if (!isPlainJsonObject(raw)) {
+      fail();
+    }
+    requireClosedKeys(raw, CLOSED_KEYS.discriminator);
+    const path = requireSafeControlPath(requireString(raw, KEYS.path));
+    const ownership = requireString(raw, KEYS.ownership);
+    const derivedRaw = readOwnDataValue(raw, KEYS.derived_value);
+    if ((ownership !== "person_owned" && ownership !== "derived") || (response && ownership !== "derived")) {
+      fail();
+    }
+    if ((ownership === "derived" && !response) !== derivedRaw.present || (response && derivedRaw.present) || (ownership === "person_owned" && derivedRaw.present)) {
+      fail();
+    }
+    const branchesRaw = readOwnDataValue(raw, KEYS.branches);
+    const minimumBranches = ownership === "derived" && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
+    if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, bounds().maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
+      fail();
+    }
+    const branches: DiscriminatorBranch[] = [];
+    const branchValues = new Set<string>();
+    for (const rawBranch of branchesRaw.value) {
+      if (!isPlainJsonObject(rawBranch)) {
+        fail();
+      }
+      requireClosedKeys(rawBranch, response ? CLOSED_KEYS.response_branch : CLOSED_KEYS.request_branch);
+      const branchValue = readOwnDataValue(rawBranch, KEYS.value);
+      if (!branchValue.present || !isJsonScalar(branchValue.value)) {
+        fail();
+      }
+      const valueKey = JSON.stringify(branchValue.value);
+      if (branchValues.has(valueKey)) {
+        fail();
+      }
+      branchValues.add(valueKey);
+      const membersRaw = readOwnDataValue(rawBranch, KEYS.members);
+      const requiredRaw = readOwnDataValue(rawBranch, KEYS.required);
+      if (!membersRaw.present || !requiredRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || !isPlainJsonArray(requiredRaw.value, bounds().maxBranchMembers)) {
+        fail();
+      }
+      const members = membersRaw.value.map((member) => requireSafeControlPath(member));
+      const required = requiredRaw.value.map((member) => requireSafeControlPath(member));
+      if (new Set(members).size !== members.length || new Set(required).size !== required.length || required.some((member) => !members.includes(member))) {
+        fail();
+      }
+      const memberTypesRaw = readOwnDataValue(rawBranch, KEYS.member_types);
+      let memberTypes: readonly DiscriminatorMemberType[] | undefined;
+      if (memberTypesRaw.present) {
+        if (!response || budget === undefined || !isPlainJsonArray(memberTypesRaw.value, bounds().maxBranchMembers) || memberTypesRaw.value.length === 0) {
+          fail();
+        }
+        const mappings: DiscriminatorMemberType[] = [];
+        const mappedPaths = new Set<string>();
+        for (const rawMapping of memberTypesRaw.value) {
+          if (!isPlainJsonObject(rawMapping)) {
+            fail();
+          }
+          requireClosedKeys(rawMapping, CLOSED_KEYS.member_type);
+          consumeNode(budget, contractsConfig.bounds.depth.discriminator_member_types);
+          const mappingPath = requireSafeControlPath(requireString(rawMapping, KEYS.path));
+          const mappingType = requireString(rawMapping, KEYS.type);
+          if (!SCALAR_TYPES.has(mappingType) || mappedPaths.has(mappingPath) || !members.includes(mappingPath)) {
+            fail();
+          }
+          mappedPaths.add(mappingPath);
+          mappings.push(Object.freeze({ path: mappingPath, type: mappingType as ScalarType }));
+        }
+        memberTypes = Object.freeze(mappings);
+      }
+      branches.push(Object.freeze({
+        value: branchValue.value as JsonScalar,
+        members: Object.freeze(members),
+        required: Object.freeze(required),
+        ...(memberTypes === undefined ? {} : { memberTypes }),
+      }));
+    }
+    if (derivedRaw.present && !branchValues.has(JSON.stringify(derivedRaw.value))) {
+      fail();
+    }
+    if (seenPaths.has(path)) {
+      fail();
+    }
+    seenPaths.add(path);
+    result.push(Object.freeze({
+      path,
+      ownership: ownership as "person_owned" | "derived",
+      ...(derivedRaw.present ? { derivedValue: derivedRaw.value as JsonScalar } : {}),
+      branches: Object.freeze(branches),
+    }));
+  }
+  return Object.freeze(result);
+}
+
+export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[] {
+  if (!isPlainJsonArray(value, bounds().maxRequiredWrappers) || value.length === 0) {
+    fail();
+  }
+  const result: RequiredWrapper[] = [];
+  const seen = new Set<string>();
+  for (const raw of value) {
+    if (!isPlainJsonObject(raw)) {
+      fail();
+    }
+    requireClosedKeys(raw, CLOSED_KEYS.required_wrapper);
+    const path = requireSafeControlPath(requireString(raw, KEYS.path));
+    const when = requireString(raw, KEYS.when);
+    if ((when !== "always" && when !== "parent_present") || seen.has(path)) {
+      fail();
+    }
+    seen.add(path);
+    result.push(Object.freeze({ path, when }));
+  }
+  return Object.freeze(result);
+}
+
+export function scalarMatches(type: string, value: JsonScalar): boolean {
+  return type === "string" ? typeof value === "string"
+    : type === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
+    : type === "number" ? typeof value === "number" && Number.isFinite(value)
+    : type === "boolean" && typeof value === "boolean";
+}
+
+export function discriminatedScalarPaths(root: ResponseDescriptor): readonly string[] {
+  const paths: string[] = [];
+  const walkDescriptor = (prefix: string, descriptor: ResponseDescriptor): void => {
+    if (descriptor.type === "array" && descriptor.items !== undefined) {
+      walkDescriptor(arrayItems(prefix), descriptor.items);
+      return;
+    }
+    if (descriptor.type === "object" && descriptor.members !== undefined) {
+      for (const member of descriptor.members) {
+        const path = prefix.length === 0 ? member.name : memberPath(prefix, member.name);
+        if (member.type === "discriminated_scalar") {
+          paths.push(path);
+        } else if (member.type === "array" && member.items !== undefined) {
+          walkDescriptor(arrayItems(path), member.items);
+        }
+      }
+    }
+  };
+  walkDescriptor("", root);
+  return Object.freeze(paths);
+}
+
+export function parentControlPath(path: string): string {
+  const separator = path.lastIndexOf(MEMBER_SEPARATOR);
+  return separator < 0 ? "" : path.slice(0, separator);
+}
+
+export function validateResponseDiscriminatedScalars(
+  root: ResponseDescriptor,
+  definitions: readonly DiscriminatorDefinition[],
+): void {
+  const placeholders = discriminatedScalarPaths(root);
+  const placeholderSet = new Set(placeholders);
+
+  for (const definition of definitions) {
+    for (const branch of definition.branches) {
+      for (const mapping of branch.memberTypes ?? []) {
+        const descriptor = responseDescriptorAt(root, mapping.path);
+        if (
+          descriptor?.type !== "discriminated_scalar" ||
+          parentControlPath(mapping.path) !== parentControlPath(definition.path)
+        ) {
+          fail();
+        }
+      }
+    }
+  }
+
+  for (const placeholder of placeholders) {
+    const owners = definitions.filter((definition) =>
+      definition.branches.some((branch) => branch.members.includes(placeholder)),
+    );
+    if (owners.length !== 1) {
+      fail();
+    }
+    const owner = owners[0] as DiscriminatorDefinition;
+    const concreteTypes = new Set<ScalarType>();
+    for (const branch of owner.branches) {
+      const mappings = (branch.memberTypes ?? []).filter((mapping) => mapping.path === placeholder);
+      if (branch.members.includes(placeholder)) {
+        if (mappings.length !== 1) {
+          fail();
+        }
+        concreteTypes.add((mappings[0] as DiscriminatorMemberType).type);
+      } else if (mappings.length !== 0) {
+        fail();
+      }
+    }
+    if (concreteTypes.size < contractsConfig.bounds.minimum_discriminated_scalar_types) {
+      fail();
+    }
+  }
+
+  for (const definition of definitions) {
+    for (const branch of definition.branches) {
+      for (const member of branch.members) {
+        if (responseDescriptorAt(root, member)?.type === "discriminated_scalar" && !placeholderSet.has(member)) {
+          fail();
+        }
+      }
+    }
+  }
+}
+
+export function validateDiscriminatorDescriptors(
+  definitions: readonly DiscriminatorDefinition[],
+  descriptorAt: (path: string) => RequestDescriptor | RequestMember | ResponseDescriptor | ResponseMember | null,
+): void {
+  for (const definition of definitions) {
+    const discriminator = descriptorAt(definition.path);
+    if (discriminator === null || !SCALAR_TYPES.has(discriminator.type)) {fail();}
+    for (const branch of definition.branches) {
+      if (!scalarMatches(discriminator.type, branch.value)) {fail();}
+      for (const member of branch.members) {
+        if (descriptorAt(member) === null) {fail();}
+      }
+    }
+  }
+}
+
+export function validateSchema3RequestControls(
+  body: RequestBodySection | null,
+  discriminators: readonly DiscriminatorDefinition[],
+  wrappers: readonly RequiredWrapper[],
+): void {
+  if ((discriminators.length > 0 || wrappers.length > 0) && (body === null || body.root.type !== "object" || body.members === undefined)) {fail();}
+  if (body?.members === undefined) {return;}
+  validateDiscriminatorDescriptors(discriminators, (path) => requestDescriptorAt(body.members as readonly RequestMember[], path));
+  for (const wrapper of wrappers) {
+    if (!requiredWrapperResolves(body.members, wrapper.path)) {fail();}
+  }
+}

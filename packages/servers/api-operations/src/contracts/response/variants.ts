@@ -1,0 +1,195 @@
+import { discriminatedScalarPaths, loadDiscriminators, validateDiscriminatorDescriptors, validateResponseDiscriminatedScalars } from "../controls/discriminators.js";
+import { loadNullableContainers } from "../controls/nullability.js";
+import { responseDescriptorAt } from "../controls/paths.js";
+import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "../descriptors/metadata.js";
+import { loadDescriptorNode, loadMemberArray, readBinaryFormat } from "../descriptors/response.js";
+import { loadSensitivity } from "../descriptors/sensitivity.js";
+import { loadLifecycle } from "../lifecycle/loader.js";
+import { loadPagination } from "../lifecycle/pagination.js";
+import type { DiscriminatorDefinition, OperationMethod, PaginationDeclaration, Plane, ResponseDescriptor, ResponseVariant } from "../model/types.js";
+import { compileResponsePaths } from "./paths.js";
+import { contractsConfig } from "../config.js";
+import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address } from "../../shared/addresses.js";
+import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
+import { loadPrivateArtifactOutput } from "../transport/artifacts.js";
+import { loadResponseHeaders, loadWireFormat } from "../transport/wire.js";
+import { consumeNode } from "../validation/budget.js";
+import type { NodeBudget } from "../validation/budget.js";
+import { fail } from "../validation/errors.js";
+import { isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { validateName } from "../validation/names.js";
+import { bounds } from "../validation/options.js";
+
+export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plane, method: OperationMethod, explicitRead: boolean): ResponseVariant {
+  requireClosedKeys(obj, CLOSED_KEYS.response_variant);
+  const statusRaw = readOwnDataValue(obj, KEYS.status);
+  if (!statusRaw.present || !isSuccessStatus(statusRaw.value)) {
+    fail();
+  }
+  const lifecycleRaw = readOwnDataValue(obj, KEYS.lifecycle);
+  if (!lifecycleRaw.present || !isPlainJsonObject(lifecycleRaw.value)) {
+    fail();
+  }
+  const lifecycle = loadLifecycle(lifecycleRaw.value, statusRaw.value, plane);
+  const wire = loadWireFormat(obj);
+  const headers = loadResponseHeaders(readOwnDataValue(obj, KEYS.headers), budget);
+  const rootRaw = readOwnDataValue(obj, KEYS.root);
+  const membersRaw = readOwnDataValue(obj, KEYS.members);
+  let root: ResponseDescriptor | null = null;
+  let selectablePaths: readonly string[] = Object.freeze([]);
+  let credentialMaterialWithheld: readonly string[] = Object.freeze([]);
+  if (rootRaw.present) {
+    if (!isPlainJsonObject(rootRaw.value)) {
+      fail();
+    }
+    const rootType = readDescriptorType(rootRaw.value);
+    if (rootType === "object") {
+      requireClosedKeys(rootRaw.value, CLOSED_KEYS.root);
+      consumeNode(budget, 1);
+      validateDescriptorMetadata(rootRaw.value);
+      const sensitivity = loadSensitivity(rootRaw.value, "response", rootType, false);
+      if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) || membersRaw.value.length === 0) {
+        fail();
+      }
+      const members = loadMemberArray(
+        membersRaw.value,
+        contractsConfig.bounds.depth.root_members,
+        budget,
+        sensitivity?.when === "always",
+      );
+      root = Object.freeze({
+        type: rootType,
+        binaryFormat: readBinaryFormat(rootRaw.value),
+        ...responseMetadata(rootRaw.value),
+        ...(sensitivity === undefined ? {} : { sensitivity }),
+        members: Object.freeze(members),
+      });
+    } else {
+      if (membersRaw.present) {
+        fail();
+      }
+      root = loadDescriptorNode(rootRaw.value, CLOSED_KEYS.root, 1, budget);
+    }
+    const compiled = compileResponsePaths(root);
+    selectablePaths = compiled.selectable;
+    credentialMaterialWithheld = compiled.withheld;
+  } else if (membersRaw.present) {
+    fail();
+  }
+  const nullableContainersRaw = readOwnDataValue(obj, KEYS.nullable_containers);
+  let nullableContainers: readonly string[] | undefined;
+  if (nullableContainersRaw.present) {
+    if (root === null) {fail();}
+    nullableContainers = loadNullableContainers(nullableContainersRaw.value, root, credentialMaterialWithheld);
+  }
+  const paginationRaw = readOwnDataValue(obj, KEYS.pagination);
+  let pagination: PaginationDeclaration | undefined;
+  if (paginationRaw.present) {
+    if (!isPlainJsonObject(paginationRaw.value) || (method !== "GET" && !(method === "POST" && explicitRead)) || lifecycle.kind !== "terminal" || root?.type !== "object") {
+      fail();
+    }
+    const loadedPagination = loadPagination(paginationRaw.value, method);
+    pagination = loadedPagination;
+    if (loadedPagination.collectionPath.includes(MEMBER_SEPARATOR) || loadedPagination.collectionPath.includes(ARRAY_SUFFIX)) {fail();}
+    const collection = root?.members?.find((member) => member.name === loadedPagination.collectionPath);
+    if (collection?.type !== "array" || collection.items === undefined) {
+      fail();
+    }
+    const controls = [loadedPagination.continuationUriPath, loadedPagination.continuationTokenPath].filter((value): value is string => value !== undefined);
+    if (new Set(controls).size !== controls.length || controls.includes(loadedPagination.collectionPath)) {fail();}
+    for (const control of controls) {
+      if (responseDescriptorAt(root, control)?.type !== "string") {fail();}
+    }
+    const hidden = new Set(controls.map((control) => address(LOCATIONS.response, control)));
+    selectablePaths = Object.freeze(selectablePaths.filter((path) => !hidden.has(path)));
+  }
+
+  const resultCollectionRaw = readOwnDataValue(obj, KEYS.result_collection);
+  let resultCollection: { readonly collectionPath: string } | undefined;
+  if (resultCollectionRaw.present) {
+    if (
+      !isPlainJsonObject(resultCollectionRaw.value) ||
+      pagination !== undefined ||
+      (method !== "GET" && !(method === "POST" && explicitRead)) ||
+      lifecycle.kind !== "terminal" ||
+      root?.type !== "object"
+    ) {
+      fail();
+    }
+    requireClosedKeys(resultCollectionRaw.value, CLOSED_KEYS.result_collection);
+    const collectionPath = requireString(resultCollectionRaw.value, KEYS.collection_path);
+    if (collectionPath.includes(MEMBER_SEPARATOR) || collectionPath.includes(ARRAY_SUFFIX) || !PATTERNS.safe_name_segment.test(collectionPath)) {
+      fail();
+    }
+    validateName(collectionPath);
+    const collection = root.members?.find((member) => member.name === collectionPath);
+    if (collection?.type !== "array" || collection.items === undefined) {
+      fail();
+    }
+    resultCollection = Object.freeze({ collectionPath });
+  }
+  const discriminatorsRaw = readOwnDataValue(obj, KEYS.discriminators);
+  let discriminators: readonly DiscriminatorDefinition[] | undefined;
+  if (discriminatorsRaw.present) {
+    if (root === null) {
+      fail();
+    }
+    discriminators = loadDiscriminators(discriminatorsRaw.value, true, budget);
+    validateDiscriminatorDescriptors(discriminators, (path) => responseDescriptorAt(root, path));
+    validateResponseDiscriminatedScalars(root, discriminators);
+  } else if (root !== null && discriminatedScalarPaths(root).length > 0) {
+    fail();
+  }
+
+  const privateArtifactOutputRaw = readOwnDataValue(obj, KEYS.private_artifact_output);
+  let privateArtifactOutput: ResponseVariant["privateArtifactOutput"];
+  if (privateArtifactOutputRaw.present) {
+    privateArtifactOutput = loadPrivateArtifactOutput(privateArtifactOutputRaw.value, root);
+  }
+  return Object.freeze({
+    status: statusRaw.value,
+    lifecycle,
+    ...wire,
+    ...(headers === undefined ? {} : { headers }),
+    root,
+    ...(pagination === undefined ? {} : { pagination }),
+    ...(resultCollection === undefined ? {} : { resultCollection }),
+    ...(discriminators === undefined ? {} : { discriminators }),
+    selectablePaths,
+    ...(nullableContainers === undefined ? {} : { nullableContainers }),
+    ...(credentialMaterialWithheld.length === 0 ? {} : { credentialMaterialWithheld }),
+    ...(privateArtifactOutput === undefined ? {} : { privateArtifactOutput }),
+  });
+}
+
+export function loadResponseVariants(obj: object, plane: Plane, method: OperationMethod, explicitRead: boolean): readonly ResponseVariant[] {
+  requireClosedKeys(obj, CLOSED_KEYS.response_container);
+  const variantsRaw = readOwnDataValue(obj, KEYS.variants);
+  if (!variantsRaw.present || !isPlainJsonArray(variantsRaw.value, bounds().maxVariants) || variantsRaw.value.length === 0) {
+    fail();
+  }
+  const budget: NodeBudget = { count: 0 };
+  const variants: ResponseVariant[] = [];
+  const statuses = new Set<number>();
+  for (const raw of variantsRaw.value) {
+    if (!isPlainJsonObject(raw)) {
+      fail();
+    }
+    const variant = loadResponseVariant(raw, budget, plane, method, explicitRead);
+    if (statuses.has(variant.status)) {
+      fail();
+    }
+    statuses.add(variant.status);
+    variants.push(variant);
+  }
+  for (const variant of variants) {
+    if (variant.lifecycle.kind === "fabric_core_lro" && variant.lifecycle.resultStatus !== undefined) {
+      const resultStatus = variant.lifecycle.resultStatus;
+      const result = variants.find((candidate) => candidate.status === resultStatus);
+      if (result === undefined || result.root === null) {
+        fail();
+      }
+    }
+  }
+  return Object.freeze(variants);
+}

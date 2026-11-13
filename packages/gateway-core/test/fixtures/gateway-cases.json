@@ -1,0 +1,99 @@
+{
+  "tool": {
+    "name": "apply_label",
+    "title": "Apply a reviewed label",
+    "description": "Apply a label to the selected fixture item after reviewing the current tool definition.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "repeat": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "required": ["label"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": { "accepted": { "type": "boolean" } },
+      "required": ["accepted"]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false
+    }
+  },
+  "valid_arguments": { "label": "reviewed", "repeat": 2 },
+  "invalid_arguments": [
+    { "name": "missing required label", "value": {} },
+    { "name": "empty label", "value": { "label": "" } },
+    { "name": "numeric string without coercion", "value": { "label": "reviewed", "repeat": "2" } },
+    { "name": "below the minimum", "value": { "label": "reviewed", "repeat": 0 } },
+    { "name": "unrecognized property", "value": { "label": "reviewed", "unreviewed": true } }
+  ],
+  "context": {
+    "workspaceId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    "itemId": "11111111-2222-4333-8444-555555555555"
+  },
+  "other_item_id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+  "invalid_context": [
+    { "name": "omitted context", "code": "context_required" },
+    { "name": "missing item", "value": { "workspaceId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" }, "code": "context_required" },
+    { "name": "non UUID item", "value": { "workspaceId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "itemId": "item-name" }, "code": "context_required" },
+    { "name": "URL-shaped item", "value": { "workspaceId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "itemId": "../other-item?redirect=1" }, "code": "context_required" },
+    { "name": "undeclared field", "value": { "workspaceId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "itemId": "11111111-2222-4333-8444-555555555555", "tenantId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" }, "code": "context_invalid" }
+  ],
+  "dialects": [
+    {
+      "name": "draft-07 tuple validation",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "pair": {
+            "type": "array",
+            "items": [{ "type": "string" }, { "type": "integer" }],
+            "minItems": 2,
+            "additionalItems": false
+          }
+        },
+        "required": ["pair"],
+        "additionalProperties": false
+      },
+      "valid": { "pair": ["reviewed", 2] },
+      "invalid": [{ "pair": ["reviewed", "2"] }, { "pair": ["reviewed", 2, 3] }]
+    },
+    {
+      "name": "2020-12 prefixItems validation",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "pair": {
+            "type": "array",
+            "prefixItems": [{ "type": "string" }, { "type": "integer" }],
+            "minItems": 2,
+            "items": false
+          }
+        },
+        "required": ["pair"],
+        "additionalProperties": false
+      },
+      "valid": { "pair": ["reviewed", 2] },
+      "invalid": [{ "pair": ["reviewed", "2"] }, { "pair": ["reviewed", 2, 3] }]
+    },
+    {
+      "name": "2019-09 dependentRequired validation",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2019-09/schema",
+        "type": "object",
+        "properties": { "label": { "type": "string" }, "reviewer": { "type": "string" } },
+        "dependentRequired": { "label": ["reviewer"] },
+        "additionalProperties": false
+      },
+      "valid": { "label": "reviewed", "reviewer": "fixture" },
+      "invalid": [{ "label": "reviewed" }]
+    }
+  ]
+}

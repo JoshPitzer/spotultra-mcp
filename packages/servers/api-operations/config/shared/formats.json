@@ -1,0 +1,21 @@
+{
+  "names": {
+    "unconstrained_string": "string",
+    "uuid": "uuid",
+    "date": "date",
+    "date_time": "date-time",
+    "http_date": "date-time-rfc7231",
+    "byte": "byte",
+    "binary": "binary",
+    "uri": "uri",
+    "email": "email",
+    "int32": "int32",
+    "int64": "int64",
+    "double": "double"
+  },
+  "int32": { "minimum": -2147483648, "maximum": 2147483647 },
+  "patterns": {
+    "date": { "source": "^\\d{4}-\\d{2}-\\d{2}$", "flags": "u" },
+    "date_time": { "source": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$", "flags": "u" }
+  }
+}

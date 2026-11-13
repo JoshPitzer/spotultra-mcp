@@ -1,0 +1,13 @@
+# Spotultra MCP application
+
+The application owns composition, configuration loading, the shared gateway server factory, CLI authentication commands, and the stdio entry point. Hosted Streamable HTTP remains deferred.
+
+`src/hosting/` implements authenticated private loopback Streamable HTTP hosting for authored server factories imported during composition. The gateway and shipped authored servers share one application process per instance. Authored capability code remains in the separate [server workspaces](../servers/README.md).
+
+Shipped application inputs live in [config/](config/README.md) and [data/](data/README.md). User-owned inputs remain outside the installed artifact.
+
+The bundled executable is `dist/cli.mjs`. It registers one progressive broker and does not connect to upstreams until a request selects one. The package includes its maintained runtime configuration, schemas, and 15-record Microsoft catalog.
+
+The initial `api-operations` package is composed through its public factory with the configured corpus root (`--corpus-root`, `SPOTULTRA_CORPUS_ROOT`, or profile `corpus_root`). Explicit `setup` creates the user and runtime namespaces of the `spotultra-mcp-data` layout without changing existing files. Authored server configuration is compiled into the bundle. See [local setup](../../docs/development/local-setup.md) and [limitations](../../docs/limitations.md).
+
+See [workspace boundaries](../../docs/architecture/node-workspace.md), [MCP transport boundaries](../../docs/architecture/mcp-transports.md), and [data and configuration](../../docs/architecture/data-and-configuration.md).

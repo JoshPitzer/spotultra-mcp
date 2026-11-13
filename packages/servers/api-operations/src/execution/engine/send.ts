@@ -1,0 +1,79 @@
+import type { CapabilityExecution } from "../../ports/index.js";
+import { shared } from "../../shared/config.js";
+import type { InvocationContext } from "../../ports/index.js";
+import { revalidateArtifact } from "../artifacts.js";
+import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
+import { executionConfig } from "../config.js";
+import { OperationEngineError } from "../errors.js";
+import { verifyLinkedDigests } from "../links.js";
+import { responsePolicy } from "../projection.js";
+import { clearTicket } from "../state.js";
+import type { TransportObservation } from "../transport.js";
+import { continueLifecycle, sendComposed } from "./dispatch.js";
+import { run } from "./outcome.js";
+import { requestRecord, type EngineParts } from "./parts.js";
+
+const codes = executionConfig.codes;
+
+type Mode = (parts: EngineParts, input: Record<string, unknown>, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal) => Promise<Readonly<Record<string, unknown>>>;
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new OperationEngineError(codes.invalid_input);
+  return value;
+}
+
+const byDigest: Mode = async (parts, input, context, observation, signal) => {
+  const ticket = parts.digests.consume(text(input.digest), context);
+  if (!ticket) throw new OperationEngineError(codes.digest_unknown);
+  try {
+    const entry = ticket.operation.entry;
+    requireOperationDigest({ operation_sha256: entry.contract_sha256 }, await parts.resolver.load(entry.provider, entry.reference_id));
+    await verifyLinkedDigests(ticket.linked, parts.resolver);
+    await revalidateArtifact(parts.input, ticket.artifact, context, signal);
+    return await sendComposed(parts, ticket, context, observation, input.wait_for_completion === false, signal);
+  } finally { clearTicket(ticket); }
+};
+
+const direct: Mode = async (parts, input, context, observation, signal) => {
+  const ticket = await composeOperation(parts.input, parts.resolver, { ...input, values: input.values ?? {} }, context, signal);
+  try {
+    if (ticket.operation.entry.effect !== "read") throw new OperationEngineError(codes.write_requires_compose);
+    return await sendComposed(parts, ticket, context, observation, input.wait_for_completion === false, signal);
+  } finally { clearTicket(ticket); }
+};
+
+const byResumeToken: Mode = async (parts, input, context, observation, signal) => {
+  const ticket = parts.resumes.consume(text(input.resume_token), context);
+  if (!ticket) throw new OperationEngineError(codes.resume_token_unknown);
+  const operation = await parts.resolver.load(ticket.provider, ticket.id);
+  requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
+  await verifyLinkedDigests(ticket.linked, parts.resolver);
+  const plan = { operation, policy: ticket.policy, linked: ticket.linked };
+  return continueLifecycle(parts, plan, ticket.tracking.request, ticket.variant_status, { resume: ticket.tracking }, context, observation, signal);
+};
+
+const byOperationId: Mode = async (parts, input, context, observation, signal) => {
+  const operationId = text(input.lro_operation_id);
+  const identity = operationIdentity(input, parts.input);
+  const operation = await parts.resolver.load(identity.provider, identity.id);
+  requireOperationDigest(input, operation);
+  const variant = operation.contract.responseVariants.find((candidate) => candidate.lifecycle.kind === "fabric_core_lro");
+  if (!variant) throw new OperationEngineError(shared.codes.lro_not_declared);
+  const plan = { operation, policy: responsePolicy(input, parts.input), linked: {} };
+  const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
+  return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId }, context, observation, signal);
+};
+
+function mode(input: Record<string, unknown>): Mode {
+  if ("digest" in input) return byDigest;
+  if ("resume_token" in input) return byResumeToken;
+  if ("lro_operation_id" in input) return byOperationId;
+  return direct;
+}
+
+export function send(parts: EngineParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
+  return run(parts, request, (observation) => {
+    const input = requestRecord(request);
+    return mode(input)(parts, input, context, observation, signal);
+  });
+}

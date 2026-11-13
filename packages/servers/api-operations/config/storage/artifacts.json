@@ -1,0 +1,20 @@
+{
+  "directory": "artifacts",
+  "max_bytes": 67108864,
+  "manifest_max_bytes": 65536,
+  "max_files": 256,
+  "id_bytes": 16,
+  "pending_prefix": ".pending.",
+  "hidden_prefix": ".",
+  "layout": {
+    "inputs_directory": "inputs",
+    "outputs_directory": "outputs",
+    "manifest_file": "manifest.json",
+    "content_file": "content"
+  },
+  "patterns": {
+    "binding_name": { "source": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "flags": "u" },
+    "unsafe_filename": { "source": "[\\\\\\u0000-\\u001f\\u007f]", "flags": "u" },
+    "media_type": { "source": "^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$", "flags": "u" }
+  }
+}

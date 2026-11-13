@@ -1,0 +1,4 @@
+{
+  "header_boolean": { "source": "^(?:true|false)$", "flags": "iu" },
+  "headers_only_outcome": "headers"
+}

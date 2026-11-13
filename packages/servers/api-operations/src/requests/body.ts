@@ -1,0 +1,61 @@
+import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
+import { shared } from "../shared/config.js";
+import { ADDRESS_ROOT, BODY_ROOT } from "../shared/addresses.js";
+import { binaryRequest, isBinaryBody } from "./binary.js";
+import { requestsConfig } from "./config.js";
+import { resolveCredentials, validateCredentialInputs } from "./credentials.js";
+import { validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
+import { place } from "./json.js";
+import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
+import { serializeXml } from "./xml.js";
+
+const errors = requestsConfig.errors;
+const textEncoding = shared.text.encoding as BufferEncoding;
+
+export interface RequestBody {
+  readonly wire?: string | Uint8Array;
+  readonly preview: unknown;
+  readonly content_type?: string;
+}
+
+export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
+  if (!input.contract.body || input.wire_policy?.request_body === "none") return { preview: null };
+  const bodyContract = input.contract.body;
+  validateCredentialInputs(input.contract, values);
+  const root = readOwnDataValue(values, BODY_ROOT);
+  if (isBinaryBody(bodyContract)) {
+    if (!root.present && !bodyContract.required) return { preview: null };
+    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.limits);
+    return { wire: encoded.body, preview: encoded.preview, content_type: encoded.content_type };
+  }
+  const preview = Object.create(null) as Record<string, unknown>;
+  const wire = Object.create(null) as Record<string, unknown>;
+  const credentials = new Map(resolveCredentials(input.contract, values, input.bindings).map((entry) => [entry.path, entry]));
+  let present = false;
+  let rootBody: unknown;
+  for (const slot of slots) {
+    if (slot.location !== "body") continue;
+    const found = readOwnDataValue(values, slot.key);
+    if (!found.present) continue;
+    present = true;
+    if (slot.name === ADDRESS_ROOT) { rootBody = found.value; continue; }
+    const credential = credentials.get(slot.name);
+    const displayValue = credential ? { binding: credential.binding, redacted: true, decoded_bytes: credential.bytes.length } : found.value;
+    const wireValue = credential ? new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(credential.bytes) : found.value;
+    if (!place(preview, slot.name, JSON.parse(JSON.stringify(displayValue)) as unknown) || !place(wire, slot.name, JSON.parse(JSON.stringify(wireValue)) as unknown)) throw new RequestCompositionError(errors.body_invalid);
+  }
+  if (!present && !bodyContract.required) return { preview: null };
+  const previewBody = bodyContract.root.type === "object" ? preview : rootBody;
+  const wireBody = bodyContract.root.type === "object" ? wire : rootBody;
+  const violations: RequestViolation[] = [];
+  const known = new Set(slots.map((slot) => slot.key));
+  validateNestedDiscriminators(input.contract, wireBody, known, violations);
+  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, previewBody, known, violations);
+  validateWrappers(input.contract, wireBody, violations);
+  if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations);
+  if (bodyContract.root.type === "object" && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
+  const xml = bodyContract.wireFormat === shared.xml.wire_format;
+  const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
+  if (Buffer.byteLength(text, textEncoding) > (input.limits.max_body_bytes ?? input.limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
+  return { wire: text, preview: previewBody, content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json) };
+}

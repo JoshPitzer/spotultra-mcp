@@ -1,0 +1,602 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "instructions",
+    "tool",
+    "gateway_limits",
+    "upstream_limits",
+    "profile_max_bytes",
+    "default_auth_mode",
+    "environment",
+    "storage",
+    "endpoint_policy",
+    "authentication",
+    "help",
+    "stdio",
+    "data",
+    "authored_host",
+    "authored_servers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "instructions": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "annotations"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "readOnlyHint",
+            "destructiveHint",
+            "idempotentHint",
+            "openWorldHint"
+          ],
+          "properties": {
+            "readOnlyHint": {
+              "type": "boolean"
+            },
+            "destructiveHint": {
+              "type": "boolean"
+            },
+            "idempotentHint": {
+              "type": "boolean"
+            },
+            "openWorldHint": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "gateway_limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_max_bytes",
+        "output_max_bytes",
+        "json_max_depth",
+        "search_results",
+        "max_page_size",
+        "summary_chars"
+      ],
+      "properties": {
+        "input_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "output_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "json_max_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "search_results": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "summary_chars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "upstream_limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connect_timeout_ms",
+        "request_timeout_ms",
+        "response_max_bytes",
+        "max_catalog_pages",
+        "max_tools",
+        "max_connections",
+        "max_concurrent_requests",
+        "idle_timeout_ms"
+      ],
+      "properties": {
+        "connect_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "request_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "response_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_catalog_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_tools": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_connections": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_concurrent_requests": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "idle_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "profile_max_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "default_auth_mode": {
+      "enum": [
+        "own-app",
+        "microsoft-cli"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "home",
+        "profile",
+        "tenant_id",
+        "client_id",
+        "auth_mode",
+        "data_home",
+        "corpus_root"
+      ],
+      "properties": {
+        "home": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "auth_mode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_home": {
+          "type": "string",
+          "minLength": 1
+        },
+        "corpus_root": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_file",
+        "platforms"
+      ],
+      "properties": {
+        "profile_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platforms": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "base",
+              "segments"
+            ],
+            "properties": {
+              "base": {
+                "enum": [
+                  "home",
+                  "environment"
+                ]
+              },
+              "environment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "endpoint_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resources",
+        "public_origins",
+        "paths",
+        "private_hosts"
+      ],
+      "properties": {
+        "resources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "public_origins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "paths": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "private_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "authentication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authority_origin",
+        "alternative_client_id",
+        "resources",
+        "cache",
+        "browser",
+        "token_timeout_ms",
+        "login_timeout_ms",
+        "success_message",
+        "error_message",
+        "silent_acquire_attempts",
+        "application"
+      ],
+      "properties": {
+        "authority_origin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alternative_client_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "resources": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopes"
+            ],
+            "properties": {
+              "scopes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "cache": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "service",
+            "directory",
+            "selection_file",
+            "signal_file",
+            "windows_file",
+            "metadata_max_bytes"
+          ],
+          "properties": {
+            "service": {
+              "type": "string",
+              "minLength": 1
+            },
+            "directory": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selection_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "signal_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "windows_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "metadata_max_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "browser": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "arguments"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              },
+              "arguments": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "token_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "login_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "success_message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "error_message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "silent_acquire_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "application": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "credential_max_bytes"
+          ],
+          "properties": {
+            "credential_max_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      }
+    },
+    "help": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stdio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_buffer_bytes",
+        "max_subscriptions"
+      ],
+      "properties": {
+        "max_buffer_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_subscriptions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory",
+        "user_directory",
+        "runtime_directory",
+        "servers_directory"
+      ],
+      "properties": {
+        "directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "user_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "runtime_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "servers_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        }
+      }
+    },
+    "authored_host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hostname",
+        "path",
+        "request_max_bytes",
+        "response_max_bytes",
+        "request_timeout_ms",
+        "shutdown_timeout_ms"
+      ],
+      "properties": {
+        "hostname": {
+          "const": "127.0.0.1"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[a-z][a-z0-9/-]*$"
+        },
+        "request_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "response_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "request_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "shutdown_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "authored_servers": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name",
+            "description",
+            "keywords",
+            "requirements"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^spotultra/[a-z][a-z0-9-]*$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "keywords": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "requirements": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

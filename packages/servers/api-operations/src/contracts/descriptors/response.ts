@@ -1,0 +1,236 @@
+import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "./metadata.js";
+import { loadSensitivity } from "./sensitivity.js";
+import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
+import { MEMBER_SEPARATOR } from "../../shared/addresses.js";
+import { CLOSED_KEYS, KEYS, NAME_SEMANTICS } from "../schema/vocabulary.js";
+import { shared } from "../../shared/config.js";
+import { consumeNode } from "../validation/budget.js";
+import type { NodeBudget } from "../validation/budget.js";
+import { fail } from "../validation/errors.js";
+import { isPlainJsonArray, isPlainJsonObject, optionalString, readOwnDataValue, requireBoolean, requireClosedKeys, requireString } from "../validation/json.js";
+import { registerMemberName, validateName } from "../validation/names.js";
+import { bounds } from "../validation/options.js";
+
+export function readBinaryFormat(obj: object): boolean {
+  const format = optionalString(obj, KEYS.format);
+  return format === shared.formats.names.binary;
+}
+
+export function loadResponseItemsDescriptor(
+  obj: object,
+  allowedKeys: ReadonlySet<string>,
+  depth: number,
+  budget: NodeBudget,
+  inheritedAlways: boolean,
+): ResponseDescriptor {
+  const rawType = readOwnDataValue(obj, KEYS.type);
+  if (!rawType.present || rawType.value !== "dynamic_scalar_record") {
+    return loadDescriptorNode(obj, allowedKeys, depth, budget, inheritedAlways);
+  }
+  if (inheritedAlways) {
+    fail();
+  }
+  requireClosedKeys(obj, CLOSED_KEYS.dynamic_scalar_record);
+  consumeNode(budget, depth);
+  return Object.freeze({ type: "dynamic_scalar_record", binaryFormat: false });
+}
+
+export function loadDescriptorNode(
+  obj: object,
+  allowedKeys: ReadonlySet<string>,
+  depth: number,
+  budget: NodeBudget,
+  inheritedAlways = false,
+): ResponseDescriptor {
+  requireClosedKeys(obj, allowedKeys);
+  consumeNode(budget, depth);
+  validateDescriptorMetadata(obj);
+
+  const type = readDescriptorType(obj);
+  const sensitivity = loadSensitivity(obj, "response", type, inheritedAlways);
+  const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+  const binaryFormat = readBinaryFormat(obj);
+  const metadata = responseMetadata(obj);
+
+  const itemsRaw = readOwnDataValue(obj, KEYS.items);
+  const membersRaw = allowedKeys.has(KEYS.members) ? readOwnDataValue(obj, KEYS.members) : { present: false, value: undefined };
+
+  if (type === "array") {
+    if (!itemsRaw.present || !isPlainJsonObject(itemsRaw.value)) {
+      fail();
+    }
+    if (membersRaw.present) {
+      fail();
+    }
+    const items = loadResponseItemsDescriptor(
+      itemsRaw.value,
+      CLOSED_KEYS.response_items,
+      depth + 1,
+      budget,
+      credentialAlways,
+    );
+    return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), items });
+  }
+
+  if (itemsRaw.present) {
+    fail();
+  }
+
+  if (type === "object") {
+    if (!membersRaw.present) {
+      return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
+    }
+    if (!isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) || membersRaw.value.length === 0) {
+      fail();
+    }
+    const members = loadMemberArray(membersRaw.value, depth + 1, budget, credentialAlways);
+    return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(members) });
+  }
+
+  if (membersRaw.present) {
+    fail();
+  }
+  return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
+}
+
+export function loadMemberArray(
+  rawMembers: readonly unknown[],
+  depth: number,
+  budget: NodeBudget,
+  inheritedAlways = false,
+): ResponseMember[] {
+  const members: ResponseMember[] = [];
+  const seenNames = new Set<string>();
+  const seenPrefixes = new Set<string>();
+  for (const rawMember of rawMembers) {
+    if (!isPlainJsonObject(rawMember)) {
+      fail();
+    }
+    const rawType = readOwnDataValue(rawMember, KEYS.type);
+    const discriminatedScalar = rawType.present && rawType.value === "discriminated_scalar";
+    requireClosedKeys(
+      rawMember,
+      discriminatedScalar ? CLOSED_KEYS.discriminated_scalar_member : CLOSED_KEYS.response_member,
+    );
+    consumeNode(budget, depth);
+
+    const name = requireString(rawMember, KEYS.name);
+    validateName(name);
+    registerMemberName(name, seenNames, seenPrefixes);
+
+    if (discriminatedScalar) {
+      const alwaysPresent = requireBoolean(rawMember, KEYS.always_present);
+      const sensitivity = loadSensitivity(rawMember, "response", "discriminated_scalar", inheritedAlways);
+      members.push(Object.freeze({
+        name,
+        type: "discriminated_scalar",
+        alwaysPresent,
+        binaryFormat: false,
+        ...(sensitivity === undefined ? {} : { sensitivity }),
+      }));
+      continue;
+    }
+
+    validateDescriptorMetadata(rawMember);
+
+    const type = readDescriptorType(rawMember);
+    const sensitivity = loadSensitivity(rawMember, "response", type, inheritedAlways);
+    const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+    const binaryFormat = readBinaryFormat(rawMember);
+    const metadata = responseMetadata(rawMember);
+
+    const semanticsRaw = readOwnDataValue(rawMember, KEYS.name_semantics);
+    let nameSemantics: "literal" | undefined;
+    if (semanticsRaw.present) {
+      if (
+        !name.includes(MEMBER_SEPARATOR) ||
+        typeof semanticsRaw.value !== "string" || !NAME_SEMANTICS.has(semanticsRaw.value)
+      ) {
+        fail();
+      }
+      if (semanticsRaw.value === "literal") {
+        nameSemantics = "literal";
+      }
+    }
+    if (credentialAlways && readOwnDataValue(rawMember, KEYS.aliases).present) {
+      fail();
+    }
+
+    const alwaysPresentRaw = readOwnDataValue(rawMember, KEYS.always_present);
+    if (!alwaysPresentRaw.present || typeof alwaysPresentRaw.value !== "boolean") {
+      fail();
+    }
+    const alwaysPresent: boolean = alwaysPresentRaw.value;
+
+    const recursiveRaw = readOwnDataValue(rawMember, KEYS.recursive);
+    const itemsRaw = readOwnDataValue(rawMember, KEYS.items);
+    let cutAtRecursion = false;
+    if (recursiveRaw.present) {
+      if (recursiveRaw.value !== true) {
+        fail();
+      }
+      if (type !== "array" && type !== "object") {
+        fail();
+      }
+      cutAtRecursion = true;
+    }
+
+    if (type === "array") {
+      if (cutAtRecursion) {
+        if (itemsRaw.present) {
+          fail();
+        }
+        members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
+        continue;
+      }
+      if (!itemsRaw.present || !isPlainJsonObject(itemsRaw.value)) {
+        fail();
+      }
+      const items = loadResponseItemsDescriptor(
+        itemsRaw.value,
+        CLOSED_KEYS.response_items,
+        depth + 1,
+        budget,
+        credentialAlways,
+      );
+      members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }), items }));
+      continue;
+    }
+
+    if (itemsRaw.present) {
+      fail();
+    }
+    const nestedMembersRaw = readOwnDataValue(rawMember, KEYS.members);
+    if (nestedMembersRaw.present) {
+      if (type !== "object" || !isPlainJsonArray(nestedMembersRaw.value, bounds().maxArrayLength)) fail();
+      const nested = loadMemberArray(nestedMembersRaw.value, depth + 1, budget, credentialAlways);
+      members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, members: Object.freeze(nested), ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
+      continue;
+    }
+    members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
+  }
+  const acceptedNames = new Set<string>();
+  for (const member of members) {
+    for (const name of [member.name, ...(member.aliases ?? [])]) {
+      if (acceptedNames.has(name)) {fail();}
+      acceptedNames.add(name);
+    }
+  }
+
+  const literalKeys = new Set<string>();
+  const structuralPrefixes = new Set<string>();
+  for (const member of members) {
+    if (member.nameSemantics === "literal") {
+      literalKeys.add(member.name);
+      continue;
+    }
+    const segments = member.name.split(MEMBER_SEPARATOR);
+    for (let index = 1; index <= segments.length; index += 1) {
+      structuralPrefixes.add(segments.slice(0, index).join(MEMBER_SEPARATOR));
+    }
+  }
+  for (const key of literalKeys) {
+    if (structuralPrefixes.has(key)) {fail();}
+  }
+  return members;
+}

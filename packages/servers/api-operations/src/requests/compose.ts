@@ -1,0 +1,79 @@
+import { readOwnDataValue } from "../contracts/index.js";
+import { shared } from "../shared/config.js";
+import { pattern } from "../shared/pattern.js";
+import { composeBody } from "./body.js";
+import { requestsConfig } from "./config.js";
+import { scalarText } from "./json.js";
+import { resolveRequestSlots } from "./slots.js";
+import { RequestCompositionError, type ComposeRequestInput, type ComposedOperationRequest } from "./types.js";
+import { requestValues } from "./values.js";
+
+const { path: pathText, query: queryText, headers: headerText } = requestsConfig.wire;
+const outgoingHeaders = shared.http.outgoing_headers;
+const errors = requestsConfig.errors;
+const textEncoding = shared.text.encoding as BufferEncoding;
+const controlCharacters = pattern(shared.patterns.control_characters);
+const unresolvedPlaceholder = pattern(pathText.unresolved_placeholder);
+const headerName = pattern(headerText.name_pattern);
+const headerValueForbidden = pattern(headerText.value_forbidden);
+
+function isDotSegment(text: string): boolean {
+  return text === shared.paths.current_segment || text === shared.paths.parent_segment;
+}
+
+export function composeRequest(input: ComposeRequestInput): ComposedOperationRequest {
+  const slots = resolveRequestSlots(input.contract, input.enums, input.raw, input.wire_policy, input.fixed_query);
+  const values = requestValues(input, slots);
+  let path = input.contract.path;
+  const query: [string, string][] = [];
+  const headers = Object.create(null) as Record<string, string>;
+  for (const slot of slots) {
+    const found = readOwnDataValue(values, slot.key);
+    if (!found.present) continue;
+    if (slot.location === "path") {
+      const text = scalarText(found.value);
+      const segments = input.wire_policy?.path_encoding?.[slot.name] === "segments";
+      if (isDotSegment(text) || controlCharacters.test(text)) throw new RequestCompositionError(errors.path_invalid);
+      if (segments && (text.includes(pathText.forbidden_text) || controlCharacters.test(text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw new RequestCompositionError(errors.path_invalid);
+      path = path.replaceAll(pathText.placeholder_open + slot.name + pathText.placeholder_close, segments ? text.split(shared.paths.separator).map(encodeURIComponent).join(shared.paths.separator) : encodeURIComponent(text));
+    } else if (slot.location === "query") {
+      if (Array.isArray(found.value)) {
+        const serialization = input.wire_policy?.query_serialization?.[slot.name];
+        if (!serialization) throw new RequestCompositionError(errors.query_policy_required);
+        if (serialization === "repeat") for (const member of found.value) query.push([slot.name, scalarText(member)]);
+        else query.push([slot.name, serialization === "comma" ? found.value.map(scalarText).join(queryText.list_separator) : JSON.stringify(found.value)]);
+      } else query.push([slot.name, scalarText(found.value)]);
+    }
+    else if (slot.location === "header") {
+      const value = scalarText(found.value);
+      if (!headerName.test(slot.name) || headerValueForbidden.test(value)) throw new RequestCompositionError(errors.header_invalid);
+      if (Object.keys(headers).some((key) => key.toLowerCase() === slot.name.toLowerCase())) throw new RequestCompositionError(errors.header_invalid);
+      headers[slot.name] = value;
+    }
+  }
+  if (unresolvedPlaceholder.test(path) || path.includes(pathText.forbidden_text) || !path.startsWith(shared.paths.separator)) throw new RequestCompositionError(errors.path_invalid);
+  const base = new URL(input.base_url ?? shared.http.origin_prefix + input.contract.host);
+  const url = new URL(path, base);
+  if (base.protocol !== shared.http.scheme || base.origin !== url.origin || base.username || base.password || base.search || base.hash || url.username || url.password || url.hash) throw new RequestCompositionError(errors.origin_invalid);
+  const grouped = new Map<string, string[]>();
+  for (const [key, value] of query) grouped.set(key, [...(grouped.get(key) ?? []), value]);
+  for (const [key, entries] of grouped) {
+    const existing = url.searchParams.getAll(key);
+    if (existing.length && (existing.length !== entries.length || existing.some((value, index) => value !== entries[index]))) throw new RequestCompositionError(errors.query_invalid);
+    if (!existing.length) for (const value of entries) url.searchParams.append(key, value);
+  }
+  const body = composeBody(input, slots, values);
+  if (body.content_type) {
+    const existingName = Object.keys(headers).find((key) => key.toLowerCase() === shared.http.headers.content_type);
+    if (existingName && headers[existingName] !== body.content_type) throw new RequestCompositionError(errors.content_type_invalid);
+    if (!existingName) headers[outgoingHeaders.content_type] = body.content_type;
+  }
+  if (body.wire !== undefined) headers[outgoingHeaders.content_length] = String(typeof body.wire === "string" ? Buffer.byteLength(body.wire, textEncoding) : body.wire.byteLength);
+  else if (input.wire_policy?.request_body === "none") headers[outgoingHeaders.content_length] = String(0);
+  return {
+    method: input.contract.method, url: url.href, headers: Object.freeze(headers),
+    ...(body.wire === undefined ? {} : { body: body.wire }),
+    display: { method: input.contract.method, url: url.href, headers: Object.freeze({ ...headers }), body: body.preview },
+    bound_values: Object.freeze(values), slots,
+  };
+}

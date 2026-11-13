@@ -1,0 +1,363 @@
+{
+  "closed_keys": {
+    "top_level": [
+      "schema_version",
+      "document",
+      "plane",
+      "spotultra_id",
+      "operation",
+      "method",
+      "path",
+      "host",
+      "path_parameters",
+      "query_parameters",
+      "header_parameters",
+      "body",
+      "response",
+      "effect",
+      "concurrency",
+      "execution_identity"
+    ],
+    "response_container": [
+      "variants"
+    ],
+    "response_variant": [
+      "status",
+      "lifecycle",
+      "root",
+      "members",
+      "pagination",
+      "discriminators",
+      "nullable_containers",
+      "result_collection",
+      "private_artifact_output",
+      "headers",
+      "wire_format",
+      "media_type"
+    ],
+    "result_collection": [
+      "collection_path"
+    ],
+    "members_section": [
+      "members"
+    ],
+    "request_body": [
+      "required",
+      "root",
+      "additional_properties_allowed",
+      "members",
+      "discriminators",
+      "required_wrappers",
+      "inline_binary",
+      "inline_multipart_file",
+      "private_multipart_file",
+      "wire_format",
+      "media_type"
+    ],
+    "constraint": [
+      "format",
+      "enum_ref",
+      "min_length",
+      "max_length",
+      "pattern",
+      "minimum",
+      "exclusive_minimum",
+      "maximum",
+      "exclusive_maximum",
+      "min_items",
+      "max_items",
+      "not_values"
+    ],
+    "root": [
+      "type",
+      "items",
+      "format",
+      "enum_ref",
+      "min_length",
+      "max_length",
+      "pattern",
+      "minimum",
+      "exclusive_minimum",
+      "maximum",
+      "exclusive_maximum",
+      "min_items",
+      "max_items",
+      "not_values",
+      "sensitivity",
+      "nullable"
+    ],
+    "items": [
+      "type",
+      "items",
+      "members",
+      "format",
+      "enum_ref",
+      "min_length",
+      "max_length",
+      "pattern",
+      "minimum",
+      "exclusive_minimum",
+      "maximum",
+      "exclusive_maximum",
+      "min_items",
+      "max_items",
+      "not_values",
+      "sensitivity",
+      "nullable",
+      "always_present"
+    ],
+    "response_items": [
+      "type",
+      "items",
+      "members",
+      "format",
+      "enum_ref",
+      "min_length",
+      "max_length",
+      "pattern",
+      "minimum",
+      "exclusive_minimum",
+      "maximum",
+      "exclusive_maximum",
+      "min_items",
+      "max_items",
+      "not_values",
+      "sensitivity",
+      "nullable",
+      "always_present",
+      "coercion"
+    ],
+    "response_member": [
+      "name",
+      "type",
+      "always_present",
+      "items",
+      "recursive",
+      "format",
+      "enum_ref",
+      "min_length",
+      "max_length",
+      "pattern",
+      "minimum",
+      "exclusive_minimum",
+      "maximum",
+      "exclusive_maximum",
+      "min_items",
+      "max_items",
+      "not_values",
+      "aliases",
+      "coercion",
+      "sensitivity",
+      "name_semantics",
+      "nullable",
+      "members",
+      "additional_properties_type"
+    ],
+    "discriminated_scalar_member": [
+      "name",
+      "type",
+      "always_present",
+      "sensitivity"
+    ],
+    "request_member": [
+      "name",
+      "type",
+      "required",
+      "items",
+      "recursive",
+      "format",
+      "enum_ref",
+      "min_length",
+      "max_length",
+      "pattern",
+      "minimum",
+      "exclusive_minimum",
+      "maximum",
+      "exclusive_maximum",
+      "min_items",
+      "max_items",
+      "not_values",
+      "sensitivity",
+      "credential_input",
+      "fixed_value",
+      "members",
+      "nullable"
+    ],
+    "dynamic_scalar_record": [
+      "type"
+    ],
+    "sensitivity": [
+      "kind",
+      "when"
+    ],
+    "inline_binary": [
+      "content_type",
+      "input_encoding",
+      "max_decoded_bytes"
+    ],
+    "inline_multipart_file": [
+      "part_name",
+      "content_type",
+      "input_encoding",
+      "max_decoded_bytes",
+      "filename_policy"
+    ],
+    "filename_policy": [
+      "allowed_exact_names",
+      "allowed_suffixes"
+    ],
+    "private_multipart_file": [
+      "field_name",
+      "maximum_bytes",
+      "allowed_filenames",
+      "allowed_extensions",
+      "allowed_media_types"
+    ],
+    "private_artifact_output": [
+      "maximum_bytes",
+      "allowed_media_types",
+      "logical_filename"
+    ],
+    "credential_input": [
+      "mode",
+      "max_decoded_bytes"
+    ],
+    "concurrency": [
+      "kind",
+      "read",
+      "apply"
+    ],
+    "concurrency_read": [
+      "plane",
+      "spotultra_id",
+      "bindings",
+      "etag"
+    ],
+    "etag": [
+      "source",
+      "name",
+      "path"
+    ],
+    "concurrency_apply": [
+      "location",
+      "name"
+    ],
+    "discriminator": [
+      "path",
+      "ownership",
+      "derived_value",
+      "branches"
+    ],
+    "response_branch": [
+      "value",
+      "members",
+      "required",
+      "member_types"
+    ],
+    "request_branch": [
+      "value",
+      "members",
+      "required"
+    ],
+    "member_type": [
+      "path",
+      "type"
+    ],
+    "required_wrapper": [
+      "path",
+      "when"
+    ],
+    "lifecycle_terminal": [
+      "kind"
+    ],
+    "lifecycle_fabric_core_lro": [
+      "kind",
+      "result_status"
+    ],
+    "lifecycle_accepted_untrackable": [
+      "kind"
+    ],
+    "lifecycle_reconciliation": [
+      "kind",
+      "read",
+      "reads"
+    ],
+    "reconciliation_read": [
+      "plane",
+      "spotultra_id",
+      "target",
+      "bindings",
+      "completion"
+    ],
+    "identity_reference": [
+      "plane",
+      "spotultra_id"
+    ],
+    "binding": [
+      "from",
+      "to"
+    ],
+    "location_target": [
+      "kind",
+      "header",
+      "retry_after_header"
+    ],
+    "completion": [
+      "path",
+      "pending_values",
+      "succeeded_values",
+      "failed_values"
+    ],
+    "reconciliation_candidate": [
+      "plane",
+      "spotultra_id",
+      "target",
+      "bindings",
+      "disposition",
+      "completion"
+    ],
+    "pagination": [
+      "collection_path",
+      "continuation_uri_path",
+      "continuation_token_path",
+      "token_query_parameter",
+      "token_body_member",
+      "continuation_mode",
+      "token_transform"
+    ]
+  },
+  "scalar_types": [
+    "string",
+    "integer",
+    "number",
+    "boolean"
+  ],
+  "descriptor_types": [
+    "string",
+    "integer",
+    "number",
+    "boolean",
+    "array",
+    "object",
+    "binary"
+  ],
+  "request_descriptor_types": [
+    "binary",
+    "string",
+    "integer",
+    "number",
+    "boolean",
+    "array",
+    "object"
+  ],
+  "execution_identities": [
+    "delegated_only",
+    "application_only",
+    "either"
+  ],
+  "name_semantics": [
+    "literal",
+    "structural"
+  ],
+  "multipart_part_name": "file"
+}
