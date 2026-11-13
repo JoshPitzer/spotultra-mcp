@@ -2,12 +2,20 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { ApplicationConfiguration } from "../configuration/types.js";
+import type { ApplicationConfiguration, DataState } from "../configuration/types.js";
+
+export interface DataLocationState {
+  readonly state: DataState;
+  readonly recorded_in: string;
+  readonly data_root?: string;
+  readonly downloads?: string;
+  readonly source?: string;
+}
 
 export function dataSourceLabel(configuration: ApplicationConfiguration): string | undefined {
   if (configuration.data_source === "option") return configuration.settings.cli.options.data_home;
   if (configuration.data_source === "environment") return configuration.settings.environment.data_home;
-  if (configuration.data_source === "record") return configuration.data_location_path;
+  if (configuration.data_source === "record") return configuration.settings.data_messages.recorded_source;
   return undefined;
 }
 
@@ -15,17 +23,39 @@ export function dataLocationWarning(configuration: ApplicationConfiguration): Js
   return { warning: { code: "data_location_invalid", message: fill(configuration.settings.data_messages.record_invalid, { record: configuration.data_location_path }) } };
 }
 
-export async function dataStatus(configuration: ApplicationConfiguration): Promise<JsonObject> {
-  const messages = configuration.settings.data_messages;
+export async function dataLocationState(configuration: ApplicationConfiguration): Promise<DataLocationState> {
   const recorded_in = configuration.data_location_path;
   const root = configuration.data_home;
   const source = dataSourceLabel(configuration);
-  if (root === undefined || source === undefined) {
-    if (configuration.data_location_invalid) return { state: "record_invalid", recorded_in, next_step: fill(messages.record_invalid, { record: recorded_in }) };
-    return { state: "not_set_up", recorded_in, next_step: messages.status.not_set_up };
-  }
+  if (root === undefined || source === undefined) return { state: configuration.data_location_invalid ? "record_invalid" : "not_set_up", recorded_in };
   const present = await stat(root).then((status) => status.isDirectory(), () => false);
-  if (!present) return { state: "missing", data_root: root, source, recorded_in, next_step: fill(messages.status.missing, { path: root }) };
-  const downloads = join(root, configuration.settings.data.downloads_directory);
-  return { state: "ready", data_root: root, downloads, source, recorded_in, next_step: fill(messages.status.ready, { downloads }) };
+  if (!present) return { state: configuration.data_source === "record" ? "missing" : "not_created", data_root: root, source, recorded_in };
+  return { state: "ready", data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), source, recorded_in };
+}
+
+function placeholders(location: DataLocationState): Readonly<Record<string, string>> {
+  return {
+    record: location.recorded_in,
+    ...(location.data_root === undefined ? {} : { path: location.data_root }),
+    ...(location.downloads === undefined ? {} : { downloads: location.downloads }),
+    ...(location.source === undefined ? {} : { source: location.source }),
+  };
+}
+
+export function downloadsNotice(configuration: ApplicationConfiguration, location: DataLocationState): string {
+  return fill(configuration.settings.downloads_notice[location.state], placeholders(location));
+}
+
+export async function dataStatus(configuration: ApplicationConfiguration): Promise<JsonObject> {
+  const messages = configuration.settings.data_messages;
+  const location = await dataLocationState(configuration);
+  const template = location.state === "record_invalid" ? messages.record_invalid : messages.status[location.state];
+  return {
+    state: location.state,
+    ...(location.data_root === undefined ? {} : { data_root: location.data_root }),
+    ...(location.downloads === undefined ? {} : { downloads: location.downloads }),
+    ...(location.source === undefined ? {} : { source: location.source }),
+    recorded_in: location.recorded_in,
+    next_step: fill(template, placeholders(location)),
+  };
 }

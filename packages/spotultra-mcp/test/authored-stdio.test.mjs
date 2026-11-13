@@ -61,7 +61,51 @@ test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source,
   const status = JSON.parse((await run(process.execPath, [cli, "status", ...home], { env, cwd: directory })).stdout);
   assert.equal(status.data.state, "ready");
   assert.equal(status.data.data_root, join(directory, "Env", "spotultra-data"));
-  assert.equal(status.data.source, join(directory, "state", settings.storage.data_location_file));
+  assert.equal(status.data.source, settings.data_messages.recorded_source);
+  assert.equal(status.data.recorded_in, join(directory, "state", settings.storage.data_location_file));
   const refused = await run(process.execPath, [cli, "setup", ...home], { env, cwd: directory }).then(() => assert.fail("expected failure"), (error) => error);
   assert.equal(JSON.parse(refused.stderr).error.code, "data_home_required");
+});
+
+test("status separates a folder named by SPOTULTRA_DATA_HOME that was never created from a recorded folder that is gone", async (t) => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-absent-")));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  for (const key of Object.values(settings.environment)) delete env[key];
+  const home = ["--home", join(directory, "state")];
+  const other = join(directory, "Other", "spotultra-data");
+  const named = JSON.parse((await run(process.execPath, [cli, "status", ...home], { env: { ...env, [settings.environment.data_home]: join(directory, "Other") }, cwd: directory })).stdout);
+  assert.equal(named.data.state, "not_created");
+  assert.equal(named.data.source, settings.environment.data_home);
+  assert.ok(named.data.next_step.includes(other));
+  assert.ok(named.data.next_step.includes(settings.environment.data_home));
+  assert.ok(!named.data.next_step.includes("no longer exists"));
+  const data = join(directory, "Chosen", "spotultra-data");
+  await run(process.execPath, [cli, "setup", "--data-home", data, ...home], { env, cwd: directory });
+  await rm(data, { recursive: true });
+  const gone = JSON.parse((await run(process.execPath, [cli, "status", ...home], { env, cwd: directory })).stdout);
+  assert.equal(gone.data.state, "missing");
+  assert.equal(gone.data.source, settings.data_messages.recorded_source);
+  assert.ok(gone.data.next_step.includes("no longer exists"));
+  const client = new Client({ name: "authored-missing-client", version: "0.0.0" });
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, ...home], env, stderr: "pipe" }));
+  const expected = settings.downloads_notice.missing.replaceAll("{path}", data);
+  assert.ok(client.getInstructions().includes(expected));
+});
+
+test("a file in the way under SPOTULTRA_DATA_HOME names the variable, not the flag", async (t) => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-file-")));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  for (const key of Object.values(settings.environment)) delete env[key];
+  const file = join(directory, "afile");
+  await writeFile(file, "");
+  const failure = await run(process.execPath, [cli, "setup", "--home", join(directory, "state")], { env: { ...env, [settings.environment.data_home]: file }, cwd: directory }).then(() => assert.fail("expected failure"), (error) => error);
+  const reply = JSON.parse(failure.stderr);
+  assert.equal(reply.error.code, "data_path_not_directory");
+  assert.ok(reply.error.message.includes(settings.environment.data_home));
+  assert.ok(!reply.error.message.includes("--data-home"));
 });

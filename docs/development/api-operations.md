@@ -23,7 +23,7 @@ The user chooses where the `spotultra-data` directory lives; there is no default
 
 `user/servers/api-operations` may hold `credential-bindings.json`, which maps credential binding names to environment variables.
 
-Without `spotultra-data` (never set up, the recorded directory no longer exists, or `data-location.json` cannot be read) the gateway and every structured-data operation still work; only file downloads are refused.
+Without `spotultra-data` (never set up, the recorded directory no longer exists, the directory named by `--data-home` or `SPOTULTRA_DATA_HOME` does not exist, or `data-location.json` cannot be read) the gateway and every structured-data operation still work; only file downloads are refused.
 
 ## File downloads
 

@@ -151,7 +151,8 @@
   },
   "data_messages": {
     "home_required": "Choose where spotultra-data lives: run npx spotultra-mcp setup --data-home <path>, or set SPOTULTRA_DATA_HOME=<path> and run npx spotultra-mcp setup. Setup creates spotultra-data inside <path> (or uses <path> itself when it is already named spotultra-data) and remembers the choice for later launches.",
-    "not_directory": "Setup cannot use {path}: it exists and is not a folder. Choose another --data-home path.",
+    "not_directory": "Setup cannot use {path}: it exists and is not a folder. Choose another path for {source}.",
+    "broken_link": "Setup cannot use {path}: it is a symbolic link to {target}, which does not exist. Create {target}, or choose another path for {source}.",
     "failed": "Setup could not create or use the folder {path}: {reason}.",
     "reasons": {
       "EACCES": "permission denied",
@@ -164,15 +165,20 @@
       "EIO": "the system reported an input/output error"
     },
     "record_invalid": "The spotultra-data location recorded in {record} could not be read, so file downloads are unavailable; everything else works. Run npx spotultra-mcp setup --data-home <path> again to record a location.",
+    "recorded_source": "recorded",
     "status": {
       "ready": "File downloads are saved under {downloads}. To move spotultra-data, run npx spotultra-mcp setup --data-home <path> (the old folder is left in place).",
       "not_set_up": "spotultra-data is not set up, so file downloads are unavailable; everything else works. Run npx spotultra-mcp setup --data-home <path> to choose where it lives.",
-      "missing": "The spotultra-data folder {path} no longer exists, so file downloads are unavailable. Run npx spotultra-mcp setup --data-home <path> to create it again or to choose another place."
+      "missing": "The recorded spotultra-data folder {path} no longer exists, so file downloads are unavailable. Run npx spotultra-mcp setup --data-home {path} to create it again, or give another path to choose another place.",
+      "not_created": "The spotultra-data folder {path} named by {source} does not exist, so file downloads are unavailable. Run npx spotultra-mcp setup with the same {source} value to create it; setup also records that location for later launches."
     }
   },
   "downloads_notice": {
-    "available": "File downloads are available: an API operation that returns a file saves it under {downloads} and returns its path; tell the user where it was saved.",
-    "unavailable": "File downloads are unavailable until the user runs npx spotultra-mcp setup --data-home <path> in the spotultra-mcp repository folder and restarts the MCP client; until then operations that return a file are refused with download_folder_unconfigured. Everything else works."
+    "ready": "File downloads are available: an API operation that returns a file saves it under {downloads} and returns its path; tell the user where it was saved.",
+    "not_set_up": "File downloads are unavailable until the user runs npx spotultra-mcp setup --data-home <path> in the spotultra-mcp repository folder and restarts the MCP client; until then operations that return a file are refused with download_folder_unconfigured. Everything else works.",
+    "missing": "File downloads are unavailable because the recorded spotultra-data folder {path} is missing; running npx spotultra-mcp setup --data-home {path} in the spotultra-mcp repository folder recreates it, after which the MCP client must be restarted; until then operations that return a file are refused with download_folder_unconfigured. Everything else works.",
+    "not_created": "File downloads are unavailable because the spotultra-data folder {path} named by {source} does not exist; running npx spotultra-mcp setup with the same {source} value in the spotultra-mcp repository folder creates it and records that location for later launches, after which the MCP client must be restarted; until then operations that return a file are refused with download_folder_unconfigured. Everything else works.",
+    "record_invalid": "File downloads are unavailable because the spotultra-data location recorded in {record} could not be read; running npx spotultra-mcp setup --data-home <path> in the spotultra-mcp repository folder records a location again, after which the MCP client must be restarted; until then operations that return a file are refused with download_folder_unconfigured. Everything else works."
   },
   "authored_host": {
     "hostname": "127.0.0.1",

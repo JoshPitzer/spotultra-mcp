@@ -17,15 +17,17 @@ try {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}\n`);
     if (arguments_.command === "setup") {
-      if (configuration.data_home === undefined || configuration.data_source === "record" || configuration.data_source === undefined) throw dataHomeRequired(settings.data_messages);
+      const source = dataSourceLabel(configuration);
+      if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages);
       const reply = await setupDataDirectory({
         root: configuration.data_home,
+        source,
         settings: settings.data,
         messages: settings.data_messages,
         servers: Object.keys(settings.authored_servers),
       });
       await saveDataLocation(configuration, reply.data_root);
-      process.stdout.write(`${JSON.stringify({ ...reply, source: dataSourceLabel(configuration), recorded_in: configuration.data_location_path }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ ...reply, source, recorded_in: configuration.data_location_path }, null, 2)}\n`);
     } else if (arguments_.command === "serve") {
       const application = await createApplication(configuration);
       try {

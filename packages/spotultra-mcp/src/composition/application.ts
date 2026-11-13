@@ -4,8 +4,8 @@ import { createGateway, GatewayError, type Gateway, type ResolvedUpstream, type 
 import { createUpstreamProvider } from "@spotultra/upstream-mcp";
 import { ApiOperationsError, createApiOperationsRuntime, createApiOperationsServer, type ApiOperationsRuntime, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { fill } from "../configuration/text.js";
 import { availableDataPaths } from "../data/setup.js";
+import { dataLocationState, downloadsNotice } from "../data/status.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
 
 export interface Application {
@@ -53,8 +53,7 @@ export async function createApplication(configuration: ApplicationConfiguration)
   const metadata = configuration.settings.authored_servers[namespace];
   const enabled = metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id);
   const definitions: UpstreamDefinition[] = [...configuration.definitions];
-  const downloads = enabled ? await availableDataPaths(configuration.data_home, namespace, configuration.settings.data).then((paths) => paths?.downloads, () => undefined) : undefined;
-  const notice = downloads === undefined ? configuration.settings.downloads_notice.unavailable : fill(configuration.settings.downloads_notice.available, { downloads });
+  const notice = downloadsNotice(configuration, await dataLocationState(configuration));
   const instructions = enabled ? `${configuration.settings.instructions} ${notice}` : configuration.settings.instructions;
   if (enabled) definitions.push({ ...metadata, requirements: [...metadata.requirements, notice], source: "shipped", kind: "spotultra", endpoint: `http://${configuration.settings.authored_host.hostname}:0${configuration.settings.authored_host.path}`, resource: null, context: [] });
   let initializing: Promise<StartedServer> | undefined;

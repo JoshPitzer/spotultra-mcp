@@ -18,7 +18,7 @@ async function fixture(t) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const root = join(directory, settings.directory);
   const servers = ["api-operations"];
-  return { directory, root, servers, setup: (overrides = {}) => setupDataDirectory({ root, settings, messages, servers, ...overrides }) };
+  return { directory, root, servers, setup: (overrides = {}) => setupDataDirectory({ root, source: "--data-home", settings, messages, servers, ...overrides }) };
 }
 
 test("the chosen path receives a spotultra-data directory unless it already is one", () => {
@@ -97,7 +97,17 @@ test("a regular file in the location is reported by path", async (t) => {
   const f = await fixture(t);
   const file = join(f.directory, "afile");
   await writeFile(file, "");
-  await assert.rejects(f.setup({ root: join(file, settings.directory) }), (error) => error.code === "data_path_not_directory" && error.message.includes(file) && error.message.includes("not a folder"));
+  await assert.rejects(f.setup({ root: join(file, settings.directory) }), (error) => error.code === "data_path_not_directory" && error.message.includes(file) && error.message.includes("not a folder") && error.message.includes("--data-home"));
+  await assert.rejects(f.setup({ root: join(file, settings.directory), source: "SPOTULTRA_DATA_HOME" }), (error) => error.code === "data_path_not_directory" && error.message.includes("SPOTULTRA_DATA_HOME") && !error.message.includes("--data-home"));
+});
+
+test("a dangling symbolic link in the location is reported by its own path and target", async (t) => {
+  const f = await fixture(t);
+  const link = join(f.directory, "dangling");
+  const target = join(f.directory, "nowhere");
+  await symlink(target, link);
+  await assert.rejects(f.setup({ root: join(link, settings.directory) }), (error) => error.code === "data_path_broken_link" && error.message.includes(`${link}:`) && error.message.includes(target) && !error.message.includes(`${f.directory}:`));
+  await assert.rejects(lstat(target), { code: "ENOENT" });
 });
 
 test("an unwritable parent is reported with the path and reason", { skip: process.getuid?.() === 0 }, async (t) => {

@@ -5,12 +5,12 @@
 - **State home**: the folder where the application keeps its own small files: the profile, sign-in metadata and `data-location.json`. On macOS it is `~/Library/Application Support/Spotultra`; `--home` or `SPOTULTRA_HOME` selects another folder.
 - **spotultra-data**: the folder you choose during setup. It holds files that API operations download (`spotultra-data/downloads`) and your own small files (`spotultra-data/user`).
 - **Plane**: one of the three Microsoft API families the corpus describes: Fabric, Power BI or OneLake. Downloads are sorted by plane, for example `downloads/power-bi/289/`.
-- **Corpus root**: the folder of the reference corpus that describes every API operation; it is the folder that contains `inventory-search/`. The API operations server needs it.
+- **Corpus root**: the folder that contains `inventory-search/`, the reference data describing the Fabric, Power BI and OneLake operations. The API operations server needs it. It is not shipped with this repository: you must have your own copy of that reference data and point `--corpus-root`, `SPOTULTRA_CORPUS_ROOT` or `corpus_root` in the profile at it.
 - **Profile**: an optional JSON settings file, `profile.json` in the state home by default (`--config` or `SPOTULTRA_CONFIG` selects another). You do not need one to start.
 
 ## First run
 
-Run every command from the root folder of this repository. `npx spotultra-mcp` runs the copy that the build puts in `node_modules/.bin`; it does not download anything. If npx asks to install a package, answer no: the build has not run yet.
+Run every command from the root folder of this repository. `npx spotultra-mcp` runs the copy that the build puts in `node_modules/.bin`; it does not download or install any package. npm itself may still contact its registry on first use to check for a newer npm and print an `npm notice` line about it; that installs nothing. Set `npm_config_update_notifier=false` to silence it. If npx asks to install a package, answer no: the build has not run yet.
 
 1. **Prerequisites.** Install Node.js 26 and npm 11 (`node --version`, `npm --version`).
 2. **Build.**
@@ -26,14 +26,14 @@ Run every command from the root folder of this repository. `npx spotultra-mcp` r
    npx spotultra-mcp setup --data-home ~/Documents
    ```
 
-   This creates `~/Documents/spotultra-data` with `downloads/` and `user/servers/api-operations/` inside it. Instead of the flag you can set `SPOTULTRA_DATA_HOME=<path>` and run `npx spotultra-mcp setup`; the flag wins when both are given. The output shows `data_root`, `downloads`, `source` (which of the two you used) and `recorded_in` (the record file in the state home).
+   This creates `~/Documents/spotultra-data` with `downloads/` and `user/servers/api-operations/` inside it. Instead of the flag you can set `SPOTULTRA_DATA_HOME=<path>` and run `npx spotultra-mcp setup`; the flag wins when both are given. The output shows `data_root`, `downloads`, `source` (where the location came from: `--data-home` or `SPOTULTRA_DATA_HOME`) and `recorded_in` (the record file in the state home).
 4. **Confirm it worked.**
 
    ```sh
    npx spotultra-mcp status
    ```
 
-   `data.state` is `ready` and `data.data_root` is the folder from step 3. `status` needs no sign-in. Other states are `not_set_up`, `missing` (the recorded folder no longer exists) and `record_invalid` (the record file cannot be read); each comes with a `next_step`.
+   `data.state` is `ready` and `data.data_root` is `spotultra-data` inside the folder from step 3 (for example `~/Documents/spotultra-data`). `data.source` says where the location came from: `--data-home`, `SPOTULTRA_DATA_HOME`, or `recorded` (the choice saved by setup, in the file named by `data.recorded_in`). `status` needs no sign-in. Other states are `not_set_up`, `missing` (the recorded folder no longer exists), `not_created` (the folder named by `--data-home` or `SPOTULTRA_DATA_HOME` does not exist; setup with the same value creates it) and `record_invalid` (the record file cannot be read); each comes with a `next_step`.
 5. **Register the server with your MCP client.** The client starts the program itself and talks to it over stdin and stdout. Most clients accept an entry like this; use absolute paths:
 
    ```json
@@ -47,7 +47,7 @@ Run every command from the root folder of this repository. `npx spotultra-mcp` r
    }
    ```
 
-   This is the same program that `npx spotultra-mcp` runs. Leave out `--corpus-root` if you do not have the corpus yet. If the client cannot find `node`, put the full path printed by `command -v node` in `command`. Nothing changes your client configuration for you. Restart the client after setup so the server reads the new location.
+   This is the same program that `npx spotultra-mcp` runs. `--corpus-root` is the folder that contains `inventory-search/`, the reference data describing the operations. That data is not shipped with this repository; you need your own copy of it, and you point `--corpus-root` (or `SPOTULTRA_CORPUS_ROOT`, or `corpus_root` in the profile) at the folder. Leave out `--corpus-root` if you do not have it yet. If the client cannot find `node`, put the full path printed by `command -v node` in `command`. Nothing changes your client configuration for you. Restart the client after setup so the server reads the new location.
 6. **What works before sign-in.** Help, `setup`, `status`, starting the server, and offline search of the server catalog (`spotultra_gateway` with `mode: search` and no `server_id`). With the corpus root configured, the API operations server's offline tools also work: `operation_search`, `operation_hierarchy`, `operation_describe` and `operation_form`.
 7. **What needs more.** Selecting `spotultra/api-operations` at all needs the corpus root (`--corpus-root`, `SPOTULTRA_CORPUS_ROOT` or `corpus_root` in the profile); without it you get `corpus_root_unconfigured`. Microsoft servers and executing an API operation need sign-in (below). Operations that return a file need step 3.
 
@@ -59,9 +59,9 @@ Setup creates `spotultra-data` inside `<path>`, or uses `<path>` itself when it 
 
 Setup records the folder in `data-location.json` in the state home. Each later launch uses, in order, `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded folder. Run setup again with another path to move the data directory; the record then points at the new folder and the old folder is left in place, with its files.
 
-If setup fails it names the folder and the reason, for example `Setup cannot use /Users/me/afile: it exists and is not a folder.` or `Setup could not create or use the folder /Volumes/ro/spotultra-data: permission denied.` The record is not changed.
+If setup fails it names the folder and the reason, for example `Setup cannot use /Users/me/afile: it exists and is not a folder. Choose another path for --data-home.` or `Setup could not create or use the folder /Volumes/ro/spotultra-data: permission denied.` When the location came from `SPOTULTRA_DATA_HOME`, the message names that variable instead of the flag. A symbolic link whose target does not exist is reported as such (`data_path_broken_link`), naming the link and its target; create the target or choose another path. The record is not changed.
 
-Without `spotultra-data` everything except file downloads works. If `data-location.json` cannot be read, the server still starts, file downloads are unavailable, and one line on stderr names the file and tells you to run setup again. Over MCP, the gateway's instructions and the `spotultra/api-operations` search entry say whether file downloads are available and where files are saved. See [API operations](api-operations.md).
+Without `spotultra-data` everything except file downloads works. If `data-location.json` cannot be read, the server still starts, file downloads are unavailable, and one line on stderr names the file and tells you to run setup again. Over MCP, the gateway's instructions and the `spotultra/api-operations` search entry say whether file downloads are available and where files are saved; when they are not, they give the same state `status` reports (never set up, recorded folder missing, folder named by the flag or variable not created, or record unreadable) and what setup does about it. See [API operations](api-operations.md).
 
 The build also runs `npm run link:bin`, which creates the `node_modules/.bin/spotultra-mcp` link after the bundle exists. This uses npm's bin-link handling with lifecycle scripts disabled. It does not start the CLI or authenticate.
 

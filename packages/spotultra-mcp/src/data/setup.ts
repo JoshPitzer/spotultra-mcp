@@ -1,4 +1,4 @@
-import { access, constants, mkdir, realpath, stat } from "node:fs/promises";
+import { access, constants, lstat, mkdir, readlink, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
@@ -80,11 +80,11 @@ export async function availableDataPaths(root: string | undefined, id: string, s
   catch (error) { if (errorCode(error, "ENOENT")) return undefined; throw error; }
 }
 
-async function existingAncestor(path: string): Promise<string> {
+async function existingEntry(path: string): Promise<string> {
   let current = path;
   while (true) {
     try {
-      await stat(current);
+      await lstat(current);
       return current;
     } catch {
       const parent = dirname(current);
@@ -94,33 +94,38 @@ async function existingAncestor(path: string): Promise<string> {
   }
 }
 
-async function failure(error: unknown, path: string, messages: DataMessages): Promise<GatewayError> {
+async function failure(error: unknown, path: string, messages: DataMessages, source: string): Promise<GatewayError> {
   const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "";
   if (code === "ENOTDIR" || code === "EEXIST") {
-    return new GatewayError("data_path_not_directory", fill(messages.not_directory, { path: await existingAncestor(path) }));
+    const entry = await existingEntry(path);
+    const target = await readlink(entry).then((link) => resolve(dirname(entry), link), () => undefined);
+    if (target !== undefined && !(await stat(entry).then(() => true, () => false))) {
+      return new GatewayError("data_path_broken_link", fill(messages.broken_link, { path: entry, target, source }));
+    }
+    return new GatewayError("data_path_not_directory", fill(messages.not_directory, { path: entry, source }));
   }
   const failed = error instanceof Error && "path" in error && typeof error.path === "string" ? error.path : path;
   return new GatewayError("data_setup_failed", fill(messages.failed, { path: failed, reason: messages.reasons[code] ?? (code || String(error)) }));
 }
 
-async function directory(path: string, messages: DataMessages): Promise<string> {
+async function directory(path: string, messages: DataMessages, source: string): Promise<string> {
   try {
     await mkdir(path, { recursive: true, mode: 0o700 });
     await access(path, constants.W_OK);
     return await realpath(path);
   } catch (error) {
-    throw await failure(error, path, messages);
+    throw await failure(error, path, messages, source);
   }
 }
 
-export async function setupDataDirectory(input: { readonly root: string; readonly settings: DataLayoutSettings; readonly messages: DataMessages; readonly servers: readonly string[] }): Promise<DataSetupReport> {
+export async function setupDataDirectory(input: { readonly root: string; readonly source: string; readonly settings: DataLayoutSettings; readonly messages: DataMessages; readonly servers: readonly string[] }): Promise<DataSetupReport> {
   checkSettings(input.settings);
   const requested = absolute(input.root);
   for (const id of input.servers) serverDataPaths(requested, id, input.settings);
   const created = !(await stat(requested).then((status) => status.isDirectory(), () => false));
-  const root = await directory(requested, input.messages);
+  const root = await directory(requested, input.messages, input.source);
   const paths = input.servers.map((id) => serverDataPaths(root, id, input.settings));
   const downloads = join(root, input.settings.downloads_directory);
-  for (const path of [...paths.map((server) => server.user), downloads]) await directory(path, input.messages);
+  for (const path of [...paths.map((server) => server.user), downloads]) await directory(path, input.messages, input.source);
   return { data_root: root, downloads, state: "ready", created, servers: [...input.servers].sort() };
 }

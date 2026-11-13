@@ -6,6 +6,7 @@ export type CommandName = "setup" | "status" | "login" | "logout" | "help";
 export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "tenant_id" | "client_id" | "auth_mode" | "resource";
 export type FlagOption = "consent" | "stdio";
 export type DataSource = "option" | "environment" | "record";
+export type DataState = "ready" | "not_set_up" | "missing" | "not_created" | "record_invalid";
 
 export interface CliSettings {
   readonly commands: Readonly<Record<CommandName, readonly string[]>>;
@@ -21,10 +22,12 @@ export interface CliSettings {
 export interface DataMessages {
   readonly home_required: string;
   readonly not_directory: string;
+  readonly broken_link: string;
   readonly failed: string;
   readonly reasons: Readonly<Record<string, string>>;
   readonly record_invalid: string;
-  readonly status: Readonly<Record<"ready" | "not_set_up" | "missing", string>>;
+  readonly recorded_source: string;
+  readonly status: Readonly<Record<Exclude<DataState, "record_invalid">, string>>;
 }
 
 export interface RuntimeSettings {
@@ -39,7 +42,7 @@ export interface RuntimeSettings {
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root", string>>;
   readonly data: DataLayoutSettings;
   readonly data_messages: DataMessages;
-  readonly downloads_notice: { readonly available: string; readonly unavailable: string };
+  readonly downloads_notice: Readonly<Record<DataState, string>>;
   readonly cli: CliSettings;
   readonly authored_host: {
     readonly hostname: string;
