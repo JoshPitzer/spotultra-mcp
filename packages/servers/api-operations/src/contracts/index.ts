@@ -2,7 +2,7 @@ export type { Plane, OperationMethod, ScalarType, DescriptorType, ResponseDescri
 export type { OperationContractErrorCode } from './validation/errors.js';
 export { isNonblankString, isPlainJsonObject, isPlainJsonArray, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
 export { responseDescriptorAt } from './controls/paths.js';
-export { isScalarLeaf } from './response/paths.js';
+export { isBinaryRoot, isScalarLeaf } from './response/paths.js';
 export { SCALAR_TYPES } from './schema/vocabulary.js';
 export type { ResponseMemberLookup } from './validation/json.js';
 export { hasLoaderProvenance, loadOperationContractJson } from './loader/index.js';

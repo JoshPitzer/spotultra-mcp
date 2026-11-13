@@ -18,7 +18,6 @@ const reservedHeaders = [http.headers.authorization, ...transport.reserved_reque
 const redirect = transport.redirect as RequestRedirect;
 
 export interface TransportResponse extends LifecycleResponse {
-  readonly bytes: Uint8Array;
   readonly media_type: string;
   readonly raw_text?: string;
 }
@@ -27,10 +26,48 @@ export interface TransportObservation {
   attempted: number;
   last_status?: number;
   successful_write_response: boolean;
+  readonly downloads: ReadableStream<Uint8Array>[];
 }
 
-export function mediaTypeEssence(value: string): string {
+function mediaTypeEssence(value: string): string {
   return value.split(transport.media_type_parameter_separator)[0]!.trim().toLowerCase();
+}
+
+function download(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, overlay: ResponseOverlay, observation: TransportObservation): TransportResponse {
+  if (overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) {
+    void response.body?.cancel().catch(() => undefined);
+    throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
+  }
+  if (response.body) observation.downloads.push(response.body);
+  return { status: response.status, headers, body: response.body, media_type: mediaType };
+}
+
+async function readBody(response: Response, maximum: number, deadline: AbortSignal): Promise<Buffer> {
+  const lengthText = response.headers.get(http.headers.content_length);
+  if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)) || Number(lengthText) > maximum)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
+  }
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const reader = response.body?.getReader();
+  if (reader) {
+    try {
+      while (true) {
+        active(deadline);
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        length += chunk.value.byteLength;
+        if (length > maximum) throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
+        chunks.push(chunk.value);
+      }
+    } catch (error) {
+      await reader.cancel().catch(() => undefined);
+      if (error instanceof OperationExecutorError) throw error;
+      throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
+    } finally { reader.releaseLock(); }
+  }
+  return Buffer.concat(chunks, length);
 }
 
 export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation) {
@@ -60,7 +97,11 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);
     if (request.body !== undefined && Buffer.byteLength(request.body) > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
     const timeout = AbortSignal.timeout(input.limits.request_timeout_ms);
-    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const bounds = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const control = new AbortController();
+    const stop = () => control.abort(bounds.reason);
+    bounds.onabort = stop;
+    const deadline = control.signal;
     let response: Response;
     observation.attempted += 1;
     try {
@@ -74,47 +115,27 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const failed = errorStatus(response.status);
     if (request.method === http.methods.head || overlay.no_entity === true && !failed) {
       await response.body?.cancel().catch(() => undefined);
-      return { status: response.status, headers: resultHeaders, body: null, bytes: new Uint8Array(), media_type: mediaType };
+      return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
     }
-    const lengthText = response.headers.get(http.headers.content_length);
-    if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)) || Number(lengthText) > input.limits.response_max_bytes)) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
+    if (!failed && overlay.download?.(response.status) === true) {
+      bounds.onabort = null;
+      return download(response, resultHeaders, mediaType, overlay, observation);
     }
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    const reader = response.body?.getReader();
-    if (reader) {
-      try {
-        while (true) {
-          active(deadline);
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          length += chunk.value.byteLength;
-          if (length > input.limits.response_max_bytes) throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
-          chunks.push(chunk.value);
-        }
-      } catch (error) {
-        await reader.cancel().catch(() => undefined);
-        if (error instanceof OperationExecutorError) throw error;
-        throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
-      } finally { reader.releaseLock(); }
-    }
-    const bytes = Buffer.concat(chunks, length);
-    if (!length) return { status: response.status, headers: resultHeaders, body: null, bytes, media_type: mediaType };
+    const bytes = await readBody(response, input.limits.response_max_bytes, deadline);
+    if (!bytes.byteLength) return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
     if (!failed && overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
     const isText = mediaType === http.media_types.json || mediaType.endsWith(transport.text_media.json_suffix) || mediaType.includes(transport.text_media.xml_marker) || mediaType.startsWith(transport.text_media.text_prefix);
-    if (!isText) return { status: response.status, headers: resultHeaders, body: bytes, bytes, media_type: mediaType };
+    if (!isText) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
     let text: string;
     try { text = new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(bytes); }
     catch {
-      if (failed) return { status: response.status, headers: resultHeaders, body: bytes, bytes, media_type: mediaType };
+      if (failed) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
       throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
     }
-    if (mediaType.includes(transport.text_media.xml_marker)) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, bytes, media_type: mediaType };
-    try { return { status: response.status, headers: resultHeaders, body: JSON.parse(text), raw_text: text, bytes, media_type: mediaType }; }
+    if (mediaType.includes(transport.text_media.xml_marker)) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
+    try { return { status: response.status, headers: resultHeaders, body: JSON.parse(text), raw_text: text, media_type: mediaType }; }
     catch {
-      if (failed) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, bytes, media_type: mediaType };
+      if (failed) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
       throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
     }
   };

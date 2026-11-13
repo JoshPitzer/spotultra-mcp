@@ -6,7 +6,7 @@ import { digestHex, randomHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { pattern } from "../shared/pattern.js";
 import type { InvocationContext } from "../ports/index.js";
-import { artifactCodes, fail, privatePath, publishBytes, readBytes, removeDirectory, syncDirectory } from "./artifact-io.js";
+import { artifactCodes, fail, privatePath, publishBytes, publishStream, readBytes, removeDirectory, syncDirectory } from "./artifact-io.js";
 import { storageConfig } from "./config.js";
 import { localRoot, privateDirectory } from "./files.js";
 
@@ -83,13 +83,11 @@ export function createLocalOperationArtifactStore(runtimeRoot: string): Operatio
 
   async function write(value: Parameters<OperationArtifactStore["write"]>[0], context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
     let directory: string | undefined;
-    let snapshot: Buffer | undefined;
     let manifestBytes: Buffer | undefined;
     try {
       signal?.throwIfAborted();
-      if (!value || !(value.bytes instanceof Uint8Array) || value.bytes.byteLength > artifacts.max_bytes || !filename(value.filename) || !mediaType(value.media_type)
+      if (!value || !(value.body instanceof ReadableStream) || !filename(value.filename) || !mediaType(value.media_type)
         || typeof value.operation_id !== "string" || value.operation_id.length === 0 || typeof value.contract_sha256 !== "string" || !sha256Hex.test(value.contract_sha256)) fail(artifactCodes.sink_failed);
-      snapshot = Buffer.from(value.bytes);
       const outputs = join(await scope(context), layout.outputs_directory);
       await privateDirectory(outputs, root);
       await room(outputs);
@@ -98,10 +96,10 @@ export function createLocalOperationArtifactStore(runtimeRoot: string): Operatio
       await mkdir(candidate, { mode: files.private_directory_mode });
       directory = candidate;
       await privatePath(directory);
-      const metadata = Object.freeze({ artifact_id: id, filename: value.filename, media_type: value.media_type.toLowerCase(), sha256: digestHex(snapshot), bytes: snapshot.byteLength, operation_id: value.operation_id, contract_sha256: value.contract_sha256 });
+      const content = await publishStream(join(directory, layout.content_file), value.body, signal);
+      const metadata = Object.freeze({ artifact_id: id, filename: value.filename, media_type: value.media_type.toLowerCase(), sha256: content.sha256, bytes: content.bytes, operation_id: value.operation_id, contract_sha256: value.contract_sha256 });
       manifestBytes = Buffer.from(JSON.stringify(metadata));
       if (manifestBytes.byteLength > artifacts.manifest_max_bytes) fail(artifactCodes.sink_failed);
-      await publishBytes(join(directory, layout.content_file), snapshot, signal);
       await privatePath(directory);
       const pending = join(directory, `${artifacts.pending_prefix}${randomHex(artifacts.id_bytes)}`);
       try {
@@ -113,12 +111,13 @@ export function createLocalOperationArtifactStore(runtimeRoot: string): Operatio
       signal?.throwIfAborted();
       return metadata;
     } catch (error) {
+      if (value?.body instanceof ReadableStream) await value.body.cancel().catch(() => undefined);
       const absent = directory === undefined || await removeDirectory(directory, [layout.manifest_file, layout.content_file]);
       if (!absent) fail(artifactCodes.cleanup_failed);
       signal?.throwIfAborted();
       if (error instanceof ApiOperationsError && error.code === artifactCodes.capacity_exceeded) throw error;
       return fail(artifactCodes.sink_failed);
-    } finally { snapshot?.fill(0); manifestBytes?.fill(0); }
+    } finally { manifestBytes?.fill(0); }
   }
 
   return Object.freeze({ read, write });

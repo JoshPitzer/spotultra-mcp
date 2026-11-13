@@ -48,7 +48,11 @@ export interface LinkedOperation {
   readonly digest?: string;
 }
 
-export type LifecycleDispatch = (request: LifecycleRequest, signal?: AbortSignal) => Promise<LifecycleResponse>;
+export interface ResponseIntake {
+  readonly download?: (status: number) => boolean;
+}
+
+export type LifecycleDispatch = (request: LifecycleRequest, signal?: AbortSignal, intake?: ResponseIntake) => Promise<LifecycleResponse>;
 export type LinkedResolver = (plane: string, id: string) => Promise<LinkedOperation>;
 export type LinkedComposer = (operation: LinkedOperation, values: Readonly<Record<string, unknown>>) => LifecycleRequest | Promise<LifecycleRequest>;
 

@@ -7,6 +7,11 @@ export function digestHex(value: string | Uint8Array): string {
   return createHash(shared.text.digest_algorithm).update(value).digest(hex);
 }
 
+export function runningDigest(): { update(value: Uint8Array): void; hex(): string } {
+  const hash = createHash(shared.text.digest_algorithm);
+  return { update: (value) => { hash.update(value); }, hex: () => hash.digest(hex) };
+}
+
 export function randomHex(bytes: number): string {
   return randomBytes(bytes).toString(hex);
 }

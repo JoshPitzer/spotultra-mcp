@@ -1,6 +1,7 @@
 import type { LifecycleRequest, ReconciliationTracking } from "../../lifecycle/index.js";
 import type { InvocationContext } from "../../ports/index.js";
 import { contractStatus, operationLifecycle, preconditionRequest } from "../lifecycle.js";
+import { isBinaryResponse } from "../projection.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
@@ -22,7 +23,8 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const dispatch = createOperationTransport(parts.input, context, lane(operation), observation);
   const values = ticket.request.bound_values;
   const request = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
-  const response = await dispatch(request, signal, responseOverlay(operation.entry.wire_policy));
+  const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
+  const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download });
   const result = await operationLifecycle(parts.input, parts.resolver, operation, request, response, values, dispatch, { defer, ...(signal ? { signal } : {}) });
   return finish(parts, ticket, contractStatus(operation, response.status), result, context, signal);
 }

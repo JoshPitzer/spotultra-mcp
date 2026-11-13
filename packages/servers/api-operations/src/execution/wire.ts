@@ -1,9 +1,11 @@
+import type { ResponseIntake } from "../lifecycle/index.js";
+
 export interface ResponseWirePolicy {
   readonly response_body?: "none";
   readonly response_media_types?: readonly string[];
 }
 
-export interface ResponseOverlay {
+export interface ResponseOverlay extends ResponseIntake {
   readonly no_entity?: boolean;
   readonly media_types?: readonly string[];
 }

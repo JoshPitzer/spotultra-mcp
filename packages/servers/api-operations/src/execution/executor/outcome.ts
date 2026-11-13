@@ -22,7 +22,7 @@ export async function run(parts: ExecutorParts, request: unknown, step: Executor
   const clock = parts.input.now ?? Date.now;
   const started = clock();
   const limits = parts.input.limits;
-  const observation: TransportObservation = { attempted: 0, successful_write_response: false };
+  const observation: TransportObservation = { attempted: 0, successful_write_response: false, downloads: [] };
   let code: string | null = null;
   let truncated = false;
   let text: string;
@@ -33,6 +33,8 @@ export async function run(parts: ExecutorParts, request: unknown, step: Executor
   } catch (error) {
     code = errorCode(error);
     text = JSON.stringify({ ...errorDetails(error), code, requests_attempted: observation.attempted, successful_write_response: observation.successful_write_response });
+  } finally {
+    await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
   }
   return {
     outcome: code === null ? "succeeded" : "refused",

@@ -63,7 +63,7 @@ export interface ArtifactSource {
 
 export interface OperationArtifactStore {
   read(binding: string, context: InvocationContext, signal?: AbortSignal): Promise<ArtifactSource>;
-  write(input: { readonly bytes: Uint8Array; readonly filename: string; readonly media_type: string; readonly operation_id: string; readonly contract_sha256: string }, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
+  write(input: { readonly body: ReadableStream<Uint8Array>; readonly filename: string; readonly media_type: string; readonly operation_id: string; readonly contract_sha256: string }, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
 }
 
 export interface OperationExecutorInput {

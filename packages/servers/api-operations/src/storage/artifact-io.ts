@@ -1,7 +1,8 @@
 import { constants, type Stats } from "node:fs";
-import { lstat, open, rmdir, unlink } from "node:fs/promises";
+import { lstat, open, rmdir, unlink, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { shared } from "../shared/config.js";
+import { runningDigest } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { storageConfig } from "./config.js";
 import { checkedDirectory, groupOrOtherAccess, missing } from "./files.js";
@@ -49,20 +50,41 @@ export async function readBytes(path: string, maximum: number, signal?: AbortSig
   } finally { await handle.close(); }
 }
 
-export async function publishBytes(path: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
+async function writeAll(handle: FileHandle, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    signal?.throwIfAborted();
+    const written = await handle.write(bytes, offset, bytes.byteLength - offset, null);
+    if (written.bytesWritten === 0) fail(artifactCodes.sink_failed);
+    offset += written.bytesWritten;
+  }
+}
+
+async function publish(path: string, fill: (handle: FileHandle) => Promise<void>, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();
   const handle = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, files.private_file_mode);
   try {
-    let offset = 0;
-    while (offset < bytes.byteLength) {
-      signal?.throwIfAborted();
-      const written = await handle.write(bytes, offset, bytes.byteLength - offset, null);
-      if (written.bytesWritten === 0) fail(artifactCodes.sink_failed);
-      offset += written.bytesWritten;
-    }
+    await fill(handle);
     await handle.sync();
     signal?.throwIfAborted();
   } finally { await handle.close(); }
+}
+
+export function publishBytes(path: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
+  return publish(path, (handle) => writeAll(handle, bytes, signal), signal);
+}
+
+export async function publishStream(path: string, body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<{ readonly sha256: string; readonly bytes: number }> {
+  const digest = runningDigest();
+  let bytes = 0;
+  await publish(path, (handle) => body.pipeTo(new WritableStream<Uint8Array>({
+    async write(chunk) {
+      await writeAll(handle, chunk);
+      digest.update(chunk);
+      bytes += chunk.byteLength;
+    },
+  }), signal ? { signal } : {}), signal);
+  return { sha256: digest.hex(), bytes };
 }
 
 export async function syncDirectory(path: string): Promise<void> {

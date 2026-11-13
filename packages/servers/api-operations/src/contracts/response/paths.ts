@@ -7,6 +7,10 @@ export function isScalarLeaf(descriptor: ResponseDescriptor | ResponseMember): b
   return SCALAR_TYPES.has(descriptor.type) && !descriptor.binaryFormat;
 }
 
+export function isBinaryRoot(root: ResponseDescriptor | null | undefined): boolean {
+  return root?.type === "binary" || root?.binaryFormat === true;
+}
+
 export function compileResponsePaths(root: ResponseDescriptor): {
   readonly selectable: readonly string[];
   readonly withheld: readonly string[];

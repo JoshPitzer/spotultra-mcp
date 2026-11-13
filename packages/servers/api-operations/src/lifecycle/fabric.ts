@@ -1,3 +1,4 @@
+import { isBinaryRoot } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { FabricLroPolicy, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
@@ -117,20 +118,20 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     if (failed) return result("failed", stopReasons.operation_failed, true, true, { retry_after_ms: 0 });
     const expected = input.variant.lifecycle.resultStatus;
     if (expected === undefined) return result("completed", stopReasons.succeeded_no_result, true, true, { retry_after_ms: 0 });
+    const resultVariant = input.contract.responseVariants.find((variant) => variant.status === expected);
+    const schemaStatus = (observed: number): number => input.policy.result_status_aliases[String(observed)] === expected ? expected : observed;
+    const download = (observed: number): boolean => schemaStatus(observed) === expected && isBinaryRoot(resultVariant?.root);
     try {
       active(input.signal);
       if (now() - started >= input.limits.max_duration_ms) return result("succeeded_result_pending", stopReasons.time_limit, true, false);
       const url = operationUrl(input, id, true);
       requests += 1;
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)));
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)), { download });
     } catch (error) { return result("succeeded_result_pending", stopReasons.result_unavailable, true, false, { retry_after_ms: 0, failed_poll: failureCode(error) }); }
     const observed = response.status;
-    const alias = input.policy.result_status_aliases[String(observed)];
-    const schemaStatus = alias === expected ? expected : observed;
-    if (schemaStatus !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? "succeeded_result_pending" : "succeeded_result_unavailable", stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });
-    const resultVariant = input.contract.responseVariants.find((variant) => variant.status === schemaStatus);
+    if (schemaStatus(observed) !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? "succeeded_result_pending" : "succeeded_result_unavailable", stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });
     if (resultVariant === undefined || resultVariant.lifecycle.kind !== "terminal") return result("succeeded_result_unavailable", stopReasons.result_contract_unavailable, true, false, { result_status: observed, retry_after_ms: 0 });
-    if (resultVariant.root !== null && (response.body === null || response.body === undefined)) return result("succeeded_result_unavailable", stopReasons.result_response_invalid, true, false, { result_status: observed, retry_after_ms: 0 });
-    return result("completed", stopReasons.succeeded, true, true, { response_contract_status: schemaStatus, result_status: observed, retry_after_ms: 0 });
+    if (resultVariant.root !== null && !isBinaryRoot(resultVariant.root) && (response.body === null || response.body === undefined)) return result("succeeded_result_unavailable", stopReasons.result_response_invalid, true, false, { result_status: observed, retry_after_ms: 0 });
+    return result("completed", stopReasons.succeeded, true, true, { response_contract_status: expected, result_status: observed, retry_after_ms: 0 });
   }
 }

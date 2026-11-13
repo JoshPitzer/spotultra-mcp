@@ -1,4 +1,4 @@
-import type { LoadedOperationContract, ResponseMember } from "../contracts/index.js";
+import { isBinaryRoot, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
 import { normalizeResponseMatch, projectOperationResponse } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
@@ -92,6 +92,5 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
 }
 
 export function isBinaryResponse(contract: LoadedOperationContract, status: number): boolean {
-  const root = contract.responseVariants.find((variant) => variant.status === status)?.root;
-  return root?.type === "binary" || root?.binaryFormat === true;
+  return isBinaryRoot(contract.responseVariants.find((variant) => variant.status === status)?.root);
 }
