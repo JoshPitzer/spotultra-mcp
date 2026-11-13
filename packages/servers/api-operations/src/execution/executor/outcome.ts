@@ -1,24 +1,24 @@
 import type { CapabilityExecution } from "../../ports/index.js";
 import { RequestCompositionError } from "../../requests/index.js";
 import { executionConfig } from "../config.js";
-import { finiteJson, OperationEngineError } from "../errors.js";
+import { finiteJson, OperationExecutorError } from "../errors.js";
 import type { TransportObservation } from "../transport.js";
-import type { EngineParts } from "./parts.js";
+import type { ExecutorParts } from "./parts.js";
 
-export type EngineStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
+export type ExecutorStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
 
 function errorCode(error: unknown): string {
   const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
-  return typeof code === "string" ? code : executionConfig.codes.engine_failure;
+  return typeof code === "string" ? code : executionConfig.codes.executor_failure;
 }
 
 function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
-  if (error instanceof OperationEngineError) return error.details;
+  if (error instanceof OperationExecutorError) return error.details;
   if (error instanceof RequestCompositionError) return { violations: error.violations };
   return {};
 }
 
-export async function run(parts: EngineParts, request: unknown, step: EngineStep): Promise<CapabilityExecution> {
+export async function run(parts: ExecutorParts, request: unknown, step: ExecutorStep): Promise<CapabilityExecution> {
   const clock = parts.input.now ?? Date.now;
   const started = clock();
   const limits = parts.input.limits;

@@ -2,7 +2,7 @@ import type { OperationIdentityReference } from "../contracts/index.js";
 import type { ResolvedOperation, OperationResolver } from "./resolve.js";
 import { shared } from "../shared/config.js";
 import { executionConfig } from "./config.js";
-import { OperationEngineError } from "./errors.js";
+import { OperationExecutorError } from "./errors.js";
 
 const codes = executionConfig.codes;
 const separator = shared.paths.separator;
@@ -22,7 +22,7 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
   for (const reference of references) {
     const provider = resolver.providerForPlane(reference.plane);
     const linked = await resolver.load(provider, reference.spotultraId);
-    if (linked.contract.method !== "GET") throw new OperationEngineError(codes.linked_read_invalid);
+    if (linked.contract.method !== "GET") throw new OperationExecutorError(codes.linked_read_invalid);
     result[operationKey(provider, reference.spotultraId)] = linked.entry.contract_sha256;
   }
   return Object.freeze(result);
@@ -32,6 +32,6 @@ export async function verifyLinkedDigests(expected: Readonly<Record<string, stri
   for (const [key, digest] of Object.entries(expected)) {
     const split = key.lastIndexOf(separator);
     const linked = await resolver.load(key.slice(0, split), key.slice(split + separator.length));
-    if (linked.entry.contract_sha256 !== digest) throw new OperationEngineError(shared.codes.linked_contract_changed);
+    if (linked.entry.contract_sha256 !== digest) throw new OperationExecutorError(shared.codes.linked_contract_changed);
   }
 }

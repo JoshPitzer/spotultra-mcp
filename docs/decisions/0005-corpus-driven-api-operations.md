@@ -25,7 +25,7 @@ The first `api-operations` server carried its own definition format, five hand-a
 
 ## Consequences
 
-- The corpus path has no tests and the engine has not been run against live services. See [limitations](../limitations.md).
+- The corpus path has no tests and the operation executor has not been run against live services. See [limitations](../limitations.md).
 - DAGs are not available.
 - Existing data homes may still hold the old `manifest.json` and `shipped/` directory; the application ignores them.
 - Private hosting, authentication binding and the future Azure Storage boundary from 0004 are unchanged.

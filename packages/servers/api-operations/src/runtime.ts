@@ -1,7 +1,7 @@
 import runtimeConfig from "../config/runtime.json" with { type: "json" };
 import type { OperationCatalog } from "./catalog/index.js";
 import { createCorpusComposition } from "./composition/corpus.js";
-import type { OperationEngine } from "./ports/index.js";
+import type { OperationExecutor } from "./ports/index.js";
 import { shared } from "./shared/config.js";
 import { ApiOperationsError } from "./shared/errors.js";
 import { pattern } from "./shared/pattern.js";
@@ -18,7 +18,7 @@ export interface ApiOperationsRuntimeInput {
 
 export interface ApiOperationsRuntime {
   readonly catalog: OperationCatalog;
-  readonly engine: OperationEngine;
+  readonly executor: OperationExecutor;
   invocation(signal?: AbortSignal): Promise<InvocationContext>;
   close(): Promise<void>;
 }
@@ -33,11 +33,11 @@ function validContext(context: InvocationContext | undefined): context is Invoca
 }
 
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
-  const { catalog, engine } = await createCorpusComposition(input);
+  const { catalog, executor } = await createCorpusComposition(input);
   let closing: Promise<void> | undefined;
   return Object.freeze({
     catalog,
-    engine,
+    executor,
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {
       signal?.throwIfAborted();
       if (closing !== undefined) throw new ApiOperationsError(errors.closed.code, errors.closed.message);
@@ -47,7 +47,7 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     close(): Promise<void> {
-      closing ??= engine.close();
+      closing ??= executor.close();
       return closing;
     },
   });

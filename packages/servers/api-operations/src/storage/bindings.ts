@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { OperationEngineInput } from "../ports/index.js";
+import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { storageConfig } from "./config.js";
 import { missing, refuse } from "./files.js";
 
-type CredentialBindings = NonNullable<OperationEngineInput["bindings"]>;
+type CredentialBindings = NonNullable<OperationExecutorInput["bindings"]>;
 
 const { bindings, errors } = storageConfig;
 const encodings: readonly string[] = bindings.encodings;

@@ -28,7 +28,7 @@ Inside `api-operations`, folders depend only on folders earlier in this list (ty
 3. `requests/`, `responses/`, `lifecycle/`: siblings that do not import each other
 4. `catalog/`: corpus indexes, search, hierarchy, describe and corpus documents (imports `shared/` only)
 5. `ports/`: interfaces only
-6. `execution/`: the engine that wires contracts, requests, responses, lifecycle and ports
+6. `execution/`: the operation executor that wires contracts, requests, responses, lifecycle and ports
 7. `storage/`: filesystem adapters implementing ports
 8. `composition/` and `runtime`: build the object graph
 9. `server/`: the MCP tool surface

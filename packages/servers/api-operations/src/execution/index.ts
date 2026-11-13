@@ -1,15 +1,16 @@
-import type { OperationEngine, OperationEngineInput } from "../ports/index.js";
-import { compose } from "./engine/compose.js";
-import { form } from "./engine/form.js";
-import type { EngineParts } from "./engine/parts.js";
-import { send } from "./engine/send.js";
+import type { OperationExecutor, OperationExecutorInput } from "../ports/index.js";
+import { executionConfig } from "./config.js";
+import { compose } from "./executor/compose.js";
+import { form } from "./executor/form.js";
+import type { ExecutorParts } from "./executor/parts.js";
+import { send } from "./executor/send.js";
 import { createOperationResolver } from "./resolve.js";
 import { clearTicket, type ComposedTicket, type ResumeTicket } from "./state.js";
 import { createTicketStore } from "./tickets.js";
 
-export function createOperationEngine(input: OperationEngineInput): OperationEngine {
+export function createOperationExecutor(input: OperationExecutorInput): OperationExecutor {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
-  const parts: EngineParts = {
+  const parts: ExecutorParts = {
     input,
     resolver: createOperationResolver(input),
     digests: createTicketStore<ComposedTicket>({ ...settings, dispose: clearTicket }),
@@ -25,3 +26,5 @@ export function createOperationEngine(input: OperationEngineInput): OperationEng
     },
   };
 }
+
+export const executorSettings = executionConfig.settings;

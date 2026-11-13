@@ -7,7 +7,7 @@ This is the sole live list of implementation limitations. Open design choices be
 | Verification | The corpus-driven `api-operations` path has no tests. The application regressions were adjusted for the corpus root and data setup changes but have not been re-run since. Native caches, live delegated REST permissions, Windows and Microsoft service response compatibility remain unverified; no sign-in or Microsoft call has been made through this implementation. |
 | Inbound transport | Only stdio is implemented. Shared Azure-hosted Streamable HTTP and its authentication are deferred. |
 | Authored servers | `api-operations` and authenticated private loopback hosting are implemented. Shared hosted inbound HTTP and future authored capabilities remain separate work. |
-| API coverage | `api-operations` interprets every operation in the configured reference corpus, but the engine has not been run against live Fabric, Power BI or OneLake services. REST credentials, permissions and current service behavior are unverified. |
+| API coverage | `api-operations` interprets every operation in the configured reference corpus, but the operation executor has not been run against live Fabric, Power BI or OneLake services. REST credentials, permissions and current service behavior are unverified. |
 | API error bodies | Microsoft error response bodies are not returned to the caller; only the outcome and status are reported. |
 | Corpus root | The corpus is read from a configured root with no default. Without one, the API operations server cannot be selected. |
 | Data filesystem | Setup requires canonical paths with no symlinked ancestor, including above the data root, and uses POSIX owner-only permissions; Windows needs an equivalent permission implementation. |

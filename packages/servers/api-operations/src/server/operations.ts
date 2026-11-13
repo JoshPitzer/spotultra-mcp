@@ -32,7 +32,7 @@ function pinned(runtime: ApiOperationsRuntime, request: JsonObject): JsonObject 
   return { plane: selected.provider, id: selected.reference_id, operation_sha256: selected.contract_sha256 };
 }
 
-function engineReply(reply: CapabilityExecution): JsonObject {
+function executorReply(reply: CapabilityExecution): JsonObject {
   let value: unknown;
   try { value = JSON.parse(reply.text); } catch { refuse(errors.result_invalid); }
   if (!isObject(value)) refuse(errors.result_invalid);
@@ -52,17 +52,17 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return runtime.catalog.hierarchy(request as CatalogFilters);
   },
   async operation_form(runtime, request) {
-    return engineReply(await runtime.engine.form(operation(runtime, request)));
+    return executorReply(await runtime.executor.form(operation(runtime, request)));
   },
   async operation_describe(runtime, request) {
     const selected = entry(runtime, request);
-    const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.engine.form(operation(runtime, request))]);
-    return { ...description, operation_sha256: selected.contract_sha256, form: engineReply(form) };
+    const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.executor.form(operation(runtime, request))]);
+    return { ...description, operation_sha256: selected.contract_sha256, form: executorReply(form) };
   },
   async operation_compose(runtime, request, signal) {
     const { id, operation_sha256, input, ...selection } = request;
     const target = { ...pinned(runtime, request), values: input, ...selection };
-    return engineReply(await runtime.engine.compose(target, await runtime.invocation(signal), signal));
+    return executorReply(await runtime.executor.compose(target, await runtime.invocation(signal), signal));
   },
   async operation_send(runtime, request, signal) {
     const { id, operation_sha256, input, digest, resume_token, ...selection } = request;
@@ -70,11 +70,11 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     if (digest !== undefined) target = { digest };
     else if (resume_token !== undefined) target = { resume_token };
     else target = { ...pinned(runtime, request), ...(input === undefined ? {} : { values: input }) };
-    return engineReply(await runtime.engine.send({ ...target, ...selection }, await runtime.invocation(signal), signal));
+    return executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal));
   },
   async operation_call(runtime, request, signal) {
     const { id, operation_sha256, input, ...selection } = request;
     const target = { ...pinned(runtime, request), values: input, ...selection };
-    return engineReply(await runtime.engine.send(target, await runtime.invocation(signal), signal));
+    return executorReply(await runtime.executor.send(target, await runtime.invocation(signal), signal));
   },
 };

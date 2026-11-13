@@ -1,8 +1,8 @@
 import { header, readPath, type LifecycleResponse } from "../lifecycle/index.js";
-import type { OperationEngineLimits } from "../ports/index.js";
+import type { OperationExecutorLimits } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { executionConfig } from "./config.js";
-import { OperationEngineError } from "./errors.js";
+import { OperationExecutorError } from "./errors.js";
 import { xmlRecord } from "./xml.js";
 
 const codes = executionConfig.codes;
@@ -53,11 +53,11 @@ function serviceError(response: LifecycleResponse, maxDepth: number, maxTextByte
   return { http_status: response.status, ...fields, ...(text ? cut(text, maxTextBytes) : {}), ...(retryAfter === undefined ? {} : { retry_after: retryAfter }) };
 }
 
-export function attachedServiceError(response: LifecycleResponse, limits: OperationEngineLimits): Readonly<Record<string, unknown>> {
+export function attachedServiceError(response: LifecycleResponse, limits: OperationExecutorLimits): Readonly<Record<string, unknown>> {
   return serviceError(response, limits.json_max_depth, settings.attached_text_max_bytes);
 }
 
-export function unmatchedResponse(response: LifecycleResponse, limits: OperationEngineLimits): OperationEngineError {
-  if (!errorStatus(response.status)) return new OperationEngineError(codes.response_contract_violation, { actual_http_status: response.status });
-  return new OperationEngineError(codes.api_error_response, serviceError(response, limits.json_max_depth, limits.result_max_bytes));
+export function unmatchedResponse(response: LifecycleResponse, limits: OperationExecutorLimits): OperationExecutorError {
+  if (!errorStatus(response.status)) return new OperationExecutorError(codes.response_contract_violation, { actual_http_status: response.status });
+  return new OperationExecutorError(codes.api_error_response, serviceError(response, limits.json_max_depth, limits.result_max_bytes));
 }

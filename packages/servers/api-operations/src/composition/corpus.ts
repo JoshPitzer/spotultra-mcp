@@ -1,6 +1,6 @@
 import { createOperationCatalog, type OperationCatalog } from "../catalog/index.js";
-import { createOperationEngine } from "../execution/index.js";
-import type { OperationEngine } from "../ports/index.js";
+import { createOperationExecutor, executorSettings } from "../execution/index.js";
+import type { OperationExecutor } from "../ports/index.js";
 import { createLocalOperationArtifactStore } from "../storage/artifacts.js";
 import { readCredentialBindings } from "../storage/bindings.js";
 import type { OperationCredentialSource } from "../ports/index.js";
@@ -17,15 +17,15 @@ export interface CorpusCompositionInput {
 
 export interface CorpusComposition {
   readonly catalog: OperationCatalog;
-  readonly engine: OperationEngine;
+  readonly executor: OperationExecutor;
 }
 
 const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = compositionConfig.wire_policies.operations;
 
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
   const catalog = await createOperationCatalog({ root: input.corpus_root });
-  const engine = createOperationEngine({
-    ...compositionConfig.engine,
+  const executor = createOperationExecutor({
+    ...executorSettings,
     catalog: {
       async resolve(provider, id) {
         const entry = catalog.entry([provider, id].join(shared.paths.separator));
@@ -39,5 +39,5 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     bindings: await readCredentialBindings(input.user_root),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });
-  return Object.freeze({ catalog, engine });
+  return Object.freeze({ catalog, executor });
 }

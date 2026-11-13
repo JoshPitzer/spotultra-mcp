@@ -3,7 +3,7 @@ import { memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
-import { OperationEngineError } from "./errors.js";
+import { OperationExecutorError } from "./errors.js";
 
 const codes = executionConfig.codes;
 const xml = executionConfig.xml;
@@ -22,8 +22,8 @@ interface XmlNode {
   text: string;
 }
 
-function invalid(): OperationEngineError {
-  return new OperationEngineError(codes.api_response_invalid);
+function invalid(): OperationExecutorError {
+  return new OperationExecutorError(codes.api_response_invalid);
 }
 
 function decode(text: string): string {
@@ -127,7 +127,7 @@ export function decodeXmlResponse(text: string, descriptor: ResponseDescriptor, 
   const mapping: Record<string, string> = {};
   if (arrays !== null && typeof arrays === "object" && !Array.isArray(arrays)) {
     for (const [path, name] of Object.entries(arrays)) {
-      if (typeof name !== "string") throw new OperationEngineError(codes.wire_policy_invalid);
+      if (typeof name !== "string") throw new OperationExecutorError(codes.wire_policy_invalid);
       mapping[path] = name;
     }
   }

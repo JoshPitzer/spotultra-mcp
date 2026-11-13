@@ -39,7 +39,7 @@ export interface ProviderPolicy {
   readonly lifecycle?: Readonly<Record<string, unknown>>;
 }
 
-export interface OperationEngineLimits {
+export interface OperationExecutorLimits {
   readonly enum_max_bytes: number;
   readonly value_directory_max_bytes: number;
   readonly request_timeout_ms: number;
@@ -66,11 +66,11 @@ export interface OperationArtifactStore {
   write(input: { readonly bytes: Uint8Array; readonly filename: string; readonly media_type: string; readonly operation_id: string; readonly contract_sha256: string }, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
 }
 
-export interface OperationEngineInput {
+export interface OperationExecutorInput {
   readonly catalog: OperationCatalogSource;
   readonly credentials: OperationCredentialSource;
   readonly providers: Readonly<Record<string, ProviderPolicy>>;
-  readonly limits: OperationEngineLimits;
+  readonly limits: OperationExecutorLimits;
   readonly lifecycle: LifecycleLimits;
   readonly contract: ContractLoaderOptions;
   readonly bindings?: { resolve(name: string): Uint8Array | null };
@@ -97,7 +97,7 @@ export interface CapabilityExecution {
   readonly metrics: CapabilityMetrics;
 }
 
-export interface OperationEngine {
+export interface OperationExecutor {
   form(input: unknown): Promise<CapabilityExecution>;
   compose(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   send(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;

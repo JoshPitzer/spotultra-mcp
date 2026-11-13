@@ -1,12 +1,12 @@
 import { composeRequest, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
-import type { OperationEngineInput } from "../ports/index.js";
+import type { OperationExecutorInput } from "../ports/index.js";
 import type { InvocationContext } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { composeArtifact } from "./artifacts.js";
 import { executionConfig } from "./config.js";
 import { linkedDigests } from "./links.js";
-import { object, OperationEngineError } from "./errors.js";
+import { object, OperationExecutorError } from "./errors.js";
 import { responsePolicy } from "./projection.js";
 import type { OperationResolver, ResolvedOperation } from "./resolve.js";
 import type { ComposedTicket } from "./state.js";
@@ -14,16 +14,16 @@ import type { ComposedTicket } from "./state.js";
 const codes = executionConfig.codes;
 const operationId = pattern(executionConfig.addresses.operation_id);
 
-export function operationIdentity(request: Record<string, unknown>, settings: OperationEngineInput): { readonly provider: string; readonly id: string } {
-  if (typeof request.plane !== "string" || !Object.hasOwn(settings.providers, request.plane) || typeof request.id !== "string" || !operationId.test(request.id)) throw new OperationEngineError(codes.invalid_input);
+export function operationIdentity(request: Record<string, unknown>, settings: OperationExecutorInput): { readonly provider: string; readonly id: string } {
+  if (typeof request.plane !== "string" || !Object.hasOwn(settings.providers, request.plane) || typeof request.id !== "string" || !operationId.test(request.id)) throw new OperationExecutorError(codes.invalid_input);
   return { provider: request.plane, id: request.id };
 }
 
 export function requireOperationDigest(request: Record<string, unknown>, operation: ResolvedOperation): void {
-  if (request.operation_sha256 !== undefined && request.operation_sha256 !== operation.entry.contract_sha256) throw new OperationEngineError(codes.contract_changed);
+  if (request.operation_sha256 !== undefined && request.operation_sha256 !== operation.entry.contract_sha256) throw new OperationExecutorError(codes.contract_changed);
 }
 
-export function composeResolved(input: OperationEngineInput, operation: ResolvedOperation, values: unknown): ComposedOperationRequest {
+export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown): ComposedOperationRequest {
   return composeRequest({
     contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
     ...(input.bindings ? { bindings: input.bindings } : {}),
@@ -32,11 +32,11 @@ export function composeResolved(input: OperationEngineInput, operation: Resolved
   });
 }
 
-export async function composeOperation(input: OperationEngineInput, resolver: OperationResolver, request: Record<string, unknown>, context: InvocationContext, signal?: AbortSignal, admit?: (operation: ResolvedOperation) => void): Promise<ComposedTicket> {
+export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, context: InvocationContext, signal?: AbortSignal, admit?: (operation: ResolvedOperation) => void): Promise<ComposedTicket> {
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
-  if (!object(request.values)) throw new OperationEngineError(codes.invalid_input);
+  if (!object(request.values)) throw new OperationExecutorError(codes.invalid_input);
   const policy = responsePolicy(request, input);
   admit?.(operation);
   const composed = composeResolved(input, operation, request.values);

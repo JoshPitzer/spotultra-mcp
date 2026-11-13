@@ -4,27 +4,27 @@ import type { InvocationContext } from "../../ports/index.js";
 import { revalidateArtifact, sinkArtifact } from "../artifacts.js";
 import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
-import { OperationEngineError } from "../errors.js";
+import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
 import { responsePolicy } from "../projection.js";
 import { clearTicket } from "../state.js";
 import type { TransportObservation } from "../transport.js";
 import { continueLifecycle, sendComposed } from "./dispatch.js";
 import { run } from "./outcome.js";
-import { requestRecord, type EngineParts } from "./parts.js";
+import { requestRecord, type ExecutorParts } from "./parts.js";
 
 const codes = executionConfig.codes;
 
-type Mode = (parts: EngineParts, input: Record<string, unknown>, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal) => Promise<Readonly<Record<string, unknown>>>;
+type Mode = (parts: ExecutorParts, input: Record<string, unknown>, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal) => Promise<Readonly<Record<string, unknown>>>;
 
 function text(value: unknown): string {
-  if (typeof value !== "string") throw new OperationEngineError(codes.invalid_input);
+  if (typeof value !== "string") throw new OperationExecutorError(codes.invalid_input);
   return value;
 }
 
 const byDigest: Mode = async (parts, input, context, observation, signal) => {
   const ticket = parts.digests.consume(text(input.digest), context);
-  if (!ticket) throw new OperationEngineError(codes.digest_unknown);
+  if (!ticket) throw new OperationExecutorError(codes.digest_unknown);
   try {
     const entry = ticket.operation.entry;
     requireOperationDigest({ operation_sha256: entry.contract_sha256 }, await parts.resolver.load(entry.provider, entry.reference_id));
@@ -36,7 +36,7 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
 
 const direct: Mode = async (parts, input, context, observation, signal) => {
   const ticket = await composeOperation(parts.input, parts.resolver, { ...input, values: input.values ?? {} }, context, signal, (operation) => {
-    if (operation.entry.effect !== "read") throw new OperationEngineError(codes.write_requires_compose);
+    if (operation.entry.effect !== "read") throw new OperationExecutorError(codes.write_requires_compose);
   });
   try {
     return await sendComposed(parts, ticket, context, observation, input.wait_for_completion === false, signal);
@@ -45,7 +45,7 @@ const direct: Mode = async (parts, input, context, observation, signal) => {
 
 const byResumeToken: Mode = async (parts, input, context, observation, signal) => {
   const ticket = parts.resumes.consume(text(input.resume_token), context);
-  if (!ticket) throw new OperationEngineError(codes.resume_token_unknown);
+  if (!ticket) throw new OperationExecutorError(codes.resume_token_unknown);
   const operation = await parts.resolver.load(ticket.provider, ticket.id);
   requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
   await verifyLinkedDigests(ticket.linked, parts.resolver);
@@ -59,7 +59,7 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
   const operation = await parts.resolver.load(identity.provider, identity.id);
   requireOperationDigest(input, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.lifecycle.kind === "fabric_core_lro");
-  if (!variant) throw new OperationEngineError(shared.codes.lro_not_declared);
+  if (!variant) throw new OperationExecutorError(shared.codes.lro_not_declared);
   const artifact = sinkArtifact(parts.input, operation, input.artifact);
   const plan = { operation, policy: responsePolicy(input, parts.input), linked: {}, ...(artifact ? { artifact } : {}) };
   const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
@@ -73,7 +73,7 @@ function mode(input: Record<string, unknown>): Mode {
   return direct;
 }
 
-export function send(parts: EngineParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
+export function send(parts: ExecutorParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
   return run(parts, request, (observation) => {
     const input = requestRecord(request);
     return mode(input)(parts, input, context, observation, signal);
