@@ -1,7 +1,7 @@
 import type { CapabilityExecution } from "../../ports/index.js";
 import { shared } from "../../shared/config.js";
 import type { InvocationContext } from "../../ports/index.js";
-import { revalidateArtifact } from "../artifacts.js";
+import { revalidateArtifact, sinkArtifact } from "../artifacts.js";
 import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
 import { OperationEngineError } from "../errors.js";
@@ -35,9 +35,10 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
 };
 
 const direct: Mode = async (parts, input, context, observation, signal) => {
-  const ticket = await composeOperation(parts.input, parts.resolver, { ...input, values: input.values ?? {} }, context, signal);
+  const ticket = await composeOperation(parts.input, parts.resolver, { ...input, values: input.values ?? {} }, context, signal, (operation) => {
+    if (operation.entry.effect !== "read") throw new OperationEngineError(codes.write_requires_compose);
+  });
   try {
-    if (ticket.operation.entry.effect !== "read") throw new OperationEngineError(codes.write_requires_compose);
     return await sendComposed(parts, ticket, context, observation, input.wait_for_completion === false, signal);
   } finally { clearTicket(ticket); }
 };
@@ -59,7 +60,8 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
   requireOperationDigest(input, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.lifecycle.kind === "fabric_core_lro");
   if (!variant) throw new OperationEngineError(shared.codes.lro_not_declared);
-  const plan = { operation, policy: responsePolicy(input, parts.input), linked: {} };
+  const artifact = sinkArtifact(parts.input, operation, input.artifact);
+  const plan = { operation, policy: responsePolicy(input, parts.input), linked: {}, ...(artifact ? { artifact } : {}) };
   const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
   return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId }, context, observation, signal);
 };

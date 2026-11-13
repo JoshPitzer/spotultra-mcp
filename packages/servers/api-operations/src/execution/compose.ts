@@ -32,12 +32,13 @@ export function composeResolved(input: OperationEngineInput, operation: Resolved
   });
 }
 
-export async function composeOperation(input: OperationEngineInput, resolver: OperationResolver, request: Record<string, unknown>, context: InvocationContext, signal?: AbortSignal): Promise<ComposedTicket> {
+export async function composeOperation(input: OperationEngineInput, resolver: OperationResolver, request: Record<string, unknown>, context: InvocationContext, signal?: AbortSignal, admit?: (operation: ResolvedOperation) => void): Promise<ComposedTicket> {
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
   if (!object(request.values)) throw new OperationEngineError(codes.invalid_input);
   const policy = responsePolicy(request, input);
+  admit?.(operation);
   const composed = composeResolved(input, operation, request.values);
   const artifact = await composeArtifact(input, operation, composed, request.artifact, context, signal);
   const linked = await linkedDigests(operation, resolver);

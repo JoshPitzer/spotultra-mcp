@@ -7,6 +7,7 @@ import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { digestHex, randomHex } from "../shared/digest.js";
 import { object, OperationEngineError } from "./errors.js";
+import { isBinaryResponse } from "./projection.js";
 import type { ResolvedOperation } from "./resolve.js";
 
 const codes = executionConfig.codes;
@@ -26,20 +27,40 @@ export interface ArtifactComposition {
   readonly display?: Readonly<Record<string, unknown>>;
 }
 
+function outputVariants(operation: ResolvedOperation) {
+  return operation.contract.responseVariants.filter((variant) => variant.privateArtifactOutput || isBinaryResponse(operation.contract, variant.status));
+}
+
+export function producesArtifact(operation: ResolvedOperation): boolean {
+  return outputVariants(operation).length > 0;
+}
+
 export function artifactDeclarations(operation: ResolvedOperation): Readonly<Record<string, unknown>> {
   const input = operation.contract.body?.privateMultipartFile;
-  const outputs = operation.contract.responseVariants.filter((variant) => variant.privateArtifactOutput).map((variant) => ({ status: variant.status, ...variant.privateArtifactOutput }));
+  const outputs = outputVariants(operation).map((variant) => ({ status: variant.status, ...(variant.privateArtifactOutput ?? { logicalFilename: artifacts.default_logical_filename }) }));
   return { ...(input ? { input } : {}), ...(outputs.length ? { outputs } : {}) };
 }
 
+function requireSink(operation: ResolvedOperation): void {
+  if (producesArtifact(operation)) throw new OperationEngineError(codes.artifact_sink_required);
+}
+
+export function sinkArtifact(input: OperationEngineInput, operation: ResolvedOperation, artifact: unknown): ArtifactBinding | undefined {
+  if (artifact === undefined) { requireSink(operation); return undefined; }
+  if (!object(artifact) || artifact.mode !== "sink" || Object.keys(artifact).length !== 1) throw new OperationEngineError(codes.invalid_input);
+  if (!input.artifacts) throw new OperationEngineError(codes.artifact_store_unavailable);
+  if (!producesArtifact(operation)) throw new OperationEngineError(codes.artifact_policy_refused);
+  return { mode: "sink" };
+}
+
 export async function composeArtifact(input: OperationEngineInput, operation: ResolvedOperation, request: ComposedOperationRequest, artifact: unknown, context: InvocationContext, signal?: AbortSignal): Promise<ArtifactComposition> {
-  if (artifact === undefined) return { request };
+  if (artifact === undefined) { requireSink(operation); return { request }; }
   if (!object(artifact)) throw new OperationEngineError(codes.invalid_input);
   const { mode, binding, ...extra } = artifact;
   if (!["source", "sink"].includes(String(mode)) || Object.keys(extra).length) throw new OperationEngineError(codes.invalid_input);
   if (!input.artifacts) throw new OperationEngineError(codes.artifact_store_unavailable);
   if (mode === "sink") {
-    if ("binding" in artifact || !operation.contract.responseVariants.some((variant) => variant.privateArtifactOutput)) throw new OperationEngineError(codes.artifact_policy_refused);
+    if ("binding" in artifact || !producesArtifact(operation)) throw new OperationEngineError(codes.artifact_policy_refused);
     return { request, binding: { mode: "sink" }, display: { mode: "sink", ...artifactDeclarations(operation) } };
   }
   if (typeof binding !== "string" || !binding) throw new OperationEngineError(codes.invalid_input);

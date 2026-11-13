@@ -6,6 +6,7 @@ import { executionConfig } from "../config.js";
 import { OperationEngineError } from "../errors.js";
 import { contractStatus } from "../lifecycle.js";
 import { isBinaryResponse, projectResponse } from "../projection.js";
+import { errorFields, serviceError } from "../service-error.js";
 import type { EngineParts, SendPlan } from "./parts.js";
 
 const codes = executionConfig.codes;
@@ -31,10 +32,12 @@ async function sink(parts: EngineParts, plan: SendPlan, target: ResponseTarget, 
   if (plan.artifact?.mode !== "sink") throw new OperationEngineError(codes.artifact_sink_required);
   if (!parts.input.artifacts) throw new OperationEngineError(codes.artifact_store_unavailable);
   const declaration = target.contract.responseVariants.find((variant) => variant.status === target.status)?.privateArtifactOutput;
-  if (!declaration || !(response.body instanceof Uint8Array)) throw new OperationEngineError(codes.artifact_policy_refused);
+  const bytes = response.body instanceof Uint8Array ? response.body : "bytes" in response && response.bytes instanceof Uint8Array ? response.bytes : undefined;
+  if (!bytes) throw new OperationEngineError(codes.artifact_policy_refused);
   const mediaType = "media_type" in response && typeof response.media_type === "string" ? response.media_type : "";
   const entry = plan.operation.entry;
-  return parts.input.artifacts.write({ bytes: response.body, filename: declaration.logicalFilename, media_type: mediaType, operation_id: entry.id, contract_sha256: entry.contract_sha256 }, context, signal);
+  const filename = declaration?.logicalFilename ?? executionConfig.artifacts.default_logical_filename;
+  return parts.input.artifacts.write({ bytes, filename, media_type: mediaType, operation_id: entry.id, contract_sha256: entry.contract_sha256 }, context, signal);
 }
 
 async function responseDocument(parts: EngineParts, plan: SendPlan, result: LifecycleResult, context: InvocationContext, signal?: AbortSignal): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
@@ -50,8 +53,16 @@ async function responseDocument(parts: EngineParts, plan: SendPlan, result: Life
   return { document: { response }, truncated: response.truncated === true };
 }
 
+function failureDocument(parts: EngineParts, result: LifecycleResult): Readonly<Record<string, unknown>> {
+  const page = result.failed_page;
+  if (page) return { page_error: page.response ? serviceError(page.response, parts.input.limits) : { ...(page.code === undefined ? {} : { code: page.code }) } };
+  if (result.outcome !== "failed" || result.contract) return {};
+  const fields = errorFields(result.response, parts.input.limits.json_max_depth);
+  return Object.keys(fields).length ? { operation_error: fields } : {};
+}
+
 export async function finish(parts: EngineParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
-  const { response, contract: _contract, tracking, ...lifecycle } = result;
+  const { response, contract: _contract, tracking, failed_page: _failedPage, ...lifecycle } = result;
   const entry = plan.operation.entry;
   const resume = tracking
     ? { resume_token: parts.resumes.issue({ provider: entry.provider, id: entry.reference_id, source_digest: entry.contract_sha256, variant_status: status, tracking, policy: plan.policy, linked: plan.linked }, context) }
@@ -59,7 +70,7 @@ export async function finish(parts: EngineParts, plan: SendPlan, status: number,
   const projected = await responseDocument(parts, plan, result, context, signal);
   return {
     plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status,
-    ...lifecycle, ...resume, ...projected.document,
+    ...lifecycle, ...resume, ...failureDocument(parts, result), ...projected.document,
     truncated: lifecycle.truncated === true || projected.truncated,
   };
 }

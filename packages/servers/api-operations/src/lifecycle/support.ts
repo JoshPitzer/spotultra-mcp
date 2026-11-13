@@ -35,10 +35,18 @@ export function boundedText(value: unknown, maximum: number): value is string {
   return typeof value === "string" && !!value && value.trim() === value && !controlCharacters.test(value) && Buffer.byteLength(value) <= maximum;
 }
 
+function unprefixed(path: string): string {
+  return path.startsWith(RESPONSE_PREFIX) ? path.slice(RESPONSE_PREFIX.length) : path;
+}
+
 export function readPath(value: unknown, path: string): { readonly present: boolean; readonly value?: unknown } {
   let current: unknown = value;
-  const clean = path.startsWith(RESPONSE_PREFIX) ? path.slice(RESPONSE_PREFIX.length) : path;
+  const clean = unprefixed(path);
   if (!clean) return { present: true, value };
+  if (!RESERVED_MEMBER_NAMES.has(clean)) {
+    const whole = own(value, clean);
+    if (whole.present) return whole;
+  }
   for (const segment of clean.split(MEMBER_SEPARATOR)) {
     if (!segment || RESERVED_MEMBER_NAMES.has(segment)) return { present: false };
     const member = own(current, segment);
@@ -46,6 +54,16 @@ export function readPath(value: unknown, path: string): { readonly present: bool
     current = member.value;
   }
   return { present: true, value: current };
+}
+
+export function deletePath(value: Record<string, unknown>, path: string): void {
+  const clean = unprefixed(path);
+  if (!clean || RESERVED_MEMBER_NAMES.has(clean)) return;
+  if (own(value, clean).present) { Reflect.deleteProperty(value, clean); return; }
+  const parts = clean.split(MEMBER_SEPARATOR);
+  const leaf = parts.pop()!;
+  const parent = readPath(value, parts.join(MEMBER_SEPARATOR));
+  if (parent.present && isObject(parent.value) && !RESERVED_MEMBER_NAMES.has(leaf)) Reflect.deleteProperty(parent.value, leaf);
 }
 
 export function setPath(value: Record<string, unknown>, path: string, member: unknown): boolean {

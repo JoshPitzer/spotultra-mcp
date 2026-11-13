@@ -4,6 +4,7 @@ import { contractStatus, operationLifecycle, preconditionRequest } from "../life
 import type { ResolvedOperation } from "../resolve.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
+import { responseOverlay } from "../wire.js";
 import type { EngineParts, SendPlan } from "./parts.js";
 import { finish } from "./result.js";
 
@@ -21,7 +22,7 @@ export async function sendComposed(parts: EngineParts, ticket: ComposedTicket, c
   const dispatch = createOperationTransport(parts.input, context, lane(operation), observation);
   const values = ticket.request.bound_values;
   const request = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
-  const response = await dispatch(request, signal);
+  const response = await dispatch(request, signal, responseOverlay(operation.entry.wire_policy));
   const result = await operationLifecycle(parts.input, parts.resolver, operation, request, response, values, dispatch, { defer, ...(signal ? { signal } : {}) });
   return finish(parts, ticket, contractStatus(operation, response.status), result, context, signal);
 }

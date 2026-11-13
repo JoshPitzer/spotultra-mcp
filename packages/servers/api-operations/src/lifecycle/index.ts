@@ -2,4 +2,5 @@ export { followPagination } from "./pagination.js";
 export { pollFabricOperation, type FabricLroInput } from "./fabric.js";
 export { reconcileAccepted } from "./reconciliation.js";
 export { applyConcurrency, type ConcurrencyResult } from "./concurrency.js";
-export type { LifecycleRequest, LifecycleResponse, LifecycleLimits, FabricLroPolicy, LinkedOperation, LifecycleDispatch, LinkedResolver, LinkedComposer, LifecycleServices, LifecycleInput, ReconciliationTracking, LifecycleResult, ReconciliationInput, ConcurrencyInput } from "./types.js";
+export { header, readPath } from "./support.js";
+export type { LifecycleRequest, LifecycleResponse, LifecycleLimits, FabricLroPolicy, LinkedOperation, LifecycleDispatch, LinkedResolver, LinkedComposer, LifecycleServices, LifecycleInput, ReconciliationTracking, LifecycleResult, FailedPage, ReconciliationInput, ConcurrencyInput } from "./types.js";

@@ -95,6 +95,12 @@ export interface LifecycleResult {
   readonly truncated?: boolean;
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
+  readonly failed_page?: FailedPage;
+}
+
+export interface FailedPage {
+  readonly response?: LifecycleResponse;
+  readonly code?: string;
 }
 
 export interface ReconciliationInput extends LifecycleInput {

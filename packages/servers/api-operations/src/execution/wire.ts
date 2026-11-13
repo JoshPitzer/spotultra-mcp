@@ -1,0 +1,21 @@
+export interface ResponseWirePolicy {
+  readonly response_body?: "none";
+  readonly response_media_types?: readonly string[];
+}
+
+export interface ResponseOverlay {
+  readonly no_entity?: boolean;
+  readonly media_types?: readonly string[];
+}
+
+export function responseWirePolicy(policy: Readonly<Record<string, unknown>> | undefined): ResponseWirePolicy {
+  return (policy ?? {}) as ResponseWirePolicy;
+}
+
+export function responseOverlay(policy: Readonly<Record<string, unknown>> | undefined): ResponseOverlay {
+  const wire = responseWirePolicy(policy);
+  return {
+    ...(wire.response_body === "none" ? { no_entity: true } : {}),
+    ...(wire.response_media_types === undefined ? {} : { media_types: wire.response_media_types.map((type) => type.toLowerCase()) }),
+  };
+}

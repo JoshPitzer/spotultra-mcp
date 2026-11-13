@@ -285,6 +285,37 @@
           },
           "match": {
             "type": "object"
+          },
+          "artifact": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "source",
+                  "sink"
+                ]
+              },
+              "binding": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "source"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "binding"
+              ]
+            }
           }
         },
         "oneOf": [
@@ -468,6 +499,37 @@
           },
           "match": {
             "type": "object"
+          },
+          "artifact": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "source",
+                  "sink"
+                ]
+              },
+              "binding": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "source"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "binding"
+              ]
+            }
           }
         }
       },

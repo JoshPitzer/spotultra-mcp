@@ -6,6 +6,7 @@ import { executionConfig } from "./config.js";
 import { OperationEngineError } from "./errors.js";
 import { operationKey } from "./links.js";
 import type { OperationResolver, ResolvedOperation } from "./resolve.js";
+import { unmatchedResponse } from "./service-error.js";
 
 const http = shared.http;
 const codes = executionConfig.codes;
@@ -42,7 +43,7 @@ export function contractStatus(operation: ResolvedOperation, observed: number): 
 export async function operationLifecycle(input: OperationEngineInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking } = {}): Promise<LifecycleResult> {
   const status = contractStatus(operation, response.status);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
-  if (!variant) throw new OperationEngineError(codes.response_contract_violation, { actual_http_status: response.status });
+  if (!variant) throw unmatchedResponse(response, input.limits);
   const shared = {
     contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
     limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.now ? { now: input.now } : {}), ...(input.sleep ? { sleep: input.sleep } : {}),

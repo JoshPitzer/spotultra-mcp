@@ -133,3 +133,14 @@ export function decodeXmlResponse(text: string, descriptor: ResponseDescriptor, 
   }
   return convert(root, descriptor, mapping, "");
 }
+
+function record(node: XmlNode): unknown {
+  if (!node.children.length) return node.text;
+  const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const child of node.children) Object.defineProperty(result, localName(child), { value: record(child), enumerable: true, writable: true, configurable: true });
+  return result;
+}
+
+export function xmlRecord(text: string, maxDepth: number): unknown {
+  return record(parse(text, maxDepth));
+}

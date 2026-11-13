@@ -16,6 +16,8 @@
   "request_header_refused": "request_header_refused",
   "projection_request_invalid": "invalid_projection_request",
   "response_contract_violation": "response_contract_violation",
+  "api_error_response": "api_error_response",
+  "api_response_media_type_refused": "api_response_media_type_refused",
   "api_response_invalid": "api_response_invalid",
   "api_response_too_large": "api_response_too_large",
   "api_unavailable": "api_unavailable",

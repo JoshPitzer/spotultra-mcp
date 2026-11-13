@@ -6,6 +6,7 @@ import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { OperationEngineError } from "./errors.js";
+import { responseWirePolicy } from "./wire.js";
 import { decodeXmlResponse } from "./xml.js";
 
 const codes = executionConfig.codes;
@@ -63,7 +64,7 @@ export function projectResponse(input: OperationEngineInput, contract: LoadedOpe
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) throw new OperationEngineError(codes.response_contract_violation);
   const headers = projectHeaders(contract, response, status);
-  if (contract.method === "HEAD") return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
+  if (contract.method === "HEAD" || responseWirePolicy(options.wire_policy).response_body === "none") return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
   let body = response.body;
   if (variant.wireFormat === shared.xml.wire_format && variant.root) {
     if (typeof body !== "string") throw new OperationEngineError(codes.api_response_invalid);

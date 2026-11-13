@@ -1,11 +1,23 @@
+import type { PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
-import type { LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, bytes, clock, deadlineSignal, LifecycleError, readPath, setPath } from "./support.js";
+import type { FailedPage, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
+import { active, bytes, clock, deadlineSignal, deletePath, LifecycleError, readPath, setPath } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 
 const { errors, stopReasons } = lifecycleConfig;
+
+function pageMetadata(body: Record<string, unknown>, declaration: PaginationDeclaration): Record<string, unknown> {
+  const metadata = JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
+  for (const path of [declaration.collectionPath, declaration.continuationUriPath, declaration.continuationTokenPath]) if (path !== undefined) deletePath(metadata, path);
+  return metadata;
+}
+
+function failureCode(error: unknown): FailedPage {
+  const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
+  return typeof code === "string" ? { code } : {};
+}
 
 export async function followPagination(input: LifecycleInput): Promise<LifecycleResult> {
   const declaration = input.variant.pagination;
@@ -16,18 +28,27 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   const seen = new Set<string>();
   const collectionMember = input.variant.root?.members?.find((member) => member.name === declaration.collectionPath);
   let response = input.response;
+  let metadata: Record<string, unknown> = {};
   let pages = 1;
   let requests = 0;
   let stopReason: string = stopReasons.end_of_results;
   let complete = false;
+  let failure: FailedPage | undefined;
   const aggregate = (): Record<string, unknown> => {
-    const value: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
     if (!setPath(value, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);
     return value;
   };
   pagination: for (;;) {
     active(input.signal);
+    if (pages > 1 && response.status !== input.variant.status) {
+      pages -= 1;
+      stopReason = stopReasons.page_refused;
+      failure = { response };
+      break;
+    }
     if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
+    if (pages === 1) metadata = pageMetadata(response.body, declaration);
     const collection = readPath(response.body, declaration.collectionPath);
     if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
     for (const item of collection.present ? collection.value as readonly unknown[] : []) {
@@ -51,8 +72,15 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     if (seen.has(identity)) throw new LifecycleError(errors.repeated_pagination_continuation);
     seen.add(identity);
     active(input.signal);
+    const pageSignal = deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started));
     requests += 1;
-    response = await input.dispatch(request, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)));
+    try { response = await input.dispatch(request, pageSignal); }
+    catch (error) {
+      if (input.signal?.aborted) throw error;
+      stopReason = stopReasons.page_unavailable;
+      failure = failureCode(error);
+      break;
+    }
     pages += 1;
   }
   const aggregated: LifecycleResponse = { ...input.response, body: aggregate() };
@@ -67,5 +95,6 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     retry_safe: false,
     pages_fetched: pages,
     truncated: !complete,
+    ...(failure === undefined ? {} : { failed_page: failure }),
   };
 }
