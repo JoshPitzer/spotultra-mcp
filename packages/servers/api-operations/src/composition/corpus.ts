@@ -7,7 +7,7 @@ import { createDownloadWriter } from "../storage/downloads.js";
 import type { OperationCredentialSource } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { compositionConfig } from "./config.js";
-import { loadValueSources, type ValueSourceLayer } from "../sources/index.js";
+import { loadGaps, loadKin, loadValueSources, type GapLayer, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createPlanningCorpus } from "./planning.js";
 import { createRunner, createRunStore, type Runner } from "../runs/index.js";
@@ -24,6 +24,8 @@ export interface CorpusComposition {
   readonly catalog: OperationCatalog;
   readonly executor: OperationExecutor;
   readonly sources: ValueSourceLayer;
+  readonly kin: KinLayer;
+  readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: Runner;
   close(): void;
@@ -50,8 +52,10 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     ...(input.user_root === undefined ? {} : { bindings: await readCredentialBindings(input.user_root) }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });
-  const planning = createPlanningCorpus(catalog, executor, sources);
+  const kin = await loadKin(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), sources);
+  const gaps = await loadGaps(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
+  const planning = createPlanningCorpus(catalog, executor, sources, kin, gaps);
   const store = createRunStore();
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store });
-  return Object.freeze({ catalog, executor, sources, planning, runner, close: () => store.clear() });
+  return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => store.clear() });
 }

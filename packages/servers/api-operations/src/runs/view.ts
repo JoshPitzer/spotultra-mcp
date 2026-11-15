@@ -2,7 +2,8 @@ import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { interleave } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import type { PendingWrite, RunItem, RunState } from "./types.js";
+import { kinComplete } from "./match.js";
+import type { ListRead, PendingWrite, RunItem, RunState, Selection } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
 
@@ -18,6 +19,47 @@ function page(read: JsonObject): { offset: number; limit: number } {
   const offset = Number.isSafeInteger(read.offset) && (read.offset as number) >= 0 ? read.offset as number : 0;
   const requested = Number.isSafeInteger(read.limit) && (read.limit as number) > 0 ? read.limit as number : limits.read_default_limit;
   return { offset, limit: Math.min(requested, limits.read_max_limit) };
+}
+
+function origin(run: RunState, record: unknown): string | undefined {
+  return record !== null && typeof record === "object" ? run.origins.get(record)?.operation : undefined;
+}
+
+function kinView(run: RunState, read: ListRead | undefined, selection?: Selection): JsonObject {
+  if (read?.in_kind === undefined) return {};
+  const only = (selection?.records ?? []).map((record, index) => origin(run, record) === undefined ? undefined : selection!.names[index] ?? "").filter((name): name is string => name !== undefined);
+  return {
+    in_kind: json(read.in_kind), in_kind_complete: kinComplete(read),
+    ...(selection === undefined ? {} : { selected_in_kind_only: only.length, ...(only.length ? { in_kind_only_names: capped(only) } : {}) }),
+    ...(selection?.undecided === undefined ? {} : { undecided: selection.undecided.length, undecided_names: capped(selection.undecided) }),
+  };
+}
+
+function readFacts(read: ListRead): JsonObject {
+  return {
+    pages_read: read.pages,
+    ...(read.duplicates === undefined ? {} : { duplicates_dropped: read.duplicates }),
+    ...(read.stop === undefined ? {} : { list_stop: json(read.stop) }),
+  };
+}
+
+function outsideView(selection: Selection | undefined): JsonObject {
+  return selection?.outside_list === undefined ? {} : { outside_list: json(selection.outside_list) };
+}
+
+function acceptedOutside(run: RunState): JsonObject {
+  const accepted = [...run.selections.entries()].flatMap(([step, selection]) => (selection.outside_list ?? []).map((entry) => ({ step, ...entry })));
+  return accepted.length ? { accepted_outside_list: json(accepted) } : {};
+}
+
+function withheldView(run: RunState): JsonObject {
+  if (!run.withheld.length) return {};
+  return { withheld: { count: run.withheld.length, reason: run.withheld[0]!.reason, targets: capped(run.withheld).map((entry) => ({ name: entry.name, id: entry.id, found_through: entry.found_through })) } };
+}
+
+function foreign(run: RunState, records: readonly unknown[], offset: number): JsonObject {
+  const found = records.map((record, index) => ({ index: offset + index, held: record !== null && typeof record === "object" ? run.origins.get(record) : undefined })).filter((entry) => entry.held !== undefined);
+  return found.length ? { in_kind_only: found.map((entry) => ({ index: entry.index, found_through: entry.held!.operation, record: json(entry.held!.record) })) } : {};
 }
 
 function itemOutcomes(run: RunState, item: RunItem): JsonObject {
@@ -64,6 +106,7 @@ function confirmationView(run: RunState, now: number): JsonObject | undefined {
   const set = run.plan.set;
   const selection = set === undefined ? undefined : run.selections.get(set.ref);
   const batches = items.some((item) => item.batch !== undefined) ? items.length : 0;
+  const lookups = [...run.selections.entries()].filter(([step, held]) => step !== set?.ref && held.read.in_kind !== undefined).map(([step, held]) => ({ step, ...kinView(run, held.read, held) }));
   return {
     digest: confirmation.digest,
     expires_in_ms: Math.max(confirmation.expires - now, 0),
@@ -71,10 +114,15 @@ function confirmationView(run: RunState, now: number): JsonObject | undefined {
     stated: run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding ?? null) })),
     ...(selection === undefined ? {} : {
       set: {
-        count: selection.records.length, targets: capped(selection.names).map((name, index) => ({ name, id: json(selection.identities[index] ?? null) })),
+        count: selection.records.length, sent_to: selection.records.length - run.withheld.length,
+        targets: capped(selection.names).map((name, index) => ({ name, id: json(selection.identities[index] ?? null), ...(origin(run, selection.records[index]) === undefined ? {} : { found_through: origin(run, selection.records[index])! }), ...(run.withheld.some((entry) => entry.id === selection.identities[index]) ? { withheld: true } : {}) })),
+        ...kinView(run, selection.read, selection),
         ...(selection.excluded === undefined ? {} : { excluded: interleave(texts.requires_excluded, [selection.excluded.member, JSON.stringify(selection.excluded.values)]) + capped(selection.excluded.names).join(texts.list_separator) }),
       },
     }),
+    ...withheldView(run),
+    ...acceptedOutside(run),
+    ...(lookups.length ? { in_kind_lookups: lookups } : {}),
     ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests, [String(batches), String(items[0]?.batch?.records.length ?? 0)]) } : {}),
     writes,
   };
@@ -98,12 +146,12 @@ function readView(run: RunState, read: unknown): JsonObject {
   }
   if (typeof read.step === "string") {
     const selection = run.selections.get(read.step);
-    if (selection !== undefined) return { run_id: run.id, step: read.step, total: selection.records.length, offset, records: json(selection.records.slice(offset, offset + limit)) };
+    if (selection !== undefined) return { run_id: run.id, step: read.step, total: selection.records.length, offset, records: json(selection.records.slice(offset, offset + limit)), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
     const lookup = run.lookups.get(read.step);
-    if (lookup !== undefined) return { run_id: run.id, step: read.step, total: lookup.records.length, offset, list_complete: lookup.complete, records: json(lookup.records.slice(offset, offset + limit)) };
+    if (lookup !== undefined) return { run_id: run.id, step: read.step, total: lookup.records.length, offset, list_complete: lookup.complete, records: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
     const items = run.items ?? [];
     const held = items.length === 1 ? items[0]!.steps.get(read.step)?.records : undefined;
-    if (held !== undefined) return { run_id: run.id, step: read.step, total: held.length, offset, records: json(held.slice(offset, offset + limit)) };
+    if (held !== undefined) return { run_id: run.id, step: read.step, total: held.length, offset, records: json(held.slice(offset, offset + limit)), ...foreign(run, held.slice(offset, offset + limit), offset) };
     const results = items.slice(offset, offset + limit).map((item) => ({ item: item.name, outcome: item.steps.get(read.step as string)?.outcome ?? null, result: json(item.steps.get(read.step as string)?.result ?? null) }));
     return { run_id: run.id, step: read.step, total: items.length, offset, results };
   }
@@ -121,9 +169,11 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
   const result = resultView(run);
   const steps = run.plan.steps.map((step) => {
     const selection = run.selections.get(step.key);
+    const lookup = selection === undefined ? run.lookups.get(step.key) : undefined;
     return {
       step: step.key, operation: step.operation, name: step.name, role: step.role, effect: step.effect,
-      ...(selection === undefined ? {} : { records_read: selection.read.records.length, list_complete: selection.read.complete, selected: selection.records.length, names: capped(selection.names) }),
+      ...(selection === undefined ? {} : { records_read: selection.read.records.length, list_complete: selection.read.complete, selected: selection.records.length, names: capped(selection.names), ...readFacts(selection.read), ...kinView(run, selection.read, selection), ...outsideView(selection) }),
+      ...(lookup === undefined ? {} : { records_read: lookup.records.length, list_complete: lookup.complete, ...readFacts(lookup) }),
     };
   });
   return {
@@ -132,7 +182,8 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, items: capped(items).map((item) => itemView(run, item)) } : items.length === 1 ? { outcome: itemView(run, items[0]!) } : {}),
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
     ...(confirmation === undefined ? {} : { confirmation }),
-    ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: run.stop.detail } }),
+    ...withheldView(run),
+    ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: run.stop.detail, ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
     ...(result === undefined ? {} : { result }),
     ...(run.notes.length ? { notes: [...new Set(run.notes)] } : {}),
     ...(run.plan.follow_ups.length ? { follow_ups: json(run.plan.follow_ups) } : {}),

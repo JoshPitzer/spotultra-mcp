@@ -1,16 +1,76 @@
 import type { Plan, PlanRequest, Question } from "../planning/index.js";
-import type { ComposedInvocation, InvocationContinuation, InvocationStatus } from "../ports/index.js";
+import type { ComposedInvocation, InvocationContinuation, InvocationStatus, ReadStop } from "../ports/index.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 
 export type RunStatus = "needs_answer" | "needs_confirmation" | "paused" | "stopped" | "completed" | "failed";
 
-export type StepOutcome = InvocationStatus | "not_sent" | "awaiting_confirmation";
+export type StepOutcome = InvocationStatus | "not_sent" | "awaiting_confirmation" | "withheld";
+
+export interface KinFailure {
+  readonly operation: string;
+  readonly input?: string;
+  readonly value?: JsonValue;
+  readonly status: string;
+  readonly http_status?: number;
+  readonly code?: string;
+}
+
+export interface KinReport {
+  readonly group: string;
+  readonly operation: string;
+  reads: number;
+  matched: number;
+  added: number;
+  differing: number;
+  skipped: number;
+  unmapped: number;
+  incomplete: boolean;
+  unavailable?: string;
+  readonly failures: KinFailure[];
+}
+
+export interface RecordOrigin {
+  readonly group: string;
+  readonly operation: string;
+  readonly key: JsonValue;
+  readonly record: unknown;
+  readonly members: ReadonlySet<string>;
+  readonly writes: readonly string[];
+}
+
+export interface Withheld {
+  readonly name: string;
+  readonly id: JsonValue;
+  readonly found_through: string;
+  readonly reason: string;
+}
 
 export interface ListRead {
   readonly records: readonly unknown[];
   readonly complete: boolean;
   readonly first_page_only: boolean;
   readonly pages: number;
+  readonly http_status?: number;
+  readonly in_kind?: readonly KinReport[];
+  readonly stop?: ReadStop;
+  readonly duplicates?: number;
+}
+
+export interface ProbeRead {
+  readonly operation: string;
+  readonly kind: "record" | "list";
+  readonly status: string;
+  readonly http_status?: number;
+}
+
+export interface OutsideList {
+  readonly id: JsonValue;
+  readonly list: string;
+  readonly collection: string;
+  readonly list_complete: boolean;
+  readonly name?: string;
+  readonly proven_by: ProbeRead;
+  readonly tried: readonly ProbeRead[];
 }
 
 export interface Selection {
@@ -18,7 +78,9 @@ export interface Selection {
   readonly identities: readonly JsonValue[];
   readonly names: readonly string[];
   readonly read: ListRead;
+  readonly outside_list?: readonly OutsideList[];
   readonly excluded?: { readonly member: string; readonly values: readonly JsonValue[]; readonly names: readonly string[] };
+  readonly undecided?: readonly string[];
 }
 
 export interface StepResult {
@@ -42,6 +104,7 @@ export interface RunItem {
   readonly identity?: JsonValue;
   readonly batch?: { readonly records: readonly unknown[]; readonly identities: readonly JsonValue[]; readonly names: readonly string[] };
   readonly batch_for?: string;
+  readonly withheld?: string;
   readonly steps: Map<string, StepResult>;
 }
 
@@ -61,6 +124,7 @@ export interface Confirmation {
 export interface RunStop {
   readonly reason: string;
   readonly detail: string;
+  readonly facts?: JsonObject;
 }
 
 export interface RunState {
@@ -75,6 +139,11 @@ export interface RunState {
   readonly reads: Map<string, ListRead>;
   selections: Map<string, Selection>;
   readonly lookups: Map<string, ListRead>;
+  readonly unions: Map<string, ListRead>;
+  readonly kinFailures: Map<string, KinFailure>;
+  readonly origins: WeakMap<object, RecordOrigin>;
+  readonly unlisted: WeakMap<object, OutsideList>;
+  withheld: Withheld[];
   items?: RunItem[];
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;

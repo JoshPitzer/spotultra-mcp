@@ -1,3 +1,4 @@
 {
-  "milliseconds_per_second": 1000
+  "milliseconds_per_second": 1000,
+  "throttled_status": 429
 }

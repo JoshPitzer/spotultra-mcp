@@ -67,7 +67,9 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
 function compactCorpus(corpus: JsonObject): JsonObject {
   const keep = ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "schema_version", "next_step"];
   const value_sources = corpus.value_sources as JsonObject | undefined;
-  return { ...Object.fromEntries(keep.filter((key) => corpus[key] !== undefined).map((key) => [key, corpus[key]!])), ...(value_sources === undefined ? {} : { value_sources: value_sources.status ?? null }) };
+  const in_kind = corpus.in_kind as JsonObject | undefined;
+  const capability_gaps = corpus.capability_gaps as JsonObject | undefined;
+  return { ...Object.fromEntries(keep.filter((key) => corpus[key] !== undefined).map((key) => [key, corpus[key]!])), ...(value_sources === undefined ? {} : { value_sources: value_sources.status ?? null }), ...(in_kind === undefined ? {} : { in_kind: in_kind.status ?? null }), ...(capability_gaps === undefined ? {} : { capability_gaps: capability_gaps.status ?? null }) };
 }
 
 export function operationalStatus(configuration: ApplicationConfiguration, report: JsonObject, restartRequired: boolean): JsonObject {

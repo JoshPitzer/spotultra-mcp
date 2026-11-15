@@ -28,6 +28,7 @@ export interface AuthenticationInput {
   readonly client_id?: string;
   readonly mode: "own-app" | "microsoft-cli";
   readonly settings: AuthenticationSettings;
+  readonly consent_scopes?: readonly string[];
 }
 
 export interface LoginOptions {
@@ -40,6 +41,7 @@ export interface Authentication extends CredentialProvider {
   login(options?: LoginOptions): Promise<JsonObject>;
   status(): Promise<JsonObject>;
   logout(): Promise<JsonObject>;
+  granted(resource: string): readonly string[] | undefined;
 }
 
 export interface AuthenticationContext {

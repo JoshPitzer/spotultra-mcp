@@ -2,15 +2,15 @@ import { catalogConfig } from "../catalog/config.js";
 import { digestHex } from "../shared/digest.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import {
-  interleave, isGapResource, isLoaded, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
+  interleave, isGapResource, isIdentitySource, isLoaded, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
   type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type RuntimeSource, type SameRecordSource, type ValueMember,
 } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { sourcesConfig } from "../sources/config.js";
 import { formInvalid, notStated, requireSaid } from "./request.js";
 import {
-  PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlannedOperation, type PlanningCorpus, type PlanningForm,
-  type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole,
+  PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
+  type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
 import { mapAllowedValue, statedIn } from "./words.js";
 
@@ -40,6 +40,8 @@ interface MutableStep {
   source?: IdentitySource;
   list?: ListEntry;
   repeat?: string;
+  in_kind?: PlanKin[];
+  if_unlisted?: UnlistedProbe[];
   after: Set<string>;
 }
 
@@ -91,6 +93,8 @@ class Planner {
   private set?: { ref: string; step: string; fills: boolean; source: IdentitySource; list?: ListEntry };
   private readonly proposals: ProposedBinding[] = [];
   private readonly unanswerable = new Set<string>();
+  private readonly unfiltered = new Map<string, string[]>();
+  private kinUsed = false;
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {}
 
@@ -148,6 +152,8 @@ class Planner {
   async build(): Promise<Plan> {
     const layer = this.corpus.layer;
     if (layer.status === "unavailable") throw new PlanRefusal(layer.code ?? errors.goal_operation_unplannable.code, layer.reason ?? "");
+    const kin = this.corpus.kin;
+    if (kin.status === "unavailable") throw new PlanRefusal(kin.code ?? errors.goal_operation_unplannable.code, kin.reason ?? "");
     const goal = this.request.goal;
     const contexts: StepContext[] = [];
     for (const [index, id] of goal.operations.entries()) {
@@ -163,6 +169,8 @@ class Planner {
       this.addStep({ key: context.key, operation: context.operation.id, name: context.operation.name, effect: context.operation.effect, role: "goal", after: new Set(previous === undefined ? [] : [previous]) });
       this.goalSteps.push(context.key);
       previous = context.key;
+      const own = context.loaded.document.lists ?? [];
+      if (context.operation.effect === "read" && own.length === 1) await this.attachKin(context.key, context.operation.id, own[0]!.records);
       await this.members(context);
     }
     while (this.deferred.length) await this.supplier(this.deferred.shift()!);
@@ -302,6 +310,27 @@ class Planner {
     return this.goalSteps.slice(0, context.goalIndex).filter((key) => operations.includes(this.steps.get(key)!.operation));
   }
 
+  private async carriedParent(context: StepContext, member: ValueMember, source: IdentitySource): Promise<{ readonly anchor: string; readonly input: string; readonly record_member: string } | undefined> {
+    for (const other of context.loaded.document.members) {
+      const carrier = other.source;
+      if (other === member || other.kind !== "identity" || !isIdentitySource(carrier) || other.many !== undefined) continue;
+      const anchor = ref(context.key, other.member);
+      if (!Object.hasOwn(this.request.answers, anchor)) continue;
+      const given = this.request.answers[anchor]!;
+      if (given.set === undefined && given.match === undefined && given.id === undefined && given.token === undefined) continue;
+      const binding = (carrier.context ?? []).find((entry) => entry.from === member.member);
+      if (binding === undefined) continue;
+      const supplier = this.corpus.valueSource(carrier.operation);
+      if (!isLoaded(supplier)) continue;
+      if (supplier.document.members.find((entry) => entry.member === binding.input)?.required !== false) continue;
+      const list = supplier.document.lists?.find((entry) => entry.records === carrier.records);
+      const condition = list?.conditions.find((entry) => entry.compare === "identity" && entry.filter?.input === binding.input
+        && entry.resource !== undefined && !isGapResource(entry.resource) && entry.resource.operation === source.operation && entry.resource.records === source.records);
+      if (condition !== undefined) return { anchor, input: binding.input, record_member: condition.member };
+    }
+    return undefined;
+  }
+
   private async identity(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
     const source = member.source as IdentitySource;
     const key = ref(context.key, member.member);
@@ -321,6 +350,12 @@ class Planner {
       if (producers.length > 1) {
         this.record(this.base(context, member, required, "blocked"));
         this.block(key, member.kind, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
+        return;
+      }
+      const carried = await this.carriedParent(context, member, source);
+      if (carried !== undefined) {
+        this.record(this.base(context, member, required, "same_record", { binding: { kind: "same_record", anchor: carried.anchor, record_member: carried.record_member } }));
+        this.unfiltered.set(carried.anchor, [...this.unfiltered.get(carried.anchor) ?? [], carried.input]);
         return;
       }
       if (!required) { this.record(this.base(context, member, required, "left_out")); return; }
@@ -416,7 +451,10 @@ class Planner {
     const override = this.answer(conditionRef);
     if (override?.token !== undefined) {
       if (override.from === "client") formInvalid(conditionRef, reasons.token_form);
-      return { ...base, token: override.token, resource_step: conditionRef };
+      const listed = condition.resource !== undefined && !isGapResource(condition.resource) ? condition.resource : undefined;
+      if (condition.compare !== "identity" || listed === undefined) formInvalid(conditionRef, reasons.token_no_list);
+      if ((listed.context ?? []).some((binding) => binding.from_member !== undefined)) formInvalid(conditionRef, reasons.token_per_record);
+      return { ...base, token: override.token, resource_step: conditionRef, resource_operation: listed.operation };
     }
     const given = override?.value ?? raw;
     const givenSaid = override === undefined ? said : requireSaid(override, conditionRef);
@@ -465,9 +503,13 @@ class Planner {
       key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.ref,
       source: task.source, ...(list === undefined ? {} : { list }), after: new Set(),
     });
+    await this.attachKin(task.ref, found.operation.id, task.source.records);
+    const probes = await this.unlisted(task);
+    if (probes !== undefined) this.steps.get(task.ref)!.if_unlisted = probes;
     const consumerStep = task.consumer;
     const bound = new Map<string, Binding>();
     for (const binding of task.source.context ?? []) {
+      if (this.unfiltered.get(task.ref)?.includes(binding.input)) continue;
       if (binding.value !== undefined) { bound.set(binding.input, { kind: "value", value: binding.value }); continue; }
       if (binding.from_member !== undefined) { bound.set(binding.input, { kind: "record_member", member: binding.from_member }); continue; }
       if (binding.from === undefined) {
@@ -501,6 +543,47 @@ class Planner {
       for (const setting of condition.filter.with ?? []) bound.set(setting.input, { kind: "value", value: setting.value });
     }
     await this.members(context);
+  }
+
+  private async unlisted(task: Deferred): Promise<UnlistedProbe[] | undefined> {
+    const binding = this.byRef.get(task.ref)?.binding;
+    const ids = task.role === "condition" ? [this.conditionMatches.get(task.ref)?.id]
+      : binding?.kind === "select" ? [binding.id] : binding?.kind === "each" ? binding.elements.map((element) => element.id) : [];
+    if (!ids.some((id) => id !== undefined)) return undefined;
+    const readers = this.corpus.readers(task.source);
+    const goals = new Set(this.goalSteps.map((key) => this.steps.get(key)!.operation));
+    const lists = readers.filter((reader) => reader.kind === "list");
+    const chosen = [readers.find((reader) => reader.kind === "record"), lists.find((reader) => goals.has(reader.operation)) ?? lists[0]];
+    const probes: UnlistedProbe[] = [];
+    for (const reader of chosen) {
+      if (reader === undefined) continue;
+      const found = await this.loaded(reader.operation);
+      if (typeof found !== "string") probes.push({ ...reader, name: found.operation.name });
+    }
+    return probes;
+  }
+
+  private async attachKin(stepKey: string, operation: string, records: string): Promise<void> {
+    const entries: PlanKin[] = [];
+    for (const read of this.corpus.kin.reads(operation, records)) {
+      if (read.unavailable !== undefined) {
+        entries.push({ group: read.group, resource: read.resource, operation: read.with.operation, name: this.corpus.operation(read.with.operation)?.name ?? "", list: read.with.records, writes: [], unavailable: read.unavailable });
+        continue;
+      }
+      const found = await this.loaded(read.with.operation);
+      if (typeof found === "string") continue;
+      const also: string[] = [];
+      for (const input of read.inputs ?? []) {
+        if (input.and_own_source !== true) continue;
+        const source = found.loaded.document.members.find((member) => member.member === input.input)?.source;
+        if (!isIdentitySource(source)) continue;
+        if (typeof await this.loaded(source.operation) !== "string") also.push(source.operation);
+      }
+      entries.push({ group: read.group, resource: read.resource, operation: read.with.operation, name: found.operation.name, list: read.with.records, ...(also.length ? { also_reads: also } : {}), writes: (read.writes ?? []).map((write) => write.operation) });
+    }
+    if (!entries.length) return;
+    this.steps.get(stepKey)!.in_kind = entries;
+    this.kinUsed = true;
   }
 
   private setFilters(setRef: string): readonly SetCondition[] {
@@ -861,9 +944,44 @@ class Planner {
     return result;
   }
 
+  private elements(input: PlanInput, seen = new Set<string>()): boolean {
+    const binding = input.binding;
+    if (binding === undefined || seen.has(input.ref)) return false;
+    seen.add(input.ref);
+    switch (binding.kind) {
+      case "each": return true;
+      case "set": return this.set?.ref === input.ref && this.set.fills;
+      case "value": return Array.isArray(binding.value);
+      case "same_record": case "same_as": {
+        const anchor = this.byRef.get(binding.kind === "same_record" ? binding.anchor : binding.ref);
+        return anchor !== undefined && this.elements(anchor, seen);
+      }
+      default: return false;
+    }
+  }
+
+  private unplaceable(goals: ReadonlySet<string>): void {
+    const marker = sourcesConfig.addresses.array_marker;
+    for (const input of this.inputs) {
+      if (!goals.has(input.step) || input.binding === undefined || input.state === "fixed") continue;
+      const at = input.member.indexOf(marker);
+      if (at < 0 || this.elements(input)) continue;
+      const list = input.member.slice(0, at + marker.length);
+      if (this.inputs.some((other) => other.step === input.step && other !== input && other.member.startsWith(list) && this.elements(other))) continue;
+      this.block(input.ref, input.kind, interleave(texts.blocked_unplaceable, [list]));
+    }
+  }
+
   private result(): Plan {
-    const steps = this.ordered();
     const goals = new Set(this.goalSteps);
+    const gapLayer = this.corpus.gaps;
+    const gaps = gapLayer === undefined ? [] : gapLayer.match(this.request.goal.need.said);
+    const gapsUsed = gaps.length > 0;
+    const steps = this.ordered().map((step) => {
+      const notFor = goals.has(step.key) && gapLayer !== undefined ? gapLayer.notFor(step.operation).filter((entry) => gaps.some((gap) => gap.id === entry.gap.id)) : [];
+      if (!notFor.length) return step;
+      return Object.freeze({ ...step, not_for: notFor.map((entry) => ({ gap: entry.gap.id, capability: entry.gap.capability, is: entry.is })) });
+    });
     const upstream = (key: string, seen = new Set<string>()): boolean => {
       if (seen.has(key)) return false;
       seen.add(key);
@@ -871,9 +989,10 @@ class Planner {
       return (step?.after ?? []).some((before) => goals.has(before) || upstream(before, seen));
     };
     for (const step of steps) if (!goals.has(step.key) && upstream(step.key)) this.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+    this.unplaceable(goals);
     const operations = [...this.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
     const rules = this.corpus.layer.rules_sha256 ?? "";
-    const plan_sha256 = digestHex(JSON.stringify(canonical({ goal: this.request.goal, answers: this.request.answers, operations, rules })));
+    const plan_sha256 = digestHex(JSON.stringify(canonical({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}), ...(gapsUsed ? { capability_gaps: gapLayer?.sha256 ?? "" } : {}) })));
     const optional = this.inputs.filter((input) => input.state === "left_out" && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }) };
@@ -884,6 +1003,7 @@ class Planner {
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
       ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills } }),
       follow_ups: this.followUps(),
+      ...(gaps.length ? { capability_gaps: Object.freeze([...gaps]) } : {}),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,
     });
   }

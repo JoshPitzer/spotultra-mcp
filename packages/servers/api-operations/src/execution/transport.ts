@@ -25,6 +25,7 @@ export interface TransportResponse extends LifecycleResponse {
 export interface TransportObservation {
   attempted: number;
   last_status?: number;
+  granted?: readonly string[];
   successful_write_response: boolean;
   readonly downloads: ReadableStream<Uint8Array>[];
 }
@@ -110,6 +111,12 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       } else token = await input.credentials.acquire(provider.resource, context, signal);
       if (typeof token !== "string" || !token.trim() || lineBreak.test(token)) throw new Error();
     } catch { throw new OperationExecutorError(lane === "application" ? codes.application_identity_unavailable : codes.delegated_identity_unavailable); }
+    if (lane === "delegated") {
+      let held: readonly string[] | undefined;
+      try { held = await input.credentials.granted?.(provider.resource, context); } catch { held = undefined; }
+      if (held === undefined) delete observation.granted;
+      else observation.granted = held;
+    }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
     if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);

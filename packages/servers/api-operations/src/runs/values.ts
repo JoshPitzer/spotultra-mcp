@@ -9,18 +9,35 @@ export interface MemberValue {
   readonly value: unknown;
 }
 
-function write(container: Record<string, unknown> | unknown[], key: string | number, rest: string, value: unknown): void {
+interface Spread {
+  readonly member: string;
+  readonly container: Record<string, unknown> | unknown[];
+  readonly key: string | number;
+  readonly rest: string;
+  readonly value: unknown;
+}
+
+function write(container: Record<string, unknown> | unknown[], key: string | number, rest: string, value: unknown, member: string, spread: Spread[] | undefined, unplaced: string[]): void {
   const target = container as Record<string | number, unknown>;
   if (rest.length === 0) { target[key] = value; return; }
   if (rest.startsWith(addresses.array_marker)) {
-    if (!Array.isArray(value)) return;
+    const tail = rest.slice(addresses.array_marker.length);
+    if (!Array.isArray(value)) {
+      if (spread !== undefined) { spread.push({ member, container, key, rest, value }); return; }
+      const list = target[key];
+      if (!Array.isArray(list) || list.length === 0 || tail.length === 0) { unplaced.push(member); return; }
+      list.forEach((element, index) => {
+        if (element === null || typeof element !== "object") list[index] = {};
+        write(list, index, tail, value, member, undefined, unplaced);
+      });
+      return;
+    }
     const list = Array.isArray(target[key]) ? target[key] as unknown[] : [];
     target[key] = list;
-    const tail = rest.slice(addresses.array_marker.length);
     value.forEach((element, index) => {
       if (tail.length === 0) { list[index] = element; return; }
       if (list[index] === undefined || list[index] === null || typeof list[index] !== "object") list[index] = {};
-      write(list, index, tail, element);
+      write(list, index, tail, element, member, spread, unplaced);
     });
     return;
   }
@@ -31,11 +48,12 @@ function write(container: Record<string, unknown> | unknown[], key: string | num
   const name = body.slice(0, end);
   const next = target[key] !== null && typeof target[key] === "object" && !Array.isArray(target[key]) ? target[key] as Record<string, unknown> : {};
   target[key] = next;
-  write(next, name, body.slice(end), value);
+  write(next, name, body.slice(end), value, member, spread, unplaced);
 }
 
-export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<string>): Record<string, unknown> {
+export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<string>, unplaced: string[] = []): Record<string, unknown> {
   const values: Record<string, unknown> = {};
+  const spread: Spread[] = [];
   for (const entry of entries) {
     if (entry.value === undefined) continue;
     const slot = slotKeyOf(entry.member, slotKeys);
@@ -49,7 +67,8 @@ export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<
     }
     if (address === undefined) continue;
     const slotPath = slot.slice(slot.indexOf(addresses.separator) + addresses.separator.length);
-    write(values, slot, address.path.slice(slotPath.length), entry.value as JsonValue);
+    write(values, slot, address.path.slice(slotPath.length), entry.value as JsonValue, entry.member, spread, unplaced);
   }
+  for (const entry of spread) write(entry.container, entry.key, entry.rest, entry.value, entry.member, undefined, unplaced);
   return values;
 }

@@ -130,6 +130,18 @@ export async function pause(milliseconds: number, services: LifecycleServices): 
   active(services.signal);
 }
 
+export function statedWait(response: LifecycleResponse, limits: LifecycleLimits, name: string): number {
+  const text = header(response, name);
+  const stated = text !== undefined && retryAfterSeconds.test(text) ? Number(text) * timing.milliseconds_per_second : limits.default_delay_ms;
+  return Number.isSafeInteger(stated) ? Math.max(limits.min_delay_ms, stated) : limits.default_delay_ms;
+}
+
+export function throttleWait(response: LifecycleResponse, limits: LifecycleLimits, name: string, remaining: number): number | undefined {
+  if (response.status !== timing.throttled_status) return undefined;
+  const wait = statedWait(response, limits, name);
+  return wait <= Math.min(limits.max_throttle_wait_ms ?? 0, remaining) ? wait : undefined;
+}
+
 export function delay(response: LifecycleResponse, limits: LifecycleLimits, name: string): number {
   const text = header(response, name);
   if (text === undefined || !retryAfterSeconds.test(text)) return limits.default_delay_ms;

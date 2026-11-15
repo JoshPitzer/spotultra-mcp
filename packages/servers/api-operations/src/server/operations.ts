@@ -6,7 +6,7 @@ import { ApiOperationsError } from "../shared/errors.js";
 import { isObject } from "../shared/json.js";
 import type { JsonObject } from "../shared/json.js";
 import { serverConfig } from "./config.js";
-import { valueSourceView } from "../sources/index.js";
+import { gapView, valueSourceView } from "../sources/index.js";
 import { buildPlan, parsePlanRequest, planView } from "../planning/index.js";
 import { retiredError } from "../catalog/retired.js";
 
@@ -62,10 +62,29 @@ function withValueSources(runtime: ApiOperationsRuntime, id: string, reply: Json
   return { ...current, value_sources: view };
 }
 
+function operationName(runtime: ApiOperationsRuntime, id: string): string {
+  try { return runtime.catalog.entry(id).operation; } catch { return id; }
+}
+
+function withGaps(runtime: ApiOperationsRuntime, query: string, found: JsonObject): JsonObject {
+  const matched = query.length ? runtime.gaps.match(query) : [];
+  const items = Array.isArray(found.items) ? found.items.map((item) => {
+    const id = isObject(item) && typeof item.id === "string" ? item.id : undefined;
+    const notFor = id === undefined ? [] : runtime.gaps.notFor(id).filter((entry) => matched.some((gap) => gap.id === entry.gap.id));
+    return notFor.length && isObject(item) ? { ...item, not_for: notFor.map((entry) => ({ gap: entry.gap.id, capability: entry.gap.capability, is: entry.is })) } : item;
+  }) : found.items;
+  return {
+    ...(matched.length ? { capability_gaps: matched.map((gap) => gapView(gap, (id) => operationName(runtime, id))) } : {}),
+    ...found, items: items ?? null,
+    ...(runtime.gaps.status === "unavailable" ? { capability_gaps_unavailable: runtime.gaps.reason ?? null } : {}),
+  };
+}
+
 export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
-  operation_search(runtime, request) {
+  async operation_search(runtime, request) {
     const { query, offset, limit, ...filters } = request;
-    return runtime.catalog.search(query as string | undefined, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
+    const found = await runtime.catalog.search(query as string | undefined, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
+    return withGaps(runtime, typeof query === "string" ? query : "", found);
   },
   operation_hierarchy(runtime, request) {
     return runtime.catalog.hierarchy(request as CatalogFilters);
@@ -80,7 +99,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return { ...description, operation_sha256: selected.contract_sha256, form: withValueSources(runtime, selected.id, executorReply(form)) };
   },
   async operation_plan(runtime, request) {
-    return planView(await buildPlan(runtime.planning, parsePlanRequest(request)));
+    return planView(await buildPlan(runtime.planning, parsePlanRequest(request)), (id) => operationName(runtime, id));
   },
   async operation_run(runtime, request, signal) {
     return runtime.runner.handle(request, await runtime.invocation(signal), signal);

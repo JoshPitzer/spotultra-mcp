@@ -134,7 +134,17 @@ export interface RuntimeSettings {
     readonly paths: Readonly<Record<string, readonly string[]>>;
   };
   readonly authentication: AuthenticationSettings;
+  readonly sign_in_scopes: {
+    readonly consent: "user";
+    readonly separator: string;
+    readonly modes: Readonly<Partial<Record<"own-app" | "microsoft-cli", Readonly<Record<string, { readonly audience: string; readonly permissions: string }>>>>>;
+  };
   readonly help: string;
+}
+
+export interface SignInSettings {
+  readonly settings: AuthenticationSettings;
+  readonly consent_scopes: readonly string[];
 }
 
 export interface UserProfile {
@@ -188,4 +198,5 @@ export interface ApplicationConfiguration {
     readonly tenant_id?: string;
     readonly client_id?: string;
   };
+  readonly sign_in: SignInSettings;
 }

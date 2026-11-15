@@ -7,6 +7,7 @@ import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "../data/setup.js";
 import { renderSequence } from "../instructions/pages.js";
 import { permissionApis, permissionValues } from "../instructions/permissions.js";
+import { signInSettings } from "./sign-in.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, UserProfile } from "./types.js";
 
 async function recordedDataHome(path: string, maxBytes: number): Promise<{ readonly root?: string; readonly invalid: boolean }> {
@@ -88,6 +89,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     mode: options.auth_mode ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? settings.default_auth_mode,
   };
   validated(profileValidator, { authentication });
+  const signIn = signInSettings(settings, authentication.mode as ApplicationConfiguration["authentication"]["mode"], permissionApis(await readJson(resourcePath(root, files.setup_permissions))));
   const toolSchema = await readJson(resourcePath(root, files.tool_schema));
   if (!isObject(toolSchema)) throw new GatewayError("schema_invalid", "The gateway tool schema is invalid.");
   const dataLocationPath = resolve(home, settings.storage.data_location_file);
@@ -141,6 +143,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     instructions: await loadInstructionSet(root, files, files.instructions),
     definitions: composeCatalog(shipped.upstreams, profile, settings),
     authentication: authentication as ApplicationConfiguration["authentication"],
+    sign_in: signIn,
     ...(profile.application_authentication === undefined ? {} : { application_authentication: profile.application_authentication }),
   };
 }

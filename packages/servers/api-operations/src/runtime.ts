@@ -6,7 +6,7 @@ import { shared } from "./shared/config.js";
 import { ApiOperationsError } from "./shared/errors.js";
 import { pattern } from "./shared/pattern.js";
 import type { InvocationContext, OperationCredentialSource } from "./ports/index.js";
-import type { ValueSourceLayer } from "./sources/index.js";
+import type { GapLayer, ValueSourceLayer } from "./sources/index.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
 
@@ -23,6 +23,7 @@ export interface ApiOperationsRuntime {
   readonly catalog: OperationCatalog;
   readonly executor: OperationExecutor;
   readonly sources: ValueSourceLayer;
+  readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: Runner;
   invocation(signal?: AbortSignal): Promise<InvocationContext>;
@@ -40,12 +41,13 @@ function validContext(context: InvocationContext | undefined): context is Invoca
 
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
   const composition = await createCorpusComposition(input);
-  const { catalog, executor, sources, planning, runner } = composition;
+  const { catalog, executor, sources, gaps, planning, runner } = composition;
   let closing: Promise<void> | undefined;
   return Object.freeze({
     catalog,
     executor,
     sources,
+    gaps,
     planning,
     runner,
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {

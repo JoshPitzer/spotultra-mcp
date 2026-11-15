@@ -1,0 +1,9 @@
+{
+  "record_method": "GET",
+  "path_separator": "/",
+  "parameter_segment": { "source": "^\\{([^{}]+)\\}$", "flags": "u" },
+  "placeholder_open": "{",
+  "placeholder_close": "}",
+  "path_section": "path_parameters",
+  "order": ["record", "list"]
+}

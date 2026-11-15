@@ -13,6 +13,7 @@
     "storage",
     "endpoint_policy",
     "authentication",
+    "sign_in_scopes",
     "help",
     "stdio",
     "data",
@@ -478,6 +479,32 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991
+            }
+          }
+        }
+      }
+    },
+    "sign_in_scopes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consent", "separator", "modes"],
+      "properties": {
+        "consent": { "enum": ["user"] },
+        "separator": { "type": "string", "minLength": 1 },
+        "modes": {
+          "type": "object",
+          "propertyNames": { "enum": ["own-app", "microsoft-cli"] },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["audience", "permissions"],
+              "properties": {
+                "audience": { "type": "string", "pattern": "^https://[^/?#]+(/[^?#]*[^/?#])?$" },
+                "permissions": { "type": "string", "minLength": 1 }
+              }
             }
           }
         }

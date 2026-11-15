@@ -107,6 +107,8 @@
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by: ",
     "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
     "token_form": "a token is passed exactly as a run returned it, with from set to person or run",
+    "token_per_record": "a token cannot answer a condition that is looked up separately for each record; name the record with match or id",
+    "token_no_list": "a token answers only a condition whose value is a record of another list",
     "said_form": "said must be non-empty text within the configured length",
     "goal_form": "goal needs operations (corpus IDs in order), and need.said",
     "answers_form": "answers is an object keyed by the refs the plan returned"

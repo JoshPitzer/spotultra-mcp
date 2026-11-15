@@ -17,3 +17,21 @@ export async function requiredScopes(input: OperationExecutorInput, entry: Opera
   const scopes = [...new Set(statement?.match(pattern(settings.scope)) ?? [])];
   return scopes.length ? { required_scopes: scopes, scope_hint: settings.hint } : {};
 }
+
+function interleave(parts: readonly string[], values: readonly string[]): string {
+  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
+}
+
+export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {
+  const required = details.required_scopes;
+  if (!Array.isArray(required) || !required.every((scope): scope is string => typeof scope === "string")) return {};
+  if (granted === undefined) return { scope_hint: settings.hint + settings.unchecked };
+  const held = new Set(granted.map((scope) => scope.slice(scope.lastIndexOf(settings.scope_separator) + 1).toLowerCase()));
+  const granted_scopes = required.filter((scope) => held.has(scope.toLowerCase()));
+  const not_granted = required.filter((scope) => !held.has(scope.toLowerCase()));
+  const code = typeof details.error_code === "string" || typeof details.error_code === "number" ? String(details.error_code) : settings.no_code;
+  const scope_hint = granted_scopes.length === 0 ? settings.hint
+    : not_granted.length === 0 ? interleave(settings.all_granted, [code])
+      : interleave(settings.some_granted, [granted_scopes.join(settings.list_separator), not_granted.join(settings.list_separator), code]);
+  return { granted_scopes, not_granted, scope_hint };
+}

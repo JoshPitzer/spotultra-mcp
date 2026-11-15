@@ -1,5 +1,5 @@
-import { delay, type LifecycleResult, type ReconciliationTracking } from "../lifecycle/index.js";
-import type { ComposeAttempt, ComposedInvocation, DownloadedFile, InvocationContext, InvocationContinuation, InvocationOutcome, InvocationStatus, InvocationTarget, InvokeOptions, OperationExecutorInput, OperationInvoker } from "../ports/index.js";
+import { statedWait, type LifecycleResult, type ReconciliationTracking } from "../lifecycle/index.js";
+import type { ComposeAttempt, ComposedInvocation, DownloadedFile, InvocationContext, InvocationContinuation, InvocationOutcome, InvocationStatus, InvocationTarget, InvokeOptions, OperationExecutorInput, OperationInvoker, ReadStop } from "../ports/index.js";
 import { RequestCompositionError } from "../requests/index.js";
 import { shared } from "../shared/config.js";
 import { composeOperation, requireOperationDigest } from "./compose.js";
@@ -14,6 +14,8 @@ import { createOperationTransport, type TransportObservation } from "./transport
 import { responseOverlay } from "./wire.js";
 import { verifyLinkedDigests } from "./links.js";
 import { requestDigest, uncertainOutcome } from "./uncertain.js";
+import { scopeAdvice } from "./scopes.js";
+import { attachedServiceError } from "./service-error.js";
 
 const codes = executionConfig.codes;
 const settings = executionConfig.invoke;
@@ -41,7 +43,17 @@ function statusOf(result: LifecycleResult): InvocationStatus {
 
 function retryAfter(input: OperationExecutorInput, value: unknown): number | undefined {
   if (typeof value !== "string") return undefined;
-  return delay({ status: settings.throttled_status, headers: { [shared.http.headers.retry_after]: value }, body: null }, input.lifecycle, shared.http.headers.retry_after);
+  return statedWait({ status: settings.throttled_status, headers: { [shared.http.headers.retry_after]: value }, body: null }, input.lifecycle, shared.http.headers.retry_after);
+}
+
+function stopOf(input: OperationExecutorInput, result: LifecycleResult): ReadStop {
+  const failed = result.failed_page;
+  const pageError = failed?.response !== undefined ? attachedServiceError(failed.response, input.limits) : failed?.code !== undefined ? { code: failed.code } : undefined;
+  const wait = retryAfter(input, pageError?.retry_after);
+  return {
+    reason: result.stop_reason, pages: result.pages_fetched ?? 0, throttled: failed?.response?.status === settings.throttled_status,
+    ...(wait === undefined ? {} : { retry_after_ms: wait }), ...(pageError === undefined ? {} : { page_error: pageError }),
+  };
 }
 
 export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
@@ -51,7 +63,8 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     return { ...parts, input: { ...parts.input, lifecycle: { ...parts.input.lifecycle, ...options.read_limits } } };
   }
   function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext): InvocationOutcome {
-    const details = errorDetails(error);
+    const raw = errorDetails(error);
+    const details = { ...raw, ...scopeAdvice(raw, observation.granted) };
     const write = ticket.operation.entry.effect === "write";
     const sent = observation.attempted > 0;
     const httpStatus = typeof details.http_status === "number" ? details.http_status : undefined;
@@ -75,11 +88,15 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     const continuation: InvocationContinuation | undefined = outcome === "in_progress" && (result.operation_id !== undefined || result.tracking !== undefined)
       ? { composed, status, ...(result.operation_id === undefined ? {} : { operation_id: result.operation_id }), ...(result.tracking === undefined ? {} : { tracking: result.tracking }) }
       : undefined;
+    const readStop = result.pages_fetched !== undefined && !result.complete ? stopOf(local.input, result) : undefined;
     return {
       status: outcome, sent: true, http_status: result.response.status, body, headers: result.response.headers, complete: result.complete,
       ...(result.retry_after_ms === undefined ? {} : { retry_after_ms: result.retry_after_ms }),
       ...(document === undefined ? {} : { result: document }),
       ...(continuation === undefined ? {} : { continuation }),
+      ...(readStop === undefined ? {} : { read_stop: readStop }),
+      ...(result.pages_fetched === undefined ? {} : { pages: result.pages_fetched }),
+      ...(result.throttle_waits === undefined ? {} : { throttle_waits: result.throttle_waits }),
     };
   }
   async function attempt(composed: ComposedInvocation, context: InvocationContext, options: InvokeOptions, signal: AbortSignal | undefined, step: (local: ExecutorParts, ticket: ComposedTicket, observation: TransportObservation) => Promise<InvocationOutcome>): Promise<InvocationOutcome> {

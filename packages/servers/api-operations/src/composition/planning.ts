@@ -1,17 +1,17 @@
 import type { OperationCatalog } from "../catalog/index.js";
 import { executorSettings } from "../execution/index.js";
-import type { PlanningCorpus, PlanningForm } from "../planning/index.js";
+import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm } from "../planning/index.js";
 import type { OperationExecutor } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { isObject, type JsonValue } from "../shared/json.js";
-import { isLoaded, type HandOver, type JobState, type ValueSourceLayer } from "../sources/index.js";
+import { isLoaded, type GapLayer, type HandOver, type JobState, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
 
 interface FormSlot {
   readonly key?: unknown;
   readonly server_owned?: unknown;
 }
 
-export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer): PlanningCorpus {
+export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, gaps?: GapLayer): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
@@ -51,9 +51,17 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     }
     return index.get(producer) ?? [];
   }
+  let readerIndex: ParentReaders | undefined;
+  function readers(source: { readonly operation: string; readonly records: string }) {
+    readerIndex ??= parentReaders(catalog.list().map((entry) => ({ id: entry.id, path: entry.path, method: entry.method, effect: entry.effect, retired: entry.retired })), (id) => layer.operation(id));
+    return readerIndex.readers(source);
+  }
   return Object.freeze({
     layer,
+    kin,
+    ...(gaps === undefined ? {} : { gaps }),
     results,
+    readers,
     operation(id: string) {
       const entry = catalog.list().find((candidate) => candidate.id === id);
       return entry === undefined ? undefined : {

@@ -4,11 +4,15 @@
   ],
   "documents": {
     "operation": "operation-contract-value-source",
-    "rules": "operation-contract-value-source-rules"
+    "rules": "operation-contract-value-source-rules",
+    "kin": "in-kind-lists",
+    "gaps": "capability-gaps"
   },
   "root_shapes": {
     "operation": "document",
-    "rules": "rules"
+    "rules": "rules",
+    "kin": "kin",
+    "gaps": "gaps"
   },
   "type_separator": ":",
   "union_separator": "|",
@@ -629,6 +633,133 @@
         "context": "list:object:state_binding",
         "evidence": "text"
       }
+    },
+    "kin": {
+      "required": {
+        "schema_version": "text",
+        "document": "text",
+        "groups": "list:object:kin_group"
+      }
+    },
+    "kin_group": {
+      "required": {
+        "id": "text",
+        "resource": "text",
+        "evidence": "text",
+        "reads": "list:object:kin_read"
+      }
+    },
+    "kin_read": {
+      "required": {
+        "list": "object:kin_list",
+        "with": "object:kin_list",
+        "members": "list:object:kin_member"
+      },
+      "optional": {
+        "inputs": "list:object:kin_input",
+        "where": "list:object:kin_where",
+        "writes": "list:object:kin_write"
+      }
+    },
+    "kin_list": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "records": "pattern:response_address",
+        "key": "pattern:response_address"
+      }
+    },
+    "kin_input": {
+      "one_of": [
+        "kin_input_records",
+        "kin_input_copy"
+      ]
+    },
+    "kin_input_records": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_records": "pattern:response_address"
+      },
+      "optional": {
+        "and_own_source": "boolean"
+      }
+    },
+    "kin_input_copy": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_input": "pattern:request_address"
+      }
+    },
+    "kin_where": {
+      "required": {
+        "member": "pattern:response_address",
+        "equals_input": "pattern:request_address"
+      }
+    },
+    "kin_member": {
+      "required": {
+        "to": "pattern:response_address",
+        "from": "pattern:response_address"
+      },
+      "optional": {
+        "values": "list:object:kin_value"
+      }
+    },
+    "kin_value": {
+      "required": {
+        "from": "scalar",
+        "to": "scalar",
+        "evidence": "text"
+      }
+    },
+    "kin_write": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "evidence": "text"
+      }
+    },
+    "gaps": {
+      "required": {
+        "schema_version": "text",
+        "document": "text",
+        "gaps": "list:object:gap"
+      }
+    },
+    "gap": {
+      "required": {
+        "id": "text",
+        "capability": "text",
+        "phrases": "list:text",
+        "statement": "text",
+        "evidence": "list:object:gap_evidence",
+        "nearest": "list:object:gap_nearest"
+      },
+      "optional": {
+        "not": "list:object:gap_not"
+      }
+    },
+    "gap_evidence": {
+      "required": {
+        "source": "text",
+        "says": "text"
+      }
+    },
+    "gap_nearest": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "gives": "text"
+      }
+    },
+    "gap_not": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "is": "text"
+      }
     }
-  }
+  },
+  "kin_versions": [
+    "1.0"
+  ],
+  "gaps_versions": [
+    "1.0"
+  ]
 }

@@ -2,8 +2,8 @@ import type { PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
-import type { FailedRequest, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, bytes, clock, deadlineSignal, deletePath, failureCode, LifecycleError, readPath, setPath } from "./support.js";
+import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
+import { active, bytes, clock, deadlineSignal, deletePath, failureCode, LifecycleError, pause, readPath, setPath, throttleWait } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -32,6 +32,9 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   let complete = false;
   let finished = false;
   let failure: FailedRequest | undefined;
+  let last: LifecycleRequest | undefined;
+  let throttled = 0;
+  const waits: { page: number; wait_ms: number }[] = [];
   const aggregate = (): Record<string, unknown> => {
     const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
     if (!setPath(value, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);
@@ -40,6 +43,23 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   pagination: for (;;) {
     active(input.signal);
     if (pages > 1 && response.status !== input.variant.status) {
+      const wait = last !== undefined && throttled < (input.limits.page_throttle_retries ?? 0)
+        ? throttleWait(response, input.limits, shared.http.headers.retry_after, input.limits.max_duration_ms - (now() - started)) : undefined;
+      if (wait !== undefined && last !== undefined) {
+        throttled += 1;
+        waits.push({ page: pages, wait_ms: wait });
+        await pause(wait, input);
+        requests += 1;
+        try { response = await settle(await input.dispatch(last, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)), { final }), pages); }
+        catch (error) {
+          if (input.signal?.aborted) throw error;
+          pages -= 1;
+          stopReason = stopReasons.page_unavailable;
+          failure = failureCode(error);
+          break;
+        }
+        continue;
+      }
       pages -= 1;
       stopReason = stopReasons.page_refused;
       failure = { response };
@@ -74,6 +94,8 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     const identity = JSON.stringify([request.url, request.body ?? null]);
     if (seen.has(identity)) throw new LifecycleError(errors.repeated_pagination_continuation);
     seen.add(identity);
+    last = request;
+    throttled = 0;
     active(input.signal);
     const pageSignal = deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started));
     requests += 1;
@@ -99,5 +121,6 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     pages_fetched: pages,
     truncated: !complete,
     ...(failure === undefined ? {} : { failed_page: failure }),
+    ...(waits.length ? { throttle_waits: waits } : {}),
   };
 }

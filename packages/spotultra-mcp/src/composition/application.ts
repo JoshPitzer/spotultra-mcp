@@ -27,7 +27,7 @@ interface StartedServer {
 }
 
 export function createLocalAuthentication(configuration: ApplicationConfiguration): Authentication {
-  return createAuthentication({ home: configuration.home, ...configuration.authentication, settings: configuration.settings.authentication });
+  return createAuthentication({ home: configuration.home, ...configuration.authentication, settings: configuration.sign_in.settings, consent_scopes: configuration.sign_in.consent_scopes });
 }
 
 function apiError(error: unknown): never {
@@ -121,6 +121,12 @@ export async function createApplication(configuration: ApplicationConfiguration,
               const after = await invocation(signal);
               if (after.tenant_id !== context.tenant_id || after.account_id !== context.account_id) throw new ApiOperationsError("auth_account_changed", "The selected Microsoft account changed during token acquisition.");
               return token;
+            },
+            async granted(resource, context) {
+              if (configuration.sign_in.consent_scopes.length === 0) return undefined;
+              const current = await invocation();
+              if (current.tenant_id !== context.tenant_id || current.account_id !== context.account_id) return undefined;
+              return authentication.granted(resource);
             },
             async acquireApplication(resource, context, signal) {
               const current = await invocation(signal);

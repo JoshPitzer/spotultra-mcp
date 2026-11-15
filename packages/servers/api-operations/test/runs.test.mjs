@@ -72,7 +72,7 @@ test("a name that matches nothing or several stops with a question and the perso
   assert.equal(forms.candidates_are, "all_records");
   assert.equal(forms.records_read, workspaces.length);
   assert.equal(forms.list_complete, true);
-  assert.equal(missing.questions[0].ask, "No record of /v1/workspaces matches {\"response:value[].displayName\":\"Nope\"}. Only the records the signed-in account can access were read. Every record of the list is offered as a candidate; the person must choose one.");
+  assert.equal(missing.questions[0].ask, "No record of /v1/workspaces matches {\"response:value[].displayName\":\"Nope\"}. Only the records the signed-in account can access were read. A record that is not in this list can be given only by its ID; the run then checks the ID by reading it. Every record of the list is offered as a candidate; the person must choose one.");
   assert.equal(missing.questions[0].why, "Required by fabric/2 (Items_List).");
   const lookedUp = await none.call({ run_id: missing.run_id, read: { step: "g1/path_parameters:workspaceId" } });
   assert.equal(lookedUp.total, workspaces.length);

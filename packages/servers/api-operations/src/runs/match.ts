@@ -37,6 +37,10 @@ export function recordShow(record: unknown, records: string, members: readonly s
   return shown;
 }
 
+export function kinComplete(read: { readonly in_kind?: readonly { readonly failures: readonly unknown[]; readonly incomplete: boolean; readonly skipped: number; readonly unavailable?: string }[] }): boolean {
+  return (read.in_kind ?? []).every((report) => report.failures.length === 0 && !report.incomplete && report.skipped === 0 && report.unavailable === undefined);
+}
+
 export interface LookupSpec {
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly id?: string;

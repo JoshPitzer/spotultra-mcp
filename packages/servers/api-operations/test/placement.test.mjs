@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { assemble } from "../dist/src/runs/values.js";
+import { scopeAdvice } from "../dist/src/execution/scopes.js";
+import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+
+const signal = new AbortController().signal;
+
+function setup(handlers) {
+  const corpus = planningCorpus();
+  const invoker = fakeInvoker(handlers);
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
+  async function plan(goal, answers) {
+    return buildPlan(corpus, parsePlanRequest({ goal, answers }));
+  }
+  async function start(goal, answers) {
+    const planned = await plan(goal, answers);
+    return runner.handle({ plan_sha256: planned.plan_sha256, goal, answers }, context, signal);
+  }
+  const call = (request) => runner.handle(request, context, signal);
+  return { invoker, plan, start, call };
+}
+
+function goal(operations, need) {
+  return { operations, need: { said: need } };
+}
+
+const parameters = [
+  { name: "ServerName", currentValue: "dev-sql01" },
+  { name: "ReportServer", currentValue: "dev-sql01" },
+  { name: "BackupServer", currentValue: "dev-sql01-backup" },
+  { name: "DatabaseName", currentValue: "SalesDB" },
+];
+
+const said = "change every parameter that's set to dev-sql01 to prod-sql01";
+const change = {
+  "g1/body:updateDetails[].name": { from: "person", said, set: { where: { currentValue: "dev-sql01" } } },
+  "g1/body:updateDetails[].newValue": { from: "person", said, value: "prod-sql01" },
+};
+
+test("a value stated once for every element of a filled list is placed in each element of the request", async () => {
+  const { invoker, start, call } = setup({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
+  const result = await start(goal(["power-bi/81"], said), change);
+  assert.equal(result.status, "needs_confirmation");
+  const expected = { "body:updateDetails": [{ name: "ServerName", newValue: "prod-sql01" }, { name: "ReportServer", newValue: "prod-sql01" }] };
+  assert.deepEqual(result.confirmation.writes[0].shown[0].body, expected);
+  await call({ run_id: result.run_id, confirm: result.confirmation.digest });
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/81").map((entry) => entry.values), [expected]);
+});
+
+test("a value for list elements with nothing to give the list its elements is refused at plan time", async () => {
+  const { plan } = setup({});
+  const planned = await plan(goal(["power-bi/82"], "label it Draft"), { "g1/body:labels[].text": { from: "person", said: "label it Draft", value: "Draft" } });
+  assert.equal(planned.runnable, false);
+  assert.equal(planned.blocked.length, 1);
+  assert.equal(planned.blocked[0].ref, "g1/body:labels[].text");
+  assert.match(planned.blocked[0].detail, /^One value for every element of body:labels\[\] was given, but no other input gives that list its elements/u);
+});
+
+test("request values never drop a value they cannot place, and an array alone is built exactly as before", () => {
+  const slots = new Set(["body:updateDetails", "body:items"]);
+  const unplaced = [];
+  assert.deepEqual(assemble([{ member: "body:updateDetails[].newValue", value: "prod" }], slots, unplaced), {});
+  assert.deepEqual(unplaced, ["body:updateDetails[].newValue"]);
+  const before = [];
+  assert.deepEqual(assemble([{ member: "body:items[].id", value: ["a", "b"] }, { member: "body:items[].type", value: ["Report", "Lakehouse"] }], slots, before), { "body:items": [{ id: "a", type: "Report" }, { id: "b", type: "Lakehouse" }] });
+  assert.deepEqual(before, []);
+  const reversed = [];
+  assert.deepEqual(assemble([{ member: "body:updateDetails[].newValue", value: "prod" }, { member: "body:updateDetails[].name", value: ["A", "B"] }], slots, reversed), { "body:updateDetails": [{ name: "A", newValue: "prod" }, { name: "B", newValue: "prod" }] });
+  assert.deepEqual(reversed, []);
+});
+
+const workspaces = [{ id: "ws-sales", name: "Sales" }, { id: "ws-finance", name: "Finance" }];
+const adminItems = [
+  { id: "it-1", name: "Lake 1", workspaceId: "ws-sales", creatorPrincipal: { displayName: "Kelly" } },
+  { id: "it-2", name: "Pipe", workspaceId: "ws-sales", creatorPrincipal: { displayName: "Josh" } },
+  { id: "it-3", name: "Lake 2", workspaceId: "ws-finance", creatorPrincipal: { displayName: "Kelly" } },
+];
+const created = { "g1/path_parameters:itemId": { from: "person", said: "every item Kelly created", set: { where: { "creatorPrincipal.displayName": "Kelly" } } } };
+
+function adminHandlers(overrides = {}) {
+  return {
+    "fabric/90": () => completed({ workspaces }),
+    "fabric/91": (values) => completed({ itemEntities: adminItems.filter((item) => values["query:workspaceId"] === undefined || item.workspaceId === values["query:workspaceId"]) }),
+    "fabric/92": (values) => completed({ value: [{ principal: `${values["path:workspaceId"]}/${values["path:itemId"]}` }] }),
+    ...overrides,
+  };
+}
+
+test("a parent each selected record names is taken from that record, so a set spans every parent", async () => {
+  const { invoker, plan, start } = setup(adminHandlers());
+  const planned = await plan(goal(["fabric/92"], "who can access every item Kelly created"), created);
+  assert.equal(planned.runnable, true);
+  const parent = planned.inputs.find((input) => input.ref === "g1/path_parameters:workspaceId");
+  assert.equal(parent.state, "same_record");
+  assert.deepEqual(parent.binding, { kind: "same_record", anchor: "g1/path_parameters:itemId", record_member: "response:itemEntities[].workspaceId" });
+  assert.deepEqual(planned.questions, []);
+  const result = await start(goal(["fabric/92"], "who can access every item Kelly created"), created);
+  assert.equal(result.status, "completed");
+  const lists = invoker.sent.filter((entry) => entry.id === "fabric/91");
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].values["query:workspaceId"], undefined);
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/90").length, 0);
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/92").map((entry) => [entry.values["path:workspaceId"], entry.values["path:itemId"]]), [["ws-sales", "it-1"], ["ws-finance", "it-3"]]);
+});
+
+test("a parent the person names is still used as the list's filter", async () => {
+  const { invoker, plan, start } = setup(adminHandlers());
+  const answers = { ...created, "g1/path_parameters:workspaceId": { from: "person", said: "in workspace Sales", match: { name: "Sales" } } };
+  const planned = await plan(goal(["fabric/92"], "who can access every item Kelly created in Sales"), answers);
+  assert.equal(planned.inputs.find((input) => input.ref === "g1/path_parameters:workspaceId").state, "stated");
+  const result = await start(goal(["fabric/92"], "who can access every item Kelly created in Sales"), answers);
+  assert.equal(result.status, "completed");
+  assert.equal(invoker.sent.find((entry) => entry.id === "fabric/91").values["query:workspaceId"], "ws-sales");
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/92").map((entry) => entry.values["path:itemId"]), ["it-1"]);
+});
+
+test("without an answer for the record the parent is still asked", async () => {
+  const { plan } = setup(adminHandlers());
+  const planned = await plan(goal(["fabric/92"], "who can access an item"), {});
+  assert.ok(planned.questions.some((question) => question.ref === "g1/path_parameters:workspaceId"));
+});
+
+test("a set from an unfiltered list that was not read to its end stops and never stands for every record", async () => {
+  const { invoker, start } = setup(adminHandlers({ "fabric/91": () => completed({ itemEntities: adminItems }, { status: "in_progress", complete: false }) }));
+  const result = await start(goal(["fabric/92"], "who can access every item Kelly created"), created);
+  assert.equal(result.status, "stopped");
+  assert.equal(result.stop.reason, "list_incomplete");
+  assert.match(result.stop.detail, /\/v1\/admin\/items/u);
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/92").length, 0);
+});
+
+test("a refusal names Microsoft's reason instead of a missing permission when the account holds the documented scopes", () => {
+  const details = { http_status: 403, error_code: "DMTS_PowerBIDataMovementGatewayNotSupportedError", required_scopes: ["Dataset.ReadWrite.All"], scope_hint: "old" };
+  const held = scopeAdvice(details, ["https://analysis.windows.net/powerbi/api/Dataset.ReadWrite.All", "https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
+  assert.deepEqual(held.granted_scopes, ["Dataset.ReadWrite.All"]);
+  assert.deepEqual(held.not_granted, []);
+  assert.match(held.scope_hint, /not a missing permission\. Microsoft's reason: DMTS_PowerBIDataMovementGatewayNotSupportedError\.$/u);
+  const none = scopeAdvice(details, ["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
+  assert.deepEqual(none.not_granted, ["Dataset.ReadWrite.All"]);
+  assert.match(none.scope_hint, /the app may lack them/u);
+  const some = scopeAdvice({ ...details, required_scopes: ["Report.ReadWrite.All", "Report.Read.All"] }, ["https://analysis.windows.net/powerbi/api/Report.ReadWrite.All"]);
+  assert.match(some.scope_hint, /^The signed-in account holds Report\.ReadWrite\.All but not Report\.Read\.All\./u);
+  const unknown = scopeAdvice(details, undefined);
+  assert.match(unknown.scope_hint, /could not be checked/u);
+  assert.deepEqual(scopeAdvice({ http_status: 403 }, []), {});
+});

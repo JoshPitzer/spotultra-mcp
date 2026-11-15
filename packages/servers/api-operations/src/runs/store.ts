@@ -1,6 +1,6 @@
 import { randomHex } from "../shared/digest.js";
 import { runsConfig } from "./config.js";
-import type { RecordToken, RunState } from "./types.js";
+import type { RecordOrigin, RecordToken, RunState } from "./types.js";
 
 const { limits } = runsConfig;
 
@@ -43,6 +43,7 @@ class Bounded<T> {
 }
 
 export interface RunStore {
+  readonly origins: WeakMap<object, RecordOrigin>;
   create(owner: string, build: (id: string) => RunState): RunState;
   run(id: string, owner: string): RunState | undefined;
   token(value: RecordToken, owner: string): string;
@@ -54,6 +55,7 @@ export function createRunStore(now: () => number = Date.now): RunStore {
   const runs = new Bounded<RunState>(limits.run_ttl_ms, limits.max_runs, now);
   const tokens = new Bounded<RecordToken>(limits.token_ttl_ms, limits.max_tokens, now);
   return Object.freeze({
+    origins: new WeakMap<object, RecordOrigin>(),
     create(owner: string, build: (id: string) => RunState): RunState {
       const id = randomHex(limits.random_bytes);
       const state = build(id);

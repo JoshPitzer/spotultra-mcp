@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { parentReaders } from "../../dist/src/planning/index.js";
 
 export const shape = JSON.parse(await readFile(new URL("../../config/sources/shape.json", import.meta.url), "utf8"));
 export const version = shape.schema_versions[0];
@@ -24,6 +25,15 @@ sources.items = source("fabric/2", "/v1/workspaces/{workspaceId}/items", {
 });
 sources.reports = source("power-bi/11", "/v1.0/myorg/groups/{groupId}/reports", { name: "response:value[].name", match_on: ["response:value[].name"], context: [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }] });
 sources.created = { ...sources.workspaces, handed_over_by: [{ operation: "fabric/20", returns: "response:id" }] };
+sources.connections = source("fabric/70", "/v1/connections");
+sources.gateways = source("power-bi/70", "/v1.0/myorg/gateways", { name: "response:value[].name", match_on: ["response:value[].name"] });
+sources.parameters = source("power-bi/80", "/v1.0/myorg/parameters", { identity: "response:value[].name", name: "response:value[].name", match_on: ["response:value[].name"] });
+sources.adminWorkspaces = source("fabric/90", "/v1/admin/workspaces", { records: "response:workspaces[]", identity: "response:workspaces[].id", name: "response:workspaces[].name", match_on: ["response:workspaces[].name"] });
+sources.adminItems = source("fabric/91", "/v1/admin/items", {
+  records: "response:itemEntities[]", identity: "response:itemEntities[].id", name: "response:itemEntities[].name", match_on: ["response:itemEntities[].name"],
+  context: [{ input: "query_parameters:workspaceId", from: "path_parameters:workspaceId" }],
+});
+sources.datasources = source("power-bi/71", "/v1.0/myorg/gateways/{gatewayId}/datasources", { name: "response:value[].datasourceName", match_on: ["response:value[].datasourceName"], context: [{ input: "path_parameters:gatewayId", from: "path_parameters:gatewayId" }] });
 
 function list(records, show, conditions, paging = { by: "none" }) {
   return { records, scope: "caller", paging, show, conditions };
@@ -183,6 +193,56 @@ const operations = {
     choices: [{ at: "body:target", choose: "exactly_one", applies: "always", selected_by: "presence", branches: [{ name: "a", members: ["body:target.a.path"], required: ["body:target.a.path"] }, { name: "b", members: ["body:target.b.location"], required: ["body:target.b.location"] }], basis: "rule:test" }],
   },
   "fabric/41": { name: "Thing_Needs_Gap", effect: "write", path: "/v1/thing", members: [member("body:jobType", true, "gap", { gap: "allowed-values-not-in-contract" })] },
+  "fabric/70": {
+    name: "Connections_List", effect: "read", path: "/v1/connections", members: [],
+    lists: [list("response:value[]", ["response:value[].displayName", "response:value[].connectivityType"], [
+      { member: "response:value[].displayName", compare: "value", applied: "after-reading" },
+      { member: "response:value[].connectionDetails.type", compare: "value", applied: "after-reading" },
+      { member: "response:value[].connectivityType", compare: "value", applied: "after-reading" },
+    ])],
+  },
+  "fabric/71": { name: "Connections_Delete", effect: "write", path: "/v1/connections/{connectionId}", members: [member("path_parameters:connectionId", true, "identity", { source: sources.connections })] },
+  "fabric/72": { name: "Connections_Get", effect: "read", path: "/v1/connections/{connectionId}", members: [member("path_parameters:connectionId", true, "identity", { source: sources.connections })] },
+  "fabric/73": { name: "Connections_BulkDelete", effect: "write", path: "/v1/connections/bulkDelete", members: [member("body:connections", true, "identity", { source: sources.connections, many: { element: "each element", fill: "either", max_items: 2 } })] },
+  "fabric/74": { name: "Connections_Rename", effect: "write", path: "/v1/connections/{connectionId}", members: [member("path_parameters:connectionId", true, "identity", { source: sources.connections }), member("body:note", true, "person")] },
+  "power-bi/70": { name: "Gateways_List", effect: "read", path: "/v1.0/myorg/gateways", members: [], lists: [list("response:value[]", ["response:value[].name"], [])] },
+  "power-bi/71": {
+    name: "Gateways_GetDatasources", effect: "read", path: "/v1.0/myorg/gateways/{gatewayId}/datasources",
+    members: [member("path_parameters:gatewayId", true, "identity", { source: sources.gateways })],
+    lists: [list("response:value[]", ["response:value[].datasourceName"], [{ member: "response:value[].datasourceType", compare: "value", applied: "after-reading" }])],
+  },
+  "power-bi/72": { name: "Gateways_Get", effect: "read", path: "/v1.0/myorg/gateways/{gatewayId}", members: [member("path_parameters:gatewayId", true, "identity", { source: sources.gateways })] },
+  "power-bi/73": {
+    name: "Gateways_AddDatasourceUser", effect: "write", path: "/v1.0/myorg/gateways/{gatewayId}/datasources/{datasourceId}/users",
+    members: [
+      member("path_parameters:gatewayId", true, "identity", { source: sources.gateways }),
+      member("path_parameters:datasourceId", true, "identity", { source: sources.datasources }),
+      member("body:emailAddress", true, "person"),
+    ],
+  },
+  "power-bi/80": { name: "Parameters_List", effect: "read", path: "/v1.0/myorg/parameters", members: [], lists: [list("response:value[]", ["response:value[].name"], [{ member: "response:value[].currentValue", compare: "value", applied: "after-reading" }])] },
+  "power-bi/81": {
+    name: "Parameters_Update", effect: "write", path: "/v1.0/myorg/parameters/update",
+    members: [
+      member("body:updateDetails[].name", true, "identity", { source: sources.parameters, many: { element: "each element's name", fill: "either", max_items: 100 } }),
+      member("body:updateDetails[].newValue", false, "person"),
+    ],
+  },
+  "power-bi/82": { name: "Labels_Set", effect: "write", path: "/v1.0/myorg/labels", members: [member("body:labels[].text", true, "person")] },
+  "fabric/90": { name: "AdminWorkspaces_List", effect: "read", path: "/v1/admin/workspaces", members: [], lists: [list("response:workspaces[]", ["response:workspaces[].name"], [])] },
+  "fabric/91": {
+    name: "AdminItems_ListAll", effect: "read", path: "/v1/admin/items",
+    members: [member("query_parameters:workspaceId", false, "identity", { source: sources.adminWorkspaces })],
+    lists: [list("response:itemEntities[]", ["response:itemEntities[].name"], [
+      { member: "response:itemEntities[].creatorPrincipal.displayName", compare: "value", applied: "after-reading" },
+      { member: "response:itemEntities[].workspaceId", compare: "identity", resource: { ...sources.adminWorkspaces, basis: "rule:test" }, filter: { input: "query_parameters:workspaceId" }, applied: "filter" },
+    ])],
+  },
+  "fabric/92": {
+    name: "Items_ListAccess", effect: "read", path: "/v1/admin/workspaces/{workspaceId}/items/{itemId}/users",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.adminWorkspaces }), member("path_parameters:itemId", true, "identity", { source: sources.adminItems })],
+  },
+  "power-bi/74": { name: "Gateways_Rename", effect: "write", path: "/v1.0/myorg/gateways/{gatewayId}", members: [member("path_parameters:gatewayId", true, "identity", { source: sources.gateways }), member("body:name", true, "person")] },
 };
 
 export function documentOf(id) {
@@ -207,9 +267,13 @@ function slotKey(name) {
   return `${location}:${path.split(/[.[]/u)[0]}`;
 }
 
-export function planningCorpus({ status = "available" } = {}) {
+export const noKin = Object.freeze({ status: "absent", file: "in-kind-lists.json", count: 0, reads: () => [] });
+
+export function planningCorpus({ status = "available", kin = noKin } = {}) {
   const loaded = new Map(operationIds.map((id) => [id, { id, file: `${id}/value-source.json`, sha256: createHash("sha256").update(JSON.stringify(documentOf(id))).digest("hex"), document: documentOf(id) }]));
+  const index = parentReaders(operationIds.map((id) => ({ id, path: operations[id].path, method: operations[id].effect === "read" ? "GET" : "POST", effect: operations[id].effect })), (id) => loaded.get(id));
   return {
+    readers: (source) => index.readers(source),
     layer: { status, failures: [], rules_sha256: "r".repeat(64), rules_file: "value-source-rules.json", ...(status === "unavailable" ? { code: "value_sources_unavailable", reason: "no rules" } : {}), operation: (id) => loaded.get(id) },
     operation(id) {
       const entry = operations[id];
@@ -217,6 +281,7 @@ export function planningCorpus({ status = "available" } = {}) {
       const [plane, reference_id] = id.split("/");
       return { id, plane, reference_id, path: entry.path, name: entry.name, summary: entry.name, effect: entry.effect, contract_sha256: "c".repeat(64) };
     },
+    kin,
     valueSource: (id) => loaded.get(id),
     results(producer) {
       const found = [];
@@ -297,6 +362,73 @@ export function listHandlers(overrides = {}) {
     "fabric/4": () => completed({ value: folders }),
     "power-bi/13": (values) => completed({ value: groups.slice(values["query:$skip"], values["query:$skip"] + values["query:$top"]) }),
     "power-bi/11": () => completed({ value: reports }),
+    ...overrides,
+  };
+}
+
+export const kinOperations = operationIds.map((id) => ({ id, effect: operations[id].effect, retired: false }));
+
+const forward = {
+  list: { operation: "fabric/70", records: "response:value[]", key: "response:value[].id" },
+  with: { operation: "power-bi/71", records: "response:value[]", key: "response:value[].id" },
+  inputs: [{ input: "path_parameters:gatewayId", from_records: "response:value[].gatewayId", and_own_source: true }],
+  members: [
+    { to: "response:value[].id", from: "response:value[].id" },
+    { to: "response:value[].gatewayId", from: "response:value[].gatewayId" },
+    { to: "response:value[].displayName", from: "response:value[].datasourceName" },
+    { to: "response:value[].connectionDetails.type", from: "response:value[].datasourceType", values: [{ from: "SharePointList", to: "SharePoint", evidence: "test" }, { from: "AnalysisServices", to: "AnalysisServices", evidence: "test" }, { from: "AzureBlobs", to: "AzureBlobs", evidence: "test" }] },
+  ],
+};
+const reverse = {
+  list: { operation: "power-bi/71", records: "response:value[]", key: "response:value[].id" },
+  with: { operation: "fabric/70", records: "response:value[]", key: "response:value[].id" },
+  where: [{ member: "response:value[].gatewayId", equals_input: "path_parameters:gatewayId" }],
+  members: [
+    { to: "response:value[].id", from: "response:value[].id" },
+    { to: "response:value[].gatewayId", from: "response:value[].gatewayId" },
+    { to: "response:value[].datasourceName", from: "response:value[].displayName" },
+    { to: "response:value[].datasourceType", from: "response:value[].connectionDetails.type", values: [{ from: "SharePoint", to: "SharePointList", evidence: "test" }, { from: "Web", to: "Web", evidence: "test" }, { from: "AzureBlobs", to: "AzureBlobs", evidence: "test" }] },
+  ],
+};
+
+export function kinDocument({ writes, reads } = {}) {
+  return {
+    schema_version: shape.kin_versions[0], document: shape.documents.kin,
+    groups: [{ id: "connections", resource: "Connections and gateway data sources", evidence: "test", reads: reads ?? [{ ...forward, ...(writes === undefined ? {} : { writes }) }, reverse] }],
+  };
+}
+
+export const kinForward = forward;
+
+export const connections = [
+  { id: "c-1", displayName: "Blob", gatewayId: "gw-a", connectivityType: "PersonalCloud", connectionDetails: { type: "AzureBlobs" } },
+  { id: "c-2", displayName: "Site", gatewayId: "gw-a", connectivityType: "PersonalCloud", connectionDetails: { type: "SharePoint" } },
+  { id: "c-3", displayName: "Lake", gatewayId: "gw-b", connectivityType: "ShareableCloud", connectionDetails: { type: "AzureDataLakeStorage" } },
+  { id: "c-4", displayName: "Page", gatewayId: "gw-a", connectivityType: "PersonalCloud", connectionDetails: { type: "Web" } },
+];
+export const gateways = [{ id: "gw-own", name: "Own" }, { id: "gw-a", name: "A" }];
+export const datasources = {
+  "gw-a": [
+    { id: "C-1", gatewayId: "gw-a", datasourceType: "AzureBlobs", datasourceName: "Blob" },
+    { id: "c-2", gatewayId: "gw-a", datasourceType: "SharePointList", datasourceName: "Site renamed" },
+    { id: "c-9", gatewayId: "gw-a", datasourceType: "AnalysisServices" },
+    { id: "c-8", gatewayId: "gw-a", datasourceType: "AnalysisServices", datasourceName: "Cube" },
+  ],
+  "gw-own": [{ id: "c-7", gatewayId: "gw-own", datasourceType: "SharePointList", datasourceName: "Docs" }],
+};
+
+export function connectionHandlers(overrides = {}) {
+  return {
+    "fabric/70": () => completed({ value: connections }),
+    "fabric/71": () => completed(null),
+    "fabric/73": () => completed(null),
+    "fabric/74": () => completed(null),
+    "fabric/72": (values) => completed({ id: values["path:connectionId"] }),
+    "power-bi/70": () => completed({ value: gateways }),
+    "power-bi/71": (values) => {
+      const found = datasources[values["path:gatewayId"]];
+      return found === undefined ? { status: "failed", sent: true, http_status: 401, error: { error_code: "PowerBINotAuthorizedException" } } : completed({ value: found });
+    },
     ...overrides,
   };
 }

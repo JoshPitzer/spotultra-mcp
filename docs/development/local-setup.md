@@ -102,7 +102,7 @@ Mixed-audience MSAL cache operations are serialized without serializing Microsof
 
 ## User profile and precedence
 
-Command names, option names, messages, storage locations, environment-variable names, browser commands, token-resource scopes, and limits are owned by [runtime.json](../../packages/spotultra-mcp/config/runtime.json). Tokens remain in protected persistence; the profile and selection metadata contain identifiers and settings only.
+Command names, option names, messages, storage locations, environment-variable names, browser commands, token-resource scopes, and limits are owned by [runtime.json](../../packages/spotultra-mcp/config/runtime.json). In the own-app mode, sign-in asks for the user permissions in [permissions.json](../../packages/spotultra-mcp/config/setup/permissions.json) by name, under the audiences in `runtime.json` `sign_in_scopes`, and never for an administrator permission ([0012](../decisions/0012-named-sign-in-scopes.md)); login output lists what was granted under `granted_scopes`. Tokens remain in protected persistence; the profile and selection metadata contain identifiers and settings only.
 
 Every option that takes a value accepts `--option value` and `--option=value`. `--home` or `SPOTULTRA_HOME` overrides the state home, which also holds `data-location.json`. `--config` or `SPOTULTRA_CONFIG` selects a profile file. Authentication, corpus-root and corpus-repository precedence is command line, environment, then profile; authentication then falls back to the maintained mode default, the corpus root to the installed `spotultra-data/_operations`, and the corpus repository to the shipped `corpus.repository`. Tenant and user-owned client identifiers have no built-in default.
 

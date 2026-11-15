@@ -22,6 +22,8 @@ export interface LifecycleLimits {
   readonly min_delay_ms: number;
   readonly max_delay_ms: number;
   readonly default_delay_ms: number;
+  readonly page_throttle_retries?: number;
+  readonly max_throttle_wait_ms?: number;
   readonly max_continuation_uri_bytes: number;
   readonly max_continuation_token_bytes: number;
   readonly max_continuation_query_names: number;
@@ -102,6 +104,7 @@ export interface LifecycleResult {
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
   readonly failed_page?: FailedRequest;
+  readonly throttle_waits?: readonly { readonly page: number; readonly wait_ms: number }[];
   readonly failed_poll?: FailedRequest;
 }
 

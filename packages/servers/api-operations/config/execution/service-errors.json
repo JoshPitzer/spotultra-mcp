@@ -35,6 +35,20 @@
     },
     "evidence_max_bytes": 262144,
     "hint": "Microsoft documents these delegated scopes for this operation; the app may lack them or the user has not consented to them. Adding a permission to the app and signing in again with consent is a setup step.",
-    "line_break": "\n"
+    "line_break": "\n",
+    "scope_separator": "/",
+    "list_separator": ", ",
+    "no_code": "none given",
+    "unchecked": " The scopes the signed-in account holds could not be checked, so this may also have another cause; see error_code.",
+    "all_granted": [
+      "The signed-in account holds every scope Microsoft documents for this operation, so this refusal is not a missing permission. Microsoft's reason: ",
+      "."
+    ],
+    "some_granted": [
+      "The signed-in account holds ",
+      " but not ",
+      ". Microsoft documents some of these as alternatives, so a missing scope may not be the cause. Microsoft's reason: ",
+      "."
+    ]
   }
 }

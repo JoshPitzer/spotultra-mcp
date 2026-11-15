@@ -1,6 +1,6 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
-import type { CompareMode, IdentitySource, JobState, ListEntry, LoadedValueSource, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
+import type { CapabilityGap, CompareMode, GapLayer, IdentitySource, JobState, KinLayer, ListEntry, LoadedValueSource, Paging, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
 
 export type Provenance = "person" | "client" | "run";
 
@@ -48,6 +48,7 @@ export interface SetCondition {
   readonly filter?: { readonly input: string; readonly with?: readonly { readonly input: string; readonly value: JsonValue }[] };
   readonly value?: JsonValue;
   readonly resource_step?: string;
+  readonly resource_operation?: string;
   readonly token?: string;
   readonly ref: string;
 }
@@ -107,6 +108,31 @@ export interface OptionalInput {
   readonly match?: readonly string[];
 }
 
+export interface PlanKin {
+  readonly group: string;
+  readonly resource: string;
+  readonly operation: string;
+  readonly name: string;
+  readonly list: string;
+  readonly also_reads?: readonly string[];
+  readonly writes: readonly string[];
+  readonly unavailable?: string;
+}
+
+export type ReaderKind = "record" | "list";
+
+export interface ParentReader {
+  readonly operation: string;
+  readonly input: string;
+  readonly kind: ReaderKind;
+  readonly records?: string;
+  readonly paging?: Paging;
+}
+
+export interface UnlistedProbe extends ParentReader {
+  readonly name: string;
+}
+
 export interface PlanStep {
   readonly key: string;
   readonly operation: string;
@@ -118,6 +144,9 @@ export interface PlanStep {
   readonly list?: ListEntry;
   readonly repeat?: string;
   readonly condition_match?: SelectSpec;
+  readonly in_kind?: readonly PlanKin[];
+  readonly if_unlisted?: readonly UnlistedProbe[];
+  readonly not_for?: readonly { readonly gap: string; readonly capability: string; readonly is: string }[];
   readonly after: readonly string[];
 }
 
@@ -147,6 +176,7 @@ export interface Plan {
   readonly optional: readonly OptionalInput[];
   readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean };
   readonly follow_ups: readonly FollowUp[];
+  readonly capability_gaps?: readonly CapabilityGap[];
   readonly operations: readonly PlannedOperation[];
   readonly rules_sha256: string;
   readonly runnable: boolean;
@@ -172,11 +202,14 @@ export interface PlanningForm {
 
 export interface PlanningCorpus {
   readonly layer: ValueSourceLayer;
+  readonly kin: KinLayer;
+  readonly gaps?: GapLayer;
   operation(id: string): PlanningOperation | undefined;
   valueSource(id: string): LoadedValueSource | ValueSourceFailure | undefined;
   enumValues(ref: number): Promise<readonly JsonValue[]>;
   form(id: string): Promise<PlanningForm>;
   results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
+  readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];
 }
 
 export class PlanRefusal extends ApiOperationsError {}

@@ -14,6 +14,26 @@
     "identity": ["The value-source file names a different operation, plane or rules file: "],
     "schema": ["The value-source file declares a schema_version other than its rules file: "]
   },
+  "kin": {
+    "code": "in_kind_lists_unavailable",
+    "unreadable": ["The in-kind lists file ", " is not valid JSON."],
+    "schema_unsupported": ["The in-kind lists file declares schema_version ", ", which this server does not understand. Supported: "],
+    "shape": ["The in-kind lists file ", " does not have the shape this server understands: "],
+    "invalid": ["The in-kind lists file ", " is not usable: ", ""],
+    "reasons": {
+      "operation_unknown": ["operation ", " is not a live operation"],
+      "value_source": ["operation ", " has no usable value-source file, so this in-kind read is not made"],
+      "list_unknown": ["", " is not a list of ", ""],
+      "member_outside": ["member ", " is not a member of the records ", ""],
+      "input_unknown": ["input ", " is not an input of ", ""],
+      "input_unfilled": ["required input ", " of ", " is not filled"],
+      "own_source": ["input ", " of ", " has no own source list that can be read without inputs"],
+      "fan_out": ["more than one input of ", " is filled from records"],
+      "duplicate": ["the lists ", " and ", " are joined more than once"],
+      "write_unknown": ["", " is not a write operation that takes its target from this list"],
+      "key_unmapped": ["the key ", " of ", " is not supplied by members"]
+    }
+  },
   "violations": {
     "unknown_key": ["unknown key ", " at "],
     "missing_key": ["missing key ", " at "],
@@ -28,5 +48,17 @@
     "path_member": ".",
     "index_open": "[",
     "index_close": "]"
+  },
+  "gaps": {
+    "code": "capability_gaps_unavailable",
+    "unreadable": ["The capability gaps file ", " is not valid JSON."],
+    "schema_unsupported": ["The capability gaps file declares schema_version ", ", which this server does not understand. Supported: "],
+    "shape": ["The capability gaps file ", " does not have the shape this server understands: "],
+    "invalid": ["The capability gaps file ", " is not usable: ", ""],
+    "reasons": {
+      "operation_unknown": ["operation ", " is not a live operation"],
+      "duplicate": ["the gap ", " is declared more than once"],
+      "no_phrases": ["the gap ", " has no phrase to match"]
+    }
   }
 }

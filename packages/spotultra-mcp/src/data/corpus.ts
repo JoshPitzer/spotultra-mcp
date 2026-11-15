@@ -11,6 +11,8 @@ export interface CorpusInspection {
   readonly operations: number;
   readonly schema_version: string | null;
   readonly value_sources: JsonObject;
+  readonly in_kind?: JsonObject;
+  readonly capability_gaps?: JsonObject;
   readonly problem?: string;
 }
 
@@ -440,6 +442,8 @@ export async function corpusStatus(configuration: ApplicationConfiguration, insp
   const details = source === "installed" ? await installedDetails(settings, root) : {};
   const base: JsonObject = {
     operations: inspection.operations, schema_version: inspection.schema_version, value_sources: inspection.value_sources,
+    ...(inspection.in_kind === undefined ? {} : { in_kind: inspection.in_kind }),
+    ...(inspection.capability_gaps === undefined ? {} : { capability_gaps: inspection.capability_gaps }),
     ...(details === undefined ? {} : details),
   };
   if (!inspection.valid) return state("invalid", base, { reason: inspection.problem ?? "" });

@@ -4,13 +4,15 @@ import { corpusFile } from "../catalog/reader.js";
 import { shared } from "../shared/config.js";
 import type { JsonObject } from "../shared/json.js";
 import { sourcesConfig } from "../sources/config.js";
-import { loadValueSources, valueSourceLayerView } from "../sources/index.js";
+import { gapLayerView, kinLayerView, loadGaps, loadKin, loadValueSources, valueSourceLayerView } from "../sources/index.js";
 
 export interface CorpusInspection {
   readonly valid: boolean;
   readonly operations: number;
   readonly schema_version: string | null;
   readonly value_sources: JsonObject;
+  readonly in_kind?: JsonObject;
+  readonly capability_gaps?: JsonObject;
   readonly problem?: string;
 }
 
@@ -20,7 +22,7 @@ export function corpusIndexFile(): string {
 
 export async function corpusContent(root: string): Promise<readonly string[]> {
   const planes = [...new Set((await readInventory(root)).map((reference) => reference.provider))].sort();
-  return [shared.corpus.inventory_index, shared.corpus.routing_index, sourcesConfig.layout.rules_file, shared.corpus.enum_directory, ...planes];
+  return [shared.corpus.inventory_index, shared.corpus.routing_index, sourcesConfig.layout.rules_file, sourcesConfig.layout.kin_file, sourcesConfig.layout.gaps_file, shared.corpus.enum_directory, ...planes];
 }
 
 export async function inspectCorpus(root: string): Promise<CorpusInspection> {
@@ -31,10 +33,13 @@ export async function inspectCorpus(root: string): Promise<CorpusInspection> {
   }
   const operations = catalog.list();
   const layer = await loadValueSources(catalog.readText, operations.filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
-  const valid = layer.status !== "unavailable";
+  const kin = await loadKin(catalog.readText, operations.map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), layer);
+  const gaps = await loadGaps(catalog.readText, operations.map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
+  const valid = layer.status !== "unavailable" && kin.status !== "unavailable" && gaps.status !== "unavailable";
+  const problem = layer.status === "unavailable" ? layer.reason : kin.status === "unavailable" ? kin.reason : gaps.reason;
   return {
-    valid, operations: operations.length, schema_version: layer.schema_version ?? null, value_sources: valueSourceLayerView(layer),
-    ...(valid || layer.reason === undefined ? {} : { problem: layer.reason }),
+    valid, operations: operations.length, schema_version: layer.schema_version ?? null, value_sources: valueSourceLayerView(layer), in_kind: kinLayerView(kin), capability_gaps: gapLayerView(gaps),
+    ...(valid || problem === undefined ? {} : { problem }),
   };
 }
 

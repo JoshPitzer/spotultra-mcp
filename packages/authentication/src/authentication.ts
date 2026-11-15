@@ -44,6 +44,11 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
   let pinnedSelection: string | undefined;
   let managementActive = false;
   let selectionGeneration = 0;
+  const grants = new Map<string, readonly string[]>();
+  const grantKey = (selection: string, resource: string): string => JSON.stringify([selection, resource]);
+  const keep = (selection: AccountSelection, resource: string, result: AuthenticationResult): void => {
+    if (Array.isArray(result.scopes)) grants.set(grantKey(selectionKey(selection), resource), Object.freeze([...result.scopes]));
+  };
 
   function runtime(identity: AuthenticationIdentity): Promise<AuthenticationRuntime> {
     if (!runtimePromise) {
@@ -65,6 +70,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       managementActive = true;
       selectionGeneration += 1;
       accounts.clear();
+      grants.clear();
       try {
         return await action();
       } finally {
@@ -133,6 +139,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
             assertSelection();
             checkResult(result, identity, selection.homeAccountId);
             if (!result.accessToken) throw new GatewayError("auth_login_required", "Microsoft did not return an access token; sign in again.");
+            keep(selection, resource, result);
             return result.accessToken;
           } catch (error) {
             assertSelection();
@@ -162,11 +169,14 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       assertActive();
       let selection: AccountSelection | undefined;
       const ready: JsonObject[] = [];
+      const granted: Record<string, string[]> = {};
+      const browser: JsonObject[] = [];
       for (const resource of resources) {
         assertActive();
         const scopes = scopesFor(input, resource);
         try {
           let result: AuthenticationResult | undefined;
+          let silentFailure: JsonObject | undefined;
           if (selection) {
             try {
               const account = await accounts.resolve(current, selection, selectionGeneration);
@@ -175,14 +185,17 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
               assertActive();
             } catch (error) {
               if (error instanceof GatewayError || !current.interactionRequired(error)) throw error;
+              silentFailure = microsoftFailure(error);
             }
           }
           if (!result) {
             assertActive();
+            const extra = (input.consent_scopes ?? []).filter((scope) => !scopes.includes(scope));
+            browser.push({ resource, ...(silentFailure === undefined ? {} : { after_silent: silentFailure }) });
             result = await current.app.acquireTokenInteractive({
               scopes,
-              prompt: options.consent ? "consent" : "select_account",
-              ...(selection?.username ? { loginHint: selection.username } : {}),
+              ...(extra.length ? { extraScopesToConsent: extra } : {}),
+              ...(selection === undefined ? { prompt: options.consent ? "consent" : "select_account" } : selection.username ? { loginHint: selection.username } : {}),
               openBrowser: async (url) => {
                 assertActive();
                 await openBrowser(input, url);
@@ -197,6 +210,8 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           assertActive();
           pinnedSelection = selectionKey(selection);
           if (result.account) accounts.seed(current, selection, selectionGeneration, result.account);
+          granted[resource] = Array.isArray(result.scopes) ? [...result.scopes] : [];
+          keep(selection, resource, result);
           ready.push({ resource, ready: true });
         } catch (error) {
           if (error instanceof GatewayError) throw error;
@@ -214,6 +229,8 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
         mode: input.mode,
         account: { username: selection?.username ?? "", tenant_id: identity.tenantId },
         resources: ready,
+        granted_scopes: granted,
+        browser_requests: browser,
         cache_protection: cacheProtection(),
       };
     }), input.settings.login_timeout_ms);
@@ -260,5 +277,9 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
     }), input.settings.token_timeout_ms);
   }
 
-  return Object.freeze({ acquire, context, login, status, logout });
+  function granted(resource: string): readonly string[] | undefined {
+    return pinnedSelection === undefined ? undefined : grants.get(grantKey(pinnedSelection, resource));
+  }
+
+  return Object.freeze({ acquire, context, login, status, logout, granted });
 }

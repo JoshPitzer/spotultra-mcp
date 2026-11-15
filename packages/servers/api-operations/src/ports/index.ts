@@ -30,6 +30,7 @@ export interface OperationCatalogSource {
 export interface OperationCredentialSource {
   acquire(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
   acquireApplication?(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
+  granted?(resource: string, context: InvocationContext): Promise<readonly string[] | undefined>;
 }
 
 export interface ProviderPolicy {
@@ -144,6 +145,17 @@ export interface InvocationOutcome {
   readonly result?: Readonly<Record<string, unknown>>;
   readonly error?: Readonly<Record<string, unknown>>;
   readonly continuation?: InvocationContinuation;
+  readonly read_stop?: ReadStop;
+  readonly pages?: number;
+  readonly throttle_waits?: readonly { readonly page: number; readonly wait_ms: number }[];
+}
+
+export interface ReadStop {
+  readonly reason: string;
+  readonly pages: number;
+  readonly throttled: boolean;
+  readonly retry_after_ms?: number;
+  readonly page_error?: Readonly<Record<string, unknown>>;
 }
 
 export interface InvokeOptions {
