@@ -47,6 +47,8 @@ export interface OperationExecutorLimits {
   readonly request_max_bytes: number;
   readonly result_max_bytes: number;
   readonly ticket_ttl_ms: number;
+  readonly result_ttl_ms: number;
+  readonly max_results: number;
   readonly max_tickets: number;
   readonly json_max_depth: number;
   readonly requests: RequestLimits;
@@ -57,6 +59,7 @@ export interface DownloadRequest {
   readonly body: ReadableStream<Uint8Array>;
   readonly plane: string;
   readonly number: string;
+  readonly folder?: string;
   readonly filenames: readonly string[];
   readonly media_type: string;
 }
@@ -71,6 +74,7 @@ export interface DownloadedFile {
 
 export interface OperationDownloadWriter {
   write(request: DownloadRequest, signal?: AbortSignal): Promise<DownloadedFile>;
+  read(file: DownloadedFile): Promise<Uint8Array>;
 }
 
 export interface OperationExecutorInput {
@@ -81,7 +85,7 @@ export interface OperationExecutorInput {
   readonly lifecycle: LifecycleLimits;
   readonly contract: ContractLoaderOptions;
   readonly bindings?: { resolve(name: string): Uint8Array | null };
-  readonly downloads?: OperationDownloadWriter;
+  readonly downloads: OperationDownloadWriter;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
@@ -104,10 +108,63 @@ export interface CapabilityExecution {
   readonly metrics: CapabilityMetrics;
 }
 
+export type InvocationStatus = "completed" | "accepted" | "in_progress" | "failed" | "refused" | "throttled" | "uncertain";
+
+export interface InvocationTarget {
+  readonly plane: string;
+  readonly id: string;
+  readonly values: Readonly<Record<string, unknown>>;
+}
+
+export interface ComposedInvocation {
+  readonly plane: string;
+  readonly id: string;
+  readonly effect: "read" | "write";
+  readonly display: Readonly<Record<string, unknown>>;
+  readonly sha256: string;
+}
+
+export type ComposeAttempt = { readonly composed: ComposedInvocation } | { readonly error: Readonly<Record<string, unknown>> };
+
+export interface InvocationContinuation {
+  readonly composed: ComposedInvocation;
+  readonly status: number;
+  readonly operation_id?: string;
+  readonly tracking?: unknown;
+}
+
+export interface InvocationOutcome {
+  readonly status: InvocationStatus;
+  readonly sent: boolean;
+  readonly http_status?: number;
+  readonly body?: unknown;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly complete?: boolean;
+  readonly retry_after_ms?: number;
+  readonly result?: Readonly<Record<string, unknown>>;
+  readonly error?: Readonly<Record<string, unknown>>;
+  readonly continuation?: InvocationContinuation;
+}
+
+export interface InvokeOptions {
+  readonly read_limits?: Partial<LifecycleLimits>;
+  readonly project?: Readonly<Record<string, unknown>>;
+}
+
+export interface OperationInvoker {
+  compose(target: InvocationTarget): Promise<ComposeAttempt>;
+  send(composed: ComposedInvocation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
+  resume(continuation: InvocationContinuation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
+  uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
+  release(composed: ComposedInvocation): void;
+}
+
 export interface OperationExecutor {
+  readonly invoker: OperationInvoker;
   form(input: unknown): Promise<CapabilityExecution>;
   compose(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   send(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
+  read(input: unknown, context: InvocationContext): Promise<CapabilityExecution>;
   close(): Promise<void>;
 }
 

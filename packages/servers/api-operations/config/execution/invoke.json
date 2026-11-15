@@ -1,0 +1,7 @@
+{
+  "throttled_status": 429,
+  "server_error_minimum": 500,
+  "uncertain_ttl_ms": 86400000,
+  "max_uncertain": 10000,
+  "uncertain_message": "An earlier write of exactly this request had an uncertain outcome for this account, so it is not composed or sent again. Read the current state of the target before doing anything further."
+}

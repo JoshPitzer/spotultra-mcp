@@ -2,8 +2,8 @@
   "invalid_input": "invalid_input",
   "digest_unknown": "digest_unknown_or_expired",
   "resume_token_unknown": "resume_token_unknown_or_expired",
+  "result_unknown": "result_unknown_or_expired",
   "write_requires_compose": "compose_required",
-  "downloads_unconfigured": "download_folder_unconfigured",
   "download_incomplete": "download_incomplete",
   "executor_failure": "operation_failed",
   "operation_cancelled": "operation_cancelled",
@@ -36,5 +36,6 @@
   "invocation_context_invalid": "invocation_context_invalid",
   "ticket_settings_invalid": "ticket_settings_invalid",
   "ticket_store_closed": "ticket_store_closed",
-  "ticket_clock_invalid": "ticket_clock_invalid"
+  "ticket_clock_invalid": "ticket_clock_invalid",
+  "write_outcome_uncertain": "write_outcome_uncertain"
 }

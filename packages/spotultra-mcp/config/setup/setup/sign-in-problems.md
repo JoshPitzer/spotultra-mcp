@@ -1,0 +1,9 @@
+Ask the user before any command that opens a browser.
+
+- **Login output has `complete: false`.** The entries in `resources` with `ready: false` did not sign in; each carries `microsoft_error` and, when Microsoft gave one, a `microsoft_code` such as `AADSTS650057`. The resources with `ready: true` work. Tell the user which part is not available and why.
+- **`AADSTS650057` or `invalid_resource` on `onelake`.** The app lacks the Azure Storage permission. With the user's permission add it as in `setup/entra-app/create` item 3, then run `{program} auth login --resource onelake --consent` so the user can consent to it.
+- **A permission was added to the app after the first consent.** It is not picked up until the user consents again: `{program} auth login --consent`.
+- **`auth_login_failed`.** Nothing was signed in. The message and `details` name the resource and the Microsoft error. `user_cancelled` or a timeout means the browser sign-in was not finished; ask the user what they saw and whether to try again. Do not retry unasked.
+- **The consent prompt says administrator approval is required.** Stop. If the app holds the administrator permission {fabric_admin_names} and no administrator will consent, remove it with the user's permission (`az ad app permission delete --id <APP_ID> --api {fabric_api} --api-permissions <id>`) and sign in again; otherwise an administrator must approve the app in the tenant, or the user can choose the Azure CLI identity in `setup/sign-in-option`.
+- **A gateway call fails with `auth_configuration_required` or `auth_login_required`.** Call `spotultra_status` and do what `to_do` lists. If it reports `operational: true` and the call still fails, ask the user and run `{program} auth login` again.
+- **Sign out.** `{program} auth logout` removes the selected account from Spotultra's protected cache. It does not revoke consent and does not sign the browser out.

@@ -1,0 +1,155 @@
+import { isObject } from "../shared/json.js";
+import { pattern } from "../shared/pattern.js";
+import { sourcesConfig } from "./config.js";
+import type { ShapeTypeName } from "./types.js";
+
+interface ObjectShape {
+  readonly required?: Readonly<Record<string, string>>;
+  readonly optional?: Readonly<Record<string, string>>;
+  readonly exactly_one_of?: readonly string[];
+  readonly select?: string;
+  readonly shapes?: Readonly<Record<string, string>>;
+  readonly one_of?: readonly string[];
+}
+
+const { shape, errors } = sourcesConfig;
+const text = errors.violations;
+const shapes: Readonly<Record<string, ObjectShape>> = shape.shapes;
+const vocabularies: Readonly<Record<string, readonly string[]>> = shape.vocabularies;
+const patterns = new Map(Object.entries(shape.patterns).map(([name, entry]) => [name, pattern(entry)]));
+
+export function interleave(parts: readonly string[], values: readonly string[]): string {
+  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
+}
+
+function member(path: string, key: string): string {
+  return path + text.path_member + key;
+}
+
+function element(path: string, index: number): string {
+  return path + text.index_open + String(index) + text.index_close;
+}
+
+function split(type: string): readonly [ShapeTypeName, string] {
+  const at = type.indexOf(shape.type_separator);
+  return at < 0 ? [type as ShapeTypeName, ""] : [type.slice(0, at) as ShapeTypeName, type.slice(at + shape.type_separator.length)];
+}
+
+class Violations {
+  readonly items: string[] = [];
+  constructor(readonly limit: number) {}
+  add(parts: readonly string[], values: readonly string[]): void {
+    if (this.items.length < this.limit) this.items.push(interleave(parts, values));
+  }
+  get full(): boolean {
+    return this.items.length >= this.limit;
+  }
+}
+
+function vocabulary(name: string): readonly string[] {
+  return Object.hasOwn(vocabularies, name) ? vocabularies[name]! : [];
+}
+
+function scalar(value: unknown): boolean {
+  return typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
+}
+
+function checkType(value: unknown, type: string, path: string, out: Violations): void {
+  if (out.full) return;
+  const [head, rest] = split(type);
+  switch (head) {
+    case "text":
+      if (typeof value !== "string") out.add(text.wrong_type, [type, path]);
+      return;
+    case "boolean":
+      if (typeof value !== "boolean") out.add(text.wrong_type, [type, path]);
+      return;
+    case "integer":
+      if (!Number.isSafeInteger(value)) out.add(text.wrong_type, [type, path]);
+      return;
+    case "json":
+      return;
+    case "scalar":
+      if (!scalar(value)) out.add(text.wrong_type, [type, path]);
+      return;
+    case "pattern":
+      if (typeof value !== "string" || !patterns.get(rest)?.test(value)) out.add(text.wrong_type, [type, path]);
+      return;
+    case "map":
+      if (!isObject(value)) { out.add(text.wrong_type, [type, path]); return; }
+      for (const [key, entry] of Object.entries(value)) checkType(entry, rest, member(path, key), out);
+      return;
+    case "nullable":
+      if (value !== null) checkType(value, rest, path, out);
+      return;
+    case "list":
+      if (!Array.isArray(value)) { out.add(text.wrong_type, [type, path]); return; }
+      value.forEach((item, index) => checkType(item, rest, element(path, index), out));
+      return;
+    case "vocabulary":
+      if (typeof value !== "string" || !vocabulary(rest).includes(value)) out.add(text.unknown_value, [JSON.stringify(value) ?? String(value), path]);
+      return;
+    case "keys_of": {
+      const known = vocabulary(rest);
+      if (!isObject(value) || Object.values(value).some((entry) => typeof entry !== "string")) { out.add(text.wrong_type, [type, path]); return; }
+      const keys = Object.keys(value);
+      if (keys.length !== known.length || known.some((key) => !keys.includes(key))) out.add(text.keys_differ, [known.join(text.list_separator), path]);
+      return;
+    }
+    case "one_of": {
+      for (const option of rest.split(shape.union_separator)) {
+        const trial = new Violations(out.limit);
+        checkType(value, option, path, trial);
+        if (trial.items.length === 0) return;
+      }
+      out.add(text.no_shape, [path]);
+      return;
+    }
+    case "object":
+      checkObject(value, rest, path, out);
+      return;
+    default:
+      out.add(text.wrong_type, [type, path]);
+  }
+}
+
+function checkObject(value: unknown, name: string, path: string, out: Violations): void {
+  const definition = Object.hasOwn(shapes, name) ? shapes[name] : undefined;
+  if (!definition || !isObject(value)) { out.add(text.wrong_type, [name, path]); return; }
+  if (definition.select !== undefined) {
+    const selector = value[definition.select];
+    const target = typeof selector === "string" && definition.shapes && Object.hasOwn(definition.shapes, selector) ? definition.shapes[selector] : undefined;
+    if (target === undefined) { out.add(text.unknown_value, [JSON.stringify(selector) ?? String(selector), member(path, definition.select)]); return; }
+    checkObject(value, target, path, out);
+    return;
+  }
+  if (definition.one_of !== undefined) {
+    for (const option of definition.one_of) {
+      const trial = new Violations(out.limit);
+      checkObject(value, option, path, trial);
+      if (trial.items.length === 0) return;
+    }
+    out.add(text.no_shape, [path]);
+    return;
+  }
+  const required = definition.required ?? {};
+  const optional = definition.optional ?? {};
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(required, key) && !Object.hasOwn(optional, key)) out.add(text.unknown_key, [key, path]);
+  }
+  for (const [key, type] of Object.entries(required)) {
+    if (!Object.hasOwn(value, key)) out.add(text.missing_key, [key, path]);
+    else checkType(value[key], type, member(path, key), out);
+  }
+  for (const [key, type] of Object.entries(optional)) {
+    if (Object.hasOwn(value, key)) checkType(value[key], type, member(path, key), out);
+  }
+  const exclusive = definition.exactly_one_of;
+  if (exclusive !== undefined && exclusive.filter((key) => Object.hasOwn(value, key)).length !== 1) out.add(text.exactly_one, [exclusive.join(text.list_separator), path]);
+}
+
+export function shapeViolations(value: unknown, shapeName: string, limit: number): readonly string[] {
+  const out = new Violations(limit);
+  checkObject(value, shapeName, text.path_root, out);
+  return out.items;
+}

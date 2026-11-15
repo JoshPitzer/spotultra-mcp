@@ -1,10 +1,13 @@
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
-import { applicationPackage, missing, optionalProfile, readJson, resourcePath, validated, validator, writePrivateJson } from "./files.js";
+import { applicationPackage, missing, optionalProfile, readJson, readText, resourcePath, validated, validator, writePrivateJson } from "./files.js";
 import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "../data/setup.js";
-import type { ApplicationConfiguration, ConfigurationOptions, DataSource, RuntimeSettings, UserProfile } from "./types.js";
+import { renderSequence } from "../instructions/pages.js";
+import { permissionApis, permissionValues } from "../instructions/permissions.js";
+import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, UserProfile } from "./types.js";
 
 async function recordedDataHome(path: string, maxBytes: number): Promise<{ readonly root?: string; readonly invalid: boolean }> {
   let recorded: unknown;
@@ -27,6 +30,32 @@ export async function loadRuntimeSettings(entry: string): Promise<{ readonly roo
   }
   const runtimeValidator = validator(await readJson(resourcePath(root, manifest.spotultra.runtime_schema)));
   return { root, manifest, identity: { name: manifest.name, version: manifest.version }, settings: validated<RuntimeSettings>(runtimeValidator, await readJson(resourcePath(root, manifest.spotultra.runtime))) };
+}
+
+const pageExtension = ".md";
+
+async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {
+  const indexPath = resourcePath(root, index_file);
+  const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, files.instructions_schema))), await readJson(indexPath));
+  const directory = dirname(indexPath);
+  const names = new Set(index.topics.map((entry) => entry.name));
+  if (names.size !== index.topics.length) throw new GatewayError("package_invalid", "Instruction topics must be unique.");
+  for (const name of names) {
+    const cut = name.lastIndexOf("/");
+    if (cut !== -1 && !names.has(name.slice(0, cut))) throw new GatewayError("package_invalid", "An instruction topic has no parent topic.");
+  }
+  if (index.topics.some((entry) => entry.related?.some((name) => !names.has(name) || name === entry.name))) throw new GatewayError("package_invalid", "An instruction topic names an unknown related topic.");
+  return {
+    content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${pageExtension}`)),
+    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${pageExtension}`)) }))),
+  };
+}
+
+export async function loadSetupGuidance(entry: string): Promise<string> {
+  const { root, manifest, settings } = await loadRuntimeSettings(entry);
+  const files = manifest.spotultra as JsonObject;
+  const permissions = permissionValues(permissionApis(await readJson(resourcePath(root, files.setup_permissions))));
+  return renderSequence(await loadInstructionSet(root, files, files.setup), { ...permissions, program: `${settings.onboarding.server.command} ${fileURLToPath(entry)}` });
 }
 
 export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
@@ -83,9 +112,17 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const dataHome = chosen ? dataRootFor(chosen, settings.data) : undefined;
   const fromPackage = dataHome === undefined ? undefined : relative(root, dataHome);
   if (fromPackage !== undefined && (fromPackage === "" || (!fromPackage.startsWith(`..${sep}`) && fromPackage !== ".." && !isAbsolute(fromPackage)))) throw new GatewayError("data_directory_invalid", "The data directory must be outside the installed application.");
-  const corpusRoot = options.corpus_root || process.env[environment.corpus_root] || profile.corpus_root;
+  const explicitCorpus: readonly [string | undefined, CorpusSource][] = [[options.corpus_root, "option"], [process.env[environment.corpus_root], "environment"], [profile.corpus_root, "profile"]];
+  const chosenCorpus = explicitCorpus.find(([value]) => value);
+  const corpusRoot = chosenCorpus === undefined ? (dataHome === undefined ? undefined : join(dataHome, settings.data.corpus_directory)) : resolve(expandHome(chosenCorpus[0]!, settings.cli.home_shorthand));
+  const corpusSource: CorpusSource | undefined = chosenCorpus === undefined ? (dataHome === undefined ? undefined : "installed") : chosenCorpus[1];
+  const explicitRepository = options.corpus_repository || process.env[environment.corpus_repository] || profile.corpus_repository || undefined;
+  const repositoryValue = explicitRepository ?? (settings.corpus.repository || undefined);
+  const corpusRepository = repositoryValue === undefined || /^[a-z][a-z0-9+.-]*:\/\//iu.test(repositoryValue) || /^[^/\\]+@[^/\\]+:/u.test(repositoryValue)
+    ? repositoryValue : resolve(expandHome(repositoryValue, settings.cli.home_shorthand));
   return {
     package_root: root,
+    entry_path: fileURLToPath(entry),
     identity,
     settings,
     profile,
@@ -95,8 +132,13 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     ...(dataSource === undefined ? {} : { data_source: dataSource }),
     data_location_invalid: dataLocationInvalid,
     data_location_path: dataLocationPath,
-    ...(corpusRoot ? { corpus_root: resolve(corpusRoot) } : {}),
+    ...(corpusRoot === undefined ? {} : { corpus_root: corpusRoot }),
+    ...(corpusSource === undefined ? {} : { corpus_source: corpusSource }),
+    ...(corpusRepository === undefined ? {} : { corpus_repository: corpusRepository }),
+    corpus_repository_explicit: explicitRepository !== undefined,
+    ...(options.corpus_ref === undefined ? {} : { corpus_ref: options.corpus_ref }),
     tool_schema: toolSchema as JsonObject,
+    instructions: await loadInstructionSet(root, files, files.instructions),
     definitions: composeCatalog(shipped.upstreams, profile, settings),
     authentication: authentication as ApplicationConfiguration["authentication"],
     ...(profile.application_authentication === undefined ? {} : { application_authentication: profile.application_authentication }),

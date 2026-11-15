@@ -1,16 +1,46 @@
 # API operations server
 
-`spotultra/api-operations` (package `@spotultra/server-api-operations`) interprets the Fabric, Power BI and OneLake reference corpus directly. It is reached through the `spotultra_gateway` broker like any other upstream. The corpus is the only operation format; there are no custom definitions, DAGs or import pipeline.
+`spotultra/api-operations` (package `@spotultra/server-api-operations`) interprets the Fabric, Power BI and OneLake reference corpus directly. It is reached through the `spotultra_gateway` broker like any other upstream. The corpus is the only operation format; there are no custom definitions, authored chains or import pipeline. Multi-operation chains are computed from the corpus's value sources ([0008](../decisions/0008-planned-operation-chains.md)).
 
 ## Corpus root
 
-The corpus is external and read as-is. Its root is the directory that contains `inventory-search/`. Configure it with, in order of precedence:
+The corpus is external and read as-is. Its root is the folder that contains `index.json`, with `routing-index.json`, `value-source-rules.json`, `enum/` and one folder per plane beside it. The application resolves the root in this order ([0009](../decisions/0009-corpus-installed-from-git.md)):
 
 1. `--corpus-root <directory>` on the command line;
 2. the `SPOTULTRA_CORPUS_ROOT` environment variable;
-3. `"corpus_root"` in the user profile.
+3. `"corpus_root"` in the user profile;
+4. the installed corpus, `spotultra-data/_operations`, which setup populates from the corpus's git repository.
 
-There is no default. Without a corpus root, gateway startup and offline server discovery still work, other upstreams stay available, and selecting `spotultra/api-operations` fails with `corpus_root_unconfigured`. A configured root that cannot be read fails selection with `authored_server_unavailable`.
+An explicit root (1 to 3) that does not exist fails selection with `corpus_root_missing`, naming the root and where it was given; the installed corpus is never used in its place. With no explicit root and nothing installed, selection fails with `corpus_root_unconfigured`, telling the client to run setup. In both cases gateway startup, offline discovery and other upstreams are unaffected. A root that exists but cannot be read fails selection with `authored_server_unavailable`; when `index.json` or `routing-index.json` is missing, unreadable or not valid JSON, the message names that file and `details` carries `cause: operation_corpus_unreadable` and the configured `corpus_root`. `private_host_unavailable` is reserved for a failure to host the server on loopback.
+
+## Installing the corpus
+
+`npx spotultra-mcp setup --data-home <path>` installs the corpus into `spotultra-data/_operations` from its git repository, taken from `--corpus-repository`, `SPOTULTRA_CORPUS_REPOSITORY`, `"corpus_repository"` in the profile, or the shipped default in `config/runtime.json` (`corpus.repository`, `https://github.com/JoshPitzer/spotultra-mcp-corpus.git`). A plain setup with only the data location therefore installs from that repository; the flag, the environment variable and the profile entry override it. `--corpus-ref` chooses a branch, tag or commit; the default is the repository's default branch.
+
+- **First install.** git clones without checking out into a hidden folder inside `spotultra-data`, checks out `index.json`, reads the planes it lists, and checks out only the corpus content: `index.json`, `routing-index.json`, `value-source-rules.json`, `enum/` and those plane folders. The repository's tooling, docs and README are never checked out. The copy is validated with the same reader the server uses (an unreadable index, or value sources missing or at an unsupported `schema_version`, refuses it); only then is it renamed to `_operations`. A repository with no commits is refused as `corpus_empty`, and one whose `index.json` cannot be read as `corpus_invalid`. Any failure removes the hidden folder and changes nothing.
+- **Later runs** leave an installed corpus as it is. `--update-corpus` fetches and moves to the ref recorded at install (a branch moves to its tip; a tag or commit stays) or to a new `--corpus-ref`, checks out the new content, validates it, and returns to the previous commit if it fails. Without an explicit repository it follows the repository the corpus was installed from; an explicit `--corpus-repository`, environment value or profile entry that differs is refused as another origin. The origin is read as recorded in the clone's git configuration, so a user's `url.<base>.insteadOf` rewrite (for example https to SSH) does not make it look foreign. It refuses, naming what it found, when the folder has local changes, local commits, another origin, or is not a git working tree; nothing is ever reset, stashed or discarded.
+- **When the corpus cannot be installed.** Setup still completes `spotultra-data`, prints its full report with `corpus.state` `failed`, and exits with code 1; an installed corpus stays in use. `corpus.error.code` is `corpus_git_unavailable` (no git, including macOS's git stub without the Command Line Tools), `corpus_retrieve_failed` or, on update, `corpus_fetch_failed` (with `reason` `access`, `network`, `timeout` or `other`, and git's own output in `git_output`), `corpus_empty`, `corpus_invalid`, `corpus_ref_unknown` or `corpus_git_failed`. The message says why in plain words and gives the setup command to run again. The git output patterns behind `reason` are `corpus.failure_output`.
+- git runs without a shell, with argument arrays, `--` before the repository, the timeout in `corpus.timeout_ms`, and the environment in `corpus.git_environment`, so it never prompts: no terminal prompts, an empty `GIT_ASKPASS` (which also bypasses `core.askPass` and `SSH_ASKPASS`), no Git Credential Manager dialog, no ssh askpass, and C-locale messages. Credentials already stored for git, for example in the macOS keychain, are still used.
+
+## Keeping the corpus current
+
+The corpus changes only on request, through two commands the client agent runs; the server never contacts the repository by itself, and `status` stays local.
+
+- **Finding out.** `npx spotultra-mcp corpus check` fetches from the installed corpus's origin into `spotultra-data/_operations`. A fetch moves only git's remote-tracking refs, never the files the server reads. It records the time in the clone's git configuration (`corpus.checked_config_key`) and reports `up_to_date` or `update_available`, with the installed and available commits and a preview: operations added, removed and changed, and the value-source schema version before and after. `applicable` is `false`, with `blocked_by`, when the available commit uses a schema this build cannot read (`schema_unsupported`: Spotultra MCP itself must be updated first) or when the installed copy has local changes or local commits. Setup records a check time at install too.
+- **Status.** `status` and `spotultra_status` compare the installed commit with what the last check fetched, from local refs only, and report `corpus.update`: `last_checked`, `available_commit`, `update_available` and `check_due` (no check within `corpus.check_interval_ms`, a week). `corpus.next_step` says to run `corpus check` when a check is due, and to tell the user and run `corpus update` once they agree when the last check found an update. An available update never makes the MCP non-operational.
+- **Applying.** `npx spotultra-mcp corpus update` uses the recorded data location and runs the same update as `setup --update-corpus`: it refuses local changes, local commits and an unmanaged folder; fetches; and reads the target commit's value-source schema version with `git show`. A version this build cannot read is refused as `corpus_schema_unsupported` before checkout, so the installed corpus is never replaced by one the server cannot read. Otherwise it checks out, validates, and returns to the previous commit if validation fails. The result gives `previous` and `commit`, `changes` (counts, up to `corpus.max_listed_changes` example operation IDs per kind, and the schema versions), and a message that tells the agent to tell the user what changed and that the MCP client must be restarted. A first install applies the same schema check.
+- **Exit codes.** `corpus check` exits 0 for `up_to_date` and `update_available`; both commands exit 1 for a failure, `not_installed` (the message gives the setup command) or `not_managed` (the corpus in use comes from an explicit `--corpus-root`, environment variable or profile, which setup does not manage).
+
+Status (`npx spotultra-mcp status` and the `spotultra_status` tool) reports `corpus`: `state` (`ready`, `missing`, `invalid` or `git_unavailable`), `root`, `source`, and for an installed corpus `repository`, `ref`, `commit`, `commit_date`, `local_changes` and `update`, read locally with no fetch; plus `schema_version`, `value_sources` and `next_step`. For a missing corpus, `next_step` names the setup command with the data location and the repository it installs from. The MCP client must be restarted after an install or update.
+
+## Retired operations
+
+An operation Microsoft has withdrawn stays in the corpus, marked `retired` on its `index.json` entry with `removed_on`, `evidence` and either `replaced_by` (operations to use instead, each with an optional `when`) or `no_replacement` (with a `reason`) ([0010](../decisions/0010-retired-operations.md)).
+
+- **Found, not callable.** `operation_search` returns it after the live operations, marked `retired` with the replacements' IDs, names and summaries and a one-sentence `message`. `operation_describe` returns only that. Form, compose, send, call and plan refuse it with `operation_retired`, whose message names the replacement and whose details carry the record. A plan that would look a value up through a retired operation is refused the same way.
+- **Counted apart.** `operation_hierarchy` counts retired operations as `retired_count` and lists only live actions. The value-source layer skips them. The `corpus check` and `corpus update` previews count newly retired operations separately from changed ones.
+- **Validated.** The record's shape is closed (`config/catalog/retired.json`). A replacement must exist, must not be retired and must not be the operation itself. A malformed record fails catalog build, so an install or update with it is refused and the user keeps the corpus they had.
+- **No version gate.** Stubs are published at index `1.0` and value sources `2.7`. A build without this support does not refuse them: it lists them, their cards say they are retired, and forming or planning them fails, but it could still call one ([0010](../decisions/0010-retired-operations.md)).
 
 ## Data setup
 
@@ -39,7 +69,7 @@ The client must tell the user where the file was saved. The client is never aske
 - An existing file is never overwritten: a collision gets a short random suffix before the extension (`dax-query-3f9a1c.arrow`).
 - The body is written to a hidden `.<random>.partial` file in the same folder and renamed into place when the stream ends. A failed stream (`download_incomplete`), a write failure (`download_write_failed`) or a cancellation (`operation_cancelled`) removes the partial file.
 - `request_timeout_ms` bounds a download only until its headers arrive. Error statuses still produce `api_error_response`, and a wire policy's `response_media_types` list is still enforced. The Fabric long-running result fetch downloads through the same path.
-- When the application supplied no downloads root, an operation that can return a file is refused with `download_folder_unconfigured` at compose, at a direct send and at an `lro_operation_id` continuation, before any request is sent. The refusal message tells the user to run `npx spotultra-mcp setup --data-home <path>` in the repository folder and restart the MCP client, the same wording the gateway uses in its instructions and search entry.
+- When the application supplied no downloads root, an operation that can return a file is refused with `download_folder_unconfigured` at compose, at a direct send and at an `lro_operation_id` continuation, before any request is sent. The refusal message tells the client agent to set `spotultra-data` up itself: ask the user only where the folder should live, run `npx spotultra-mcp setup --data-home <path>` in the repository folder, and have the MCP client restarted, the same wording the gateway uses in its instructions and search entry.
 
 `operation_form` lists the statuses that return a file under `file_downloads`.
 
@@ -58,6 +88,34 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 | `operation_compose` | Build an exact request from slot-keyed input and return an account-bound, single-use digest for review. Sends nothing. |
 | `operation_send` | Send a composed request once by its digest; a read may instead be sent with `id`, `operation_sha256` and `input`. Also follows a `resume_token` or `lro_operation_id` with declared follow-up reads. |
 | `operation_call` | Execute one read directly. Writes are refused with `compose_required`. |
+| `operation_plan` | Compute the backward chain for a goal from the corpus's value sources: steps, where every input's value comes from, open questions and blocked inputs. Offline. |
+| `operation_run` | Run a plan with no open questions: read lists to their end, match, carry values between steps, repeat per record, and stop for answers and for confirmation before any write. Continue, answer, confirm or read held results by `run_id`. |
+
+## Value sources
+
+A corpus publishes, per operation, `operation-contract/operation-contract-value-source.json`, and once, beside `index.json`, `value-source-rules.json`. Together they give every input of every operation one kind (`identity`, `fixed_values`, `person`, `same_record`, `option`, `runtime` or `gap`) and, where the kind needs one, one source. The server reads them as-is when it is selected and validates them against the shape in `config/sources/shape.json`:
+
+- no rules file: value sources are unavailable, with the reason; every other tool works;
+- a rules file with an unsupported `schema_version`, or a shape the server does not understand: unavailable, naming the file and the JSON path;
+- a per-operation file that is missing or has an unknown shape: the layer is degraded, and only that operation cannot be planned.
+
+`operation_form` and `operation_describe` add `value_sources` with the operation's records, lists and choices, or `{ status: "unavailable", code, reason }`. When value sources are available, the form leaves out the superseded value-directory `instructions`; when they are not, it keeps them.
+
+## Planned chains
+
+`operation_plan` takes `goal { operations, need: { said } }` and `answers` keyed by the refs the plan returns. `operations` is the operation that achieves the outcome, or several in the order they run for each record. The plan starts from the goal operations and follows each identity input to the one list that supplies it, binding that list's inputs as its context states, and so on to the root. It returns the steps in order, every input with its state and binding, questions (each with why it is needed and the answer forms it accepts), and blocked inputs. It is runnable when nothing is open or blocked. A plan that writes needs the person's stated reason.
+
+Answers carry `from`. An answer `from: "person"` must include `said`; `from: "client"` is accepted only for options; `from: "run"` is for tokens a run issued. Names, ids, existing values, fixed-value words and `external:*` gap values must appear in `said`. An identity is answered with `match` (member-value pairs on the members the question offers), `id`, `token`, `set` (`"all"` or `{ where }` on the list's conditions), `each` (several named elements), or `same_as` another input. A value from the record being processed is `from_record`. A branch of a choice is `branch`.
+
+`operation_run` starts with the plan's `plan_sha256` and the same goal and answers, and refuses if the recomputed plan differs or is not runnable. Then:
+
+- Reads run on their own, under the read budget in `config/runs/limits.json`.
+- Zero or several matches stop the run with candidate tokens for the person to choose from.
+- Before any write the run stops with `needs_confirmation`, and `{ run_id, confirm: digest }` sends exactly the confirmed requests.
+- Sets run one record or one request at a time; the run continues only on `completed`, and every write is sent once.
+- `{ run_id, continue: true }` resumes a pause, `{ run_id, answers }` changes answers before any write has been sent, and `{ run_id, read: { step | items | confirmation, offset, limit } }` pages through held records and results.
+- Runs and tokens are held in memory, bound to the signed-in account, and expire.
+- Where a producer's result is fetched by an operation the plan does not include (`state.result`), the plan and the run list it under `follow_ups`; the run does not fetch it.
 
 ## Flow
 
@@ -67,7 +125,7 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 4. Reads: `operation_call`, or `operation_send` with `id`, `operation_sha256` and `input`.
 5. Writes: `operation_compose`, review the composed request, then `operation_send` with the returned digest. A write cannot be sent without composing first.
 
-`operation_sha256` identifies the corpus operation; the gateway's `schema_sha256` identifies the MCP tool definition. They are separate checks. Requests are never replayed automatically; inspect accepted, partial and uncertain outcomes before continuing.
+`operation_sha256` identifies the corpus operation; the gateway's `schema_sha256` identifies the MCP tool definition. They are separate checks. Requests are never replayed automatically; inspect accepted, partial and uncertain outcomes before continuing. A write whose outcome was uncertain is remembered for the account for 24 hours (in memory): composing or sending exactly the same request again is refused with `write_outcome_uncertain` for that period, telling the client to read the current state first; planned runs follow the same rule.
 
 Execution uses the explicitly selected Microsoft account. Operations whose contract requires application identity need confidential application credentials in the same tenant. The server never opens a browser.
 

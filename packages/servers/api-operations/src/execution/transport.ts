@@ -33,13 +33,31 @@ function mediaTypeEssence(value: string): string {
   return value.split(transport.media_type_parameter_separator)[0]!.trim().toLowerCase();
 }
 
+const owners = new WeakMap<ReadableStream<Uint8Array>, Response>();
+
+export function heldBody(response: Response): ReadableStream<Uint8Array> | null {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const chunk = await reader.read();
+      if (chunk.done) controller.close();
+      else controller.enqueue(chunk.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  }, { highWaterMark: 0 });
+  owners.set(body, response);
+  return body;
+}
+
 function download(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, overlay: ResponseOverlay, observation: TransportObservation): TransportResponse {
   if (overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) {
     void response.body?.cancel().catch(() => undefined);
     throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
   }
-  if (response.body) observation.downloads.push(response.body);
-  return { status: response.status, headers, body: response.body, media_type: mediaType };
+  const body = heldBody(response);
+  if (body) observation.downloads.push(body);
+  return { status: response.status, headers, body, media_type: mediaType };
 }
 
 async function readBody(response: Response, maximum: number, deadline: AbortSignal): Promise<Buffer> {
@@ -117,7 +135,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       await response.body?.cancel().catch(() => undefined);
       return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
     }
-    if (!failed && overlay.download?.(response.status) === true) {
+    if (!failed && (overlay.download?.(response.status) === true || overlay.final?.(response.status) === true)) {
       bounds.onabort = null;
       return download(response, resultHeaders, mediaType, overlay, observation);
     }

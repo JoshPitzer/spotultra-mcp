@@ -1,7 +1,6 @@
 {
-  "dataset_directory": "inventory-search",
   "inventory_index": "index.json",
-  "routing_index": "index-inventory-search.json",
+  "routing_index": "routing-index.json",
   "enum_directory": "enum",
   "enum_document": "enum.json",
   "documents": {

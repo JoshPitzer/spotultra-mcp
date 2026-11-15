@@ -27,6 +27,14 @@ export async function readJson(path: string, maxBytes?: number): Promise<unknown
   }
 }
 
+export async function readText(path: string): Promise<string> {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path));
+  } catch {
+    throw new GatewayError("package_invalid", "A shipped resource could not be read.");
+  }
+}
+
 export async function applicationPackage(entry: string): Promise<{ root: string; manifest: JsonObject }> {
   let directory = dirname(fileURLToPath(entry));
   while (true) {

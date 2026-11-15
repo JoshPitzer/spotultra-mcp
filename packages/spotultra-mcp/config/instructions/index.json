@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "name": "servers",
+      "description": "Which server fits what the user wants. Load first when the server is not yet known."
+    },
+    {
+      "name": "servers/fabric-core",
+      "description": "Microsoft's server for the Fabric platform itself, limited to what the signed-in user can access. Search it when the request is about a workspace or an item as a thing (finding it, who can use it, how it is organised or defined) rather than about the data inside it.",
+      "related": [
+        "calling/writes",
+        "servers/rest-api"
+      ]
+    },
+    {
+      "name": "servers/power-bi",
+      "description": "Three Microsoft servers for Power BI semantic models and reports. Load when the request concerns a model or report and you must choose between getting answers from it, changing it, and finding it."
+    },
+    {
+      "name": "servers/power-bi/query",
+      "description": "Microsoft's read-only server for the data and structure of a semantic model or report you can already identify. Search it when the user wants figures from a model, or wants to know what a model or report contains.",
+      "related": [
+        "servers/power-bi/discovery",
+        "servers/rest-api"
+      ]
+    },
+    {
+      "name": "servers/power-bi/authoring",
+      "description": "Microsoft's server for editing the design of a semantic model through a connected session. Search it when the user wants the model itself to work differently: its calculations, its structure or who may see which data.",
+      "related": [
+        "calling/writes"
+      ]
+    },
+    {
+      "name": "servers/power-bi/discovery",
+      "description": "Microsoft's Fabric IQ server, which finds reports and semantic models by meaning rather than exact name. Search it when the user cannot say exactly which report or model they mean, or wants a quick answer without choosing one.",
+      "related": [
+        "servers/power-bi/query"
+      ]
+    },
+    {
+      "name": "servers/data-engines",
+      "description": "Microsoft's servers that run a query language directly against stored data, outside any semantic model. Load when the user wants rows from a warehouse, a lakehouse or a real-time database and you must pick the engine."
+    },
+    {
+      "name": "servers/data-engines/warehouse",
+      "description": "Microsoft's server for T-SQL against a Warehouse or the tables of a Lakehouse. Search it when the user wants to read or change tabular data stored there.",
+      "related": [
+        "calling/item-context",
+        "calling/writes"
+      ]
+    },
+    {
+      "name": "servers/data-engines/eventhouse",
+      "description": "Microsoft's server for KQL against an Eventhouse database, where streaming and time-stamped data lands. Search it when the user asks about events, logs or telemetry held there.",
+      "related": [
+        "calling/item-context"
+      ]
+    },
+    {
+      "name": "servers/item-servers",
+      "description": "Microsoft's servers that each work on one existing item and need that item's IDs. Load when the request is about one particular Activator, Operations Agent, Data Agent or Ontology.",
+      "related": [
+        "calling/item-context"
+      ]
+    },
+    {
+      "name": "servers/item-servers/activator",
+      "description": "Microsoft's server for one Activator item, which watches data and acts when a condition is met. Search it when the user asks about that item's rules or what they have triggered.",
+      "related": [
+        "calling/item-context",
+        "calling/writes"
+      ]
+    },
+    {
+      "name": "servers/item-servers/operations-agent",
+      "description": "Microsoft's servers for one Operations Agent, an autonomous agent that watches a process and acts on it. Search them when the user asks what that agent is doing or how it is set up.",
+      "related": [
+        "calling/item-context",
+        "calling/writes"
+      ]
+    },
+    {
+      "name": "servers/item-servers/data-agent",
+      "description": "Microsoft's server for one published Data Agent, a question-answering agent its owner built over chosen data. Search it when the user wants a question put to that agent.",
+      "related": [
+        "calling/item-context"
+      ]
+    },
+    {
+      "name": "servers/item-servers/ontology",
+      "description": "Microsoft's server for one Ontology item, a model of business concepts and how they relate. Search it when the user asks what that ontology holds or wants a question answered from it.",
+      "related": [
+        "calling/item-context"
+      ]
+    },
+    {
+      "name": "servers/learn",
+      "description": "Microsoft's public documentation server: no sign-in, and no knowledge of the user's tenant. Search it when the user asks how a product works or how to do something, not about their own content."
+    },
+    {
+      "name": "servers/rest-api",
+      "description": "Spotultra's own server over the Fabric, Power BI and OneLake REST operations in this installation's catalog. The fallback: search it only when the fitting Microsoft server has no tool for what the user wants.",
+      "related": [
+        "calling/writes",
+        "troubleshooting/downloads"
+      ]
+    },
+    {
+      "name": "servers/rest-api/plans",
+      "description": "Reaching an outcome through REST operations when an input has to be looked up by name, the outcome applies to every record that meets a condition, or it takes more than one operation: plan it backward from the goal and let the server carry the values. Load before chaining REST calls yourself.",
+      "related": [
+        "calling/writes"
+      ]
+    },
+    {
+      "name": "servers/rest-api/corpus-updates",
+      "description": "Keeping this installation's operations corpus current: when to check its repository for a newer commit, how to apply an update, and what to tell the user. Load when spotultra_status says a corpus check is due or an update was found, or when the user asks whether the operations are current."
+    },
+    {
+      "name": "calling",
+      "description": "How to search, describe and call a tool, find the IDs an item-bound server needs, and confirm a write. Load before the first call."
+    },
+    {
+      "name": "calling/discover",
+      "description": "List the servers, and list one server's tools.",
+      "related": [
+        "calling/item-context"
+      ]
+    },
+    {
+      "name": "calling/describe-and-call",
+      "description": "Get a tool's input schema and run it; how to read the result.",
+      "related": [
+        "calling/writes",
+        "troubleshooting/calls"
+      ]
+    },
+    {
+      "name": "calling/item-context",
+      "description": "Find the workspace and item IDs that a server bound to one item needs."
+    },
+    {
+      "name": "calling/writes",
+      "description": "What to confirm with the user before any call that creates, changes or deletes."
+    },
+    {
+      "name": "troubleshooting",
+      "description": "A call was refused or failed, or a file download was refused."
+    },
+    {
+      "name": "troubleshooting/calls",
+      "description": "What each refusal or error code means and what to do next."
+    },
+    {
+      "name": "troubleshooting/downloads",
+      "description": "File downloads refused, or the data folder not ready."
+    }
+  ]
+}

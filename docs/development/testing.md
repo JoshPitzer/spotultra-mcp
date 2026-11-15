@@ -13,7 +13,47 @@ The test script compiles and bundles first, then uses Node 26's built-in runner.
 
 ## Current state
 
-Since [0005](../decisions/0005-corpus-driven-api-operations.md) the `api-operations` package has no tests. Application tests that referred to shipped definitions, authored resources or the old tool names were updated or removed and have not been re-run.
+On 2026-11-13, after the onboarding command, status entry and instructions notice were added, the application, authentication, gateway and upstream suites passed 147 tests with zero failures, cancellations or skips. After login was changed to report the failing resource and keep the resources that signed in, the same suites passed 149 tests. After `spotultra_status` and `spotultra_instructions` were added and the startup instructions made fixed, they passed 150 tests. This run used temporary directories and local listeners only.
+
+Since [0005](../decisions/0005-corpus-driven-api-operations.md) the `api-operations` package had no tests. On 2026-11-13, with the planned chains of [0008](../decisions/0008-planned-operation-chains.md), it gained 62, under `packages/servers/api-operations/test/`:
+
+| File | Coverage |
+| --- | --- |
+| `sources.test.mjs` | Value-source loading: available, unavailable (no rules file, unsupported version, unknown rules key, invalid JSON), degraded with the file and JSON path for each per-operation shape failure; slot-key mapping; word mapping; the check that a value appears in the person's words. |
+| `planning.test.mjs` | Supplier lists take no optional input from answers; `same_as` only within one list; derived discriminators set; My workspace blocks; no value-directory guidance. Questions, chain order, bindings and filters; deterministic plan digests; refusal of client values, missing or non-matching `said`, and unknown refs; fixed values, choices, external and other gaps; per-record goals tied by `same_as` and `from_record`; one set per plan; hand-overs with state. |
+| `runs.test.mjs` | Runner behaviour through a fake invoker, including the findings of the independent review (uncertain writes remembered across runs, identity conditions resolved by id, meanings on numeric identities, per-record conditions on incomplete lists, element requirements and limits for named elements and shared limits, allowed values for copied fields, multi-list read goals, stated answers in every response): a read-only chain, zero and several matches and a candidate chosen by the person, confirmation and digest binding, splitting at the element limit, per-record ordering with a failure partway, uncertain writes never resent, `many.requires` exclusions, empty and oversized sets, conditions on another resource, Retry-After on reads, dependent second confirmations, long-running pauses, state-tracked jobs, account binding and refused plans. |
+| `corpus.test.mjs` | The real runtime, executor and invoker against a configured corpus release with a stubbed `fetch`: continuation paging read to the end, a filter sent, and exactly one write with the expected body after confirmation; an uncertain write refused afterwards by both routes, in both directions; the form without superseded instructions. It runs only when `SPOTULTRA_TEST_CORPUS_ROOT` names a release that publishes value sources, and is skipped otherwise. |
+
+The application gained `packages/spotultra-mcp/test/corpus-install.test.mjs` ([0009](../decisions/0009-corpus-installed-from-git.md)): nineteen in-process tests against temporary fixture git repositories covering:
+
+- a first install of only the corpus content;
+- leaving an install alone, fast-forward updates and new planes;
+- refusal of local changes, local commits, a foreign origin and an unmanaged folder, with nothing discarded;
+- an update without an explicit repository following the installed origin;
+- validation failures on install and on update, the update returning to the previous commit, and a repository whose index cannot be read;
+- pinned tags;
+- missing git (also macOS's git stub without the Command Line Tools), an unreachable or missing repository, a repository with no commits, and option-like input;
+- a repository that answers 401 over HTTP: a control run shows git would otherwise call the configured askpass helper, and the shipped git environment stops it, reporting `reason` `access`;
+- a refused connection reported as `network` and a silent server reported as `timeout`;
+- the status fields and the next step for a missing corpus;
+- keeping the corpus current: an update's summary of operations added, removed and changed and of the schema version; a commit at a schema version this build cannot read, refused before checkout on update and on first install, and reported as not applicable by a check; a check that previews an update without changing the corpus, after which status reports it locally, and a check reported as due after the interval; local changes that block an update without being discarded; and a corpus that is not installed, not managed by setup, unreachable, or a machine without git;
+- an update that retires an operation, counted as retired rather than changed.
+
+`packages/spotultra-mcp/test/setup-corpus.test.mjs` runs the built CLI end to end: the shipped default is the official repository; a plain `setup --data-home` creates `spotultra-data` and `_operations` and installs from the shipped default; an existing `spotultra-data` without `_operations` keeps its files and gains the corpus; an installed corpus is left alone and moves only with `--update-corpus`; the flag, the environment variable and the profile each replace the default; an unreachable default, an empty default, a default that needs credentials and a machine without git each leave `spotultra-data` set up, explain the cause and exit 1, with no prompt; `corpus check` finds an update that `spotultra_status` then reports, and `corpus update` applies it and says what changed and that the client must be restarted; a commit at an unreadable schema version is shown as not applicable and refused, with the installed corpus kept; and `corpus check` without an installed corpus names the setup command.
+
+Every CLI test runs git through `test/corpus-fixture.mjs`: network transports are disabled (`GIT_ALLOW_PROTOCOL`), the system and global git configuration are ignored, and the shipped default is rewritten to a local fixture repository with `url.<base>.insteadOf`, so no test reaches the real repository. The corpus tests skip with the reason stated when git is not installed. The lifecycle tests cover `corpus_root_missing` for an explicit root and `corpus_root_unconfigured` for a missing install.
+
+Retired operations ([0010](../decisions/0010-retired-operations.md)) are covered by `packages/servers/api-operations/test/retired.test.mjs`, five tests on fixture corpora:
+
+- search returns retired operations after live ones, with their replacements and message; describe returns only the retirement; a lookup by method and path still finds one; hierarchy counts them apart;
+- form, compose, send, call, plan and the executor refuse them with `operation_retired`, naming the replacement;
+- the value-source layer skips them;
+- thirteen malformed records (an unknown, retired or self replacement, both or neither of `replaced_by` and `no_replacement`, an empty or duplicate list, a bad or missing date, blank evidence, an extra key, a blank `when` or `reason`) each refuse the corpus;
+- a revision reports retired operations, and a change counts newly retired operations apart from changed ones.
+
+`planning.test.mjs` adds a plan refused when its goal, or a lookup it needs, is a retired operation, against a control where the same lookup is planned.
+
+The full suite, run with `SPOTULTRA_TEST_CORPUS_ROOT` set to a corpus root (the folder that contains `index.json`) whose value sources are at schema 2.7, passed 251 tests with zero failures, cancellations or skips. Without that variable the five `corpus.test.mjs` tests skip and the other 246 pass. No test clones a real corpus repository or writes to a user's `spotultra-data`. No Microsoft call was made; the tests use synthetic data, a fake invoker or a stubbed `fetch`. Acceptance testing against the tenant is done separately and is not part of `npm test`.
 
 ## API/data result before 0005
 

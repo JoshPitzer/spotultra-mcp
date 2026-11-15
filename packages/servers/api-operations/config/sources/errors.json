@@ -1,0 +1,32 @@
+{
+  "unavailable": {
+    "code": "value_sources_unavailable",
+    "rules_missing": ["The configured corpus has no ", " file, so value sources are unavailable. Everything else works; planning needs a corpus release that publishes value sources."],
+    "rules_unreadable": ["The value-source rules file ", " is not valid JSON."],
+    "rules_shape": ["The value-source rules file ", " does not have the shape this server understands: "],
+    "schema_unsupported": ["The value-source rules file declares schema_version ", ", which this server does not understand. Supported: "]
+  },
+  "operation": {
+    "code": "value_source_unavailable",
+    "missing": ["The value-source file is missing: "],
+    "unreadable": ["The value-source file is not valid JSON: "],
+    "shape": ["The value-source file does not have the shape this server understands: "],
+    "identity": ["The value-source file names a different operation, plane or rules file: "],
+    "schema": ["The value-source file declares a schema_version other than its rules file: "]
+  },
+  "violations": {
+    "unknown_key": ["unknown key ", " at "],
+    "missing_key": ["missing key ", " at "],
+    "wrong_type": ["expected ", " at "],
+    "unknown_value": ["unknown value ", " at "],
+    "no_shape": ["no known shape matches at "],
+    "exactly_one": ["exactly one of ", " is required at "],
+    "keys_differ": ["the keys differ from the known vocabulary ", " at "],
+    "separator": "; ",
+    "list_separator": ", ",
+    "path_root": "$",
+    "path_member": ".",
+    "index_open": "[",
+    "index_close": "]"
+  }
+}

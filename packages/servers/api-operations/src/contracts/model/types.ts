@@ -9,7 +9,7 @@ export type DescriptorType = ScalarType | "array" | "object" | "binary";
 
 export type ResponseDescriptorType = DescriptorType | "dynamic_scalar_record";
 
-export type RequestDescriptorType = ScalarType | "array" | "object" | "binary" | "dynamic_scalar";
+export type RequestDescriptorType = ScalarType | "array" | "object" | "binary" | "dynamic_scalar" | "discriminated_scalar";
 
 export type JsonScalar = string | number | boolean | null;
 
@@ -219,6 +219,7 @@ export interface DiscriminatorBranch {
 export interface DiscriminatorMemberType {
   readonly path: string;
   readonly type: ScalarType;
+  readonly format?: string;
 }
 
 export interface DiscriminatorDefinition {

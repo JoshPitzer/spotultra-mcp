@@ -9,6 +9,7 @@ export interface DataLayoutSettings {
   readonly user_directory: string;
   readonly servers_directory: string;
   readonly downloads_directory: string;
+  readonly corpus_directory: string;
 }
 
 export interface DataSetupReport {
@@ -42,7 +43,8 @@ function serverId(value: unknown): value is string {
 
 function checkSettings(settings: DataLayoutSettings): void {
   const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory];
-  if (!names.every(segment) || settings.user_directory === settings.downloads_directory) {
+  const corpus = typeof settings.corpus_directory === "string" && /^_?[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(settings.corpus_directory);
+  if (!names.every(segment) || !corpus || new Set([settings.user_directory, settings.downloads_directory, settings.corpus_directory]).size !== 3) {
     refuse("data_configuration_invalid", "The data-directory layout is invalid.");
   }
 }

@@ -6,6 +6,8 @@ The first implementation is stdio-first: a progressive broker, the tested Micros
 
 Follow the root [repository instructions](../../AGENTS.md).
 
+[Client agent guidance](client-agent-onboarding.md) describes `spotultra_status`, the layered `spotultra_instructions` pages and the setup they cover: data directory, Azure CLI, tenant, sign-in option, the optional Entra app, sign-in and client registration.
+
 The [API operations guide](api-operations.md) covers the first authored server, its corpus root and data setup.
 
 The [Microsoft upstream test inventory](microsoft-upstream-test-inventory.md) lists the remote Microsoft MCP servers to test and what has been observed.

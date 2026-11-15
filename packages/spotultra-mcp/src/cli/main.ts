@@ -1,9 +1,14 @@
 #!/usr/bin/env node
+import type { JsonObject } from "@spotultra/gateway-core";
 import { parseArguments } from "./arguments.js";
-import { createApplication, createLocalAuthentication } from "../composition/application.js";
+import { fill } from "../configuration/text.js";
+import { corpusInspector, createApplication, createLocalAuthentication } from "../composition/application.js";
+import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
+import { programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
-import { dataLocationWarning, dataSourceLabel, dataStatus } from "../data/status.js";
-import { loadConfiguration, loadRuntimeSettings, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { dataLocationWarning, dataSourceLabel } from "../data/status.js";
+import { loadConfiguration, loadRuntimeSettings, loadSetupGuidance, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { statusReport } from "../onboarding/state.js";
 import { errorResult } from "../server/create-server.js";
 import { serveApplication } from "../transports/stdio/serve.js";
 
@@ -12,7 +17,8 @@ try {
   const { settings } = await loadRuntimeSettings(import.meta.url);
   const arguments_ = parseArguments(process.argv.slice(2), settings.cli);
   loginCommand = arguments_.command === "login";
-  if (arguments_.command === "help") process.stdout.write(settings.help);
+  if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
+  else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url));
   else {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}\n`);
@@ -27,9 +33,26 @@ try {
         servers: Object.keys(settings.authored_servers),
       });
       await saveDataLocation(configuration, reply.data_root);
-      process.stdout.write(`${JSON.stringify({ ...reply, source, recorded_in: configuration.data_location_path }, null, 2)}\n`);
+      const corpus = await setupCorpus({
+        data_root: reply.data_root,
+        directory: settings.data.corpus_directory,
+        ...(configuration.corpus_repository === undefined ? {} : { repository: configuration.corpus_repository }),
+        repository_explicit: configuration.corpus_repository_explicit,
+        ...(configuration.corpus_ref === undefined ? {} : { ref: configuration.corpus_ref }),
+        update: arguments_.update_corpus,
+        program: programFor(configuration),
+        settings: settings.corpus,
+        inspector: corpusInspector,
+      }).catch((error: unknown): JsonObject => ({ state: "failed", ...errorResult(error) }));
+      process.stdout.write(`${JSON.stringify({ ...reply, source, recorded_in: configuration.data_location_path, corpus }, null, 2)}\n`);
+      if (corpus.error !== undefined) process.exitCode = 1;
+    } else if (arguments_.command === "corpus_check" || arguments_.command === "corpus_update") {
+      const maintain = arguments_.command === "corpus_check" ? checkCorpus : updateCorpus;
+      const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });
+      process.stdout.write(`${JSON.stringify(reply, null, 2)}\n`);
+      if (reply.error !== undefined || reply.state === "not_installed" || reply.state === "not_managed") process.exitCode = 1;
     } else if (arguments_.command === "serve") {
-      const application = await createApplication(configuration);
+      const application = await createApplication(configuration, () => loadConfiguration(import.meta.url, arguments_.configuration));
       try {
         serveApplication(configuration, application);
       } catch (error) {
@@ -46,7 +69,7 @@ try {
           ...(arguments_.resource ? { resource: arguments_.resource } : {}),
         });
         await saveAuthenticationProfile(configuration);
-      } else if (arguments_.command === "status") reply = { data: await dataStatus(configuration), authentication: await authentication.status() };
+      } else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
       else reply = await authentication.logout();
       process.stdout.write(`${JSON.stringify(reply, null, 2)}\n`);
     }

@@ -7,6 +7,7 @@ export interface Arguments {
   readonly configuration: ConfigurationOptions;
   readonly resource?: string;
   readonly consent: boolean;
+  readonly update_corpus: boolean;
 }
 
 function invalid(message: string, token = ""): never {
@@ -65,10 +66,12 @@ export function parseArguments(values: readonly string[], cli: CliSettings): Arg
   const command = help ? "help" : commandFor(positional, cli);
   if (command !== "help" && (flags.has("consent") || strings.resource) && command !== "login") invalid(cli.messages.login_only);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
+  if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
   const { resource, ...configuration } = strings;
   return {
     command,
     consent: flags.has("consent"),
+    update_corpus: flags.has("update_corpus"),
     ...(resource ? { resource } : {}),
     configuration,
   };

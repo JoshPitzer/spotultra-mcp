@@ -2,10 +2,13 @@ import type { ApplicationAuthenticationConfiguration, AuthenticationSettings } f
 import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } from "@spotultra/gateway-core";
 import type { DataLayoutSettings } from "../data/setup.js";
 
-export type CommandName = "setup" | "status" | "login" | "logout" | "help";
-export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "tenant_id" | "client_id" | "auth_mode" | "resource";
-export type FlagOption = "consent" | "stdio";
+export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "login" | "logout" | "onboarding" | "help";
+export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource";
+export type FlagOption = "consent" | "stdio" | "update_corpus";
+export type CorpusSource = "option" | "environment" | "profile" | "installed";
+export type CorpusState = "ready" | "missing" | "invalid" | "git_unavailable";
 export type DataSource = "option" | "environment" | "record";
+export type OnboardingStep = "data" | "sign_in" | "account";
 export type DataState = "ready" | "not_set_up" | "missing" | "not_created" | "record_invalid";
 
 export interface CliSettings {
@@ -16,7 +19,33 @@ export interface CliSettings {
   readonly option_prefix: string;
   readonly value_separator: string;
   readonly home_shorthand: string;
-  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "waiting", string>>;
+  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "waiting", string>>;
+}
+
+export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
+  | "not_repository" | "foreign_origin" | "local_changes" | "local_commits" | "left_alone" | "installed" | "updated" | "current" | "root_missing" | "placeholder_data_home" | "no_default"
+  | "schema_unsupported" | "schema_blocked" | "changes_blocked" | "commits_blocked" | "update_available" | "up_to_date" | "not_managed"
+  | "change_summary" | "schema_same" | "schema_changed" | "unknown_version" | "never_checked";
+export type CorpusStatusStep = Exclude<CorpusState, "missing"> | "current" | "update_available" | "check_due";
+
+export interface CorpusSettings {
+  readonly repository: string | null;
+  readonly git_command: string;
+  readonly timeout_ms: number;
+  readonly max_buffer_bytes: number;
+  readonly ref_config_key: string;
+  readonly staging_prefix: string;
+  readonly max_listed_changes: number;
+  readonly checked_config_key: string;
+  readonly check_interval_ms: number;
+  readonly git_environment: Readonly<Record<string, string>>;
+  readonly failure_output: Readonly<Record<"git_missing" | "access" | "network", readonly string[]>>;
+  readonly sources: Readonly<Record<CorpusSource, string>>;
+  readonly messages: Readonly<Record<CorpusMessage, string>> & {
+    readonly reasons: Readonly<Record<"access" | "network" | "timeout" | "other", string>>;
+    readonly install_steps: Readonly<Record<"install" | "without_data" | "unconfigured", string>>;
+    readonly status: Readonly<Record<CorpusStatusStep, string>>;
+  };
 }
 
 export interface DataMessages {
@@ -30,6 +59,25 @@ export interface DataMessages {
   readonly status: Readonly<Record<Exclude<DataState, "record_invalid">, string>>;
 }
 
+export interface ToolSettings {
+  readonly name: string;
+  readonly description: string;
+  readonly annotations: Record<string, boolean>;
+  readonly input_schema: JsonObject;
+}
+
+export interface InstructionPage {
+  readonly name: string;
+  readonly description: string;
+  readonly related: readonly string[];
+  readonly content: string;
+}
+
+export interface InstructionSet {
+  readonly content: string;
+  readonly topics: readonly InstructionPage[];
+}
+
 export interface RuntimeSettings {
   readonly schema_version: number;
   readonly instructions: string;
@@ -39,10 +87,25 @@ export interface RuntimeSettings {
   readonly profile_max_bytes: number;
   readonly stdio: { readonly max_buffer_bytes: number; readonly max_subscriptions: number };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
-  readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root", string>>;
+  readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;
+  readonly corpus: CorpusSettings;
   readonly data: DataLayoutSettings;
   readonly data_messages: DataMessages;
   readonly downloads_notice: Readonly<Record<DataState, string>>;
+  readonly tools: {
+    readonly instructions: ToolSettings & Readonly<Record<"next_heading" | "next_hint" | "related_heading" | "parent_label" | "first_page_label" | "unknown_topic", string>>;
+    readonly status: ToolSettings;
+  };
+  readonly onboarding: {
+    readonly incomplete: string;
+    readonly complete: string;
+    readonly restart: string;
+    readonly restart_step: string;
+    readonly separator: string;
+    readonly pending: Readonly<Record<OnboardingStep, string>>;
+    readonly actions: Readonly<Record<OnboardingStep, string>>;
+    readonly server: { readonly name: string; readonly command: string };
+  };
   readonly cli: CliSettings;
   readonly authored_host: {
     readonly hostname: string;
@@ -82,6 +145,7 @@ export interface UserProfile {
     readonly client_id?: string;
   };
   readonly corpus_root?: string;
+  readonly corpus_repository?: string;
   readonly disabled_servers?: readonly string[];
   readonly additional_servers?: readonly UpstreamDefinition[];
 }
@@ -90,6 +154,8 @@ export interface ConfigurationOptions {
   readonly home?: string;
   readonly data_home?: string;
   readonly corpus_root?: string;
+  readonly corpus_repository?: string;
+  readonly corpus_ref?: string;
   readonly profile?: string;
   readonly tenant_id?: string;
   readonly client_id?: string;
@@ -99,6 +165,7 @@ export interface ConfigurationOptions {
 export interface ApplicationConfiguration {
   readonly application_authentication?: ApplicationAuthenticationConfiguration;
   readonly package_root: string;
+  readonly entry_path: string;
   readonly identity: { readonly name: string; readonly version: string };
   readonly settings: RuntimeSettings;
   readonly profile: UserProfile;
@@ -109,7 +176,12 @@ export interface ApplicationConfiguration {
   readonly data_location_invalid: boolean;
   readonly data_location_path: string;
   readonly corpus_root?: string;
+  readonly corpus_source?: CorpusSource;
+  readonly corpus_repository?: string;
+  readonly corpus_repository_explicit: boolean;
+  readonly corpus_ref?: string;
   readonly tool_schema: JsonObject;
+  readonly instructions: InstructionSet;
   readonly definitions: readonly UpstreamDefinition[];
   readonly authentication: {
     readonly mode: "own-app" | "microsoft-cli";

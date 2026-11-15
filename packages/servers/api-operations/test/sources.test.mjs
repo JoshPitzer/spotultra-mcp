@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { loadValueSources, slotKeyOf, valueSourceView } from "../dist/src/sources/index.js";
+import { mapAllowedValue, statedIn } from "../dist/src/planning/index.js";
+import { documentOf, operationIds, rulesDocument, shape, version } from "./fixtures/chains.mjs";
+
+const layout = JSON.parse(await readFile(new URL("../config/sources/layout.json", import.meta.url), "utf8"));
+const rulesPath = layout.rules_file;
+const operations = operationIds.map((id) => ({ id, plane: documentOf(id).plane, reference_id: id.split("/")[1] }));
+
+function documentPath(id) {
+  return `${id}/${layout.operation_document}`;
+}
+
+function reader({ rules = rulesDocument(), documents = {}, missing = [] } = {}) {
+  return async (path) => {
+    if (missing.includes(path)) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    if (path === rulesPath) return typeof rules === "string" ? rules : JSON.stringify(rules);
+    const id = operationIds.find((candidate) => documentPath(candidate) === path);
+    if (id === undefined) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    return JSON.stringify(documents[id] ?? documentOf(id));
+  };
+}
+
+test("a corpus that publishes valid value sources is available and every fixture operation loads", async () => {
+  const layer = await loadValueSources(reader(), operations);
+  assert.equal(layer.status, "available");
+  assert.equal(layer.schema_version, version);
+  assert.equal(layer.failures.length, 0);
+  for (const id of operationIds) assert.equal(layer.operation(id).document.spotultra_id, id.split("/")[1]);
+  const view = valueSourceView(layer, "fabric/3");
+  assert.equal(view.status, "available");
+  assert.equal(view.members.length, 3);
+});
+
+test("a corpus without the rules file reports value sources unavailable and names the file", async () => {
+  const layer = await loadValueSources(reader({ missing: [rulesPath] }), operations);
+  assert.equal(layer.status, "unavailable");
+  assert.equal(layer.code, "value_sources_unavailable");
+  assert.match(layer.reason, /value-source-rules\.json/u);
+  assert.deepEqual(valueSourceView(layer, "fabric/3"), { status: "unavailable", code: layer.code, reason: layer.reason });
+});
+
+test("an unsupported schema version is refused with the version named", async () => {
+  const layer = await loadValueSources(reader({ rules: { ...rulesDocument(), schema_version: "9.9" } }), operations);
+  assert.equal(layer.status, "unavailable");
+  assert.match(layer.reason, /"9\.9"/u);
+  assert.match(layer.reason, new RegExp(version.replace(".", "\\."), "u"));
+});
+
+test("a rules file with an unknown key or unreadable JSON is unavailable", async () => {
+  const extra = await loadValueSources(reader({ rules: { ...rulesDocument(), new_section: ["x"] } }), operations);
+  assert.equal(extra.status, "unavailable");
+  assert.match(extra.reason, /unknown key new_section at \$/u);
+  const broken = await loadValueSources(reader({ rules: "{" }), operations);
+  assert.equal(broken.status, "unavailable");
+  assert.match(broken.reason, /not valid JSON/u);
+});
+
+test("a shape change in one operation degrades the layer, names the path and leaves the others available", async () => {
+  const document = structuredClone(documentOf("fabric/3"));
+  document.members[2].many.new_key = 1;
+  const kind = structuredClone(documentOf("fabric/2"));
+  kind.lists[0].paging.by = "cursor";
+  const layer = await loadValueSources(reader({ documents: { "fabric/3": document, "fabric/2": kind }, missing: [documentPath("fabric/4")] }), operations);
+  assert.equal(layer.status, "degraded");
+  const problems = Object.fromEntries(layer.failures.map((failure) => [failure.id, failure.problem]));
+  assert.match(problems["fabric/3"], /unknown key new_key at \$\.members\[2\]\.many/u);
+  assert.match(problems["fabric/2"], /unknown value "cursor" at \$\.lists\[0\]\.paging\.by/u);
+  assert.match(problems["fabric/4"], /missing/u);
+  assert.equal(layer.operation("fabric/1").document.spotultra_id, "1");
+  assert.equal(valueSourceView(layer, "fabric/3").status, "unavailable");
+});
+
+test("an unknown kind, a missing required key and a mismatched identity are each refused", async () => {
+  const unknownKind = structuredClone(documentOf("power-bi/10"));
+  unknownKind.members[2].kind = "people";
+  const missingKey = structuredClone(documentOf("fabric/1"));
+  delete missingKey.lists[0].show;
+  const otherOperation = { ...documentOf("fabric/20"), spotultra_id: "999" };
+  const layer = await loadValueSources(reader({ documents: { "power-bi/10": unknownKind, "fabric/1": missingKey, "fabric/20": otherOperation } }), operations);
+  const problems = Object.fromEntries(layer.failures.map((failure) => [failure.id, failure.problem]));
+  assert.match(problems["power-bi/10"], /unknown value "people" at \$\.members\[2\]\.kind/u);
+  assert.match(problems["fabric/1"], /missing key show at \$\.lists\[0\]/u);
+  assert.match(problems["fabric/20"], /different operation/u);
+});
+
+test("the shape vocabulary in config matches the kinds the fixture uses", () => {
+  assert.deepEqual(shape.vocabularies.kind, ["identity", "fixed_values", "person", "same_record", "option", "runtime", "gap"]);
+});
+
+test("value-source members map onto slot keys by section and longest prefix", () => {
+  const keys = new Set(["path:workspaceId", "body:items", "body:target", "body:autoScale.enabled"]);
+  assert.equal(slotKeyOf("path_parameters:workspaceId", keys), "path:workspaceId");
+  assert.equal(slotKeyOf("body:items[].id", keys), "body:items");
+  assert.equal(slotKeyOf("body:target.oneLake.workspaceId", keys), "body:target");
+  assert.equal(slotKeyOf("body:autoScale.enabled", keys), "body:autoScale.enabled");
+  assert.equal(slotKeyOf("body:missing", keys), undefined);
+  assert.equal(slotKeyOf("response:value[].id", keys), undefined);
+});
+
+test("a person's word maps to an allowed value by the rules' steps and never by picking", () => {
+  const allowed = ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel", "AzureDevOps"];
+  assert.equal(mapAllowedValue("report", allowed), "Report");
+  assert.equal(mapAllowedValue("Azure DevOps", allowed), "AzureDevOps");
+  assert.equal(mapAllowedValue("data pipeline", allowed), "DataPipeline");
+  assert.equal(mapAllowedValue("pipeline", allowed), "DataPipeline");
+  assert.equal(mapAllowedValue("model", allowed), undefined);
+  assert.equal(mapAllowedValue("reports", allowed), undefined);
+  assert.equal(mapAllowedValue("Test", [0, 1, 2], { 0: "Development", 1: "Test", 2: "Production" }), 1);
+  assert.equal(mapAllowedValue(true, [false, true]), true);
+});
+
+test("a stated value must appear in the person's words, ignoring case, NFC form and separators", () => {
+  assert.equal(statedIn("ABC", "move everything from workspace abc"), true);
+  assert.equal(statedIn("AzureDevOps", "it lives in Azure DevOps"), true);
+  assert.equal(statedIn("Report", "every reports there"), true);
+  assert.equal(statedIn("Café", "the café workspace"), true);
+  assert.equal(statedIn("Sales", "move my items"), false);
+  assert.equal(statedIn("", "anything"), false);
+});

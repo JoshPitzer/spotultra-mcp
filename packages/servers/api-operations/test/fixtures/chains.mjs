@@ -1,0 +1,302 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+export const shape = JSON.parse(await readFile(new URL("../../config/sources/shape.json", import.meta.url), "utf8"));
+export const version = shape.schema_versions[0];
+export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
+export const otherContext = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "someone-else" };
+
+const continuation = { by: "continuation", uri: "response:continuationUri", token: "response:continuationToken", token_query_parameter: "continuationToken" };
+const offset = { by: "offset", top: "query_parameters:$top", skip: "query_parameters:$skip", page_size: 2 };
+
+function source(operation, collection, extra = {}) {
+  return { operation, collection, scope: "caller", records: "response:value[]", identity: "response:value[].id", name: "response:value[].displayName", match_on: ["response:value[].displayName"], paging: { by: "none" }, ...extra };
+}
+
+export const sources = {
+  workspaces: source("fabric/1", "/v1/workspaces", { paging: continuation }),
+  folders: source("fabric/4", "/v1/workspaces/{workspaceId}/folders", { context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }] }),
+  groups: source("power-bi/13", "/v1.0/myorg/groups", { name: "response:value[].name", match_on: ["response:value[].name"], paging: offset }),
+};
+sources.items = source("fabric/2", "/v1/workspaces/{workspaceId}/items", {
+  select_by: [{ member: "response:value[].type", enum_ref: 8, filter: "query_parameters:type" }],
+  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }],
+});
+sources.reports = source("power-bi/11", "/v1.0/myorg/groups/{groupId}/reports", { name: "response:value[].name", match_on: ["response:value[].name"], context: [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }] });
+sources.created = { ...sources.workspaces, handed_over_by: [{ operation: "fabric/20", returns: "response:id" }] };
+
+function list(records, show, conditions, paging = { by: "none" }) {
+  return { records, scope: "caller", paging, show, conditions };
+}
+
+function member(name, required, kind, extra = {}) {
+  return { member: name, required, kind, basis: "rule:test", ...extra };
+}
+
+const exportContext = [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }, { input: "path_parameters:reportId", from: "path_parameters:reportId" }];
+
+export const enums = { 8: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"], 9: ["Report", "Lakehouse"] };
+
+const operations = {
+  "fabric/1": { name: "Workspaces_List", effect: "read", path: "/v1/workspaces", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [{ member: "response:value[].displayName", compare: "value", applied: "after-reading" }], continuation)] },
+  "fabric/2": {
+    name: "Items_List", effect: "read", path: "/v1/workspaces/{workspaceId}/items",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("query_parameters:type", false, "fixed_values", { source: { enum_ref: 8 } })],
+    lists: [list("response:value[]", ["response:value[].displayName", "response:value[].type"], [
+      { member: "response:value[].type", compare: "fixed_values", enum_ref: 8, filter: { input: "query_parameters:type" }, applied: "filter" },
+      { member: "response:value[].displayName", compare: "value", applied: "after-reading" },
+      { member: "response:value[].configuredBy", compare: "value", applied: "after-reading" },
+      { member: "response:value[].connectionDetails.type", compare: "value", applied: "after-reading" },
+      { member: "response:value[].folderId", compare: "identity", resource: { ...sources.folders, basis: "rule:test" }, applied: "after-reading" },
+    ])],
+  },
+  "fabric/3": {
+    name: "Items_BulkMove", effect: "write", path: "/v1/workspaces/{workspaceId}/items/bulkMove",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("body:targetFolderId", false, "identity", { source: sources.folders }),
+      member("body:items", true, "identity", { source: sources.items, many: { element: "each element", fill: "either", max_items: 2 } }),
+    ],
+  },
+  "fabric/4": { name: "Folders_List", effect: "read", path: "/v1/workspaces/{workspaceId}/folders", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
+  "fabric/5": {
+    name: "Items_RemoveLabels", effect: "write", path: "/v1/workspaces/{workspaceId}/items/removeLabels",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("body:items", true, "identity", { source: sources.items, many: { element: "each element", fill: "either", requires: [{ member: "response:value[].type", values: ["Report"] }] } }),
+    ],
+  },
+  "power-bi/10": {
+    name: "Reports_Clone", effect: "write", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}/Clone",
+    members: [
+      member("path_parameters:groupId", true, "identity", { source: sources.groups }),
+      member("path_parameters:reportId", true, "identity", { source: sources.reports }),
+      member("body:name", true, "person"),
+      member("body:targetWorkspaceId", false, "identity", { source: sources.groups }),
+    ],
+  },
+  "power-bi/11": { name: "Reports_List", effect: "read", path: "/v1.0/myorg/groups/{groupId}/reports", members: [member("path_parameters:groupId", true, "identity", { source: sources.groups })], lists: [list("response:value[]", ["response:value[].name"], [])] },
+  "power-bi/12": {
+    name: "Reports_Delete", effect: "write", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}",
+    members: [member("path_parameters:groupId", true, "identity", { source: sources.groups }), member("path_parameters:reportId", true, "identity", { source: sources.reports })],
+  },
+  "power-bi/13": {
+    name: "Groups_List", effect: "read", path: "/v1.0/myorg/groups",
+    members: [member("query_parameters:$top", true, "runtime", { source: { handled_by: "offset-paging" } }), member("query_parameters:$skip", false, "runtime", { source: { handled_by: "offset-paging" } })],
+    lists: [list("response:value[]", ["response:value[].name"], [], offset)],
+  },
+  "fabric/60": { name: "Thing_GetDefinition", effect: "read", path: "/v1/things/getDefinition", members: [] },
+  "fabric/61": {
+    name: "Thing_Create", effect: "write", path: "/v1/things", slots: ["body:displayName", "body:definition.format", "body:definition.parts"],
+    members: [member("body:displayName", true, "person"), member("body:definition", false, "runtime", { source: { handled_by: "definition", produced_by: "fabric/60", returns: "response:definition" } })],
+  },
+  "fabric/20": { name: "Workspaces_Create", effect: "write", path: "/v1/workspaces", members: [member("body:displayName", true, "person")] },
+  "fabric/21": { name: "Workspaces_Describe", effect: "write", path: "/v1/workspaces/{workspaceId}", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.created }), member("body:description", false, "person")] },
+  "power-bi/30": { name: "Scan_Start", effect: "write", path: "/v1.0/myorg/admin/workspaces/getInfo", members: [member("body:label", true, "person")] },
+  "power-bi/31": {
+    name: "Scan_Status", effect: "read", path: "/v1.0/myorg/admin/workspaces/scanStatus/{scanId}",
+    members: [member("path_parameters:scanId", true, "runtime", { source: { handled_by: "scan-handle", produced_by: "power-bi/30", returns: "response:id", state: { operation: "power-bi/31", context: [{ input: "path_parameters:scanId", from_producer: "response:id" }], member: "response:status", pending: ["Running"], succeeded: ["Succeeded"], failed: [], evidence: "test" } } })],
+  },
+  "power-bi/32": {
+    name: "Reports_Export", effect: "write", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}/ExportTo",
+    members: [member("path_parameters:groupId", true, "identity", { source: sources.groups }), member("path_parameters:reportId", true, "identity", { source: sources.reports }), member("body:format", true, "fixed_values", { source: { values: ["PDF"] } })],
+  },
+  "power-bi/33": {
+    name: "Reports_ExportStatus", effect: "read", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}",
+    members: [member("path_parameters:groupId", true, "identity", { source: sources.groups }), member("path_parameters:reportId", true, "identity", { source: sources.reports }), member("path_parameters:exportId", true, "runtime", { source: { handled_by: "export-handle", produced_by: "power-bi/32", returns: "response:id", context: exportContext } })],
+  },
+  "power-bi/34": {
+    name: "Reports_ExportFile", effect: "read", path: "/v1.0/myorg/groups/{groupId}/reports/{reportId}/exports/{exportId}/file",
+    members: [
+      member("path_parameters:groupId", true, "identity", { source: sources.groups }),
+      member("path_parameters:reportId", true, "identity", { source: sources.reports }),
+      member("path_parameters:exportId", true, "runtime", { source: { handled_by: "export-handle", produced_by: "power-bi/32", returns: "response:id", context: exportContext, state: {
+        operation: "power-bi/33",
+        context: [{ input: "path_parameters:groupId", from_producer: "path_parameters:groupId" }, { input: "path_parameters:reportId", from_producer: "path_parameters:reportId" }, { input: "path_parameters:exportId", from_producer: "response:id" }],
+        member: "response:status", pending: ["NotStarted", "Running"], succeeded: ["Succeeded"], failed: ["Failed"], evidence: "test", basis: "ruling:test",
+        result: { operation: "power-bi/34", context: [{ input: "path_parameters:groupId", from_producer: "path_parameters:groupId" }, { input: "path_parameters:reportId", from_producer: "path_parameters:reportId" }, { input: "path_parameters:exportId", from_producer: "response:id" }], evidence: "fetch the file after success" },
+      } } }),
+    ],
+  },
+  "fabric/42": {
+    name: "Reference_Set", effect: "write", path: "/v1/references",
+    members: [member("body:ref.referenceType", false, "fixed_values", { source: { values: ["ById", "ByVariable"] } }), member("body:ref.itemId", false, "person"), member("body:ref.workspaceId", false, "person")],
+    choices: [{ at: "body:ref", choose: "exactly_one", applies: "when-present", selected_by: { member: "body:ref.referenceType", ownership: "derived" }, branches: [{ value: "ById", members: ["body:ref.itemId", "body:ref.workspaceId"], required: ["body:ref.itemId", "body:ref.workspaceId"] }, { value: "ByVariable", members: [], required: [] }], basis: "contract:discriminators" }],
+  },
+  "fabric/43": {
+    name: "Tile_Clone", effect: "write", path: "/v1/tiles/clone",
+    members: [member("body:targetGroupId", false, "identity", { source: sources.groups }), member("body:targetDashboardId", true, "identity", { source: source("fabric/44", "/v1.0/myorg/groups/{groupId}/dashboards", { context: [{ input: "path_parameters:groupId", from: "body:targetGroupId", when_absent: "my-workspace" }] }) })],
+  },
+  "fabric/44": { name: "Dashboards_List", effect: "read", path: "/v1.0/myorg/groups/{groupId}/dashboards", members: [member("path_parameters:groupId", true, "identity", { source: sources.groups })], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
+  "fabric/45": { name: "Stage_Get", effect: "read", path: "/v1/stages/{stageId}", members: [member("path_parameters:stageId", true, "identity", { source: source("fabric/46", "/v1/stages"), meanings: { 0: "Development", 1: "Test", 2: "Production" } })] },
+  "fabric/46": { name: "Stages_List", effect: "read", path: "/v1/stages", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
+  "fabric/47": {
+    name: "AdminItems_List", effect: "read", path: "/v1/admin/items",
+    members: [],
+    lists: [list("response:value[]", ["response:value[].displayName"], [{ member: "response:value[].folderId", compare: "identity", resource: { ...source("fabric/48", "/v1/workspaces/{workspaceId}/folders", { paging: { by: "first-page-only", next: "response:next" }, context: [{ input: "path_parameters:workspaceId", from_member: "response:value[].workspaceId" }] }), basis: "rule:test" }, applied: "after-reading" }])],
+  },
+  "fabric/48": { name: "AdminFolders_List", effect: "read", path: "/v1/workspaces/{workspaceId}/folders", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })], lists: [list("response:value[]", ["response:value[].displayName"], [], { by: "first-page-only", next: "response:next" })] },
+  "fabric/49": { name: "AdminItems_Tag", effect: "write", path: "/v1/admin/items/tag", members: [member("body:items", true, "identity", { source: source("fabric/47", "/v1/admin/items"), many: { element: "each element", fill: "either" } })] },
+  "fabric/50": {
+    name: "Items_Typed", effect: "write", path: "/v1/workspaces/{workspaceId}/items/typed",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("body:items[].id", true, "identity", { source: sources.items, many: { element: "each element's id", fill: "either" } }),
+      member("body:items[].type", true, "same_record", { source: { input: "body:items[].id", record_member: "response:value[].type", allowed: { enum_ref: 9 } } }),
+    ],
+  },
+  "fabric/51": { name: "Two_Lists", effect: "read", path: "/v1/two", members: [], lists: [list("response:value[]", ["response:value[].displayName"], []), list("response:other[]", ["response:other[].displayName"], [])] },
+  "fabric/52": {
+    name: "Items_Shared", effect: "write", path: "/v1/workspaces/{workspaceId}/items/shared",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("body:items", true, "identity", { source: sources.items, many: { element: "each element", fill: "either", max_items: 2, max_items_shared_with: ["body:others"] } }),
+      member("body:others", false, "identity", { source: sources.items, many: { element: "each element", fill: "either", max_items: 2, max_items_shared_with: ["body:items"] } }),
+    ],
+  },
+  "fabric/23": { name: "Items_Create", effect: "write", path: "/v1/workspaces/{workspaceId}/items", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("body:displayName", true, "person")] },
+  "fabric/24": {
+    name: "Items_Update", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: { ...sources.items, handed_over_by: [{ operation: "fabric/23", returns: "response:id", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] } }),
+      member("body:description", false, "person"),
+    ],
+  },
+  "fabric/25": {
+    name: "Items_Rename", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/rename",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: { ...sources.items, handed_over_by: [{ operation: "fabric/23", returns: "response:id", unbound: [{ input: "path_parameters:workspaceId", why: "producer-path-differs" }] }] } }),
+    ],
+  },
+  "fabric/40": {
+    name: "Shortcut_Create", effect: "write", path: "/v1/shortcuts",
+    members: [
+      member("body:target.a.path", false, "person", { form: { evidence: "a path", named: "onelake-item-path" }, existing: "onelake-path" }),
+      member("body:target.b.location", false, "person"),
+      member("body:role", true, "fixed_values", { source: { values: ["Owner"] } }),
+      member("body:principal.id", true, "gap", { gap: "external:microsoft-entra" }),
+      member("body:note", false, "gap", { gap: "no-list-in-corpus" }),
+      member("body:kind", false, "option"),
+    ],
+    choices: [{ at: "body:target", choose: "exactly_one", applies: "always", selected_by: "presence", branches: [{ name: "a", members: ["body:target.a.path"], required: ["body:target.a.path"] }, { name: "b", members: ["body:target.b.location"], required: ["body:target.b.location"] }], basis: "rule:test" }],
+  },
+  "fabric/41": { name: "Thing_Needs_Gap", effect: "write", path: "/v1/thing", members: [member("body:jobType", true, "gap", { gap: "allowed-values-not-in-contract" })] },
+};
+
+export function documentOf(id) {
+  const [plane, number] = id.split("/");
+  const entry = operations[id];
+  return { schema_version: version, document: shape.documents.operation, plane: plane === "power-bi" ? "PowerBI" : "Fabric", spotultra_id: number, rules: "value-source-rules.json", members: entry.members, ...(entry.lists ? { lists: entry.lists } : {}), ...(entry.choices ? { choices: entry.choices } : {}) };
+}
+
+export function rulesDocument() {
+  const lines = ["rule"];
+  return {
+    schema_version: version, document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
+  };
+}
+
+export const operationIds = Object.keys(operations);
+
+function slotKey(name) {
+  const [section, path] = name.split(":");
+  const location = { path_parameters: "path", query_parameters: "query", header_parameters: "header", body: "body" }[section];
+  return `${location}:${path.split(/[.[]/u)[0]}`;
+}
+
+export function planningCorpus({ status = "available" } = {}) {
+  const loaded = new Map(operationIds.map((id) => [id, { id, file: `${id}/value-source.json`, sha256: createHash("sha256").update(JSON.stringify(documentOf(id))).digest("hex"), document: documentOf(id) }]));
+  return {
+    layer: { status, failures: [], rules_sha256: "r".repeat(64), rules_file: "value-source-rules.json", ...(status === "unavailable" ? { code: "value_sources_unavailable", reason: "no rules" } : {}), operation: (id) => loaded.get(id) },
+    operation(id) {
+      const entry = operations[id];
+      if (!entry) return undefined;
+      const [plane, reference_id] = id.split("/");
+      return { id, plane, reference_id, path: entry.path, name: entry.name, summary: entry.name, effect: entry.effect, contract_sha256: "c".repeat(64) };
+    },
+    valueSource: (id) => loaded.get(id),
+    results(producer) {
+      const found = [];
+      for (const entry of loaded.values()) {
+        for (const item of entry.document.members) {
+          const state = item.source?.state;
+          if (item.source?.produced_by === producer && state?.result && !found.some((result) => result.result_operation === state.result.operation)) {
+            found.push({ state_operation: state.operation, result_operation: state.result.operation, result_context: state.result.context, evidence: state.result.evidence });
+          }
+        }
+      }
+      return found;
+    },
+    async enumValues(ref) { return enums[ref] ?? []; },
+    async form(id) {
+      const keys = new Set(operations[id].slots ?? operations[id].members.map((entry) => slotKey(entry.member)));
+      return { slot_keys: keys, server_keys: new Set() };
+    },
+  };
+}
+
+export function fakeInvoker(handlers) {
+  const sent = [];
+  const composed = [];
+  const uncertain = new Set();
+  const released = [];
+  return {
+    sent,
+    composed,
+    released,
+    uncertain(entry) {
+      return entry.effect === "write" && uncertain.has(entry.sha256);
+    },
+    async compose(target) {
+      const id = `${target.plane}/${target.id}`;
+      if (handlers.refuseCompose?.(id, target.values)) return { error: { code: "invalid_input" } };
+      const value = { plane: target.plane, id: target.id, effect: operations[id].effect, display: { method: operations[id].effect === "read" ? "GET" : "POST", url: id, body: target.values }, sha256: createHash("sha256").update(JSON.stringify([id, target.values])).digest("hex") };
+      composed.push({ id, values: target.values });
+      return { composed: value };
+    },
+    async send(entry, invocationContext) {
+      const id = `${entry.plane}/${entry.id}`;
+      sent.push({ id, values: entry.display.body, account: invocationContext.account_id });
+      const handler = handlers[id];
+      if (!handler) throw new Error(`no handler for ${id}`);
+      const outcome = await handler(entry.display.body, sent.filter((call) => call.id === id).length, entry);
+      if (outcome.status === "uncertain") uncertain.add(entry.sha256);
+      return outcome;
+    },
+    async resume(next) {
+      const id = `${next.composed.plane}/${next.composed.id}`;
+      sent.push({ id, resumed: true });
+      return handlers.resume(next);
+    },
+    release(entry) { released.push(`${entry.plane}/${entry.id}`); },
+  };
+}
+
+export function completed(body, extra = {}) {
+  return { status: "completed", sent: true, http_status: 200, body, complete: true, ...extra };
+}
+
+export const workspaces = [{ id: "ws-abc", displayName: "ABC" }, { id: "ws-xyz", displayName: "XYZ" }, { id: "ws-dup-1", displayName: "Dup" }, { id: "ws-dup-2", displayName: "dup" }];
+export const items = [
+  { id: "it-1", displayName: "Sales", type: "Report", folderId: "f-1" },
+  { id: "it-2", displayName: "Costs", type: "Report", folderId: "f-2" },
+  { id: "it-3", displayName: "Model", type: "SemanticModel", folderId: "f-1" },
+  { id: "it-4", displayName: "Margins", type: "Report", folderId: "f-1" },
+];
+export const folders = [{ id: "f-1", displayName: "Q1" }, { id: "f-2", displayName: "Archive" }];
+export const groups = [{ id: "g-abc", name: "ABC" }, { id: "g-xyz", name: "XYZ" }, { id: "g-other", name: "Other" }];
+export const reports = [{ id: "r-1", name: "Sales" }, { id: "r-2", name: "Costs" }, { id: "r-3", name: "Margins" }];
+
+export function listHandlers(overrides = {}) {
+  return {
+    "fabric/1": () => completed({ value: workspaces }),
+    "fabric/2": (values) => completed({ value: items.filter((item) => values["query:type"] === undefined || item.type === values["query:type"]) }),
+    "fabric/4": () => completed({ value: folders }),
+    "power-bi/13": (values) => completed({ value: groups.slice(values["query:$skip"], values["query:$skip"] + values["query:$top"]) }),
+    "power-bi/11": () => completed({ value: reports }),
+    ...overrides,
+  };
+}

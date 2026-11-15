@@ -1,0 +1,105 @@
+{
+  "identity_ask": [
+    "Which record of ",
+    " is meant for ",
+    "? Give it as the person named it."
+  ],
+  "identity_set_ask": [
+    "Which records of ",
+    " are meant for ",
+    "? Name one, or state the conditions the records share, or every record."
+  ],
+  "fixed_ask": [
+    "Which allowed value is meant for ",
+    "?"
+  ],
+  "person_ask": [
+    "What should ",
+    " be? Use the person's own words."
+  ],
+  "person_per_record_ask": [
+    "What should ",
+    " be for each selected record? One answer covers the whole set: one value for all, or a member of each record."
+  ],
+  "choice_ask": [
+    "Which of these alternatives does the person want for ",
+    "?"
+  ],
+  "gap_external_ask": [
+    "This server cannot look up ",
+    " (",
+    "). Only the exact value as the person states it can be used."
+  ],
+  "condition_ask": [
+    "The condition on ",
+    " needs one of its allowed values; the person's word did not map to exactly one."
+  ],
+  "why_goal": [
+    "Required by ",
+    " (",
+    ")."
+  ],
+  "why_supplier": [
+    "Needed to read ",
+    " (",
+    "), which supplies ",
+    "."
+  ],
+  "why_branch": [
+    "Required because ",
+    " chooses this branch."
+  ],
+  "why_qualifies": [
+    "It changes the meaning of ",
+    ", which is supplied; ask for it rather than leave it out."
+  ],
+  "why_my_workspace": [
+    "",
+    " is left empty, which means the caller's My workspace; no list covers it, so ",
+    " cannot be looked up. The plan cannot run unless the person names the workspace in ",
+    "."
+  ],
+  "unmapped": [
+    "The word given, ",
+    ", maps to none or several of the allowed values."
+  ],
+  "blocked_gap": [
+    "Nothing in the corpus supplies this value (gap ",
+    "). The plan cannot run while it is needed."
+  ],
+  "blocked_runtime": [
+    "The runtime value ",
+    " is not handled by this server, so the plan cannot run while it is needed."
+  ],
+  "blocked_sensitive": "This input is never accepted through MCP.",
+  "blocked_source": [
+    "The value sources of ",
+    " are unavailable: ",
+    ""
+  ],
+  "blocked_hand_over": [
+    "Several earlier goal operations return this value: ",
+    ""
+  ],
+  "blocked_resource_gap": [
+    "The condition's resource is not listed by any operation (gap ",
+    ")."
+  ],
+  "list_separator": ", ",
+  "input_label": [
+    "",
+    " of ",
+    ""
+  ],
+  "list_label": [
+    "",
+    " (",
+    ")"
+  ],
+  "sentence_separator": " ",
+  "blocked_lookup_after_write": [
+    "Looking up ",
+    " needs a value that a write in this plan produces, which is not supported yet. Plan that part as a separate run after the write.",
+    ""
+  ]
+}

@@ -3,14 +3,17 @@ import { executionConfig } from "../config.js";
 import { object, OperationExecutorError } from "../errors.js";
 import type { ResponsePolicy } from "../projection.js";
 import type { OperationResolver, ResolvedOperation } from "../resolve.js";
-import type { ComposedTicket, ResumeTicket } from "../state.js";
+import type { ComposedTicket, ResumeTicket, StoredTicket } from "../state.js";
 import type { TicketStore } from "../tickets.js";
+import type { UncertainWrites } from "../uncertain.js";
 
 export interface ExecutorParts {
   readonly input: OperationExecutorInput;
   readonly resolver: OperationResolver;
   readonly digests: TicketStore<ComposedTicket>;
   readonly resumes: TicketStore<ResumeTicket>;
+  readonly results: TicketStore<StoredTicket>;
+  readonly uncertain: UncertainWrites;
 }
 
 export interface SendPlan {

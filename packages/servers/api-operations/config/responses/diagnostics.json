@@ -1,6 +1,9 @@
 {
   "violation_message": "response contract violation",
-  "shapes": { "null": "null", "array": "array" },
+  "shapes": {
+    "null": "null",
+    "array": "array"
+  },
   "no_selectable_paths": {
     "constraint": "no_selectable_response_paths",
     "expected": "at_least_one_contract_declared_path",
@@ -14,5 +17,13 @@
   "too_large": {
     "budget_constraint": "projection_budget",
     "bytes_constraint": "max_bytes"
+  },
+  "match_refused": {
+    "shape": "match takes exactly {\"path\", \"equals\"}: path is a response: path with one [] for the record collection and a member after it, and equals is a string, number or boolean.",
+    "method": "match works only on GET operations.",
+    "path": "The path is not a selectable member of this operation's record collection.",
+    "discriminated": "The path is a member of a discriminated branch and cannot be matched.",
+    "value": "equals does not fit the member's type, format or allowed values.",
+    "internal": "The match could not be checked against this operation's contract."
   }
 }

@@ -48,13 +48,17 @@ export function projectArray(
   return output;
 }
 
+function nullAccepted(nullable: boolean | undefined, alwaysPresent: boolean | null | undefined): boolean {
+  return nullable === true || nullable === undefined && alwaysPresent !== true;
+}
+
 export function projectDescriptorAsElement(
   prefix: string,
   descriptor: ResponseDescriptor,
   rawValue: unknown,
   ctx: ProjectionContext,
 ): unknown {
-  if (rawValue === null && descriptor.nullable === true) {
+  if (rawValue === null && nullAccepted(descriptor.nullable, undefined)) {
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }
@@ -83,7 +87,7 @@ export function projectMember(
   container: object,
   ctx: ProjectionContext,
 ): unknown {
-  if (rawValue === null && member.nullable === true) {
+  if (rawValue === null && nullAccepted(member.nullable, member.alwaysPresent)) {
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }

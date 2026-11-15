@@ -1,6 +1,6 @@
 # User data directory and file downloads
 
-Status: accepted by the owner. Supersedes the data-directory default and the `runtime/servers/<capability>` namespace of [0004](0004-local-api-operations-and-data.md) and [0005](0005-corpus-driven-api-operations.md).
+Status: accepted by the owner. Supersedes the data-directory default and the `runtime/servers/<capability>` namespace of [0004](0004-local-api-operations-and-data.md) and [0005](0005-corpus-driven-api-operations.md). Decision point 2 is extended by [0009](0009-corpus-installed-from-git.md): `spotultra-data` also holds `_operations`, the corpus that setup installs from git.
 
 Date: 2026-11-13.
 
@@ -37,5 +37,9 @@ A new-user test of setup found error cases and confirmation weak. The owner acce
 - **Existing permissions.** Setup creates only missing folders, with owner-only permissions, and no longer changes the permissions of folders that already exist.
 - **Environment variable.** Setup takes its location from `--data-home` or, when the flag is absent, `SPOTULTRA_DATA_HOME`; the recorded value alone does not satisfy setup. The output names the source used.
 - **Retest follow-up.** `source` means the origin of the location in both setup and status output (`--data-home`, `SPOTULTRA_DATA_HOME` or `recorded`); the record file's path is always `recorded_in`. Setup failures that ask for another location name the source actually used. A location through a symbolic link whose target does not exist fails with `data_path_broken_link`, naming the link and its target. Status reports `not_created` when the folder named by the flag or variable does not exist, keeping `missing` for a recorded folder that is gone. The MCP downloads notice is chosen from the same state as `status`.
+
+## Addendum, 2026-11-13: the client agent runs setup
+
+The owner stated that the product is used by a client LLM over MCP, not by a person typing commands, and that the client agent is expected to perform setup. Points 1–5 stand: the location is still chosen by the user, there is still no default, and no tool input chooses a path. What changes is who runs the command. The gateway's downloads notice, the `api-operations` instructions and the `download_folder_unconfigured` message now address the client agent: ask the user only where `spotultra-data` should live, run `npx spotultra-mcp setup --data-home <path>` in the repository folder, and have the MCP client restarted. The command is handed to the user only when the agent cannot run commands. Where points 1–5 and the earlier addendum say the user runs setup, read that as the client agent running it for the user. Setup remains a command and is not an MCP tool; a client without a shell therefore still depends on the user.
 
 User-facing commands are written `npx spotultra-mcp …`, run from the repository root; see [local setup](../development/local-setup.md#first-run).

@@ -1,0 +1,57 @@
+{
+  "apis": [
+    {
+      "key": "fabric",
+      "name": "Power BI Service",
+      "app_id": "00000009-0000-0000-c000-000000000000",
+      "scopes": {
+        "user": [
+          "Item.ReadWrite.All",
+          "Workspace.ReadWrite.All",
+          "Dataset.ReadWrite.All",
+          "Capacity.ReadWrite.All",
+          "Pipeline.ReadWrite.All",
+          "Report.ReadWrite.All",
+          "OneLake.ReadWrite.All",
+          "Gateway.ReadWrite.All",
+          "Dashboard.ReadWrite.All",
+          "Item.Execute.All",
+          "Connection.ReadWrite.All",
+          "Dataflow.ReadWrite.All",
+          "Dataflow.Execute.All",
+          "Item.ExternalDataShare.All",
+          "ExternalDataShare.Accept.All",
+          "Content.Create",
+          "Item.Audit.All",
+          "Lakehouse.ReadWrite.All",
+          "Pipeline.Deploy",
+          "SparkJobDefinition.ReadWrite.All",
+          "App.Read.All",
+          "Environment.ReadWrite.All",
+          "StorageAccount.ReadWrite.All",
+          "Catalog.Read.All",
+          "Warehouse.Restore.All",
+          "Workspace.GitCommit.All",
+          "Workspace.GitUpdate.All",
+          "MLModel.Execute.All",
+          "DataAgent.Execute.All",
+          "SemanticModel.ReadWrite.All"
+        ],
+        "admin": [
+          "Tenant.ReadWrite.All"
+        ]
+      }
+    },
+    {
+      "key": "storage",
+      "name": "Azure Storage",
+      "app_id": "e406a681-f3d4-42a8-90b6-c2b029497af1",
+      "scopes": {
+        "user": [
+          "user_impersonation"
+        ],
+        "admin": []
+      }
+    }
+  ]
+}

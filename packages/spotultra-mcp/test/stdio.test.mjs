@@ -2,36 +2,39 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const catalog = JSON.parse(await readFile(new URL("../data/microsoft-upstreams.json", import.meta.url), "utf8"));
+const help = settings.help.replaceAll("{corpus_repository}", settings.corpus.repository);
 
 async function isolated(t) {
   const home = await mkdtemp(join(tmpdir(), "spotultra-stdio-regression-"));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  for (const name of Object.values(settings.environment)) delete env[name];
+  const env = cliEnvironment();
   return { home, env, flags: ["--home", home, "--config", join(home, "profile.json")] };
 }
 
 async function clientFor(t) {
   const { home, env, flags } = await isolated(t);
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
+  const parent = await mkdtemp(join(tmpdir(), "spotultra-stdio-data-"));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const data = join(parent, settings.data.directory);
+  await mkdir(data);
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags, "--data-home", data], env, stderr: "pipe" });
   const client = new Client({ name: "stdio-regression", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
   const result = await client.listTools();
-  assert.equal(result.tools.length, 1);
-  assert.equal(result.tools[0].name, settings.tool.name);
+  assert.deepEqual(result.tools.map((tool) => tool.name), [settings.tool.name, settings.tools.instructions.name, settings.tools.status.name]);
   assert.equal(result.tools[0].annotations.destructiveHint, true);
   return { client, tool: result.tools[0], home };
 }
@@ -39,7 +42,7 @@ async function clientFor(t) {
 test("CLI help works outside checkout without creating state", async (t) => {
   const { home, env, flags } = await isolated(t);
   const result = await run(process.execPath, [cli, "--help", ...flags], { env, cwd: home });
-  assert.equal(result.stdout, settings.help);
+  assert.equal(result.stdout, help);
   assert.deepEqual(await readdir(home), []);
 });
 
@@ -47,9 +50,88 @@ test("help, --help and -h print the same usage", async (t) => {
   const { home, env } = await isolated(t);
   for (const argument of ["help", "--help", "-h"]) {
     const result = await run(process.execPath, [cli, argument], { env, cwd: home });
-    assert.equal(result.stdout, settings.help);
+    assert.equal(result.stdout, help);
   }
   assert.match(settings.help, /setup --data-home <path>/u);
+});
+
+test("onboarding prints the shipped workflow without creating state", async (t) => {
+  const { home, env, flags } = await isolated(t);
+  const result = await run(process.execPath, [cli, "onboarding", ...flags], { env, cwd: home });
+  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  assert.match(result.stdout, /^# Spotultra MCP setup\n/u);
+  assert.match(result.stdout, /\n# setup\n/u);
+  assert.match(result.stdout, /\n# setup\/sign-in-problems\n/u);
+  assert.match(result.stdout, /\n# setup\/entra-app\/create\n/u);
+  assert.ok(result.stdout.includes(`${program} setup --data-home <parent-folder>`));
+  assert.ok(!result.stdout.includes("{program}"));
+  assert.ok(!result.stdout.includes("microsoft/fabric-core"));
+  assert.match(settings.help, /npx spotultra-mcp onboarding/u);
+  assert.deepEqual(await readdir(home), []);
+});
+
+test("an unfinished setup is reported by status, the status tool and layered instructions without changing the startup text", async (t) => {
+  const { home, env, flags } = await isolated(t);
+  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const status = JSON.parse((await run(process.execPath, [cli, "status", ...flags], { env, cwd: home })).stdout);
+  assert.equal(status.onboarding.complete, false);
+  assert.deepEqual(status.onboarding.pending, ["data", "sign_in"]);
+  assert.equal(status.onboarding.actions.length, 2);
+  assert.ok(status.onboarding.actions[0].includes(`${program} setup --data-home <parent-folder>`));
+  assert.ok(status.onboarding.actions[1].includes(`${program} onboarding`));
+  assert.deepEqual(status.server, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli)] });
+  assert.equal(status.install.program, program);
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
+  const client = new Client({ name: "stdio-onboarding", version: "0.0.0" });
+  t.after(() => client.close());
+  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  assert.equal(client.getInstructions(), settings.instructions);
+  const reported = await client.callTool({ name: settings.tools.status.name, arguments: {} });
+  const report = JSON.parse(reported.content[0].text);
+  assert.equal(report.operational, false);
+  assert.equal(report.restart_required, false);
+  assert.deepEqual(report.to_do, [
+    { pending: "data", need: settings.onboarding.pending.data, action: status.onboarding.actions[0] },
+    { pending: "sign_in", need: settings.onboarding.pending.sign_in, action: status.onboarding.actions[1] },
+  ]);
+  assert.equal(report.data_state, "not_set_up");
+  assert.equal(report.sign_in_option, undefined);
+  const first = (await client.callTool({ name: settings.tools.instructions.name, arguments: {} })).content[0].text;
+  assert.ok(first.length < 2500);
+  assert.match(first, /- `servers`: /u);
+  assert.match(first, /- `calling`: /u);
+  assert.ok(!first.includes("servers/power-bi"));
+  assert.ok(!/setup\//u.test(first));
+  const branch = (await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "servers/power-bi" } })).content[0].text;
+  assert.match(branch, /- `servers\/power-bi\/authoring`: /u);
+  assert.match(branch, /`servers`\n$/u);
+  const leaf = (await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "servers/power-bi/authoring" } })).content[0].text;
+  assert.match(leaf, /ConnectFabric/u);
+  assert.ok(!leaf.includes("## Next topics"));
+  assert.match(leaf, /## Related topics\n\n- `calling\/writes`: /u);
+  const setup = await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "setup" } });
+  assert.equal(setup.isError, true);
+  const unknown = await client.callTool({ name: settings.tools.instructions.name, arguments: { topic: "lakehouse-create" } });
+  assert.equal(unknown.isError, true);
+  assert.match(unknown.content[0].text, /validation/iu);
+  const index = JSON.parse(await readFile(new URL("../config/instructions/index.json", import.meta.url), "utf8"));
+  const listed = (await client.listTools()).tools.find((tool) => tool.name === settings.tools.instructions.name);
+  assert.deepEqual(listed.inputSchema.properties.topic.enum, index.topics.map((entry) => entry.name));
+});
+
+test("the status tool reports a restart when setup changed after the server started", async (t) => {
+  const { home, flags } = await isolated(t);
+  const env = cliEnvironment({ shippedTo: await corpusRepository(t) });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
+  const client = new Client({ name: "stdio-restart", version: "0.0.0" });
+  t.after(() => client.close());
+  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  await run(process.execPath, [cli, "setup", "--data-home", join(home, "chosen"), ...flags], { env, cwd: home });
+  const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
+  assert.equal(report.data_state, "ready");
+  assert.equal(report.restart_required, true);
+  assert.equal(report.operational, false);
+  assert.deepEqual(report.to_do.map((entry) => entry.pending), ["sign_in", settings.onboarding.restart_step]);
 });
 
 test("unknown commands, stray arguments and options name the bad token", async (t) => {
@@ -88,8 +170,8 @@ test("an unreadable data-location record leaves the product working with one war
   const client = new Client({ name: "stdio-corrupt-record", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
-  assert.equal((await client.listTools()).tools.length, 1);
-  assert.match(client.getInstructions(), /File downloads are unavailable/u);
+  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).data_state, "record_invalid");
 });
 
 test("real stdio client discovers one broker and pages offline server summaries", async (t) => {

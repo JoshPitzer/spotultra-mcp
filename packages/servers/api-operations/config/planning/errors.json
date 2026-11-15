@@ -1,0 +1,120 @@
+{
+  "request_invalid": {
+    "code": "plan_request_invalid",
+    "parts": [
+      "The plan request is not valid at ",
+      ": ",
+      ""
+    ]
+  },
+  "goal_operation_unknown": {
+    "code": "goal_operation_unknown",
+    "parts": [
+      "The goal operation ",
+      " is not in the corpus. Use an ID returned by operation_search."
+    ]
+  },
+  "goal_operation_unplannable": {
+    "code": "value_source_unavailable",
+    "parts": [
+      "The goal operation ",
+      " cannot be planned: ",
+      ""
+    ]
+  },
+  "ref_unknown": {
+    "code": "answer_ref_unknown",
+    "parts": [
+      "No input in this plan has the ref ",
+      ". Answer only refs that the plan returned."
+    ]
+  },
+  "from_client": {
+    "code": "answer_not_from_person",
+    "parts": [
+      "The answer for ",
+      " is marked as the client's own value. Only options accept a value from the client. Ask the person and pass their words in said."
+    ]
+  },
+  "said_required": {
+    "code": "answer_said_required",
+    "parts": [
+      "The answer for ",
+      " needs said: the person's own words that state it."
+    ]
+  },
+  "not_in_said": {
+    "code": "answer_not_stated",
+    "parts": [
+      "The value given for ",
+      " does not appear in the person's words in said. Pass only what the person stated, in their words; ask the person when it was not stated."
+    ]
+  },
+  "form_invalid": {
+    "code": "answer_form_invalid",
+    "parts": [
+      "The answer for ",
+      " does not fit that input: ",
+      ""
+    ]
+  },
+  "second_set": {
+    "code": "plan_set_limit",
+    "parts": [
+      "A plan selects at most one set; ",
+      " would be a second."
+    ]
+  },
+  "set_not_goal": {
+    "code": "answer_form_invalid",
+    "parts": [
+      "A set can be selected only for an identity of a goal operation, not for ",
+      "."
+    ]
+  },
+  "set_with_many_goals": {
+    "code": "plan_set_limit",
+    "message": "A set that fills a list input applies to one goal operation; plan the other goal operations separately."
+  },
+  "goal_not_tied": {
+    "code": "goal_not_tied",
+    "parts": [
+      "Goal operation ",
+      " does not act on the selected records. Tie one of its identities to the set with same_as, or plan it separately."
+    ]
+  },
+  "branch_conflict": {
+    "code": "answer_branch_conflict",
+    "parts": [
+      "The answers choose more than one branch of ",
+      " where only one may be chosen."
+    ]
+  },
+  "plan_too_large": {
+    "code": "plan_too_large",
+    "message": "The plan exceeds the configured number of steps or nesting depth."
+  },
+  "reasons": {
+    "identity_forms": "an identity is answered with match, id, token, set, each or same_as",
+    "match_members": "match may name only these members: ",
+    "where_members": "set.where may name only these conditions: ",
+    "set_not_allowed": "this input cannot take a set",
+    "each_not_allowed": "only an input that takes many identities accepts each",
+    "named_only": "this input's source cannot be read in full, so its elements can only be named one by one",
+    "value_required": "this input is answered with value",
+    "branch_unknown": "branch must be one of: ",
+    "same_as_target": "same_as must name another identity input of this plan that is read from the same list, with the same scope and context: ",
+    "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by: ",
+    "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
+    "token_form": "a token is passed exactly as a run returned it, with from set to person or run",
+    "said_form": "said must be non-empty text within the configured length",
+    "goal_form": "goal needs operations (corpus IDs in order), and need.said",
+    "answers_form": "answers is an object keyed by the refs the plan returned"
+  },
+  "fields": {
+    "goal": "goal",
+    "operations": "goal.operations",
+    "need": "goal.need.said",
+    "answers": "answers"
+  }
+}

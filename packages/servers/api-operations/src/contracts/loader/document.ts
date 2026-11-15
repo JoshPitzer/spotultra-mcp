@@ -162,7 +162,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
   if (bodyRaw.present && isPlainJsonObject(bodyRaw.value)) {
     const discriminatorsRaw = readOwnDataValue(bodyRaw.value, KEYS.discriminators);
     if (discriminatorsRaw.present) {
-      requestDiscriminators = loadDiscriminators(discriminatorsRaw.value, false);
+      requestDiscriminators = loadDiscriminators(discriminatorsRaw.value, false, requestBudget);
     }
     const wrappersRaw = readOwnDataValue(bodyRaw.value, KEYS.required_wrappers);
     if (wrappersRaw.present) {

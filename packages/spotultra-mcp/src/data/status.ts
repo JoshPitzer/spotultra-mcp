@@ -46,9 +46,8 @@ export function downloadsNotice(configuration: ApplicationConfiguration, locatio
   return fill(configuration.settings.downloads_notice[location.state], placeholders(location));
 }
 
-export async function dataStatus(configuration: ApplicationConfiguration): Promise<JsonObject> {
+export function dataStatus(configuration: ApplicationConfiguration, location: DataLocationState): JsonObject {
   const messages = configuration.settings.data_messages;
-  const location = await dataLocationState(configuration);
   const template = location.state === "record_invalid" ? messages.record_invalid : messages.status[location.state];
   return {
     state: location.state,

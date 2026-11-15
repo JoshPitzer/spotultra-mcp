@@ -26,11 +26,23 @@ function first(body: unknown, paths: readonly string[]): string | number | undef
   return undefined;
 }
 
+function bounded(value: string | number, maxBytes: number): { readonly text: string | number; readonly truncated: boolean } {
+  if (typeof value === "number") return { text: value, truncated: false };
+  const encoded = Buffer.from(value, shared.text.encoding as BufferEncoding);
+  if (encoded.byteLength <= maxBytes) return { text: value, truncated: false };
+  return { text: new TextDecoder(shared.text.decoder_label).decode(encoded.subarray(0, maxBytes)), truncated: true };
+}
+
 export function errorFields(response: LifecycleResponse, maxDepth: number): Readonly<Record<string, unknown>> {
   const body = document(response.body, maxDepth);
   const code = first(body, settings.code_paths) ?? settings.code_headers.map((name) => header(response, name)).find((value) => value);
   const message = first(body, settings.message_paths);
-  return { ...(code === undefined ? {} : { error_code: code }), ...(message === undefined ? {} : { error_message: message }) };
+  const shortCode = code === undefined ? undefined : bounded(code, settings.code_max_bytes);
+  const shortMessage = message === undefined ? undefined : bounded(message, settings.message_max_bytes);
+  return {
+    ...(shortCode === undefined ? {} : { error_code: shortCode.text }),
+    ...(shortMessage === undefined ? {} : { error_message: shortMessage.text, ...(shortMessage.truncated ? { error_message_truncated: true } : {}) }),
+  };
 }
 
 function bodyText(response: LifecycleResponse): string {
@@ -48,7 +60,7 @@ function cut(text: string, maxBytes: number): { readonly error_text: string; rea
 
 function serviceError(response: LifecycleResponse, maxDepth: number, maxTextBytes: number): Readonly<Record<string, unknown>> {
   const fields = errorFields(response, maxDepth);
-  const text = Object.keys(fields).length ? "" : bodyText(response);
+  const text = bodyText(response);
   const retryAfter = header(response, http.headers.retry_after);
   return { http_status: response.status, ...fields, ...(text ? cut(text, maxTextBytes) : {}), ...(retryAfter === undefined ? {} : { retry_after: retryAfter }) };
 }

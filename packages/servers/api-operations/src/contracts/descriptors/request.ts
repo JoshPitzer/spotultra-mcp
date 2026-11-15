@@ -74,6 +74,19 @@ export function loadRequestDescriptorNode(
   return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
 }
 
+function loadDiscriminatedScalarMember(rawMember: object, depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
+  requireClosedKeys(rawMember, CLOSED_KEYS.request_discriminated_scalar_member);
+  consumeNode(budget, depth);
+  const name = requireString(rawMember, KEYS.name);
+  validateName(name);
+  if (name.includes(contractsConfig.syntax.request_member_forbidden_character)) {
+    fail();
+  }
+  registerMemberName(name, seenNames, seenPrefixes);
+  const required = readOwnDataValue(rawMember, KEYS.required).present ? requireBoolean(rawMember, KEYS.required) : false;
+  return Object.freeze({ name, required, type: "discriminated_scalar" });
+}
+
 export function loadRequestMemberArray(
   rawMembers: readonly unknown[],
   depth: number,
@@ -86,6 +99,10 @@ export function loadRequestMemberArray(
   for (const rawMember of rawMembers) {
     if (!isPlainJsonObject(rawMember)) {
       fail();
+    }
+    if (readOwnDataValue(rawMember, KEYS.type).value === "discriminated_scalar") {
+      members.push(loadDiscriminatedScalarMember(rawMember, depth, budget, seenNames, seenPrefixes));
+      continue;
     }
     requireClosedKeys(rawMember, CLOSED_KEYS.request_member);
     consumeNode(budget, depth);

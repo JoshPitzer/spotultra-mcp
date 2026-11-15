@@ -1,0 +1,65 @@
+Do not ask the user whether they have the rights. Establish it with the Azure CLI, signed in to the confirmed tenant. All of these are read-only.
+
+1. Confirm the CLI is still on the confirmed tenant **[O]**:
+
+   ```sh
+   az account show --query "{tenantMatches: tenantId=='<TENANT_ID>', userType: user.type}" -o json
+   ```
+
+   Expect `tenantMatches: true` and `userType: "user"`.
+
+2. Read the tenant's policy on app registration **[O]**:
+
+   ```sh
+   az rest --method GET --url https://graph.microsoft.com/v1.0/policies/authorizationPolicy --query "{allowedToCreateApps: defaultUserRolePermissions.allowedToCreateApps}" -o json
+   ```
+
+   `allowedToCreateApps: true` means member users may register apps.
+
+3. If `allowedToCreateApps` is `false`, read the user's directory roles **[N]**:
+
+   ```sh
+   az rest --method GET --url 'https://graph.microsoft.com/v1.0/me/transitiveMemberOf/microsoft.graph.directoryRole?$select=displayName' --query "value[].displayName" -o json
+   ```
+
+   The user may still register the app if the list contains Application Developer, Application Administrator, Cloud Application Administrator or Global Administrator.
+
+4. Check that no app with this name exists **[O]**:
+
+   ```sh
+   az ad app list --display-name spotultra-mcp --query "length(@)" -o tsv
+   ```
+
+   Expect `0`. If it is `1` or more, **ask** the user whether to reuse that app or stop; do not create a second one.
+
+5. Look up the {fabric_user_count} user-consented delegated permission IDs on the {fabric_name} API by name **[O]**:
+
+   ```sh
+   az ad sp show --id {fabric_api} -o json --query "oauth2PermissionScopes[?contains([{fabric_user_query}], value)].[value, id, type]"
+   ```
+
+   Expect {fabric_user_count} rows, all of type `User`, which means the permission itself does not require administrator consent. Use the IDs this returns; do not copy IDs from elsewhere. A row of type `Admin` belongs with item 6.
+
+6. Look up the {fabric_admin_count} administrator-consented permission on the {fabric_name} API **[O]**. It gives the Fabric and Power BI admin APIs:
+
+   ```sh
+   az ad sp show --id {fabric_api} -o json --query "oauth2PermissionScopes[?contains([{fabric_admin_query}], value)].[value, id, type]"
+   ```
+
+   Expect {fabric_admin_count} row of type `Admin`. Record it for `setup/entra-app/ask-permission`; it is added only if the user says an administrator will consent.
+
+7. Look up the delegated permission on the {storage_name} API **[O]**. Spotultra signs in to OneLake through Azure Storage (`https://storage.azure.com`), so the app needs this one permission as well; without it the OneLake part of the sign-in is refused.
+
+   ```sh
+   az ad sp show --id {storage_api} -o json --query "oauth2PermissionScopes[?contains([{storage_user_query}], value)].[value, id, type]"
+   ```
+
+   Expect {storage_user_count} row of type `User`.
+
+Tell the user the result:
+
+- **Permitted** (item 2 is `true`, or item 3 lists one of the roles): continue with `setup/entra-app/ask-permission`.
+- **Not permitted**: say so and say why. Offer the two ways forward: ask a tenant administrator to register the app or grant the Application Developer role, or return to `setup/sign-in-option` and choose the Azure CLI identity. Do not attempt the creation.
+- **Could not be established** (a command failed or returned something unexpected): say exactly that and let the user decide. Do not guess.
+
+Whether the user can consent to the `User` permissions without an administrator cannot be read in advance; it shows only at first sign-in.

@@ -23,6 +23,12 @@ const MATCH_INPUT_KEYS: readonly string[] = Object.keys(MATCH_INPUT_SHAPE);
 
 export const NORMALIZED_MATCHES = new WeakSet<object>();
 
+export interface ResponseMatchRefusal {
+  readonly refused: string;
+}
+
+const refused: Readonly<Record<keyof typeof responsesConfig.diagnostics.match_refused, ResponseMatchRefusal>> = Object.freeze(Object.fromEntries(Object.entries(responsesConfig.diagnostics.match_refused).map(([key, reason]) => [key, Object.freeze({ refused: reason })])) as Record<keyof typeof responsesConfig.diagnostics.match_refused, ResponseMatchRefusal>);
+
 export function matchFormat(value: string | number | boolean, descriptor: ResponseDescriptor | ResponseMember): boolean {
   const format = descriptor.format;
   const names = shared.formats.names;
@@ -61,26 +67,28 @@ export function normalizeResponseMatch(
   input: unknown,
   enums: ReadonlyMap<number, { readonly values: readonly JsonScalar[]; readonly closed: boolean }> = new Map(),
   limits?: ProjectionLimits,
-): NormalizedResponseMatch | null {
-  if (!validProjectionLimits(limits)) {return null;}
-  if (!hasLoaderProvenance(contract) || contract.method !== shared.http.methods.get || !isPlainJsonObject(input)) {return null;}
+): NormalizedResponseMatch | ResponseMatchRefusal {
+  if (!validProjectionLimits(limits)) {return refused.internal;}
+  if (!hasLoaderProvenance(contract)) {return refused.internal;}
+  if (contract.method !== shared.http.methods.get) {return refused.method;}
+  if (!isPlainJsonObject(input)) {return refused.shape;}
   let keys: readonly string[];
-  try {keys = ownEnumerableDataKeys(input);} catch {return null;}
-  if (keys.length !== MATCH_INPUT_KEYS.length || !MATCH_INPUT_KEYS.every((key) => keys.includes(key))) {return null;}
+  try {keys = ownEnumerableDataKeys(input);} catch {return refused.shape;}
+  if (keys.length !== MATCH_INPUT_KEYS.length || !MATCH_INPUT_KEYS.every((key) => keys.includes(key))) {return refused.shape;}
   const pathRaw = readRequestValue(input, "path");
   const equalsRaw = readRequestValue(input, "equals");
-  if (!pathRaw.present || typeof pathRaw.value !== "string" || pathRaw.value.trim() !== pathRaw.value || !pathRaw.value.startsWith(RESPONSE_PREFIX) || utf8Bytes(pathRaw.value) > limits.maxPathBytes) {return null;}
+  if (!pathRaw.present || typeof pathRaw.value !== "string" || pathRaw.value.trim() !== pathRaw.value || !pathRaw.value.startsWith(RESPONSE_PREFIX) || utf8Bytes(pathRaw.value) > limits.maxPathBytes) {return refused.shape;}
   const equals = equalsRaw.value;
-  if (!(typeof equals === "boolean" || typeof equals === "number" && Number.isFinite(equals) || typeof equals === "string" && utf8Bytes(equals) <= limits.maxPathBytes)) {return null;}
+  if (!(typeof equals === "boolean" || typeof equals === "number" && Number.isFinite(equals) || typeof equals === "string" && utf8Bytes(equals) <= limits.maxPathBytes)) {return refused.shape;}
   const path = pathRaw.value;
-  if ((path.match(ARRAY_MARKERS) ?? []).length !== 1 || UNCLOSED_INDEX.test(path) || path.endsWith(ARRAY_SUFFIX)) {return null;}
+  if ((path.match(ARRAY_MARKERS) ?? []).length !== 1 || UNCLOSED_INDEX.test(path) || path.endsWith(ARRAY_SUFFIX)) {return refused.shape;}
   const logicalPath = path.slice(RESPONSE_PREFIX.length);
   const arrayAt = logicalPath.indexOf(ARRAY_SUFFIX);
   const collectionPath = logicalPath.slice(0, arrayAt);
   const leafPath = logicalPath.slice(arrayAt + ARRAY_SUFFIX.length).replace(LEADING_MEMBER_SEPARATOR, "");
-  if (collectionPath.length === 0 || leafPath.length === 0) {return null;}
+  if (collectionPath.length === 0 || leafPath.length === 0) {return refused.shape;}
   const variants = contract.responseVariants;
-  if (variants.length === 0) {return null;}
+  if (variants.length === 0) {return refused.internal;}
   let normalized: Omit<NormalizedResponseMatch, "path" | "equals" | "collectionPath" | "leafPath" | "rootArray"> | null = null;
   for (const variant of variants) {
     if (
@@ -88,16 +96,17 @@ export function normalizeResponseMatch(
       variant.lifecycle.kind !== "terminal" ||
       variant.pagination !== undefined && variant.pagination.collectionPath !== collectionPath ||
       !variant.selectablePaths.includes(path)
-    ) {return null;}
+    ) {return refused.path;}
     if ((variant.discriminators ?? []).some((definition) =>
       pathsOrIndexesOverlap(logicalPath, definition.path) || definition.branches.some((branch) => branch.members.some((member) => pathsOrIndexesOverlap(logicalPath, member)))
-    )) {return null;}
+    )) {return refused.discriminated;}
     const rootArray = collectionPath === ADDRESS_ROOT;
     const collection = rootArray ? variant.root : responseDescriptorAt(variant.root, collectionPath);
     const leaf = responseDescriptorAt(variant.root, logicalPath);
-    if (collection?.type !== "array" || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.binaryFormat || leaf.aliases !== undefined || leaf.coercion !== undefined || leaf.sensitivity !== undefined || !descriptorAcceptsValue(equals as string | number | boolean, leaf) || !matchFormat(equals as string | number | boolean, leaf)) {return null;}
+    if (collection?.type !== "array" || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.binaryFormat || leaf.aliases !== undefined || leaf.coercion !== undefined || leaf.sensitivity !== undefined) {return refused.path;}
+    if (!descriptorAcceptsValue(equals as string | number | boolean, leaf) || !matchFormat(equals as string | number | boolean, leaf)) {return refused.value;}
     const enumValues = leaf.enum_ref === undefined ? undefined : enums.get(leaf.enum_ref)?.values;
-    if (leaf.enum_ref !== undefined && (enumValues === undefined || !enumValues.some((candidate) => candidate === equals))) {return null;}
+    if (leaf.enum_ref !== undefined && (enumValues === undefined || !enumValues.some((candidate) => candidate === equals))) {return refused.value;}
     const candidate = {
       collectionAlwaysPresent: "alwaysPresent" in collection ? collection.alwaysPresent === true : true,
       leafAlwaysPresent: "alwaysPresent" in leaf ? leaf.alwaysPresent === true : true,
@@ -106,10 +115,10 @@ export function normalizeResponseMatch(
       leafType: leaf.type as ScalarType,
       ...(enumValues === undefined ? {} : { enumValues }),
     };
-    if (normalized !== null && JSON.stringify(normalized) !== JSON.stringify(candidate)) {return null;}
+    if (normalized !== null && JSON.stringify(normalized) !== JSON.stringify(candidate)) {return refused.internal;}
     normalized = candidate;
   }
-  if (normalized === null) {return null;}
+  if (normalized === null) {return refused.internal;}
   const result = deepFreeze({ path, equals: equals as string | number | boolean, collectionPath, leafPath, rootArray: collectionPath === ADDRESS_ROOT, ...normalized });
   NORMALIZED_MATCHES.add(result);
   return result;

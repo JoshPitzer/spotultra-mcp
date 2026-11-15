@@ -170,7 +170,7 @@ export function validateResponseDiscriminators(
       const branch = definition.branches.find((candidate) => candidate.value === context.value);
       if (branch === undefined) {
         const enumDocument = descriptor.enum_ref === undefined ? undefined : enums.get(descriptor.enum_ref);
-        if (enumDocument?.closed !== false) {throw new ContractViolation();}
+        if (enumDocument === undefined || (enumDocument.closed !== false && !enumDocument.values.some((value) => value === context.value))) {throw new ContractViolation();}
         for (const member of branchMembers) {
           if (branchMemberValue(rawResponse, context, definition.path, member).kind !== "absent") {
             throw new ContractViolation();

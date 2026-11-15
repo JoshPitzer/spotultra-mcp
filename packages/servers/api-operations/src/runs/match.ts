@@ -1,0 +1,71 @@
+import { mapAllowedValue, sameName, type SetCondition } from "../planning/index.js";
+import type { JsonValue } from "../shared/json.js";
+import { collectionPath, readPath, recordMemberPath, shortMember, type IdentitySource } from "../sources/index.js";
+import { runsConfig } from "./config.js";
+
+export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
+  const path = collectionPath(records);
+  if (path === undefined) return undefined;
+  const value = path.length === 0 ? body : readPath(body, path);
+  return Array.isArray(value) ? value : undefined;
+}
+
+export function memberValue(record: unknown, records: string, member: string): unknown {
+  const path = recordMemberPath(records, member);
+  return path === undefined ? undefined : readPath(record, path);
+}
+
+export function equalValue(recordValue: unknown, given: unknown): boolean {
+  if (typeof recordValue === "string" && typeof given === "string") return sameName(recordValue, given);
+  if (typeof recordValue === "string" && (typeof given === "number" || typeof given === "boolean")) return sameName(recordValue, String(given));
+  return recordValue === given;
+}
+
+export function recordName(record: unknown, source: Pick<IdentitySource, "records" | "name" | "identity"> & Partial<Pick<IdentitySource, "match_on">>, selectedBy: readonly string[] = []): string {
+  const members = [...(source.name === null ? [] : [source.name]), ...(source.match_on ?? []), ...selectedBy];
+  const named = members.map((member) => memberValue(record, source.records, member)).find((value) => typeof value === "string" && value.length > 0);
+  const value = named ?? memberValue(record, source.records, source.identity);
+  return typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
+}
+
+export function recordShow(record: unknown, records: string, members: readonly string[]): Readonly<Record<string, JsonValue>> {
+  const shown: Record<string, JsonValue> = {};
+  for (const member of members) {
+    const value = memberValue(record, records, member);
+    if (value !== undefined) shown[shortMember(records, member)] = value as JsonValue;
+  }
+  return shown;
+}
+
+export interface LookupSpec {
+  readonly match?: Readonly<Record<string, JsonValue>>;
+  readonly id?: string;
+}
+
+export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, readonly JsonValue[]>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, string>>): unknown[] {
+  return records.filter((record) => {
+    for (const constraint of constraints) if (!equalValue(memberValue(record, source.records, constraint.member), constraint.value)) return false;
+    if (spec.id !== undefined && !equalValue(memberValue(record, source.records, source.identity), spec.id)) return false;
+    for (const [member, given] of Object.entries(spec.match ?? {})) {
+      const recordValue = memberValue(record, source.records, member);
+      const allowed = narrow.get(member);
+      if (allowed !== undefined) {
+        if (recordValue !== (mapAllowedValue(given, allowed) ?? given)) return false;
+        continue;
+      }
+      if (equalValue(recordValue, given)) continue;
+      const meant = meanings === undefined ? undefined : Object.entries(meanings).find(([, name]) => typeof given === "string" && sameName(name, given))?.[0];
+      if (meant !== undefined && String(memberValue(record, source.records, source.identity)) === meant) continue;
+      return false;
+    }
+    return true;
+  });
+}
+
+export function satisfies(record: unknown, records: string, condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): boolean {
+  const value = memberValue(record, records, condition.member);
+  if (condition.compare === "fixed_values") return value === condition.value;
+  if (condition.compare === "value") return equalValue(value, condition.value);
+  const target = condition.resource_step === undefined ? condition.value : resolved.get(condition.resource_step);
+  return target !== undefined && equalValue(value, target);
+}

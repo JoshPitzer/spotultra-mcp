@@ -2,7 +2,7 @@
 
 `@spotultra/server-api-operations` is a Spotultra-authored MCP server that interprets the maintained Fabric, Power BI and OneLake reference corpus directly. It does not depend on the gateway, its core, or its upstream adapter.
 
-The corpus is the only operation format. An operation is identified by `<plane-directory>/<number>`, the location of its directory in the corpus. The application supplies the corpus root (the directory that contains `inventory-search`); the package never embeds that path.
+The corpus is the only operation format. An operation is identified by `<plane-directory>/<number>`, the location of its directory in the corpus. The application supplies the corpus root (the folder that contains `index.json`); the package never embeds that path. It also exports `corpusContent` and `inspectCorpus`, which setup uses to install only the corpus content and to validate it before use, and `corpusRevision` and `corpusChange`, which read a commit's operations, retired operations and value-source schema version from text so that an update can be previewed, summarized and refused before checkout when this build cannot read it. Operations marked `retired` in `index.json` are found by search and describe, with their replacements, and refused for form, compose, send, call and plan with `operation_retired` ([0010](../../../docs/decisions/0010-retired-operations.md)).
 
 `createApiOperationsRuntime` takes:
 

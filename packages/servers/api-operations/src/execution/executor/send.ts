@@ -3,13 +3,13 @@ import { shared } from "../../shared/config.js";
 import type { InvocationContext } from "../../ports/index.js";
 import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
-import { requireDownloads } from "../download-policy.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
 import { responsePolicy } from "../projection.js";
 import { clearTicket } from "../state.js";
 import type { TransportObservation } from "../transport.js";
 import { continueLifecycle, sendComposed } from "./dispatch.js";
+import { refuseUncertain, requestDigest, uncertainOutcome } from "../uncertain.js";
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 
@@ -25,11 +25,18 @@ function text(value: unknown): string {
 const byDigest: Mode = async (parts, input, context, observation, signal) => {
   const ticket = parts.digests.consume(text(input.digest), context);
   if (!ticket) throw new OperationExecutorError(codes.digest_unknown);
+  const request = requestDigest(ticket.request.display);
+  const write = ticket.operation.entry.effect === "write";
   try {
+    if (write && parts.uncertain.has(context, request)) refuseUncertain();
     const entry = ticket.operation.entry;
     requireOperationDigest({ operation_sha256: entry.contract_sha256 }, await parts.resolver.load(entry.provider, entry.reference_id));
     await verifyLinkedDigests(ticket.linked, parts.resolver);
     return await sendComposed(parts, ticket, context, observation, input.wait_for_completion === false, signal);
+  } catch (error) {
+    const details = error instanceof OperationExecutorError ? error.details : {};
+    if (uncertainOutcome(write, observation, details)) parts.uncertain.mark(context, request);
+    throw error;
   } finally { clearTicket(ticket); }
 };
 
@@ -59,7 +66,6 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
   requireOperationDigest(input, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.lifecycle.kind === "fabric_core_lro");
   if (!variant) throw new OperationExecutorError(shared.codes.lro_not_declared);
-  requireDownloads(parts.input, operation);
   const plan = { operation, policy: responsePolicy(input, parts.input), linked: {} };
   const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
   return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId }, context, observation, signal);

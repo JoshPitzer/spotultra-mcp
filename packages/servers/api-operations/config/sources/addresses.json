@@ -1,0 +1,14 @@
+{
+  "separator": ":",
+  "request_sections": {
+    "path_parameters": "path",
+    "query_parameters": "query",
+    "header_parameters": "header",
+    "body": "body"
+  },
+  "response_section": "response",
+  "header_section": "header",
+  "array_marker": "[]",
+  "member_separator": ".",
+  "root": "$root"
+}

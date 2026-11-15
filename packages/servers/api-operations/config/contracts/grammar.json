@@ -257,11 +257,13 @@
     "request_branch": [
       "value",
       "members",
-      "required"
+      "required",
+      "member_types"
     ],
     "member_type": [
       "path",
-      "type"
+      "type",
+      "format"
     ],
     "required_wrapper": [
       "path",
@@ -324,6 +326,11 @@
       "token_body_member",
       "continuation_mode",
       "token_transform"
+    ],
+    "request_discriminated_scalar_member": [
+      "name",
+      "type",
+      "required"
     ]
   },
   "scalar_types": [

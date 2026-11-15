@@ -27,16 +27,19 @@ Inside `api-operations`, folders depend only on folders earlier in this list (ty
 2. `contracts/`: contract model and loader
 3. `requests/`, `responses/`, `lifecycle/`: siblings that do not import each other
 4. `catalog/`: corpus indexes, search, hierarchy, describe and corpus documents (imports `shared/` only)
-5. `ports/`: interfaces only
-6. `execution/`: the operation executor that wires contracts, requests, responses, lifecycle and ports
-7. `storage/`: filesystem adapters implementing ports
-8. `composition/` and `runtime`: build the object graph
-9. `server/`: the MCP tool surface
-10. `index.ts`: public exports
+5. `sources/`: the value-source layer: shape validation, loading, addresses and views
+6. `ports/`: interfaces only
+7. `planning/`: the offline planner that computes backward chains from `sources/`
+8. `execution/`: the operation executor that wires contracts, requests, responses, lifecycle and ports, including the invoker that `runs/` uses
+9. `runs/`: the chain runner, its matcher and its in-memory run and token store
+10. `storage/`: filesystem adapters implementing ports
+11. `composition/` and `runtime`: build the object graph
+12. `server/`: the MCP tool surface
+13. `index.ts`: public exports
 
 ## Reference corpus
 
-The corpus is the only operation format. `api-operations` reads it as-is from the configured corpus root (the directory that contains `inventory-search/`); there is no import step, copy, manifest or derived index. An operation is identified by `<plane-directory>/<number>`, for example `power-bi/164`. The application resolves the root from `--corpus-root`, then `SPOTULTRA_CORPUS_ROOT`, then the profile's `corpus_root`. There is no built-in default; without one, selecting the server fails with `corpus_root_unconfigured` while other upstreams stay available.
+The corpus is the only operation format. `api-operations` reads it as-is from the corpus root, the folder that contains `index.json`; there is no import step, transformation, manifest or derived index. Setup installs it from its git repository (by default the official corpus repository, `corpus.repository` in runtime.json) into `spotultra-data/_operations` as a sparse checkout of the corpus content only, and that is the default root ([0009](../decisions/0009-corpus-installed-from-git.md)). Value sources (`value-source-rules.json` beside `index.json`, and each operation's `operation-contract-value-source.json`) are read the same way and are the only source of planned chains; their supported shape is configuration (`config/sources/shape.json`), not code. An operation is identified by `<plane-directory>/<number>`, for example `power-bi/164`. An operation Microsoft has withdrawn keeps its ID and folder and is marked `retired` on its `index.json` entry, with the operation(s) that replace it; the catalog finds it but refuses to call it ([0010](../decisions/0010-retired-operations.md)). The application resolves the root from `--corpus-root`, then `SPOTULTRA_CORPUS_ROOT`, then the profile's `corpus_root`, then the installed `spotultra-data/_operations`. An explicit root that does not exist fails selection with `corpus_root_missing`; with nothing installed, selection fails with `corpus_root_unconfigured`; other upstreams stay available either way.
 
 ## Permitted upstream definitions
 
@@ -69,6 +72,7 @@ Everything the product keeps on the user's machine apart from the state home liv
 spotultra-data/
   user/servers/<capability>/          user files, such as api-operations' optional credential-bindings.json
   downloads/<plane>/<number>/<file>   files returned by API operations, as ordinary files
+  _operations/                        the operations corpus, a sparse git checkout installed by setup
 ```
 
 Composition passes `api-operations` its `user_root` (`user/servers/api-operations`) and `downloads_root` (`downloads`) only when `spotultra-data` is configured and present. `api-operations` knows only whether it received a downloads root; it does not assume a transport. No response data is written anywhere else. The state home holds `profile.json`, `data-location.json` and the authentication metadata under `auth/`. See [API operations](../development/api-operations.md) and [decision 0006](../decisions/0006-user-data-directory-and-downloads.md).

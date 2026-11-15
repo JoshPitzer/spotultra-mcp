@@ -3,7 +3,6 @@ import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
-import { requireDownloads } from "./download-policy.js";
 import { linkedDigests } from "./links.js";
 import { object, OperationExecutorError } from "./errors.js";
 import { responsePolicy } from "./projection.js";
@@ -38,7 +37,6 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   if (!object(request.values)) throw new OperationExecutorError(codes.invalid_input);
   const policy = responsePolicy(request, input);
   admit?.(operation);
-  requireDownloads(input, operation);
   const composed = composeResolved(input, operation, request.values);
   const linked = await linkedDigests(operation, resolver);
   return { operation, request: composed, policy, linked };

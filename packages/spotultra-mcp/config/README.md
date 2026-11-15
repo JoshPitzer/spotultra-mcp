@@ -8,4 +8,6 @@ Each setting must have one documented owner and purpose. Components must consume
 
 `runtime.json` owns runtime defaults, operational limits, identity-resource settings, and endpoint policy. JSON schemas validate maintained settings, profiles, catalog records, and the public broker input. Resource paths are declared once in the application manifest. Live unresolved choices belong in the [open-decisions list](../../../docs/decisions/open-decisions.md).
 
+`instructions/` owns the layered guidance on the upstream servers served by `spotultra_instructions`; `setup/` owns the setup guidance printed by `npx spotultra-mcp onboarding`. Each has an `index.json` listing its topics by `name` and `description`, validated by `instructions.schema.json`; a topic's page is `<name>.md` beside the index and the first page is `index.md`. `tools` and `onboarding` in `runtime.json` own the two guidance tools' definitions, labels and status messages. See [client agent guidance](../../../docs/development/client-agent-onboarding.md).
+
 Keep credentials, tokens, user-specific settings, and runtime state outside tracked configuration. See [data and configuration ownership](../../../docs/architecture/data-and-configuration.md).

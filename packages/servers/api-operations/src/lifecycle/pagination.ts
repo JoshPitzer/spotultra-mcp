@@ -22,12 +22,15 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   const items: unknown[] = [];
   const seen = new Set<string>();
   const collectionMember = input.variant.root?.members?.find((member) => member.name === declaration.collectionPath);
-  let response = input.response;
+  const settle = async (page: LifecycleResponse, number: number): Promise<LifecycleResponse> => input.page ? input.page(page, number) : page;
+  const final = (status: number): boolean => status === input.variant.status;
+  let response = await settle(input.response, 1);
   let metadata: Record<string, unknown> = {};
   let pages = 1;
   let requests = 0;
   let stopReason: string = stopReasons.end_of_results;
   let complete = false;
+  let finished = false;
   let failure: FailedRequest | undefined;
   const aggregate = (): Record<string, unknown> => {
     const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
@@ -47,7 +50,12 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     const collection = readPath(response.body, declaration.collectionPath);
     if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
     for (const item of collection.present ? collection.value as readonly unknown[] : []) {
-      if (items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break pagination; }
+      if (items.length >= input.limits.max_items) {
+        const remaining = continuationControls(response.body, declaration, input.limits);
+        finished = remaining.uri === null && remaining.token === null;
+        stopReason = stopReasons.max_items;
+        break pagination;
+      }
       items.push(item);
       if (bytes(aggregate()) > input.limits.max_response_bytes) {
         items.pop();
@@ -69,7 +77,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     active(input.signal);
     const pageSignal = deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started));
     requests += 1;
-    try { response = await input.dispatch(request, pageSignal); }
+    try { response = await settle(await input.dispatch(request, pageSignal, { final }), pages + 1); }
     catch (error) {
       if (input.signal?.aborted) throw error;
       stopReason = stopReasons.page_unavailable;
@@ -82,9 +90,9 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   return {
     response: aggregated,
     complete,
-    operation_complete: complete,
+    operation_complete: complete || finished,
     result_complete: complete,
-    outcome: complete ? "completed" : "in_progress",
+    outcome: complete || finished ? "completed" : "in_progress",
     stop_reason: stopReason,
     requests,
     retry_safe: false,

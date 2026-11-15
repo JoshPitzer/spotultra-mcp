@@ -45,7 +45,7 @@ export function configuredIdentity(input: AuthenticationInput): AuthenticationId
 
 export function requireIdentity(input: AuthenticationInput): AuthenticationIdentity {
   const identity = configuredIdentity(input);
-  if (!identity) throw new GatewayError("auth_configuration_required", "Configure a tenant and a public-client application before signing in.");
+  if (!identity) throw new GatewayError("auth_configuration_required", input.settings.configuration_required_message ?? "Configure a tenant and a public-client application before signing in.");
   return identity;
 }
 

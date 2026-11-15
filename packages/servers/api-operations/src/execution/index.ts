@@ -4,9 +4,12 @@ import { compose } from "./executor/compose.js";
 import { form } from "./executor/form.js";
 import type { ExecutorParts } from "./executor/parts.js";
 import { send } from "./executor/send.js";
+import { read } from "./executor/stored.js";
 import { createOperationResolver } from "./resolve.js";
-import { clearTicket, type ComposedTicket, type ResumeTicket } from "./state.js";
+import { clearTicket, type ComposedTicket, type ResumeTicket, type StoredTicket } from "./state.js";
 import { createTicketStore } from "./tickets.js";
+import { createOperationInvoker } from "./invoke.js";
+import { createUncertainWrites } from "./uncertain.js";
 
 export function createOperationExecutor(input: OperationExecutorInput): OperationExecutor {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
@@ -15,14 +18,20 @@ export function createOperationExecutor(input: OperationExecutorInput): Operatio
     resolver: createOperationResolver(input),
     digests: createTicketStore<ComposedTicket>({ ...settings, dispose: clearTicket }),
     resumes: createTicketStore<ResumeTicket>(settings),
+    results: createTicketStore<StoredTicket>({ ...settings, ttl_ms: input.limits.result_ttl_ms, max_entries: input.limits.max_results }),
+    uncertain: createUncertainWrites(input.now),
   };
   return {
+    invoker: createOperationInvoker(parts),
     form: (request) => form(parts, request),
     compose: (request, context, signal) => compose(parts, request, context, signal),
     send: (request, context, signal) => send(parts, request, context, signal),
+    read: (request, context) => read(parts, request, context),
     async close() {
       parts.digests.close();
       parts.resumes.close();
+      parts.results.close();
+      parts.uncertain.close();
     },
   };
 }

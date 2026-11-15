@@ -3,5 +3,11 @@
   "messages": {
     "unsupported_schema": "Operation contract schema is not supported",
     "invalid_contract": "Operation contract is invalid"
+  },
+  "checks": {
+    "discriminator_path_repeated": "The same discriminator path is declared more than once.",
+    "discriminator_branches_too_few": "The discriminator has fewer branches than the minimum.",
+    "member_name_repeated": "The same response member name is declared more than once.",
+    "required_wrapper_unresolved": "A required wrapper path does not resolve to a body member."
   }
 }

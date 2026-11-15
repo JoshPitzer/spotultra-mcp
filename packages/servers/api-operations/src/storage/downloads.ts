@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { mkdir, open, rename, unlink, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readFile, rename, unlink, type FileHandle } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { DownloadedFile, DownloadRequest, OperationDownloadWriter } from "../ports/index.js";
 import { shared } from "../shared/config.js";
@@ -77,10 +77,11 @@ async function publish(directory: string, temporary: string, name: string): Prom
 export function createDownloadWriter(root: string): OperationDownloadWriter {
   async function write(request: DownloadRequest, signal?: AbortSignal): Promise<DownloadedFile> {
     const plane = join(root, segment(request.plane));
-    const directory = join(plane, segment(request.number));
+    const operation = join(plane, segment(request.number));
+    const directory = request.folder === undefined ? operation : join(operation, segment(request.folder));
     const temporary = join(directory, downloads.temporary_prefix + randomHex(downloads.temporary_bytes) + downloads.temporary_suffix);
     try {
-      for (const path of [root, plane, directory]) await folder(path);
+      for (const path of [root, plane, operation, directory]) await folder(path);
       const content = await stream(temporary, request.body, signal);
       const filename = await publish(directory, temporary, safeFilename(request.filenames));
       return Object.freeze({ path: join(directory, filename), filename, media_type: request.media_type, sha256: content.sha256, bytes: content.bytes });
@@ -90,5 +91,5 @@ export function createDownloadWriter(root: string): OperationDownloadWriter {
       return fail();
     }
   }
-  return Object.freeze({ write });
+  return Object.freeze({ write, read: (file: DownloadedFile) => readFile(file.path) });
 }

@@ -1,0 +1,7 @@
+{
+  "more": "This reply holds {returned} of {total} items. Call operation_result with this result handle to read the rest (offset, max_items), choose fields (select), or find items (where, search).",
+  "placeholders": {
+    "returned": "{returned}",
+    "total": "{total}"
+  }
+}

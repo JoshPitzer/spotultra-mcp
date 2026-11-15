@@ -10,6 +10,7 @@ const tokenPattern = pattern(shared.patterns.sha256_hex);
 export interface TicketStore<T> {
   issue(value: T, context: InvocationContext): string;
   consume(token: string, context: InvocationContext): T | undefined;
+  read(token: string, context: InvocationContext): T | undefined;
   close(): void;
 }
 
@@ -31,6 +32,14 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number; readonly 
   function prune(now: number): void {
     for (const [token, entry] of entries) if (entry.expires <= now) remove(token);
   }
+  function owned(token: string, context: InvocationContext): T | undefined {
+    if (closed || !tokenPattern.test(token)) return undefined;
+    const now = clock();
+    if (!Number.isSafeInteger(now) || now < 0) return undefined;
+    prune(now);
+    const entry = entries.get(token);
+    return entry && entry.owner === ownerKey(context) ? entry.value : undefined;
+  }
   return Object.freeze({
     issue(value: T, context: InvocationContext): string {
       if (closed) throw new Error(codes.ticket_store_closed);
@@ -47,15 +56,11 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number; readonly 
       return token;
     },
     consume(token: string, context: InvocationContext): T | undefined {
-      if (closed || !tokenPattern.test(token)) return undefined;
-      const now = clock();
-      if (!Number.isSafeInteger(now) || now < 0) return undefined;
-      prune(now);
-      const entry = entries.get(token);
-      if (!entry || entry.owner !== ownerKey(context)) return undefined;
-      entries.delete(token);
-      return entry.value;
+      const value = owned(token, context);
+      if (value !== undefined) entries.delete(token);
+      return value;
     },
+    read: owned,
     close(): void {
       closed = true;
       for (const token of entries.keys()) remove(token);

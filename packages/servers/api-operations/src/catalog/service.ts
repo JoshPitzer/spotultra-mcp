@@ -7,15 +7,23 @@ import { deriveEntry } from "./entry.js";
 import { catalogHierarchy } from "./hierarchy.js";
 import { readInventory, readSelectors } from "./indexes.js";
 import { createCorpusReader } from "./reader.js";
+import { retiredViews } from "./retired.js";
 import { createCatalogSearch } from "./search.js";
 import type { CatalogEntry, CatalogFilters, OperationCatalog } from "./types.js";
 
 async function loadEntries(root: string): Promise<CatalogEntry[]> {
-  const derived = await mapBounded(await readInventory(root), catalogConfig.limits.read_concurrency, (reference) => deriveEntry(root, reference));
+  const references = await readInventory(root);
+  const derived = await mapBounded(references, catalogConfig.limits.read_concurrency, (reference) => deriveEntry(root, reference));
+  const records = new Map(references.map((reference, index) => [derived[index]!.id, reference.retired]));
+  const views = retiredViews(derived.map((entry) => {
+    const retired = records.get(entry.id);
+    return retired === undefined ? entry : { ...entry, retired };
+  }));
   const selectors = await readSelectors(root, new Map(derived.map((entry) => [entry.plane, entry.provider])));
   return derived.map((entry) => {
     const selector = selectors.get(entry.id);
-    return selector === undefined ? entry : { ...entry, selector };
+    const retired = views.get(entry.id);
+    return { ...entry, ...(selector === undefined ? {} : { selector }), ...(retired === undefined ? {} : { retired }) };
   });
 }
 

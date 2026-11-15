@@ -1,0 +1,3 @@
+1. Summarize for the user what was done: where `spotultra-data` is, which tenant was recorded, which sign-in option was chosen, where the server was registered, and, if an app was created, its name, client ID and how to remove it.
+2. If you started an Azure CLI sign-in during setup, **ask** whether the user wants to sign out of the Azure CLI with `az logout`. Offer it; do not run it unasked. If the CLI was already signed in before setup, the user uses it for other work: mention only that its sign-in was left as it was.
+3. Return to what the user originally asked for. Setup is not repeated: from now on `spotultra_status` reports operational, and `spotultra_instructions` explains how to use the servers behind the gateway.

@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createApiOperationsRuntime } from "../dist/src/index.js";
+import { operationHandlers } from "../dist/src/server/operations.js";
+
+const corpusRoot = process.env.SPOTULTRA_TEST_CORPUS_ROOT;
+const skip = corpusRoot === undefined ? "set SPOTULTRA_TEST_CORPUS_ROOT to a corpus release that publishes value sources" : false;
+const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
+const ids = {
+  abc: "aaaaaaaa-0000-4000-8000-000000000001",
+  xyz: "aaaaaaaa-0000-4000-8000-000000000002",
+  archive: "bbbbbbbb-0000-4000-8000-000000000001",
+  sales: "cccccccc-0000-4000-8000-000000000001",
+  costs: "cccccccc-0000-4000-8000-000000000002",
+};
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function stubFetch(calls, options = {}) {
+  return async (url, init) => {
+    if (init.method === "POST" && options.dropWrites) { calls.push({ method: init.method, path: new URL(url).pathname, dropped: true }); throw new TypeError("connection reset"); }
+    const target = new URL(url);
+    calls.push({ method: init.method, path: target.pathname, query: Object.fromEntries(target.searchParams), body: init.body === undefined ? undefined : JSON.parse(init.body) });
+    const path = target.pathname;
+    if (init.method === "GET" && path === "/v1/workspaces" && !target.searchParams.has("continuationToken")) {
+      return json({ value: [{ id: ids.xyz, displayName: "XYZ", type: "Workspace" }], continuationToken: "next", continuationUri: "https://api.fabric.microsoft.com/v1/workspaces?continuationToken=next" });
+    }
+    if (init.method === "GET" && path === "/v1/workspaces") return json({ value: [{ id: ids.abc, displayName: "ABC", type: "Workspace" }] });
+    if (init.method === "GET" && path === `/v1/workspaces/${ids.abc}/folders`) return json({ value: [{ id: ids.archive, displayName: "Archive", workspaceId: ids.abc }] });
+    if (init.method === "GET" && path === `/v1/workspaces/${ids.abc}/items`) {
+      const all = [{ id: ids.sales, displayName: "Sales", type: "Report", workspaceId: ids.abc }, { id: ids.costs, displayName: "Costs", type: "Report", workspaceId: ids.abc }];
+      return json({ value: all.filter((item) => target.searchParams.get("type") === null || item.type === target.searchParams.get("type")) });
+    }
+    if (init.method === "POST" && path === `/v1/workspaces/${ids.abc}/items/bulkMove`) return json({ value: [] });
+    return json({ error: { code: "NotFound", message: path } }, 404);
+  };
+}
+
+async function runtime(calls, options = {}) {
+  return createApiOperationsRuntime({
+    corpus_root: corpusRoot, invocation: async () => context,
+    credentials: { acquire: async () => "test-token" }, fetch: stubFetch(calls, options),
+  });
+}
+
+const moveGoal = { operations: ["fabric/347"], need: { said: "move every report in workspace ABC into the Archive folder" } };
+const moveAnswers = {
+  "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
+  "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
+  "g1/body:targetFolderId": { from: "person", said: "the Archive folder", match: { displayName: "Archive" } },
+};
+const moveValues = { "path:workspaceId": ids.abc, "body:targetFolderId": ids.archive, "body:items": [ids.sales, ids.costs] };
+
+test("the corpus's value sources are read and shown with an operation's form", { skip }, async (t) => {
+  const calls = [];
+  const api = await runtime(calls);
+  t.after(() => api.close());
+  assert.equal(api.sources.status, "available");
+  const form = await operationHandlers.operation_form(api, { id: "fabric/347" });
+  assert.equal(form.value_sources.status, "available");
+  assert.ok(form.value_sources.members.some((member) => member.member === "body:items" && member.many !== undefined));
+  assert.equal(calls.length, 0);
+});
+
+test("a planned bulk move reads every list through the executor, then writes once after confirmation", { skip }, async (t) => {
+  const calls = [];
+  const api = await runtime(calls);
+  t.after(() => api.close());
+  const signal = new AbortController().signal;
+  const goal = { operations: ["fabric/347"], need: { said: "move every report in workspace ABC into the Archive folder" } };
+  const answers = {
+    "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
+    "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
+    "g1/body:targetFolderId": { from: "person", said: "the Archive folder", match: { displayName: "Archive" } },
+  };
+  const plan = await operationHandlers.operation_plan(api, { goal, answers });
+  assert.equal(plan.runnable, true);
+  assert.equal(calls.length, 0);
+  const pending = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal, answers }, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
+  assert.deepEqual(calls.filter((call) => call.path === "/v1/workspaces").map((call) => call.query.continuationToken ?? null), [null, "next"]);
+  assert.equal(calls.find((call) => call.path.endsWith("/items")).query.type, "Report");
+  assert.equal(calls.filter((call) => call.method === "POST").length, 0);
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs"]);
+  const done = await operationHandlers.operation_run(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const posts = calls.filter((call) => call.method === "POST");
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].body, { targetFolderId: ids.archive, items: [ids.sales, ids.costs] });
+});
+
+test("the operation form leaves out the superseded value-directory instructions when value sources are available", { skip }, async (t) => {
+  const api = await runtime([]);
+  t.after(() => api.close());
+  const form = await operationHandlers.operation_form(api, { id: "fabric/347" });
+  assert.equal(form.value_sources.status, "available");
+  assert.equal(Object.hasOwn(form, "instructions"), false);
+  const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
+  assert.equal(Object.hasOwn(described.form, "instructions"), false);
+});
+
+test("a write with an uncertain outcome in a run is refused by a later run and by the single-operation path", { skip }, async (t) => {
+  const calls = [];
+  const api = await runtime(calls, { dropWrites: true });
+  t.after(() => api.close());
+  const signal = new AbortController().signal;
+  const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
+  const pending = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  const stopped = await operationHandlers.operation_run(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "uncertain");
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+  const again = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  assert.equal(again.status, "stopped");
+  assert.equal(again.stop.reason, "uncertain_earlier");
+  const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
+  const composed = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
+  assert.equal(composed.error.code, "write_outcome_uncertain");
+  assert.match(composed.error.message, /Read the current state/u);
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+});
+
+test("a write with an uncertain outcome on the single-operation path is refused by a later compose and by a run", { skip }, async (t) => {
+  const calls = [];
+  const api = await runtime(calls, { dropWrites: true });
+  t.after(() => api.close());
+  const signal = new AbortController().signal;
+  const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
+  const first = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
+  const second = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
+  const sent = await operationHandlers.operation_send(api, { digest: first.digest }, signal);
+  assert.equal(sent.error.code, "api_unavailable");
+  assert.equal(sent.successful_write_response, false);
+  const resent = await operationHandlers.operation_send(api, { digest: second.digest }, signal);
+  assert.equal(resent.error.code, "write_outcome_uncertain");
+  const third = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
+  assert.equal(third.error.code, "write_outcome_uncertain");
+  const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
+  const run = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  assert.equal(run.status, "stopped");
+  assert.equal(run.stop.reason, "uncertain_earlier");
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+});

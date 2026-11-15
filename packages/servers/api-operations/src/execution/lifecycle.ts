@@ -6,6 +6,7 @@ import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import { operationKey } from "./links.js";
 import type { OperationResolver, ResolvedOperation } from "./resolve.js";
+import { requiredScopes } from "./scopes.js";
 import { unmatchedResponse } from "./service-error.js";
 
 const http = shared.http;
@@ -40,13 +41,16 @@ export function contractStatus(operation: ResolvedOperation, observed: number): 
   return observed;
 }
 
-export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking } = {}): Promise<LifecycleResult> {
+export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
   const status = contractStatus(operation, response.status);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
-  if (!variant) throw unmatchedResponse(response, input.limits);
+  if (!variant) {
+    const refused = unmatchedResponse(response, input.limits);
+    throw new OperationExecutorError(refused.code, { ...refused.details, ...await requiredScopes(input, operation.entry, response.status) });
+  }
   const shared = {
     contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
-    limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.now ? { now: input.now } : {}), ...(input.sleep ? { sleep: input.sleep } : {}),
+    limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.now ? { now: input.now } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
   };
   if (variant.lifecycle.kind === "fabric_core_lro") {
     const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];

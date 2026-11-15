@@ -1,0 +1,48 @@
+Some requests cannot be met by one REST call with values you already hold. The operation may need an ID for something the user named, every record that meets a condition, or several operations in turn. Do not chain single calls and copy IDs between them yourself. Plan the request: the server works backward from the operation that achieves the outcome, looks up what the user named, and carries values from step to step.
+
+Make a single call when you already hold every input the operation needs. Plan instead when any input must be looked up first, when the outcome takes more than one operation, or when it applies to a set of records.
+
+## Before planning
+
+Establish what the user needs, in their own words. The plan carries it. Do not fill gaps with assumptions. A name, a value, a choice or a scope the user did not state is a question for the user, not a default.
+
+## Planning
+
+1. Find the operation that achieves the outcome. When each record needs more than one operation, name them in the order they run for that record, and agree that sequence with the user when it changes what happens to their data.
+2. Plan the goal. Every input comes back showing where its value comes from. What is still missing comes back as questions, each saying why it is needed and what form the answer takes. Two more lists come back when they apply:
+   - `optional`: inputs the operation accepts but does not require, each with its ref, its kind and, for a record, the members it can be matched by. Nothing asks about these. When the user's words cover one (a capacity, a folder, a description), answer its ref like any question.
+   - `proposed`: inputs the plan filled by itself with a value an earlier goal operation returns (for example the workspace a previous step creates). Check each against the user's words. When the user meant a different, existing record, answer that ref and your answer replaces the proposal.
+3. Answer from what the user said, putting their own words in `said`. `said` is the user's words as they said them, never your paraphrase and never a value you chose; marking a value as the user's when they did not state it is a false statement, not a default. Name a record the way the user named it, as member-value pairs on the members the question offers. Do not pass loose words. A name, ID or other value that identifies something is refused unless it appears in the user's words, and any value marked as your own is refused, except options that only shape the response.
+4. Plan again with the answers until no question remains. An input marked blocked cannot be supplied through this server; tell the user why.
+
+## Answer forms
+
+`answers` is keyed by ref. Every answer has `from` and exactly one form. `from` is `person` (with `said`), `run` (a token a run returned) or `client` (accepted only for options that shape the response). The question's `answer_forms` says which forms that input takes.
+
+| Form | Use it for | Shape |
+| --- | --- | --- |
+| `match` | One record the user named | `{"from":"person","said":"...","match":{"displayName":"ABC"}}`, using only the members the question lists. Each value must appear in `said`. Matching is whole-value equality, ignoring case. |
+| `id` | One record the user gave by ID | `{"from":"person","said":"...","id":"<the id>"}`. The ID must appear in `said`; an ID inside a URL the user gave counts. |
+| `token` | A record or handle a run returned | `{"from":"person","said":"...","token":"<token>"}` for the user's choice among candidates, or `"from":"run"` for a handle. Pass the token unchanged. |
+| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. Goal inputs only. |
+| `each` | Several named records for an input that takes a list | `"each":[{"match":{...}},{"id":"..."}]`. Only where the question offers `each`. |
+| `same_as` | The same record as another input of the plan | `"same_as":"g1/path_parameters:workspaceId"`. The target must be read from the same list; the question lists the valid targets. |
+| `value` | A free value or one of a fixed list | `"value":"ABC"`. A name or other identifying value must appear in `said`. |
+| `branch` | Which alternative of a choice | `"branch":"<name or value>"`, one of the branches the question lists. |
+| `from_record` | A value taken from each record of the set | `"from_record":{"set":"<the set's ref>","member":"displayName"}`, for an input of a step that repeats over the set. |
+
+## Limits today
+
+- A plan selects at most one set. A second `set` answer is refused with `plan_set_limit`: plan the second set as its own run.
+- When a plan has a set, every goal operation must act on the set's records: one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over. An operation that runs once (creating a workspace) or that only consumes what an earlier one returned in its body is refused with `goal_not_tied`: plan it separately, before or after.
+- A lookup that needs a value written earlier in the same plan is blocked. Run the write first, then plan the rest.
+- Nothing copies a response body into a later request body. An operation that needs a definition or other content another operation returned cannot be planned from it.
+- At most 8 goal operations per plan. Runs live in memory for an hour and are lost when the server restarts.
+
+## Running
+
+Run the plan with its `plan_sha256`. Reads run on their own. When a name matches no record or several, the run stops with a question. Several matches are listed as candidates. With no match, every record of the list is listed as a candidate when the list was read to its end and holds no more than 20; otherwise the question says how many records were read, and `read` with that step pages through them. Show the candidates to the user and answer with the token of the one they choose; the run never picks.
+
+Before anything is written, the run stops with a confirmation. It lists exactly what will be written and to which targets by name; for a set, it also gives how many and which. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. Writes are sent once and never resent. For a set, records run one at a time, and the run stops at the first one that does not complete, reporting each record. When a later write depends on what an earlier one returns, the run confirms it separately after the earlier writes are done.
+
+Large results stay on the server; page through them with the run's `read`: `{"step":"<step>"}` for the records a lookup read or a goal returned, `{"items":true}` for each record's outcome. A run with status `paused` (time, throttling or a long-running operation) goes on with `continue`. A write is never resent; a read that was still in progress with nothing to follow is read again. A run with status `stopped` or `failed` cannot be continued: read its `stop`, which carries Microsoft's error code and message when the service gave one, and check the current state before planning anything further.

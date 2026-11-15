@@ -1,0 +1,136 @@
+{
+  "zero_match": [
+    "No record of ",
+    " matches ",
+    ".",
+    ""
+  ],
+  "several_match": [
+    "Several records of ",
+    " match ",
+    ".",
+    " The person must choose one."
+  ],
+  "first_page_only": " Only the first page of this list can be read, so a single match is not conclusive and the person must confirm it.",
+  "caller_scope": " Only the records the signed-in account can access were read.",
+  "list_incomplete": [
+    "The list ",
+    " could not be read to its end (",
+    "), so no match was concluded."
+  ],
+  "empty_set": [
+    "No records of ",
+    " satisfy the stated conditions, so nothing was sent.",
+    ""
+  ],
+  "set_too_large": [
+    "The selection holds ",
+    " records, more than the ",
+    " one run writes to. Nothing was sent; narrow the conditions or split the request."
+  ],
+  "requires_excluded": [
+    "Records left out because the operation accepts only records whose ",
+    " is one of ",
+    ": "
+  ],
+  "conditional": [
+    "Sent for a record only if ",
+    " completed for it."
+  ],
+  "separate_requests": [
+    "The set is sent as ",
+    " separate requests of at most ",
+    " each. Each has its own outcome; if one does not complete, the later ones are not sent and the earlier ones stay done."
+  ],
+  "throttled_pause": [
+    "Paused for throttling: the service asked to wait ",
+    " ms."
+  ],
+  "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
+  "not_sent": "Not sent, because an earlier step of the run did not complete.",
+  "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
+  "accepted": "The service accepted the request but reports no completion for it here.",
+  "state_undetermined": [
+    "The job's state ",
+    " is not one the corpus describes, so completion cannot be determined."
+  ],
+  "state_failed": [
+    "The job reported a failed state: ",
+    ""
+  ],
+  "handed_value_missing": [
+    "The value ",
+    " was not returned by ",
+    ""
+  ],
+  "compose_refused": [
+    "The request for ",
+    " could not be composed for ",
+    ": "
+  ],
+  "token_unknown": [
+    "The token for ",
+    " is unknown or expired, or belongs to another list."
+  ],
+  "record_condition_ambiguous": [
+    "Whether ",
+    " belongs to the set cannot be decided: several records of ",
+    " match: "
+  ],
+  "state_inputs_unbound": [
+    "The state of ",
+    " is reported by ",
+    ", whose other inputs the corpus does not bind."
+  ],
+  "list_separator": ", ",
+  "unnamed": "(unnamed)",
+  "step_item": [
+    "",
+    " for ",
+    ""
+  ],
+  "single_unconfirmed": [
+    "One record of ",
+    " matches ",
+    ".",
+    " The person must confirm it is the one meant."
+  ],
+  "not_allowed_copy": [
+    "The value ",
+    " copied for ",
+    " is not one of its allowed values, so nothing was sent."
+  ],
+  "element_requirement": [
+    "The operation accepts only records whose ",
+    " is one of ",
+    "; these named records are not: ",
+    ""
+  ],
+  "element_limit": [
+    "The operation accepts at most ",
+    " elements per request across ",
+    "; ",
+    " are named."
+  ],
+  "shared_limit_reached": [
+    "The other inputs that share the limit of ",
+    " elements per request already use it, so no element of the set fits a request.",
+    ""
+  ],
+  "not_listed": [
+    " ",
+    " records were read, too many to list here; page through them with read on step ",
+    "."
+  ],
+  "all_listed": " Every record of the list is offered as a candidate; the person must choose one.",
+  "candidates_all": "all_records",
+  "candidates_matching": "matching_records",
+  "why_step": [
+    "Needed to decide which records step ",
+    " covers."
+  ],
+  "unreadable_reread": [
+    "A page of ",
+    " came back empty or not valid JSON and was read again."
+  ]
+}

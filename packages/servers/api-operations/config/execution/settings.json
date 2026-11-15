@@ -64,6 +64,8 @@
     "request_max_bytes": 1048576,
     "result_max_bytes": 262144,
     "ticket_ttl_ms": 900000,
+    "result_ttl_ms": 3600000,
+    "max_results": 256,
     "max_tickets": 256,
     "json_max_depth": 64,
     "requests": {

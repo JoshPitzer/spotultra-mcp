@@ -5,8 +5,8 @@ import { MEMBER_SEPARATOR, arrayItems, memberPath } from "../../shared/addresses
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES } from "../schema/vocabulary.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
-import { fail } from "../validation/errors.js";
-import { isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { CHECKS, fail } from "../validation/errors.js";
+import { isJsonScalar, isNonblankString, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
 const MINIMUM_BRANCHES = contractsConfig.bounds.minimum_branches;
@@ -38,7 +38,7 @@ export function loadDiscriminators(
     const branchesRaw = readOwnDataValue(raw, KEYS.branches);
     const minimumBranches = ownership === "derived" && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
     if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, bounds().maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
-      fail();
+      fail(CHECKS.discriminator_branches_too_few, path);
     }
     const branches: DiscriminatorBranch[] = [];
     const branchValues = new Set<string>();
@@ -69,7 +69,7 @@ export function loadDiscriminators(
       const memberTypesRaw = readOwnDataValue(rawBranch, KEYS.member_types);
       let memberTypes: readonly DiscriminatorMemberType[] | undefined;
       if (memberTypesRaw.present) {
-        if (!response || budget === undefined || !isPlainJsonArray(memberTypesRaw.value, bounds().maxBranchMembers) || memberTypesRaw.value.length === 0) {
+        if (budget === undefined || !isPlainJsonArray(memberTypesRaw.value, bounds().maxBranchMembers) || memberTypesRaw.value.length === 0) {
           fail();
         }
         const mappings: DiscriminatorMemberType[] = [];
@@ -85,8 +85,12 @@ export function loadDiscriminators(
           if (!SCALAR_TYPES.has(mappingType) || mappedPaths.has(mappingPath) || !members.includes(mappingPath)) {
             fail();
           }
+          const formatRaw = readOwnDataValue(rawMapping, KEYS.format);
+          if (formatRaw.present && !isNonblankString(formatRaw.value)) {
+            fail();
+          }
           mappedPaths.add(mappingPath);
-          mappings.push(Object.freeze({ path: mappingPath, type: mappingType as ScalarType }));
+          mappings.push(Object.freeze({ path: mappingPath, type: mappingType as ScalarType, ...(formatRaw.present ? { format: formatRaw.value as string } : {}) }));
         }
         memberTypes = Object.freeze(mappings);
       }
@@ -101,7 +105,7 @@ export function loadDiscriminators(
       fail();
     }
     if (seenPaths.has(path)) {
-      fail();
+      fail(CHECKS.discriminator_path_repeated, path);
     }
     seenPaths.add(path);
     result.push(Object.freeze({
@@ -143,9 +147,15 @@ export function scalarMatches(type: string, value: JsonScalar): boolean {
     : type === "boolean" && typeof value === "boolean";
 }
 
-export function discriminatedScalarPaths(root: ResponseDescriptor): readonly string[] {
+interface ScalarShape {
+  readonly type: string;
+  readonly items?: ScalarShape;
+  readonly members?: readonly (ScalarShape & { readonly name: string })[];
+}
+
+export function discriminatedScalarPaths(root: ScalarShape): readonly string[] {
   const paths: string[] = [];
-  const walkDescriptor = (prefix: string, descriptor: ResponseDescriptor): void => {
+  const walkDescriptor = (prefix: string, descriptor: ScalarShape): void => {
     if (descriptor.type === "array" && descriptor.items !== undefined) {
       walkDescriptor(arrayItems(prefix), descriptor.items);
       return;
@@ -170,17 +180,17 @@ export function parentControlPath(path: string): string {
   return separator < 0 ? "" : path.slice(0, separator);
 }
 
-export function validateResponseDiscriminatedScalars(
-  root: ResponseDescriptor,
+export function validateDiscriminatedScalars(
+  placeholders: readonly string[],
   definitions: readonly DiscriminatorDefinition[],
+  descriptorAt: (path: string) => { readonly type: string } | null,
 ): void {
-  const placeholders = discriminatedScalarPaths(root);
   const placeholderSet = new Set(placeholders);
 
   for (const definition of definitions) {
     for (const branch of definition.branches) {
       for (const mapping of branch.memberTypes ?? []) {
-        const descriptor = responseDescriptorAt(root, mapping.path);
+        const descriptor = descriptorAt(mapping.path);
         if (
           descriptor?.type !== "discriminated_scalar" ||
           parentControlPath(mapping.path) !== parentControlPath(definition.path)
@@ -219,7 +229,7 @@ export function validateResponseDiscriminatedScalars(
   for (const definition of definitions) {
     for (const branch of definition.branches) {
       for (const member of branch.members) {
-        if (responseDescriptorAt(root, member)?.type === "discriminated_scalar" && !placeholderSet.has(member)) {
+        if (descriptorAt(member)?.type === "discriminated_scalar" && !placeholderSet.has(member)) {
           fail();
         }
       }
@@ -250,8 +260,10 @@ export function validateSchema3RequestControls(
 ): void {
   if ((discriminators.length > 0 || wrappers.length > 0) && (body === null || body.root.type !== "object" || body.members === undefined)) {fail();}
   if (body?.members === undefined) {return;}
-  validateDiscriminatorDescriptors(discriminators, (path) => requestDescriptorAt(body.members as readonly RequestMember[], path));
+  const members = body.members as readonly RequestMember[];
+  validateDiscriminatorDescriptors(discriminators, (path) => requestDescriptorAt(members, path));
+  validateDiscriminatedScalars(discriminatedScalarPaths({ type: body.root.type, members }), discriminators, (path) => requestDescriptorAt(members, path));
   for (const wrapper of wrappers) {
-    if (!requiredWrapperResolves(body.members, wrapper.path)) {fail();}
+    if (!requiredWrapperResolves(body.members, wrapper.path)) {fail(CHECKS.required_wrapper_unresolved, wrapper.path);}
   }
 }

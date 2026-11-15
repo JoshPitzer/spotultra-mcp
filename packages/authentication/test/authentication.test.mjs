@@ -319,6 +319,59 @@ test("silent results must retain the selected account and both expected tenant i
   }
 });
 
+test("login keeps the resources that signed in and reports why a later one did not", async () => {
+  const current = setup();
+  current.selection = undefined;
+  current.runtime.app.acquireTokenInteractive = async () => {
+    current.interactiveCalls += 1;
+    return current.result();
+  };
+  const refused = Object.assign(new Error("invalid_resource: AADSTS650057: Invalid resource. Trace ID: synthetic"), { errorCode: "invalid_resource" });
+  const storage = current.input.settings.resources.onelake.scopes[0];
+  current.silent = (request) => {
+    if (request.scopes[0] === storage) throw refused;
+    return current.result();
+  };
+  const reply = await createAuthentication(current.input).login();
+  assert.equal(reply.complete, false);
+  assert.equal(reply.account_selected, true);
+  assert.equal(current.interactiveCalls, 1);
+  assert.deepEqual(reply.resources, [
+    { resource: "fabric", ready: true },
+    { resource: "powerbi", ready: true },
+    { resource: "onelake", ready: false, microsoft_error: "invalid_resource", microsoft_code: "AADSTS650057" },
+  ]);
+});
+
+test("a consent login asks for consent once and signs the other resources in silently", async () => {
+  const current = setup();
+  current.selection = undefined;
+  const prompts = [];
+  current.runtime.app.acquireTokenInteractive = async (request) => {
+    current.interactiveCalls += 1;
+    prompts.push(request.prompt);
+    return current.result();
+  };
+  const reply = await createAuthentication(current.input).login({ consent: true });
+  assert.equal(reply.complete, true);
+  assert.deepEqual(prompts, ["consent"]);
+  assert.equal(current.silentCalls.length, Object.keys(current.input.settings.resources).length - 1);
+});
+
+test("login names the resource and the Microsoft error when the first sign-in fails", async () => {
+  const current = setup();
+  current.selection = undefined;
+  current.runtime.app.acquireTokenInteractive = async () => {
+    throw Object.assign(new Error("user_cancelled: synthetic"), { errorCode: "user_cancelled" });
+  };
+  await assert.rejects(createAuthentication(current.input).login(), (error) => {
+    assert.equal(error.code, "auth_login_failed");
+    assert.deepEqual(error.details, { resource: "fabric", microsoft_error: "user_cancelled" });
+    assert.match(error.message, /for fabric .*\(user_cancelled\)/u);
+    return true;
+  });
+});
+
 test("invalid silent attempt limits are rejected at construction", () => {
   for (const silent_acquire_attempts of [0, -1, 1.5, Number.NaN]) {
     assert.throws(() => createAuthentication(authenticationInput({ silent_acquire_attempts })), gatewayCode("auth_configuration_invalid"));

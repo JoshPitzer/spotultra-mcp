@@ -28,6 +28,7 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
     method: entry.method, path: entry.path, host: entry.host, effect: entry.effect, execution_identity: entry.execution_identity,
     contract_sha256: entry.contract_sha256, fixed_query: { ...entry.fixed_query },
     ...(entry.selector === undefined ? {} : { selector: entry.selector }),
+    ...(entry.retired === undefined ? {} : { retired: entry.retired as unknown as JsonObject }),
   };
 }
 
@@ -45,7 +46,8 @@ export function createCatalogSearch(entries: readonly CatalogEntry[]): (query?: 
   return async (query = "", offset = 0, limit = limits.default_page_size, filters = {}) => {
     if (typeof query !== "string" || !pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
     const tokens = normalized(query).split(search.token_joiner).filter(Boolean);
-    const matched = filterCatalog(entries, filters).filter((entry) => tokens.every((token) => text.get(entry.id)?.includes(token)));
+    const found = filterCatalog(entries, filters).filter((entry) => tokens.every((token) => text.get(entry.id)?.includes(token)));
+    const matched = [...found.filter((entry) => entry.retired === undefined), ...found.filter((entry) => entry.retired !== undefined)];
     const items = matched.slice(offset, offset + limit).map(catalogSummary);
     const next = offset + items.length;
     return { query, filters: { ...filters }, total: matched.length, offset, limit, items, next_offset: next < matched.length ? next : null };

@@ -5,6 +5,7 @@ import { catalogSummary } from "./search.js";
 import type { CatalogEntry } from "./types.js";
 
 export async function describeEntry(entry: CatalogEntry, readText: CorpusReader): Promise<JsonObject> {
+  if (entry.retired !== undefined) return { ...catalogSummary(entry), documents: { ...entry.documents } };
   const contract = JSON.parse(await readText(entry.contract_path, shared.limits.contract_max_bytes)) as JsonObject;
   return { ...catalogSummary(entry), contract, documents: { ...entry.documents } };
 }

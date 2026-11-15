@@ -6,11 +6,14 @@ import { shared } from "./shared/config.js";
 import { ApiOperationsError } from "./shared/errors.js";
 import { pattern } from "./shared/pattern.js";
 import type { InvocationContext, OperationCredentialSource } from "./ports/index.js";
+import type { ValueSourceLayer } from "./sources/index.js";
+import type { PlanningCorpus } from "./planning/index.js";
+import type { Runner } from "./runs/index.js";
 
 export interface ApiOperationsRuntimeInput {
   readonly corpus_root: string;
   readonly user_root?: string;
-  readonly downloads_root?: string;
+  readonly downloads_root: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
@@ -19,6 +22,9 @@ export interface ApiOperationsRuntimeInput {
 export interface ApiOperationsRuntime {
   readonly catalog: OperationCatalog;
   readonly executor: OperationExecutor;
+  readonly sources: ValueSourceLayer;
+  readonly planning: PlanningCorpus;
+  readonly runner: Runner;
   invocation(signal?: AbortSignal): Promise<InvocationContext>;
   close(): Promise<void>;
 }
@@ -33,11 +39,15 @@ function validContext(context: InvocationContext | undefined): context is Invoca
 }
 
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
-  const { catalog, executor } = await createCorpusComposition(input);
+  const composition = await createCorpusComposition(input);
+  const { catalog, executor, sources, planning, runner } = composition;
   let closing: Promise<void> | undefined;
   return Object.freeze({
     catalog,
     executor,
+    sources,
+    planning,
+    runner,
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {
       signal?.throwIfAborted();
       if (closing !== undefined) throw new ApiOperationsError(errors.closed.code, errors.closed.message);
@@ -47,6 +57,7 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     close(): Promise<void> {
+      composition.close();
       closing ??= executor.close();
       return closing;
     },

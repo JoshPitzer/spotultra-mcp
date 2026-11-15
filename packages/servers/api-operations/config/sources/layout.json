@@ -1,0 +1,9 @@
+{
+  "rules_file": "value-source-rules.json",
+  "operation_document": "operation-contract/operation-contract-value-source.json",
+  "file_max_bytes": 1048576,
+  "read_concurrency": 32,
+  "max_reported_failures": 20,
+  "max_violations_per_file": 5,
+  "missing_file_code": "ENOENT"
+}

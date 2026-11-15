@@ -6,7 +6,7 @@
   },
   "minimum_branches": {
     "derived_request": 1,
-    "otherwise": 2
+    "otherwise": 1
   },
   "minimum_reconciliation_reads": 2,
   "minimum_discriminated_scalar_types": 2

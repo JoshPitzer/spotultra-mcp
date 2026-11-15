@@ -1,0 +1,634 @@
+{
+  "schema_versions": [
+    "2.7"
+  ],
+  "documents": {
+    "operation": "operation-contract-value-source",
+    "rules": "operation-contract-value-source-rules"
+  },
+  "root_shapes": {
+    "operation": "document",
+    "rules": "rules"
+  },
+  "type_separator": ":",
+  "union_separator": "|",
+  "patterns": {
+    "request_address": {
+      "source": "^(?:path_parameters|query_parameters|header_parameters|body):.+$",
+      "flags": "u"
+    },
+    "response_address": {
+      "source": "^response:.+$",
+      "flags": "u"
+    },
+    "returns_address": {
+      "source": "^(?:response|header):.+$",
+      "flags": "u"
+    },
+    "choice_at": {
+      "source": "^body:",
+      "flags": "u"
+    },
+    "operation_ref": {
+      "source": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
+      "flags": "u"
+    }
+  },
+  "vocabularies": {
+    "kind": [
+      "identity",
+      "fixed_values",
+      "person",
+      "same_record",
+      "option",
+      "runtime",
+      "gap"
+    ],
+    "scope": [
+      "tenant",
+      "caller"
+    ],
+    "paging": [
+      "continuation",
+      "offset",
+      "none",
+      "first-page-only"
+    ],
+    "compare": [
+      "identity",
+      "fixed_values",
+      "value"
+    ],
+    "applied": [
+      "filter",
+      "after-reading"
+    ],
+    "when_absent": [
+      "fallback",
+      "branch-required",
+      "my-workspace",
+      "resolve-independently"
+    ],
+    "choose": [
+      "exactly_one",
+      "at_least_one",
+      "at_most_one"
+    ],
+    "presence": [
+      "presence"
+    ],
+    "ownership": [
+      "person_owned",
+      "derived"
+    ],
+    "fill": [
+      "either",
+      "named"
+    ],
+    "accepts_from": [
+      "person",
+      "gap"
+    ],
+    "anchor_omit": [
+      "omit"
+    ],
+    "applies_to": [
+      "items"
+    ],
+    "applies": [
+      "always",
+      "when-present"
+    ],
+    "unbound_why": [
+      "producer-path-differs",
+      "not-in-path"
+    ]
+  },
+  "shapes": {
+    "rules": {
+      "required": {
+        "schema_version": "text",
+        "document": "text",
+        "kinds": "keys_of:kind",
+        "meanings": "text",
+        "choices": "list:text",
+        "reading_a_list": "list:text",
+        "context": "list:text",
+        "scope": "list:text",
+        "matching": "list:text",
+        "sets": "list:text",
+        "hand_over": "list:text",
+        "same_record": "list:text",
+        "person": "list:text",
+        "basis": "text"
+      }
+    },
+    "document": {
+      "required": {
+        "schema_version": "text",
+        "document": "text",
+        "plane": "text",
+        "spotultra_id": "text",
+        "rules": "text",
+        "members": "list:object:member"
+      },
+      "optional": {
+        "lists": "list:object:list_entry",
+        "choices": "list:object:choice"
+      }
+    },
+    "member": {
+      "select": "kind",
+      "shapes": {
+        "identity": "member_identity",
+        "fixed_values": "member_fixed_values",
+        "person": "member_person",
+        "same_record": "member_same_record",
+        "option": "member_option",
+        "runtime": "member_runtime",
+        "gap": "member_gap"
+      }
+    },
+    "member_identity": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "source": "object:identity_source",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text",
+        "many": "object:many",
+        "meanings": "map:text"
+      }
+    },
+    "member_fixed_values": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "source": "object:fixed_source",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text",
+        "meanings": "map:text"
+      }
+    },
+    "member_person": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text",
+        "accepts": "list:object:accepts",
+        "existing": "text",
+        "form": "object:form",
+        "qualifies": "list:pattern:request_address"
+      }
+    },
+    "member_same_record": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "source": "object:same_record_source",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text"
+      }
+    },
+    "member_option": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text"
+      }
+    },
+    "member_runtime": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "source": "object:runtime_source",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text"
+      }
+    },
+    "member_gap": {
+      "required": {
+        "member": "pattern:request_address",
+        "required": "boolean",
+        "kind": "vocabulary:kind",
+        "gap": "text",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text"
+      }
+    },
+    "identity_source": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "collection": "text",
+        "scope": "vocabulary:scope",
+        "records": "pattern:response_address",
+        "identity": "pattern:response_address",
+        "name": "nullable:pattern:response_address",
+        "match_on": "list:pattern:response_address",
+        "paging": "object:paging"
+      },
+      "optional": {
+        "handed_over_by": "list:object:hand_over",
+        "context": "list:object:context",
+        "select_by": "list:object:select_by",
+        "match": "list:object:record_match",
+        "scope_limitation": "text",
+        "basis": "text"
+      }
+    },
+    "fixed_source": {
+      "optional": {
+        "enum_ref": "integer",
+        "values": "list:scalar",
+        "fixed_value": "scalar",
+        "applies_to": "vocabulary:applies_to"
+      },
+      "exactly_one_of": [
+        "enum_ref",
+        "values",
+        "fixed_value"
+      ]
+    },
+    "runtime_source": {
+      "required": {
+        "handled_by": "text"
+      },
+      "optional": {
+        "produced_by": "pattern:operation_ref",
+        "returns": "pattern:returns_address",
+        "state": "object:job_state",
+        "context": "list:object:context_from"
+      }
+    },
+    "same_record_source": {
+      "required": {
+        "input": "pattern:request_address",
+        "record_member": "pattern:response_address"
+      },
+      "optional": {
+        "when_anchor_absent": "one_of:vocabulary:anchor_omit|object:anchor_value",
+        "allowed": "object:allowed"
+      }
+    },
+    "anchor_value": {
+      "required": {
+        "value": "json"
+      }
+    },
+    "allowed": {
+      "required": {
+        "enum_ref": "integer"
+      }
+    },
+    "paging": {
+      "select": "by",
+      "shapes": {
+        "continuation": "paging_continuation",
+        "offset": "paging_offset",
+        "none": "paging_none",
+        "first-page-only": "paging_first_page_only"
+      }
+    },
+    "paging_continuation": {
+      "required": {
+        "by": "vocabulary:paging"
+      },
+      "optional": {
+        "uri": "pattern:response_address",
+        "token": "pattern:response_address",
+        "token_query_parameter": "text",
+        "token_body_member": "text"
+      }
+    },
+    "paging_offset": {
+      "required": {
+        "by": "vocabulary:paging",
+        "top": "pattern:request_address",
+        "skip": "pattern:request_address"
+      },
+      "optional": {
+        "page_size": "integer"
+      }
+    },
+    "paging_none": {
+      "required": {
+        "by": "vocabulary:paging"
+      }
+    },
+    "paging_first_page_only": {
+      "required": {
+        "by": "vocabulary:paging"
+      },
+      "optional": {
+        "next": "pattern:response_address"
+      }
+    },
+    "hand_over": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "returns": "pattern:returns_address"
+      },
+      "optional": {
+        "state": "object:job_state",
+        "context": "list:object:state_binding",
+        "unbound": "list:object:unbound_input",
+        "basis": "text",
+        "reason": "text"
+      }
+    },
+    "context": {
+      "one_of": [
+        "context_from",
+        "context_value"
+      ]
+    },
+    "context_from": {
+      "required": {
+        "input": "pattern:request_address",
+        "from": "pattern:request_address"
+      },
+      "optional": {
+        "when_absent": "vocabulary:when_absent",
+        "fallback": "pattern:request_address"
+      }
+    },
+    "context_value": {
+      "required": {
+        "input": "pattern:request_address",
+        "value": "json"
+      }
+    },
+    "select_by": {
+      "required": {
+        "member": "pattern:response_address",
+        "enum_ref": "integer",
+        "filter": "pattern:request_address"
+      }
+    },
+    "record_match": {
+      "required": {
+        "record_member": "pattern:response_address",
+        "equals": "pattern:request_address"
+      }
+    },
+    "many": {
+      "required": {
+        "element": "text",
+        "fill": "vocabulary:fill"
+      },
+      "optional": {
+        "max_items": "integer",
+        "max_items_basis": "text",
+        "max_items_evidence": "text",
+        "max_items_shared_with": "list:pattern:request_address",
+        "requires": "list:object:many_requirement"
+      }
+    },
+    "accepts": {
+      "required": {
+        "form": "text",
+        "from": "vocabulary:accepts_from"
+      },
+      "optional": {
+        "when": "text",
+        "gap": "text"
+      }
+    },
+    "form": {
+      "required": {
+        "evidence": "text"
+      },
+      "optional": {
+        "named": "text"
+      }
+    },
+    "list_entry": {
+      "required": {
+        "records": "pattern:response_address",
+        "scope": "vocabulary:scope",
+        "paging": "object:paging",
+        "show": "list:pattern:response_address",
+        "conditions": "list:object:condition"
+      },
+      "optional": {
+        "reach": "list:object:reach"
+      }
+    },
+    "condition": {
+      "select": "compare",
+      "shapes": {
+        "identity": "condition_identity",
+        "fixed_values": "condition_fixed_values",
+        "value": "condition_value"
+      }
+    },
+    "condition_identity": {
+      "required": {
+        "member": "pattern:response_address",
+        "compare": "vocabulary:compare",
+        "resource": "one_of:object:resource_source|object:gap_resource",
+        "applied": "vocabulary:applied"
+      },
+      "optional": {
+        "filter": "object:condition_filter",
+        "basis": "text",
+        "reason": "text"
+      }
+    },
+    "condition_fixed_values": {
+      "required": {
+        "member": "pattern:response_address",
+        "compare": "vocabulary:compare",
+        "applied": "vocabulary:applied"
+      },
+      "optional": {
+        "enum_ref": "integer",
+        "values": "list:scalar",
+        "filter": "object:condition_filter",
+        "basis": "text",
+        "reason": "text"
+      },
+      "exactly_one_of": [
+        "enum_ref",
+        "values"
+      ]
+    },
+    "condition_value": {
+      "required": {
+        "member": "pattern:response_address",
+        "compare": "vocabulary:compare",
+        "applied": "vocabulary:applied"
+      },
+      "optional": {
+        "filter": "object:condition_filter",
+        "basis": "text",
+        "reason": "text"
+      }
+    },
+    "gap_resource": {
+      "required": {
+        "gap": "text",
+        "basis": "text"
+      }
+    },
+    "condition_filter": {
+      "required": {
+        "input": "pattern:request_address"
+      },
+      "optional": {
+        "with": "list:object:filter_setting"
+      }
+    },
+    "filter_setting": {
+      "required": {
+        "input": "pattern:request_address",
+        "value": "json"
+      }
+    },
+    "reach": {
+      "required": {
+        "input": "pattern:request_address",
+        "default": "json",
+        "default_basis": "text",
+        "whole_list": "text",
+        "evidence": "text",
+        "basis": "text"
+      }
+    },
+    "choice": {
+      "required": {
+        "at": "pattern:choice_at",
+        "choose": "vocabulary:choose",
+        "applies": "vocabulary:applies",
+        "selected_by": "one_of:vocabulary:presence|object:discriminator",
+        "branches": "list:object:branch",
+        "basis": "text"
+      },
+      "optional": {
+        "reason": "text"
+      }
+    },
+    "discriminator": {
+      "required": {
+        "member": "pattern:request_address",
+        "ownership": "vocabulary:ownership"
+      }
+    },
+    "branch": {
+      "required": {
+        "members": "list:pattern:request_address",
+        "required": "list:pattern:request_address"
+      },
+      "optional": {
+        "name": "text",
+        "value": "scalar"
+      },
+      "exactly_one_of": [
+        "name",
+        "value"
+      ]
+    },
+    "job_state": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "context": "list:object:state_binding",
+        "member": "pattern:response_address",
+        "pending": "list:scalar",
+        "succeeded": "list:scalar",
+        "failed": "list:scalar",
+        "evidence": "text"
+      },
+      "optional": {
+        "basis": "text",
+        "result": "object:state_result"
+      }
+    },
+    "many_requirement": {
+      "required": {
+        "member": "pattern:response_address",
+        "values": "list:scalar"
+      }
+    },
+    "resource_source": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "collection": "text",
+        "scope": "vocabulary:scope",
+        "records": "pattern:response_address",
+        "identity": "pattern:response_address",
+        "name": "nullable:pattern:response_address",
+        "match_on": "list:pattern:response_address",
+        "paging": "object:paging"
+      },
+      "optional": {
+        "handed_over_by": "list:object:hand_over",
+        "context": "list:object:resource_context",
+        "select_by": "list:object:select_by",
+        "match": "list:object:record_match",
+        "scope_limitation": "text",
+        "basis": "text"
+      }
+    },
+    "resource_context": {
+      "one_of": [
+        "context_from",
+        "context_value",
+        "context_record",
+        "context_unbound"
+      ]
+    },
+    "context_record": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_member": "pattern:response_address"
+      }
+    },
+    "context_unbound": {
+      "required": {
+        "input": "pattern:request_address",
+        "when_absent": "vocabulary:when_absent"
+      }
+    },
+    "state_binding": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_producer": "one_of:pattern:request_address|pattern:returns_address"
+      }
+    },
+    "unbound_input": {
+      "required": {
+        "input": "pattern:request_address",
+        "why": "vocabulary:unbound_why"
+      }
+    },
+    "state_result": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "context": "list:object:state_binding",
+        "evidence": "text"
+      }
+    }
+  }
+}

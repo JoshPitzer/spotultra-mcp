@@ -49,8 +49,8 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const wireBody = bodyContract.root.type === "object" ? wire : rootBody;
   const violations: RequestViolation[] = [];
   const known = new Set(slots.map((slot) => slot.key));
-  validateNestedDiscriminators(input.contract, wireBody, known, violations);
-  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, previewBody, known, violations);
+  validateNestedDiscriminators(input.contract, input.enums, wireBody, known, violations);
+  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations);
   validateWrappers(input.contract, wireBody, violations);
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations);
   if (bodyContract.root.type === "object" && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);

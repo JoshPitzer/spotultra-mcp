@@ -8,24 +8,27 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
-test("CLI setup provisions namespaces and stdio discovery stays offline without a corpus root", async (t) => {
+test("CLI setup provisions namespaces even when the corpus cannot be installed, and stdio discovery stays offline without a corpus", async (t) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-stdio-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  for (const key of Object.values(settings.environment)) delete env[key];
+  const env = cliEnvironment();
   const data = join(directory, "spotultra-data");
   const args = ["--home", join(directory, "state"), "--data-home", data];
-  const setup = await run(process.execPath, [cli, "setup", ...args], { env, cwd: directory });
-  assert.equal(JSON.parse(setup.stdout).data_root, data);
+  const setup = await run(process.execPath, [cli, "setup", ...args], { env, cwd: directory }).then(() => assert.fail("expected the unreachable corpus to fail setup"), (error) => error);
+  assert.equal(setup.code, 1);
+  const reply = JSON.parse(setup.stdout);
+  assert.equal(reply.data_root, data);
+  assert.equal(reply.state, "ready");
+  assert.equal(reply.corpus.error.code, "corpus_retrieve_failed");
   const authored = join(data, "user", "servers", "api-operations", "retained.txt");
   await writeFile(authored, "user-owned");
-  await run(process.execPath, [cli, "setup", ...args], { env, cwd: directory });
+  await run(process.execPath, [cli, "setup", ...args], { env, cwd: directory }).catch((error) => assert.equal(error.code, 1));
   assert.equal(await readFile(authored, "utf8"), "user-owned");
   const client = new Client({ name: "authored-stdio-client", version: "0.0.0" });
   t.after(() => client.close());
@@ -40,16 +43,16 @@ test("CLI setup provisions namespaces and stdio discovery stays offline without 
   assert.equal(servers.body.items[0].server_id, "spotultra/api-operations");
   const selected = await execute({ mode: "describe", server_id: "spotultra/api-operations", tool: "operation_search" });
   assert.equal(selected.isError, true);
-  assert.equal(selected.body.error.code, "corpus_root_unconfigured");  assert.ok(client.getInstructions().includes(join(data, "downloads")));
+  assert.equal(selected.body.error.code, "corpus_root_unconfigured");
+  assert.ok(selected.body.error.message.includes(`setup --data-home ${data}`), selected.body.error.message);
+  assert.equal(JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text).downloads, join(data, "downloads"));
   assert.ok(servers.body.items[0].requirements.some((line) => line.includes(join(data, "downloads"))));
 });
 
 test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source, and status confirms it", async (t) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-source-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  for (const key of Object.values(settings.environment)) delete env[key];
+  const env = cliEnvironment({ shippedTo: await corpusRepository(t) });
   const home = ["--home", join(directory, "state")];
   const flagged = JSON.parse((await run(process.execPath, [cli, "setup", `--data-home=${join(directory, "Flag")}`, ...home], { env, cwd: directory })).stdout);
   assert.equal(flagged.data_root, join(directory, "Flag", "spotultra-data"));
@@ -70,9 +73,7 @@ test("setup accepts --data-home=<path> or SPOTULTRA_DATA_HOME, names the source,
 test("status separates a folder named by SPOTULTRA_DATA_HOME that was never created from a recorded folder that is gone", async (t) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-absent-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  for (const key of Object.values(settings.environment)) delete env[key];
+  const env = cliEnvironment({ shippedTo: await corpusRepository(t) });
   const home = ["--home", join(directory, "state")];
   const other = join(directory, "Other", "spotultra-data");
   const named = JSON.parse((await run(process.execPath, [cli, "status", ...home], { env: { ...env, [settings.environment.data_home]: join(directory, "Other") }, cwd: directory })).stdout);
@@ -91,16 +92,18 @@ test("status separates a folder named by SPOTULTRA_DATA_HOME that was never crea
   const client = new Client({ name: "authored-missing-client", version: "0.0.0" });
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, ...home], env, stderr: "pipe" }));
-  const expected = settings.downloads_notice.missing.replaceAll("{path}", data);
-  assert.ok(client.getInstructions().includes(expected));
+  const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
+  assert.equal(report.data_state, "missing");
+  assert.equal(report.to_do[0].pending, "data");
+  const refused = JSON.parse((await client.callTool({ name: settings.tool.name, arguments: { mode: "search", query: settings.authored_servers["api-operations"].name } })).content[0].text);
+  assert.equal(refused.error.code, "data_folder_required");
+  assert.ok(refused.error.message.includes(data));
 });
 
 test("a file in the way under SPOTULTRA_DATA_HOME names the variable, not the flag", async (t) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-file-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  for (const key of Object.values(settings.environment)) delete env[key];
+  const env = cliEnvironment();
   const file = join(directory, "afile");
   await writeFile(file, "");
   const failure = await run(process.execPath, [cli, "setup", "--home", join(directory, "state")], { env: { ...env, [settings.environment.data_home]: file }, cwd: directory }).then(() => assert.fail("expected failure"), (error) => error);

@@ -41,7 +41,7 @@ function fixedQuery(path: string | undefined, contract: ContractHead): Record<st
 
 export async function deriveEntry(root: string, reference: OperationReference): Promise<CatalogEntry> {
   const id = corpusFile(reference.provider, reference.reference_id);
-  const file = (name: string): string => corpusFile(layout.dataset_directory, id, name);
+  const file = (name: string): string => corpusFile(id, name);
   const contract_path = file(layout.documents.contract);
   const [contractBytes, overview, terms] = await Promise.all([
     readCorpusBytes(root, contract_path), readCorpusBytes(root, file(layout.documents.what_it_does)), readCorpusBytes(root, file(layout.documents.search_terms)),

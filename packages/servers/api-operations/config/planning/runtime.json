@@ -1,0 +1,3 @@
+{
+  "implemented_handlers": ["paging", "offset-paging", "precondition", "long-running-operation"]
+}

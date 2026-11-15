@@ -2,7 +2,7 @@ import { shared } from "../../shared/config.js";
 import { contractsConfig } from "../config.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, memberPath } from "../../shared/addresses.js";
 import { PATTERNS } from "../schema/vocabulary.js";
-import { fail } from "./errors.js";
+import { CHECKS, fail } from "./errors.js";
 import { utf8Bytes } from "./json.js";
 import { bounds } from "./options.js";
 
@@ -55,7 +55,7 @@ export function namePrefixes(name: string): readonly string[] {
 export function registerMemberName(name: string, seenNames: Set<string>, seenPrefixes: Set<string>): void {
   const prefixes = namePrefixes(name);
   if (seenNames.has(name) || seenPrefixes.has(name)) {
-    fail();
+    fail(CHECKS.member_name_repeated, name);
   }
   for (let index = 0; index < prefixes.length - 1; index += 1) {
     if (seenNames.has(prefixes[index] as string)) {

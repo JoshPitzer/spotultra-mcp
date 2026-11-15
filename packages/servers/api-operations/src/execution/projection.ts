@@ -74,7 +74,7 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
     catch { throw new OperationExecutorError(codes.api_response_invalid); }
   }
   const match = policy.match === undefined ? undefined : normalizeResponseMatch(contract, policy.match, enums, input.limits.projection);
-  if (match === null) throw new OperationExecutorError(codes.projection_request_invalid);
+  if (match !== undefined && "refused" in match) throw new OperationExecutorError(codes.projection_request_invalid, { reason: match.refused });
   const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
     limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0,
     ...(match === undefined ? {} : { match }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
@@ -93,4 +93,9 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
 
 export function isBinaryResponse(contract: LoadedOperationContract, status: number): boolean {
   return isBinaryRoot(contract.responseVariants.find((variant) => variant.status === status)?.root);
+}
+
+export function isFinalResponse(contract: LoadedOperationContract, status: number): boolean {
+  const variant = contract.responseVariants.find((candidate) => candidate.status === status);
+  return variant !== undefined && variant.root !== null && variant.lifecycle.kind === "terminal";
 }

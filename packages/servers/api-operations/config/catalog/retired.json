@@ -1,0 +1,73 @@
+{
+  "record_keys": [
+    "removed_on",
+    "evidence",
+    "replaced_by",
+    "no_replacement"
+  ],
+  "required_keys": [
+    "removed_on",
+    "evidence"
+  ],
+  "replacement_keys": [
+    "operation",
+    "when"
+  ],
+  "no_replacement_keys": [
+    "reason"
+  ],
+  "date": {
+    "source": "^\\d{4}-\\d{2}-\\d{2}$",
+    "flags": "u"
+  },
+  "code": "operation_retired",
+  "texts": {
+    "retired": [
+      "",
+      " (",
+      ") was retired by Microsoft",
+      "."
+    ],
+    "retired_on": [
+      "",
+      " (",
+      ") was retired by Microsoft on ",
+      "."
+    ],
+    "replaced_by": [
+      " Use ",
+      " instead."
+    ],
+    "replacement": [
+      "",
+      " (",
+      ")"
+    ],
+    "separator": " or ",
+    "when_notes": " Its replaced_by list says when each replacement applies.",
+    "no_replacement": [
+      " Nothing replaces it: ",
+      ""
+    ]
+  },
+  "errors": {
+    "record": {
+      "code": "operation_corpus_invalid",
+      "parts": [
+        "The retirement record of ",
+        " in index.json is not valid: ",
+        "."
+      ]
+    },
+    "reasons": {
+      "shape": "it must be an object with removed_on, evidence and exactly one of replaced_by or no_replacement, and nothing else",
+      "removed_on": "removed_on must be a YYYY-MM-DD date or null",
+      "evidence": "evidence must be a non-blank string",
+      "replaced_by": "replaced_by must be a non-empty list of distinct entries, each with an operation and an optional non-blank when, and nothing else",
+      "no_replacement": "no_replacement must hold a non-blank reason and nothing else",
+      "replacement_unknown": "its replacement is not in the corpus: ",
+      "replacement_retired": "its replacement is itself retired: ",
+      "replacement_self": "it names itself as its replacement"
+    }
+  }
+}

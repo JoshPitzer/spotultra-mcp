@@ -36,7 +36,7 @@ function operationId(input: FabricLroInput): string {
   const location = header(input.response, shared.http.headers.location);
   if (supplied !== undefined) {
     if (!pattern.test(supplied)) throw new LifecycleError(errors.invalid_lro_operation_id);
-    if (input.operation_id === undefined && location !== undefined && cleanHttps(location, input.limits.max_continuation_uri_bytes, new URL(input.request.url).origin).href !== operationUrl(input, supplied, false)) throw new LifecycleError(errors.invalid_lro_location);
+    if (input.operation_id === undefined && location !== undefined && cleanHttps(location, input.limits.max_continuation_uri_bytes, new URL(input.request.url).origin).pathname !== new URL(operationUrl(input, supplied, false)).pathname) throw new LifecycleError(errors.invalid_lro_location);
     return supplied;
   }
   if (location === undefined) throw new LifecycleError(errors.lro_operation_id_missing);
@@ -121,12 +121,13 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     const resultVariant = input.contract.responseVariants.find((variant) => variant.status === expected);
     const schemaStatus = (observed: number): number => input.policy.result_status_aliases[String(observed)] === expected ? expected : observed;
     const download = (observed: number): boolean => schemaStatus(observed) === expected && isBinaryRoot(resultVariant?.root);
+    const final = (observed: number): boolean => schemaStatus(observed) === expected && resultVariant !== undefined && resultVariant.root !== null;
     try {
       active(input.signal);
       if (now() - started >= input.limits.max_duration_ms) return result("succeeded_result_pending", stopReasons.time_limit, true, false);
       const url = operationUrl(input, id, true);
       requests += 1;
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)), { download });
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)), { download, final });
     } catch (error) { return result("succeeded_result_pending", stopReasons.result_unavailable, true, false, { retry_after_ms: 0, failed_poll: failureCode(error) }); }
     const observed = response.status;
     if (schemaStatus(observed) !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? "succeeded_result_pending" : "succeeded_result_unavailable", stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });

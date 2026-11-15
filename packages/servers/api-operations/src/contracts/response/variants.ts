@@ -1,4 +1,4 @@
-import { discriminatedScalarPaths, loadDiscriminators, validateDiscriminatorDescriptors, validateResponseDiscriminatedScalars } from "../controls/discriminators.js";
+import { discriminatedScalarPaths, loadDiscriminators, validateDiscriminatedScalars, validateDiscriminatorDescriptors } from "../controls/discriminators.js";
 import { loadNullableContainers } from "../controls/nullability.js";
 import { responseDescriptorAt } from "../controls/paths.js";
 import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "../descriptors/metadata.js";
@@ -136,7 +136,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     }
     discriminators = loadDiscriminators(discriminatorsRaw.value, true, budget);
     validateDiscriminatorDescriptors(discriminators, (path) => responseDescriptorAt(root, path));
-    validateResponseDiscriminatedScalars(root, discriminators);
+    validateDiscriminatedScalars(discriminatedScalarPaths(root), discriminators, (path) => responseDescriptorAt(root, path));
   } else if (root !== null && discriminatedScalarPaths(root).length > 0) {
     fail();
   }

@@ -1,17 +1,22 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { createGateway, GatewayError, type Gateway, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
+import { createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import { createUpstreamProvider } from "@spotultra/upstream-mcp";
-import { ApiOperationsError, createApiOperationsRuntime, createApiOperationsServer, type ApiOperationsRuntime, type InvocationContext } from "@spotultra/server-api-operations";
+import { ApiOperationsError, corpusChange, corpusContent, corpusIndexFile, corpusRevision, createApiOperationsRuntime, createApiOperationsServer, inspectCorpus, type ApiOperationsRuntime, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { availableDataPaths } from "../data/setup.js";
-import { dataLocationState, downloadsNotice } from "../data/status.js";
+import { corpusAvailable, corpusCommit, corpusInstallStep, type CorpusInspector } from "../data/corpus.js";
+import { fill } from "../configuration/text.js";
+import { programFor } from "../instructions/pages.js";
+import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
+import { operationalStatus, statusReport } from "../onboarding/state.js";
 
 export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
   readonly instructions: string;
+  status(): Promise<JsonObject>;
   close(): Promise<void>;
 }
 
@@ -45,7 +50,13 @@ async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   finally { if (abort) signal.removeEventListener("abort", abort); }
 }
 
-export async function createApplication(configuration: ApplicationConfiguration): Promise<Application> {
+export const corpusInspector: CorpusInspector = Object.freeze({ index_file: corpusIndexFile(), content: corpusContent, inspect: inspectCorpus, revision: corpusRevision, change: corpusChange });
+
+async function restartKey(configuration: ApplicationConfiguration, signIn: JsonObject): Promise<string> {
+  return JSON.stringify([configuration.authentication, configuration.data_home ?? null, configuration.corpus_root ?? null, await corpusAvailable(configuration), await corpusCommit(configuration), signIn.account_selected ?? null, signIn.account ?? null]);
+}
+
+export async function createApplication(configuration: ApplicationConfiguration, reload: () => Promise<ApplicationConfiguration> = async () => configuration): Promise<Application> {
   const authentication = createLocalAuthentication(configuration);
   const applicationAuthentication = createApplicationAuthentication({ settings: configuration.settings.authentication,
     ...(configuration.application_authentication === undefined ? {} : { configuration: configuration.application_authentication }) });
@@ -54,7 +65,14 @@ export async function createApplication(configuration: ApplicationConfiguration)
   const enabled = metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id);
   const definitions: UpstreamDefinition[] = [...configuration.definitions];
   const notice = downloadsNotice(configuration, await dataLocationState(configuration));
-  const instructions = enabled ? `${configuration.settings.instructions} ${notice}` : configuration.settings.instructions;
+  const instructions = configuration.settings.instructions;
+  const startedWith = await restartKey(configuration, await authentication.status().catch(() => ({})));
+  const status = async (): Promise<JsonObject> => {
+    const current = await reload();
+    const report = await statusReport(current, createLocalAuthentication(current), corpusInspector);
+    const changed = await restartKey(current, report.authentication as JsonObject) !== startedWith;
+    return operationalStatus(current, report, changed);
+  };
   if (enabled) definitions.push({ ...metadata, requirements: [...metadata.requirements, notice], source: "shipped", kind: "spotultra", endpoint: `http://${configuration.settings.authored_host.hostname}:0${configuration.settings.authored_host.path}`, resource: null, context: [] });
   let initializing: Promise<StartedServer> | undefined;
   let started: StartedServer | undefined;
@@ -66,19 +84,32 @@ export async function createApplication(configuration: ApplicationConfiguration)
     catch (error) { return apiError(error); }
   };
 
+  async function dataRequired(): Promise<GatewayError | undefined> {
+    const location = await dataLocationState(configuration);
+    return location.state === "ready" ? undefined : new GatewayError("data_folder_required", String(dataStatus(configuration, location).next_step));
+  }
+
   async function start(): Promise<StartedServer> {
     if (stopped) throw new GatewayError("gateway_closed", "The application is closing.");
     if (!enabled) throw new GatewayError("upstream_unknown", "The authored server is not enabled.");
     const corpusRoot = configuration.corpus_root;
-    if (corpusRoot === undefined) throw new GatewayError("corpus_root_unconfigured", `The API operations corpus root is not configured. Supply --corpus-root, ${configuration.settings.environment.corpus_root} or the profile corpus_root setting. Other upstreams remain available.`);
+    const corpusMessages = configuration.settings.corpus.messages;
+    if (corpusRoot === undefined || configuration.corpus_source === "installed" && !await corpusAvailable(configuration)) {
+      throw new GatewayError("corpus_root_unconfigured", corpusInstallStep(configuration, programFor(configuration)));
+    }
+    if (!await corpusAvailable(configuration)) {
+      throw new GatewayError("corpus_root_missing", fill(corpusMessages.root_missing, { path: corpusRoot, source: configuration.settings.corpus.sources[configuration.corpus_source ?? "option"] }));
+    }
     initializing ??= (async () => {
       let runtime: ApiOperationsRuntime | undefined;
       let host: PrivateServerHandle | undefined;
       try {
         const paths = await availableDataPaths(configuration.data_home, namespace, configuration.settings.data);
+        if (paths === undefined) throw await dataRequired() ?? new GatewayError("data_folder_required", configuration.settings.data_messages.home_required);
         runtime = await createApiOperationsRuntime({
           corpus_root: corpusRoot,
-          ...(paths === undefined ? {} : { user_root: paths.user, downloads_root: paths.downloads }),
+          user_root: paths.user,
+          downloads_root: paths.downloads,
           invocation,
           credentials: {
             async acquire(resource, context, signal) {
@@ -114,9 +145,11 @@ export async function createApplication(configuration: ApplicationConfiguration)
         return started;
       } catch (error) {
         await Promise.allSettled([...(host ? [host.close()] : []), ...(runtime ? [runtime.close()] : [])]);
-        if (error instanceof GatewayError && error.code === "gateway_closed") throw error;
-        const cause = error instanceof ApiOperationsError ? error.code : "private_host_unavailable";
-        throw new GatewayError("authored_server_unavailable", "The selected authored server could not start. Other upstreams remain available.", { cause });
+        if (error instanceof GatewayError) throw error;
+        if (error instanceof ApiOperationsError) {
+          throw new GatewayError("authored_server_unavailable", `The selected authored server could not start: ${error.message} Other upstreams remain available.`, { cause: error.code, corpus_root: corpusRoot });
+        }
+        throw new GatewayError("authored_server_unavailable", "The selected authored server could not start. Other upstreams remain available.", { cause: "private_host_unavailable" });
       }
     })().catch((error: unknown) => {
       initializing = undefined;
@@ -161,8 +194,15 @@ export async function createApplication(configuration: ApplicationConfiguration)
     },
   };
   try {
-    const gateway = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream });
-    return { gateway, authentication, instructions, close() { closing ??= upstream.close(); return closing; } };
+    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream });
+    const gateway: Gateway = {
+      async execute(request, signal) {
+        const refusal = await dataRequired();
+        if (refusal !== undefined) throw refusal;
+        return inner.execute(request, signal);
+      },
+    };
+    return { gateway, authentication, instructions, status, close() { closing ??= upstream.close(); return closing; } };
   } catch (error) {
     await upstream.close();
     throw error;

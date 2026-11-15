@@ -1,0 +1,149 @@
+import { delay, type LifecycleResult, type ReconciliationTracking } from "../lifecycle/index.js";
+import type { ComposeAttempt, ComposedInvocation, DownloadedFile, InvocationContext, InvocationContinuation, InvocationOutcome, InvocationStatus, InvocationTarget, InvokeOptions, OperationExecutorInput, OperationInvoker } from "../ports/index.js";
+import { RequestCompositionError } from "../requests/index.js";
+import { shared } from "../shared/config.js";
+import { composeOperation, requireOperationDigest } from "./compose.js";
+import { executionConfig } from "./config.js";
+import { OperationExecutorError } from "./errors.js";
+import type { ExecutorParts, SendPlan } from "./executor/parts.js";
+import { createPager, finish, store } from "./executor/result.js";
+import { contractStatus, operationLifecycle, preconditionRequest } from "./lifecycle.js";
+import { isBinaryResponse, isFinalResponse } from "./projection.js";
+import { clearTicket, type ComposedTicket } from "./state.js";
+import { createOperationTransport, type TransportObservation } from "./transport.js";
+import { responseOverlay } from "./wire.js";
+import { verifyLinkedDigests } from "./links.js";
+import { requestDigest, uncertainOutcome } from "./uncertain.js";
+
+const codes = executionConfig.codes;
+const settings = executionConfig.invoke;
+
+function lane(ticket: ComposedTicket): "delegated" | "application" {
+  return ticket.operation.contract.executionIdentity === "application_only" ? "application" : "delegated";
+}
+
+function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
+  const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : codes.executor_failure;
+  if (error instanceof OperationExecutorError) return { code, ...error.details };
+  if (error instanceof RequestCompositionError) return { code, violations: error.violations };
+  return { code };
+}
+
+function statusOf(result: LifecycleResult): InvocationStatus {
+  switch (result.outcome) {
+    case "completed": return result.complete ? "completed" : "in_progress";
+    case "succeeded_result_unavailable": return "completed";
+    case "accepted_untrackable": return "accepted";
+    case "failed": return "failed";
+    default: return "in_progress";
+  }
+}
+
+function retryAfter(input: OperationExecutorInput, value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  return delay({ status: settings.throttled_status, headers: { [shared.http.headers.retry_after]: value }, body: null }, input.lifecycle, shared.http.headers.retry_after);
+}
+
+export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
+  const tickets = new WeakMap<ComposedInvocation, ComposedTicket>();
+  function withLimits(options: InvokeOptions): ExecutorParts {
+    if (options.read_limits === undefined) return parts;
+    return { ...parts, input: { ...parts.input, lifecycle: { ...parts.input.lifecycle, ...options.read_limits } } };
+  }
+  function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext): InvocationOutcome {
+    const details = errorDetails(error);
+    const write = ticket.operation.entry.effect === "write";
+    const sent = observation.attempted > 0;
+    const httpStatus = typeof details.http_status === "number" ? details.http_status : undefined;
+    let status: InvocationStatus;
+    if (!sent) status = "refused";
+    else if (uncertainOutcome(write, observation, details)) status = "uncertain";
+    else if (httpStatus === settings.throttled_status) status = "throttled";
+    else status = "failed";
+    const wait = retryAfter(input, details.retry_after);
+    if (status === "uncertain") parts.uncertain.mark(context, requestDigest(ticket.request.display));
+    return { status, sent, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), error: details, ...(wait === undefined ? {} : { retry_after_ms: wait }) };
+  }
+  async function complete(local: ExecutorParts, ticket: ComposedTicket, composed: ComposedInvocation, status: number, result: LifecycleResult, context: InvocationContext, options: InvokeOptions, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<InvocationOutcome> {
+    const plan: SendPlan = { operation: ticket.operation, policy: ticket.policy, linked: ticket.linked };
+    const binary = isBinaryResponse(ticket.operation.contract, status);
+    const stored = await store(local, plan, result, signal, pages);
+    const body = stored.body;
+    if (stored.file !== undefined && body === undefined && !binary) throw new OperationExecutorError(codes.api_response_invalid, { http_status: result.response.status, download: stored.file });
+    const document = options.project === undefined && !binary ? undefined : await finish(local, plan, status, result, context, signal, stored);
+    const outcome = statusOf(result);
+    const continuation: InvocationContinuation | undefined = outcome === "in_progress" && (result.operation_id !== undefined || result.tracking !== undefined)
+      ? { composed, status, ...(result.operation_id === undefined ? {} : { operation_id: result.operation_id }), ...(result.tracking === undefined ? {} : { tracking: result.tracking }) }
+      : undefined;
+    return {
+      status: outcome, sent: true, http_status: result.response.status, body, headers: result.response.headers, complete: result.complete,
+      ...(result.retry_after_ms === undefined ? {} : { retry_after_ms: result.retry_after_ms }),
+      ...(document === undefined ? {} : { result: document }),
+      ...(continuation === undefined ? {} : { continuation }),
+    };
+  }
+  async function attempt(composed: ComposedInvocation, context: InvocationContext, options: InvokeOptions, signal: AbortSignal | undefined, step: (local: ExecutorParts, ticket: ComposedTicket, observation: TransportObservation) => Promise<InvocationOutcome>): Promise<InvocationOutcome> {
+    const ticket = tickets.get(composed);
+    if (ticket === undefined) return { status: "refused", sent: false, error: { code: codes.digest_unknown } };
+    const local = withLimits(options);
+    const observation: TransportObservation = { attempted: 0, successful_write_response: false, downloads: [] };
+    try {
+      requireOperationDigest({ operation_sha256: ticket.operation.entry.contract_sha256 }, await local.resolver.load(ticket.operation.entry.provider, ticket.operation.entry.reference_id));
+      await verifyLinkedDigests(ticket.linked, local.resolver);
+      return await step(local, ticket, observation);
+    } catch (error) {
+      return failure(local.input, ticket, observation, error, context);
+    } finally {
+      await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
+    }
+  }
+  const invoker: OperationInvoker = {
+    async compose(target: InvocationTarget): Promise<ComposeAttempt> {
+      try {
+        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: target.values });
+        const display = ticket.request.display as unknown as Readonly<Record<string, unknown>>;
+        const composed: ComposedInvocation = Object.freeze({ plane: target.plane, id: target.id, effect: ticket.operation.entry.effect, display, sha256: requestDigest(display) });
+        tickets.set(composed, ticket);
+        return { composed };
+      } catch (error) {
+        return { error: errorDetails(error) };
+      }
+    },
+    send(composed, context, signal, options) {
+      return attempt(composed, context, options, signal, async (local, ticket, observation) => {
+        const operation = ticket.operation;
+        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation);
+        const values = ticket.request.bound_values;
+        const request = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+        const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
+        const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
+        const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
+        const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
+        const result = await operationLifecycle(local.input, local.resolver, operation, request, response, values, dispatch, { page: pager.page, ...(signal ? { signal } : {}) });
+        return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files);
+      });
+    },
+    resume(continuation, context, signal, options) {
+      return attempt(continuation.composed, context, options, signal, async (local, ticket, observation) => {
+        const operation = ticket.operation;
+        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation);
+        const tracking = continuation.tracking as ReconciliationTracking | undefined;
+        const request = tracking?.request ?? { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
+        const response = { status: continuation.status, headers: {}, body: null };
+        const result = await operationLifecycle(local.input, local.resolver, operation, request, response, {}, dispatch, {
+          ...(signal ? { signal } : {}), ...(continuation.operation_id === undefined ? {} : { operation_id: continuation.operation_id }), ...(tracking === undefined ? {} : { resume: tracking }),
+        });
+        return complete(local, ticket, continuation.composed, continuation.status, result, context, options, signal);
+      });
+    },
+    uncertain(composed: ComposedInvocation, context: InvocationContext): boolean {
+      return composed.effect === "write" && parts.uncertain.has(context, composed.sha256);
+    },
+    release(composed: ComposedInvocation): void {
+      const ticket = tickets.get(composed);
+      if (ticket !== undefined) clearTicket(ticket);
+      tickets.delete(composed);
+    },
+  };
+  return Object.freeze(invoker);
+}

@@ -48,42 +48,26 @@ export function resolveDescriptorReference<
   segments: readonly { readonly name: string; readonly array: boolean }[],
   position: number,
 ): DescriptorResolution<TMember | TDescriptor> {
-  const segment = segments[position];
-  if (segment === undefined) {return { kind: "none" };}
-
-  let structured: DescriptorResolution<TMember | TDescriptor> = { kind: "none" };
-  const structuredMember = members.find((member) => member.name === segment.name);
-  if (structuredMember !== undefined) {
-    let descriptor: TMember | TDescriptor = structuredMember;
-    if (segment.array) {
-      if (structuredMember.type === "array" && structuredMember.items !== undefined) {
-        descriptor = structuredMember.items;
-      } else {
-        descriptor = undefined as never;
-      }
+  const found = new Set<TMember | TDescriptor>();
+  for (let last = position; last < segments.length; last += 1) {
+    if (last > position && segments[last - 1]!.array) {break;}
+    const name = segments.slice(position, last + 1).map((segment) => segment.name).join(MEMBER_SEPARATOR);
+    const member = members.find((candidate) => candidate.name === name);
+    if (member === undefined) {continue;}
+    const descriptor: TMember | TDescriptor | undefined = segments[last]!.array ? (member.type === "array" ? member.items : undefined) : member;
+    if (descriptor === undefined) {continue;}
+    if (last === segments.length - 1) {
+      found.add(descriptor);
+      continue;
     }
-    if (descriptor !== undefined) {
-      if (position === segments.length - 1) {
-        structured = { kind: "one", descriptor };
-      } else if (descriptor.type === "object" && "members" in descriptor && descriptor.members !== undefined) {
-        structured = resolveDescriptorReference(descriptor.members, segments, position + 1);
-      }
-    }
+    if (descriptor.type !== "object" || !("members" in descriptor) || descriptor.members === undefined) {continue;}
+    const deeper = resolveDescriptorReference<TMember, TDescriptor>(descriptor.members, segments, last + 1);
+    if (deeper.kind === "ambiguous") {return deeper;}
+    if (deeper.kind === "one") {found.add(deeper.descriptor);}
   }
-  if (structured.kind === "ambiguous") {return structured;}
-
-  let flattened: TMember | undefined;
-  const remaining = segments.slice(position);
-  if (remaining.length > 1 && remaining.every((candidate) => !candidate.array)) {
-    const flattenedName = remaining.map((candidate) => candidate.name).join(MEMBER_SEPARATOR);
-    flattened = members.find((member) => member.name === flattenedName);
-  }
-
-  if (structured.kind === "one" && flattened !== undefined && structured.descriptor !== flattened) {
-    return { kind: "ambiguous" };
-  }
-  if (structured.kind === "one") {return structured;}
-  return flattened === undefined ? { kind: "none" } : { kind: "one", descriptor: flattened };
+  if (found.size > 1) {return { kind: "ambiguous" };}
+  const [descriptor] = found;
+  return descriptor === undefined ? { kind: "none" } : { kind: "one", descriptor };
 }
 
 export function requestDescriptorAt(
@@ -107,33 +91,22 @@ export function requiredWrapperResolves(
 
   const terminal = segments.at(-1);
   if (terminal === undefined || terminal.array) {return false;}
-  let containingMembers = members;
-  if (segments.length > 1) {
-    const container = resolveDescriptorReference<RequestMember, RequestDescriptor>(members, segments.slice(0, -1), 0);
-    if (
-      container.kind !== "one" ||
-      container.descriptor.type !== "object" ||
-      !("members" in container.descriptor) ||
-      container.descriptor.members === undefined
-    ) {
-      return false;
-    }
-    containingMembers = container.descriptor.members;
+  for (let split = segments.length - 1; split >= 0; split -= 1) {
+    const rest = segments.slice(split);
+    if (rest.some((segment) => segment.array)) {break;}
+    const containing = split === 0 ? members : containerMembers(members, segments.slice(0, split));
+    if (containing === undefined) {continue;}
+    const prefix = memberPrefix(rest.map((segment) => segment.name).join(MEMBER_SEPARATOR));
+    const flattened = containing.filter((member) => member.name.startsWith(prefix));
+    if (flattened.length > 0 && flattened.every((member) => member.name.slice(prefix.length).split(MEMBER_SEPARATOR).every(isSafeSegment))) {return true;}
   }
+  return false;
+}
 
-  if (containingMembers.some((member) => member.name === terminal.name)) {return false;}
-  const prefix = memberPrefix(terminal.name);
-  let found = false;
-  for (const member of containingMembers) {
-    if (!member.name.startsWith(prefix)) {continue;}
-    const suffix = member.name.slice(prefix.length);
-    const suffixSegments = suffix.split(MEMBER_SEPARATOR);
-    if (suffix.length === 0 || suffixSegments.some((segment) => !isSafeSegment(segment))) {
-      return false;
-    }
-    found = true;
-  }
-  return found;
+function containerMembers(members: readonly RequestMember[], segments: readonly { readonly name: string; readonly array: boolean }[]): readonly RequestMember[] | undefined {
+  const container = resolveDescriptorReference<RequestMember, RequestDescriptor>(members, segments, 0);
+  if (container.kind !== "one" || container.descriptor.type !== "object" || !("members" in container.descriptor)) {return undefined;}
+  return container.descriptor.members;
 }
 
 export function responseDescriptorAt(root: ResponseDescriptor, path: string): ResponseDescriptor | ResponseMember | null {

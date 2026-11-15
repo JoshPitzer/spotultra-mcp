@@ -29,9 +29,15 @@ function formatMatches(value: string, format: string): boolean {
   return true;
 }
 
+export function formatHolds(value: unknown, format: string): boolean {
+  if (typeof value === "string") return formatMatches(value, format);
+  if (typeof value === "number" && format === formats.int32) return Number.isInteger(value) && value >= int32.minimum && value <= int32.maximum;
+  return true;
+}
+
 export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits): void {
   if (value === null && descriptor.nullable === true) return;
-  if (descriptor.type === "dynamic_scalar") {
+  if (descriptor.type === "dynamic_scalar" || descriptor.type === "discriminated_scalar") {
     if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push({ key, path, code: codes.wrong_type });
     return;
   }

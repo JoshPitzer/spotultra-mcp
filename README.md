@@ -1,6 +1,8 @@
 # Spotultra MCP
 
-A TypeScript application on Node.js providing an MCP gateway for Power BI and Microsoft Fabric administrative utilities.
+Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles credentials, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema.
+
+It is a TypeScript application on Node.js: an MCP gateway that a user registers once in their MCP client.
 
 Users install one Spotultra product and register one MCP connection to access two upstream categories: Spotultra-authored MCP servers and remote Microsoft MCP servers.
 
@@ -10,11 +12,15 @@ Development starts on macOS, with Windows support later. Third-party MCP server 
 
 ## First-pass implementation
 
-The application exposes one progressive broker tool, `spotultra_gateway`, with `search`, `describe`, and `call` modes. It ships 15 tested endpoint-context definitions, uses live upstream schemas, and requires the described schema digest before a call. The authored `spotultra/api-operations` server exposes seven `operation_*` tools over the configured reference corpus. Initial server discovery works offline; no Microsoft upstream connection or sign-in is required at startup.
+The application exposes three tools: `spotultra_status`, which says whether the MCP is operational and what to do if it is not; `spotultra_instructions`, which returns guidance on the upstream servers in small layers; and the progressive broker `spotultra_gateway`, with `search`, `describe`, and `call` modes. It ships 15 tested endpoint-context definitions, uses live upstream schemas, and requires the described schema digest before a call. The authored `spotultra/api-operations` server exposes seven `operation_*` tools over the configured reference corpus. Initial server discovery works offline; no Microsoft upstream connection or sign-in is required at startup.
 
 Explicit browser sign-in uses MSAL and an OS-protected token cache. A user-owned public-client app is the recommended mode; Microsoft's Azure CLI client identity is an explicitly selected alternative. The application never reuses an `az login` session or falls back to plaintext token storage.
 
-The implementation targets Node.js 26 and npm 11. Build from the repository root:
+The product is used by a client LLM agent over MCP; it is not a command-line tool for a person. The few commands below exist so that the client agent can build, set up and check the installation on the user's behalf. The user's part is to answer what only they can decide, such as where `spotultra-data` lives, and to sign in.
+
+Installation is moving toward one published npm package: a new user will need only Node.js and one MCP client entry that starts the package, with no clone and no build. That package is not published yet, so the steps below, which need a copy of this repository, are the only working path today. See [installation from one published package](docs/decisions/0007-published-package-installation.md).
+
+The implementation targets Node.js 26 and npm 11. The client agent builds and sets up from the repository root:
 
 ```sh
 npm ci
@@ -24,9 +30,9 @@ npx spotultra-mcp status
 npx spotultra-mcp help
 ```
 
-New here? Follow [First run](docs/development/local-setup.md#first-run): it covers prerequisites, setup, how to confirm it worked, registering the server with your MCP client, and what works before sign-in. Commands are typed from the repository root as `npx spotultra-mcp …`, which runs the build's `node_modules/.bin/spotultra-mcp`. Your MCP client starts the same program with `node` and the absolute path to `packages/spotultra-mcp/dist/cli.mjs`, adding `--corpus-root <corpus-root>` (or setting `SPOTULTRA_CORPUS_ROOT`) to enable the API operations server; the corpus root is the folder of the reference corpus that contains `inventory-search/`. Run with no command in a terminal, the program waits for an MCP client on stdin. See [gateway usage](docs/development/gateway-usage.md) for progressive discovery and [limitations](docs/limitations.md) for the exact first-pass boundaries.
+[Client agent guidance](docs/development/client-agent-onboarding.md) describes the status tool, the layered instructions and the setup they cover; `npx spotultra-mcp onboarding` prints the setup guidance before the server is registered. [First run](docs/development/local-setup.md#first-run) covers prerequisites, setup, how to confirm it worked, registering the server with the MCP client, and what works before sign-in. The client agent runs commands from the repository root as `npx spotultra-mcp …`, which runs the build's `node_modules/.bin/spotultra-mcp`. The MCP client starts the same program with `node` and the absolute path to `packages/spotultra-mcp/dist/cli.mjs`, and the API operations server uses the corpus that setup installs from its git repository into `spotultra-data/_operations`; `--corpus-root <folder>` (or `SPOTULTRA_CORPUS_ROOT`) points it at another folder that contains `index.json` instead. Run with no command, the program waits for an MCP client on stdin. See [gateway usage](docs/development/gateway-usage.md) for progressive discovery and [limitations](docs/limitations.md) for the exact first-pass boundaries.
 
-Setup requires you to choose where the `spotultra-data` directory lives (there is no default); it holds your user files and the files that API operations download, and the choice is remembered for later launches. Run setup again to move it; the old folder is left in place. See [API operations and data setup](docs/development/api-operations.md). The [first-pass decision](docs/decisions/0003-stdio-first-implementation.md), [local API/data decision](docs/decisions/0004-local-api-operations-and-data.md) [corpus-driven API operations decision](docs/decisions/0005-corpus-driven-api-operations.md) and [user data directory decision](docs/decisions/0006-user-data-directory-and-downloads.md) record concrete choices. Remaining choices are maintained in the [open-decisions list](docs/decisions/open-decisions.md).
+The client agent runs setup, with the location of the `spotultra-data` directory chosen by the user (there is no default, so `~/Documents` above is only an example); the directory holds the user's files and the files that API operations download, and the choice is remembered for later launches. The agent runs setup again to move it; the old folder is left in place. See [API operations and data setup](docs/development/api-operations.md). The [first-pass decision](docs/decisions/0003-stdio-first-implementation.md), [local API/data decision](docs/decisions/0004-local-api-operations-and-data.md) [corpus-driven API operations decision](docs/decisions/0005-corpus-driven-api-operations.md) and [user data directory decision](docs/decisions/0006-user-data-directory-and-downloads.md) record concrete choices. Remaining choices are maintained in the [open-decisions list](docs/decisions/open-decisions.md).
 
 The reference repositories supply context and do not constrain implementation choices.
 

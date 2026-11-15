@@ -10,21 +10,27 @@ function group(entries: readonly CatalogEntry[], key: (entry: CatalogEntry) => s
   return ordered(entries.map(key)).map((value) => [value, entries.filter((entry) => key(entry) === value)]);
 }
 
+function counts(entries: readonly CatalogEntry[]): JsonObject {
+  const retired = entries.filter((entry) => entry.retired !== undefined).length;
+  return { operation_count: entries.length - retired, ...(retired === 0 ? {} : { retired_count: retired }) };
+}
+
 export function catalogHierarchy(entries: readonly CatalogEntry[], filters?: CatalogFilters): JsonObject {
   const selected = filterCatalog(entries, filters);
   return {
     total: selected.length,
+    ...counts(selected),
     providers: group(selected, (entry) => entry.provider).map(([provider, operations]) => ({
       id: provider,
       plane: operations[0]?.plane ?? "",
-      operation_count: operations.length,
+      ...counts(operations),
       domains: group(operations, (entry) => entry.domain).map(([domain, domainEntries]) => ({
         id: domain,
-        operation_count: domainEntries.length,
+        ...counts(domainEntries),
         areas: group(domainEntries, (entry) => entry.area).map(([area, areaEntries]) => ({
           id: area,
-          operation_count: areaEntries.length,
-          actions: ordered(areaEntries.map((entry) => entry.action)),
+          ...counts(areaEntries),
+          actions: ordered(areaEntries.filter((entry) => entry.retired === undefined).map((entry) => entry.action)),
         })),
       })),
     })),

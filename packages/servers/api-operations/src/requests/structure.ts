@@ -7,7 +7,7 @@ import type { RequestViolation, ResolvedDescriptor, ResolvedMember } from "./typ
 const codes = requestsConfig.violations.codes;
 
 export function normalizeStructure(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[]): unknown {
-  if (descriptor.type === "dynamic_scalar") return value;
+  if (descriptor.type === "dynamic_scalar" || descriptor.type === "discriminated_scalar") return value;
   if (descriptor.type === "array" && descriptor.items && Array.isArray(value)) return value.map((entry, index) => normalizeStructure(entry, descriptor.items!, key, indexPath(path, index), violations));
   if (!descriptor.members || !isPlainJsonObject(value)) return value;
   const declared = new Map(descriptor.members.map((member) => [member.name, member]));

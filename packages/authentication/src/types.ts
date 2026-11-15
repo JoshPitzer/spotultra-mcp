@@ -19,6 +19,7 @@ export interface AuthenticationSettings {
   readonly login_timeout_ms: number;
   readonly success_message: string;
   readonly error_message: string;
+  readonly configuration_required_message?: string;
 }
 
 export interface AuthenticationInput {

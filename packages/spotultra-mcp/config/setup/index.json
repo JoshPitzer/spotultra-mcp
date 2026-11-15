@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "name": "setup",
+      "description": "What setup covers and what status tracks."
+    },
+    {
+      "name": "setup/rules",
+      "description": "Rules for asking, checking, credentials and consent."
+    },
+    {
+      "name": "setup/data-folder",
+      "description": "Choose and create the folder for downloads and user files."
+    },
+    {
+      "name": "setup/azure-cli",
+      "description": "Check that the Azure CLI is installed."
+    },
+    {
+      "name": "setup/tenant",
+      "description": "Confirm the tenant and record its ID."
+    },
+    {
+      "name": "setup/sign-in-option",
+      "description": "Own Entra app or Azure CLI identity."
+    },
+    {
+      "name": "setup/entra-app",
+      "description": "Overview of the three app parts."
+    },
+    {
+      "name": "setup/entra-app/check-rights",
+      "description": "Read-only checks and permission lookups."
+    },
+    {
+      "name": "setup/entra-app/ask-permission",
+      "description": "What to tell the user first."
+    },
+    {
+      "name": "setup/entra-app/create",
+      "description": "Create, add permissions, verify."
+    },
+    {
+      "name": "setup/sign-in",
+      "description": "Run the browser sign-in."
+    },
+    {
+      "name": "setup/sign-in-problems",
+      "description": "Incomplete or failed login, added permissions, signing out."
+    },
+    {
+      "name": "setup/register-client",
+      "description": "Add the server to the user's MCP client."
+    },
+    {
+      "name": "setup/register-client/claude-code",
+      "description": "The Claude Code commands."
+    },
+    {
+      "name": "setup/register-client/other-clients",
+      "description": "A generic stdio entry."
+    },
+    {
+      "name": "setup/finish",
+      "description": "Summarize and return to the request."
+    }
+  ]
+}

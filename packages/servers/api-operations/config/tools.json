@@ -3,7 +3,7 @@
     {
       "key": "operation_search",
       "name": "operation_search",
-      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. This offline metadata discovery does not sign in or contact Microsoft.",
+      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. This offline metadata discovery does not sign in or contact Microsoft.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -101,7 +101,7 @@
     {
       "key": "operation_describe",
       "name": "operation_describe",
-      "description": "Describe an original schema-3 operation by its corpus ID <plane-directory>/<number>: summary, contract, documents, declared identity, input form and operation_sha256. Obtain operation_sha256 before composing or sending.",
+      "description": "Describe an original schema-3 operation by its corpus ID <plane-directory>/<number>: summary, contract, documents, declared identity, input form and operation_sha256. Obtain operation_sha256 before composing or sending. For an operation Microsoft has withdrawn it returns only the retirement and what replaces it; it cannot be called.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -149,9 +149,410 @@
       }
     },
     {
+      "key": "operation_plan",
+      "name": "operation_plan",
+      "description": "Plan how to reach an outcome that takes more than one REST operation, or one operation whose inputs have to be looked up first: a workspace or item the person names, or every record that meets a condition. Name the goal operation (or operations, in order, when one record needs several), and what the person needs, in their words. The plan works backward from the goal through the lists that supply each input and shows where every value comes from. Anything still missing comes back as a question saying why it is needed and what form the answer takes; answer by ref with the person's words, never with a value you assumed. Offline: nothing is signed in or sent. Run a plan that has no questions with operation_run.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "goal"
+        ],
+        "properties": {
+          "goal": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operations",
+              "need"
+            ],
+            "properties": {
+              "operations": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
+                },
+                "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
+              },
+              "need": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "said"
+                ],
+                "properties": {
+                  "said": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "description": "What the person wants, in their own words."
+              }
+            }
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from"
+              ],
+              "properties": {
+                "from": {
+                  "enum": [
+                    "person",
+                    "client",
+                    "run"
+                  ],
+                  "description": "Where the value came from: person (the person stated it; put their words in said), run (a token a run returned), client (your own choice; accepted only for options that shape the response)."
+                },
+                "said": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "description": "The person's own words that state this value."
+                },
+                "match": {
+                  "type": "object",
+                  "description": "Member-value pairs naming one record, using the members the question lists."
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "token": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "set": {
+                  "oneOf": [
+                    {
+                      "const": "all"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "where"
+                      ],
+                      "properties": {
+                        "where": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "each": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "same_as": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {},
+                "branch": {},
+                "from_record": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "set",
+                    "member"
+                  ],
+                  "properties": {
+                    "set": {
+                      "type": "string"
+                    },
+                    "member": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Answers keyed by the refs the plan returned."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "key": "operation_run",
+      "name": "operation_run",
+      "description": "Carry out a plan from operation_plan once it has no questions: start it with the plan's plan_sha256 and the same goal and answers. Plans are not stored: the server plans again from the goal and answers and starts only when the result matches plan_sha256, so sending them again is expected. The server reads every list it needs, matches what the person named, passes values from step to step and repeats steps for each selected record; you see the plan's progress, any question it stops on, and the result, not the intermediate data. It stops and asks when a name matches no record or several, and it never picks for the person. Before any write it stops with a confirmation listing exactly what will be written, to which targets by name and, for a set, how many and which; show that to the person and pass the confirmation's digest only after they agree. Writes are sent once and never resent; for a set they run one record at a time and the run stops at the first one that does not complete. Continue a run with its run_id: answers for a question it stopped on (the person's choice, as a candidate token), confirm, continue after a pause, or read to page through held records and results.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "goal": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operations",
+              "need"
+            ],
+            "properties": {
+              "operations": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
+                },
+                "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
+              },
+              "need": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "said"
+                ],
+                "properties": {
+                  "said": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "description": "What the person wants, in their own words."
+              }
+            }
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from"
+              ],
+              "properties": {
+                "from": {
+                  "enum": [
+                    "person",
+                    "client",
+                    "run"
+                  ],
+                  "description": "Where the value came from: person (the person stated it; put their words in said), run (a token a run returned), client (your own choice; accepted only for options that shape the response)."
+                },
+                "said": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "description": "The person's own words that state this value."
+                },
+                "match": {
+                  "type": "object",
+                  "description": "Member-value pairs naming one record, using the members the question lists."
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "token": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "set": {
+                  "oneOf": [
+                    {
+                      "const": "all"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "where"
+                      ],
+                      "properties": {
+                        "where": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "each": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "same_as": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {},
+                "branch": {},
+                "from_record": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "set",
+                    "member"
+                  ],
+                  "properties": {
+                    "set": {
+                      "type": "string"
+                    },
+                    "member": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Answers keyed by the refs the plan returned."
+          },
+          "select": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "max_items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "run_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "continue": {
+            "const": true
+          },
+          "read": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step": {
+                "type": "string"
+              },
+              "items": {
+                "const": true
+              },
+              "confirmation": {
+                "const": true
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "plan_sha256",
+              "goal"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "run_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "confirm"
+                  ]
+                },
+                {
+                  "required": [
+                    "continue"
+                  ]
+                },
+                {
+                  "required": [
+                    "read"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "run_id"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "plan_sha256"
+                  ]
+                },
+                {
+                  "required": [
+                    "goal"
+                  ]
+                },
+                {
+                  "required": [
+                    "select"
+                  ]
+                },
+                {
+                  "required": [
+                    "max_items"
+                  ]
+                },
+                {
+                  "required": [
+                    "max_bytes"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
       "key": "operation_compose",
       "name": "operation_compose",
-      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write. An operation that returns a file is refused with download_folder_unconfigured until the user has run npx spotultra-mcp setup --data-home <path>.",
+      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -185,7 +586,27 @@
             "minimum": 1
           },
           "match": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "equals"
+            ],
+            "description": "Find the one record of the response collection whose member equals a value; a second match stops the read. GET only.",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A selectable response path with one [] for the record collection and a member after it, for example response:value[].displayName."
+              },
+              "equals": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ],
+                "description": "The member's value, compared exactly."
+              }
+            }
           }
         },
         "required": [
@@ -204,7 +625,7 @@
     {
       "key": "operation_send",
       "name": "operation_send",
-      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved. File downloads are refused with download_folder_unconfigured before any request until the user has run npx spotultra-mcp setup --data-home <path>.",
+      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -253,7 +674,27 @@
             "minimum": 1
           },
           "match": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "equals"
+            ],
+            "description": "Find the one record of the response collection whose member equals a value; a second match stops the read. GET only.",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A selectable response path with one [] for the record collection and a member after it, for example response:value[].displayName."
+              },
+              "equals": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ],
+                "description": "The member's value, compared exactly."
+              }
+            }
           }
         },
         "oneOf": [
@@ -397,7 +838,7 @@
     {
       "key": "operation_call",
       "name": "operation_call",
-      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. No automatic replay; inspect completion and truncation evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved. File downloads are refused with download_folder_unconfigured before any request until the user has run npx spotultra-mcp setup --data-home <path>.",
+      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. To find one record, pass match {\"path\": \"response:value[].displayName\", \"equals\": \"Sales\"}; it stops at a second match and works on GET only. No automatic replay; inspect completion and truncation evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -436,7 +877,27 @@
             "minimum": 1
           },
           "match": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "equals"
+            ],
+            "description": "Find the one record of the response collection whose member equals a value; a second match stops the read. GET only.",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A selectable response path with one [] for the record collection and a member after it, for example response:value[].displayName."
+              },
+              "equals": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ],
+                "description": "The member's value, compared exactly."
+              }
+            }
           }
         }
       },
@@ -445,6 +906,95 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": true
+      }
+    },
+    {
+      "key": "operation_result",
+      "name": "operation_result",
+      "description": "Read a response that operation_call or operation_send already received and saved, without calling Microsoft again. Every reply that carries a result handle can be read this way; items says how many items the response holds and how many the reply returned. Page through a list with offset and max_items, choose fields with select, and find items with where (a selectable response path that equals a value or contains text) or search (text looked for in every field of each item, ignoring case). The reply's items gives total, matched, offset, returned and next_offset when more matched items remain. Use the selectable response paths that operation_form lists. A handle belongs to the signed-in account and expires; call the operation again when it is refused with result_unknown_or_expired.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "The result handle a previous reply returned."
+          },
+          "select": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "where": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A selectable response path inside the list, for example response:value[].name."
+                },
+                "equals": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "contains": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "equals"
+                  ]
+                },
+                {
+                  "required": [
+                    "contains"
+                  ]
+                }
+              ]
+            }
+          },
+          "search": {
+            "type": "string",
+            "minLength": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
       }
     }
   ]

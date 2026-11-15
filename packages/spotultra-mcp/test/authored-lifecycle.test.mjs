@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, realpath, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfiguration } from "../dist/configuration/load.js";
@@ -12,6 +12,7 @@ async function configured(t) {
   const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, {
     home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"),
   });
+  await mkdir(configuration.data_home);
   const { corpus_root: _ignored, ...unconfigured } = configuration;
   return { directory, unconfigured };
 }
@@ -25,19 +26,37 @@ test("an unconfigured corpus root fails only on selection and leaves other upstr
   await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "corpus_root_unconfigured" });
   const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
   assert.equal(learn.items[0].server_id, "microsoft/learn");
-  assert.deepEqual(await readdir(directory), []);
+  assert.deepEqual(await readdir(directory), ["spotultra-data"]);
 });
 
-test("a missing corpus does not affect startup or offline discovery and fails only on selection", async (t) => {
+test("an explicit corpus root that does not exist fails on selection by name and is not replaced by the installed corpus", async (t) => {
   const { directory, unconfigured } = await configured(t);
-  const application = await createApplication({ ...unconfigured, corpus_root: join(directory, "unavailable-corpus") });
+  const application = await createApplication({ ...unconfigured, corpus_root: join(directory, "unavailable-corpus"), corpus_source: "option" });
   t.after(() => application.close());
   const before = await application.gateway.execute({ mode: "search", query: "Spotultra API operations" });
   assert.equal(before.items[0].server_id, "spotultra/api-operations");
-  assert.deepEqual(await readdir(directory), []);
+  assert.deepEqual(await readdir(directory), ["spotultra-data"]);
+  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), (error) => error.code === "corpus_root_missing" && error.message.includes(join(directory, "unavailable-corpus")) && error.message.includes("--corpus-root"));
+  const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
+  assert.equal(learn.items[0].server_id, "microsoft/learn");
+  assert.deepEqual(await readdir(directory), ["spotultra-data"]);
+});
+
+test("an installed corpus that is not there yet fails on selection with the instruction to run setup", async (t) => {
+  const { unconfigured } = await configured(t);
+  assert.equal(unconfigured.corpus_source, "installed");
+  const application = await createApplication({ ...unconfigured, corpus_root: join(unconfigured.data_home, "_operations") });
+  t.after(() => application.close());
+  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), (error) => error.code === "corpus_root_unconfigured" && error.message.includes(`setup --data-home ${unconfigured.data_home}`) && error.message.includes(unconfigured.corpus_repository));
+});
+
+test("a corpus folder without an index fails selection without affecting other upstreams", async (t) => {
+  const { unconfigured } = await configured(t);
+  const empty = await realpath(await mkdtemp(join(tmpdir(), "spotultra-empty-corpus-")));
+  t.after(() => rm(empty, { recursive: true, force: true }));
+  const application = await createApplication({ ...unconfigured, corpus_root: empty, corpus_source: "option" });
+  t.after(() => application.close());
   await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "authored_server_unavailable" });
   const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
   assert.equal(learn.items[0].server_id, "microsoft/learn");
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "authored_server_unavailable" });
-  assert.deepEqual(await readdir(directory), []);
 });

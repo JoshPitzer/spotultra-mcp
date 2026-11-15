@@ -10,6 +10,7 @@ const settings = {
   user_directory: "user",
   servers_directory: "servers",
   downloads_directory: "downloads",
+  corpus_directory: "_operations",
 };
 const messages = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).data_messages;
 
@@ -67,6 +68,8 @@ test("setup refuses unsafe namespace and layout segments before creating data", 
   assert.throws(() => serverDataPaths(f.root, "../outside", settings), { code: "data_namespace_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: "../outside" }), { code: "data_configuration_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
+  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
+  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: "../_operations" }), { code: "data_configuration_invalid" });
   await assert.rejects(f.setup({ servers: ["../outside"] }), { code: "data_namespace_invalid" });
   await assert.rejects(lstat(f.root), { code: "ENOENT" });
 });

@@ -50,6 +50,7 @@ export interface LinkedOperation {
 
 export interface ResponseIntake {
   readonly download?: (status: number) => boolean;
+  readonly final?: (status: number) => boolean;
 }
 
 export type LifecycleDispatch = (request: LifecycleRequest, signal?: AbortSignal, intake?: ResponseIntake) => Promise<LifecycleResponse>;
@@ -61,6 +62,7 @@ export interface LifecycleServices {
   readonly signal?: AbortSignal;
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+  readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse>;
 }
 
 export interface LifecycleInput extends LifecycleServices {

@@ -8,6 +8,14 @@ import { createRuntime, openBrowser, type AuthenticationRuntime } from "./runtim
 import { readSelection, removeSelection, selectionKey, writeSelection } from "./selection.js";
 import type { AccountSelection, Authentication, AuthenticationContext, AuthenticationIdentity, AuthenticationInput, LoginOptions } from "./types.js";
 
+function microsoftFailure(error: unknown): JsonObject {
+  if (!(error instanceof Error)) return {};
+  const code = "errorCode" in error && typeof error.errorCode === "string" && /^[A-Za-z0-9_.]{1,64}$/u.test(error.errorCode) ? error.errorCode : undefined;
+  const text = "errorMessage" in error && typeof error.errorMessage === "string" ? error.errorMessage : error.message;
+  const service = /AADSTS\d{1,10}/u.exec(text)?.[0];
+  return { ...(code === undefined ? {} : { microsoft_error: code }), ...(service === undefined ? {} : { microsoft_code: service }) };
+}
+
 function checkResult(result: AuthenticationResult, identity: AuthenticationIdentity, expectedAccount?: string): AccountSelection {
   const account = result.account;
   if (!account || account.tenantId.toLowerCase() !== identity.tenantId || result.tenantId.toLowerCase() !== identity.tenantId) {
@@ -159,7 +167,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
         const scopes = scopesFor(input, resource);
         try {
           let result: AuthenticationResult | undefined;
-          if (selection && !options.consent) {
+          if (selection) {
             try {
               const account = await accounts.resolve(current, selection, selectionGeneration);
               assertActive();
@@ -192,10 +200,16 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           ready.push({ resource, ready: true });
         } catch (error) {
           if (error instanceof GatewayError) throw error;
-          throw new GatewayError("auth_login_failed", "Microsoft browser sign-in did not complete successfully.");
+          const failure = microsoftFailure(error);
+          if (!selection) {
+            const reason = Object.values(failure).join(" ");
+            throw new GatewayError("auth_login_failed", `Microsoft browser sign-in for ${resource} did not complete successfully${reason ? ` (${reason})` : ""}.`, { resource, ...failure });
+          }
+          ready.push({ resource, ready: false, ...failure });
         }
       }
       return {
+        complete: ready.every((entry) => entry.ready === true),
         account_selected: true,
         mode: input.mode,
         account: { username: selection?.username ?? "", tenant_id: identity.tenantId },

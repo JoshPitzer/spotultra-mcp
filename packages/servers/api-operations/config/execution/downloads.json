@@ -1,8 +1,40 @@
 {
   "disposition_header": "content-disposition",
-  "extended_filename": { "source": "(?:^|;)\\s*filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)", "flags": "iu" },
-  "plain_filename": { "source": "(?:^|;)\\s*filename\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^;]+))", "flags": "iu" },
-  "quoted_escape": { "source": "\\\\(.)", "flags": "gu" },
+  "extended_filename": {
+    "source": "(?:^|;)\\s*filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)",
+    "flags": "iu"
+  },
+  "plain_filename": {
+    "source": "(?:^|;)\\s*filename\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^;]+))",
+    "flags": "iu"
+  },
+  "quoted_escape": {
+    "source": "\\\\(.)",
+    "flags": "gu"
+  },
   "quoted_escape_replacement": "$1",
-  "unconfigured_message": "This operation returns a file. File downloads are unavailable until the user runs npx spotultra-mcp setup --data-home <path> in the spotultra-mcp repository folder and restarts the MCP client. No request was sent; everything else works."
+  "page_filename": "page-{page}.json",
+  "page_placeholder": "{page}",
+  "text_files": [
+    {
+      "marker": "xml",
+      "filename": "response.xml",
+      "raw": true
+    },
+    {
+      "marker": "json",
+      "filename": "response.json",
+      "raw": false
+    },
+    {
+      "marker": "text/",
+      "filename": "response.txt",
+      "raw": false
+    }
+  ],
+  "unreadable": {
+    "empty": "The service declared an empty body where JSON was expected.",
+    "lost": "The service declared a body, but none was received.",
+    "invalid": "The saved body is not valid JSON."
+  }
 }

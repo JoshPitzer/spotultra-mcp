@@ -24,7 +24,11 @@
     "profile_schema": "config/profile.schema.json",
     "upstreams_schema": "config/upstreams.schema.json",
     "tool_schema": "config/gateway-tool.schema.json",
-    "catalog": "data/microsoft-upstreams.json"
+    "catalog": "data/microsoft-upstreams.json",
+    "instructions": "config/instructions/index.json",
+    "instructions_schema": "config/instructions.schema.json",
+    "setup": "config/setup/index.json",
+    "setup_permissions": "config/setup/permissions.json"
   },
   "dependencies": {
     "@azure/msal-node": "7.2.1",

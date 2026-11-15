@@ -1,6 +1,40 @@
 {
-  "code_paths": ["error.code", "error.errorCode", "errorCode", "code", "Code", "error.Code"],
-  "message_paths": ["error.message", "message", "Message", "error.Message"],
-  "code_headers": ["x-ms-error-code"],
-  "attached_text_max_bytes": 2048
+  "code_paths": [
+    "error.code",
+    "error.errorCode",
+    "errorCode",
+    "code",
+    "Code",
+    "error.Code"
+  ],
+  "message_paths": [
+    "error.message",
+    "message",
+    "Message",
+    "error.Message"
+  ],
+  "code_headers": [
+    "x-ms-error-code"
+  ],
+  "attached_text_max_bytes": 2048,
+  "code_max_bytes": 256,
+  "message_max_bytes": 1024,
+  "required_scopes": {
+    "statuses": [
+      401,
+      403
+    ],
+    "line": {
+      "source": "required[^\\n]*scope",
+      "flags": "iu"
+    },
+    "source_marker": "(`paths",
+    "scope": {
+      "source": "\\b[A-Z][A-Za-z]*(?:\\.[A-Z][A-Za-z]*)+\\b",
+      "flags": "gu"
+    },
+    "evidence_max_bytes": 262144,
+    "hint": "Microsoft documents these delegated scopes for this operation; the app may lack them or the user has not consented to them. Adding a permission to the app and signing in again with consent is a setup step.",
+    "line_break": "\n"
+  }
 }

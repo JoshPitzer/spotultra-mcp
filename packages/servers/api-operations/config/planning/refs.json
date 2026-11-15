@@ -1,0 +1,7 @@
+{
+  "separator": "/",
+  "goal_prefix": "g",
+  "choice_marker": "choice:",
+  "where_marker": "where:",
+  "element_marker": "each:"
+}

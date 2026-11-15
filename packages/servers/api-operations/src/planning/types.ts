@@ -1,0 +1,182 @@
+import { ApiOperationsError } from "../shared/errors.js";
+import type { JsonObject, JsonValue } from "../shared/json.js";
+import type { CompareMode, IdentitySource, JobState, ListEntry, LoadedValueSource, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
+
+export type Provenance = "person" | "client" | "run";
+
+export type InputState = "stated" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
+
+export type StepRole = "goal" | "lookup" | "selection" | "condition";
+
+export type StepEffect = "read" | "write";
+
+export interface Answer {
+  readonly from: Provenance;
+  readonly said?: string;
+  readonly match?: Readonly<Record<string, JsonValue>>;
+  readonly id?: string;
+  readonly token?: string;
+  readonly set?: "all" | { readonly where: Readonly<Record<string, JsonValue>> };
+  readonly each?: readonly Answer[];
+  readonly same_as?: string;
+  readonly value?: JsonValue;
+  readonly branch?: JsonValue;
+  readonly from_record?: { readonly set: string; readonly member: string };
+}
+
+export interface Goal {
+  readonly operations: readonly string[];
+  readonly need: { readonly said: string };
+}
+
+export interface PlanRequest {
+  readonly goal: Goal;
+  readonly answers: Readonly<Record<string, Answer>>;
+}
+
+export interface SelectSpec {
+  readonly step: string;
+  readonly match?: Readonly<Record<string, JsonValue>>;
+  readonly id?: string;
+  readonly token?: string;
+}
+
+export interface SetCondition {
+  readonly member: string;
+  readonly compare: CompareMode;
+  readonly applied: "filter" | "after-reading";
+  readonly filter?: { readonly input: string; readonly with?: readonly { readonly input: string; readonly value: JsonValue }[] };
+  readonly value?: JsonValue;
+  readonly resource_step?: string;
+  readonly token?: string;
+  readonly ref: string;
+}
+
+export type Binding =
+  | { readonly kind: "value"; readonly value: JsonValue }
+  | ({ readonly kind: "select" } & SelectSpec)
+  | { readonly kind: "set"; readonly step: string; readonly where: readonly SetCondition[] }
+  | { readonly kind: "each"; readonly elements: readonly SelectSpec[] }
+  | { readonly kind: "same_as"; readonly ref: string }
+  | { readonly kind: "from_record"; readonly set: string; readonly member: string }
+  | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState }
+  | { readonly kind: "same_record"; readonly anchor: string; readonly record_member: string; readonly allowed?: number }
+  | { readonly kind: "context"; readonly ref: string }
+  | { readonly kind: "token"; readonly token: string }
+  | { readonly kind: "record_member"; readonly member: string }
+  | { readonly kind: "runtime"; readonly handled_by: string };
+
+export interface Question {
+  readonly ref: string;
+  readonly kind: ValueKind | "choice" | "condition";
+  readonly ask: string;
+  readonly why: string;
+  readonly guidance?: string;
+  readonly answer_forms: JsonObject;
+}
+
+export interface Blocked {
+  readonly ref: string;
+  readonly reason: string;
+  readonly detail: string;
+}
+
+export interface PlanInput {
+  readonly ref: string;
+  readonly step: string;
+  readonly member: string;
+  readonly kind: ValueKind;
+  readonly required: boolean;
+  readonly state: InputState;
+  readonly binding?: Binding;
+  readonly said?: string;
+  readonly from?: Provenance;
+}
+
+export interface ProposedBinding {
+  readonly ref: string;
+  readonly step: string;
+  readonly returns: string;
+  readonly list: string;
+  readonly override: { readonly match: readonly string[]; readonly id: string };
+}
+
+export interface OptionalInput {
+  readonly ref: string;
+  readonly kind: ValueKind;
+  readonly match?: readonly string[];
+}
+
+export interface PlanStep {
+  readonly key: string;
+  readonly operation: string;
+  readonly name: string;
+  readonly effect: StepEffect;
+  readonly role: StepRole;
+  readonly serves?: string;
+  readonly source?: IdentitySource;
+  readonly list?: ListEntry;
+  readonly repeat?: string;
+  readonly condition_match?: SelectSpec;
+  readonly after: readonly string[];
+}
+
+export interface FollowUp {
+  readonly step: string;
+  readonly operation: string;
+  readonly state_operation: string;
+  readonly result_operation: string;
+  readonly result_context: readonly { readonly input: string; readonly from_producer: string }[];
+  readonly evidence: string;
+}
+
+export interface PlannedOperation {
+  readonly id: string;
+  readonly contract_sha256: string;
+  readonly value_source_sha256: string;
+}
+
+export interface Plan {
+  readonly goal: Goal;
+  readonly answers: Readonly<Record<string, Answer>>;
+  readonly steps: readonly PlanStep[];
+  readonly inputs: readonly PlanInput[];
+  readonly questions: readonly Question[];
+  readonly blocked: readonly Blocked[];
+  readonly proposed: readonly ProposedBinding[];
+  readonly optional: readonly OptionalInput[];
+  readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean };
+  readonly follow_ups: readonly FollowUp[];
+  readonly operations: readonly PlannedOperation[];
+  readonly rules_sha256: string;
+  readonly runnable: boolean;
+  readonly plan_sha256: string;
+}
+
+export interface PlanningOperation {
+  readonly id: string;
+  readonly plane: string;
+  readonly reference_id: string;
+  readonly path: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly effect: StepEffect;
+  readonly contract_sha256: string;
+  readonly retired?: string;
+}
+
+export interface PlanningForm {
+  readonly slot_keys: ReadonlySet<string>;
+  readonly server_keys: ReadonlySet<string>;
+}
+
+export interface PlanningCorpus {
+  readonly layer: ValueSourceLayer;
+  operation(id: string): PlanningOperation | undefined;
+  valueSource(id: string): LoadedValueSource | ValueSourceFailure | undefined;
+  enumValues(ref: number): Promise<readonly JsonValue[]>;
+  form(id: string): Promise<PlanningForm>;
+  results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
+}
+
+export class PlanRefusal extends ApiOperationsError {}

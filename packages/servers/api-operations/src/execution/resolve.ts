@@ -1,4 +1,4 @@
-import { loadOperationContractJson, type LoadedOperationContract } from "../contracts/index.js";
+import { loadOperationContractJson, OperationContractError, type LoadedOperationContract } from "../contracts/index.js";
 import type { OperationExecutorInput, OperationEntry, ProviderPolicy, RequestEnum } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
@@ -21,6 +21,11 @@ export interface OperationResolver {
   providerForPlane(plane: string): string;
 }
 
+function refusal(contract: string, error: unknown): Readonly<Record<string, unknown>> {
+  if (!(error instanceof OperationContractError)) return { contract };
+  return { contract, reason: error.reason, ...(error.path === undefined ? {} : { path: error.path }) };
+}
+
 export function createOperationResolver(input: OperationExecutorInput): OperationResolver {
   function providerForPlane(plane: string): string {
     const matches = Object.entries(input.providers).filter(([, policy]) => policy.plane === plane);
@@ -36,7 +41,7 @@ export function createOperationResolver(input: OperationExecutorInput): Operatio
     if (digestHex(text) !== entry.contract_sha256) throw new OperationExecutorError(codes.contract_changed);
     let contract: LoadedOperationContract;
     try { contract = loadOperationContractJson(text, input.contract); }
-    catch { throw new OperationExecutorError(codes.contract_invalid); }
+    catch (error) { throw new OperationExecutorError(codes.contract_invalid, refusal(entry.contract_path, error)); }
     if (contract.plane !== entry.plane || contract.spotultraId !== id) throw new OperationExecutorError(codes.contract_invalid);
     const url = new URL(shared.http.origin_prefix + contract.host + contract.path);
     if (!policy.origins.includes(url.origin)) throw new OperationExecutorError(codes.endpoint_refused);
@@ -50,7 +55,7 @@ export function createOperationResolver(input: OperationExecutorInput): Operatio
     collect(contract.sourceDocument);
     const enums = new Map<number, RequestEnum>();
     await Promise.all([...enumIds].map(async (number) => {
-      const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.dataset_directory, shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
+      const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
       if (!object(document) || document.id !== number || !["string", "integer", "number", "boolean"].includes(String(document.type)) || typeof document.closed !== "boolean" || !Array.isArray(document.values) || document.values.some((value) => value !== null && !["string", "number", "boolean"].includes(typeof value))) throw new OperationExecutorError(codes.enum_invalid);
       enums.set(number, { id: number, type: String(document.type), values: document.values as RequestEnum["values"], closed: document.closed });
     }));

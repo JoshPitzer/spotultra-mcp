@@ -1,0 +1,550 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { recordName } from "../dist/src/runs/match.js";
+import { readFile } from "node:fs/promises";
+import { completed, context, fakeInvoker, items, listHandlers, otherContext, planningCorpus, workspaces } from "./fixtures/chains.mjs";
+
+const signal = new AbortController().signal;
+const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
+const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
+
+function setup(handlers) {
+  const corpus = planningCorpus();
+  const invoker = fakeInvoker(handlers);
+  const sleeps = [];
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); } });
+  async function start(goal, answers, extra = {}) {
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, context, signal);
+  }
+  const call = (request, as = context) => runner.handle(request, as, signal);
+  return { invoker, runner, start, call, sleeps };
+}
+
+function goal(operations, need) {
+  return { operations, need: { said: need } };
+}
+
+function writes(invoker, id) {
+  return invoker.sent.filter((call) => call.id === id);
+}
+
+const abc = { "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } } };
+const move = {
+  ...abc,
+  "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
+  "g1/body:targetFolderId": { from: "person", said: "into Archive", match: { displayName: "Archive" } },
+};
+const cloneDelete = {
+  "g1/path_parameters:groupId": { from: "person", said: "from workspace ABC", match: { name: "ABC" } },
+  "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+  "g1/body:targetWorkspaceId": { from: "person", said: "to workspace XYZ", match: { name: "XYZ" } },
+  "g1/body:name": { from: "person", said: "keep their names", from_record: { set: "g1/path_parameters:reportId", member: "name" } },
+  "g2/path_parameters:groupId": { from: "person", said: "move them", same_as: "g1/path_parameters:groupId" },
+  "g2/path_parameters:reportId": { from: "person", said: "move them", same_as: "g1/path_parameters:reportId" },
+};
+
+test("a read-only chain looks up the named workspace, reads the goal list to its end and completes", async () => {
+  const { invoker, start, call } = setup(listHandlers());
+  const result = await start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/1", "fabric/2"]);
+  assert.equal(invoker.sent[1].values["path:workspaceId"], "ws-abc");
+  assert.equal(result.result.total, items.length);
+  assert.equal(result.result.list_complete, true);
+  const lookup = result.steps.find((step) => step.step === "g1/path_parameters:workspaceId");
+  assert.deepEqual(lookup.names, ["ABC"]);
+  const held = await call({ run_id: result.run_id, read: { step: "g1", offset: 1, limit: 2 } });
+  assert.equal(held.total, items.length);
+  assert.deepEqual(held.records.map((record) => record.id), ["it-2", "it-3"]);
+});
+
+test("a name that matches nothing or several stops with a question and the person's chosen candidate resumes the run", async () => {
+  const none = setup(listHandlers());
+  const missing = await none.start(goal(["fabric/2"], "what is in workspace Nope"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace Nope", match: { displayName: "Nope" } } });
+  assert.equal(missing.status, "needs_answer");
+  assert.equal(missing.questions[0].ref, "g1/path_parameters:workspaceId");
+  assert.deepEqual(none.invoker.sent.map((entry) => entry.id), ["fabric/1"]);
+  const forms = missing.questions[0].answer_forms;
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.name), workspaces.map((workspace) => workspace.displayName));
+  assert.equal(forms.candidates_are, "all_records");
+  assert.equal(forms.records_read, workspaces.length);
+  assert.equal(forms.list_complete, true);
+  assert.equal(missing.questions[0].ask, "No record of /v1/workspaces matches {\"response:value[].displayName\":\"Nope\"}. Only the records the signed-in account can access were read. Every record of the list is offered as a candidate; the person must choose one.");
+  assert.equal(missing.questions[0].why, "Required by fabric/2 (Items_List).");
+  const lookedUp = await none.call({ run_id: missing.run_id, read: { step: "g1/path_parameters:workspaceId" } });
+  assert.equal(lookedUp.total, workspaces.length);
+  assert.equal(lookedUp.list_complete, true);
+  assert.deepEqual(lookedUp.records.map((record) => record.id), workspaces.map((workspace) => workspace.id));
+  const picked = await none.call({ run_id: missing.run_id, answers: { "g1/path_parameters:workspaceId": { from: "person", said: "the XYZ one", token: forms.candidates[1].token } } });
+  assert.equal(picked.status, "completed");
+  assert.equal(none.invoker.sent.at(-1).values["path:workspaceId"], "ws-xyz");
+  const several = setup(listHandlers());
+  const ambiguous = await several.start(goal(["fabric/2"], "what is in workspace dup"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace dup", match: { displayName: "dup" } } });
+  assert.equal(ambiguous.status, "needs_answer");
+  assert.equal(ambiguous.questions[0].ask, "Several records of /v1/workspaces match {\"response:value[].displayName\":\"dup\"}. The person must choose one.");
+  assert.equal(ambiguous.questions[0].answer_forms.candidates_are, "matching_records");
+  const candidates = ambiguous.questions[0].answer_forms.candidates;
+  assert.deepEqual(candidates.map((candidate) => candidate.name), ["Dup", "dup"]);
+  const chosen = await several.call({ run_id: ambiguous.run_id, answers: { "g1/path_parameters:workspaceId": { from: "person", said: "the lower-case one", token: candidates[1].token } } });
+  assert.equal(chosen.status, "completed");
+  assert.equal(several.invoker.sent.at(-1).values["path:workspaceId"], "ws-dup-2");
+});
+
+test("a set write stops for confirmation, is split at the element limit and runs once against the exact digest", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => completed(null) }));
+  const pending = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  const confirmation = pending.confirmation;
+  assert.equal(confirmation.set.count, 3);
+  assert.deepEqual(confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
+  assert.equal(confirmation.writes[0].requests, 2);
+  assert.match(confirmation.separate_requests, /2 separate requests of at most 2/u);
+  assert.ok(confirmation.stated.some((entry) => entry.said === "every report"));
+  await assert.rejects(call({ run_id: pending.run_id, confirm: "0".repeat(64) }), { code: "confirmation_mismatch" });
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  const done = await call({ run_id: pending.run_id, confirm: confirmation.digest });
+  assert.equal(done.status, "completed");
+  const sent = writes(invoker, "fabric/3");
+  assert.deepEqual(sent.map((entry) => entry.values["body:items"]), [["it-1", "it-2"], ["it-4"]]);
+  assert.ok(sent.every((entry) => entry.values["path:workspaceId"] === "ws-abc" && entry.values["body:targetFolderId"] === "f-2"));
+  await assert.rejects(call({ run_id: pending.run_id, confirm: confirmation.digest }), { code: "confirmation_mismatch" });
+  assert.equal(writes(invoker, "fabric/3").length, 2);
+  await assert.rejects(call({ run_id: pending.run_id, answers: abc }), { code: "run_answers_refused" });
+});
+
+test("several operations per record run in order, each later step only after its record's earlier step completed", async () => {
+  const { invoker, start, call } = setup(listHandlers({
+    "power-bi/10": (values) => values["path:reportId"] === "r-2" ? { status: "failed", sent: true, http_status: 409, error: { code: "api_error_response" } } : completed({ id: "copy" }),
+    "power-bi/12": () => completed(null),
+  }));
+  const pending = await start(goal(["power-bi/10", "power-bi/12"], "move every report from ABC to XYZ"), cloneDelete);
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/13").map((entry) => entry.values["query:$skip"]), [0, 2]);
+  const steps = Object.fromEntries(pending.confirmation.writes.map((entry) => [entry.step, entry]));
+  assert.equal(steps.g1.requests, 3);
+  assert.equal(steps.g2.requests, 3);
+  assert.match(steps.g2.condition, /g1/u);
+  assert.deepEqual(steps.g1.shown.map((entry) => entry.body["body:name"]), ["Sales", "Costs", "Margins"]);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "failed");
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/10" || entry.id === "power-bi/12").map((entry) => [entry.id, entry.values["path:reportId"]]), [["power-bi/10", "r-1"], ["power-bi/12", "r-1"], ["power-bi/10", "r-2"]]);
+  assert.deepEqual(done.items.map((item) => [item.item, item.outcomes.g1, item.outcomes.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "not_sent", "not_sent"]]);
+  assert.equal(invoker.sent.find((entry) => entry.id === "power-bi/10").values["body:targetWorkspaceId"], "g-xyz");
+});
+
+test("an uncertain write stops the run and is never resent", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => ({ status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } }) }));
+  const pending = await start(goal(["fabric/3"], "move every report"), move);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "stopped");
+  assert.equal(done.stop.reason, "uncertain");
+  assert.equal(writes(invoker, "fabric/3").length, 1);
+  assert.match(done.items[0].notes[0], /never resent/u);
+  assert.equal(done.items[1].outcomes.g1, "not_sent");
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  assert.equal(writes(invoker, "fabric/3").length, 1);
+});
+
+test("records a write cannot take are left out and shown by name in the confirmation", async () => {
+  const { start } = setup(listHandlers({ "fabric/5": () => completed(null) }));
+  const pending = await start(goal(["fabric/5"], "remove labels from everything in ABC"), { ...abc, "g1/body:items": { from: "person", said: "everything", set: "all" } });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(pending.confirmation.set.count, 3);
+  assert.match(pending.confirmation.set.excluded, /type.*Report.*Model/u);
+  assert.deepEqual(pending.confirmation.writes[0].shown[0].body["body:items"], ["it-1", "it-2", "it-4"]);
+});
+
+test("an empty set and a set above the ceiling stop before anything is written", async () => {
+  const empty = setup(listHandlers({ "fabric/3": () => completed(null) }));
+  const none = await empty.start(goal(["fabric/3"], "move every lakehouse"), { ...move, "g1/body:items": { from: "person", said: "every lakehouse", set: { where: { type: "lakehouse" } } } });
+  assert.equal(none.status, "stopped");
+  assert.equal(none.stop.reason, "empty_set");
+  assert.equal(writes(empty.invoker, "fabric/3").length, 0);
+  const many = Array.from({ length: 201 }, (_, index) => ({ id: `it-${index}`, displayName: `Item ${index}`, type: "Report" }));
+  const large = setup(listHandlers({ "fabric/2": () => completed({ value: many }), "fabric/3": () => completed(null) }));
+  const big = await large.start(goal(["fabric/3"], "move every report"), move);
+  assert.equal(big.status, "stopped");
+  assert.equal(big.stop.reason, "set_too_large");
+  assert.equal(writes(large.invoker, "fabric/3").length, 0);
+});
+
+test("a condition on another resource is resolved by name before the set is selected", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/3": () => completed(null) }));
+  const pending = await start(goal(["fabric/3"], "move everything in folder Q1"), { ...move, "g1/body:items": { from: "person", said: "everything in folder Q1", set: { where: { folderId: { match: { displayName: "Q1" } } } } } });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.name), ["Sales", "Model", "Margins"]);
+  assert.ok(invoker.sent.some((entry) => entry.id === "fabric/4"));
+});
+
+test("a throttled read waits as the service asked and the pause is reported", async () => {
+  let attempts = 0;
+  const { invoker, start, sleeps } = setup(listHandlers({ "fabric/1": () => { attempts += 1; return attempts === 1 ? { status: "throttled", sent: true, http_status: 429, retry_after_ms: 1500 } : completed({ value: [{ id: "ws-abc", displayName: "ABC" }] }); } }));
+  const result = await start(goal(["fabric/2"], "list ABC"), abc);
+  assert.equal(result.status, "completed");
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/1").length, 2);
+  assert.deepEqual(sleeps, [1500]);
+  assert.match(result.notes[0], /throttling/u);
+});
+
+test("a write that depends on an earlier write's result is confirmed separately after the earlier one completes", async () => {
+  const { invoker, start, call } = setup({ "fabric/20": () => completed({ id: "ws-new" }), "fabric/21": () => completed(null) });
+  const first = await start(goal(["fabric/20", "fabric/21"], "create workspace Lab and describe it"), { "g1/body:displayName": { from: "person", said: "create workspace Lab", value: "Lab" } });
+  assert.equal(first.status, "needs_confirmation");
+  assert.deepEqual(first.confirmation.writes.map((entry) => entry.step), ["g1"]);
+  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(second.status, "needs_confirmation");
+  assert.deepEqual(second.confirmation.writes.map((entry) => entry.step), ["g2"]);
+  assert.equal(second.confirmation.writes[0].shown[0].body["path:workspaceId"], "ws-new");
+  assert.equal(writes(invoker, "fabric/21").length, 0);
+  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/21").length, 1);
+});
+
+test("a list too long to offer in full says how many records were read and leaves them readable", async () => {
+  const many = Array.from({ length: 25 }, (_, index) => ({ id: `ws-${index}`, displayName: `Workspace ${index}` }));
+  const { start, call } = setup(listHandlers({ "fabric/1": () => completed({ value: many }) }));
+  const missing = await start(goal(["fabric/2"], "what is in workspace Nope"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace Nope", match: { displayName: "Nope" } } });
+  const question = missing.questions[0];
+  assert.equal(question.answer_forms.candidates, undefined);
+  assert.equal(question.answer_forms.token, false);
+  assert.equal(question.answer_forms.records_read, many.length);
+  assert.match(question.ask, /25 records were read, too many to list here; page through them with read on step g1\/path_parameters:workspaceId\.$/u);
+  const page = await call({ run_id: missing.run_id, read: { step: "g1/path_parameters:workspaceId", offset: 20, limit: 10 } });
+  assert.equal(page.total, many.length);
+  assert.deepEqual(page.records.map((record) => record.id), many.slice(20).map((record) => record.id));
+});
+
+const stages = { "fabric/46": () => completed({ value: [{ id: 0, displayName: "Dev stage" }] }) };
+const devStage = { "g1/path_parameters:stageId": { from: "person", said: "the Dev stage", match: { displayName: "Dev stage" } } };
+
+test("a long-running read pauses, keeps its request and continue follows it without sending it again", async () => {
+  const { invoker, start, call } = setup({
+    ...stages,
+    "fabric/45": (_values, _count, entry) => ({ status: "in_progress", sent: true, http_status: 202, continuation: { composed: entry, status: 202, operation_id: "op-1" } }),
+    resume: () => completed({ ok: true }, { result: { response: { ok: true } } }),
+  });
+  const paused = await start(goal(["fabric/45"], "show the Dev stage"), devStage);
+  assert.equal(paused.status, "paused");
+  assert.equal(paused.stop.reason, "in_progress");
+  assert.equal(invoker.released.includes("fabric/45"), false);
+  const done = await call({ run_id: paused.run_id, continue: true });
+  assert.equal(done.status, "completed");
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/45" && !entry.resumed).length, 1);
+  assert.equal(invoker.sent.filter((entry) => entry.resumed).length, 1);
+  assert.equal(invoker.released.includes("fabric/45"), true);
+});
+
+test("a read left in progress with nothing to follow is read again on continue", async () => {
+  const { invoker, start, call } = setup({
+    ...stages,
+    "fabric/45": (_values, count) => count === 1 ? { status: "in_progress", sent: true, http_status: 202 } : completed({ ok: true }, { result: { response: { ok: true } } }),
+  });
+  const paused = await start(goal(["fabric/45"], "show the Dev stage"), devStage);
+  assert.equal(paused.status, "paused");
+  const done = await call({ run_id: paused.run_id, continue: true });
+  assert.equal(done.status, "completed");
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/45").length, 2);
+});
+
+test("a write left in progress with nothing to follow stops and is never sent again", async () => {
+  const { invoker, start, call } = setup({ "fabric/20": () => ({ status: "in_progress", sent: true, http_status: 202 }) });
+  const pending = await start(goal(["fabric/20"], "create workspace Lab"), { "g1/body:displayName": { from: "person", said: "workspace Lab", value: "Lab" } });
+  const stopped = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(stopped.status, "stopped");
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  assert.equal(writes(invoker, "fabric/20").length, 1);
+});
+
+test("a whole object one step returns is carried into the next step's request body", async () => {
+  const definition = { format: "TMDL", parts: [{ path: "model.tmdl", payload: "eA==", payloadType: "InlineBase64" }, { path: ".platform", payload: "eQ==", payloadType: "InlineBase64" }] };
+  const { invoker, start, call } = setup({ "fabric/60": () => completed({ definition }), "fabric/61": () => completed({ id: "thing-new" }) });
+  const pending = await start(goal(["fabric/60", "fabric/61"], "copy the thing as Lab"), { "g2/body:displayName": { from: "person", said: "as Lab", value: "Lab" } });
+  assert.equal(pending.status, "needs_confirmation");
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/61")[0].values, { "body:displayName": "Lab", "body:definition.format": "TMDL", "body:definition.parts": definition.parts });
+});
+
+test("a long-running write pauses and continue follows it without resending", async () => {
+  const continuation = { composed: { plane: "fabric", id: "20" }, status: 202, operation_id: "op-1" };
+  const { invoker, start, call } = setup({ "fabric/20": () => ({ status: "in_progress", sent: true, http_status: 202, continuation }), resume: () => completed({ id: "ws-new" }) });
+  const pending = await start(goal(["fabric/20"], "create workspace Lab"), { "g1/body:displayName": { from: "person", said: "workspace Lab", value: "Lab" } });
+  const paused = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(paused.status, "paused");
+  const done = await call({ run_id: pending.run_id, continue: true });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/20").filter((entry) => !entry.resumed).length, 1);
+  assert.equal(invoker.sent.filter((entry) => entry.resumed).length, 1);
+});
+
+test("an accepted job is followed through the state the corpus states, and an undescribed state stops the run", async () => {
+  const states = ["Running", "Succeeded"];
+  const tracked = setup({ "power-bi/30": () => ({ status: "accepted", sent: true, http_status: 202, body: { id: "scan-1" } }), "power-bi/31": () => completed({ status: states.shift() }) });
+  const pending = await tracked.start(goal(["power-bi/30", "power-bi/31"], "scan and wait"), { "g1/body:label": { from: "person", said: "label nightly", value: "nightly" } });
+  const done = await tracked.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(tracked.invoker.sent.filter((entry) => entry.id === "power-bi/31").map((entry) => entry.values["path:scanId"]), ["scan-1", "scan-1"]);
+  const odd = setup({ "power-bi/30": () => ({ status: "accepted", sent: true, http_status: 202, body: { id: "scan-2" } }), "power-bi/31": () => completed({ status: "Weird" }) });
+  const second = await odd.start(goal(["power-bi/30", "power-bi/31"], "scan and wait"), { "g1/body:label": { from: "person", said: "label nightly", value: "nightly" } });
+  const stopped = await odd.call({ run_id: second.run_id, confirm: second.confirmation.digest });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "state_undetermined");
+  assert.match(stopped.stop.detail, /"Weird".*cannot be determined/u);
+});
+
+test("a run belongs to the account that started it and a changed or open plan is refused", async () => {
+  const { start, call, runner } = setup(listHandlers());
+  const result = await start(goal(["fabric/2"], "list ABC"), abc);
+  await assert.rejects(call({ run_id: result.run_id, read: { items: true } }, otherContext), { code: "run_unknown" });
+  await assert.rejects(runner.handle({ plan_sha256: "0".repeat(64), goal: goal(["fabric/2"], "list ABC"), answers: abc }, context, signal), { code: "plan_changed" });
+  const open = await buildPlan(planningCorpus(), parsePlanRequest({ goal: goal(["fabric/3"], "move") }));
+  await assert.rejects(runner.handle({ plan_sha256: open.plan_sha256, goal: goal(["fabric/3"], "move") }, context, signal), { code: "plan_not_runnable" });
+  await assert.rejects(call({ run_id: result.run_id, confirm: "0".repeat(64), continue: true }), { code: "run_request_invalid" });
+});
+
+test("a job tracked by a separate state read is polled on the producer's own resources before its result is read", async () => {
+  const states = ["Running", "Succeeded"];
+  const { invoker, start, call } = setup(listHandlers({
+    "power-bi/32": () => ({ status: "accepted", sent: true, http_status: 202, body: { id: "exp-1" } }),
+    "power-bi/33": () => completed({ status: states.shift() }),
+    "power-bi/34": () => completed({ file: "bytes" }),
+  }));
+  const pending = await start(goal(["power-bi/32", "power-bi/34"], "export report Sales from ABC and fetch the file"), {
+    "g2/path_parameters:groupId": { from: "person", said: "from ABC", match: { name: "ABC" } },
+    "g2/path_parameters:reportId": { from: "person", said: "report Sales", match: { name: "Sales" } },
+  });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g1"]);
+  assert.equal(pending.confirmation.writes[0].shown[0].body["path:reportId"], "r-1");
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const polls = invoker.sent.filter((entry) => entry.id === "power-bi/33");
+  assert.equal(polls.length, 2);
+  assert.deepEqual(polls[0].values, { "path:groupId": "g-abc", "path:reportId": "r-1", "path:exportId": "exp-1" });
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/34").map((entry) => entry.values["path:exportId"]), ["exp-1"]);
+});
+
+test("an uncertain write is remembered beyond its run, so a new run of the same request stops instead of sending it", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => ({ status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } }) }));
+  const first = await start(goal(["fabric/3"], "move every report"), move);
+  await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(writes(invoker, "fabric/3").length, 1);
+  const again = await start(goal(["fabric/3"], "move every report"), move);
+  assert.equal(again.status, "stopped");
+  assert.equal(again.stop.reason, "uncertain_earlier");
+  assert.match(again.stop.detail, /Read the current state/u);
+  assert.equal(again.confirmation, undefined);
+  assert.equal(writes(invoker, "fabric/3").length, 1);
+});
+
+test("an identity condition given as an id must exist in its resource list", async () => {
+  const { start } = setup(listHandlers({ "fabric/3": () => completed(null) }));
+  const found = await start(goal(["fabric/3"], "move everything in folder f-2"), { ...move, "g1/body:items": { from: "person", said: "everything in folder f-2", set: { where: { folderId: "f-2" } } } });
+  assert.deepEqual(found.confirmation.set.targets.map((target) => target.name), ["Costs"]);
+  const missing = await start(goal(["fabric/3"], "move everything in folder f-9"), { ...move, "g1/body:items": { from: "person", said: "everything in folder f-9", set: { where: { folderId: "f-9" } } } });
+  assert.equal(missing.status, "needs_answer");
+  assert.equal(missing.questions[0].ref, "g1/body:items/where:folderId");
+});
+
+test("a name that stands for a numeric identity through meanings selects that record", async () => {
+  const { invoker, start } = setup({ "fabric/46": () => completed({ value: [{ id: 0, displayName: "Dev stage" }, { id: 1, displayName: "QA stage" }, { id: 2, displayName: "Prod stage" }] }), "fabric/45": () => completed({ ok: true }, { result: { response: { ok: true } } }) });
+  const result = await start(goal(["fabric/45"], "show the Test stage"), { "g1/path_parameters:stageId": { from: "person", said: "the Test stage", match: { displayName: "Test" } } });
+  assert.equal(result.status, "completed", JSON.stringify(result));
+  assert.equal(invoker.sent.find((entry) => entry.id === "fabric/45").values["path:stageId"], 1);
+});
+
+test("a per-record condition resolved on a list that was not read to its end stops rather than dropping the record", async () => {
+  const { invoker, start } = setup({
+    "fabric/47": () => completed({ value: [{ id: "a-1", displayName: "One", workspaceId: "ws-abc", folderId: "f-1" }] }),
+    "fabric/48": () => completed({ value: [{ id: "f-2", displayName: "Archive" }], next: "more" }),
+    "fabric/49": () => completed(null),
+  });
+  const result = await start(goal(["fabric/49"], "tag everything in folder Q1"), { "g1/body:items": { from: "person", said: "everything in folder Q1", set: { where: { folderId: { match: { displayName: "Q1" } } } } } });
+  assert.equal(result.status, "stopped");
+  assert.equal(result.stop.reason, "list_incomplete");
+  assert.deepEqual(invoker.sent.find((entry) => entry.id === "fabric/48").values, { "path:workspaceId": "ws-abc" });
+  assert.equal(writes(invoker, "fabric/49").length, 0);
+});
+
+test("named elements are split at the per-request limit like a set and held to the element requirements", async () => {
+  const limited = setup(listHandlers({ "fabric/3": () => completed(null) }));
+  const tooMany = await limited.start(goal(["fabric/3"], "move Sales, Costs and Margins"), { ...abc, "g1/body:items": { from: "person", said: "move Sales, Costs and Margins", each: ["Sales", "Costs", "Margins"].map((name) => ({ from: "person", said: `move ${name}`, match: { displayName: name } })) } });
+  assert.equal(tooMany.status, "needs_confirmation");
+  assert.equal(tooMany.confirmation.writes[0].requests, 2);
+  assert.match(tooMany.confirmation.separate_requests, /2 separate requests of at most 2/u);
+  const split = await limited.call({ run_id: tooMany.run_id, confirm: tooMany.confirmation.digest });
+  assert.equal(split.status, "completed");
+  assert.deepEqual(writes(limited.invoker, "fabric/3").map((entry) => entry.values["body:items"]), [["it-1", "it-2"], ["it-4"]]);
+  const required = setup(listHandlers({ "fabric/5": () => completed(null) }));
+  const wrong = await required.start(goal(["fabric/5"], "remove labels from Model"), { ...abc, "g1/body:items": { from: "person", said: "from Model", each: [{ from: "person", said: "Model", match: { displayName: "Model" } }] } });
+  assert.equal(wrong.status, "stopped");
+  assert.equal(wrong.stop.reason, "element_requirement");
+  assert.match(wrong.stop.detail, /Model/u);
+  assert.equal(writes(required.invoker, "fabric/5").length, 0);
+});
+
+test("a value copied from the selected record must be one the consumer allows, and array elements are built per record", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/50": () => completed(null) }));
+  const allowed = await start(goal(["fabric/50"], "type Sales"), { ...abc, "g1/body:items[].id": { from: "person", said: "Sales", each: [{ from: "person", said: "Sales", match: { displayName: "Sales" } }] } });
+  assert.equal(allowed.status, "needs_confirmation");
+  assert.deepEqual(allowed.confirmation.writes[0].shown[0].body["body:items"], [{ id: "it-1", type: "Report" }]);
+  const refused = await start(goal(["fabric/50"], "type Model"), { ...abc, "g1/body:items[].id": { from: "person", said: "Model", each: [{ from: "person", said: "Model", match: { displayName: "Model" } }] } });
+  assert.equal(refused.status, "stopped");
+  assert.equal(refused.stop.reason, "not_allowed_copy");
+  assert.equal(writes(invoker, "fabric/50").length, 0);
+});
+
+test("a read goal with more than one list is read as one call, not as a guessed list", async () => {
+  const { start } = setup({ "fabric/51": () => completed({ value: [], other: [] }, { result: { response: { value: [] } } }) });
+  const result = await start(goal(["fabric/51"], "read it"), {});
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.result, { response: { value: [] } });
+});
+
+test("a set cannot be split when the inputs sharing its limit already fill a request", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/52": () => completed(null) }));
+  const result = await start(goal(["fabric/52"], "move every report plus Sales and Costs"), {
+    ...abc,
+    "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
+    "g1/body:others": { from: "person", said: "plus Sales and Costs", each: [{ from: "person", said: "Sales", match: { displayName: "Sales" } }, { from: "person", said: "Costs", match: { displayName: "Costs" } }] },
+  });
+  assert.equal(result.status, "stopped");
+  assert.equal(result.stop.reason, "element_limit");
+  assert.equal(writes(invoker, "fabric/52").length, 0);
+});
+
+test("every answer the person gave is shown with their words in a run's response, read-only runs included", async () => {
+  const { start } = setup(listHandlers());
+  const result = await start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.deepEqual(result.stated, [{ ref: "g1/path_parameters:workspaceId", said: "workspace ABC", binding: { kind: "select", step: "g1/path_parameters:workspaceId", match: { "response:value[].displayName": "ABC" } } }]);
+});
+
+test("a handed-over identity is used on the producer's own workspace in the dependent write", async () => {
+  const { start, call } = setup(listHandlers({ "fabric/23": () => completed({ id: "it-new" }), "fabric/24": () => completed(null) }));
+  const first = await start(goal(["fabric/23", "fabric/24"], "create Lab in ABC and describe it"), { "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } }, "g1/body:displayName": { from: "person", said: "called Lab", value: "Lab" } });
+  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(second.status, "needs_confirmation");
+  assert.deepEqual(second.confirmation.writes[0].shown[0].body, { "path:workspaceId": "ws-abc", "path:itemId": "it-new" });
+});
+
+test("an accepted producer run on its own stops, names where its result is fetched and hands back a token for it", async () => {
+  const { start, call } = setup(listHandlers({ "power-bi/32": () => ({ status: "accepted", sent: true, http_status: 202, body: { id: "exp-9" } }) }));
+  const pending = await start(goal(["power-bi/32"], "export report Sales from ABC"), { "g1/path_parameters:groupId": { from: "person", said: "from ABC", match: { name: "ABC" } }, "g1/path_parameters:reportId": { from: "person", said: "report Sales", match: { name: "Sales" } } });
+  const stopped = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "accepted");
+  assert.equal(stopped.follow_ups[0].result_operation, "power-bi/34");
+  assert.ok(typeof stopped.outcome.handle_tokens["power-bi/34/path_parameters:exportId"] === "string");
+});
+
+const connected = [
+  { id: "c-1", displayName: "Exact", type: "Report", connectionDetails: { type: "SQL" }, configuredBy: "kelly@example.com" },
+  { id: "c-2", displayName: "Spaced", type: "Report", connectionDetails: { type: " sql " }, configuredBy: "KELLY@EXAMPLE.COM" },
+  { id: "c-3", displayName: "Longer", type: "Report", connectionDetails: { type: "SQL Server" }, configuredBy: "ann@example.com" },
+  { id: "c-4", displayName: "NullParent", type: "Report", connectionDetails: null },
+  { id: "c-5", displayName: "Absent", type: "Report" },
+  { id: "c-6", displayName: "Array", type: "Report", connectionDetails: [{ type: "SQL" }] },
+  { id: "c-7", displayName: "NullValue", type: "Report", connectionDetails: { type: null }, configuredBy: null },
+];
+
+function byCondition(said, where) {
+  return { ...abc, "g1/body:items": { from: "person", said, set: { where } } };
+}
+
+test("a nested value condition selects whole values ignoring case and outer spaces, and skips absent, null and array members", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
+  const said = "move every item whose connection type is sql";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "connectionDetails.type": "sql" }));
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "Exact", id: "c-1" }, { name: "Spaced", id: "c-2" }]);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("a top-level value condition on a field that is not a name selects by whole value ignoring case", async () => {
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
+  const said = "move every item configured by Kelly@Example.com";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { configuredBy: "Kelly@Example.com" }));
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.name), ["Exact", "Spaced"]);
+});
+
+test("a value condition that matches no record stops with an empty set and sends nothing", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
+  const said = "move every item whose connection type is Oracle";
+  const stopped = await start(goal(["fabric/3"], said), byCondition(said, { "connectionDetails.type": "Oracle" }));
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "empty_set");
+  const selection = stopped.steps.find((step) => step.step === "g1/body:items");
+  assert.equal(selection.records_read, connected.length);
+  assert.equal(selection.list_complete, true);
+  assert.equal(selection.selected, 0);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("a record without a name is named by its first match_on value with one, else by its ID", () => {
+  const source = { records: "response:value[]", name: "response:value[].displayName", identity: "response:value[].id", match_on: ["response:value[].displayName", "response:value[].connectionDetails.path"] };
+  assert.equal(recordName({ id: "c-1", displayName: "Sales" }, source), "Sales");
+  assert.equal(recordName({ id: "c-2", displayName: null, connectionDetails: { path: "C:\\Data" } }, source), "C:\\Data");
+  assert.equal(recordName({ id: "c-3", displayName: "", connectionDetails: {} }, source), "c-3");
+});
+
+test("a run starts only from the goal and answers that produce the stated plan digest", async () => {
+  const { runner } = setup(listHandlers());
+  const plan = await buildPlan(planningCorpus(), parsePlanRequest({ goal: goal(["fabric/2"], "list ABC"), answers: abc }));
+  await assert.rejects(runner.handle({ plan_sha256: plan.plan_sha256 }, context, signal), { code: "run_request_invalid" });
+  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: goal(["fabric/2"], "list ABC"), answers: abc }, context, signal);
+  assert.equal(started.status, "completed");
+  const run = tools.tools.find((tool) => tool.name === "operation_run");
+  assert.match(run.description, /Plans are not stored/u);
+});
+
+test("a read goal whose list read fails records its outcome and stops with the read's reason", async () => {
+  const refusedRead = { status: "failed", sent: true, http_status: 200, error: { code: "api_response_invalid", reason: "The service returned an empty body where a page of records was expected." } };
+  const { start, call } = setup(listHandlers({ "fabric/2": () => refusedRead }));
+  const stopped = await start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "failed");
+  assert.match(stopped.stop.detail, /empty body/u);
+  const items = await call({ run_id: stopped.run_id, read: { items: true } });
+  assert.deepEqual(items.items.map((item) => item.outcomes.g1), ["failed"]);
+  assert.equal(items.items[0].errors[0].http_status, 200);
+});
+
+test("an unreadable page is read again up to the configured bound, and only then stops the run", async () => {
+  const unreadablePage = { status: "failed", sent: true, http_status: 200, error: { code: "api_response_invalid", body_unreadable: true, reason: "empty" } };
+  const bound = runLimits.unreadable_read_retries;
+  let calls = 0;
+  const recovering = setup(listHandlers({ "fabric/2": () => (calls += 1) <= bound ? unreadablePage : completed({ value: items }) }));
+  const recovered = await recovering.start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.equal(recovered.status, "completed");
+  assert.equal(recovering.invoker.sent.filter((entry) => entry.id === "fabric/2").length, bound + 1);
+  const failing = setup(listHandlers({ "fabric/2": () => unreadablePage }));
+  const stopped = await failing.start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(failing.invoker.sent.filter((entry) => entry.id === "fabric/2").length, bound + 1);
+});
+
+test("a run returns only the selected fields of a read goal's records", async () => {
+  const { start, call } = setup(listHandlers());
+  const select = ["response:value[].id", "response:value[].displayName"];
+  const result = await start(goal(["fabric/2"], "what is in workspace ABC"), abc, { select });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.result.records, items.map((item) => ({ id: item.id, displayName: item.displayName })));
+  const held = await call({ run_id: result.run_id, read: { step: "g1", limit: 2 } });
+  assert.deepEqual(held.records, items.slice(0, 2).map((item) => ({ id: item.id, displayName: item.displayName })));
+  const all = await start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.deepEqual(all.result.records, items);
+});
+
+test("a record with no name and no match_on value is named by the field the set was selected by", () => {
+  const assignments = { records: "response:value[]", name: null, identity: "response:value[].id", match_on: [] };
+  const record = { id: "ra-1", role: "Admin", principal: { displayName: "Kelly Smith" } };
+  assert.equal(recordName(record, assignments), "ra-1");
+  assert.equal(recordName(record, assignments, ["response:value[].principal.displayName"]), "Kelly Smith");
+  assert.equal(recordName({ id: "ra-2", principal: {} }, assignments, ["response:value[].principal.displayName"]), "ra-2");
+});

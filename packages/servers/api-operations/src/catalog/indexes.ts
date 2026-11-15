@@ -1,15 +1,27 @@
 import type { JsonObject } from "../shared/json.js";
 import { shared } from "../shared/config.js";
+import { ApiOperationsError } from "../shared/errors.js";
+import { catalogConfig } from "./config.js";
 import { corpusFile, decodeText, readCorpusBytes } from "./reader.js";
+import { parseRetired, type RetiredRecord } from "./retired.js";
+
+const { errors } = catalogConfig;
 
 const layout = shared.corpus;
 
 export interface OperationReference {
   readonly provider: string;
   readonly reference_id: string;
+  readonly retired?: RetiredRecord;
 }
 
-interface InventoryIndex {
+export interface InventoryReference {
+  readonly provider: string;
+  readonly reference_id: string;
+  readonly retired: unknown;
+}
+
+export interface InventoryIndex {
   readonly ids: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
@@ -31,12 +43,27 @@ interface RoutingIndex {
 }
 
 async function readIndex<T>(root: string, file: string): Promise<T> {
-  return JSON.parse(decodeText(await readCorpusBytes(root, corpusFile(layout.dataset_directory, file)))) as T;
+  const path = file;
+  try {
+    return JSON.parse(decodeText(await readCorpusBytes(root, path))) as T;
+  } catch (error) {
+    if (error instanceof ApiOperationsError) throw error;
+    throw new ApiOperationsError(errors.index_unreadable.code, errors.index_unreadable.message_parts.join(path));
+  }
+}
+
+export function inventoryOf(index: InventoryIndex): InventoryReference[] {
+  return Object.entries(index.ids).flatMap(([provider, ids]) => Object.entries(ids).map(([reference_id, entry]) => ({
+    provider, reference_id, retired: (entry as { readonly retired?: unknown } | null)?.retired,
+  })));
 }
 
 export async function readInventory(root: string): Promise<OperationReference[]> {
   const index = await readIndex<InventoryIndex>(root, layout.inventory_index);
-  return Object.entries(index.ids).flatMap(([provider, ids]) => Object.keys(ids).map((reference_id) => ({ provider, reference_id })));
+  return inventoryOf(index).map(({ provider, reference_id, retired }) => {
+    const record = parseRetired(corpusFile(provider, reference_id), retired);
+    return record === undefined ? { provider, reference_id } : { provider, reference_id, retired: record };
+  });
 }
 
 export async function readSelectors(root: string, providers: ReadonlyMap<string, string>): Promise<Map<string, JsonObject>> {
