@@ -750,3 +750,69 @@ test("a fragment is taken as an entry of any_of and none_of, inside a list of th
   assert.equal(inChild.runnable, true, JSON.stringify(inChild.questions));
   assert.deepEqual(input(inChild, datasetRef).binding.where[0].child.where[0].tests, [{ operator: "starts_with", operand: "Fail" }]);
 });
+
+const copyNeed = "copy the Sales report from workspace ABC to workspace XYZ as Sales copy";
+const sourceItem = {
+  "g1/path_parameters:workspaceId": { from: "person", said: "from workspace ABC", match: { displayName: "ABC" } },
+  "g1/path_parameters:itemId": { from: "person", said: "the Sales report", match: { displayName: "Sales" } },
+};
+const target = (step) => ({
+  [`${step}/path_parameters:workspaceId`]: { from: "person", said: "to workspace XYZ", match: { displayName: "XYZ" } },
+  [`${step}/body:displayName`]: { from: "person", said: "as Sales copy", value: "Sales copy" },
+  [`${step}/body:type`]: { from: "person", said: "the Sales report", value: "Report" },
+});
+const definitionLeaves = (step) => ["format", "parts[].path", "parts[].payload", "parts[].payloadType"].map((leaf) => `${step}/body:definition.${leaf}`);
+
+test("content an earlier goal returns fills the later goal's input, is proposed, and nothing asks for it", async () => {
+  const asked = await plan(goal(["fabric/365", "fabric/344"], copyNeed), sourceItem);
+  assert.deepEqual(asked.questions.map((question) => question.ref).sort(), ["g2/body:displayName", "g2/body:type", "g2/path_parameters:workspaceId"]);
+  const result = await plan(goal(["fabric/365", "fabric/344"], copyNeed), { ...sourceItem, ...target("g2") });
+  assert.equal(result.runnable, true);
+  assert.deepEqual(input(result, "g2/body:definition"), { ref: "g2/body:definition", step: "g2", member: "body:definition", kind: "person", required: false, state: "supplied_by_step", binding: { kind: "hand_over", step: "g1", returns: "response:definition" } });
+  assert.deepEqual(result.proposed, [{ ref: "g2/body:definition", step: "g1", returns: "response:definition", content: { from: "Items_GetItemDefinition", instead: definitionLeaves("g2") } }]);
+  for (const leaf of definitionLeaves("g2")) assert.equal(input(result, leaf), undefined);
+  assert.deepEqual(result.optional, []);
+  assert.deepEqual(result.steps.find((step) => step.key === "g2").after.includes("g1"), true);
+});
+
+test("an answer on any member of the input replaces the whole proposal, and a read that is not an earlier goal proposes nothing", async () => {
+  const stated = await plan(goal(["fabric/365", "fabric/344"], copyNeed + " in the PBIR format"), { ...sourceItem, ...target("g2"), "g2/body:definition.format": { from: "person", said: "in the PBIR format", value: "PBIR" } });
+  assert.equal(input(stated, "g2/body:definition"), undefined);
+  assert.deepEqual(stated.proposed, []);
+  assert.equal(input(stated, "g2/body:definition.format").state, "stated");
+  assert.equal(input(stated, "g2/body:definition.parts[].payload").state, "left_out");
+  const alone = await plan(goal(["fabric/344"], copyNeed), target("g1"));
+  assert.deepEqual(alone.proposed, []);
+  assert.deepEqual(alone.optional.map((entry) => entry.ref), definitionLeaves("g1"));
+  const reversed = await plan(goal(["fabric/344", "fabric/365"], copyNeed), target("g1"));
+  assert.equal(input(reversed, "g1/body:definition"), undefined);
+  assert.equal(input(reversed, "g1/body:definition.parts[].payload").state, "left_out");
+  await assert.rejects(plan(goal(["fabric/365", "fabric/344"], copyNeed), { ...sourceItem, ...target("g2"), "g2/body:definition": { from: "person", said: copyNeed, value: "x" } }), { code: "answer_ref_unknown" });
+});
+
+test("two earlier reads of the content block the input, and required content is not asked for when a read supplies it", async () => {
+  const both = await plan(goal(["fabric/365", "fabric/366", "fabric/344"], copyNeed), target("g3"));
+  assert.equal(input(both, "g3/body:definition").state, "blocked");
+  assert.deepEqual(both.blocked.filter((entry) => entry.ref === "g3/body:definition").map((entry) => entry.reason), ["person"]);
+  assert.deepEqual(both.proposed, []);
+  const without = await plan(goal(["fabric/383"], "replace the definition"));
+  assert.deepEqual(without.questions.map((question) => question.ref).filter((ref) => ref.includes("definition")).sort(), ["g1/body:definition.parts[].path", "g1/body:definition.parts[].payload"]);
+  const supplied = await plan(goal(["fabric/365", "fabric/383"], "replace the definition"));
+  assert.deepEqual(supplied.questions.map((question) => question.ref).filter((ref) => ref.includes("definition")), []);
+  assert.equal(input(supplied, "g2/body:definition").required, true);
+  assert.equal(input(supplied, "g2/body:definition").state, "supplied_by_step");
+});
+
+test("a set of records is tied to the later goal through the content its read hands over", async () => {
+  const answers = {
+    "g1/path_parameters:workspaceId": sourceItem["g1/path_parameters:workspaceId"],
+    "g1/path_parameters:itemId": { from: "person", said: "every report", set: { where: { type: "report" } } },
+    ...target("g2"),
+    "g2/body:displayName": { from: "person", said: "under the same name", from_record: { set: "g1/path_parameters:itemId", member: "displayName" } },
+    "g2/body:type": { from: "person", said: "every report", value: "report" },
+  };
+  const result = await plan(goal(["fabric/365", "fabric/344"], "copy every report in workspace ABC to workspace XYZ under the same name"), answers);
+  assert.equal(result.runnable, true, JSON.stringify([result.questions, result.blocked]));
+  assert.deepEqual(result.steps.filter((step) => step.role === "goal").map((step) => step.repeat), ["g1/path_parameters:itemId", "g1/path_parameters:itemId"]);
+  assert.equal(input(result, "g2/body:definition").binding.step, "g1");
+});

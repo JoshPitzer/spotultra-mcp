@@ -1187,12 +1187,13 @@ class Execution {
 
   private record(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
     const note = outcome.status === "uncertain" ? texts.uncertain : outcome.status === "accepted" ? texts.accepted : undefined;
+    const carried = this.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
     item.steps.set(goal.key, {
       outcome: outcome.status,
       ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }),
       ...(outcome.body === undefined ? {} : { body: outcome.body }),
       ...(outcome.headers === undefined ? {} : { headers: outcome.headers }),
-      ...(outcome.result === undefined ? {} : { result: outcome.result }),
+      ...(outcome.result === undefined || carried ? {} : { result: outcome.result }),
       ...(outcome.error === undefined ? {} : { error: outcome.error }),
       ...(outcome.continuation === undefined ? {} : { continuation: outcome.continuation }),
       ...(note === undefined ? {} : { note }),

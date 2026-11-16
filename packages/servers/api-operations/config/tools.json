@@ -554,7 +554,7 @@
     {
       "key": "operation_compose",
       "name": "operation_compose",
-      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write.",
+      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write. A request-body input may be filled from a saved response instead of being pasted: name it under from_result with the result handle of the read and a response path. The value is copied unchanged from the saved response and never returned; the request shown for review gives each long text as its size in bytes and SHA-256 in place of the text.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -570,6 +570,28 @@
           },
           "input": {
             "type": "object"
+          },
+          "from_result": {
+            "type": "object",
+            "description": "Body inputs filled from a saved response, keyed by slot key from operation_form, for example {\"body:definition.parts\": {\"result\": \"<handle>\", \"path\": \"response:definition.parts\"}}. The handle must be one this account's read returned within the last hour. The path is a selectable response path of that read, or the part of one before a member or [], and holds no []. A slot named here must not also be in input. The value must fit the input's declared shape and the request-body size limit, or composition is refused.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "result",
+                "path"
+              ],
+              "properties": {
+                "result": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
           },
           "select": {
             "type": "array",

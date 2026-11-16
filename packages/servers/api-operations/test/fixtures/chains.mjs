@@ -326,17 +326,52 @@ Object.assign(operations, {
   },
 });
 
+const definitionRead = (name, path) => ({
+  name, effect: "read", path,
+  members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("path_parameters:itemId", true, "identity", { source: sources.items })],
+});
+const definitionMembers = (required) => [
+  member("body:definition.format", false, "option"),
+  member("body:definition.parts[].path", required, "person"),
+  member("body:definition.parts[].payload", required, "person"),
+  member("body:definition.parts[].payloadType", required, "fixed_values", { source: { values: ["InlineBase64"] } }),
+];
+const definitionSlots = ["body:definition.format", "body:definition.parts"];
+const definitionFrom = (...producers) => [{ input: "body:definition", handed_over_by: producers.map((operation) => ({ operation, returns: "response:definition" })) }];
+
+Object.assign(operations, {
+  "fabric/365": definitionRead("Items_GetItemDefinition", "/v1/workspaces/{workspaceId}/items/{itemId}/getDefinition"),
+  "fabric/366": definitionRead("Items_GetItemDefinitionPreview", "/v1/workspaces/{workspaceId}/items/{itemId}/getDefinition"),
+  "fabric/344": {
+    name: "Items_CreateItem", effect: "write", path: "/v1/workspaces/{workspaceId}/items",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("body:displayName", true, "person"),
+      member("body:type", true, "fixed_values", { source: { enum_ref: 9 } }), ...definitionMembers(false),
+    ],
+    slots: ["path:workspaceId", "body:displayName", "body:type", ...definitionSlots],
+    content: definitionFrom("fabric/365", "fabric/366"),
+  },
+  "fabric/383": {
+    name: "Items_UpdateItemDefinition", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/updateDefinition",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("path_parameters:itemId", true, "identity", { source: sources.items }), ...definitionMembers(true),
+    ],
+    slots: ["path:workspaceId", "path:itemId", ...definitionSlots],
+    content: definitionFrom("fabric/365"),
+  },
+});
+
 export function documentOf(id) {
   const [plane, number] = id.split("/");
   const entry = operations[id];
-  return { document: shape.documents.operation, plane: plane === "power-bi" ? "PowerBI" : "Fabric", spotultra_id: number, rules: "value-source-rules.json", members: entry.members, ...(entry.lists ? { lists: entry.lists } : {}), ...(entry.choices ? { choices: entry.choices } : {}) };
+  return { document: shape.documents.operation, plane: plane === "power-bi" ? "PowerBI" : "Fabric", spotultra_id: number, rules: "value-source-rules.json", members: entry.members, ...(entry.lists ? { lists: entry.lists } : {}), ...(entry.choices ? { choices: entry.choices } : {}), ...(entry.content ? { content: entry.content } : {}) };
 }
 
 export function rulesDocument() {
   const lines = ["rule"];
   return {
     document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
-    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
+    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
   };
 }
 

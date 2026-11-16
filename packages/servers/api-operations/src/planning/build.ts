@@ -2,7 +2,7 @@ import { catalogConfig } from "../catalog/config.js";
 import { digestHex } from "../shared/digest.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import {
-  compareModes, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
+  compareModes, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isUnder, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
   type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type RuntimeSource, type SameRecordSource, type ValueMember,
 } from "../sources/index.js";
 import { planningConfig } from "./config.js";
@@ -19,6 +19,8 @@ const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
 
 type ChoiceStatus = "free" | "required" | "not_chosen" | "awaiting";
+
+const contentKind: ValueMember["kind"] = planningConfig.content.kind as ValueMember["kind"];
 
 interface StepContext {
   readonly key: string;
@@ -297,7 +299,9 @@ class Planner {
     const presets = new Map<string, { value: JsonValue; answer?: Answer }>();
     const choices = this.choiceStatus(context, presets);
     const supplier = context.consumer !== undefined;
+    const carried = this.content(context, choices, presets);
     for (const member of context.loaded.document.members) {
+      if (carried.has(member.member)) continue;
       const key = ref(context.key, member.member);
       const choice = choices.get(member.member) ?? "free";
       const required = member.required || choice === "required";
@@ -328,6 +332,33 @@ class Planner {
       }
       await this.member(context, member, required);
     }
+  }
+
+  private content(context: StepContext, choices: ReadonlyMap<string, ChoiceStatus>, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
+    const carried = new Set<string>();
+    if (context.goalIndex === undefined) return carried;
+    for (const entry of context.loaded.document.content ?? []) {
+      const producers = this.earlierProducer(context, entry.handed_over_by.map((handOver) => handOver.operation));
+      if (!producers.length) continue;
+      if (slotKeyOf(entry.input, context.form.slot_keys) === undefined && slotKeysWithin(entry.input, context.form.slot_keys).length === 0) continue;
+      const under = context.loaded.document.members.filter((member) => isUnder(member.member, entry.input));
+      const stated = under.some((member) => Object.hasOwn(this.request.answers, ref(context.key, member.member)) || context.bound.has(member.member) || presets.has(member.member));
+      const undecided = under.some((member) => { const choice = choices.get(member.member); return choice === "not_chosen" || choice === "awaiting"; });
+      if (stated || undecided) continue;
+      for (const member of under) carried.add(member.member);
+      const key = ref(context.key, entry.input);
+      const input = { ref: key, step: context.key, member: entry.input, kind: contentKind, required: under.some((member) => member.required) };
+      if (producers.length > 1) {
+        this.record({ ...input, state: "blocked" });
+        this.block(key, contentKind, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
+        continue;
+      }
+      const step = producers[0]!;
+      const returns = entry.handed_over_by.find((handOver) => handOver.operation === this.steps.get(step)!.operation)!.returns;
+      this.record({ ...input, state: "supplied_by_step", binding: { kind: "hand_over", step, returns } });
+      this.proposals.push({ ref: key, step, returns, content: { from: this.steps.get(step)!.name, instead: under.map((member) => ref(context.key, member.member)) } });
+    }
+    return carried;
   }
 
   private async member(context: StepContext, member: ValueMember, required: boolean): Promise<void> {

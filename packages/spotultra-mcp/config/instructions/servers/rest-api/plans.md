@@ -11,7 +11,7 @@ Establish what the user needs, in their own words. The plan carries it. Do not f
 1. Find the operation that achieves the outcome. When each record needs more than one operation, name them in the order they run for that record, and agree that sequence with the user when it changes what happens to their data.
 2. Plan the goal. Every input comes back showing where its value comes from. What is still missing comes back as questions, each saying why it is needed and what form the answer takes. Two more lists come back when they apply:
    - `optional`: inputs the operation accepts but does not require, each with its ref, its kind and, for a record, the members it can be matched by. Nothing asks about these. When the user's words cover one (a capacity, a folder, a description), answer its ref like any question.
-   - `proposed`: inputs the plan filled by itself with a value an earlier goal operation returns (for example the workspace a previous step creates). Check each against the user's words. When the user meant a different, existing record, answer that ref and your answer replaces the proposal.
+   - `proposed`: inputs the plan filled by itself with a value an earlier goal operation returns (for example the workspace a previous step creates). Check each against the user's words. When the user meant a different, existing record, answer that ref and your answer replaces the proposal. An entry with `content` is a whole body input (an item definition, for example) copied unchanged from what the earlier goal operation named in `content.from` returns; see "Content from an earlier operation".
 3. Answer from what the user said, putting their own words in `said`. `said` is the user's words as they said them, never your paraphrase and never a value you chose; marking a value as the user's when they did not state it is a false statement, not a default. Name a record the way the user named it, as member-value pairs on the members the question offers. Do not pass loose words. A name, ID or other value that identifies something is refused unless it appears in the user's words, and any value marked as your own is refused, except options that only shape the response.
 4. Plan again with the answers until no question remains. An input marked blocked cannot be supplied through this server; tell the user why.
 
@@ -127,12 +127,24 @@ State it as `where` holding conditions of that list:
 - The run reads the list once for each record left, so a large set costs many reads. A run that pauses with `read_budget`, or on its time budget, is continued with `continue`; nothing is read twice and nothing has been written by then unless the run's steps say so.
 - A list the service returns only in part by default, such as a refresh history limited to its most recent entries, is tested over what it returns.
 
+## Content from an earlier operation
+
+Some operations return content another operation accepts in its body: an item definition read by `Items_GetItemDefinition` and taken by `Items_CreateItem`, a schedule or setting read by one operation and written by another. Name both as goals, the read first. The plan then fills the body input from the read's response and lists it under `proposed` with `content`: its ref (`g2/body:definition`), the step that returns it, and under `instead` the refs of the inputs it stands for.
+
+- Nothing asks for the content, and you never read it or pass it on. The run reads it, keeps it on this machine and puts it into the later request unchanged. Nothing can be edited on the way: a copied report keeps the dataset binding its definition holds.
+- The other inputs of the later operation are still yours to answer from the user's words: the target workspace, the new item's name and type. The read's own inputs do not carry over.
+- The proposal is used only when the user did not state the content themselves. An answer on any ref under `instead` replaces the whole proposal: the input then holds only what was answered. The proposal's own ref takes no answer.
+- Only pairs the corpus declares are proposed: a read and a write of the same kind of record. Two earlier goals that both return the content block the input; plan one of them.
+- The run sends the read without confirmation and stops once before the write. The confirmation shows the write's request with each long text as `{"bytes":…,"sha256":…}`, so a definition appears as each part's path, size and SHA-256. Show the user the source, the target and the parts before they agree. The read's own result is not returned by the run.
+- With a set on the read ("every report in workspace A"), the read and the write repeat for each record, each write with its own record's content; take the name from each record with `from_record`. The type is one value for every record, so a set of mixed item types cannot be copied in one run.
+- A read that returns no such content stops the run with `handed_value_missing` before anything is written. Content that does not fit the later operation's body, or a request body over 1 MB, stops it with `compose_refused` and the reason; nothing is sent.
+
 ## Limits today
 
 - A plan selects one set, or one set inside another (see "A set inside a set"). Any other second `set` answer, and any third, is refused with `plan_set_limit`: plan it as its own run.
-- When a plan has a set, every goal operation must act on the set's records: one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over. An operation that runs once (creating a workspace) or that only consumes what an earlier one returned in its body is refused with `goal_not_tied`: plan it separately, before or after.
+- When a plan has a set, every goal operation must act on the set's records: one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over. Content an operation that repeats over the set returns ties the operation that takes it in the same way. An operation that runs once (creating a workspace) is refused with `goal_not_tied`: plan it separately, before or after.
 - A lookup that needs a value written earlier in the same plan is blocked. Run the write first, then plan the rest.
-- Nothing copies a response body into a later request body. An operation that needs a definition or other content another operation returned cannot be planned from it.
+- Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see "Content from an earlier operation"). Changing part of it on the way, and a request body over 1 MB, are not possible.
 - At most 8 goal operations per plan. Runs live in memory for an hour and are lost when the server restarts.
 
 ## Running

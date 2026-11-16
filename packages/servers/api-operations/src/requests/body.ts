@@ -1,5 +1,6 @@
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
+import { digestHex } from "../shared/digest.js";
 import { ADDRESS_ROOT, BODY_ROOT } from "../shared/addresses.js";
 import { binaryRequest, isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
@@ -16,6 +17,17 @@ export interface RequestBody {
   readonly wire?: string | Uint8Array;
   readonly preview: unknown;
   readonly content_type?: string;
+}
+
+function shortened(value: unknown, limit: number | undefined): unknown {
+  if (limit === undefined) return value;
+  if (typeof value === "string") {
+    const bytes = Buffer.byteLength(value, textEncoding);
+    return bytes > limit ? { bytes, sha256: digestHex(value) } : value;
+  }
+  if (Array.isArray(value)) return value.map((entry) => shortened(entry, limit));
+  if (isPlainJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, shortened(entry, limit)]));
+  return value;
 }
 
 export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
@@ -57,5 +69,5 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
   if (Buffer.byteLength(text, textEncoding) > (input.limits.max_body_bytes ?? input.limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
-  return { wire: text, preview: previewBody, content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json) };
+  return { wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json) };
 }

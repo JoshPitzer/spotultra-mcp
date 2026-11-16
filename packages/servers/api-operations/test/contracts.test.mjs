@@ -17,7 +17,7 @@ const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id:
 const lines = ["rule"];
 const rules = {
   document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
-  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
+  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
 };
 const member = { name: "id", type: "string", always_present: true };
 const contract = {

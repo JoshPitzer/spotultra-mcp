@@ -240,6 +240,12 @@ export interface ValueSourceDocument {
   readonly members: readonly ValueMember[];
   readonly lists?: readonly ListEntry[];
   readonly choices?: readonly Choice[];
+  readonly content?: readonly ContentEntry[];
+}
+
+export interface ContentEntry {
+  readonly input: string;
+  readonly handed_over_by: readonly { readonly operation: string; readonly returns: string }[];
 }
 
 export interface ValueSourceFailure {

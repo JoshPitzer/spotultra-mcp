@@ -120,8 +120,9 @@ export interface ProposedBinding {
   readonly ref: string;
   readonly step: string;
   readonly returns: string;
-  readonly list: string;
-  readonly override: { readonly match: readonly string[]; readonly id: string };
+  readonly list?: string;
+  readonly override?: { readonly match: readonly string[]; readonly id: string };
+  readonly content?: { readonly from: string; readonly instead: readonly string[] };
 }
 
 export interface OptionalInput {

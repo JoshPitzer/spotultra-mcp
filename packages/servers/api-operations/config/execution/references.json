@@ -1,0 +1,8 @@
+{
+  "form": "from_result must be an object keyed by body input slot keys of this operation. Each entry holds result, the handle a read returned, and path, a response path of that saved response without [].",
+  "slot_twice": "This input is given both in input and in from_result. Give it once.",
+  "not_body": "Only a request-body input can be filled from a saved response.",
+  "path": "The path is not a response path of the saved response. Use one of its selectable response paths, or the part of one before a member or [], for example response:definition.parts.",
+  "withheld": "The path holds credential material this server withholds, so it is not copied.",
+  "missing": "The saved response holds no value at this path."
+}

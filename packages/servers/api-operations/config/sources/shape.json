@@ -121,6 +121,7 @@
         "matching": "list:text",
         "sets": "list:text",
         "hand_over": "list:text",
+        "content": "list:text",
         "same_record": "list:text",
         "person": "list:text",
         "basis": "text"
@@ -136,7 +137,20 @@
       },
       "optional": {
         "lists": "list:object:list_entry",
-        "choices": "list:object:choice"
+        "choices": "list:object:choice",
+        "content": "list:object:content"
+      }
+    },
+    "content": {
+      "required": {
+        "input": "pattern:request_address",
+        "handed_over_by": "list:object:content_hand_over"
+      }
+    },
+    "content_hand_over": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "returns": "pattern:response_address"
       }
     },
     "member": {

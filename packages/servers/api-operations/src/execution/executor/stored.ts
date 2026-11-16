@@ -1,11 +1,16 @@
+import type { ResponseVariant } from "../../contracts/index.js";
 import type { LifecycleResult } from "../../lifecycle/index.js";
 import type { CapabilityExecution, InvocationContext } from "../../ports/index.js";
+import { ARRAY_SUFFIX, BODY_PREFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX, arrayItems, memberPrefix, valueAt } from "../../shared/addresses.js";
+import { shared } from "../../shared/config.js";
 import { isObject } from "../../shared/json.js";
+import { pattern } from "../../shared/pattern.js";
 import { itemsOf, matchingItems, responseCollection, searchablePaths, withItems, type ItemCondition, type ResponseCollection } from "../collection.js";
 import { requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
 import { OperationExecutorError } from "../errors.js";
 import { projectResponse, responsePolicy } from "../projection.js";
+import type { ResolvedOperation } from "../resolve.js";
 import type { StoredTicket } from "../state.js";
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
@@ -13,6 +18,8 @@ import { inline, type StoredResponse } from "./result.js";
 
 const codes = executionConfig.codes;
 const results = executionConfig.results;
+const references = executionConfig.references;
+const handlePattern = pattern(shared.patterns.sha256_hex);
 
 type Document = Readonly<Record<string, unknown>>;
 
@@ -63,22 +70,57 @@ function conditionsOf(input: Record<string, unknown>, allowed: readonly string[]
   });
 }
 
+async function saved(parts: ExecutorParts, handle: unknown, context: InvocationContext): Promise<{ readonly ticket: StoredTicket; readonly operation: ResolvedOperation; readonly variant: ResponseVariant }> {
+  const ticket = typeof handle === "string" ? parts.results.read(handle, context) : undefined;
+  if (ticket === undefined) throw new OperationExecutorError(codes.result_unknown);
+  const operation = await parts.resolver.load(ticket.provider, ticket.id);
+  requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
+  const variant = operation.contract.responseVariants.find((candidate) => candidate.status === ticket.status);
+  if (variant === undefined) throw new OperationExecutorError(codes.response_contract_violation);
+  return { ticket, operation, variant };
+}
+
+function continuationOf(variant: ResponseVariant): readonly string[] {
+  return [variant.pagination?.continuationUriPath, variant.pagination?.continuationTokenPath].filter((path): path is string => path !== undefined);
+}
+
+function within(path: string, outer: string): boolean {
+  return path === outer || path.startsWith(memberPrefix(outer)) || path.startsWith(arrayItems(outer));
+}
+
+function refuseReference(slot: string, message: string): never {
+  throw new OperationExecutorError(codes.reference_invalid, { slot, message });
+}
+
+export async function referencedValues(parts: ExecutorParts, given: unknown, supplied: Readonly<Record<string, unknown>>, context: InvocationContext): Promise<Record<string, unknown>> {
+  if (!isObject(given)) throw new OperationExecutorError(codes.reference_invalid, { message: references.form });
+  const values: Record<string, unknown> = {};
+  for (const [slot, reference] of Object.entries(given)) {
+    if (!isObject(reference) || typeof reference.result !== "string" || !handlePattern.test(reference.result) || typeof reference.path !== "string") refuseReference(slot, references.form);
+    if (!slot.startsWith(BODY_PREFIX)) refuseReference(slot, references.not_body);
+    if (Object.hasOwn(supplied, slot)) refuseReference(slot, references.slot_twice);
+    const path = reference.path;
+    const { ticket, variant } = await saved(parts, reference.result, context);
+    if (!path.startsWith(RESPONSE_PREFIX) || path.includes(ARRAY_SUFFIX) || !variant.selectablePaths.some((candidate) => within(candidate, path))) refuseReference(slot, references.path);
+    if ((variant.credentialMaterialWithheld ?? []).some((withheld) => within(withheld, path) || within(path, withheld))) refuseReference(slot, references.withheld);
+    const body = await storedBody(parts, ticket, responseCollection(variant), continuationOf(variant));
+    const value = valueAt(body, path.slice(RESPONSE_PREFIX.length).split(MEMBER_SEPARATOR));
+    if (value === undefined) refuseReference(slot, references.missing);
+    values[slot] = value;
+  }
+  return values;
+}
+
 export function read(parts: ExecutorParts, request: unknown, context: InvocationContext): Promise<CapabilityExecution> {
   return run(parts, request, async () => {
     const input = requestRecord(request);
-    const ticket = typeof input.result === "string" ? parts.results.read(input.result, context) : undefined;
-    if (ticket === undefined) throw new OperationExecutorError(codes.result_unknown);
-    const operation = await parts.resolver.load(ticket.provider, ticket.id);
-    requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
-    const variant = operation.contract.responseVariants.find((candidate) => candidate.status === ticket.status);
-    if (variant === undefined) throw new OperationExecutorError(codes.response_contract_violation);
+    const { ticket, operation, variant } = await saved(parts, input.result, context);
     const policy = responsePolicy(input, parts.input);
     const offset = input.offset ?? 0;
     const search = input.search;
     if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || search !== undefined && typeof search !== "string") throw new OperationExecutorError(codes.projection_request_invalid);
     const collection = responseCollection(variant);
-    const continuation = [variant.pagination?.continuationUriPath, variant.pagination?.continuationTokenPath].filter((path): path is string => path !== undefined);
-    const body = await storedBody(parts, ticket, collection, continuation);
+    const body = await storedBody(parts, ticket, collection, continuationOf(variant));
     const searchable = collection === undefined ? [] : searchablePaths(variant, collection);
     const conditions = conditionsOf(input, searchable);
     const all = collection === undefined ? undefined : itemsOf(body, collection);

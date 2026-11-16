@@ -37,6 +37,10 @@ export function slotKeysWithin(member: string, slotKeys: ReadonlySet<string>): r
   return [...slotKeys].filter((key) => key.startsWith(prefix)).map((key) => ({ key, path: key.slice(prefix.length).split(addresses.member_separator) }));
 }
 
+export function isUnder(member: string, input: string): boolean {
+  return member === input || member.startsWith(input + addresses.member_separator) || member.startsWith(input + addresses.array_marker);
+}
+
 export function memberWithin(slotKey: string, member: string): readonly string[] {
   const address = requestAddress(member);
   if (address === undefined) return [];
