@@ -95,8 +95,11 @@ test("a plan takes a value by any of its names in every list condition that has 
     if (made === undefined) continue;
     const question = made.questions.find((candidate) => candidate.kind === "condition" && candidate.answer_forms?.values !== undefined);
     assert.notEqual(question, undefined, `${entry.at}: ${several} is asked about`);
-    assert.deepEqual(question.answer_forms.values, fittingValues(several, entry.allowed, entry.meanings), `${entry.at}: only the fitting values are offered`);
-    for (const value of Object.keys(question.answer_forms.meanings ?? {})) assert.ok(question.answer_forms.values.includes(value));
+    const fitting = fittingValues(several, entry.allowed, entry.meanings);
+    assert.deepEqual(question.answer_forms.values.slice(0, fitting.length), question.answer_forms.clarify.likely.slice(0, fitting.length), `${entry.at}: the likely values come first`);
+    assert.ok(fitting.every((value) => question.answer_forms.clarify.likely.includes(value)), `${entry.at}: every value the word fits is among the likely ones`);
+    assert.match(question.answer_forms.clarify.why, /fits several of the allowed values/u);
+    for (const value of Object.keys(question.answer_forms.meanings ?? {})) assert.ok(question.answer_forms.values.map(String).includes(value));
     counts.asked += 1;
   }
   assert.ok(counts.conditions >= 40, `${counts.conditions} conditions`);

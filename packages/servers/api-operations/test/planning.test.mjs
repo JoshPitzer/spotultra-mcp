@@ -594,7 +594,9 @@ test("a condition stated with none_of gives a runnable plan, and one condition t
 test("each value of any_of and none_of must be in the person's words, as a single value must", async () => {
   await assert.rejects(typedConnections("delete every File connection", { "connectionDetails.type": { any_of: ["File", "Folder"] } }), { code: "answer_not_stated" });
   await assert.rejects(typedConnections("delete every connection except the lake ones", { "connectionDetails.type": { none_of: ["AzureDataLakeStorage"] } }), { code: "answer_not_stated" });
-  await assert.rejects(itemSet("every report", { type: { any_of: ["report", "lakehouse"] } }), { code: "answer_not_stated" });
+  const asked = await itemSet("every report", { type: { any_of: ["report", "lakehouse"] } });
+  assert.equal(asked.runnable, false);
+  assert.deepEqual(asked.questions.filter((question) => question.answer_forms.clarify !== undefined).map((question) => [question.answer_forms.clarify.why, [...question.answer_forms.clarify.likely].sort()]), [["The value given, \"lakehouse\", does not stand in the person's words.", ["Lakehouse", "Report"]]]);
   await assert.rejects(itemSet("everything in folder Q1", { folderId: { any_of: [{ match: { displayName: "Q1" } }, { match: { displayName: "Archive" } }] } }), { code: "answer_not_stated" });
 });
 
@@ -942,12 +944,27 @@ test("search ranks a word found in the operation's name above one in its summary
   assert.equal(found.total, 5);
 });
 
-test("an allowed value that is not in the person's words is refused with the values and their names, so the client can ask the person; a word the corpus maps is kept beside the value", async () => {
-  const said = "remove every one of those from workspace ABC";
+test("an allowed value the person's words do not state is never taken or chosen: the plan asks, with the question to put to the person, the values with their names, and the likely ones first as a suggestion", async () => {
+  const said = "remove every one of those apps from workspace ABC";
   const answers = { "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said, set: { where: { "principal.type": "ServicePrincipal" } } } };
-  await assert.rejects(plan(goal(["fabric/77"], said), answers), (error) => error.code === "answer_not_stated" && /takes one of a fixed list of values.*Do not choose for the person.*User, Group, ServicePrincipal \(App registration or application\)\./u.test(error.message) && error.details.values.length === 3 && error.details.meanings.ServicePrincipal.length === 2);
-  const mapped = await plan(goal(["fabric/77"], "remove every app registration from workspace ABC"), { ...answers, "g1/path_parameters:workspaceId": { from: "person", said: "from workspace ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "every app registration", set: { where: { "principal.type": "app registration" } } } });
-  assert.deepEqual([mapped.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, mapped.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].mapped_from], ["ServicePrincipal", "app registration"]);
+  const asked = await plan(goal(["fabric/77"], said), answers);
+  assert.equal(asked.runnable, false);
+  const question = asked.questions.find((entry) => entry.answer_forms.clarify !== undefined);
+  assert.equal(question.kind, "condition");
+  assert.deepEqual(question.answer_forms.values.slice().sort(), ["Group", "ServicePrincipal", "User"]);
+  assert.deepEqual(question.answer_forms.meanings, { ServicePrincipal: ["App registration", "application"] });
+  assert.deepEqual(question.answer_forms.clarify.likely, ["ServicePrincipal"]);
+  assert.equal(question.answer_forms.values[0], "ServicePrincipal");
+  assert.match(question.answer_forms.clarify.ask_the_person, /^For type, which do you mean: ServicePrincipal \(App registration or application\), or another of the 3 allowed values\?$/u);
+  assert.match(question.answer_forms.clarify.says, /Do not choose one and do not answer this yourself: ask the person.*offer them to the person as a suggestion, never as a decision already made/u);
+  assert.match(question.answer_forms.clarify.why, /does not stand in the person's words/u);
+  assert.equal(asked.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, undefined);
+  const vague = await plan(goal(["fabric/77"], "remove every one of those from workspace ABC"), { ...answers, "g1/path_parameters:workspaceId": { from: "person", said: "from workspace ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "every one of those", set: { where: { "principal.type": "ServicePrincipal" } } } });
+  const open = vague.questions.find((entry) => entry.answer_forms.clarify !== undefined).answer_forms.clarify;
+  assert.deepEqual(open.likely, ["ServicePrincipal"]);
+  assert.match(open.ask_the_person, /which do you mean: ServicePrincipal/u);
+  const settled = await plan(goal(["fabric/77"], said), { ...answers, [question.ref]: { from: "person", said: "I mean the app registrations", value: "app registration" } });
+  assert.deepEqual([settled.runnable, settled.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, settled.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].mapped_from], [true, "ServicePrincipal", "app registration"]);
   const plain = await plan(goal(["fabric/77"], "remove every group from workspace ABC"), { ...answers, "g1/path_parameters:workspaceId": { from: "person", said: "from workspace ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "every group", set: { where: { "principal.type": "group" } } } });
   assert.equal(plain.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].mapped_from, undefined);
 });

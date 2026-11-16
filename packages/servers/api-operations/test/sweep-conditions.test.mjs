@@ -3,7 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { satisfies } from "../dist/src/runs/match.js";
 import { sharedRuntime } from "./support/corpus.mjs";
-import { allLists, conditionCase, consumersOf, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { allLists, conditionCase, consumersOf, enumOf, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
 
 const lists = allLists();
 const api = await sharedRuntime();
@@ -21,7 +21,7 @@ async function planned(operation, records, where, said) {
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       usable.set(key, consumer);
       const ref = `g1/${consumer.member}`;
-      return { condition: plan.inputs.find((input) => input.ref === ref).binding.where[0], blocked: plan.blocked.map((entry) => entry.ref) };
+      return { condition: plan.inputs.find((input) => input.ref === ref).binding.where[0], blocked: plan.blocked.map((entry) => entry.ref), questions: plan.questions.filter((question) => question.ref.startsWith(ref + "/")) };
     } catch (error) {
       refusal = error;
       if (!["answer_ref_unknown", "plan_set_not_goal", "answer_form_invalid"].includes(error.code) || usable.has(key)) throw error;
@@ -193,8 +193,10 @@ test("every child list takes 'no record' and 'no record that meets this', planne
   assert.ok(exercised >= 150, String(exercised));
 });
 
-test("an allowed value the person's words do not hold is refused with the values the condition takes, for every allowed-value condition of every list; a mapped word is kept beside its value", async () => {
-  const counts = { refused: 0, mapped: 0 };
+const drop = (text) => text.slice(0, 2) + text.slice(3);
+
+test("every allowed-value condition of every list: the code itself is taken, a paraphrase is never taken and the plan asks with the question for the person, and a near word puts the value among the likely ones without choosing it", async () => {
+  const counts = { code: 0, paraphrase: 0, near: 0, mapped: 0 };
   for (const { operation, list } of lists) {
     if (!reachable(operation, list.records)) continue;
     for (const condition of list.conditions) {
@@ -202,8 +204,34 @@ test("an allowed value the person's words do not hold is refused with the values
       const generated = conditionCase(condition, list.records);
       if (typeof generated.yes !== "string") continue;
       const label = `${operation} ${generated.short}`;
-      await assert.rejects(planned(operation, list.records, { [generated.short]: generated.where }, "every record of that one kind"), (error) => error.code === "answer_not_stated" && error.message.includes("Do not choose for the person") && error.details.values.includes(generated.yes), label);
-      counts.refused += 1;
+      const allowed = condition.values ?? enumOf(condition.enum_ref);
+      const exact = await planned(operation, list.records, { [generated.short]: generated.yes }, `every record with ${generated.yes}`);
+      assert.equal(exact.condition.value, generated.yes, label);
+      assert.equal(exact.questions.filter((question) => question.answer_forms.clarify !== undefined).length, 0, label);
+      counts.code += 1;
+      const vague = await planned(operation, list.records, { [generated.short]: generated.yes }, "all of that one sort");
+      const asked = vague.questions.find((question) => question.answer_forms.clarify !== undefined);
+      assert.notEqual(asked, undefined, `${label}: a value the person did not say is asked about`);
+      assert.equal(vague.condition.value, undefined, `${label}: and is not taken`);
+      assert.ok(asked.answer_forms.values.length === allowed.length && allowed.every((value) => asked.answer_forms.values.includes(value)), `${label}: every allowed value is listed`);
+      assert.ok(asked.answer_forms.clarify.likely.includes(generated.yes) && asked.answer_forms.values[0] === asked.answer_forms.clarify.likely[0], `${label}: the value the client gave is among the likely ones, which come first`);
+      assert.match(asked.answer_forms.clarify.ask_the_person, /^For .+, which do you mean: .+\?$/u, label);
+      assert.match(asked.answer_forms.clarify.says, /Do not choose one and do not answer this yourself: ask the person/u, label);
+      assert.match(asked.answer_forms.clarify.why, /does not stand in the person's words/u, label);
+      counts.paraphrase += 1;
+      if (generated.yes.length >= 6) {
+        const near = drop(generated.yes);
+        if (!allowed.includes(near)) {
+          const typo = await planned(operation, list.records, { [generated.short]: near }, `every record with ${near}`);
+          const question = typo.questions.find((entry) => entry.answer_forms.clarify !== undefined);
+          if (typo.condition.value === undefined) {
+            assert.notEqual(question, undefined, `${label}: ${near} is asked about`);
+            assert.ok(question.answer_forms.clarify.likely.includes(generated.yes), `${label}: ${near} is close to ${generated.yes}`);
+            assert.match(question.answer_forms.clarify.why, /is none of the allowed values|fits several/u, label);
+            counts.near += 1;
+          }
+        }
+      }
       const name = Object.entries(condition.meanings ?? {}).find(([value]) => value === generated.yes)?.[1][0];
       if (name === undefined) continue;
       const made = await planned(operation, list.records, { [generated.short]: name }, `every record with ${name}`);
@@ -211,5 +239,5 @@ test("an allowed value the person's words do not hold is refused with the values
       counts.mapped += 1;
     }
   }
-  assert.ok(counts.refused >= 300 && counts.mapped >= 5, JSON.stringify(counts));
+  assert.ok(counts.code >= 300 && counts.paraphrase >= 300 && counts.near >= 150 && counts.mapped >= 5, JSON.stringify(counts));
 });

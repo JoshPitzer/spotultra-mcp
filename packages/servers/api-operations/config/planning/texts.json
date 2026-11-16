@@ -83,14 +83,6 @@
     " cannot be looked up. The plan cannot run unless the person names the workspace in ",
     "."
   ],
-  "unmapped": [
-    "The word given, ",
-    ", maps to none or several of the allowed values."
-  ],
-  "unmapped_several": [
-    "The word given, ",
-    ", fits several of the allowed values. Only those are offered: ask the person which is meant."
-  ],
   "blocked_gap": [
     "Nothing in the corpus supplies this value (gap ",
     "). The plan cannot run while it is needed."
@@ -122,9 +114,39 @@
     " from the record, so it cannot be read for each record."
   ],
   "child_list_says": "A child_list condition is about another list, read once for each record of this one; list gives that list's operation name and the condition's member is its operation ID. State it as {\"<member>\": {\"where\": {...}}} with conditions of that list, as {\"<member>\": {\"none\": true}} for a record that has no record in that list at all, or as {\"<member>\": {\"none\": {...}}} for a record that has no record meeting those conditions. Its conditions are not repeated here: operation_describe of that operation shows them under value_sources.lists, each with how it is compared, and an answer that names a condition the list does not have is refused with the names it has. With where, a record is selected when at least one record of that list meets all of them, and a record with no records in that list is not selected. With none it is the reverse, and a record whose list could not be read to its end is never taken as having none. It never means the latest record of that list, so do not use it for 'the last one'.",
-  "allowed_named": ["", " (", ")"],
+  "whole_body_label": "the request",
+  "clarify_says": "The person's words do not settle which of the allowed values is meant. Do not choose one and do not answer this yourself: ask the person, in their language, the question under ask_the_person (or your own plain wording of it), then answer this ref with the value and the person's reply in said. A value is taken only when the person's own words state it or one of its names. The values under likely are only the ones the person's words come close to: offer them to the person as a suggestion, never as a decision already made.",
+  "clarify_reasons": {
+    "not_stated": [
+      "The value given, ",
+      ", does not stand in the person's words."
+    ],
+    "fits_several": [
+      "The word given, ",
+      ", fits several of the allowed values."
+    ],
+    "fits_none": [
+      "The word given, ",
+      ", is none of the allowed values and no name of one."
+    ]
+  },
+  "clarify_question": [
+    "For ",
+    ", which do you mean: ",
+    "?"
+  ],
+  "clarify_choice_joiner": ", ",
+  "clarify_last_joiner": " or ",
+  "clarify_other": [
+    ", or another of the ",
+    " allowed values"
+  ],
+  "allowed_named": [
+    "",
+    " (",
+    ")"
+  ],
   "name_separator": " or ",
-  "allowed_more": [", and ", " more"],
   "goal_not_tied_content": [
     " Its content can be copied from a read the corpus pairs with it, planned as the goal before it: ",
     ". A read of another operation hands it nothing; where the read you planned is not one of these, use the operation that takes that read's content."

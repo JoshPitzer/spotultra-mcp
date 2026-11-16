@@ -1,4 +1,5 @@
 import type { JsonValue } from "../shared/json.js";
+import { distance } from "../shared/distance.js";
 import { pattern } from "../shared/pattern.js";
 import { planningConfig } from "./config.js";
 
@@ -96,14 +97,20 @@ export function mapAllowedValue(word: JsonValue, allowed: readonly JsonValue[], 
   return fitting.length === 1 ? fitting[0] : undefined;
 }
 
-export function offeredValues(words: readonly JsonValue[], allowed: readonly JsonValue[], meanings?: ValueNames): { readonly values: JsonValue[]; readonly meanings?: Record<string, string[]>; readonly narrowed: boolean } {
-  const fitting = words.map((word) => fittingValues(word, allowed, meanings));
-  const narrowed = fitting.length > 0 && fitting.every((found) => found.length > 0) && fitting.some((found) => found.length > 1);
-  const values = narrowed ? allowed.filter((candidate) => fitting.some((found) => found.includes(candidate))) : [...allowed];
-  const named = meanings === undefined ? [] : Object.entries(meanings).filter(([value]) => values.some((candidate) => String(candidate) === value));
-  return { values, ...(named.length === 0 ? {} : { meanings: namesOf(Object.fromEntries(named)) }), narrowed };
-}
-
 export function namesOf(meanings: ValueNames): Record<string, string[]> {
   return Object.fromEntries(Object.entries(meanings).map(([value, names]) => [value, [...names]]));
+}
+
+export function likelyValues(said: string, given: readonly JsonValue[], allowed: readonly JsonValue[], meanings?: ValueNames): JsonValue[] {
+  const { min_word_length: least, max_distance_share: share } = planningConfig.limits.clarify;
+  const heard = new Set(normalized(said).split(separators).filter((word) => word.length >= least));
+  const texts = given.filter((entry) => typeof entry === "string" || typeof entry === "number").map(String);
+  const spellings = (candidate: JsonValue): string[] => [String(candidate), ...(meanings !== undefined && Object.hasOwn(meanings, String(candidate)) ? meanings[String(candidate)]! : [])];
+  const near = (candidate: JsonValue): boolean => texts.some((text) => spellings(candidate).some((spelling) => {
+    const most = Math.floor(Math.max(compact(text).length, compact(spelling).length) * share);
+    return most > 0 && distance(compact(text), compact(spelling), most) <= most;
+  }));
+  const shares = (candidate: JsonValue): boolean => spellings(candidate).some((spelling) => splitWords(spelling).split(words.word_joiner).some((word) => word.length >= least && heard.has(word)));
+  const fitting = new Set(given.flatMap((entry) => fittingValues(entry, allowed, meanings)));
+  return allowed.filter((candidate) => fitting.has(candidate) || near(candidate) || shares(candidate));
 }

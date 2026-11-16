@@ -6,13 +6,13 @@ import {
   type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember, readPath } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { sourcesConfig } from "../sources/config.js";
-import { allowedNotStated, formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
+import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
 import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
   type OwnList, type PlanningOperation, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
 import { typedMatch, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { mapAllowedValue, namesOf, offeredValues, sameWritten, standing, statedIn, type ValueNames } from "./words.js";
+import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedIn, type ValueNames } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -33,6 +33,7 @@ interface Beside {
 }
 
 const writable: readonly string[] = planningConfig.refs.written_kinds;
+const contentChoiceKind: ValueMember["kind"] = planningConfig.refs.allowed_kind as ValueMember["kind"];
 const contentKind: ValueMember["kind"] = planningConfig.content.kind as ValueMember["kind"];
 
 interface StepContext {
@@ -200,7 +201,8 @@ class Planner {
   }
 
   private label(context: StepContext, member: string): string {
-    return interleave(texts.input_label, [requestAddress(member)?.path ?? memberName(member), context.operation.name]);
+    const path = requestAddress(member)?.path ?? memberName(member);
+    return interleave(texts.input_label, [path.length ? path : texts.whole_body_label, context.operation.name]);
   }
 
   private base(context: StepContext, member: ValueMember, required: boolean, state: InputState, extra: Partial<PlanInput> = {}): PlanInput {
@@ -273,7 +275,9 @@ class Planner {
     for (const choice of context.loaded.document.choices ?? []) {
       const choiceRef = ref(context.key, refs.choice_marker + choice.at);
       const all = choice.branches.flatMap((branch) => branch.members);
-      const branchAnswer = this.answer(choiceRef);
+      const given = this.answer(choiceRef);
+      const elsewhere = given !== undefined && this.branchIndex(choice, given.branch ?? null) < 0 && (context.loaded.document.choices ?? []).some((other) => other !== choice && other.at === choice.at && this.branchIndex(other, given.branch ?? null) >= 0);
+      const branchAnswer = elsewhere ? undefined : given;
       const discriminator = typeof choice.selected_by === "object" ? choice.selected_by : undefined;
       const discriminatorAnswered = discriminator !== undefined && answered(discriminator.member);
       const active = choice.applies === "always" || branchAnswer !== undefined || discriminatorAnswered || all.some(answered);
@@ -282,8 +286,17 @@ class Planner {
       if (branchAnswer !== undefined) {
         const said = requireSaid(branchAnswer, choiceRef);
         const index = this.branchIndex(choice, branchAnswer.branch ?? null);
-        if (index < 0) formInvalid(choiceRef, reasons.branch_unknown + this.branchNames(choice));
-        if (!statedIn(branchAnswer.branch ?? null, said)) notStated(choiceRef);
+        const stated = statedIn(branchAnswer.branch ?? null, said);
+        if (index < 0 || !stated) {
+          const kinds = choice.branches.map((branch) => branch.name ?? branch.value ?? null);
+          for (const member of all) mark(member, "awaiting");
+          if (discriminator !== undefined) mark(discriminator.member, "awaiting");
+          this.questions.push({
+            ref: choiceRef, kind: "choice", ask: interleave(texts.choice_ask, [this.label(context, choice.at)]), why: this.why(context),
+            answer_forms: { branch: choice.branches.map((branch) => ({ ...(branch.name === undefined ? {} : { name: branch.name }), ...(branch.value === undefined ? {} : { value: branch.value }), members: [...branch.members], required: [...branch.required] })), clarify: this.clarify(this.label(context, choice.at), [branchAnswer.branch ?? null], said, kinds, undefined, stated ? "fits_none" : "not_stated").clarify as JsonObject },
+          });
+          continue;
+        }
         chosen.add(index);
         const value = choice.branches[index]!.value;
         if (discriminator !== undefined && value !== undefined && !discriminatorAnswered) presets.set(discriminator.member, { value, answer: branchAnswer });
@@ -350,6 +363,7 @@ class Planner {
         if (!supplier) this.record(this.base(context, member, required, "not_chosen"));
         continue;
       }
+      if (choice === "awaiting" && member.kind === contentChoiceKind && Object.hasOwn(this.given, key)) { await this.member(context, member, required, { presets, choices }); continue; }
       if (choice === "awaiting") { this.record(this.base(context, member, required, "awaiting_choice")); continue; }
       if (bound !== undefined) { this.record(this.base(context, member, required, bound.kind === "value" ? "fixed" : "context", { binding: bound })); continue; }
       const preset = presets.get(member.member);
@@ -628,6 +642,26 @@ class Planner {
     this.steps.get(context.key)!.own = { source, list, where };
   }
 
+  private clarify(label: string, given: readonly JsonValue[], said: string, allowed: readonly JsonValue[], meanings: ValueNames | undefined, reason: "not_stated" | "fits_several" | "fits_none"): JsonObject {
+    const likely = likelyValues(said, given, allowed, meanings);
+    const values = [...likely, ...allowed.filter((value) => !likely.includes(value))];
+    const named = (value: JsonValue): string => { const names = meanings !== undefined && Object.hasOwn(meanings, String(value)) ? meanings[String(value)]! : []; return names.length ? interleave(texts.allowed_named, [String(value), names.join(texts.name_separator)]) : String(value); };
+    const offered = (likely.length ? likely : values).slice(0, limits.clarify.max_asked);
+    const choices = offered.length > 1 ? offered.slice(0, -1).map(named).join(texts.clarify_choice_joiner) + texts.clarify_last_joiner + named(offered.at(-1)!) : offered.map(named).join("");
+    const other = values.length > offered.length ? interleave(texts.clarify_other, [String(values.length)]) : "";
+    const kept = meanings === undefined ? [] : Object.entries(meanings).filter(([value]) => allowed.some((candidate) => String(candidate) === value));
+    return {
+      values,
+      ...(kept.length ? { meanings: namesOf(Object.fromEntries(kept)) } : {}),
+      clarify: {
+        ask_the_person: interleave(texts.clarify_question, [label, choices + other]),
+        why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given.length === 1 ? given[0] : given)]),
+        ...(likely.length ? { likely } : {}),
+        says: texts.clarify_says,
+      },
+    };
+  }
+
   private async listOf(source: IdentitySource): Promise<ListEntry | undefined> {
     const entry = this.corpus.valueSource(source.operation);
     return isLoaded(entry) ? entry.document.lists?.find((list) => list.records === source.records) : undefined;
@@ -710,11 +744,11 @@ class Planner {
     if (isObject(given) && condition.compare !== "identity") formInvalid(conditionRef, reasons.where_value + formsFor(condition.compare).join(texts.list_separator));
     if (condition.compare === "fixed_values") {
       const allowed = await this.allowedValues(condition);
-      if (!statedIn(given, givenSaid)) allowedNotStated(conditionRef, allowed, condition.meanings);
       const mapped = mapAllowedValue(given, allowed, condition.meanings);
-      if (mapped === undefined) {
-        const offered = offeredValues([given], allowed, condition.meanings);
-        this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(offered.narrowed ? texts.unmapped_several : texts.unmapped, [JSON.stringify(given)]), answer_forms: { values: offered.values, ...(offered.meanings === undefined ? {} : { meanings: offered.meanings }) } });
+      const stated = statedIn(given, givenSaid);
+      if (!stated || mapped === undefined) {
+        const reason = !stated ? "not_stated" : fittingValues(given, allowed, condition.meanings).length > 1 ? "fits_several" : "fits_none";
+        this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: this.clarify(name(condition), [given], givenSaid, allowed, condition.meanings, reason) });
         return base;
       }
       return { ...base, value: mapped, ...(sameWritten(mapped, given) ? {} : { mapped_from: given }) };
@@ -977,14 +1011,11 @@ class Planner {
       return;
     }
     const allowed = await this.allowedValues(source);
-    const question = (unmapped?: readonly JsonValue[]): Question => {
-      const offered = offeredValues(unmapped ?? [], allowed, member.meanings);
-      return {
-        ref: key, kind: "fixed_values", ask: interleave(texts.fixed_ask, [this.label(context, member.member)]),
-        why: unmapped === undefined ? this.why(context) : interleave(offered.narrowed ? texts.unmapped_several : texts.unmapped, [JSON.stringify(unmapped.length === 1 ? unmapped[0] : unmapped)]),
-        answer_forms: { values: offered.values, ...(offered.meanings === undefined ? {} : { meanings: offered.meanings }), ...(source.applies_to === undefined ? {} : { each_element: true }) },
-      };
-    };
+    const question = (): Question => ({
+      ref: key, kind: "fixed_values", ask: interleave(texts.fixed_ask, [this.label(context, member.member)]),
+      why: this.why(context),
+      answer_forms: { values: [...allowed], ...(member.meanings === undefined ? {} : { meanings: namesOf(member.meanings) }), ...(source.applies_to === undefined ? {} : { each_element: true }) },
+    });
     if (answer !== undefined) {
       const said = requireSaid(answer, key);
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -992,11 +1023,14 @@ class Planner {
       const listed = (source.applies_to !== undefined || answer.per_element === true) && Array.isArray(given);
       if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
       const items = listed ? given : [given];
-      if (items.some((item) => !statedIn(item, said))) allowedNotStated(key, allowed, member.meanings);
       const mapped = items.map((item) => mapAllowedValue(item, allowed, member.meanings));
-      if (mapped.some((item) => item === undefined)) {
+      const unstated = items.filter((item) => !statedIn(item, said));
+      const unmapped = items.filter((_, index) => mapped[index] === undefined);
+      if (unstated.length > 0 || unmapped.length > 0) {
+        const open = unstated.length > 0 ? unstated : unmapped;
+        const reason = unstated.length > 0 ? "not_stated" : open.some((item) => fittingValues(item, allowed, member.meanings).length > 1) ? "fits_several" : "fits_none";
         this.record(this.base(context, member, required, "unresolved", this.provenance(answer)));
-        this.questions.push(question(items.filter((_, index) => mapped[index] === undefined)));
+        this.questions.push({ ...question(), why: this.why(context), answer_forms: { ...this.clarify(this.label(context, member.member), open, said, allowed, member.meanings, reason), ...(source.applies_to === undefined ? {} : { each_element: true }) } });
         return;
       }
       const value = listed ? mapped as JsonValue[] : mapped[0]!;

@@ -1,6 +1,10 @@
 {
   "answer_marker": "from",
-  "max_allowed_listed": 40,
+  "clarify": {
+    "min_word_length": 4,
+    "max_distance_share": 0.34,
+    "max_asked": 12
+  },
   "max_goal_operations": 8,
   "max_answers": 256,
   "max_said_bytes": 4096,

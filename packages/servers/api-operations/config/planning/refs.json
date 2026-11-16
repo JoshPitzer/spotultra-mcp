@@ -11,6 +11,7 @@
   "member_separator": ".",
   "file_key": "file",
   "written_kinds": ["person", "fixed_values", "option"],
+  "allowed_kind": "fixed_values",
   "own_list": "list",
   "own_identity": "id",
   "own_member_separator": ".",

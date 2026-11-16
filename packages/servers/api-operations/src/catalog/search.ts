@@ -1,5 +1,6 @@
 import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
+import { distance } from "../shared/distance.js";
 import { pattern } from "../shared/pattern.js";
 import type { JsonObject } from "../shared/json.js";
 import { catalogConfig } from "./config.js";
@@ -116,19 +117,6 @@ function rank(text: Searchable | undefined, tokens: readonly Token[], rarity: Re
   let extra = 0;
   for (const word of text?.name ?? []) if (!tokens.some((token) => token.stem === word || token.instead.some((phrase) => phrase.includes(word)))) extra += commonness(word);
   return { index, share: whole === 0 ? (tokens.length === 0 ? 1 : 0) : held / whole, score, focus: -extra };
-}
-
-function distance(left: string, right: string, most: number): number {
-  if (Math.abs(left.length - right.length) > most) return most + 1;
-  let previous = Array.from({ length: right.length + 1 }, (_, at) => at);
-  for (let row = 1; row <= left.length; row += 1) {
-    const current = [row];
-    for (let column = 1; column <= right.length; column += 1) {
-      current[column] = Math.min(previous[column]! + 1, current[column - 1]! + 1, previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1));
-    }
-    previous = current;
-  }
-  return previous[right.length]!;
 }
 
 export interface ValueName {
