@@ -121,6 +121,14 @@ When the read has a condition on its own records, every parent is read before an
 
 When the member a condition is on holds no value in any record that was read, the run stops with `member_not_returned`: the list does not return that member, so the condition could not be checked. It is never reported as "no records satisfy the stated conditions". The rule is the same for a set, for a read's condition on its own records and for a condition on a child list (in both its `where` and its `none` form). `stop.facts` holds `list`, `members_not_returned` and `records_read`.
 
+### The forms an input takes
+
+Where the corpus lists the forms an input takes (`accepts`, for example a user's sign-in name or a Microsoft Entra object ID), a value that has the shape of none of them is refused when the plan is made, naming the forms and when each applies. The shapes are `accepted_forms` in `config/planning/formats.json`, by the corpus's form name; an input one of whose forms has no shape there is not checked. Which form goes with which kind of principal is stated by the corpus in words only, so a value in the wrong one of the listed forms is not refused.
+
+### What a report says about records
+
+A condition that names a record of another list is read back with that record's name and ID (`folderId is Archive (ID …)`), also when the record was chosen from candidates. When a list read under a record fails for one record, the stop names the list, the record and its ID (`stop.facts.list`, `stop.facts.parent`).
+
 ### Writes in stages
 
 A plan whose later write takes a value an earlier write returns is sent in stages. Before the first confirmation is offered, every later write of the same record is composed with what the plan holds and a stand-in for each value still to come (`stand_ins` in `config/planning/runtime.json`: a fixed text, a zero GUID for an ID, the first allowed value, the lower bound of a number). A later request that cannot be composed stops the run with `compose_refused` before anything is sent, naming the later operation, the earlier one and the input; a refusal that concerns only a stood-in value is ignored. A value the plan proposes from an earlier step is never proposed for an optional member that lies under a choice nobody opened, since filling it would make the choice's own inputs required. A lookup that needs a value an earlier write returns waits for it, also where it probes a record outside its list.

@@ -1,3 +1,4 @@
+import { pattern } from "../shared/pattern.js";
 import { catalogConfig } from "../catalog/config.js";
 import { digestHex } from "../shared/digest.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
@@ -1094,6 +1095,16 @@ class Planner {
     formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), sentences.join(texts.list_separator)]) + remedy);
   }
 
+  private checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
+    const known: Readonly<Record<string, { readonly source: string; readonly flags: string }>> = planningConfig.formats.accepted_forms;
+    const forms = member.accepts ?? [];
+    if (forms.length === 0 || forms.some((entry) => !Object.hasOwn(known, entry.form))) return;
+    const unfit = stated.find((value) => typeof value !== "string" || !forms.some((entry) => pattern(known[entry.form]!).test(value)));
+    if (unfit === undefined) return;
+    const listed = forms.map((entry) => entry.form + (entry.when === undefined ? "" : interleave(reasons.form_when, [entry.when]))).join(texts.list_separator);
+    formInvalid(key, interleave(reasons.form_not_accepted, [JSON.stringify(unfit), listed]));
+  }
+
   private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string): void {
     const key = ref(context.key, member.member);
     const answer = this.answer(key);
@@ -1121,6 +1132,7 @@ class Planner {
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
       if ((exact || member.existing !== undefined || member.accepts !== undefined) && stated.some((value) => !statedIn(value, said))) notStated(key);
       this.checkValue(context, member, key, answer.value, remedy);
+      this.checkAccepted(member, key, stated);
       this.record(this.base(context, member, required, "stated", { binding: { kind: "value", value: answer.value }, ...this.provenance(answer) }));
       return;
     }

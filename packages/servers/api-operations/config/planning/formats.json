@@ -14,6 +14,16 @@
       "take": "$1"
     }
   ],
+  "accepted_forms": {
+    "user-principal-name": {
+      "source": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+      "flags": "u"
+    },
+    "microsoft-entra-object-id": {
+      "source": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "flags": "iu"
+    }
+  },
   "accepted_only": {
     "effect": "write",
     "lifecycles": [

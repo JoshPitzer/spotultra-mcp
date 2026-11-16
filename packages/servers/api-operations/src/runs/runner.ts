@@ -933,7 +933,12 @@ class Execution {
     if (!read.complete) throw this.incomplete(source.collection, read);
     const resolved = new Map<string, JsonValue>();
     for (const condition of where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
-      if (condition.token !== undefined && condition.resource_step !== undefined) { resolved.set(condition.resource_step, this.token(condition.token, condition.ref, condition.resource_operation ?? "").value); continue; }
+      if (condition.token !== undefined && condition.resource_step !== undefined) {
+        const picked = this.token(condition.token, condition.ref, condition.resource_operation ?? "");
+        resolved.set(condition.resource_step, picked.value);
+        if (!this.run.selections.has(condition.resource_step)) this.run.selections.set(condition.resource_step, chosen(picked));
+        continue;
+      }
       if (condition.resource_step === undefined) continue;
       const selection = this.run.selections.get(condition.resource_step);
       if (selection !== undefined) resolved.set(condition.resource_step, selection.identities[0]!);
@@ -1110,7 +1115,12 @@ class Execution {
       let read: ListRead;
       try { read = await this.readList(step.operation, list.records, list.paging, values, entries); }
       catch (error) {
-        if (this.parentGone(error, recordName(record, source), memberValue(record, source.records, source.identity) as JsonValue ?? null, collection)) continue;
+        const name = recordName(record, source);
+        const id = memberValue(record, source.records, source.identity) as JsonValue ?? null;
+        if (this.parentGone(error, name, id, collection)) continue;
+        if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) {
+          throw new RunStop(error.reason, interleave(texts.child_read_stopped, [collection, source.collection, name, String(id), error.detail]), undefined, error.outcome, { ...error.facts, list: collection, parent: { name, id } });
+        }
         throw error;
       }
       this.unreadable(read.records, list.records, child.where);

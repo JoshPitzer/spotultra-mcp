@@ -89,6 +89,14 @@
     " named ",
     ": "
   ],
+  "child_read_stopped": [
+    "The list ",
+    " could not be read for the record of ",
+    " named ",
+    " (ID ",
+    "), so the condition on it could not be checked for that record: ",
+    " If the list does not apply to that kind of record, state the condition only for records it applies to, or leave it out."
+  ],
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
   "not_sent_limit": [
@@ -690,6 +698,11 @@
     " of ",
     " records. The run holds all of them: read the rest with read {\"step\": \"<the goal's step>\", \"offset\": ",
     "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
+  ],
+  "named_with_id": [
+    "",
+    " (ID ",
+    ")"
   ],
   "repeated_rest": [
     "This reply holds the first ",

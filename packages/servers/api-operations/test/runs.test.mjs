@@ -1265,10 +1265,10 @@ test("each value of an identity condition is resolved through its list: any_of s
   assert.equal(either.view.status, "needs_confirmation", JSON.stringify(either.view.stop ?? either.view.questions));
   assert.deepEqual(either.names, ["Sales", "Costs", "Model", "Margins"]);
   assert.equal(writes(either.invoker, "fabric/4").length, 1);
-  assert.deepEqual(either.view.confirmation.set.conditions_read_as, ["folderId is one of: Q1, Archive. A record without it is not selected."]);
+  assert.deepEqual(either.view.confirmation.set.conditions_read_as, ["folderId is one of: Q1 (ID f-1), Archive (ID f-2). A record without it is not selected."]);
   const except = await itemsBy("everything not in folder Archive", { folderId: { none_of: [{ match: { displayName: "Archive" } }] } }, [...items, { id: "it-5", displayName: "Loose", type: "Report" }]);
   assert.deepEqual(except.names, ["Sales", "Model", "Margins", "Loose"]);
-  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["folderId is none of: Archive. A record without it is selected. 1 of the 4 selected records have no value for it."]);
+  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["folderId is none of: Archive (ID f-2). A record without it is selected. 1 of the 4 selected records have no value for it."]);
   const byId = await itemsBy("everything not in folder f-9", { folderId: { none_of: ["f-9"] } });
   assert.equal(byId.view.stop.reason, "exclusion_unmatched");
 });
@@ -1284,6 +1284,17 @@ test("a misspelt name in none_of asks at that value's own ref before anything is
   assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop ?? picked.questions));
   assert.deepEqual(picked.confirmation.set.targets.map((target) => target.name), ["Sales", "Model", "Margins"]);
   assert.equal(writes(invoker, "fabric/3").length, 0);
+  assert.match(picked.confirmation.set.conditions_read_as[0], /^folderId is none of: Archive \(ID f-2\)\./u);
+});
+
+test("a condition answered by choosing a candidate is read back with that record's name and ID, never as null", async () => {
+  const { view, call } = await itemsBy("everything in folder Archiv", { folderId: { match: { displayName: "Archiv" } } });
+  assert.equal(view.status, "needs_answer");
+  const archive = view.questions[0].facts.candidates.find((candidate) => candidate.name === "Archive");
+  const picked = await call({ run_id: view.run_id, answers: { [view.questions[0].ref]: { from: "person", said: "I meant Archive", token: archive.token } } });
+  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop ?? picked.questions));
+  assert.deepEqual(picked.confirmation.set.conditions_read_as, ["folderId is Archive (ID f-2). A record without it is not selected."]);
+  assert.doesNotMatch(JSON.stringify(picked.confirmation.set.conditions_read_as), /null/u);
 });
 
 test("inside a list of the record, any_of means some element has one of the values and none_of means no element has any of them", async () => {
@@ -2033,7 +2044,7 @@ test("a fixed value, a looked-up record and a child-list condition are read back
   const fixed = await itemsBy("every report", { type: "report" });
   assert.deepEqual(fixed.view.confirmation.set.conditions_read_as, ['type is exactly "Report". A record without it is not selected.']);
   const inFolder = await itemsBy("everything in folder Archive", { folderId: { match: { displayName: "Archive" } } });
-  assert.deepEqual(inFolder.view.confirmation.set.conditions_read_as, ["folderId is Archive. A record without it is not selected."]);
+  assert.deepEqual(inFolder.view.confirmation.set.conditions_read_as, ["folderId is Archive (ID f-2). A record without it is not selected."]);
   const { start } = setup(refreshHandlers());
   const pending = await start(refreshGoal, failedRefresh);
   assert.deepEqual(pending.confirmation.set.conditions_read_as, ['at least one record of Datasets_GetRefreshHistoryInGroup (power-bi/183) read for the record meets all of this: status equals "Failed" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected. It does not mean the latest record of that list.']);

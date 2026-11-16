@@ -142,6 +142,15 @@
     "elements_file": "a file is given as {\"file\": \"<path>\"} for a member that takes one, in every element or in none. Members of this list that take a file: ",
     "named_only": "this input's source cannot be read in full, so its elements can only be named one by one",
     "value_required": "this input is answered with value",
+    "form_not_accepted": [
+      "",
+      " is none of the forms this input takes: ",
+      ". A name the person gave is not one of them; ask for the value in one of these forms"
+    ],
+    "form_when": [
+      " when ",
+      ""
+    ],
     "branch_unknown": "branch must be one of: ",
     "same_as_target": "same_as must name another identity input of this plan that is read from the same list, with the same scope and context: ",
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by: ",

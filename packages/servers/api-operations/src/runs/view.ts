@@ -316,6 +316,15 @@ function callerScope(run: RunState): JsonObject {
   return scoped.length ? { scope: interleave(texts.caller_scope_of, [[...new Set(scoped)].join(texts.list_separator)]) } : {};
 }
 
+function conditionRecord(run: RunState, condition: SetCondition): string {
+  const selection = condition.resource_step === undefined ? undefined : run.selections.get(condition.resource_step);
+  const name = selection?.names[0];
+  const id = selection?.identities[0];
+  if (name === undefined && (id === undefined || id === null)) return JSON.stringify(condition.match ?? condition.value ?? null);
+  if (id === undefined || id === null || String(id) === name) return name ?? String(id);
+  return interleave(texts.named_with_id, [name === undefined || name.length === 0 ? texts.unnamed : name, String(id)]);
+}
+
 function subject(member: string): string {
   return isArrayMember(member) ? interleave(texts.condition_says.array_subject, [member]) : member;
 }
@@ -351,11 +360,11 @@ function conditionSays(run: RunState, records: string, condition: SetCondition):
   if (fragment !== undefined) return interleave(array ? texts.condition_fragment_array : texts.condition_fragment, [member, fragment]);
   if (alternatives !== undefined) {
     const parts = excludesValues(alternatives.operator) ? array ? texts.condition_none_of_array : texts.condition_none_of : array ? texts.condition_any_of_array : texts.condition_any_of;
-    const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? fragmentSays(alternative) ?? JSON.stringify(alternative.value ?? null) : run.selections.get(alternative.resource_step)?.names[0] ?? JSON.stringify(alternative.match ?? null));
+    const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? fragmentSays(alternative) ?? JSON.stringify(alternative.value ?? null) : conditionRecord(run, alternative));
     return interleave(parts, [member, values.join(texts.list_separator)]);
   }
   if (condition.tests !== undefined) return boundSays(condition, member);
-  if (condition.resource_step !== undefined) return interleave(says.identity, [subject(member), run.selections.get(condition.resource_step)?.names[0] ?? JSON.stringify(condition.match ?? condition.value ?? null)]);
+  if (condition.resource_step !== undefined) return interleave(says.identity, [subject(member), conditionRecord(run, condition)]);
   const parts = condition.compare === compareModes.value ? says.value : condition.compare === compareModes.fixed_values ? says.fixed : says.identity;
   return interleave(parts, [subject(member), JSON.stringify(condition.value ?? null) + (condition.mapped_from === undefined ? "" : interleave(says.mapped_from, [JSON.stringify(condition.mapped_from)]))]);
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
-import { allLists, consumersOf, contractOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { allLists, consumersOf, contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService, routeFor } from "./support/service.mjs";
 
 const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
@@ -14,6 +14,7 @@ function withoutMember(state) {
   return async (url, init) => {
     const reply = await generated(url, init);
     if (routeFor(init.method, url)?.id !== state.operation) return reply;
+    if (state.refuse !== undefined && decodeURIComponent(new URL(url).pathname).includes(state.refuse)) return json({ errorCode: "OperationNotSupportedForItem", message: "The operation is not supported for this item." }, 400);
     const body = await reply.json();
     if (Array.isArray(body?.[state.key])) body[state.key] = body[state.key].map(({ [state.member]: _dropped, ...kept }) => kept);
     return json(body, reply.status);
@@ -111,4 +112,38 @@ test("a condition on a child list whose member no child record returns says so, 
   }
   t.diagnostic(`${proven} child lists proven`);
   assert.ok(proven >= 10, `${proven} proven: ${tried.slice(0, 6).join("; ")}`);
+});
+
+test("a child list the service refuses for one parent stops the run naming that parent and the list", async (t) => {
+  const state = {};
+  const api = await corpusRuntime(t, withoutMember(state));
+  let proven = 0;
+  for (const { operation, list } of allLists()) {
+    if (proven >= 25) break;
+    for (const condition of list.conditions) {
+      if (condition.compare !== "child_list") continue;
+      const child = (valueSourceOf(condition.child.operation).lists ?? []).find((entry) => entry.records === condition.child.records);
+      const inner = child === undefined ? undefined : textCondition(child);
+      const consumer = consumersOf(operation, list.records).find((candidate) => api.catalog.entry(candidate.operation).effect === "write");
+      if (inner === undefined || consumer === undefined) continue;
+      const member = shortMember(child.records, inner.member);
+      Object.assign(state, { operation: undefined, refuse: undefined });
+      let made;
+      try { made = await answered(api, [consumer.operation], { preset: { [`g1/${consumer.member}`]: { from: "person", said: "every one that has a record with Wanted", set: { where: { [condition.child.operation]: { where: { [member]: "Wanted" } } } } } } }); } catch { continue; }
+      if (made.refusal !== undefined || !made.plan.runnable) continue;
+      Object.assign(state, { operation: condition.child.operation, key: "no such key", member, refuse: guid(2) });
+      const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+      Object.assign(state, { refuse: undefined });
+      if (run.stop?.facts?.parent === undefined) continue;
+      assert.equal(run.status, "stopped", `${operation}: ${JSON.stringify(run.stop).slice(0, 200)}`);
+      assert.equal(run.stop.facts.parent.id, guid(2), operation);
+      assert.equal(typeof run.stop.facts.list, "string");
+      assert.ok(run.stop.detail.includes(run.stop.facts.list) && run.stop.detail.includes(String(run.stop.facts.parent.name)) && run.stop.detail.includes(guid(2)), `${operation}: ${run.stop.detail}`);
+      assert.match(run.stop.detail, /OperationNotSupportedForItem|400/u, operation);
+      proven += 1;
+      break;
+    }
+  }
+  t.diagnostic(`${proven} child lists proven`);
+  assert.ok(proven >= 10, `${proven} proven`);
 });
