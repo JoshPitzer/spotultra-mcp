@@ -54,6 +54,8 @@ A plan with the read and the create as goals was accepted before this change. It
 
 ## Not done
 
+- **Checking that the service kept the content unchanged.** Seen on the development tenant on 2026-11-16: a notebook created from a definition was read back with another SHA-256, although the bytes sent equalled the bytes read from the source (the hash in the confirmation matched the source read). Fabric rewrites notebook content when it stores it. The size and SHA-256 identify what is sent; a copy is checked by reading it back and comparing what the person cares about.
+
 - Editing a part on the way (a report's dataset binding, for example).
 - A request body over 1 MB.
 - Pairing a typed definition read with a generic create.

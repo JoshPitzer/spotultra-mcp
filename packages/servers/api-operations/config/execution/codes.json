@@ -4,6 +4,7 @@
   "resume_token_unknown": "resume_token_unknown_or_expired",
   "result_unknown": "result_unknown_or_expired",
   "reference_invalid": "result_reference_invalid",
+  "file_reference_invalid": "file_reference_invalid",
   "write_requires_compose": "compose_required",
   "download_incomplete": "download_incomplete",
   "executor_failure": "operation_failed",

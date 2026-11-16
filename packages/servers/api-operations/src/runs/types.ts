@@ -79,9 +79,17 @@ export interface Selection {
   readonly names: readonly string[];
   readonly read: ListRead;
   readonly outside_list?: readonly OutsideList[];
-  readonly excluded?: { readonly member: string; readonly values: readonly JsonValue[]; readonly names: readonly string[] };
+  readonly excluded?: readonly Excluded[];
   readonly undecided?: readonly string[];
   readonly child_reads?: readonly ChildReads[];
+}
+
+export interface Excluded {
+  readonly member: string;
+  readonly values: readonly JsonValue[];
+  readonly names: readonly string[];
+  readonly taken: boolean;
+  readonly reason: string;
 }
 
 export interface ChildReads {

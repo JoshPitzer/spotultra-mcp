@@ -158,7 +158,29 @@ export interface ManyInput {
   readonly max_items_basis?: string;
   readonly max_items_evidence?: string;
   readonly max_items_shared_with?: readonly string[];
-  readonly requires?: readonly { readonly member: string; readonly values: readonly JsonValue[] }[];
+}
+
+export interface RecordRequirement {
+  readonly member: string;
+  readonly values: readonly JsonValue[];
+}
+
+export interface RecordRules {
+  readonly requires?: readonly RecordRequirement[];
+  readonly excludes?: readonly RecordRequirement[];
+  readonly basis: string;
+  readonly reason: string;
+}
+
+export interface SignInName {
+  readonly for: string;
+  readonly operations: readonly string[];
+  readonly basis: string;
+}
+
+export interface ContentCarry {
+  readonly input: string;
+  readonly from_producer: string;
 }
 
 export interface Accepts {
@@ -181,12 +203,14 @@ export interface ValueMember {
   readonly basis: string;
   readonly reason?: string;
   readonly many?: ManyInput;
+  readonly records?: RecordRules;
   readonly accepts?: readonly Accepts[];
   readonly existing?: string;
   readonly form?: PersonForm;
   readonly qualifies?: readonly string[];
   readonly gap?: string;
   readonly lookup?: Lookup;
+  readonly sign_in_name?: SignInName;
   readonly meanings?: Readonly<Record<string, string>>;
 }
 
@@ -209,6 +233,7 @@ export interface ListCondition {
   readonly child?: ChildList;
   readonly enum_ref?: number;
   readonly values?: readonly JsonValue[];
+  readonly meanings?: Readonly<Record<string, string>>;
   readonly filter?: ConditionFilter;
   readonly basis?: string;
   readonly reason?: string;
@@ -262,7 +287,7 @@ export interface ValueSourceDocument {
 
 export interface ContentEntry {
   readonly input: string;
-  readonly handed_over_by: readonly { readonly operation: string; readonly returns: string }[];
+  readonly handed_over_by: readonly { readonly operation: string; readonly returns: string; readonly carries?: readonly ContentCarry[] }[];
 }
 
 export interface ValueSourceFailure {

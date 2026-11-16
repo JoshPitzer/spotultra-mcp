@@ -1,8 +1,14 @@
 import { excludesValues, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
-import { collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
+import { collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
 import { runsConfig } from "./config.js";
+import type { Excluded } from "./types.js";
+
+export function excludedSays(entry: Excluded): string {
+  const { limits, texts } = runsConfig;
+  return interleave(entry.taken ? texts.requires_excluded : texts.excludes_excluded, [entry.member, JSON.stringify(entry.values)]) + entry.names.slice(0, limits.max_names).join(texts.list_separator) + interleave(texts.excluded_reason, [entry.reason]);
+}
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
   const path = collectionPath(records);

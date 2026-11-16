@@ -33,7 +33,7 @@
   "gap_lookup_off": [
     "This server cannot look up ",
     " for a ",
-    ": the directory lookup is not enabled for that kind of principal. There are three ways forward. Give the principal's Microsoft Entra object ID exactly as the person states it. Or, for a user known by email address, use the operation that takes an email address where one exists; the operation's description names it. Or enable the directory lookup in setup; spotultra_status says how. The ID is never composed or guessed."
+    ": the directory lookup is not enabled for that kind of principal. There are two ways forward. Give the principal's Microsoft Entra object ID exactly as the person states it. Or enable the directory lookup in setup; spotultra_status says how. No operation in this catalogue takes a name for this kind of principal, and the ID is never composed or guessed."
   ],
   "lookup_ask": [
     "Which ",
@@ -135,5 +135,17 @@
     " was given, but no other input gives that list its elements, so the value could not be placed in the request. Answer an input of the same list with the records it is for."
   ],
   "set_carry_on": "The run stops at the first record that does not complete. When the set holds more than one record, the confirmation also offers a second digest that carries on past records the service refuses and reports them; pass that one only when the person said, in their own words, to carry on past records that fail.",
-  "bounds_says": "A condition that lists before and after, or below and above, under operators is a date or a number and is stated with a bound, never a value: {\"<member>\": {\"before\": \"2026-01-01\"}}, {\"after\": ...}, {\"below\": 5}, {\"above\": ...}, or one lower and one upper bound together for a range. Bounds are exclusive: a value equal to the bound is not selected. A date bound without a time stands for its whole day in UTC: before it is before that day begins, after it is after that day ends. A record without a value meets no bound. {\"absent\": true} alone selects only the records without a value, and \"or_absent\": true beside a bound adds them."
+  "bounds_says": "A condition that lists before and after, or below and above, under operators is a date or a number and is stated with a bound, never a value: {\"<member>\": {\"before\": \"2026-01-01\"}}, {\"after\": ...}, {\"below\": 5}, {\"above\": ...}, or one lower and one upper bound together for a range. Bounds are exclusive: a value equal to the bound is not selected. A date bound without a time stands for its whole day in UTC: before it is before that day begins, after it is after that day ends. A record without a value meets no bound. {\"absent\": true} alone selects only the records without a value, and \"or_absent\": true beside a bound adds them.",
+  "gap_lookup_off_by_name": [
+    "This server cannot look up ",
+    " for a ",
+    ": the directory lookup is not enabled for that kind of principal. There are three ways forward. Give the principal's Microsoft Entra object ID exactly as the person states it. Or, when the person named a user by sign-in name (email address), plan this operation instead, which makes the same change and takes that name: ",
+    ". Or enable the directory lookup in setup; spotultra_status says how. The ID is never composed or guessed."
+  ],
+  "operation_named": [
+    "",
+    " (",
+    ")"
+  ],
+  "file_says": "A text too long to pass in an answer can be taken from a file the person names: answer with {\"from\":\"person\",\"said\":\"...\",\"file\":\"<path>\"} in place of value. The file must be inside the user's spotultra-data folder (give its path inside that folder); the server reads it, encodes it as the input's contract asks, and shows it in the confirmation by path, size and SHA-256, never by its content."
 }

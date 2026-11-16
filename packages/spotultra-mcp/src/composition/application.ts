@@ -111,6 +111,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
           corpus_root: corpusRoot,
           user_root: paths.user,
           downloads_root: paths.downloads,
+          ...(configuration.data_home === undefined ? {} : { files_root: configuration.data_home }),
           invocation,
           credentials: {
             async acquire(resource, context, signal) {

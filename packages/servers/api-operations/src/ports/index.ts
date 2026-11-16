@@ -80,6 +80,16 @@ export interface OperationDownloadWriter {
   read(file: DownloadedFile): Promise<Uint8Array>;
 }
 
+export interface LocalFile {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+  readonly sha256: string;
+}
+
+export interface OperationFileReader {
+  read(reference: string): Promise<LocalFile>;
+}
+
 export interface OperationExecutorInput {
   readonly catalog: OperationCatalogSource;
   readonly credentials: OperationCredentialSource;
@@ -89,6 +99,7 @@ export interface OperationExecutorInput {
   readonly contract: ContractLoaderOptions;
   readonly bindings?: { resolve(name: string): Uint8Array | null };
   readonly downloads: OperationDownloadWriter;
+  readonly files: OperationFileReader;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
@@ -117,6 +128,7 @@ export interface InvocationTarget {
   readonly plane: string;
   readonly id: string;
   readonly values: Readonly<Record<string, unknown>>;
+  readonly from_file?: Readonly<Record<string, unknown>>;
 }
 
 export interface ComposedInvocation {

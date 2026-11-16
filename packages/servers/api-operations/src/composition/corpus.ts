@@ -4,6 +4,7 @@ import { createOperationExecutor, documentedScopes, executorSettings, holdsAny }
 import type { OperationExecutor, ProviderPolicy } from "../ports/index.js";
 import { readCredentialBindings } from "../storage/bindings.js";
 import { createDownloadWriter } from "../storage/downloads.js";
+import { createFileReader } from "../storage/local.js";
 import type { OperationCredentialSource } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { compositionConfig } from "./config.js";
@@ -16,6 +17,7 @@ export interface CorpusCompositionInput {
   readonly corpus_root: string;
   readonly user_root?: string;
   readonly downloads_root: string;
+  readonly files_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
 }
@@ -49,6 +51,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     },
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),
+    files: createFileReader(input.files_root),
     ...(input.user_root === undefined ? {} : { bindings: await readCredentialBindings(input.user_root) }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });

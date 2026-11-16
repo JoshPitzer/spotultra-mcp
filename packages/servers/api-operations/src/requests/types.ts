@@ -92,6 +92,7 @@ export interface ComposeRequestInput {
   readonly base_url?: string;
   readonly fixed_query?: Readonly<Record<string, JsonScalar>>;
   readonly wire_policy?: RequestWirePolicy;
+  readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
 }
 
 export interface ComposedOperationRequest {

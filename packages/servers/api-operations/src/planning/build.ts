@@ -378,8 +378,9 @@ class Planner {
         continue;
       }
       const step = producers[0]!;
-      const returns = entry.handed_over_by.find((handOver) => handOver.operation === this.steps.get(step)!.operation)!.returns;
-      this.record({ ...input, state: "supplied_by_step", binding: { kind: "hand_over", step, returns } });
+      const handOver = entry.handed_over_by.find((candidate) => candidate.operation === this.steps.get(step)!.operation)!;
+      const returns = handOver.returns;
+      this.record({ ...input, state: "supplied_by_step", binding: { kind: "hand_over", step, returns, ...(handOver.carries === undefined ? {} : { carries: handOver.carries }) } });
       this.proposals.push({ ref: key, step, returns, content: { from: this.steps.get(step)!.name, instead: under.map((member) => ref(context.key, member.member)) } });
     }
     return carried;
@@ -549,7 +550,7 @@ class Planner {
     const name = type === undefined ? shortMember(beside.list.records, lookup.by) : conditionKey(beside.list, type);
     const kinds = Object.keys(lookup.sources).join(texts.list_separator);
     const stated = Object.hasOwn(beside.where, name) ? beside.where[name]! : undefined;
-    const kind = type === undefined || stated === undefined || isObject(stated) || Array.isArray(stated) ? undefined : mapAllowedValue(stated, await this.allowedValues(type));
+    const kind = type === undefined || stated === undefined || isObject(stated) || Array.isArray(stated) ? undefined : mapAllowedValue(stated, await this.allowedValues(type), type.meanings);
     if (kind === undefined) formInvalid(conditionRef, interleave(reasons.lookup_condition_kind, [name, kinds]));
     const source = Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
     if (source === undefined) formInvalid(conditionRef, interleave(reasons.lookup_no_list, [String(kind), kinds]));
@@ -594,9 +595,9 @@ class Planner {
     if (condition.compare === "fixed_values") {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       const allowed = await this.allowedValues(condition);
-      const mapped = mapAllowedValue(given, allowed);
+      const mapped = mapAllowedValue(given, allowed, condition.meanings);
       if (mapped === undefined) {
-        this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.unmapped, [JSON.stringify(given)]), answer_forms: { values: [...allowed] } });
+        this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.unmapped, [JSON.stringify(given)]), answer_forms: { values: [...allowed], ...(condition.meanings === undefined ? {} : { meanings: { ...condition.meanings } }) } });
         return base;
       }
       return { ...base, value: mapped };
@@ -799,7 +800,7 @@ class Planner {
     return {
       member: conditionKey(list, condition), compare: condition.compare,
       ...(takesOperators(condition.compare) ? { operators: [...operatorsFor(condition.compare)], or_absent: true } : several.length ? { operators: [...several] } : {}),
-      ...(condition.compare === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)] } : {}),
+      ...(condition.compare === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(condition.meanings === undefined ? {} : { meanings: { ...condition.meanings } }) } : {}),
       ...(condition.compare === compareModes.identity && condition.resource !== undefined && isGapResource(condition.resource) ? { gap: condition.resource.gap, ...await this.offeredLookup(list, condition.resource.lookup) } : {}),
     };
   }
@@ -875,6 +876,7 @@ class Planner {
       ask: interleave(texts.person_ask, [this.label(context, member.member)]), why: why ?? this.why(context),
       answer_forms: {
         value: true,
+        ...(member.kind === "person" && requestAddress(member.member)?.section === refs.body_section ? { file: texts.file_says } : {}),
         ...(member.form === undefined ? {} : { form: { ...member.form } }),
         ...(member.existing === undefined ? {} : { existing: member.existing }),
         ...(member.accepts === undefined ? {} : { accepts: member.accepts.map((entry) => ({ ...entry })) }),
@@ -899,6 +901,12 @@ class Planner {
       if (answer.from_record !== undefined) {
         this.fromRecord.push({ ref: key, step: context.key, set: answer.from_record.set, member: answer.from_record.member });
         this.record(this.base(context, member, required, "from_record", { binding: { kind: "from_record", set: answer.from_record.set, member: answer.from_record.member }, ...this.provenance(answer) }));
+        return;
+      }
+      if (answer.file !== undefined) {
+        if (exact || requestAddress(member.member)?.section !== refs.body_section) formInvalid(key, reasons.file_not_allowed);
+        if (!statedIn(answer.file, said)) notStated(key);
+        this.record(this.base(context, member, required, "stated", { binding: { kind: "file", path: answer.file }, ...this.provenance(answer) }));
         return;
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -986,7 +994,7 @@ class Planner {
     const kind = await this.lookupKind(context, lookup.by, known);
     if (given !== undefined && !named) {
       const listed = kind !== undefined && Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
-      const remedy = listed === undefined ? "" : await this.corpus.lookupEnabled(listed.operation) ? interleave(reasons.lookup_name_with_match, [matchNames(listed).join(texts.list_separator)]) : texts.sentence_separator + interleave(texts.gap_lookup_off, [this.label(context, member.member), String(kind)]);
+      const remedy = listed === undefined ? "" : await this.corpus.lookupEnabled(listed.operation) ? interleave(reasons.lookup_name_with_match, [matchNames(listed).join(texts.list_separator)]) : texts.sentence_separator + this.lookupOff(context, member, String(kind));
       this.person(context, member, required, true, undefined, remedy);
       return;
     }
@@ -1006,7 +1014,7 @@ class Planner {
     }
     if (!await this.corpus.lookupEnabled(source.operation)) {
       if (named) formInvalid(key, interleave(reasons.lookup_not_enabled, [String(kind)]));
-      this.person(context, member, required, true, interleave(texts.gap_lookup_off, [this.label(context, member.member), String(kind)]));
+      this.person(context, member, required, true, this.lookupOff(context, member, String(kind)));
       return;
     }
     if (given === undefined) {
@@ -1022,6 +1030,12 @@ class Planner {
     const spec = this.selectSpec(key, given, source);
     this.record(this.base(context, member, required, "stated", { binding: { kind: "select", ...spec }, ...this.provenance(given) }));
     this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: "lookup" });
+  }
+
+  private lookupOff(context: StepContext, member: ValueMember, kind: string): string {
+    const taking = member.sign_in_name?.for === kind ? member.sign_in_name.operations : [];
+    const named = taking.map((id) => interleave(texts.operation_named, [id, this.corpus.operation(id)?.name ?? ""])).join(texts.list_separator);
+    return taking.length ? interleave(texts.gap_lookup_off_by_name, [this.label(context, member.member), kind, named]) : interleave(texts.gap_lookup_off, [this.label(context, member.member), kind]);
   }
 
   private async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {

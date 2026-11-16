@@ -90,7 +90,7 @@ const valueSources = {
     choices: [{ at: "body:principal", choose: "exactly_one", applies: "always", selected_by: { member: "body:principal.type", ownership: "person_owned" }, branches: kinds.map((value) => ({ value, members: [], required: [] })), basis: "contract:discriminators" }],
     members: [
       member("path_parameters:connectionId", true, "person"),
-      member("body:principal.id", true, "gap", { gap: "external:microsoft-entra", lookup: { by: "body:principal.type", sources }, basis: "ruling:R-PRINCIPAL" }),
+      member("body:principal.id", true, "gap", { gap: "external:microsoft-entra", lookup: { by: "body:principal.type", sources }, sign_in_name: { for: "User", operations: ["fabric/21"], basis: "ruling:SN-TEST" }, basis: "ruling:R-PRINCIPAL" }),
       member("body:principal.type", true, "fixed_values", { source: { enum_ref: 264 } }),
       member("body:role", true, "fixed_values", { source: { enum_ref: 291 } }),
     ],
@@ -276,15 +276,20 @@ test("a name given before the kind of principal is refused with the input to ans
   assert.match(refused.message, /Answer first: principal\.type of Connections_AddConnectionRoleAssignment/u);
 });
 
-test("with the lookup declined, the question says it is not enabled and names the three ways forward", async (t) => {
+test("with the lookup declined, the question names the operation that takes a sign-in name for a user, and leaves that way out for a group", async (t) => {
   const { plan } = await setup(t, undefined);
   const made = await plan(grant(asKind("User")));
   const asked = question(made, "g1/body:principal.id");
-  assert.equal(asked.ask, [texts.gap_lookup_off[0], "principal.id of Connections_AddConnectionRoleAssignment", texts.gap_lookup_off[1], "User", texts.gap_lookup_off[2]].join(""));
+  assert.equal(asked.ask, [texts.gap_lookup_off_by_name[0], "principal.id of Connections_AddConnectionRoleAssignment", texts.gap_lookup_off_by_name[1], "User", texts.gap_lookup_off_by_name[2], "fabric/21 (Connections_ListConnectionRoleAssignments)", texts.gap_lookup_off_by_name[3]].join(""));
   assert.match(asked.ask, /directory lookup is not enabled/u);
+  assert.match(asked.ask, /There are three ways forward/u);
   assert.match(asked.ask, /object ID exactly as the person states it/u);
-  assert.match(asked.ask, /operation that takes an email address/u);
+  assert.match(asked.ask, /plan this operation instead, which makes the same change and takes that name: fabric\/21 \(Connections_ListConnectionRoleAssignments\)/u);
   assert.match(asked.ask, /enable the directory lookup in setup/u);
+  const group = question(await plan(grant(asKind("Group"))), "g1/body:principal.id");
+  assert.equal(group.ask, [texts.gap_lookup_off[0], "principal.id of Connections_AddConnectionRoleAssignment", texts.gap_lookup_off[1], "Group", texts.gap_lookup_off[2]].join(""));
+  assert.match(group.ask, /There are two ways forward/u);
+  assert.doesNotMatch(group.ask, /sign-in name/u);
   assert.equal(asked.answer_forms.match, undefined);
   assert.equal(asked.answer_forms.value, true);
   assert.deepEqual(made.blocked, []);
@@ -374,7 +379,7 @@ test("a name given as the principal's ID is refused when the plan is made, with 
   const refused = await refusal(off.plan(grant(asKind("Group", named))));
   assert.equal(refused.code, "answer_form_invalid");
   assert.match(refused.message, /the value "C11 Finance Analysts" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
-  assert.match(refused.message, /directory lookup is not enabled for that kind of principal\. There are three ways forward/u);
+  assert.match(refused.message, /directory lookup is not enabled for that kind of principal\. There are two ways forward/u);
   const on = await setup(t, both);
   const enabled = await refusal(on.plan(grant(asKind("Group", named))));
   assert.match(enabled.message, /it is not in the format the input takes \(uuid\)\. To name the principal instead of giving its ID, answer with match on one of: displayName, mail/u);

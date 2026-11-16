@@ -4,6 +4,33 @@ import { sourcesConfig } from "../sources/config.js";
 
 const { addresses } = sourcesConfig;
 
+export class FileReference {
+  constructor(readonly path: string) {}
+}
+
+function holdsFile(value: unknown): boolean {
+  if (value instanceof FileReference) return true;
+  if (Array.isArray(value)) return value.some(holdsFile);
+  return value !== null && typeof value === "object" && Object.values(value).some(holdsFile);
+}
+
+function asReferences(value: unknown, key: string): unknown {
+  if (value instanceof FileReference) return { [key]: value.path };
+  if (Array.isArray(value)) return value.map((entry) => asReferences(entry, key));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, asReferences(entry, key)]));
+}
+
+export function splitFiles(values: Readonly<Record<string, unknown>>, key: string): { readonly values: Record<string, unknown>; readonly from_file?: Record<string, unknown> } {
+  const plain: Record<string, unknown> = {};
+  const files: Record<string, unknown> = {};
+  for (const [slot, value] of Object.entries(values)) {
+    if (holdsFile(value)) files[slot] = asReferences(value, key);
+    else plain[slot] = value;
+  }
+  return Object.keys(files).length ? { values: plain, from_file: files } : { values: plain };
+}
+
 export interface MemberValue {
   readonly member: string;
   readonly value: unknown;

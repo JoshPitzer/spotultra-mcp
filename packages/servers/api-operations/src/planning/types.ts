@@ -1,6 +1,6 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
-import type { CompareMode, IdentitySource, JobState, KinLayer, ListEntry, LoadedValueSource, Paging, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
+import type { CompareMode, ContentCarry, IdentitySource, JobState, KinLayer, ListEntry, LoadedValueSource, Paging, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
 
 export type Provenance = "person" | "client" | "run";
 
@@ -22,6 +22,7 @@ export interface Answer {
   readonly value?: JsonValue;
   readonly branch?: JsonValue;
   readonly from_record?: { readonly set: string; readonly member: string };
+  readonly file?: string;
 }
 
 export interface Goal {
@@ -82,10 +83,11 @@ export type Binding =
   | { readonly kind: "each"; readonly elements: readonly SelectSpec[] }
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }
-  | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState }
+  | { readonly kind: "hand_over"; readonly step: string; readonly returns: string; readonly state?: JobState; readonly carries?: readonly ContentCarry[] }
   | { readonly kind: "same_record"; readonly anchor: string; readonly record_member: string; readonly allowed?: number }
   | { readonly kind: "context"; readonly ref: string }
   | { readonly kind: "token"; readonly token: string }
+  | { readonly kind: "file"; readonly path: string }
   | { readonly kind: "record_member"; readonly member: string }
   | { readonly kind: "runtime"; readonly handled_by: string };
 

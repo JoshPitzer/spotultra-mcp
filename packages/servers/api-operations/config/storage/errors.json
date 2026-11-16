@@ -1,4 +1,30 @@
 {
-  "bindings_invalid": { "code": "credential_bindings_invalid", "message": "A credential binding must reference a named environment value and an encoding." },
-  "download_failed": { "code": "download_write_failed", "message": "The downloaded file could not be written to the spotultra-data downloads folder." }
+  "bindings_invalid": {
+    "code": "credential_bindings_invalid",
+    "message": "A credential binding must reference a named environment value and an encoding."
+  },
+  "download_failed": {
+    "code": "download_write_failed",
+    "message": "The downloaded file could not be written to the spotultra-data downloads folder."
+  },
+  "file_folder_missing": {
+    "code": "file_reference_invalid",
+    "message": "This server has no spotultra-data folder to read a file from. A request body can be filled from a file only when the data folder is set up; spotultra_status says where it is."
+  },
+  "file_missing": {
+    "code": "file_reference_invalid",
+    "message": "The file does not exist under the spotultra-data folder, or cannot be read. Give its path inside that folder, relative to it or absolute."
+  },
+  "file_outside": {
+    "code": "file_reference_invalid",
+    "message": "The file is outside the spotultra-data folder, or reaches outside it through a link or a parent folder. Only files inside that folder are read; copy the file into it first."
+  },
+  "file_not_a_file": {
+    "code": "file_reference_invalid",
+    "message": "The path names a folder or another kind of entry, not a file."
+  },
+  "file_too_large": {
+    "code": "file_reference_invalid",
+    "message": "The file is larger than this server reads into a request body."
+  }
 }

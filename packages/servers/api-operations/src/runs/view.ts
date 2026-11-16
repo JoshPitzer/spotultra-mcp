@@ -3,7 +3,7 @@ import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { excludesValues, fragmentSays, normalized, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { compareModes, interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import { kinComplete, memberValues, recordNaming, recordShow, showMembers, tellingMembers } from "./match.js";
+import { excludedSays, kinComplete, memberValues, recordNaming, recordShow, showMembers, tellingMembers } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection, StepResult } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
@@ -406,7 +406,7 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
           : setGroups(selection, items, targets)),
         ...callerScope(run),
         ...kinView(run, selection.read, selection),
-        ...(selection.excluded === undefined ? {} : { excluded: interleave(texts.requires_excluded, [selection.excluded.member, JSON.stringify(selection.excluded.values)]) + capped(selection.excluded.names).join(texts.list_separator) }),
+        ...(selection.excluded === undefined ? {} : { excluded: selection.excluded.map((entry) => ({ says: excludedSays(entry), count: entry.names.length, names: capped(entry.names) })) }),
       },
     }),
     ...withheldView(run),

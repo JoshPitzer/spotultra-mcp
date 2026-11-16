@@ -5,8 +5,8 @@ import { PlanRefusal, type Answer, type Goal, type PlanRequest, type Provenance 
 
 const { errors, limits } = planningConfig;
 const provenances: readonly Provenance[] = ["person", "client", "run"];
-type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value" | "branch" | "from_record";
-const modes: readonly AnswerMode[] = ["match", "id", "token", "set", "each", "same_as", "value", "branch", "from_record"];
+type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value" | "branch" | "from_record" | "file";
+const modes: readonly AnswerMode[] = ["match", "id", "token", "set", "each", "same_as", "value", "branch", "from_record", "file"];
 const fields = errors.fields;
 
 function invalid(field: string, detail: string): never {
@@ -41,7 +41,7 @@ function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
   const raw = value[mode];
   switch (mode) {
     case "match": answer.match = scalarRecord(raw, ref); break;
-    case "id": case "token": case "same_as":
+    case "id": case "token": case "same_as": case "file":
       if (typeof raw !== "string" || raw.length === 0) formInvalid(ref, errors.reasons.identity_forms);
       answer[mode] = raw;
       break;

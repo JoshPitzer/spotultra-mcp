@@ -940,3 +940,14 @@ test("search ranks a word found in the operation's name above one in its summary
   assert.deepEqual(found.items.map((item) => item.id), ["fabric/4", "fabric/5", "fabric/2", "fabric/3", "fabric/1"]);
   assert.equal(found.total, 5);
 });
+
+test("a condition maps the person's word through the names the corpus gives its allowed values, and offers those names", async () => {
+  const said = "remove every app registration from workspace ABC";
+  const answers = { "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said, set: { where: { "principal.type": "app registration" } } } };
+  const result = await plan(goal(["fabric/77"], said), answers);
+  assert.equal(result.runnable, true, JSON.stringify(result.questions));
+  assert.equal(result.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, "ServicePrincipal");
+  const asked = await plan(goal(["fabric/77"], said));
+  const offered = setOf(asked, "g1/path_parameters:workspaceRoleAssignmentId").conditions.find((condition) => condition.member === "principal.type");
+  assert.deepEqual(offered.meanings, { ServicePrincipal: "App registration" });
+});

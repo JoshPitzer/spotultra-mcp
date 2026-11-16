@@ -151,6 +151,15 @@
       "required": {
         "operation": "pattern:operation_ref",
         "returns": "pattern:response_address"
+      },
+      "optional": {
+        "carries": "list:object:content_carry"
+      }
+    },
+    "content_carry": {
+      "required": {
+        "input": "pattern:request_address",
+        "from_producer": "pattern:request_address"
       }
     },
     "member": {
@@ -176,6 +185,7 @@
       "optional": {
         "reason": "text",
         "many": "object:many",
+        "records": "object:record_rules",
         "meanings": "map:text"
       }
     },
@@ -252,7 +262,8 @@
       },
       "optional": {
         "reason": "text",
-        "lookup": "object:lookup"
+        "lookup": "object:lookup",
+        "sign_in_name": "object:sign_in_name"
       }
     },
     "lookup": {
@@ -448,8 +459,7 @@
         "max_items": "integer",
         "max_items_basis": "text",
         "max_items_evidence": "text",
-        "max_items_shared_with": "list:pattern:request_address",
-        "requires": "list:object:many_requirement"
+        "max_items_shared_with": "list:pattern:request_address"
       }
     },
     "accepts": {
@@ -537,6 +547,7 @@
       "optional": {
         "enum_ref": "integer",
         "values": "list:scalar",
+        "meanings": "map:text",
         "filter": "object:condition_filter",
         "basis": "text",
         "reason": "text"
@@ -650,7 +661,24 @@
         "result": "object:state_result"
       }
     },
-    "many_requirement": {
+    "record_rules": {
+      "required": {
+        "basis": "text",
+        "reason": "text"
+      },
+      "optional": {
+        "requires": "list:object:record_requirement",
+        "excludes": "list:object:record_requirement"
+      }
+    },
+    "sign_in_name": {
+      "required": {
+        "for": "text",
+        "operations": "list:pattern:operation_ref",
+        "basis": "text"
+      }
+    },
+    "record_requirement": {
       "required": {
         "member": "pattern:response_address",
         "values": "list:scalar"

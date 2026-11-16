@@ -21,23 +21,24 @@ export function requireOperationDigest(request: Record<string, unknown>, operati
   if (request.operation_sha256 !== undefined && request.operation_sha256 !== operation.entry.contract_sha256) throw new OperationExecutorError(codes.contract_changed);
 }
 
-export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown): ComposedOperationRequest {
+export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): ComposedOperationRequest {
   return composeRequest({
     contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
+    ...(shownAs === undefined ? {} : { shown_as: shownAs }),
     ...(input.bindings ? { bindings: input.bindings } : {}),
     ...(operation.entry.fixed_query ? { fixed_query: operation.entry.fixed_query } : {}),
     ...(operation.entry.wire_policy ? { wire_policy: operation.entry.wire_policy as RequestWirePolicy } : {}),
   });
 }
 
-export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void): Promise<ComposedTicket> {
+export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): Promise<ComposedTicket> {
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
   if (!object(request.values)) throw new OperationExecutorError(codes.invalid_input);
   const policy = responsePolicy(request, input);
   admit?.(operation);
-  const composed = composeResolved(input, operation, request.values);
+  const composed = composeResolved(input, operation, request.values, shownAs);
   const linked = await linkedDigests(operation, resolver);
   return { operation, request: composed, policy, linked };
 }

@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, stages as pipelineStages, workspaces } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, connections as connectionRecords, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, stages as pipelineStages, workspaces } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -230,7 +230,7 @@ test("records a write cannot take are left out and shown by name in the confirma
   const pending = await start(goal(["fabric/5"], "remove labels from everything in ABC"), { ...abc, "g1/body:items": { from: "person", said: "everything", set: "all" } });
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(pending.confirmation.set.count, 3);
-  assert.match(pending.confirmation.set.excluded, /type.*Report.*Model/u);
+  assert.deepEqual(pending.confirmation.set.excluded, [{ says: 'Records left out because the operation accepts only records whose type is one of ["Report"]: Model. Why: Only reports are supported.', count: 1, names: ["Model"] }]);
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body["body:items"], ["it-1", "it-2", "it-4"]);
 });
 
@@ -2040,4 +2040,38 @@ test("an accepted write shows the headers its contract declares on each record, 
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(done.items.map((item) => item.accepted), ["m-0", "m-1", "m-2"].map((id) => [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": `req-${id}` } }]));
+});
+
+const builtIn = [{ id: "c-0", displayName: "Starter", connectivityType: "PersonalCloud", connectionDetails: { type: "Built" } }, ...connectionRecords];
+const removeEvery = { "g1/path_parameters:connectionId": { from: "person", said: "every PersonalCloud connection", set: { where: { connectivityType: "PersonalCloud" } } } };
+
+test("a record the operation does not take is left out of a set and named under excluded with the reason, and nothing is sent for it", async () => {
+  const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: builtIn }), "fabric/26": () => completed(null) }));
+  const pending = await start(goal(["fabric/26"], "remove every personal connection"), removeEvery);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.name), ["Blob", "Site", "Page"]);
+  assert.deepEqual(pending.confirmation.set.excluded, [{ says: 'Records left out because the operation does not take records whose id is one of ["c-0"]: Starter. Why: A test showed the service answers success for the built-in connection and removes nothing.', count: 1, names: ["Starter"] }]);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/26").map((entry) => entry.values["path:connectionId"]), ["c-1", "c-2", "c-4"]);
+});
+
+test("a record the operation does not take stops the run when the person names it, by name or by a chosen candidate, and a set of only such records is empty", async () => {
+  const handlers = () => connectionHandlers({ "fabric/70": () => completed({ value: builtIn }), "fabric/26": () => completed(null) });
+  const named = setup(handlers());
+  const stopped = await named.start(goal(["fabric/26"], "remove the Starter connection"), { "g1/path_parameters:connectionId": { from: "person", said: "the Starter connection", match: { displayName: "Starter" } } });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "element_requirement");
+  assert.equal(stopped.stop.detail, 'The operation does not take records whose id is one of ["c-0"]; this named record is one: Starter. Why: A test showed the service answers success for the built-in connection and removes nothing. Nothing was sent.');
+  assert.equal(stopped.confirmation, undefined);
+  assert.equal(writes(named.invoker, "fabric/26").length, 0);
+  const only = setup(handlers());
+  const said = "every connection of type Built";
+  const empty = await only.start(goal(["fabric/26"], said), { "g1/path_parameters:connectionId": { from: "person", said, set: { where: { "connectionDetails.type": "Built" } } } });
+  assert.equal(empty.stop.reason, "empty_set");
+  assert.match(empty.stop.detail, /Records left out because the operation does not take records whose id is one of \["c-0"\]: Starter\. Why: A test showed/u);
+  assert.equal(writes(only.invoker, "fabric/26").length, 0);
+  const fine = setup(handlers());
+  const allowed = await fine.start(goal(["fabric/26"], "remove the Blob connection"), { "g1/path_parameters:connectionId": { from: "person", said: "the Blob connection", match: { displayName: "Blob" } } });
+  assert.equal(allowed.status, "needs_confirmation");
 });

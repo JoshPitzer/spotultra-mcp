@@ -84,7 +84,7 @@ const operations = {
     name: "Items_RemoveLabels", effect: "write", path: "/v1/workspaces/{workspaceId}/items/removeLabels",
     members: [
       member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
-      member("body:items", true, "identity", { source: sources.items, many: { element: "each element", fill: "either", requires: [{ member: "response:value[].type", values: ["Report"] }] } }),
+      member("body:items", true, "identity", { source: sources.items, many: { element: "each element", fill: "either" }, records: { requires: [{ member: "response:value[].type", values: ["Report"] }], basis: "ruling:test", reason: "Only reports are supported." } }),
     ],
   },
   "power-bi/10": {
@@ -181,6 +181,7 @@ const operations = {
     ],
   },
   "fabric/22": { name: "Workspaces_Delete", effect: "write", path: "/v1/workspaces/{workspaceId}", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })] },
+  "fabric/26": { name: "Connections_Remove", effect: "write", path: "/v1/connections/{connectionId}/remove", members: [member("path_parameters:connectionId", true, "identity", { source: sources.connections, records: { excludes: [{ member: "response:value[].id", values: ["c-0"] }], basis: "ruling:test", reason: "A test showed the service answers success for the built-in connection and removes nothing." } })] },
   "fabric/23": { name: "Items_Create", effect: "write", path: "/v1/workspaces/{workspaceId}/items", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("body:displayName", true, "person")] },
   "fabric/24": {
     name: "Items_Update", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}",
@@ -314,7 +315,7 @@ Object.assign(operations, {
     members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })],
     lists: [list("response:value[]", ["response:value[].id", "response:value[].principal.type", "response:value[].role"], [
       { member: "response:value[].principal.id", compare: "identity", resource: entra, applied: "after-reading" },
-      { member: "response:value[].principal.type", compare: "fixed_values", values: ["User", "Group", "ServicePrincipal"], applied: "after-reading" },
+      { member: "response:value[].principal.type", compare: "fixed_values", values: ["User", "Group", "ServicePrincipal"], meanings: { ServicePrincipal: "App registration" }, applied: "after-reading" },
       { member: "response:value[].role", compare: "fixed_values", enum_ref: 10, applied: "after-reading" },
       { member: "response:value[].principal.userDetails.userPrincipalName", compare: "value", applied: "after-reading" },
       { member: "response:value[].principal.groupDetails.groupType", compare: "value", applied: "after-reading" },

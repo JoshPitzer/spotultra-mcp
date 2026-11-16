@@ -19,14 +19,17 @@ export interface RequestBody {
   readonly content_type?: string;
 }
 
-function shortened(value: unknown, limit: number | undefined): unknown {
-  if (limit === undefined) return value;
+type ShownAs = ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined;
+
+function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs): unknown {
   if (typeof value === "string") {
+    const shown = shownAs?.get(value);
+    if (shown !== undefined) return shown;
     const bytes = Buffer.byteLength(value, textEncoding);
-    return bytes > limit ? { bytes, sha256: digestHex(value) } : value;
+    return limit !== undefined && bytes > limit ? { bytes, sha256: digestHex(value) } : value;
   }
-  if (Array.isArray(value)) return value.map((entry) => shortened(entry, limit));
-  if (isPlainJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, shortened(entry, limit)]));
+  if (Array.isArray(value)) return value.map((entry) => shortened(entry, limit, shownAs));
+  if (isPlainJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, shortened(entry, limit, shownAs)]));
   return value;
 }
 
@@ -69,5 +72,5 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
   if (Buffer.byteLength(text, textEncoding) > (input.limits.max_body_bytes ?? input.limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
-  return { wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json) };
+  return { wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json) };
 }

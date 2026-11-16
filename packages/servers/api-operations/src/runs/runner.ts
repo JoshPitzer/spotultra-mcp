@@ -7,14 +7,14 @@ import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
-import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging } from "../sources/index.js";
+import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, type ContentCarry, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging, type RecordRequirement } from "../sources/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { carried, equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies, showMembers, tellingMembers } from "./match.js";
+import { carried, equalValue, excludedSays, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies, showMembers, tellingMembers } from "./match.js";
 import type { RunStore } from "./store.js";
-import type { KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
-import { assemble, type MemberValue } from "./values.js";
+import type { Excluded, KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
 import { shared } from "../shared/config.js";
@@ -66,6 +66,17 @@ function refuse(entry: { readonly code: string; readonly message: string }): nev
 function canonical(value: unknown): string {
   const sort = (item: unknown): unknown => Array.isArray(item) ? item.map(sort) : isObject(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort(item[key])])) : item;
   return JSON.stringify(sort(value));
+}
+
+function accepted(record: unknown, records: string, requirement: RecordRequirement, taken: boolean): boolean {
+  const held = requirement.values.some((value) => value === memberValue(record, records, requirement.member));
+  return held === taken;
+}
+
+function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path;
+  const inner = target[head!];
+  return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
 }
 
 function chosen(token: RecordToken): Selection {
@@ -169,7 +180,7 @@ class Execution {
 
   private async compose(operation: string, values: Readonly<Record<string, unknown>>, record = ""): Promise<ComposedInvocation> {
     const entry = this.deps.corpus.operation(operation)!;
-    const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, values });
+    const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files.key) });
     if ("error" in attempt) throw new RunStop("compose_refused", interleave(texts.compose_refused, [operation, record.length ? interleave(texts.compose_for_record, [record]) : "", this.violationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
     return attempt.composed;
   }
@@ -441,6 +452,7 @@ class Execution {
     switch (binding.kind) {
       case "value": return binding.value;
       case "token": return this.token(binding.token, input.ref).value;
+      case "file": return new FileReference(binding.path);
       case "select": return binding.token === undefined ? this.run.selections.get(binding.step)?.identities[0] : this.token(binding.token, input.ref, this.sourceOperation(input)).value;
       case "each": return item?.batch_for === input.ref ? item.batch?.identities : this.run.selections.get(input.ref)?.identities;
       case "set": {
@@ -462,7 +474,7 @@ class Execution {
         const record = binding.set === this.plan.set?.outer ? item?.outer?.record : item?.record;
         return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source.records, binding.member, input.ref);
       }
-      case "hand_over": return this.handedOver(input, binding.step, binding.returns, binding.state, item);
+      case "hand_over": return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item), item);
       case "same_record": return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
       default: return undefined;
     }
@@ -509,6 +521,21 @@ class Execution {
     const result = this.held(item, producer);
     if (result === undefined || !(result.outcome === "completed" || result.outcome === "accepted" && state !== undefined)) throw new Waiting(producer);
     return this.extract(input, producer, returns, result);
+  }
+
+  private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item?: RunItem): Resolved {
+    if (carries === undefined || !isObject(value)) return value;
+    let sent: MemberValue[];
+    try { sent = this.memberValues(producer, item); } catch { return value; }
+    let filled: Record<string, unknown> = value as Record<string, unknown>;
+    for (const carry of carries) {
+      const path = carry.input.startsWith(input.member + addresses.member_separator) ? carry.input.slice(input.member.length + addresses.member_separator.length).split(addresses.member_separator) : [];
+      const given = sent.find((entry) => entry.member === carry.from_producer)?.value;
+      const present = path.length ? readPath(filled, path) : null;
+      if (!path.length || given === undefined || present !== undefined && present !== null) continue;
+      filled = placed(filled, path, given);
+    }
+    return filled;
   }
 
   private extract(input: PlanInput, producer: string, returns: string, result: StepResult): Resolved {
@@ -671,10 +698,6 @@ class Execution {
   }
 
   private checkElements(input: PlanInput, many: ManyInput, source: IdentitySource, selected: readonly unknown[], split: boolean): void {
-    for (const requirement of many.requires ?? []) {
-      const refused = selected.filter((record) => !requirement.values.some((value) => value === memberValue(record, source.records, requirement.member)));
-      if (refused.length) throw new RunStop("element_requirement", interleave(texts.element_requirement, [shortMember(source.records, requirement.member), JSON.stringify(requirement.values), refused.map((record) => recordName(record, source)).join(texts.list_separator)]));
-    }
     if (many.max_items === undefined || split) return;
     const shared = this.sharedCount(input.step, many);
     if (selected.length + shared > many.max_items) throw new RunStop("element_limit", interleave(texts.element_limit, [String(many.max_items), [input.member, ...many.max_items_shared_with ?? []].join(texts.list_separator), String(selected.length + shared)]));
@@ -821,14 +844,15 @@ class Execution {
     for (const condition of stated) if (condition.compare === compareModes.child_list) records = await this.childMatches(source, records, condition);
     const member = setInput === undefined ? undefined : this.memberDocument(setInput);
     const selectedBy = where.map((condition) => condition.member);
-    let excluded: Selection["excluded"];
-    for (const requirement of member?.many?.requires ?? []) {
-      const keep = records.filter((record) => requirement.values.some((value) => value === memberValue(record, source.records, requirement.member)));
+    const excluded: Excluded[] = [];
+    const rules = member?.records;
+    for (const [taken, requirement] of [...(rules?.requires ?? []).map((entry) => [true, entry] as const), ...(rules?.excludes ?? []).map((entry) => [false, entry] as const)]) {
+      const keep = records.filter((record) => accepted(record, source.records, requirement, taken));
       const dropped = records.filter((record) => !keep.includes(record));
-      if (dropped.length) excluded = { member: shortMember(source.records, requirement.member), values: requirement.values, names: dropped.map((record) => recordName(record, source, selectedBy)) };
+      if (dropped.length) excluded.push({ member: shortMember(source.records, requirement.member), values: requirement.values, names: dropped.map((record) => recordName(record, source, selectedBy)), taken, reason: rules!.reason });
       records = keep;
     }
-    return { records, where, undecided, ...(excluded === undefined ? {} : { excluded }) };
+    return { records, where, undecided, ...(excluded.length ? { excluded } : {}) };
   }
 
   private selection(step: PlanStep, source: IdentitySource, read: ListRead, found: Matching, callerScoped: boolean): Selection {
@@ -847,7 +871,8 @@ class Execution {
         const ordered = [...holding, ...values.filter((value) => !holding.includes(value))];
         return hint + (ordered.length ? interleave(texts.values_seen, [member, ordered.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "");
       }).join("");
-      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + seen);
+      const left = (excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("");
+      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen);
     }
     return {
       records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
@@ -1048,6 +1073,20 @@ class Execution {
     return at >= 0 && segments.slice(at + 1).some((segment) => parameter.test(segment));
   }
 
+  private takenRecords(goal: PlanStep, item: RunItem): void {
+    for (const input of this.plan.inputs) {
+      if (input.step !== goal.key || input.kind !== "identity") continue;
+      const rules = this.memberDocument(input)?.records;
+      const source = this.memberDocument(input)?.source;
+      if (rules === undefined || !isIdentitySource(source)) continue;
+      const records = this.anchorRecords(input.ref, item)?.records ?? [];
+      for (const [taken, requirement] of [...(rules.requires ?? []).map((entry) => [true, entry] as const), ...(rules.excludes ?? []).map((entry) => [false, entry] as const)]) {
+        const refused = records.filter((record) => !accepted(record, source.records, requirement, taken));
+        if (refused.length) throw new RunStop("element_requirement", interleave(taken ? texts.element_requirement : texts.record_not_taken, [shortMember(source.records, requirement.member), JSON.stringify(requirement.values), refused.map((record) => recordName(record, source)).join(texts.list_separator), rules.reason]), undefined, undefined, { operation: goal.operation, input: input.ref, basis: rules.basis });
+      }
+    }
+  }
+
   private unlistedTarget(goal: PlanStep, item: RunItem): void {
     const path = this.deps.corpus.operation(goal.operation)?.path ?? "";
     for (const input of this.plan.inputs) {
@@ -1107,6 +1146,7 @@ class Execution {
         const values = assemble(entries, await this.slots(goal.operation), unplaced);
         const misplaced = unplaced.filter((member) => this.plan.inputs.find((input) => input.step === goal.key && input.member === member)?.state !== "fixed");
         if (misplaced.length) throw new RunStop("value_unplaceable", interleave(texts.value_unplaceable, [[...new Set(misplaced)].join(texts.list_separator), goal.operation]));
+        if (item.steps.get(goal.key) === undefined) this.takenRecords(goal, item);
         if (goal.effect === "read") {
           if (conditional !== undefined) { stalled = true; break; }
           const list = this.tracked(goal) ? undefined : this.ownList(goal.operation);
@@ -1368,7 +1408,7 @@ class Execution {
       return;
     }
     this.run.status = outcome.status === "failed" || outcome.status === "refused" ? "failed" : "stopped";
-    const where = interleave(texts.step_item, [goal.key, item.name]);
+    const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
     this.run.stop = limit ? { reason: "failure_limit", detail: interleave(texts.failure_limit, [String(limits.skip_failures.max_consecutive), where]) } : { reason: outcome.status, detail: where };
     this.release(texts.not_sent);
   }

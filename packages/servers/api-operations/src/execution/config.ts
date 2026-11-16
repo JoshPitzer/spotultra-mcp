@@ -3,6 +3,7 @@ import codes from "../../config/execution/codes.json" with { type: "json" };
 import downloads from "../../config/execution/downloads.json" with { type: "json" };
 import invoke from "../../config/execution/invoke.json" with { type: "json" };
 import references from "../../config/execution/references.json" with { type: "json" };
+import files from "../../config/execution/files.json" with { type: "json" };
 import projection from "../../config/execution/projection.json" with { type: "json" };
 import results from "../../config/execution/results.json" with { type: "json" };
 import serviceErrors from "../../config/execution/service-errors.json" with { type: "json" };
@@ -11,4 +12,4 @@ import tickets from "../../config/execution/tickets.json" with { type: "json" };
 import transport from "../../config/execution/transport.json" with { type: "json" };
 import xml from "../../config/execution/xml.json" with { type: "json" };
 
-export const executionConfig = { addresses, codes, downloads, invoke, projection, references, results, service_errors: serviceErrors, settings, tickets, transport, xml };
+export const executionConfig = { files, addresses, codes, downloads, invoke, projection, references, results, service_errors: serviceErrors, settings, tickets, transport, xml };

@@ -214,7 +214,8 @@
     "lookup_name_with_match": [
       " To name the principal instead of giving its ID, answer with match on one of: ",
       ""
-    ]
+    ],
+    "file_not_allowed": "only a request-body input the person writes takes a file; this input is answered with value"
   },
   "fields": {
     "goal": "goal",

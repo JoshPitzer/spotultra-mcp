@@ -260,7 +260,8 @@
     "The operation accepts only records whose ",
     " is one of ",
     "; these named records are not: ",
-    ""
+    ". Why: ",
+    " Nothing was sent."
   ],
   "element_limit": [
     "The operation accepts at most ",
@@ -577,5 +578,21 @@
   "part_of_text_remedy": " If the person meant part of the text, state the condition as contains, starts_with or ends_with with their words and plan again.",
   "discarded": "The pending confirmation was discarded at the client's request. Nothing was sent, and the writes it listed are released. Plan again to start over.",
   "discarded_after_writes": "The pending confirmation was discarded at the client's request. The writes it listed were not sent and are released. Writes this run sent earlier are done and stay as they are; each is listed with its outcome.",
-  "discarded_note": "Not sent, because the confirmation was discarded."
+  "discarded_note": "Not sent, because the confirmation was discarded.",
+  "excludes_excluded": [
+    "Records left out because the operation does not take records whose ",
+    " is one of ",
+    ": "
+  ],
+  "excluded_reason": [
+    ". Why: ",
+    ""
+  ],
+  "record_not_taken": [
+    "The operation does not take records whose ",
+    " is one of ",
+    "; this named record is one: ",
+    ". Why: ",
+    " Nothing was sent."
+  ]
 }

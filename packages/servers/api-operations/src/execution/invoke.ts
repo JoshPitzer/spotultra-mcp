@@ -3,6 +3,7 @@ import type { ComposeAttempt, ComposedInvocation, DownloadedFile, InvocationCont
 import { RequestCompositionError } from "../requests/index.js";
 import { shared } from "../shared/config.js";
 import { composeOperation, requireOperationDigest } from "./compose.js";
+import { fileValues } from "./executor/files.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
@@ -117,7 +118,8 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   const invoker: OperationInvoker = {
     async compose(target: InvocationTarget): Promise<ComposeAttempt> {
       try {
-        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: target.values });
+        const local = target.from_file === undefined ? undefined : await fileValues(parts, await parts.resolver.load(target.plane, target.id), target.from_file, target.values);
+        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: local === undefined ? target.values : { ...target.values, ...local.values } }, undefined, local?.shown);
         const display = ticket.request.display as unknown as Readonly<Record<string, unknown>>;
         const composed: ComposedInvocation = Object.freeze({ plane: target.plane, id: target.id, effect: ticket.operation.entry.effect, display, sha256: requestDigest(display) });
         tickets.set(composed, ticket);
