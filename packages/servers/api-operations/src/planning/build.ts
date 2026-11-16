@@ -13,7 +13,7 @@ import {
   type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
 import { excludesValues, fragmentOperatorsFor, operatorsFor, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { mapAllowedValue, statedAlone, statedIn } from "./words.js";
+import { mapAllowedValue, standing, statedIn } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -156,6 +156,8 @@ class Planner {
   private readonly unanswerable = new Set<string>();
   private readonly unfiltered = new Map<string, string[]>();
   private kinUsed = false;
+  private readonly lists = new Map<string, JsonObject>();
+  private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: Readonly<Record<string, string>> }>();
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {}
 
@@ -556,7 +558,9 @@ class Planner {
   }
 
   private async condition(setRef: string, conditionRef: string, condition: ListCondition, raw: JsonValue, said: string, depth: number, child: boolean, element: boolean, beside: Beside): Promise<SetCondition> {
-    const base = { member: condition.member, compare: condition.compare, applied: condition.applied, ref: conditionRef, ...(condition.filter === undefined ? {} : { filter: condition.filter }) };
+    const sent = { member: condition.member, compare: condition.compare, applied: condition.applied, ref: conditionRef, ...(condition.filter === undefined ? {} : { filter: condition.filter }) };
+    const read = { member: condition.member, compare: condition.compare, applied: words.applied_after_reading as SetCondition["applied"], ref: conditionRef };
+    const base = element ? read : sent;
     if (condition.child !== undefined) return this.childCondition(setRef, conditionRef, base, condition.child, raw, said, depth);
     const override = this.answer(conditionRef);
     if (override?.token !== undefined) {
@@ -576,11 +580,13 @@ class Planner {
       if (perRecord(condition)) formInvalid(conditionRef, reasons.where_per_record);
       const of: SetCondition[] = [];
       for (const [index, value] of several.values.entries()) of.push(await this.condition(setRef, ref(conditionRef, refs.element_marker + String(index)), condition, value, givenSaid, depth, child, true, beside));
-      return { ...base, alternatives: { operator: several.operator, of } };
+      return { ...read, alternatives: { operator: several.operator, of } };
     }
     const fragment = fragmentOperators(condition).length ? parseFragment(given, conditionRef, condition.compare) : undefined;
     if (fragment !== undefined) {
-      if (!fragment.tests!.every((test) => typeof test.operand === "string" && statedAlone(test.operand, givenSaid))) fragmentNotStated(conditionRef);
+      const stands = fragment.tests!.map((test) => typeof test.operand === "string" ? standing(test.operand, givenSaid) : "absent");
+      if (stands.includes("absent")) notStated(conditionRef);
+      if (stands.includes("inside")) fragmentNotStated(conditionRef);
       return { ...base, ...fragment };
     }
     if (isObject(given) && fragmentOperatorsFor(condition.compare).length) formInvalid(conditionRef, reasons.where_whole);
@@ -755,10 +761,7 @@ class Planner {
     const list = await this.listOf(source);
     const goal = context.goalIndex !== undefined;
     const narrow = await Promise.all((source.select_by ?? []).map(async (entry) => ({ member: shortMember(source.records, entry.member), values: [...await this.corpus.enumValues(entry.enum_ref)] })));
-    const conditions = goal && list !== undefined ? await this.offeredConditions(list) : [];
-    const children = conditions.some((condition) => condition.compare === compareModes.child_list);
-    const several = goal && (list?.conditions ?? []).some((condition) => !perRecord(condition) && valueOperatorsFor(condition.compare, true).length > 0);
-    const fragments = goal && (list?.conditions ?? []).some((condition) => fragmentOperators(condition).length > 0);
+    const listed = goal && list !== undefined ? await this.listConditions(source, list) : undefined;
     const candidates = this.sameAsCandidates(ref(context.key, member.member), source);
     return {
       ref: ref(context.key, member.member), kind: "identity",
@@ -768,11 +771,27 @@ class Planner {
         match: source.match_on.map((entry) => shortMember(source.records, entry)),
         ...(narrow.length ? { narrow_by: narrow } : {}),
         id: shortMember(source.records, source.identity),
-        ...(goal ? { set: { conditions: conditions as unknown as JsonValue, ...(several ? { several_values: texts.several_values_says } : {}), ...(fragments ? { fragment: texts.fragment_says } : {}), ...(children ? { child_list: texts.child_list_says } : {}), ...(member.many === undefined ? {} : { fills_list: true, ...(member.many.max_items === undefined ? {} : { max_items_per_request: member.many.max_items }) }) } } : {}),
+        ...(goal ? { set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(member.many === undefined ? {} : { fills_list: true, ...(member.many.max_items === undefined ? {} : { max_items_per_request: member.many.max_items }) }) } } : {}),
         ...(member.many !== undefined ? { each: true } : {}),
         ...(candidates.length ? { same_as: candidates } : {}),
       },
     };
+  }
+
+  private async listConditions(source: IdentitySource, list: ListEntry): Promise<string> {
+    const supplier = this.corpus.valueSource(source.operation);
+    const key = isLoaded(supplier) && (supplier.document.lists ?? []).length > 1 ? ref(source.operation, source.records) : source.operation;
+    if (this.lists.has(key)) return key;
+    const conditions = await this.offeredConditions(list);
+    const children = conditions.some((condition) => condition.compare === compareModes.child_list);
+    const several = list.conditions.some((condition) => !perRecord(condition) && valueOperatorsFor(condition.compare, true).length > 0);
+    const fragments = list.conditions.some((condition) => fragmentOperators(condition).length > 0);
+    const bounds = list.conditions.some((condition) => takesOperators(condition.compare));
+    this.lists.set(key, {
+      list: listLabel(source), conditions: conditions as unknown as JsonValue,
+      ...(several ? { several_values: texts.several_values_says } : {}), ...(fragments ? { fragment: texts.fragment_says } : {}), ...(bounds ? { bounds: texts.bounds_says } : {}), ...(children ? { child_list: texts.child_list_says } : {}),
+    });
+    return key;
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
@@ -792,7 +811,6 @@ class Planner {
   }
 
   private async offeredConditions(list: ListEntry): Promise<JsonObject[]> {
-    const detailed = list.conditions.filter((condition) => condition.child !== undefined).length <= limits.max_child_lists_detailed;
     const offered: JsonObject[] = [];
     for (const condition of list.conditions) {
       const child = condition.child;
@@ -801,7 +819,7 @@ class Planner {
       if (inner === undefined) continue;
       offered.push({
         member: conditionKey(list, condition), compare: condition.compare, list: this.corpus.operation(child.operation)?.name ?? child.operation, operators: [...operatorsFor(condition.compare)],
-        ...(detailed ? { conditions: await Promise.all(inner.conditions.filter(inChildList).map((entry) => this.offeredCondition(inner, entry, true))) } : {}),
+        conditions: inner.conditions.filter(inChildList).map((entry) => conditionKey(inner, entry)),
       });
     }
     return offered;
@@ -842,7 +860,11 @@ class Planner {
       this.record(this.base(context, member, required, "fixed", { binding: { kind: "value", value: allowed[0]! } }));
       return;
     }
-    if (!required) { this.record(this.base(context, member, required, "left_out")); return; }
+    if (!required) {
+      this.fixedOptions.set(key, { values: allowed, ...(member.meanings === undefined ? {} : { meanings: member.meanings }) });
+      this.record(this.base(context, member, required, "left_out"));
+      return;
+    }
     this.record(this.base(context, member, required, "unresolved"));
     this.questions.push(question());
   }
@@ -861,7 +883,15 @@ class Planner {
     };
   }
 
-  private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string): void {
+  private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
+    const violations = context.form.violations?.(member.member, value) ?? [];
+    if (!violations.length) return;
+    const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
+    const sentences = violations.map((violation) => interleave(says[violation.bound ?? violation.code] ?? says.other!, [violation.expected ?? violation.bound ?? violation.code]));
+    formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), sentences.join(texts.list_separator)]) + remedy);
+  }
+
+  private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string): void {
     const key = ref(context.key, member.member);
     const answer = this.answer(key);
     if (answer !== undefined) {
@@ -873,6 +903,7 @@ class Planner {
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       if ((exact || member.existing !== undefined || member.accepts !== undefined) && !statedIn(answer.value, said)) notStated(key);
+      this.checkValue(context, member, key, answer.value, remedy);
       this.record(this.base(context, member, required, "stated", { binding: { kind: "value", value: answer.value }, ...this.provenance(answer) }));
       return;
     }
@@ -907,6 +938,7 @@ class Planner {
     if (answer === undefined) { this.record(this.base(context, member, required, "left_out")); return; }
     if (context.consumer !== undefined) requireSaid(answer, key);
     if (answer.value === undefined) formInvalid(key, reasons.value_required);
+    this.checkValue(context, member, key, answer.value);
     this.record(this.base(context, member, required, "stated", { binding: { kind: "value", value: answer.value }, ...this.provenance(answer) }));
   }
 
@@ -950,9 +982,14 @@ class Planner {
     const key = ref(context.key, member.member);
     const given = Object.hasOwn(this.request.answers, key) ? this.request.answers[key]! : undefined;
     const named = given?.match !== undefined;
-    if (given !== undefined && !named) { this.person(context, member, required, true); return; }
     const by = this.label(context, lookup.by);
     const kind = await this.lookupKind(context, lookup.by, known);
+    if (given !== undefined && !named) {
+      const listed = kind !== undefined && Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
+      const remedy = listed === undefined ? "" : await this.corpus.lookupEnabled(listed.operation) ? interleave(reasons.lookup_name_with_match, [matchNames(listed).join(texts.list_separator)]) : texts.sentence_separator + interleave(texts.gap_lookup_off, [this.label(context, member.member), String(kind)]);
+      this.person(context, member, required, true, undefined, remedy);
+      return;
+    }
     if (kind === undefined) {
       if (named) formInvalid(key, reasons.lookup_kind_first + by);
       const sibling = context.loaded.document.members.find((entry) => entry.member === lookup.by);
@@ -1296,11 +1333,12 @@ class Planner {
     const plan_sha256 = digestHex(JSON.stringify(canonical({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) })));
     const optional = this.inputs.filter((input) => input.state === "left_out" && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
-      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }) };
+      const fixed = this.fixedOptions.get(input.ref);
+      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: { ...fixed.meanings } }) }) };
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === "hand_over");
     return Object.freeze({
-      proposed: Object.freeze(proposed), optional: Object.freeze(optional),
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(Object.fromEntries(this.lists)),
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
       ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }), ...(this.once.length ? { once: this.once } : {}) } }),
       follow_ups: this.followUps(),

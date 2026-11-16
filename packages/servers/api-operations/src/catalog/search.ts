@@ -32,9 +32,27 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
   };
 }
 
-function searchable(entry: CatalogEntry): string {
-  return normalized([entry.id, entry.plane, entry.capability, entry.operation, entry.method, entry.path, entry.host, entry.effect,
-    entry.execution_identity, entry.summary, ...entry.search_terms].join(search.token_joiner));
+interface Searchable {
+  readonly all: string;
+  readonly ranked: readonly { readonly text: string; readonly weight: number }[];
+}
+
+function searchable(entry: CatalogEntry): Searchable {
+  const weights = search.weights;
+  return {
+    all: normalized([entry.id, entry.plane, entry.capability, entry.operation, entry.method, entry.path, entry.host, entry.effect,
+      entry.execution_identity, entry.summary, ...entry.search_terms].join(search.token_joiner)),
+    ranked: [
+      { text: normalized([entry.operation, entry.capability].join(search.token_joiner)), weight: weights.name },
+      { text: normalized([entry.summary, ...entry.search_terms].join(search.token_joiner)), weight: weights.summary },
+      { text: normalized(entry.path), weight: weights.path },
+    ],
+  };
+}
+
+function score(text: Searchable | undefined, tokens: readonly string[]): number {
+  if (text === undefined) return 0;
+  return tokens.reduce((total, token) => total + (text.ranked.find((field) => field.text.includes(token))?.weight ?? search.weights.other), 0);
 }
 
 function pageValid(offset: number, limit: number): boolean {
@@ -46,8 +64,10 @@ export function createCatalogSearch(entries: readonly CatalogEntry[]): (query?: 
   return async (query = "", offset = 0, limit = limits.default_page_size, filters = {}) => {
     if (typeof query !== "string" || !pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
     const tokens = normalized(query).split(search.token_joiner).filter(Boolean);
-    const found = filterCatalog(entries, filters).filter((entry) => tokens.every((token) => text.get(entry.id)?.includes(token)));
-    const matched = [...found.filter((entry) => entry.retired === undefined), ...found.filter((entry) => entry.retired !== undefined)];
+    const found = filterCatalog(entries, filters).filter((entry) => tokens.every((token) => text.get(entry.id)?.all.includes(token)));
+    const ranks = new Map(found.map((entry, index) => [entry.id, { index, score: score(text.get(entry.id), tokens) }]));
+    const ordered = [...found].sort((left, right) => ranks.get(right.id)!.score - ranks.get(left.id)!.score || ranks.get(left.id)!.index - ranks.get(right.id)!.index);
+    const matched = [...ordered.filter((entry) => entry.retired === undefined), ...ordered.filter((entry) => entry.retired !== undefined)];
     const items = matched.slice(offset, offset + limit).map(catalogSummary);
     const next = offset + items.length;
     return { query, filters: { ...filters }, total: matched.length, offset, limit, items, next_offset: next < matched.length ? next : null };

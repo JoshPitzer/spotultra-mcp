@@ -29,16 +29,20 @@ function edged(character: string | undefined): boolean {
   return character !== undefined && fragmentEdge.test(character);
 }
 
-export function statedAlone(fragment: string, said: string): boolean {
+export type Standing = "alone" | "inside" | "absent";
+
+export function standing(fragment: string, said: string): Standing {
   const needle = normalized(fragment);
   const text = normalized(said);
-  if (needle.length === 0) return false;
+  if (needle.length === 0) return "absent";
+  let found = false;
   for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+    found = true;
     const before = [...text.slice(0, at)].at(-1);
     const after = [...text.slice(at + needle.length)][0];
-    if (!edged(before) && !edged(after)) return true;
+    if (!edged(before) && !edged(after)) return "alone";
   }
-  return false;
+  return found ? "inside" : "absent";
 }
 
 function splitWords(value: string): string {

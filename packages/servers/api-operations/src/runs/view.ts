@@ -479,6 +479,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...onceView(run),
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { items: capped(items).map((item) => itemView(run, item, targets)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
+    ...(run.questions.length && Object.keys(run.plan.lists).length ? { lists: json(run.plan.lists) } : {}),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...withheldView(run),
     ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: run.stop.detail, ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),

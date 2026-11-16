@@ -226,3 +226,56 @@ test("the run fills the definition, shows each part by path, size and SHA-256 in
   assert.deepEqual(state.sent.map((entry) => entry.body), [{ displayName: "Sales copy", type: "Report", definition: state.definition }]);
   for (const entry of state.definition.parts) assert.equal(JSON.stringify(done).includes(entry.payload), false);
 });
+
+const refresh = {
+  document: "operation-contract", plane: "Fabric", spotultra_id: "900", operation: "Things_Refresh", method: "POST", path: "/v1/workspaces/{workspaceId}/refreshes", host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
+  path_parameters: { members: [{ name: "workspaceId", type: "string", required: true, format: "uuid" }] },
+  body: { required: false, root: { type: "object" }, additional_properties_allowed: false, members: [{ name: "notifyOption", type: "string", required: true }, { name: "retryCount", type: "integer", required: false }] },
+  response: { variants: [{ status: 202, lifecycle: { kind: "accepted_untrackable" } }] },
+};
+
+async function withRefresh(t) {
+  return setup(t, 30000, async (root) => {
+    await write(root, "index.json", { ids: { fabric: Object.fromEntries(["365", "344", "900"].map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }])) } });
+    await write(root, "fabric/900/operation-contract/operation-contract.json", refresh);
+    await write(root, "fabric/900/what-it-does.md", "---\ncapability: things/thing/Things_Refresh\npath: /v1/workspaces/{workspaceId}/refreshes\n---\n\n## What it does\n\nThings_Refresh.\n");
+    await write(root, "fabric/900/search-terms.md", "## Search terms\n\n1. Things_Refresh\n");
+    await write(root, "fabric/900/operation-contract/operation-contract-value-source.json", { document: shape.documents.operation, plane: "Fabric", spotultra_id: "900", rules: "value-source-rules.json", members: [member("path_parameters:workspaceId", true, "person"), member("body:notifyOption", false, "person"), member("body:retryCount", false, "option")] });
+    await write(root, "fabric/900/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "900", members: [] });
+  });
+}
+
+test("a required member of an optional body is demanded only when a body is sent, and the form says so", async (t) => {
+  const { runtime } = await withRefresh(t);
+  const sha = runtime.catalog.entry("fabric/900").contract_sha256;
+  const compose = (input) => operationHandlers.operation_compose(runtime, { id: "fabric/900", operation_sha256: sha, input: { "path:workspaceId": workspaceA, ...input } }, signal);
+  const bare = await compose({});
+  assert.equal(bare.error, undefined);
+  assert.equal(bare.request.body ?? null, null);
+  const full = await compose({ "body:notifyOption": "NoNotification" });
+  assert.deepEqual(full.request.body, { notifyOption: "NoNotification" });
+  const partial = await compose({ "body:retryCount": 2 });
+  assert.match(JSON.stringify(partial), /"key":"body:notifyOption","path":"notifyOption","code":"missing_required"/u);
+  assert.equal(partial.request, undefined);
+  const form = await operationHandlers.operation_form(runtime, { id: "fabric/900" }, signal);
+  const slot = form.slots.find((entry) => entry.key === "body:notifyOption");
+  assert.deepEqual([slot.required, slot.required_when_body_sent], [false, true]);
+  assert.equal(form.slots.find((entry) => entry.key === "body:retryCount").required_when_body_sent, undefined);
+  const said = "refresh the things in workspace A";
+  const request = { goal: { operations: ["fabric/900"], need: { said } }, answers: { "g1/path_parameters:workspaceId": { from: "person", said, value: workspaceA } } };
+  const plan = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.equal(plan.runnable, true);
+  const pending = await operationHandlers.operation_run(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.confirmation.writes[0].shown[0].body ?? null, null);
+});
+
+test("a stated value that the input's contract cannot take is refused when the plan is made, naming what is wrong", async (t) => {
+  const { runtime, request } = await planned(t);
+  const wrong = { ...request, answers: { ...request.answers, "g2/path_parameters:workspaceId": { from: "person", said: "copy it to the workspace named Finance", value: "Finance" } } };
+  const refused = await operationHandlers.operation_plan(runtime, wrong, signal).then((reply) => reply, (error) => error);
+  assert.equal(refused.code ?? refused.error?.code, "answer_form_invalid");
+  assert.match(refused.message ?? refused.error?.message, /g2\/path_parameters:workspaceId does not fit that input: the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
+  const fine = await operationHandlers.operation_plan(runtime, request, signal);
+  assert.equal(fine.runnable, true);
+});

@@ -1,4 +1,5 @@
 {
   "token_separator": { "source": "[^\\p{L}\\p{N}]+", "flags": "gu" },
-  "token_joiner": " "
+  "token_joiner": " ",
+  "weights": { "name": 4, "summary": 2, "path": 1, "other": 1 }
 }

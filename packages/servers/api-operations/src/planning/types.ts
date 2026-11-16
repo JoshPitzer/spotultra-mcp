@@ -130,6 +130,8 @@ export interface OptionalInput {
   readonly ref: string;
   readonly kind: ValueKind;
   readonly match?: readonly string[];
+  readonly values?: readonly JsonValue[];
+  readonly meanings?: Readonly<Record<string, string>>;
 }
 
 export interface PlanKin {
@@ -197,6 +199,7 @@ export interface Plan {
   readonly blocked: readonly Blocked[];
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
+  readonly lists: Readonly<Record<string, JsonObject>>;
   readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean; readonly outer?: string; readonly once?: readonly string[] };
   readonly follow_ups: readonly FollowUp[];
   readonly operations: readonly PlannedOperation[];
@@ -217,9 +220,16 @@ export interface PlanningOperation {
   readonly retired?: string;
 }
 
+export interface ValueViolation {
+  readonly code: string;
+  readonly bound?: string;
+  readonly expected?: string;
+}
+
 export interface PlanningForm {
   readonly slot_keys: ReadonlySet<string>;
   readonly server_keys: ReadonlySet<string>;
+  violations?(member: string, value: JsonValue): readonly ValueViolation[];
 }
 
 export interface PlanningCorpus {

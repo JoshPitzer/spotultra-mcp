@@ -361,9 +361,21 @@ test("the conditions offered for a set show the lookup only for the kinds that a
   const offered = async (granted) => {
     const { plan } = await setup(t, granted);
     const made = await plan({ goal: { operations: ["fabric/24"], need: { said } }, answers: { "g1/path_parameters:connectionId": answer({ value: connection }) } });
-    return question(made, "g1/path_parameters:connectionRoleAssignmentId").answer_forms.set.conditions.find((entry) => entry.member === "principal.id");
+    return made.lists[question(made, "g1/path_parameters:connectionRoleAssignmentId").answer_forms.set.conditions_in].conditions.find((entry) => entry.member === "principal.id");
   };
   assert.deepEqual((await offered(["User.ReadBasic.All"])).lookup, { by: "principal.type", match: { User: ["displayName", "userPrincipalName", "mail"] }, says: texts.lookup_condition_says });
   assert.equal((await offered(undefined)).lookup, undefined);
   assert.equal((await offered(undefined)).gap, "external:microsoft-entra");
+});
+
+test("a name given as the principal's ID is refused when the plan is made, with the ways forward for that kind", async (t) => {
+  const off = await setup(t, undefined);
+  const named = { value: "C11 Finance Analysts", said: "give C11 Finance Analysts the role" };
+  const refused = await refusal(off.plan(grant(asKind("Group", named))));
+  assert.equal(refused.code, "answer_form_invalid");
+  assert.match(refused.message, /the value "C11 Finance Analysts" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
+  assert.match(refused.message, /directory lookup is not enabled for that kind of principal\. There are three ways forward/u);
+  const on = await setup(t, both);
+  const enabled = await refusal(on.plan(grant(asKind("Group", named))));
+  assert.match(enabled.message, /it is not in the format the input takes \(uuid\)\. To name the principal instead of giving its ID, answer with match on one of: displayName, mail/u);
 });

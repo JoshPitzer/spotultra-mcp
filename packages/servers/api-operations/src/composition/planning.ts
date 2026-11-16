@@ -1,14 +1,38 @@
 import type { OperationCatalog } from "../catalog/index.js";
 import { executorSettings } from "../execution/index.js";
-import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm } from "../planning/index.js";
+import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
+import { validateValue, type RequestViolation, type ResolvedDescriptor } from "../requests/index.js";
 import type { OperationExecutor } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { isObject, type JsonValue } from "../shared/json.js";
-import { isLoaded, type HandOver, type JobState, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
+import { isLoaded, memberWithin, slotKeyOf, type HandOver, type JobState, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
+import { sourcesConfig } from "../sources/config.js";
+import { requestsConfig } from "../requests/config.js";
+import { planningConfig } from "../planning/config.js";
 
 interface FormSlot {
   readonly key?: unknown;
   readonly server_owned?: unknown;
+  readonly descriptor?: ResolvedDescriptor;
+}
+
+function described(descriptor: ResolvedDescriptor | undefined, path: readonly string[]): ResolvedDescriptor | undefined {
+  let current = descriptor;
+  for (const segment of path) {
+    const marker = sourcesConfig.addresses.array_marker;
+    const many = segment.endsWith(marker);
+    const found = current?.members?.find((member) => member.name === (many ? segment.slice(0, -marker.length) : segment));
+    current = many ? found?.items : found;
+    if (current === undefined) return undefined;
+  }
+  return current;
+}
+
+function expected(descriptor: ResolvedDescriptor, violation: RequestViolation): string | undefined {
+  const bounds: Readonly<Record<string, unknown>> = descriptor as unknown as Readonly<Record<string, unknown>>;
+  if (violation.bound !== undefined) return bounds[violation.bound] === undefined ? undefined : String(bounds[violation.bound]);
+  if (descriptor.permitted_values !== undefined && violation.code === requestsConfig.violations.codes.value_not_permitted) return descriptor.permitted_values.map(String).join(planningConfig.texts.list_separator);
+  return violation.code === requestsConfig.violations.codes.wrong_type ? descriptor.type : undefined;
 }
 
 export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>): PlanningCorpus {
@@ -20,7 +44,17 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     const document: unknown = JSON.parse(reply.text);
     const slots = isObject(document) && Array.isArray(document.slots) ? document.slots as readonly FormSlot[] : [];
     const keys = (owned: boolean) => new Set(slots.filter((slot) => typeof slot.key === "string" && (slot.server_owned === true) === owned).map((slot) => slot.key as string));
-    return Object.freeze({ slot_keys: keys(false), server_keys: keys(true) });
+    const open = keys(false);
+    const violations = (member: string, value: JsonValue): readonly ValueViolation[] => {
+      const key = slotKeyOf(member, open);
+      const slot = key === undefined ? undefined : slots.find((candidate) => candidate.key === key);
+      const descriptor = key === undefined ? undefined : described(slot?.descriptor, memberWithin(key, member));
+      if (key === undefined || descriptor === undefined) return [];
+      const found: RequestViolation[] = [];
+      validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
+      return found.map((violation) => { const stated = expected(descriptor, violation); return { code: violation.code, ...(violation.bound === undefined ? {} : { bound: violation.bound }), ...(stated === undefined ? {} : { expected: stated }) }; });
+    };
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), violations });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

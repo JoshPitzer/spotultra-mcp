@@ -13,7 +13,9 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
   const fixed = operation.entry.fixed_query ?? {};
   const slots = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument, operation.entry.wire_policy as RequestWirePolicy | undefined).map((slot) => {
     const fixedValue = slot.location === "query" && Object.hasOwn(fixed, slot.name) ? fixed[slot.name] : undefined;
-    return fixedValue === undefined ? slot : { ...slot, server_owned: true, descriptor: { ...slot.descriptor, fixedValue } };
+    const whenSent = slot.location === "body" && slot.required && operation.contract.body?.required !== true;
+    const shown = whenSent ? { ...slot, required: false, required_when_body_sent: true } : slot;
+    return fixedValue === undefined ? shown : { ...shown, server_owned: true, descriptor: { ...slot.descriptor, fixedValue } };
   });
   return {
     plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,

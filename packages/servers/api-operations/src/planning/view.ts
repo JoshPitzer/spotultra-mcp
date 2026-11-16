@@ -31,6 +31,7 @@ export function planView(plan: Plan): JsonObject {
     questions: plan.questions as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
     ...(plan.optional.length ? { optional: plan.optional as unknown as JsonValue } : {}),
+    ...(Object.keys(plan.lists).length ? { lists: plan.lists as unknown as JsonValue } : {}),
     blocked: plan.blocked as unknown as JsonValue,
   };
 }

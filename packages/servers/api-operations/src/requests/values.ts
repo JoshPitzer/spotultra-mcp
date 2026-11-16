@@ -50,9 +50,10 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     values[key] = value;
   }
   deriveDirectDiscriminators(input.contract, input.enums, values, new Set(known.keys()), new Set(supplied), violations);
+  const bodyDemanded = input.contract.body?.required === true || slots.some((slot) => slot.location === "body" && readOwnDataValue(values, slot.key).present);
   for (const slot of slots) {
     const found = readOwnDataValue(values, slot.key);
-    if (slot.required && !found.present) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
+    if (slot.required && !found.present && (slot.location !== "body" || bodyDemanded)) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
     if (!found.present || binaryRoot && slot.key === BODY_ROOT) continue;
     validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits);
   }

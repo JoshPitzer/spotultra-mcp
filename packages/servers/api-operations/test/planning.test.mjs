@@ -9,6 +9,11 @@ function plan(goal, answers) {
   return buildPlan(corpus, parsePlanRequest({ goal, ...(answers === undefined ? {} : { answers }) }));
 }
 
+function setOf(result, ref) {
+  const forms = (ref === undefined ? result.questions[0] : result.questions.find((question) => question.ref === ref)).answer_forms.set;
+  return { ...forms, ...(forms.conditions_in === undefined ? {} : result.lists[forms.conditions_in]) };
+}
+
 function goal(operations, need = "move every report in workspace ABC into the Archive folder") {
   return { operations, need: { said: need } };
 }
@@ -232,7 +237,7 @@ const kelly = { from: "person", said: kellySaid, set: { where: { "principal.user
 
 test("a set question offers members three and more levels deep by their short member, with an external identity marked as a gap", async () => {
   const result = await plan(goal(["fabric/77"], kellySaid));
-  const offered = result.questions.find((question) => question.ref === "g1/path_parameters:workspaceRoleAssignmentId").answer_forms.set.conditions;
+  const offered = setOf(result, "g1/path_parameters:workspaceRoleAssignmentId").conditions;
   assert.deepEqual(offered.filter((condition) => condition.member.split(".").length > 2), [
     { member: "principal.userDetails.userPrincipalName", compare: "value", operators: text },
     { member: "principal.groupDetails.groupType", compare: "value", operators: text },
@@ -379,7 +384,9 @@ test("a plan whose goal or lookup would go through a retired operation is refuse
 test("a set question offers top-level and nested text value conditions by their short member", async () => {
   const result = await plan(goal(["fabric/3"]));
   const items = result.questions.find((question) => question.ref === "g1/body:items");
-  const values = items.answer_forms.set.conditions.filter((condition) => condition.compare === "value");
+  assert.equal(items.answer_forms.set.conditions_in, "fabric/2");
+  assert.equal(items.answer_forms.set.conditions, undefined);
+  const values = setOf(result, "g1/body:items").conditions.filter((condition) => condition.compare === "value");
   assert.deepEqual(values, ["displayName", "configuredBy", "connectionDetails.type", "tags[].displayName", "users[].identifier", "subscriptions[].title", "subscriptions[].users[].identifier", "subscriptions[].users[].role", "admins[]"]
     .map((member) => ({ member, compare: "value", operators: text })));
 });
@@ -469,7 +476,8 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   });
   assert.deepEqual(tests(result)[0].slice(2, 4), [[{ operator: "before", operand: "2026-01-01" }], true]);
   const asked = await plan(goal(["fabric/71"], "delete connections"));
-  const conditions = asked.questions.find((question) => question.ref === "g1/path_parameters:connectionId").answer_forms.set.conditions;
+  const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
+  assert.match(asked.lists["fabric/70"].bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
   assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text });
@@ -484,7 +492,7 @@ function datasetSet(where, said = "every dataset whose refresh history has a rec
 
 test("a set question offers each child list of the records with that list's own conditions", async () => {
   const result = await plan(goal(["power-bi/184"], "refresh datasets"), inGroup);
-  const set = result.questions.find((question) => question.ref === datasetRef).answer_forms.set;
+  const set = setOf(result, datasetRef);
   assert.match(set.child_list, /at least one record/u);
   assert.match(set.child_list, /never means the latest/u);
   const offered = set.conditions.filter((condition) => condition.compare === "child_list");
@@ -493,9 +501,8 @@ test("a set question offers each child list of the records with that list's own 
   assert.equal(history.list, "Datasets_GetRefreshHistoryInGroup");
   assert.deepEqual(history.operators, ["where"]);
   assert.equal(history.or_absent, undefined);
-  assert.deepEqual(history.conditions.map((condition) => [condition.member, condition.compare]), [["refreshType", "fixed_values"], ["startTime", "date"], ["status", "value"]]);
-  assert.deepEqual(history.conditions[0].values, ["Scheduled", "OnDemand", "ViaApi"]);
-  assert.deepEqual(history.conditions[1].operators, ["before", "after", "absent"]);
+  assert.deepEqual(history.conditions, ["refreshType", "startTime", "status"]);
+  assert.match(set.child_list, /operation_describe of that list's operation/u);
 });
 
 test("a child-list condition on power-bi/160 against its refresh history power-bi/183 gives a runnable plan", async () => {
@@ -635,15 +642,15 @@ test("each value of an identity condition is looked up in its own step, ordered 
 
 test("a set question lists any_of and none_of on each condition that takes them, and says what they mean", async () => {
   const result = await plan(goal(["fabric/3"]));
-  const set = result.questions.find((question) => question.ref === "g1/body:items").answer_forms.set;
+  const set = setOf(result, "g1/body:items");
   assert.match(set.several_values, /a record without the field is selected too/u);
   assert.match(set.several_values, /no element has any of them/u);
   assert.ok(set.conditions.every((condition) => JSON.stringify(condition.operators) === JSON.stringify(condition.compare === "value" ? text : several)));
-  const perRecord = (await plan(goal(["fabric/49"], "tag items"))).questions[0].answer_forms.set;
+  const perRecord = setOf(await plan(goal(["fabric/49"], "tag items")));
   assert.equal(perRecord.several_values, undefined);
   assert.ok(perRecord.conditions.every((condition) => condition.operators === undefined));
-  const history = (await plan(goal(["power-bi/184"], "refresh datasets"), inGroup)).questions.find((question) => question.ref === datasetRef).answer_forms.set.conditions[2];
-  assert.deepEqual(history.conditions.map((condition) => condition.operators), [["any_of"], ["before", "after", "absent"], ["any_of", ...fragments]]);
+  const history = setOf(await plan(goal(["power-bi/184"], "refresh datasets"), inGroup), datasetRef).conditions[2];
+  assert.deepEqual(history.operators, ["where"]);
 });
 
 test("several values are refused for a condition looked up for each record, and none_of is refused inside a child list", async () => {
@@ -695,13 +702,14 @@ test("a text condition stated as contains, starts_with or ends_with gives one ru
   assert.deepEqual([input(whole, workspaceRef).binding.where[0].value, input(whole, workspaceRef).binding.where[0].tests], ["Test", undefined]);
 });
 
-test("a fragment the person did not state as a separate piece of text is refused", async () => {
+test("a fragment that is not in the person's words at all, or stands only inside a longer word, is refused with a text of its own", async () => {
   const alone = (error) => error.code === "answer_not_stated" && /separate piece of text/u.test(error.message);
-  await assert.rejects(workspaceSet("delete every workspace", { displayName: { contains: "Test" } }), alone);
+  const missing = (error) => error.code === "answer_not_stated" && /does not appear in the person's words/u.test(error.message) && !/separate piece of text/u.test(error.message);
+  await assert.rejects(workspaceSet("delete every workspace", { displayName: { contains: "Test" } }), missing);
   await assert.rejects(workspaceSet(containsTest, { displayName: { contains: "e" } }), alone);
   await assert.rejects(workspaceSet(containsTest, { displayName: { starts_with: "Tes" } }), alone);
   await assert.rejects(workspaceSet("delete every workspace whose name contains Testing", { displayName: { contains: "Test" } }), alone);
-  await assert.rejects(workspaceSet("delete every workspace whose name contains my-test", { displayName: { contains: "mytest" } }), alone);
+  await assert.rejects(workspaceSet("delete every workspace whose name contains my-test", { displayName: { contains: "mytest" } }), missing);
   assert.equal((await workspaceSet("delete every workspace whose name contains 'TEST'.", { displayName: { contains: "Test" } })).runnable, true);
   assert.equal((await workspaceSet("delete every workspace whose name ends with -old", { displayName: { ends_with: "-old" } })).runnable, true);
   assert.equal((await workspaceSet(containsTest, { displayName: "e" })).runnable, true);
@@ -724,13 +732,13 @@ test("a fragment answered on the condition's own ref is read the same way, and t
   const result = await workspaceSet(containsTest, { displayName: "Test" }, { [nameRef]: { from: "person", said: "I mean names that start with Test", value: { starts_with: "Test" } } });
   assert.deepEqual(input(result, workspaceRef).binding.where[0].tests, [{ operator: "starts_with", operand: "Test" }]);
   await assert.rejects(workspaceSet(containsTest, { displayName: "Test" }, { [nameRef]: { from: "person", said: "the other ones", value: { starts_with: "Test" } } }), { code: "answer_not_stated" });
-  const set = (await plan(goal(["fabric/71"], "delete connections"))).questions.find((question) => question.ref === connectionRef).answer_forms.set;
+  const set = setOf(await plan(goal(["fabric/71"], "delete connections")), connectionRef);
   assert.match(set.fragment, /separate piece of text/u);
   assert.match(set.fragment, /part of a name selects nothing/u);
   assert.deepEqual(set.conditions.find((condition) => condition.member === "displayName").operators, text);
   assert.deepEqual(set.conditions.find((condition) => condition.member === "timeZoneId"), { member: "timeZoneId", compare: "value", operators: several });
   assert.deepEqual(set.conditions.find((condition) => condition.member === lastUsed).operators, ["before", "after", "absent"]);
-  const noText = (await plan(goal(["fabric/49"], "tag items"))).questions[0].answer_forms.set;
+  const noText = setOf(await plan(goal(["fabric/49"], "tag items")));
   assert.equal(noText.conditions.some((condition) => condition.compare === "value"), noText.fragment !== undefined);
 });
 
@@ -887,4 +895,48 @@ test("a runnable plan whose set is written to says the confirmation will offer t
   assert.match(written.set.on_failure, /second digest that carries on past records the service refuses/u);
   const read = planView(await plan(goal(["fabric/2"], "what is in every workspace"), { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" } }));
   assert.equal(read.set.on_failure, undefined);
+});
+
+test("the conditions of a list are carried once in the plan, and every question on that list refers to them", async () => {
+  const result = await plan(goal(["fabric/3", "fabric/52"], "do something with items"));
+  const onItems = result.questions.filter((question) => question.answer_forms.set?.conditions_in === "fabric/2");
+  assert.ok(onItems.length >= 2, JSON.stringify(result.questions.map((question) => question.ref)));
+  assert.deepEqual(Object.keys(result.lists), ["fabric/1", "fabric/2"]);
+  assert.equal(result.questions.filter((question) => question.answer_forms.set?.conditions_in === "fabric/1").length, 2);
+  assert.equal(result.lists["fabric/2"].list, "/v1/workspaces/{workspaceId}/items (fabric/2)");
+  assert.ok(result.lists["fabric/2"].conditions.length > 5);
+  assert.ok(onItems.every((question) => question.answer_forms.set.conditions === undefined));
+  const { planView } = await import("../dist/src/planning/index.js");
+  assert.deepEqual(Object.keys(planView(result).lists), ["fabric/1", "fabric/2"]);
+});
+
+test("an optional input with allowed values is listed with those values", async () => {
+  const result = await plan(goal(["fabric/2"], "what is in workspace ABC"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } } });
+  assert.deepEqual(result.optional, [{ ref: "g1/query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }]);
+});
+
+test("each value of any_of or none_of is recorded as applied after reading, without the list's filter", async () => {
+  const said = "move every report and lakehouse";
+  const result = await plan(goal(["fabric/3"], said), { "g1/body:items": { from: "person", said, set: { where: { type: { any_of: ["report", "lakehouse"] } } } } });
+  const condition = result.inputs.find((entry) => entry.ref === "g1/body:items").binding.where[0];
+  assert.deepEqual([condition.applied, condition.filter], ["after-reading", undefined]);
+  assert.deepEqual(condition.alternatives.of.map((entry) => [entry.value, entry.applied, entry.filter]), [["Report", "after-reading", undefined], ["Lakehouse", "after-reading", undefined]]);
+  const single = await plan(goal(["fabric/3"], "move every report"), { "g1/body:items": { from: "person", said: "move every report", set: { where: { type: "report" } } } });
+  const one = single.inputs.find((entry) => entry.ref === "g1/body:items").binding.where[0];
+  assert.deepEqual([one.applied, one.filter], ["filter", { input: "query_parameters:type" }]);
+});
+
+test("search ranks a word found in the operation's name above one in its summary or search terms, and that above one only in its path", async () => {
+  const { createCatalogSearch } = await import("../dist/src/catalog/search.js");
+  const entry = (id, operation, summary, path, terms = []) => ({ id, provider: "fabric", plane: "Fabric", reference_id: id, domain: "d", area: "a", action: "x", capability: "c", operation, method: "POST", path, host: "h", effect: "write", execution_identity: "delegated", contract_path: "", contract_sha256: "", fixed_query: {}, summary, search_terms: terms, documents: {} });
+  const search = createCatalogSearch([
+    entry("fabric/1", "Things_Get", "Reads a thing.", "/v1/items/move"),
+    entry("fabric/2", "Folders_Rename", "Lets a person move items between folders.", "/v1/folders"),
+    entry("fabric/3", "Folders_Tidy", "Tidies.", "/v1/folders/tidy", ["move items in bulk"]),
+    entry("fabric/4", "Items_BulkMoveItems", "Moves several at once.", "/v1/bulk"),
+    entry("fabric/5", "Items_Describe", "Describes how to move one.", "/v1/describe"),
+  ]);
+  const found = await search("move items");
+  assert.deepEqual(found.items.map((item) => item.id), ["fabric/4", "fabric/5", "fabric/2", "fabric/3", "fabric/1"]);
+  assert.equal(found.total, 5);
 });

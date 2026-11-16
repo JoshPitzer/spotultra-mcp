@@ -155,7 +155,66 @@
     ],
     "said_form": "said must be non-empty text within the configured length",
     "goal_form": "goal needs operations (corpus IDs in order), and need.said",
-    "answers_form": "answers is an object keyed by the refs the plan returned"
+    "answers_form": "answers is an object keyed by the refs the plan returned",
+    "value_contract": [
+      "the value ",
+      " cannot be sent for this input: ",
+      "."
+    ],
+    "value_violations": {
+      "format": [
+        "it is not in the format the input takes (",
+        ")"
+      ],
+      "pattern": [
+        "it does not match the pattern the input takes (",
+        ")"
+      ],
+      "min_length": [
+        "it is shorter than the least length (",
+        ")"
+      ],
+      "max_length": [
+        "it is longer than the greatest length (",
+        ")"
+      ],
+      "minimum": [
+        "it is below the least value (",
+        ")"
+      ],
+      "maximum": [
+        "it is above the greatest value (",
+        ")"
+      ],
+      "min_items": [
+        "it has fewer elements than the least number (",
+        ")"
+      ],
+      "max_items": [
+        "it has more elements than the greatest number (",
+        ")"
+      ],
+      "not_values": [
+        "it is a value the input does not take (",
+        ")"
+      ],
+      "wrong_type": [
+        "it is not of the type the input takes (",
+        ")"
+      ],
+      "value_not_permitted": [
+        "it is not one of the allowed values (",
+        ")"
+      ],
+      "other": [
+        "the input's contract refuses it (",
+        ")"
+      ]
+    },
+    "lookup_name_with_match": [
+      " To name the principal instead of giving its ID, answer with match on one of: ",
+      ""
+    ]
   },
   "fields": {
     "goal": "goal",

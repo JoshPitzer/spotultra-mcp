@@ -171,6 +171,20 @@ Added 2026-11-16 after the case 4 to 13 tests.
 - **The count of requests in a single call's result is `follow_up_requests`**: the requests made after the first one, to poll or to page. It was `requests`, which read as "nothing was sent" when it was 0.
 - **A runnable plan whose set is written to** says under `set.on_failure` that the confirmation will offer the choice to carry on (`set_carry_on` in `config/planning/texts.json`).
 
+## Checks when a plan is made, and the size of a plan reply
+
+Added 2026-11-16 after the case 4 to 13 tests.
+
+- **A required member of an optional body is demanded only when a body is sent.** The contract's `required` on a body member means "required in the body". The composer now asks for it only when the body itself is required or at least one body input is present; with none present and an optional body, no body is sent. `operation_form` shows such an input with `required: false` and `required_when_body_sent: true`. Six operations had a refresh or a create refused for a notification option nobody had to give.
+- **A stated value is checked against its input's contract when the plan is made**, with the same check the composer applies (type, format, pattern, length, range, allowed values). A value that cannot be sent is refused with `answer_form_invalid`, naming what is wrong and what the input takes. Before, it was found only when the run composed the request, after its reads. For a principal's ID the refusal also says how to go on: with the lookup off for that kind, the same three ways forward the question gives; with it on, the members to name the principal by. The planning corpus exposes the check as `form.violations`; a member inside an array is not checked there and is still checked at compose.
+- **The conditions of a list are carried once.** The plan reply has `lists`, keyed by the list's operation (with its records address when the operation has several lists): the conditions, and the texts that explain several values, a fragment, a bound and a child list. An identity question that takes a set refers to its list with `set.conditions_in`. A run that stops on a planner question carries the same `lists`. Before, every identity question of a goal repeated the whole catalogue, and one plan reply reached 45 KB.
+- **A child-list condition names its list's conditions and no more.** How each is compared is in `operation_describe` of that list's operation, and an answer that names a condition the list does not have is refused with the names it has. `max_child_lists_detailed` is gone.
+- **Bounds have their own text** (`bounds_says`), attached to a list that has a date or number condition.
+- **An optional input with allowed values lists them** (`values`, and `meanings` where the corpus gives them) in the plan's `optional`.
+- **Two refusals for a fragment**: the text is not in the person's words at all (`not_in_said`), or it stands only inside a longer word (`fragment_not_in_said`).
+- **A value of `any_of` or `none_of` is recorded as applied after reading**, and so is the condition that holds them, with no `filter`: neither is ever sent as the list's filter.
+- **Search results are ranked.** A word found in the operation's name counts more than one found in its summary or search terms, and that more than one found only in its path or elsewhere; equal scores keep catalogue order and retired operations stay last. The weights are `weights` in `config/catalog/search.json`.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.
