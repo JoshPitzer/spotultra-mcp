@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
-import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -11,7 +11,7 @@ import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readP
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { carried, equalValue, excludedSays, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
+import { carried, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import type { RunStore } from "./store.js";
 import type { Excluded, KinFailure, KinReport, ListRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
@@ -25,7 +25,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
@@ -159,7 +159,7 @@ class Execution {
 
   async advance(): Promise<void> {
     this.run.questions = [];
-    if (this.run.items === undefined) this.run.childReads.clear();
+    if (this.run.items === undefined) { this.run.childReads.clear(); this.run.gone.length = 0; this.run.unreadable.length = 0; }
     delete this.run.stop;
     for (const input of this.plan.inputs) {
       if (input.binding?.kind === "same_record" && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
@@ -847,6 +847,7 @@ class Execution {
       }
       records = records.filter((record) => satisfies(record, source.records, where.filter((entry) => !unread.has(entry)), perRecord.get(record) ?? resolved));
     }
+    this.unreadable(read.records, source.records, where);
     for (const condition of stated) if (condition.compare === compareModes.child_list) records = await this.childMatches(source, records, condition);
     const member = setInput === undefined ? undefined : this.memberDocument(setInput);
     const selectedBy = where.map((condition) => condition.member);
@@ -864,6 +865,9 @@ class Execution {
   private selection(step: PlanStep, source: IdentitySource, read: ListRead, found: Matching, callerScoped: boolean): Selection {
     const { records, where, undecided, excluded } = found;
     const selectedBy = where.map((condition) => condition.member);
+    this.unreadableStop(source.collection);
+    const unreadable = this.run.unreadable.filter((entry) => entry.count > 0);
+    const gone = this.run.gone;
     this.unmatchedValues(source, read, where);
     if (records.length === 0) {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
@@ -877,12 +881,14 @@ class Execution {
         const ordered = [...holding, ...values.filter((value) => !holding.includes(value))];
         return hint + (ordered.length ? interleave(texts.values_seen, [member, ordered.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "");
       }).join("");
-      const left = (excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("");
+      const left = (excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("")
+        + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
       throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen);
     }
     return {
       records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
+      ...(unreadable.length ? { unreadable } : {}), ...(gone.length ? { gone: [...gone] } : {}),
     };
   }
 
@@ -918,6 +924,7 @@ class Execution {
     if (step === undefined || source === undefined || outerSource === undefined || selected === undefined) return undefined;
     const owners: OuterRecord[] = [];
     const reads: ListRead[] = [];
+    const readFor: OuterRecord[] = [];
     const found = { records: [] as unknown[], where: [] as readonly SetCondition[], undecided: [] as string[] };
     for (const [index, record] of selected.records.entries()) {
       if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
@@ -925,19 +932,49 @@ class Execution {
       let read: ListRead;
       try { read = await this.lookup(step, source, { index, name: owner.name, outer: owner, steps: new Map() }); }
       catch (error) {
+        if (this.parentGone(error, owner.name, owner.identity, source.collection)) continue;
         if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source.collection, outerSource.collection, owner.name]) + error.detail, undefined, error.outcome, error.facts);
         throw error;
       }
       const matched = await this.matching(step, source, read);
       reads.push(read);
+      readFor.push(owner);
       found.where = matched.where;
       found.undecided.push(...matched.undecided);
       for (const match of matched.records) { found.records.push(match); owners.push(owner); }
     }
     const kin = reads.flatMap((read) => read.in_kind ?? []);
-    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: selected.names[index] ?? "", id: selected.identities[index] ?? null }))) };
+    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: readFor[index]!.name, id: readFor[index]!.identity }))) };
     this.run.selections.set(inner, this.selection(step, source, all, found, source.scope === "caller" || outerSource.scope === "caller"));
     return owners;
+  }
+
+  private parentGone(error: unknown, name: string, id: JsonValue, list: string): boolean {
+    const outcome = error instanceof RunStop ? error.outcome : undefined;
+    if (outcome === undefined || outcome.status !== "failed" || !limits.parent_gone.http_statuses.includes(outcome.http_status ?? 0)) return false;
+    const code = outcome.error?.error_code ?? outcome.error?.code;
+    if (this.run.gone.some((entry) => entry.list === list && entry.id === id)) return true;
+    this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { error_code: code } : {}) });
+    this.run.notes.push(interleave(texts.parent_gone_note, [name, list, String(outcome.http_status)]));
+    return true;
+  }
+
+  private unreadable(records: readonly unknown[], address: string, where: readonly SetCondition[]): void {
+    for (const condition of where) {
+      if (condition.compare !== compareModes.date && condition.compare !== compareModes.number) continue;
+      const present = records.flatMap((record) => memberValues(record, address, condition.member)).filter((value) => value !== undefined && value !== null);
+      const bad = present.filter((value) => !readable(condition.compare, value));
+      const member = shortMember(address, condition.member);
+      const known = this.run.unreadable.findIndex((entry) => entry.member === member && entry.compare === condition.compare);
+      const before = known < 0 ? undefined : this.run.unreadable[known];
+      const entry = { member, compare: condition.compare, count: bad.length + (before?.count ?? 0), present: present.length + (before?.present ?? 0), example: (before?.example ?? bad[0] ?? null) as JsonValue };
+      if (known < 0) this.run.unreadable.push(entry); else this.run.unreadable[known] = entry;
+    }
+  }
+
+  private unreadableStop(collection: string): void {
+    const all = this.run.unreadable.find((entry) => entry.count > 0 && entry.count === entry.present);
+    if (all !== undefined) throw new RunStop("values_unreadable", interleave(texts.values_unreadable, [all.member, collection, texts.compared_as[all.compare as "date" | "number"], String(all.count), JSON.stringify(all.example)]), undefined, undefined, { member: all.member, compare: all.compare, records: all.count, example: all.example });
   }
 
   private async recordValues(step: PlanStep, source: IdentitySource, record: unknown): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
@@ -962,7 +999,13 @@ class Execution {
     for (const record of records) {
       if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
       const { entries, values } = await this.recordValues(step, source, record);
-      const read = await this.readList(step.operation, list.records, list.paging, values, entries);
+      let read: ListRead;
+      try { read = await this.readList(step.operation, list.records, list.paging, values, entries); }
+      catch (error) {
+        if (this.parentGone(error, recordName(record, source), memberValue(record, source.records, source.identity) as JsonValue ?? null, collection)) continue;
+        throw error;
+      }
+      this.unreadable(read.records, list.records, child.where);
       seen.push(...read.records);
       parents.push(...read.records.map(() => ({ name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null })));
       if (read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map()))) kept.push(record);
@@ -1474,7 +1517,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
         const run = deps.store.create(owner, (id) => ({
           id, owner, request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
+          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), gone: [], unreadable: [], kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
         }));
         return advance(run, context, signal);
       }

@@ -88,6 +88,24 @@ export interface Selection {
   readonly excluded?: readonly Excluded[];
   readonly undecided?: readonly string[];
   readonly child_reads?: readonly ChildReads[];
+  readonly unreadable?: readonly Unreadable[];
+  readonly gone?: readonly Gone[];
+}
+
+export interface Unreadable {
+  readonly member: string;
+  readonly compare: string;
+  readonly count: number;
+  readonly present: number;
+  readonly example: JsonValue;
+}
+
+export interface Gone {
+  readonly name: string;
+  readonly id: JsonValue;
+  readonly list: string;
+  readonly http_status?: number;
+  readonly error_code?: string;
 }
 
 export interface Excluded {
@@ -185,6 +203,8 @@ export interface RunState {
   selections: Map<string, Selection>;
   readonly lookups: Map<string, ListRead>;
   readonly unions: Map<string, ListRead>;
+  readonly gone: Gone[];
+  readonly unreadable: Unreadable[];
   readonly childReads: Map<string, ChildReads>;
   readonly kinFailures: Map<string, KinFailure>;
   readonly origins: WeakMap<object, RecordOrigin>;

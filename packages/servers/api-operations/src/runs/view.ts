@@ -3,7 +3,7 @@ import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { conditionForms, excludesValues, fragmentSays, normalized, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { compareModes, interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import { excludedSays, kinComplete, memberValues, shownRecords } from "./match.js";
+import { excludedSays, goneSays, kinComplete, memberValues, shownRecords, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection, StepResult } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
@@ -402,6 +402,8 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
           : setGroups(selection, items, targets)),
         ...callerScope(run),
         ...kinView(run, selection.read, selection),
+        ...(selection.unreadable === undefined ? {} : { unreadable: selection.unreadable.map((entry) => ({ says: unreadableSays(entry), member: entry.member, count: entry.count, example: entry.example })) }),
+        ...(selection.gone === undefined ? {} : { gone: { says: goneSays(selection.gone), count: selection.gone.length, records: capped(selection.gone).map((entry) => ({ name: entry.name, id: entry.id, list: entry.list, ...(entry.http_status === undefined ? {} : { http_status: entry.http_status }), ...(entry.error_code === undefined ? {} : { error_code: entry.error_code }) })) } }),
         ...(selection.excluded === undefined ? {} : { excluded: selection.excluded.map((entry) => ({ says: excludedSays(entry), count: entry.names.length, names: capped(entry.names) })) }),
       },
     }),

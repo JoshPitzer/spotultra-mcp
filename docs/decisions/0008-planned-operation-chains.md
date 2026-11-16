@@ -224,6 +224,16 @@ Added 2026-11-16. Measured over every operation of the corpus, not over the test
 - **The refusal of a name for a principal uses the same text as the question**, with the ways forward for that kind.
 - **An identity question whose input has a record rule states it** (`records_not_taken`: the rule, the reason from the corpus, and what a set and a named record do).
 
+## Values that cannot be read, and parents that vanish
+
+Added 2026-11-16 (second round; owner question D-6 decided by the architect on the owner's behalf).
+
+- **A date or number that is present but in a form this server cannot compare is not a missing value.** Dates are read in the ISO forms listed in `config/planning/where.json` (a day, a date-time with or without a zone, any number of fraction digits), and numbers as JSON numbers or plain decimal text. Anything else (`/Date(…)/`, a locale date, an epoch number for a date, a word for a number, an empty text) is unreadable. Such a record is never selected: not by a bound, not by `absent`, not by a bound with `or_absent`. The server does not guess a format.
+- **It is counted and shown.** The confirmation's `set.unreadable` says, for each such condition, how many of the records that have a value hold one that cannot be read, with an example; an empty-set stop says the same. This holds for the record's own conditions, for members inside arrays, and for the conditions of a child list.
+- **When every value that is present is unreadable the run stops** with `values_unreadable`, naming the member, the list and an example, before any confirmation. An empty set, or with `or_absent` a set of every record that happens to have no value, would otherwise look like an answer.
+- **A parent that no longer exists contributes nothing.** In a set inside a set, and for a condition on a child list, the read made for one parent can answer that the parent does not exist, because someone deleted it after the outer list was read. That parent is left out, named in the confirmation under `set.gone` (name, ID, the list that was read, the HTTP status and Microsoft's error code) and in the notes, and the run goes on. Which answers mean "does not exist" is `parent_gone.http_statuses` in `config/runs/limits.json` (404). Every other failure of such a read (403, 429, 5xx, a network failure) stops the run as before, naming the parent. When every parent is gone the set is empty and the stop names them.
+- **Why only that answer.** A 404 for a list under a record the outer list returned moments earlier says the record is gone, and nothing is lost by leaving it out. A 403 says the account may not read it, which the person needs to know before a tenant-wide request is carried out on what remains.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

@@ -3,11 +3,21 @@ import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
 import { collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import type { Excluded } from "./types.js";
+import type { Excluded, Gone, Unreadable } from "./types.js";
 
 export function excludedSays(entry: Excluded): string {
   const { limits, texts } = runsConfig;
   return interleave(entry.taken ? texts.requires_excluded : texts.excludes_excluded, [entry.member, JSON.stringify(entry.values)]) + entry.names.slice(0, limits.max_names).join(texts.list_separator) + interleave(texts.excluded_reason, [entry.reason]);
+}
+
+export function unreadableSays(entry: Unreadable): string {
+  const { texts } = runsConfig;
+  return interleave(texts.unreadable_values, [String(entry.count), String(entry.present), entry.member, texts.compared_as[entry.compare as "date" | "number"], JSON.stringify(entry.example)]);
+}
+
+export function goneSays(gone: readonly Gone[]): string {
+  const { limits, texts } = runsConfig;
+  return interleave(texts.parents_gone, [String(gone.length), gone.slice(0, limits.max_names).map((entry) => entry.name).join(texts.list_separator)]);
 }
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {

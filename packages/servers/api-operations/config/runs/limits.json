@@ -26,6 +26,9 @@
   "max_given_length": 200,
   "name_normalization": "NFC",
   "max_shown_writes": 3,
+  "parent_gone": {
+    "http_statuses": [404]
+  },
   "max_message_length": 300,
   "skip_failures": {
     "outcomes": ["failed", "refused"],

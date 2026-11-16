@@ -44,6 +44,7 @@ async function opposite(operation, list, condition, generated, label) {
   const holds = (record) => satisfies(record, list.records, [made.condition], new Map());
   assert.equal(holds(recordWith(generated.short, generated.yes, ordered ? generated.yes : generated.decoy === generated.yes ? generated.no : generated.decoy)), false, `${label}: the opposite does not select a record holding the value`);
   assert.equal(holds({ id: "x" }), true, `${label}: the opposite selects a record without the member`);
+  if (ordered) for (const odd of ["/Date(1748772000000)/", "6/1/2025 10:00:00 AM", "many", ""]) assert.equal(holds(recordWith(generated.short, odd, odd)), false, `${label}: a value that cannot be read (${JSON.stringify(odd)}) is not counted as absent`);
   if (!ordered) assert.equal(holds(recordWith(generated.short, generated.no, generated.no)), true, `${label}: the opposite selects a record holding another value`);
 }
 

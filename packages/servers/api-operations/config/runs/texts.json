@@ -603,5 +603,36 @@
   "candidates_cut_client": "A record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart.",
   "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
   "parents_say": "parents[i] is the record of the outer list under which records[i] was read.",
-  "message_cut": " …"
+  "message_cut": " …",
+  "compared_as": {
+    "date": "dates",
+    "number": "numbers"
+  },
+  "values_unreadable": [
+    "The values of ",
+    " in ",
+    " are not ",
+    " this server can compare: all ",
+    " records that have one hold a value like ",
+    ". Nothing was selected and nothing was sent. The condition cannot be used on this list; select the records another way."
+  ],
+  "unreadable_values": [
+    "",
+    " of the ",
+    " records that have a value for ",
+    " hold one that cannot be read as ",
+    " (for example ",
+    "). Those records were not selected, and they are not counted as having no value."
+  ],
+  "parents_gone": [
+    "",
+    " records of the outer list no longer existed when their own list was read, so they contribute nothing: ",
+    "."
+  ],
+  "parent_gone_note": [
+    "",
+    " no longer existed when ",
+    " was read under it (HTTP ",
+    "); it contributes nothing."
+  ]
 }

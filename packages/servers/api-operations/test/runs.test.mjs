@@ -2108,3 +2108,83 @@ test("the records a child list read are paged with the parent each was read unde
   assert.deepEqual(read.parents.slice(0, 3), [{ name: "Sales", id: "d-sales" }, { name: "Sales", id: "d-sales" }, { name: "Costs", id: "d-costs" }]);
   assert.match(read.parents_say, /parents\[i\] is the record of the outer list/u);
 });
+
+const answered = (status, code) => ({ status: "failed", sent: true, http_status: status, error: { code: "api_error_response", http_status: status, error_code: code, error_message: `${code}.` } });
+const everyAssignment = (said) => ({ ...everyWorkspace, ...assignments(said, { "principal.userDetails.userPrincipalName": "kelly@example.com" }) });
+
+test("an outer record that no longer exists when its inner list is read contributes nothing and is named as gone; any other answer still stops the run", async () => {
+  const said = `${kellySaid} of every workspace`;
+  const gone = setup(roleHandlers({ "fabric/75": (values) => values["path:workspaceId"] === "ws-xyz" ? answered(404, "WorkspaceNotFound") : completed({ value: roleAssignments[values["path:workspaceId"]] ?? [] }) }));
+  const pending = await gone.start(removeGoal(said), everyAssignment(said));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(pending.confirmation.set.groups.map((group) => group.name), ["ABC", "Dup"]);
+  assert.deepEqual(pending.confirmation.set.gone, { says: "1 records of the outer list no longer existed when their own list was read, so they contribute nothing: XYZ.", count: 1, records: [{ name: "XYZ", id: "ws-xyz", list: "/v1/workspaces/{workspaceId}/roleAssignments", http_status: 404, error_code: "WorkspaceNotFound" }] });
+  assert.equal(assignmentReads(gone.invoker).length, workspaces.length);
+  const done = await gone.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deleted(gone.invoker), [["ws-abc", "ra-1"], ["ws-dup-1", "ra-6"]]);
+  const refused = setup(roleHandlers({ "fabric/75": (values) => values["path:workspaceId"] === "ws-xyz" ? answered(403, "InsufficientPrivileges") : completed({ value: roleAssignments[values["path:workspaceId"]] ?? [] }) }));
+  const stopped = await refused.start(removeGoal(said), everyAssignment(said));
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "failed");
+  assert.match(stopped.stop.detail, /named XYZ/u);
+  assert.equal(deleted(refused.invoker).length, 0);
+  const all = setup(roleHandlers({ "fabric/75": () => answered(404, "WorkspaceNotFound") }));
+  const empty = await all.start(removeGoal(said), everyAssignment(said));
+  assert.equal(empty.stop.reason, "empty_set");
+  assert.match(empty.stop.detail, /4 records of the outer list no longer existed/u);
+});
+
+test("a parent whose child list answers that it no longer exists is not selected and is named as gone, and another failure of that read stops the run", async () => {
+  const gone = setup(refreshHandlers({ "power-bi/183": (values) => values["path:datasetId"] === "d-costs" ? answered(404, "ItemNotFound") : completed({ value: refreshes[values["path:datasetId"]] ?? [] }) }));
+  const pending = await gone.start(refreshGoal, failedRefresh);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(names(pending), ["Sales", "Margins"]);
+  assert.deepEqual(pending.confirmation.set.gone.records.map((entry) => [entry.name, entry.http_status]), [["Costs", 404]]);
+  const failing = setup(refreshHandlers({ "power-bi/183": (values) => values["path:datasetId"] === "d-costs" ? answered(500, "InternalError") : completed({ value: refreshes[values["path:datasetId"]] ?? [] }) }));
+  const stopped = await failing.start(refreshGoal, failedRefresh);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "failed");
+});
+
+const forms = [
+  ["2025-06-01T10:00:00Z", true], ["2025-06-01T10:00:00.123Z", true], ["2025-06-01T10:00:00.1234567Z", true], ["2025-06-01T12:00:00+02:00", true], ["2025-06-01", true], ["2025-06-01T10:00:00", true],
+  [1748772000, false], [1748772000000, false], ["/Date(1748772000000)/", false], ["6/1/2025 10:00:00 AM", false], ["June 1, 2025", false], ["", false], ["01.06.2025", false],
+];
+
+test("a date in any ISO form is compared, and a value in any other form is never selected by a bound, by absent or by or_absent, and is counted with an example", async () => {
+  const records = forms.map(([value], index) => used(`f-${index}`, `Form ${index}`, value));
+  const pick = async (where) => {
+    const { start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: [...records, used("f-none", "None", null)] }) }));
+    return start(goal(["fabric/71"], "delete every connection not used since 2026"), { "g1/path_parameters:connectionId": { from: "person", said: "every connection not used since 2026", set: { where } } });
+  };
+  const readableNames = forms.flatMap(([, readable], index) => readable ? [`Form ${index}`] : []);
+  const unreadable = forms.filter(([, readable]) => !readable).length;
+  const before = await pick({ [lastUsed]: { before: "2026-01-01" } });
+  assert.deepEqual(names(before), readableNames);
+  assert.deepEqual(before.confirmation.set.unreadable, [{ says: `${unreadable} of the ${forms.length} records that have a value for ${lastUsed} hold one that cannot be read as dates (for example 1748772000). Those records were not selected, and they are not counted as having no value.`, member: lastUsed, count: unreadable, example: 1748772000 }]);
+  assert.deepEqual(names(await pick({ [lastUsed]: { after: "2020-01-01" } })), readableNames);
+  assert.deepEqual(names(await pick({ [lastUsed]: { absent: true } })), ["None"]);
+  assert.deepEqual(names(await pick({ [lastUsed]: { before: "2026-01-01", or_absent: true } })), [...readableNames, "None"]);
+  const none = await pick({ [lastUsed]: { before: "2000-01-01" } });
+  assert.equal(none.stop.reason, "empty_set");
+  assert.match(none.stop.detail, new RegExp(`${unreadable} of the ${forms.length} records that have a value for`, "u"));
+});
+
+test("when every value of a date or number field is in a form that cannot be compared, the run stops and says so with an example instead of selecting nothing or everything", async () => {
+  const records = [used("u-1", "One", "/Date(1748772000000)/", { usageCount: "many" }), used("u-2", "Two", "6/1/2025 10:00:00 AM", { usageCount: "a few" }), used("u-3", "Three", null, { usageCount: null })];
+  const pick = async (where, said) => {
+    const { invoker, start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: records }) }));
+    return { invoker, view: await start(goal(["fabric/71"], said), { "g1/path_parameters:connectionId": { from: "person", said, set: { where } } }) };
+  };
+  for (const where of [{ [lastUsed]: { before: "2026-01-01" } }, { [lastUsed]: { before: "2026-01-01", or_absent: true } }, { [lastUsed]: { absent: true } }]) {
+    const { invoker, view } = await pick(where, "every connection not used since 2026");
+    assert.equal(view.status, "stopped");
+    assert.equal(view.stop.reason, "values_unreadable", JSON.stringify(where));
+    assert.equal(view.stop.detail, `The values of ${lastUsed} in /v1/connections are not dates this server can compare: all 2 records that have one hold a value like "/Date(1748772000000)/". Nothing was selected and nothing was sent. The condition cannot be used on this list; select the records another way.`);
+    assert.equal(writes(invoker, "fabric/71").length, 0);
+  }
+  const number = await pick({ usageCount: { above: 3 } }, "used more than 3 times");
+  assert.equal(number.view.stop.reason, "values_unreadable");
+  assert.match(number.view.stop.detail, /are not numbers this server can compare: all 2 records that have one hold a value like "many"/u);
+});
