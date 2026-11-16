@@ -264,7 +264,7 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "For an input that takes several records: one answer for each record, each with match, id or token. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
+                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token; the elements take from and said from this answer when they hold none. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
                 },
                 "same_as": {
                   "type": "string",
@@ -420,7 +420,7 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "For an input that takes several records: one answer for each record, each with match, id or token. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
+                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token; the elements take from and said from this answer when they hold none. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
                 },
                 "same_as": {
                   "type": "string",

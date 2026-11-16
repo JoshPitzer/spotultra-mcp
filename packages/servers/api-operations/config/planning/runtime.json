@@ -1,3 +1,8 @@
 {
-  "implemented_handlers": ["paging", "offset-paging", "precondition", "long-running-operation"]
+  "implemented_handlers": ["paging", "offset-paging", "precondition", "long-running-operation"],
+  "stand_ins": {
+    "formats": { "uuid": "00000000-0000-0000-0000-000000000000" },
+    "text": "x",
+    "types": { "string": "string", "boolean": "boolean", "integer": "integer", "number": "number", "array": "array" }
+  }
 }

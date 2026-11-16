@@ -117,6 +117,18 @@ A read goal that runs once for each record of a set (the items of every workspac
 
 When the read has a condition on its own records, every parent is read before anything is concluded. A parent with no matching record has a total of 0. "No records satisfy the stated conditions" (`empty_set`) is reported once, after the last parent, with the values the parents hold; the excluded values a condition names are checked against all parents together.
 
+### A condition on a member the list does not return
+
+When the member a condition is on holds no value in any record that was read, the run stops with `member_not_returned`: the list does not return that member, so the condition could not be checked. It is never reported as "no records satisfy the stated conditions". The rule is the same for a set, for a read's condition on its own records and for a condition on a child list (in both its `where` and its `none` form). `stop.facts` holds `list`, `members_not_returned` and `records_read`.
+
+### Writes in stages
+
+A plan whose later write takes a value an earlier write returns is sent in stages. Before the first confirmation is offered, every later write of the same record is composed with what the plan holds and a stand-in for each value still to come (`stand_ins` in `config/planning/runtime.json`: a fixed text, a zero GUID for an ID, the first allowed value, the lower bound of a number). A later request that cannot be composed stops the run with `compose_refused` before anything is sent, naming the later operation, the earlier one and the input; a refusal that concerns only a stood-in value is ignored. A value the plan proposes from an earlier step is never proposed for an optional member that lies under a choice nobody opened, since filling it would make the choice's own inputs required. A lookup that needs a value an earlier write returns waits for it, also where it probes a record outside its list.
+
+### Lists of records
+
+A question for an input that takes several records offers `each`. Each element holds `match`, `id` or `token`, and takes `from` and `said` from the answer when it has none. One record named with `match`, `id` or `token` for a plain list input is that list's single element.
+
 ### Waiting for an operation to end
 
 `operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. It stops when the operation ends or at `lifecycle.max_polls` or `lifecycle.max_duration_ms` (`config/execution/settings.json`), pausing between reads as the service asks. A reply that is still `in_progress` carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.

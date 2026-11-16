@@ -92,8 +92,25 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const key = slotKeyOf(name, open);
       return key !== undefined && described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name))?.credential_input !== undefined;
     };
+    const standFor = (descriptor: ResolvedDescriptor | undefined): JsonValue | undefined => {
+      const { formats, text, types } = planningConfig.runtime.stand_ins;
+      const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
+      if (descriptor === undefined) return undefined;
+      if (descriptor.permitted_values?.length) return descriptor.permitted_values[0] as JsonValue;
+      if (descriptor.type === types.boolean) return false;
+      if (descriptor.type === types.integer || descriptor.type === types.number) return typeof bounds?.minimum === "number" ? bounds.minimum : 0;
+      if (descriptor.type === types.array) { const item = standFor(descriptor.items); return item === undefined ? undefined : [item]; }
+      if (descriptor.type !== types.string) return undefined;
+      const known: Readonly<Record<string, string>> = formats;
+      const length = typeof bounds?.min_length === "number" ? bounds.min_length : 0;
+      return descriptor.format !== undefined && Object.hasOwn(known, descriptor.format) ? known[descriptor.format]! : text.padEnd(length, text);
+    };
+    const standIn = (name: string): JsonValue | undefined => {
+      const key = slotKeyOf(name, open);
+      return key === undefined ? undefined : standFor(described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name)));
+    };
     const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only, selectable, credential });
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only, selectable, standIn, credential });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

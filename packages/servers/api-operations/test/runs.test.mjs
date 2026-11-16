@@ -168,8 +168,10 @@ test("a list that returns no value of the member a record was named by says so, 
   assert.deepEqual(asked.questions[0].answer_forms.match, ["connectionDetails.path", "connectionDetails.type"]);
   assert.equal(asked.questions[0].facts.candidates.length, 2);
   const set = await start(goal(["fabric/71"], "delete every connection named Archive"), { [connectionRef]: { from: "person", said: "delete every connection named Archive", set: { where: { displayName: "Archive" } } } });
-  assert.equal(set.stop.reason, "empty_set");
-  assert.match(set.stop.detail, /The list returns no displayName for any of its 2 records/u);
+  assert.equal(set.stop.reason, "member_not_returned");
+  assert.match(set.stop.detail, /returns no displayName in any of the 2 records read, so the condition on it could not be checked\. This does not mean that no record meets it\./u);
+  assert.doesNotMatch(set.stop.detail, /satisfy/u);
+  assert.deepEqual(set.stop.facts.members_not_returned, ["displayName"]);
   const held = setup(namedHandlers());
   const wrong = await held.start(goal(["fabric/71"], "delete the Nowhere connection"), { [connectionRef]: { from: "person", said: "delete the Nowhere connection", match: { displayName: "Nowhere" } } });
   assert.doesNotMatch(wrong.questions[0].ask, /The list returns no/u);

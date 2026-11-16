@@ -10,7 +10,11 @@
   "array_marker": "[]",
   "member_separator": ".",
   "file_key": "file",
-  "written_kinds": ["person", "fixed_values", "option"],
+  "written_kinds": [
+    "person",
+    "fixed_values",
+    "option"
+  ],
   "allowed_kind": "fixed_values",
   "own_list": "list",
   "own_identity": "id",
@@ -22,5 +26,10 @@
     "fragment": "fragment",
     "bounds": "bounds",
     "child_list": "child_list"
+  },
+  "element_forms": {
+    "match": "match",
+    "id": "id",
+    "token": "token"
   }
 }

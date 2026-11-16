@@ -556,6 +556,13 @@
     "the ID ",
     ""
   ],
+  "later_write_refused": [
+    "Nothing was sent. The plan sends ",
+    " after ",
+    ", and that later request cannot be composed with what the plan holds",
+    ": ",
+    " Plan again with the missing or misplaced input corrected before anything is written."
+  ],
   "compose_for_record": [
     " for ",
     ""
@@ -671,6 +678,12 @@
     " The list returns no ",
     " for any of its ",
     " records, so no record can be found by it there: this does not mean the name or value is wrong. Name the record by another of its members or by its ID, or choose it from the candidates; where another operation lists the same records with that member, use it to find the ID."
+  ],
+  "condition_member_not_returned": [
+    "",
+    " returns no ",
+    " in any of the ",
+    " records read, so the condition on it could not be checked. This does not mean that no record meets it. State the condition on a member the list does return, name the records another way, or read the list and choose from its records; where another operation lists the same records with that member, use it."
   ],
   "records_rest": [
     "This reply holds the first ",

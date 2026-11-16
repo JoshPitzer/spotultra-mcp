@@ -158,6 +158,7 @@ class Planner {
   private outer?: PlannedSet;
   private once: readonly string[] = [];
   private readonly proposals: ProposedBinding[] = [];
+  private readonly dormantChoices = new Set<string>();
   private readonly unanswerable = new Set<string>();
   private readonly unfiltered = new Map<string, string[]>();
   private kinUsed = false;
@@ -281,7 +282,7 @@ class Planner {
       const discriminator = typeof choice.selected_by === "object" ? choice.selected_by : undefined;
       const discriminatorAnswered = discriminator !== undefined && answered(discriminator.member);
       const active = choice.applies === "always" || branchAnswer !== undefined || discriminatorAnswered || all.some(answered);
-      if (!active) { for (const member of all) mark(member, "not_chosen"); continue; }
+      if (!active) { this.dormantChoices.add(ref(context.key, choice.at)); for (const member of all) mark(member, "not_chosen"); continue; }
       const chosen = new Set<number>();
       if (branchAnswer !== undefined) {
         const said = requireSaid(branchAnswer, choiceRef);
@@ -427,7 +428,8 @@ class Planner {
         this.given[leaf] = { from: answer.from, said, value: values.map((value) => value ?? null), per_element: true };
       }
     }
-    const unknown = Object.entries(this.request.answers).find(([key, answer]) => answer.elements !== undefined && key.startsWith(context.key + refs.separator) && !this.used.has(key) && !key.slice(context.key.length + refs.separator.length).includes(refs.separator));
+    const records = new Set(context.loaded.document.members.filter((member) => member.kind === "identity" && member.many !== undefined).map((member) => ref(context.key, member.member)));
+    const unknown = Object.entries(this.request.answers).find(([key, answer]) => answer.elements !== undefined && !records.has(key) && key.startsWith(context.key + refs.separator) && !this.used.has(key) && !key.slice(context.key.length + refs.separator.length).includes(refs.separator));
     if (unknown !== undefined) formInvalid(unknown[0], reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
   }
 
@@ -538,7 +540,8 @@ class Planner {
     const answer = this.answer(key);
     if (answer === undefined) {
       const usable = (source.handed_over_by ?? []).filter((entry) => (entry.unbound ?? []).length === 0);
-      const producers = this.feedsContent(context) ? [] : this.earlierProducer(context, usable.map((entry) => entry.operation));
+      const unopened = !required && (context.loaded.document.choices ?? []).some((choice) => this.dormantChoices.has(ref(context.key, choice.at)) && isUnder(member.member, choice.at));
+      const producers = this.feedsContent(context) || unopened ? [] : this.earlierProducer(context, usable.map((entry) => entry.operation));
       if (producers.length === 1) {
         const step = producers[0]!;
         const handOver = usable.find((entry) => entry.operation === this.steps.get(step)!.operation)!;
@@ -584,9 +587,11 @@ class Planner {
       this.record(this.base(context, member, required, "set", { binding: { kind: "set", step: key, where }, ...provenance }));
       return;
     }
-    if (answer.each !== undefined) {
+    const single = answer.match !== undefined || answer.id !== undefined || answer.token !== undefined;
+    const each = answer.each ?? (member.many === undefined ? undefined : answer.elements !== undefined ? answer.elements.map((element) => this.elementAnswer(key, element, answer)) : single && !member.member.includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined);
+    if (each !== undefined) {
       if (member.many === undefined) formInvalid(key, reasons.each_not_allowed);
-      const elements = answer.each.map((element) => this.selectSpec(key, element, source));
+      const elements = each.map((element) => this.selectSpec(key, element, source));
       this.record(this.base(context, member, required, "each", { binding: { kind: "each", elements }, ...provenance }));
       this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: "lookup" });
       return;
@@ -595,6 +600,15 @@ class Planner {
     const spec = this.selectSpec(key, answer, source);
     this.record(this.base(context, member, required, "stated", { binding: { kind: "select", ...spec }, ...provenance }));
     if (answer.token === undefined) this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: "lookup" });
+  }
+
+  private elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>, answer: Answer): Answer {
+    const forms = Object.keys(element);
+    const form = forms.length === 1 ? forms[0] : undefined;
+    const shared = { from: answer.from, ...(answer.said === undefined ? {} : { said: answer.said }) };
+    if (form === refs.element_forms.match && isObject(element[form]) && Object.keys(element[form]).length > 0) return { ...shared, match: element[form] as Readonly<Record<string, JsonValue>> };
+    if ((form === refs.element_forms.id || form === refs.element_forms.token) && typeof element[form] === "string" && element[form].length > 0) return { ...shared, [form]: element[form] };
+    return formInvalid(key, reasons.identity_forms);
   }
 
   private provenance(answer: Answer): { readonly from: Provenance; readonly said?: string } {

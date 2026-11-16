@@ -8,7 +8,7 @@ import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import { resolveSelect } from "../shared/select.js";
-import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, type ContentCarry, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging, type RecordRequirement } from "../sources/index.js";
+import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, slotKeyOf, slotKeysWithin, type ContentCarry, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging, type RecordRequirement } from "../sources/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
@@ -26,7 +26,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
@@ -53,6 +53,10 @@ class RunStop extends Error {
 
 class Waiting {
   constructor(readonly step: string) {}
+}
+
+class StandIn {
+  constructor(readonly member: string) {}
 }
 
 type Resolved = unknown;
@@ -112,6 +116,9 @@ async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise
 class Execution {
   private readonly deadline: number;
   private nextWriteAt = 0;
+  private rehearsing = false;
+  private unrehearsed = false;
+  private readonly stoodIn = new Set<string>();
   private listReads = 0;
   private readonly allowed = new Map<number, readonly JsonValue[]>();
   private readonly waits = new Map<string, readonly string[]>();
@@ -158,7 +165,11 @@ class Execution {
       const waited = this.waited(step);
       if (!waited.length || this.run.selections.has(step.key) || this.input(step.serves ?? "")?.step !== goal.key) continue;
       if (waited.some((key) => this.held(item, key)?.outcome !== "completed")) return false;
-      await this.resolveStep(step, item);
+      try { await this.resolveStep(step, item); }
+      catch (error) {
+        if (error instanceof Waiting) return false;
+        throw error;
+      }
     }
     return true;
   }
@@ -184,7 +195,10 @@ class Execution {
       const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
       for (const step of this.plan.steps) {
         if (step.role === "goal" || step.key === inner || this.run.selections.has(step.key) || this.waited(step).length) continue;
-        await this.resolveStep(step);
+        try { await this.resolveStep(step); }
+        catch (error) {
+          if (!(error instanceof Waiting)) throw error;
+        }
       }
       if (this.run.items === undefined) this.run.items = await this.buildItems();
       await this.walk();
@@ -541,6 +555,7 @@ class Execution {
 
   private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item?: RunItem): Resolved {
     const result = this.held(item, producer);
+    if (this.rehearsing && (result === undefined || result.outcome === "awaiting_confirmation")) return new StandIn(input.member);
     if (result === undefined || !(result.outcome === "completed" || result.outcome === "accepted" && state !== undefined)) throw new Waiting(producer);
     return this.extract(input, producer, returns, result);
   }
@@ -595,10 +610,47 @@ class Execution {
     const entries: MemberValue[] = [];
     for (const input of this.plan.inputs) {
       if (input.step !== stepKey) continue;
-      const value = this.resolveBinding(input, input.binding, item);
+      const resolved = this.resolveBinding(input, input.binding, item);
+      const value = resolved instanceof StandIn || this.rehearsing && resolved === undefined && input.binding !== undefined && input.binding.kind !== "value" ? this.standIn(input) : resolved;
       if (value !== undefined) entries.push({ member: input.member, value: this.fitted(input, value) });
     }
     return entries;
+  }
+
+  private standIn(input: PlanInput): Resolved {
+    this.stoodIn.add(input.member);
+    const value = this.forms.get(this.step(input.step)?.operation ?? "")?.standIn?.(input.member);
+    if (value === undefined) this.unrehearsed = true;
+    return value;
+  }
+
+  private async rehearse(goals: readonly PlanStep[], items: readonly RunItem[], pending: readonly PendingWrite[]): Promise<void> {
+    for (const item of items) {
+      const first = goals.find((goal) => pending.some((write) => write.step === goal.key && write.item === item.index));
+      if (first === undefined || item.withheld !== undefined) continue;
+      for (const goal of goals.slice(goals.indexOf(first) + 1)) {
+        if (goal.effect !== "write" || item.steps.get(goal.key) !== undefined || this.runsOnce(goal.key) !== (item === this.run.once)) continue;
+        this.rehearsing = true;
+        this.stoodIn.clear();
+        this.unrehearsed = false;
+        let entries: MemberValue[] | undefined;
+        try { entries = this.memberValues(goal.key, item); }
+        catch { entries = undefined; }
+        finally { this.rehearsing = false; }
+        if (entries === undefined || this.unrehearsed) continue;
+        const entry = this.deps.corpus.operation(goal.operation)!;
+        const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(assemble(entries, await this.slots(goal.operation)), executionConfig.files.key) });
+        if (!("error" in attempt)) { this.deps.invoker.release(attempt.composed); continue; }
+        const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
+        const slots = await this.slots(goal.operation);
+        const stood = new Set([...this.stoodIn].flatMap((member) => [slotKeyOf(member, slots) ?? member, ...slotKeysWithin(member, slots).map((inner) => inner.key)]));
+        const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
+        if (violations.length > 0 && own.length === 0) continue;
+        for (const write of pending) this.deps.invoker.release(write.composed);
+        for (const write of pending) (write.item === this.run.once?.index && this.runsOnce(write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item))?.steps.delete(write.step);
+        throw new RunStop("compose_refused", interleave(texts.later_write_refused, [goal.operation, first.operation, item.name.length ? interleave(texts.compose_for_record, [item.name]) : "", this.violationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
+      }
+    }
   }
 
   private fitted(input: PlanInput, value: Resolved): Resolved {
@@ -654,7 +706,7 @@ class Execution {
       const fit = served === undefined ? undefined : this.forms.get(this.step(served.step)?.operation ?? "")?.fit;
       const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.meanings, fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
       if (candidates.length === 0 && spec.id !== undefined && (step.if_unlisted ?? []).length > 0) {
-        const accepted = await this.outsideList(step, source, read, spec.id);
+        const accepted = await this.outsideList(step, source, read, spec.id, item);
         selected.push(accepted.record);
         outside.push(accepted.report);
         continue;
@@ -707,8 +759,8 @@ class Execution {
     return same && isObject(outcome.body) ? { read, record: outcome.body } : { read };
   }
 
-  private async outsideList(step: PlanStep, source: IdentitySource, read: ListRead, id: string): Promise<{ readonly record: object; readonly report: OutsideList }> {
-    const parents = this.memberValues(step.key).filter((entry) => requestAddress(entry.member)?.section === planningConfig.readers.path_section);
+  private async outsideList(step: PlanStep, source: IdentitySource, read: ListRead, id: string, item?: RunItem): Promise<{ readonly record: object; readonly report: OutsideList }> {
+    const parents = this.memberValues(step.key, item).filter((entry) => requestAddress(entry.member)?.section === planningConfig.readers.path_section);
     const tried: ProbeRead[] = [];
     for (const probe of step.if_unlisted ?? []) {
       const entries = [...parents.filter((entry) => entry.member !== probe.input), { member: probe.input, value: id }];
@@ -865,6 +917,11 @@ class Execution {
     return members.filter((member) => read.records.every((record) => memberValues(record, records, member).every((value) => value === undefined || value === null)));
   }
 
+  private notReturned(collection: string, records: string, members: readonly string[], read: number, rest = ""): RunStop {
+    const names = members.map((member) => shortMember(records, member));
+    return new RunStop("member_not_returned", interleave(texts.condition_member_not_returned, [collection, names.join(texts.list_separator), String(read)]) + rest, undefined, undefined, { list: collection, members_not_returned: names, records_read: read });
+  }
+
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {
     return this.selection(step, source, read, await this.matching(step, source, read), source.scope === "caller");
   }
@@ -933,8 +990,8 @@ class Execution {
       const left = (excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("")
         + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
       const lacking = this.unreturned(read, source.records, where.filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).map((condition) => condition.member));
-      const unreturned = lacking.length ? interleave(texts.member_not_returned, [lacking.map((member) => shortMember(source.records, member)).join(texts.list_separator), String(read.records.length)]) : "";
-      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + unreturned + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen);
+      if (lacking.length) throw this.notReturned(source.collection, source.records, lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + left);
+      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen);
     }
     return {
       records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
@@ -1068,8 +1125,10 @@ class Execution {
       if (!met && !read.complete) throw this.incomplete(collection, read);
       if (met !== (child.none === true)) kept.push(record);
     }
+    const lacking = this.unreturned({ records: seen, complete: true, first_page_only: false, pages: 0 }, list.records, child.where.filter((entry) => !absentOnly(entry)).map((entry) => entry.member));
     const before = this.run.childReads.get(step.key);
     this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
+    if (lacking.length) throw this.notReturned(collection, list.records, lacking, seen.length);
     return kept;
   }
 
@@ -1318,7 +1377,7 @@ class Execution {
       if (this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
     }
     this.ownSelections(goals, once === undefined ? items : [once, ...items]);
-    if (pending.length) { this.confirm(pending); return; }
+    if (pending.length) { await this.rehearse(goals, once === undefined ? items : [once, ...items], pending); this.confirm(pending); return; }
     const active = items.filter((item) => item.withheld === undefined);
     if (this.run.withheld.length && active.length === 0) {
       this.run.status = "stopped";

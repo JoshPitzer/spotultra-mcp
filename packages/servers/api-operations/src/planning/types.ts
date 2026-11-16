@@ -280,6 +280,7 @@ export interface PlanningForm {
   fit?(member: string, value: JsonValue): Fitted;
   readonly accepted_only?: boolean;
   readonly selectable?: readonly string[];
+  standIn?(member: string): JsonValue | undefined;
   credential?(member: string): boolean;
 }
 
