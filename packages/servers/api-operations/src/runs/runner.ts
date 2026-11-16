@@ -1042,8 +1042,9 @@ class Execution {
       this.unreadable(read.records, list.records, child.where);
       seen.push(...read.records);
       parents.push(...read.records.map(() => ({ name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null })));
-      if (read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map()))) kept.push(record);
-      else if (!read.complete) throw this.incomplete(collection, read);
+      const met = read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map()));
+      if (!met && !read.complete) throw this.incomplete(collection, read);
+      if (met !== (child.none === true)) kept.push(record);
     }
     const before = this.run.childReads.get(step.key);
     this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });

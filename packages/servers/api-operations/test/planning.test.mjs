@@ -480,7 +480,7 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   const asked = await plan(goal(["fabric/71"], "delete connections"));
   const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
   assert.match(setOf(asked, "g1/path_parameters:connectionId").bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
-  assert.deepEqual(asked.lists["fabric/70"].forms, ["several_values", "fragment", "bounds"]);
+  assert.deepEqual(asked.lists["fabric/70"].forms, ["absent", "several_values", "fragment", "bounds"]);
   assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text });
@@ -721,7 +721,7 @@ test("a fragment refuses any other object, and a condition that is not text or i
   for (const entry of [{ matches: "Test" }, { starts_with: "Test", ends_with: "Test" }, { contains: "" }, { contains: "  " }, { contains: 5 }, { contains: ["Test"] }, { contains: { contains: "Test" } }, { contains: "Test", or_absent: true }, {}]) {
     await assert.rejects(workspaceSet(containsTest, { displayName: entry }), form(/no wildcards or patterns\. This condition takes: starts_with, ends_with, contains/u), JSON.stringify(entry));
   }
-  await assert.rejects(itemSet("every item whose type contains Report", { type: { contains: "Report" } }), form(/one value, not as an object/u));
+  await assert.rejects(itemSet("every item whose type contains Report", { type: { contains: "Report" } }), form(/one value, or as an object with exactly one of these keys: absent, any_of, none_of/u));
   await assert.rejects(typedConnections("every connection used in 2026", { [lastUsed]: { contains: "2026" } }), form(/this condition takes only: before, after, absent/u));
   await assert.rejects(itemSet("every item whose folder contains Q1", { folderId: { contains: "Q1" } }), { code: "answer_form_invalid" });
   await assert.rejects(typedConnections("every connection whose time zone contains Pacific", { timeZoneId: { contains: "Pacific" } }), form(/compared as a whole/u));

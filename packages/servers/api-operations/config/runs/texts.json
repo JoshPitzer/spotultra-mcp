@@ -490,6 +490,23 @@
       "",
       " has no value. Only records without it are selected."
     ],
+    "absent_empty": [
+      "",
+      " has no value (it is missing, null or empty). Only records without it are selected."
+    ],
+    "absent_array": [
+      "no element of ",
+      " has a value, which includes a record whose list is empty or missing. Only such records are selected."
+    ],
+    "child_empty": [
+      "",
+      " read for the record holds no record at all. Only records with none are selected."
+    ],
+    "child_none": [
+      "no record of ",
+      " read for the record meets all of this: ",
+      " A record with no record in that list is selected as well."
+    ],
     "value": [
       "",
       " equals ",

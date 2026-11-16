@@ -183,7 +183,7 @@ export function satisfies(record: unknown, records: string, conditions: readonly
     const entry = { parts, test: conditionTest(condition, resolved) };
     if (excludesValues(condition.alternatives?.operator)) { if (allMet(record, [entry])) return false; continue; }
     if (condition.tests !== undefined && isArrayMember(condition.member.slice(records.length)) && entry.test(undefined)) {
-      const present = valuesAt(record, parts).filter((value) => value !== undefined && value !== null);
+      const present = valuesAt(record, parts).filter((value) => value !== undefined && value !== null && !(absentOnly(condition) && entry.test(value)));
       if (present.length === 0) continue;
       if (!present.some((value) => entry.test(value) && !absentOnly(condition))) return false;
       tests.push({ parts, test: (value) => value !== undefined && value !== null && entry.test(value) });

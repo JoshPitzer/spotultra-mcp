@@ -8,6 +8,7 @@
   "required_marker": "required:",
   "wrapper_always": "always",
   "condition_forms": {
+    "absent": "absent",
     "several_values": "several_values",
     "fragment": "fragment",
     "bounds": "bounds",

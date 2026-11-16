@@ -103,6 +103,23 @@ A `set` question lists `any_of` and `none_of` under `operators` for each conditi
 - The confirmation shows `records_read` beside `count`, and under `conditions_read_as` one sentence for each condition. A condition that also selects records without the field says how many of the selected records have none. Show both to the person before an "except" write: it can select far more records than they expect.
 - Not taken: `none_of` inside a `child_list` condition (use `any_of` with the values to include, or do not plan it), either word on a condition that is looked up for each record (its entry lists no `operators`), and either word on a date or number.
 
+## Has none
+
+"Has no", "without", "not assigned", "never" are stated with `absent` or `none`. Every list's `condition_forms` carries the text under `absent`.
+
+| Meaning | Form |
+| --- | --- |
+| The record has no value for a field ("workspaces with no capacity", "items without a description") | `"set":{"where":{"capacityId":{"absent":true}}}` |
+| No element of a list inside the record has one ("items with no tag") | `{"tags[].displayName":{"absent":true}}`; a record whose list is empty or missing is selected |
+| The record has no record in a list read for each record ("datasets never refreshed") | `{"<that list's operation>":{"none":true}}` |
+| It has no such record ("pipelines with no failed run") | `{"<that list's operation>":{"none":{"status":"Failed"}}}`; a record with no record in that list is selected as well |
+
+- `absent` is taken by every condition: text, a record's ID, an allowed value, a date, a number. It selects a record whose field is missing or null, and for anything but a date or a number also an empty text.
+- It stands alone: not beside a value, a bound or a fragment, and not inside `any_of` or `none_of`. A refusal names the forms the condition does take.
+- It is never sent to the service as a filter: the list is read to its end.
+- With `none`, a record whose list could not be read to its end is never taken as having none: the run stops.
+- The confirmation says in words which was read. Show it: "has none" can select far more records than a person expects.
+
 ## A set inside a set
 
 Two inputs of one goal operation may each take a `set` when the list of one is read under the records of the other: every role assignment of a person in every workspace, every report of every workspace. Answer both inputs with `set`; the order does not matter.

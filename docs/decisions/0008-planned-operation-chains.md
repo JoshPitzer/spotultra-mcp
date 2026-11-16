@@ -262,6 +262,18 @@ Added 2026-11-16 after the third round, whose real-world checks used records, op
 - **A reply says how many records exist.** `operation_call` counted the items of the page it had kept in memory; it now counts the saved response, as `operation_result` does. A run's list goal that holds more records than it shows adds `records_listed` and `rest` (how to page with `read`). A run's `select` is applied to a single-record read as well; it was read from the composed request's default policy.
 - **The status names the files folder as the texts do**: `files_to_send`. A test reads every shipped text that says where the status shows something and asserts the status returns that field.
 
+## "Has none" as a condition (third round)
+
+Added 2026-11-16. A person says "never ran", "no tag", "not assigned", "without an owner". Only a date or a number could be absent: 267 of 2,687 conditions.
+
+- **`absent` is one entry of the operator table for every kind of condition** (`config/planning/where.json`): text, identity, allowed value, date, number. No second grammar. A record meets it when the member is missing or null, and for a member that is not a date or number also when it is an empty text. A date or number present in a form that cannot be read stays "unreadable", never "absent", as decided in the second round.
+- **Inside a list of the record** it is met when no element has a value, which includes a record whose list is empty or missing. That is how "no tag" is stated; the sentence in the confirmation says "no element of … has a value".
+- **A child list takes `none`** beside `where`: `{"none": true}` for no record at all, `{"none": {conditions}}` for no record that meets them. The runner inverts the same child read; a list not read to its end can prove "some" but never "none", so the run stops; a parent that no longer exists is left out and named, as before.
+- **It is always applied after reading**, never sent as a filter, and it stands alone (not beside a value or bound, not inside `any_of` or `none_of`).
+- **A refusal names the forms the condition takes.** An object given to an identity condition was read as a `match`, so a request that sent no match was told which members a match may name. It now says: the ID, `{"match": …}`, or one of the keys the condition takes, and which members a match may name.
+- The corpus rules text (group `sets`) states both meanings.
+- **Proof.** The sweep plans `absent` for one condition of every kind on every list (also inside lists of the record) and matches records without the field, with null, with an empty text and with a value; it plans `none` in both forms for every child list (174), and the refusals for a malformed `absent`.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

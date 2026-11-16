@@ -284,7 +284,7 @@ function boundSays(condition: SetCondition, member: string): string {
   const says = texts.condition_says;
   const date = condition.compare === compareModes.date;
   const clauses = testReadings(condition).map((reading) => {
-    if (reading.kind === "absent") return interleave(says.absent, [subject(member)]);
+    if (reading.kind === "absent") return isArrayMember(member) ? interleave(says.absent_array, [member]) : interleave(condition.compare === compareModes.date || condition.compare === compareModes.number ? says.absent : says.absent_empty, [member]);
     const stated = JSON.stringify(reading.operand);
     if (!date) return interleave(reading.kind === "less" ? says.number_below : says.number_above, [subject(member), stated]);
     const parts = reading.kind === "less" ? reading.whole_day ? says.date_before_day : says.date_before : reading.whole_day ? says.date_after_day : says.date_after;
@@ -303,7 +303,9 @@ function conditionSays(run: RunState, records: string, condition: SetCondition):
     const child = condition.child;
     const step = run.plan.steps.find((candidate) => candidate.key === child.step);
     const inner = child.where.map((entry) => conditionSays(run, child.records, entry)).join(says.clause_separator);
-    return interleave(says.child_list, [step === undefined ? child.operation : interleave(says.list_named, [step.name, step.operation]), inner]);
+    const named = step === undefined ? child.operation : interleave(says.list_named, [step.name, step.operation]);
+    if (child.none === true) return child.where.length === 0 ? interleave(says.child_empty, [named]) : interleave(says.child_none, [named, inner]);
+    return interleave(says.child_list, [named, inner]);
   }
   const fragment = fragmentSays(condition);
   if (fragment !== undefined) return interleave(array ? texts.condition_fragment_array : texts.condition_fragment, [member, fragment]);

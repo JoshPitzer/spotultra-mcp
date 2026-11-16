@@ -924,6 +924,37 @@ test("a parent with no child records is not selected, and no matching child reco
   assert.equal(writes(none.invoker, "power-bi/184").length, 0);
 });
 
+test("a child-list condition stated with none selects the parents with no record in that list, or with no record that meets the conditions, and says in words which was read", async () => {
+  const withNone = (said, none) => ({ ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said, set: { where: { "power-bi/183": { none } } } } });
+  const never = setup(refreshHandlers());
+  const empty = await never.start(refreshGoal, withNone("every dataset that was never refreshed", true));
+  assert.equal(empty.status, "needs_confirmation", JSON.stringify(empty.stop));
+  assert.deepEqual(names(empty), ["New"]);
+  assert.match(empty.confirmation.set.conditions_read_as[0], /read for the record holds no record at all\. Only records with none are selected\./u);
+  assert.deepEqual(historyReads(never.invoker), ["d-sales", "d-costs", "d-new", "d-margins"]);
+  const unfailed = setup(refreshHandlers());
+  const clean = await unfailed.start(refreshGoal, withNone("every dataset with no Failed refresh", { status: "Failed" }));
+  assert.deepEqual(names(clean), ["Costs", "New"]);
+  assert.match(clean.confirmation.set.conditions_read_as[0], /^no record of .* read for the record meets all of this: status equals "Failed".* A record with no record in that list is selected as well\.$/u);
+  const partial = setup(refreshHandlers({ "power-bi/183": (values) => completed({ value: refreshes[values["path:datasetId"]] }, { complete: values["path:datasetId"] !== "d-new" }) }));
+  const stopped = await partial.start(refreshGoal, withNone("every dataset that was never refreshed", true));
+  assert.equal(stopped.stop.reason, "list_incomplete");
+  assert.equal(writes(partial.invoker, "power-bi/184").length, 0);
+  const gone = setup(refreshHandlers({ "power-bi/183": (values) => values["path:datasetId"] === "d-new" ? { status: "failed", sent: true, http_status: 404, error: { code: "api_error_response", http_status: 404, error_code: "ItemNotFound" } } : completed({ value: refreshes[values["path:datasetId"]] }) }));
+  const vanished = await gone.start(refreshGoal, withNone("every dataset with no Failed refresh", { status: "Failed" }));
+  assert.deepEqual(names(vanished), ["Costs"]);
+  assert.deepEqual(vanished.confirmation.set.gone.records.map((entry) => entry.name), ["New"]);
+});
+
+test("a set selected by a field that has no value takes the records without it, with null or with an empty text, and says so", async () => {
+  const datasets = [{ id: "d-1", name: "Owned" }, { id: "d-2" }, { id: "d-3", name: null }, { id: "d-4", name: "" }];
+  const { start } = setup(refreshHandlers({ "power-bi/160": () => completed({ value: datasets }) }));
+  const pending = await start(refreshGoal, { ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said: "every dataset without a name", set: { where: { name: { absent: true } } } } });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["d-2", "d-3", "d-4"]);
+  assert.match(pending.confirmation.set.conditions_read_as[0], /^name has no value \(it is missing, null or empty\)\. Only records without it are selected\./u);
+});
+
 test("a child-list condition is applied with the record's own conditions and reads child lists only for the records those leave", async () => {
   const { invoker, start } = setup(refreshHandlers());
   const answers = { ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said: "the dataset named Margins if it has a Failed ViaApi refresh after 2 November", set: { where: { name: "margins", "power-bi/183": { where: { status: "Failed", refreshType: "ViaApi", startTime: { after: "2026-11-02" } } } } } } };

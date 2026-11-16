@@ -114,3 +114,81 @@ test("every child-list condition is planned with a condition of its child list, 
   assert.ok(exercised >= 100, String(exercised));
   assert.ok([1, 2, 3].every((size) => sizes.has(size)), `child lists bound by 1, 2 and 3 inputs: ${[...sizes]}`);
 });
+
+test("every list takes 'has no value' for one condition of every kind it offers: a record without the field, with null or with an empty text is selected, one holding a value is not, and a list inside the record counts as none when no element has one", async () => {
+  const counts = {};
+  for (const { operation, list } of lists) {
+    if (!reachable(operation, list.records)) continue;
+    const taken = new Set();
+    for (const condition of list.conditions) {
+      const generated = conditionCase(condition, list.records);
+      const kind = `${condition.compare}${generated?.short.includes("[]") ? " in a list" : ""}`;
+      if (generated === undefined || taken.has(kind)) continue;
+      const label = `${operation} ${generated.short} (${kind})`;
+      let made;
+      try { made = await planned(operation, list.records, { [generated.short]: { absent: true } }, "every record that has none"); }
+      catch (error) { assert.fail(`${label}: planning refused: ${error.code} ${error.message}`); }
+      taken.add(kind);
+      assert.deepEqual([made.condition.member, made.condition.applied], [condition.member, "after-reading"], label);
+      const holds = (record) => satisfies(record, list.records, [made.condition], new Map());
+      assert.equal(holds({ id: "x" }), true, `${label}: a record without the field`);
+      assert.equal(holds(recordWith(generated.short, generated.yes, generated.yes)), false, `${label}: a record holding a value`);
+      assert.equal(holds(recordWith(generated.short, null, null)), true, `${label}: a record holding null`);
+      const ordered = condition.compare === "date" || condition.compare === "number";
+      if (!ordered) assert.equal(holds(recordWith(generated.short, "", "")), true, `${label}: a record holding an empty text`);
+      if (generated.short.includes("[]")) {
+        const empty = recordWith(generated.short, generated.yes, generated.yes);
+        empty[generated.short.split(/\[\]|\./u)[0]] = [];
+        if (!generated.short.split("[]")[0].includes(".")) assert.equal(holds(empty), true, `${label}: a record whose list is empty`);
+      }
+      counts[kind] = (counts[kind] ?? 0) + 1;
+    }
+  }
+  for (const kind of ["value", "identity", "fixed_values", "date", "number", "value in a list", "identity in a list", "fixed_values in a list"]) assert.ok((counts[kind] ?? 0) >= 10, `${kind}: ${JSON.stringify(counts)}`);
+});
+
+test("absent is refused beside another key and inside a list of values, with the form it takes, and an object no condition takes is refused with the forms the condition does take", async () => {
+  let checked = 0;
+  for (const { operation, list } of lists) {
+    if (!reachable(operation, list.records) || checked >= 60) continue;
+    const identity = list.conditions.find((condition) => condition.compare === "identity" && condition.resource?.operation !== undefined && !shortMember(list.records, condition.member).includes("[]"));
+    const text = list.conditions.find((condition) => condition.compare === "value" && !shortMember(list.records, condition.member).includes("[]"));
+    for (const [condition, where, expected] of [
+      [text, { absent: true, contains: "x" }, /absent is stated as \{"absent": true\} alone/u],
+      [text, { any_of: [{ absent: true }] }, /absent is stated as|any_of|one value/u],
+      [identity, { absent: false }, /absent is stated as \{"absent": true\} alone/u],
+      [identity, { before: "2026-01-01" }, /exactly one of these keys: .*absent.*A match may name only these members/u],
+    ]) {
+      if (condition === undefined) continue;
+      const short = shortMember(list.records, condition.member);
+      await assert.rejects(planned(operation, list.records, { [short]: where }, "every record that has none"), (error) => error.code === "answer_form_invalid" && expected.test(error.message), `${operation} ${short} ${JSON.stringify(where)}`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 40, String(checked));
+});
+
+test("every child list takes 'no record' and 'no record that meets this', planned for each and read back in words", async () => {
+  let exercised = 0;
+  for (const { operation, list } of lists) {
+    if (!reachable(operation, list.records)) continue;
+    for (const condition of list.conditions.filter((entry) => entry.compare === "child_list")) {
+      const child = (valueSourceOf(condition.child.operation).lists ?? []).find((entry) => entry.records === condition.child.records);
+      const label = `${operation} -> ${condition.child.operation}`;
+      let none;
+      try { none = (await planned(operation, list.records, { [condition.child.operation]: { none: true } }, "every record that has none")).condition; }
+      catch (error) { assert.fail(`${label}: planning 'no record' refused: ${error.code} ${error.message}`); }
+      assert.deepEqual([none.child.operation, none.child.none, none.child.where], [condition.child.operation, true, []], label);
+      const inner = child?.conditions.find((entry) => entry.compare !== "identity" && entry.compare !== "child_list");
+      if (inner !== undefined) {
+        const generated = conditionCase(inner, child.records);
+        const some = (await planned(operation, list.records, { [condition.child.operation]: { none: { [generated.short]: generated.where } } }, `every record with none that has ${generated.said}`)).condition;
+        assert.equal(some.child.none, true, label);
+        check(some.child.where[0], child.records, generated, label);
+      }
+      await assert.rejects(planned(operation, list.records, { [condition.child.operation]: { none: false } }, "every record"), (error) => error.code === "answer_form_invalid" && /only where or only none/u.test(error.message), label);
+      exercised += 1;
+    }
+  }
+  assert.ok(exercised >= 150, String(exercised));
+});

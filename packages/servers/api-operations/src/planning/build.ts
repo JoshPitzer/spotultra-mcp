@@ -12,7 +12,7 @@ import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
   type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
-import { excludesValues, fragmentOperatorsFor, operatorsFor, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
+import { excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { mapAllowedValue, namesOf, offeredValues, standing, statedIn, type ValueNames } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
@@ -598,6 +598,11 @@ class Planner {
     const given = override?.value ?? raw;
     const givenSaid = override === undefined ? said : requireSaid(override, conditionRef);
     if (takesOperators(condition.compare)) return { ...base, ...parseTests(given, conditionRef, condition.compare) };
+    const absent = parseAbsent(given, conditionRef, condition.compare);
+    if (absent !== undefined) {
+      if (element) formInvalid(conditionRef, reasons.where_absent);
+      return { ...read, ...absent };
+    }
     const several = parseValues(given, conditionRef, condition.compare);
     if (several !== undefined) {
       if (element) formInvalid(conditionRef, reasons.where_values + valueOperatorsFor(condition.compare, !child).join(texts.list_separator));
@@ -615,7 +620,7 @@ class Planner {
       return { ...base, ...fragment };
     }
     if (isObject(given) && fragmentOperatorsFor(condition.compare).length) formInvalid(conditionRef, reasons.where_whole);
-    if (isObject(given) && condition.compare !== "identity") formInvalid(conditionRef, reasons.where_value);
+    if (isObject(given) && condition.compare !== "identity") formInvalid(conditionRef, reasons.where_value + formsFor(condition.compare).join(texts.list_separator));
     if (condition.compare === "fixed_values") {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       const allowed = await this.allowedValues(condition);
@@ -647,6 +652,8 @@ class Planner {
       return { ...base, value: given };
     }
     if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
+    const named = new Set([...resource.match_on, ...(resource.select_by ?? []).map((entry) => entry.member)].map((member) => shortMember(resource.records, member)));
+    if (!Object.hasOwn(given, "match") && !Object.keys(given).every((key) => named.has(key))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition.compare).join(texts.list_separator), [...named].join(texts.list_separator)]));
     const nested: Answer = { from: "person", said: givenSaid, ...(Object.hasOwn(given, "match") ? { match: (given as JsonObject).match as Readonly<Record<string, JsonValue>> } : { match: given }) };
     const spec = this.selectSpec(conditionRef, nested, resource);
     this.conditionMatches.set(conditionRef, spec);
@@ -671,9 +678,9 @@ class Planner {
     }
     const offered = list.conditions.filter(inChildList);
     const inner = parseChild(raw, conditionRef, base.compare, offered.map((condition) => conditionKey(list, condition)));
-    const where = await this.conditions(conditionRef, offered, list, inner, said, depth + 1, true);
+    const where = await this.conditions(conditionRef, offered, list, inner.where, said, depth + 1, true);
     this.deferred.push({ ref: conditionRef, consumer: setRef, depth: depth + 1, kind: "identity", source: child, role: "child_list" });
-    return { ...base, child: { step: conditionRef, operation: child.operation, records: child.records, where } };
+    return { ...base, child: { step: conditionRef, operation: child.operation, records: child.records, where, ...(inner.none ? { none: true as const } : {}) } };
   }
 
   private async supplier(task: Deferred): Promise<void> {
@@ -815,7 +822,7 @@ class Planner {
     const several = list.conditions.some((condition) => !perRecord(condition) && valueOperatorsFor(condition.compare, true).length > 0);
     const fragments = list.conditions.some((condition) => fragmentOperators(condition).length > 0);
     const bounds = list.conditions.some((condition) => takesOperators(condition.compare));
-    const forms = [...(several ? [forms_.several_values] : []), ...(fragments ? [forms_.fragment] : []), ...(bounds ? [forms_.bounds] : []), ...(children ? [forms_.child_list] : [])];
+    const forms = [...(conditions.length ? [forms_.absent] : []), ...(several ? [forms_.several_values] : []), ...(fragments ? [forms_.fragment] : []), ...(bounds ? [forms_.bounds] : []), ...(children ? [forms_.child_list] : [])];
     this.lists.set(key, { list: listLabel(source), conditions: conditions as unknown as JsonValue, ...(forms.length ? { forms } : {}) });
     return key;
   }

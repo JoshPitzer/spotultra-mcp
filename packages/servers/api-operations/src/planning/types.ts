@@ -70,6 +70,7 @@ export interface ConditionAlternatives {
 }
 
 export interface ChildCondition {
+  readonly none?: true;
   readonly step: string;
   readonly operation: string;
   readonly records: string;

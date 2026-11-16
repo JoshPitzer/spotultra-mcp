@@ -4,8 +4,9 @@
     "after": { "compare": ["date"], "primitive": "greater", "bound": "lower" },
     "below": { "compare": ["number"], "primitive": "less", "bound": "upper" },
     "above": { "compare": ["number"], "primitive": "greater", "bound": "lower" },
-    "absent": { "compare": ["date", "number"], "primitive": "absent" },
+    "absent": { "compare": ["date", "number", "identity", "fixed_values", "value"], "primitive": "absent" },
     "where": { "compare": ["child_list"], "primitive": "some" },
+    "none": { "compare": ["child_list"], "primitive": "none" },
     "any_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "one_of" },
     "none_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "none_of" },
     "starts_with": { "compare": ["value"], "primitive": "starts", "says": "starts with" },
@@ -17,6 +18,8 @@
     "reads": ["", " ", ""]
   },
   "or_absent": "or_absent",
+  "ordered": ["date", "number"],
+  "empty_text": "",
   "date": {
     "day": { "source": "^\\d{4}-\\d{2}-\\d{2}$", "flags": "u" },
     "zoned": { "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}:\\d{2})$", "flags": "u" },

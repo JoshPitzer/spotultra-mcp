@@ -6,7 +6,7 @@ import { formInvalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";
 import { normalized } from "./words.js";
 
-type Primitive = "less" | "greater" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains";
+type Primitive = "less" | "greater" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains" | "some" | "none";
 type FragmentCheck = (value: string, fragment: string) => boolean;
 
 const listPrimitives: readonly Primitive[] = ["one_of", "none_of"];
@@ -35,6 +35,7 @@ const day = pattern(where.date.day);
 const zoned = pattern(where.date.zoned);
 const unzoned = pattern(where.date.unzoned);
 const numberText = pattern(where.number.text);
+const ordered: readonly string[] = where.ordered;
 
 export function operatorsFor(compare: CompareMode): readonly string[] {
   return Object.entries(operators).filter(([, operator]) => operator.compare.includes(compare)).map(([word]) => word);
@@ -61,8 +62,28 @@ export function fragmentOperatorsFor(compare: CompareMode): readonly string[] {
   return operatorsFor(compare).filter((word) => fragmentCheck(word) !== undefined);
 }
 
+function isAbsent(word: string): boolean {
+  const absent: Primitive = "absent";
+  return operators[word]?.primitive === absent;
+}
+
 export function takesOperators(compare: CompareMode): boolean {
-  return operatorsFor(compare).some((word) => !listsValues(word) && fragmentCheck(word) === undefined);
+  return ordered.includes(compare) && operatorsFor(compare).some((word) => !listsValues(word) && fragmentCheck(word) === undefined);
+}
+
+export function absentWord(compare: CompareMode): string | undefined {
+  return operatorsFor(compare).find(isAbsent);
+}
+
+export function parseAbsent(given: JsonValue, ref: string, compare: CompareMode): Pick<SetCondition, "tests"> | undefined {
+  const word = absentWord(compare);
+  if (word === undefined || !isObject(given) || !Object.hasOwn(given, word)) return undefined;
+  if (Object.keys(given).length !== 1 || (given as Readonly<Record<string, JsonValue>>)[word] !== true) formInvalid(ref, reasons.where_absent);
+  return { tests: [{ operator: word, operand: true }] };
+}
+
+export function formsFor(compare: CompareMode): readonly string[] {
+  return operatorsFor(compare);
 }
 
 export function fragmentSays(condition: Pick<SetCondition, "tests">): string | undefined {
@@ -120,12 +141,20 @@ function listed(words: readonly string[]): string {
   return words.join(texts.list_separator);
 }
 
-export function parseChild(given: JsonValue, ref: string, compare: CompareMode, names: readonly string[]): Readonly<Record<string, JsonValue>> {
+export interface ChildForm {
+  readonly none: boolean;
+  readonly where: Readonly<Record<string, JsonValue>>;
+}
+
+export function parseChild(given: JsonValue, ref: string, compare: CompareMode, names: readonly string[]): ChildForm {
   const allowed = operatorsFor(compare);
   const entries = isObject(given) ? Object.entries(given as Readonly<Record<string, JsonValue>>) : [];
-  const inner = entries.length === 1 && allowed.includes(entries[0]![0]) ? entries[0]![1] : undefined;
+  const [word, inner] = entries.length === 1 && allowed.includes(entries[0]![0]) ? entries[0]! : [];
+  const absent: Primitive = "none";
+  const none = word !== undefined && operators[word]?.primitive === absent;
+  if (none && inner === true) return { none, where: {} };
   if (!isObject(inner) || Object.keys(inner).length === 0) formInvalid(ref, reasons.where_child + listed(names));
-  return inner as Readonly<Record<string, JsonValue>>;
+  return { none, where: inner as Readonly<Record<string, JsonValue>> };
 }
 
 export interface ValueList {
@@ -210,7 +239,7 @@ export function testsMet(condition: SetCondition): (value: unknown) => boolean {
   const absent = condition.or_absent === true || tests.some((test) => operators[test.operator]?.primitive === "absent");
   const checks = tests.map((test) => check(condition.compare, test));
   return (value) => {
-    if (value === undefined || value === null) return absent;
+    if (value === undefined || value === null || value === where.empty_text && !ordered.includes(condition.compare)) return absent;
     const read = reading(condition.compare, value);
     return read !== undefined && checks.every((met) => met(read));
   };
