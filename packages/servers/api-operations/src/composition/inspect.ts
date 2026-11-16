@@ -8,6 +8,7 @@ import { gapLayerView, kinLayerView, loadGaps, loadKin, loadValueSources, valueS
 
 export interface CorpusInspection {
   readonly valid: boolean;
+  readonly operations_usable: boolean;
   readonly operations: number;
   readonly value_sources: JsonObject;
   readonly in_kind?: JsonObject;
@@ -28,7 +29,7 @@ export async function inspectCorpus(root: string): Promise<CorpusInspection> {
   let catalog;
   try { catalog = await createOperationCatalog({ root }); }
   catch (error) {
-    return { valid: false, operations: 0, value_sources: { status: "unavailable" }, problem: error instanceof Error ? error.message : String(error) };
+    return { valid: false, operations_usable: false, operations: 0, value_sources: { status: "unavailable" }, problem: error instanceof Error ? error.message : String(error) };
   }
   const operations = catalog.list();
   const layer = await loadValueSources(catalog.readText, operations.filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
@@ -37,7 +38,7 @@ export async function inspectCorpus(root: string): Promise<CorpusInspection> {
   const valid = layer.status !== "unavailable" && kin.status !== "unavailable" && gaps.status !== "unavailable";
   const problem = layer.status === "unavailable" ? layer.reason : kin.status === "unavailable" ? kin.reason : gaps.reason;
   return {
-    valid, operations: operations.length, value_sources: valueSourceLayerView(layer), in_kind: kinLayerView(kin), capability_gaps: gapLayerView(gaps),
+    valid, operations_usable: true, operations: operations.length, value_sources: valueSourceLayerView(layer), in_kind: kinLayerView(kin), capability_gaps: gapLayerView(gaps),
     ...(valid || problem === undefined ? {} : { problem }),
   };
 }

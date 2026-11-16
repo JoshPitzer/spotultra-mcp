@@ -198,10 +198,22 @@
     "separator": "/",
     "modes": {
       "own-app": {
-        "fabric": { "audience": "https://api.fabric.microsoft.com", "permissions": "fabric" },
-        "powerbi": { "audience": "https://analysis.windows.net/powerbi/api", "permissions": "fabric" },
-        "onelake": { "audience": "https://storage.azure.com", "permissions": "storage" },
-        "graph": { "audience": "https://graph.microsoft.com", "permissions": "graph" }
+        "fabric": {
+          "audience": "https://api.fabric.microsoft.com",
+          "permissions": "fabric"
+        },
+        "powerbi": {
+          "audience": "https://analysis.windows.net/powerbi/api",
+          "permissions": "fabric"
+        },
+        "onelake": {
+          "audience": "https://storage.azure.com",
+          "permissions": "storage"
+        },
+        "graph": {
+          "audience": "https://graph.microsoft.com",
+          "permissions": "graph"
+        }
       }
     }
   },
@@ -215,8 +227,8 @@
     "messages": {
       "kind_unknown": "--directory-lookup takes none, or one or more of {kinds}, separated by commas.",
       "enabled": "The directory lookup is enabled for: {enabled}. A principal of these kinds can be named by sign-in name, mail address or display name.",
-      "not_chosen": "The directory lookup is not enabled: it is optional and was not chosen. A principal is given by its Microsoft Entra object ID as the person states it, or through the operation that takes an email address where one exists. To enable it, run {program} onboarding and follow section setup/entra-app/directory-lookup.",
-      "not_granted": "The directory lookup was chosen for {chosen}, and Microsoft has granted it for {enabled}. A kind that is not granted needs its permission on the app and consent (for an administrator permission, an administrator's); then run {program} auth login --resource graph --consent. See section setup/entra-app/directory-lookup of {program} onboarding.",
+      "not_chosen": "The directory lookup is not enabled: it is optional and was not chosen. A principal is given by its Microsoft Entra object ID as the person states it, or through the operation that takes a sign-in name where a plan question names one. It may be explained and enabled whenever the user asks for it; it is not part of an unfinished setup. To enable it, run {program} onboarding setup/entra-app/directory-lookup, which prints that section only, and follow its part on adding the lookup later.",
+      "not_granted": "The directory lookup was chosen for {chosen}, and Microsoft has granted it for {enabled}. A kind that is not granted needs its permission on the app and consent (for an administrator permission, an administrator's); then run {program} auth login --resource graph --consent. {program} onboarding setup/entra-app/directory-lookup prints the section that explains it.",
       "nothing_granted": "none of them",
       "mode_unsupported": "The directory lookup is not enabled: it is offered only with the own Entra app sign-in option, not with the Microsoft CLI identity."
     }
@@ -279,7 +291,9 @@
       "data": "Ask the user where the spotultra-data folder should live (a parent folder; there is no default), then run {program} setup --data-home <parent-folder>.",
       "sign_in": "Sign-in has never been set up on this machine. Run {program} onboarding and follow the setup guidance it prints from section setup/azure-cli on: it confirms the tenant with the user, lets the user choose the sign-in option, and signs in.",
       "account": "Sign-in is configured but no account is signed in. Ask the user to be ready at their browser, then run {program} auth login. If it does not complete, {program} onboarding prints the section setup/sign-in-problems."
-    }
+    },
+    "section_unknown": "The setup guidance has no section named {section}. Its sections are: {sections}",
+    "section_heading": "Spotultra MCP setup, section {section} only. Run the command without a section name for the whole guidance."
   },
   "authored_host": {
     "hostname": "127.0.0.1",
@@ -379,7 +393,8 @@
       "serve_only": "--stdio applies only when serving the gateway without a command. Run npx spotultra-mcp help for usage.",
       "waiting": "Spotultra MCP is waiting for an MCP client on stdin; stdout carries only MCP messages. Register this command in your MCP client, or press Ctrl+C to stop. Run npx spotultra-mcp help for commands.",
       "setup_only": "--corpus-repository, --corpus-ref and --update-corpus apply only to setup. Run npx spotultra-mcp help for usage."
-    }
+    },
+    "section_command": "onboarding"
   },
   "corpus": {
     "repository": "https://github.com/JoshPitzer/spotultra-mcp-corpus.git",
@@ -480,8 +495,13 @@
         "current": "The operations corpus is ready at commit {commit}, and it was up to date with its repository when last checked ({last_checked}).",
         "update_available": "The operations corpus is ready at commit {commit}, and the last check for updates ({last_checked}) found a newer commit, {available}. Run {program} corpus check to see what it would change, tell the user, and if they agree run {program} corpus update; the MCP client must then be restarted.",
         "check_due": "The operations corpus is ready at commit {commit}. Its last check for updates was {last_checked}: run {program} corpus check to find out whether the corpus repository has changed, and tell the user if an update is available.",
-        "invalid": "The operations corpus at {path} is not usable: {reason}",
-        "git_unavailable": "The installed corpus is used, but git is not available to report or update its commit."
+        "invalid": "The operations corpus at {path} cannot be read: {reason} Until it is replaced, neither single operations nor plans work through spotultra/api-operations; the Microsoft servers behind the gateway are not affected.",
+        "git_unavailable": "The installed corpus is used, but git is not available to report or update its commit.",
+        "plans_unavailable": "The operations corpus at {path} is installed and its operations work one at a time: operation_search, operation_describe, operation_form, operation_call, operation_compose and operation_send. Plans do not work (operation_plan and operation_run), because this build cannot read the corpus's value sources: {reason}",
+        "forward_update": "The last check for updates ({last_checked}) found a newer commit, {available}. Tell the user, run {program} corpus update, and restart the MCP client.",
+        "forward_checked": "Run {program} corpus check. If it finds a newer commit, tell the user, run {program} corpus update, and restart the MCP client. update_available says only what the last check found, and that check was {last_checked}. If a new check also finds nothing newer, the installed corpus and this build of Spotultra MCP do not fit each other, and one of the two must be brought up to date: a newer build of the program, or a corpus ref this build understands.",
+        "forward_unmanaged": "This corpus is not one the program installed and updates with git, so it cannot be checked for a newer commit: replace the folder with a corpus this build understands, or update the program, and restart the MCP client.",
+        "separator": " "
       }
     }
   }

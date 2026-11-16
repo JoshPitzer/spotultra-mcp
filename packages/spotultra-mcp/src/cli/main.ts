@@ -18,7 +18,7 @@ try {
   const arguments_ = parseArguments(process.argv.slice(2), settings.cli);
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
-  else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url));
+  else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
   else {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}\n`);

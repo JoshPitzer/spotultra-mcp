@@ -6,6 +6,7 @@ export interface Arguments {
   readonly command: CommandName | "serve";
   readonly configuration: ConfigurationOptions;
   readonly resource?: string;
+  readonly section?: string;
   readonly consent: boolean;
   readonly update_corpus: boolean;
 }
@@ -16,6 +17,8 @@ function invalid(message: string, token = ""): never {
 
 function commandFor(positional: readonly string[], cli: CliSettings): CommandName | "serve" {
   if (positional.length === 0) return "serve";
+  const sectioned = cli.commands[cli.section_command];
+  if (positional.length === sectioned.length + 1 && sectioned.every((token, index) => token === positional[index])) return cli.section_command;
   let best = 0;
   for (const [name, tokens] of Object.entries(cli.commands) as [CommandName, readonly string[]][]) {
     let matched = 0;
@@ -68,8 +71,10 @@ export function parseArguments(values: readonly string[], cli: CliSettings): Arg
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
   const { resource, ...configuration } = strings;
+  const section = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
   return {
     command,
+    ...(section === undefined ? {} : { section }),
     consent: flags.has("consent"),
     update_corpus: flags.has("update_corpus"),
     ...(resource ? { resource } : {}),

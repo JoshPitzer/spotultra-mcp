@@ -25,7 +25,7 @@ The server's `initialize` instructions are short and fixed. They tell the agent 
 | `account`, `tenant_id`, `client_id`, `sign_in_option` | The selected account and the configured sign-in, when known. `sign_in_option` is omitted until the user has chosen one. |
 | `data_state`, `downloads` | The `spotultra-data` state and the downloads folder. |
 | `corpus_root` | The corpus root in use, or `null`. |
-| `corpus` | The operations corpus: `state` (`ready`, `missing`, `invalid` or `git_unavailable`), `root`, `source`, for an installed corpus `repository`, `ref`, `commit_short`, `commit_date`, `local_changes` and `update` (`last_checked`, `available_commit`, `update_available`, `check_due`, all from the last `corpus check`, read locally), plus `value_sources` and `next_step`. `next_step` says when to run `corpus check` and, when the last check found an update, to tell the user and run `corpus update` once they agree. A missing corpus or an available update does not make the MCP non-operational; only the REST operations server needs the corpus. |
+| `corpus` | The operations corpus: `state` (`ready`, `missing`, `plans_unavailable`, `invalid` or `git_unavailable`; `plans_unavailable` means the operations work one at a time and plans do not, because this build cannot read the corpus's value sources, and `invalid` means the corpus cannot be read at all; for both, `next_step` says what works, names `corpus check` and `corpus update`, and says what it means when the last check found nothing newer), `root`, `source`, for an installed corpus `repository`, `ref`, `commit_short`, `commit_date`, `local_changes` and `update` (`last_checked`, `available_commit`, `update_available`, `check_due`, all from the last `corpus check`, read locally), plus `value_sources` and `next_step`. `next_step` says when to run `corpus check` and, when the last check found an update, to tell the user and run `corpus update` once they agree. A missing corpus or an available update does not make the MCP non-operational; only the REST operations server needs the corpus. |
 | `program` | The installed program with its absolute path, usable from any folder. |
 
 The tool reloads configuration from disk on every call, so it reflects setup and sign-in done after the server started; it compares that with the state the server started with to decide `restart_required`. It reads local files only and does not check token validity.
@@ -55,7 +55,7 @@ Setup is not part of the instructions tool. The setup pages live in [config/setu
 
 ## Before the server is registered
 
-A fresh install has no MCP tools yet. `npx spotultra-mcp onboarding` prints the setup guidance, and `npx spotultra-mcp help` points to it.
+A fresh install has no MCP tools yet. `npx spotultra-mcp onboarding` prints the setup guidance, and `npx spotultra-mcp help` points to it. `npx spotultra-mcp onboarding <section>` prints one section only, for example `setup/entra-app/directory-lookup`, which is what the status message for an optional step names; an unknown section is refused with the list of sections.
 
 ## What setup covers
 

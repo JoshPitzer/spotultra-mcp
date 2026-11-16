@@ -53,11 +53,16 @@ async function loadInstructionSet(root: string, files: JsonObject, index_file: u
   };
 }
 
-export async function loadSetupGuidance(entry: string): Promise<string> {
+export async function loadSetupGuidance(entry: string, section?: string): Promise<string> {
   const { root, manifest, settings } = await loadRuntimeSettings(entry);
   const files = manifest.spotultra as JsonObject;
   const permissions = permissionValues(permissionApis(await readJson(resourcePath(root, files.setup_permissions))));
-  return renderSequence(await loadInstructionSet(root, files, files.setup), { ...permissions, program: `${settings.onboarding.server.command} ${fileURLToPath(entry)}` });
+  const set = await loadInstructionSet(root, files, files.setup);
+  const values = { ...permissions, program: `${settings.onboarding.server.command} ${fileURLToPath(entry)}` };
+  if (section === undefined) return renderSequence(set, values);
+  const topics = set.topics.filter((topic) => topic.name === section);
+  if (!topics.length) throw new GatewayError("setup_section_unknown", fill(settings.onboarding.section_unknown, { section, sections: set.topics.map((topic) => topic.name).join(settings.onboarding.separator) }));
+  return renderSequence({ content: fill(settings.onboarding.section_heading, { section }), topics }, values);
 }
 
 export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {

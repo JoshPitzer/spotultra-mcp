@@ -492,25 +492,76 @@
     "directory_lookup": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["resource", "permissions", "none", "list_separator", "shown_separator", "scope_separator", "messages"],
+      "required": [
+        "resource",
+        "permissions",
+        "none",
+        "list_separator",
+        "shown_separator",
+        "scope_separator",
+        "messages"
+      ],
       "properties": {
-        "resource": { "type": "string", "minLength": 1 },
-        "permissions": { "type": "string", "minLength": 1 },
-        "none": { "type": "string", "minLength": 1 },
-        "list_separator": { "type": "string", "minLength": 1 },
-        "shown_separator": { "type": "string", "minLength": 1 },
-        "scope_separator": { "type": "string", "minLength": 1 },
+        "resource": {
+          "type": "string",
+          "minLength": 1
+        },
+        "permissions": {
+          "type": "string",
+          "minLength": 1
+        },
+        "none": {
+          "type": "string",
+          "minLength": 1
+        },
+        "list_separator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shown_separator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_separator": {
+          "type": "string",
+          "minLength": 1
+        },
         "messages": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind_unknown", "enabled", "not_chosen", "not_granted", "nothing_granted", "mode_unsupported"],
+          "required": [
+            "kind_unknown",
+            "enabled",
+            "not_chosen",
+            "not_granted",
+            "nothing_granted",
+            "mode_unsupported"
+          ],
           "properties": {
-            "kind_unknown": { "type": "string", "minLength": 1 },
-            "enabled": { "type": "string", "minLength": 1 },
-            "not_chosen": { "type": "string", "minLength": 1 },
-            "not_granted": { "type": "string", "minLength": 1 },
-            "nothing_granted": { "type": "string", "minLength": 1 },
-            "mode_unsupported": { "type": "string", "minLength": 1 }
+            "kind_unknown": {
+              "type": "string",
+              "minLength": 1
+            },
+            "enabled": {
+              "type": "string",
+              "minLength": 1
+            },
+            "not_chosen": {
+              "type": "string",
+              "minLength": 1
+            },
+            "not_granted": {
+              "type": "string",
+              "minLength": 1
+            },
+            "nothing_granted": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mode_unsupported": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }
@@ -518,23 +569,48 @@
     "sign_in_scopes": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["consent", "separator", "modes"],
+      "required": [
+        "consent",
+        "separator",
+        "modes"
+      ],
       "properties": {
-        "consent": { "enum": ["user"] },
-        "separator": { "type": "string", "minLength": 1 },
+        "consent": {
+          "enum": [
+            "user"
+          ]
+        },
+        "separator": {
+          "type": "string",
+          "minLength": 1
+        },
         "modes": {
           "type": "object",
-          "propertyNames": { "enum": ["own-app", "microsoft-cli"] },
+          "propertyNames": {
+            "enum": [
+              "own-app",
+              "microsoft-cli"
+            ]
+          },
           "additionalProperties": {
             "type": "object",
             "minProperties": 1,
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["audience", "permissions"],
+              "required": [
+                "audience",
+                "permissions"
+              ],
               "properties": {
-                "audience": { "type": "string", "pattern": "^https://[^/?#]+(/[^?#]*[^/?#])?$" },
-                "permissions": { "type": "string", "minLength": 1 }
+                "audience": {
+                  "type": "string",
+                  "pattern": "^https://[^/?#]+(/[^?#]*[^/?#])?$"
+                },
+                "permissions": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           }
@@ -801,7 +877,8 @@
         "option_prefix",
         "value_separator",
         "home_shorthand",
-        "messages"
+        "messages",
+        "section_command"
       ],
       "properties": {
         "commands": {
@@ -1047,6 +1124,10 @@
               "minLength": 1
             }
           }
+        },
+        "section_command": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -1061,7 +1142,9 @@
         "pending",
         "server",
         "restart_step",
-        "actions"
+        "actions",
+        "section_unknown",
+        "section_heading"
       ],
       "properties": {
         "incomplete": {
@@ -1147,6 +1230,14 @@
               "minLength": 1
             }
           }
+        },
+        "section_unknown": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section_heading": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -1623,6 +1714,11 @@
                 "update_available",
                 "check_due",
                 "invalid",
+                "plans_unavailable",
+                "forward_update",
+                "forward_checked",
+                "forward_unmanaged",
+                "separator",
                 "git_unavailable"
               ],
               "properties": {
@@ -1643,6 +1739,26 @@
                   "minLength": 1
                 },
                 "invalid": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "plans_unavailable": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "forward_update": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "forward_checked": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "forward_unmanaged": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "separator": {
                   "type": "string",
                   "minLength": 1
                 },

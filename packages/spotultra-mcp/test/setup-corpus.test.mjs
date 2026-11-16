@@ -241,3 +241,28 @@ test("corpus check without an installed corpus says how to install it", { skip }
   assert.equal(check.reply.state, "not_installed");
   assert.match(check.reply.message, /setup --data-home <parent-folder>/u);
 });
+
+test("a corpus whose rules this build cannot read is reported as plans unavailable, with what still works and the commands to run", { skip }, async (t) => {
+  const repo = await corpusRepository(t);
+  const { directory, state, parent, data } = await place(t);
+  const env = cliEnvironment({ shippedTo: repo });
+  await run(["setup", "--data-home", parent, ...state], env, directory);
+  const rules = join(data, corpus, "value-source-rules.json");
+  const { sets: _sets, ...withoutSets } = JSON.parse(await readFile(rules, "utf8"));
+  await writeFile(rules, JSON.stringify(withoutSets));
+  const status = await run(["status", ...state], env, directory);
+  assert.equal(status.reply.corpus.state, "plans_unavailable");
+  assert.equal(status.reply.corpus.value_sources.status, "unavailable");
+  const next = status.reply.corpus.next_step;
+  assert.match(next, /its operations work one at a time: operation_search, operation_describe, operation_form, operation_call, operation_compose and operation_send/u);
+  assert.match(next, /Plans do not work \(operation_plan and operation_run\)/u);
+  assert.match(next, /missing key sets/u);
+  assert.match(next, / corpus check\. If it finds a newer commit, tell the user, run .* corpus update, and restart the MCP client\./u);
+  assert.match(next, /update_available says only what the last check found, and that check was /u);
+  assert.match(next, /do not fit each other, and one of the two must be brought up to date/u);
+  await writeFile(join(data, corpus, "index.json"), "{");
+  const broken = await run(["status", ...state], env, directory);
+  assert.equal(broken.reply.corpus.state, "invalid");
+  assert.match(broken.reply.corpus.next_step, /cannot be read: .* neither single operations nor plans work/u);
+  assert.match(broken.reply.corpus.next_step, / corpus check\./u);
+});

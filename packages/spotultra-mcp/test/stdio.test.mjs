@@ -70,6 +70,21 @@ test("onboarding prints the shipped workflow without creating state", async (t) 
   assert.deepEqual(await readdir(home), []);
 });
 
+test("onboarding with a section name prints that section only, and an unknown section names the ones there are", async (t) => {
+  const { home, env, flags } = await isolated(t);
+  const result = await run(process.execPath, [cli, "onboarding", "setup/entra-app/directory-lookup", ...flags], { env, cwd: home });
+  assert.match(result.stdout, /^Spotultra MCP setup, section setup\/entra-app\/directory-lookup only\./u);
+  assert.match(result.stdout, /\n# setup\/entra-app\/directory-lookup\n/u);
+  assert.equal((result.stdout.match(/^# setup/gmu) ?? []).length, 1);
+  assert.match(result.stdout, /application \(client\) ID `spotultra_status` shows as `client_id`/u);
+  assert.match(result.stdout, /an owner of that app, or to hold a Microsoft Entra role that manages app registrations/u);
+  assert.ok(!result.stdout.includes("{program}"));
+  const unknown = await run(process.execPath, [cli, "onboarding", "setup/nothing", ...flags], { env, cwd: home }).then(() => undefined, (error) => error);
+  assert.match(String(unknown?.stderr ?? unknown?.stdout ?? unknown), /has no section named setup\/nothing\. Its sections are: setup; setup\/rules/u);
+  await assert.rejects(run(process.execPath, [cli, "onboarding", "setup", "extra", ...flags], { env, cwd: home }));
+  assert.deepEqual(await readdir(home), []);
+});
+
 test("an unfinished setup is reported by status, the status tool and layered instructions without changing the startup text", async (t) => {
   const { home, env, flags } = await isolated(t);
   const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;

@@ -20,7 +20,13 @@ Record the user's answer as a list of kinds, written exactly `users`, `groups`, 
 2. `setup/entra-app/create` adds them to the app.
 3. `setup/sign-in` passes the list as `--directory-lookup <kinds>`, which Spotultra remembers.
 
-**Adding it later, to an installation that already works.** Ask the same question. Look up the permission IDs as in `setup/entra-app/check-rights` item 8, get the user's explicit yes as in `setup/entra-app/ask-permission`, and add the permissions of the chosen kinds to the existing app as in `setup/entra-app/create` item 4. Then, with the user ready at the browser, run:
+**Adding it later, to an installation that already works.** Ask the same question. Three things are needed, and say so before starting:
+
+- **The app.** It is the app registration whose application (client) ID `spotultra_status` shows as `client_id`. That value is the app's ID, not an object ID and not the tenant ID; find the app by it.
+- **The right to change that app.** Adding a permission to an app registration needs the user to be an owner of that app, or to hold a Microsoft Entra role that manages app registrations (Application Administrator, Cloud Application Administrator or Global Administrator). A user without it cannot add the lookup themselves: someone who has the right must add the permissions.
+- **Consent.** A permission of type `User` is approved by the user at the sign-in below. One of type `Admin` stays off until a tenant administrator grants consent for it; setup neither grants it nor asks an administrator.
+
+Look up the permission IDs as in `setup/entra-app/check-rights` item 8, get the user's explicit yes as in `setup/entra-app/ask-permission`, and add the permissions of the chosen kinds to the existing app as in `setup/entra-app/create` item 4. Then, with the user ready at the browser, run:
 
 ```sh
 {program} auth login --directory-lookup <kinds> --resource graph --consent

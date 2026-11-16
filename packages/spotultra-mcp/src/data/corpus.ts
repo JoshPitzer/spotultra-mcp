@@ -4,10 +4,11 @@ import { realpath, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep } from "../configuration/types.js";
+import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep, CorpusWayForward } from "../configuration/types.js";
 
 export interface CorpusInspection {
   readonly valid: boolean;
+  readonly operations_usable: boolean;
   readonly operations: number;
   readonly value_sources: JsonObject;
   readonly in_kind?: JsonObject;
@@ -424,9 +425,14 @@ export async function corpusStatus(configuration: ApplicationConfiguration, insp
     ...(inspection.capability_gaps === undefined ? {} : { capability_gaps: inspection.capability_gaps }),
     ...(details === undefined ? {} : details),
   };
-  if (!inspection.valid) return state("invalid", base, { reason: inspection.problem ?? "" });
+  const update = details?.update as { readonly last_checked: string | null; readonly available_commit: string | null; readonly update_available: boolean; readonly check_due: boolean } | undefined;
+  if (!inspection.valid) {
+    const forward: CorpusWayForward = update === undefined ? "forward_unmanaged" : update.update_available ? "forward_update" : "forward_checked";
+    const values = { reason: inspection.problem ?? "", available: update?.available_commit == null ? "" : short(update.available_commit), last_checked: update?.last_checked ?? settings.messages.never_checked };
+    const found = state(inspection.operations_usable ? "plans_unavailable" : "invalid", base, values);
+    return { ...found, next_step: [found.next_step, fill(settings.messages.status[forward], { program, path: root, ...values })].join(settings.messages.status.separator) };
+  }
   if (details === undefined) return state("git_unavailable", base);
-  const update = details.update as { readonly last_checked: string | null; readonly available_commit: string | null; readonly update_available: boolean; readonly check_due: boolean } | undefined;
   if (update === undefined) return state("ready", base);
   const values = {
     commit: String(details.commit_short), available: update.available_commit === null ? "" : short(update.available_commit),

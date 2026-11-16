@@ -6,13 +6,14 @@ export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" 
 export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup";
 export type FlagOption = "consent" | "stdio" | "update_corpus";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
-export type CorpusState = "ready" | "missing" | "invalid" | "git_unavailable";
+export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
 export type DataSource = "option" | "environment" | "record";
 export type OnboardingStep = "data" | "sign_in" | "account";
 export type DataState = "ready" | "not_set_up" | "missing" | "not_created" | "record_invalid";
 
 export interface CliSettings {
   readonly commands: Readonly<Record<CommandName, readonly string[]>>;
+  readonly section_command: CommandName;
   readonly help_flags: readonly string[];
   readonly options: Readonly<Record<ValueOption, string>>;
   readonly flags: Readonly<Record<FlagOption, string>>;
@@ -27,6 +28,7 @@ export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_fai
   | "changes_blocked" | "commits_blocked" | "update_available" | "up_to_date" | "not_managed"
   | "change_summary" | "never_checked";
 export type CorpusStatusStep = Exclude<CorpusState, "missing"> | "current" | "update_available" | "check_due";
+export type CorpusWayForward = "forward_update" | "forward_checked" | "forward_unmanaged";
 
 export interface CorpusSettings {
   readonly repository: string | null;
@@ -44,7 +46,7 @@ export interface CorpusSettings {
   readonly messages: Readonly<Record<CorpusMessage, string>> & {
     readonly reasons: Readonly<Record<"access" | "network" | "timeout" | "other", string>>;
     readonly install_steps: Readonly<Record<"install" | "without_data" | "unconfigured", string>>;
-    readonly status: Readonly<Record<CorpusStatusStep, string>>;
+    readonly status: Readonly<Record<CorpusStatusStep | CorpusWayForward | "separator", string>>;
   };
 }
 
@@ -100,6 +102,8 @@ export interface RuntimeSettings {
     readonly complete: string;
     readonly restart: string;
     readonly restart_step: string;
+    readonly section_unknown: string;
+    readonly section_heading: string;
     readonly separator: string;
     readonly pending: Readonly<Record<OnboardingStep, string>>;
     readonly actions: Readonly<Record<OnboardingStep, string>>;
