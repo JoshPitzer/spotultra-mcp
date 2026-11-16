@@ -8,7 +8,7 @@ import { catalogHierarchy } from "./hierarchy.js";
 import { readInventory, readSelectors } from "./indexes.js";
 import { createCorpusReader } from "./reader.js";
 import { retiredViews } from "./retired.js";
-import { createCatalogSearch } from "./search.js";
+import { createCatalogSearch, type ValueName } from "./search.js";
 import type { CatalogEntry, CatalogFilters, OperationCatalog } from "./types.js";
 
 async function loadEntries(root: string): Promise<CatalogEntry[]> {
@@ -27,7 +27,7 @@ async function loadEntries(root: string): Promise<CatalogEntry[]> {
   });
 }
 
-export async function createOperationCatalog(input: { readonly root: string }): Promise<OperationCatalog> {
+export async function createOperationCatalog(input: { readonly root: string; readonly names?: () => readonly ValueName[] }): Promise<OperationCatalog> {
   const entries = await loadEntries(input.root);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const readText = createCorpusReader(input.root);
@@ -37,7 +37,7 @@ export async function createOperationCatalog(input: { readonly root: string }): 
     return found;
   }
   return {
-    search: createCatalogSearch(entries),
+    search: createCatalogSearch(entries, input.names),
     hierarchy: (filters?: CatalogFilters) => catalogHierarchy(entries, filters),
     describe: (id: string) => describeEntry(entry(id), readText),
     entry,

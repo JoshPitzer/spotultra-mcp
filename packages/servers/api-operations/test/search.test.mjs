@@ -92,3 +92,106 @@ test("across the real corpus, the first two search terms of every live operation
   assert.ok(counts.terms >= 2000, `${counts.terms} terms`);
   assert.ok(counts.missed.length * 10 < counts.terms, `${counts.missed.length} of ${counts.terms} reworded terms miss the first page: ${counts.missed.slice(0, 5).join("; ")}`);
 });
+
+const typed = createCatalogSearch([
+  entry("fabric/11", "Notebooks_DeleteNotebook", "Deletes the notebook.", "/v1/workspaces/{workspaceId}/notebooks/{notebookId}"),
+  entry("fabric/12", "Items_DeleteItem", "Deletes the item.", "/v1/workspaces/{workspaceId}/items/{itemId}"),
+  entry("fabric/13", "Items_ListItems", "Lists the items; a deleted item is not listed.", "/v1/workspaces/{workspaceId}/items"),
+  entry("fabric/14", "SemanticModels_Refresh", "Refreshes a semantic model.", "/v1/semanticModels/{id}/refresh"),
+  entry("fabric/15", "RoleAssignments_Add", "Adds a user to the workspace.", "/v1/workspaces/{workspaceId}/roleAssignments"),
+].map((item, index) => ({ ...item, action: ["delete", "delete", "list", "refresh", "add"][index], capability: `d/a/${["delete", "delete", "list", "refresh", "add"][index]}` })), () => [{ name: "dataset", value: "SemanticModel" }, { name: "people", value: "User" }, { name: "person", value: "User" }]);
+
+test("a misspelt word is searched as the nearest word of the catalogue and the reply says so; a word with no near word is named and nothing is said to hold every word", async () => {
+  const fixed = await typed("refesh semantic models");
+  assert.deepEqual(fixed.words_replaced.map((entry) => [entry.word, entry.with]), [["refesh", "refresh"]]);
+  assert.equal(fixed.items[0].id, "fabric/14");
+  assert.equal(fixed.holding_every_word, 1);
+  assert.equal(fixed.words_in_no_operation, undefined);
+  const lost = await typed("delete item zzyzxq");
+  assert.deepEqual(lost.words_in_no_operation, ["zzyzxq"]);
+  assert.equal(lost.holding_every_word, 0);
+  assert.equal(lost.items[0].id, "fabric/12");
+});
+
+test("the operation whose action is the query's verb ranks above one that only mentions the word, and a general operation above its per-type variant when the query names no type", async () => {
+  assert.deepEqual((await typed("delete item")).items.slice(0, 2).map((item) => item.id), ["fabric/12", "fabric/13"]);
+  assert.equal((await typed("delete")).items[0].id, "fabric/12");
+  assert.equal((await typed("delete notebook")).items[0].id, "fabric/11");
+});
+
+test("a name the corpus gives a value is searched as that value's words, and the value's words as the name", async () => {
+  assert.equal((await typed("refresh dataset")).items[0].id, "fabric/14");
+  assert.equal((await typed("refresh dataset")).holding_every_word, 1);
+  assert.equal((await typed("adding people to workspaces")).items[0].id, "fabric/15");
+  assert.equal((await typed("add a person to the workspace")).items[0].id, "fabric/15");
+});
+
+test("when no operation holds every word the reply names the word held by the fewest of the operations shown", async () => {
+  const found = await typed("delete workspace notebook item");
+  assert.equal(found.holding_every_word, 0);
+  assert.equal(typeof found.least_held_word.word, "string");
+  assert.ok(found.least_held_word.held_by < found.least_held_word.of);
+  assert.equal((await typed("delete item")).least_held_word, undefined);
+});
+
+test("across the real corpus, the cards' use-case titles, which the search does not index, find their operation on the first page two times in three, and none finds nothing", async (t) => {
+  const { useCases } = await import("./support/use-cases.mjs");
+  const cases = useCases();
+  const counts = { cases: cases.length, first_page: 0, top_five: 0, first: 0, empty: 0 };
+  for (const entry of cases) {
+    const found = await operationHandlers.operation_search(api, { query: entry.query });
+    const at = found.items.findIndex((item) => item.id === entry.id);
+    if (at >= 0) counts.first_page += 1;
+    if (at >= 0 && at < 5) counts.top_five += 1;
+    if (at === 0) counts.first += 1;
+    if (found.total === 0) counts.empty += 1;
+  }
+  t.diagnostic(JSON.stringify(counts));
+  assert.ok(counts.cases >= 3000, String(counts.cases));
+  assert.equal(counts.empty, 0);
+  assert.ok(counts.first_page / counts.cases >= 0.63, JSON.stringify(counts));
+  assert.ok(counts.top_five / counts.cases >= 0.55, JSON.stringify(counts));
+});
+
+test("across the real corpus, a query with one letter dropped from its longest word still finds its operation on the first page nine times in ten, and says which word it replaced", async () => {
+  let asked = 0;
+  let found = 0;
+  let said = 0;
+  for (const [id, queries] of Object.entries(table)) {
+    for (const query of queries) {
+      const parts = query.split(" ");
+      const longest = parts.reduce((best, word) => word.length > best.length ? word : best, "");
+      if (longest.length < 7) continue;
+      const broken = parts.map((word) => word === longest ? word.slice(0, 3) + word.slice(4) : word).join(" ");
+      const reply = await operationHandlers.operation_search(api, { query: broken });
+      asked += 1;
+      if (reply.items.some((item) => item.id === id)) found += 1;
+      if ((reply.words_replaced ?? []).length > 0) said += 1;
+    }
+  }
+  assert.ok(asked >= 80 && found / asked >= 0.9 && said / asked >= 0.6, JSON.stringify({ asked, found, said }));
+});
+
+test("across the real corpus, every name the corpus gives a value finds what the value's own words find", async () => {
+  const names = new Map();
+  for (const id of liveOperations) {
+    const document = JSON.parse(readFileSync(path.join(corpusRoot, id, "operation-contract", "operation-contract-value-source.json"), "utf8"));
+    const maps = [...document.members.map((member) => member.meanings), ...(document.lists ?? []).flatMap((list) => list.conditions.map((condition) => condition.meanings))];
+    for (const map of maps) for (const [value, list] of Object.entries(map ?? {})) if (/\p{L}/u.test(value)) for (const name of list) names.set(`${value}/${name}`, { value, name });
+  }
+  const perValue = new Map();
+  for (const { value, name } of names.values()) perValue.set(value, [...perValue.get(value) ?? [], name]);
+  let checked = 0;
+  for (const [value, list] of perValue) {
+    if (list.length !== 1) continue;
+    const byValue = await operationHandlers.operation_search(api, { query: value.replace(/([a-z0-9])([A-Z])/gu, "$1 $2") });
+    if (byValue.holding_every_word === 0) continue;
+    const byName = await operationHandlers.operation_search(api, { query: list[0] });
+    assert.ok(byName.holding_every_word >= byValue.holding_every_word, `${list[0]} (${byName.holding_every_word}) finds what ${value} (${byValue.holding_every_word}) finds`);
+    checked += 1;
+  }
+  assert.ok(checked >= 15, `${checked} of ${perValue.size} values with one name`);
+  const count = async (query) => (await operationHandlers.operation_search(api, { query })).holding_every_word;
+  assert.ok(await count("user") >= await count("people") && await count("people") > 100 && await count("person") > 100, "people and person find the operations about users");
+  assert.equal(await count("dataset"), await count("semantic model"));
+});

@@ -283,6 +283,16 @@ Added 2026-11-16. Each extends a mechanism that existed; none adds a second one.
 - **A list the person writes.** A value "for every element" had nothing to give the list its elements, so a definition could not be created from a file in a plan. The existing `each` form takes one object for each element where the list is a list of the request body whose members the person writes; the planner expands it into the members' own inputs, one value for each element, checked as each member is checked, and a file reference per element is a `files` binding. 152 lists in 133 operations are offered under `written_lists`.
 - **A write planned without its content says so** (`without_content`), from the corpus's `content` declaration: the item would be created empty.
 
+## Search, third round
+
+Added 2026-11-16. The second round's search handled word forms and order; spelling, ties and everyday words failed on requests no one had tested.
+
+- **A word in no operation** is searched as the nearest word of the catalogue by spelling distance (`spelling` in `config/catalog/search.json`: a minimum length, a maximum distance and a share of the word's length), and the reply names the pair under `words_replaced`. A word with no near word is named in `words_in_no_operation`, and `holding_every_word` is then 0: the count never reads as if the dropped word had matched.
+- **Ties.** A query word that is the operation's action weighs most (`weights.action`), so "delete item" puts the delete above the list that mentions deletion. Operations that hold every word come first; then the weighted score; then, between equals, the operation whose name holds the fewest and commonest other words, which is the general one (`Items_DeleteItem` before a per-type delete) when the query names no type. Catalogue order is the last resort only.
+- **Everyday words have one owner: the corpus's value names.** The search takes the names the corpus gives values (`meanings`, by rule and by ruling) from the loaded value sources and treats a name and its value's words as the same, both ways: "dataset" finds semantic models and "semantic model" finds the cards that say dataset. No second vocabulary exists. The corpus added "person" and "people" for the `User` principal as a value-name ruling with its evidence, which serves a plan's conditions and the search alike.
+- **No operation holds every word.** `least_held_word` names the query word held by the fewest of the operations shown. A query never returns nothing while some operation holds one of its words.
+- **Measure.** The test takes its queries from the cards' use-case titles, which the search does not index: 3,454 titles of 1,211 operations. 65.5% find their operation on the first page, 58% in the first five, 37% first, none finds nothing (before: 64.3% on the first page, 187 found nothing). These titles are scenarios, not requests ("Populating a capacity picker"), so the rate is a floor to watch, not a target; the test fails below 63%.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

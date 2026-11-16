@@ -1,25 +1,81 @@
 {
-  "token_separator": { "source": "[^\\p{L}\\p{N}]+", "flags": "gu" },
+  "token_separator": {
+    "source": "[^\\p{L}\\p{N}]+",
+    "flags": "gu"
+  },
   "token_joiner": " ",
   "word_boundaries": [
-    { "source": "(\\p{Ll}|\\p{N})(\\p{Lu})", "flags": "gu" },
-    { "source": "(\\p{Lu})(\\p{Lu}\\p{Ll})", "flags": "gu" }
+    {
+      "source": "(\\p{Ll}|\\p{N})(\\p{Lu})",
+      "flags": "gu"
+    },
+    {
+      "source": "(\\p{Lu})(\\p{Lu}\\p{Ll})",
+      "flags": "gu"
+    }
   ],
   "boundary_replacement": "$1 $2",
   "forms": {
     "min_stem_length": 3,
     "endings": [
-      { "end": "ies", "put": "y" },
-      { "end": "ied", "put": "y" },
-      { "end": "ing", "put": "" },
-      { "end": "ed", "put": "" },
-      { "end": "es", "put": "" },
-      { "end": "s", "put": "" },
-      { "end": "e", "put": "" }
+      {
+        "end": "ies",
+        "put": "y"
+      },
+      {
+        "end": "ied",
+        "put": "y"
+      },
+      {
+        "end": "ing",
+        "put": ""
+      },
+      {
+        "end": "ed",
+        "put": ""
+      },
+      {
+        "end": "es",
+        "put": ""
+      },
+      {
+        "end": "s",
+        "put": ""
+      },
+      {
+        "end": "e",
+        "put": ""
+      }
     ],
-    "doubled_after": ["ing", "ed"],
+    "doubled_after": [
+      "ing",
+      "ed"
+    ],
     "silent_ending": "e"
   },
-  "weights": { "name": 4, "summary": 2, "path": 1, "other": 1 },
-  "partial": { "min_share": 0.5 }
+  "weights": {
+    "action": 6,
+    "name": 4,
+    "summary": 2,
+    "path": 1,
+    "other": 1
+  },
+  "partial": {
+    "min_share": 0.5,
+    "min_words_for_least": 2
+  },
+  "spelling": {
+    "min_length": 4,
+    "max_distance": 2,
+    "max_share": 0.34
+  },
+  "action_separator": "-",
+  "texts": {
+    "replaced": "No operation holds the word as written, so the nearest word of the catalogue by spelling was searched in its place. Tell the user if that is not what they meant.",
+    "least_held": "No operation holds every word. This word is in the fewest of the operations shown; try another word for it, or leave it out."
+  },
+  "worded_value": {
+    "source": "\\p{L}",
+    "flags": "u"
+  }
 }

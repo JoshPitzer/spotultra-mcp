@@ -9,6 +9,7 @@ const { errors, limits, search } = catalogConfig;
 const tokenSeparator = pattern(search.token_separator);
 
 const boundaries = search.word_boundaries.map(pattern);
+const worded = pattern(search.worded_value);
 
 function normalized(value: string): string {
   return value.normalize(shared.text.normalization).toLowerCase().replace(tokenSeparator, search.token_joiner).trim();
@@ -57,65 +58,158 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
 
 interface Searchable {
   readonly all: ReadonlySet<string>;
+  readonly name: ReadonlySet<string>;
   readonly ranked: readonly { readonly words: ReadonlySet<string>; readonly weight: number }[];
 }
 
 function searchable(entry: CatalogEntry): Searchable {
   const weights = search.weights;
+  const name = new Set([entry.operation, entry.capability].flatMap(words));
   const ranked = [
-    { words: new Set([entry.operation, entry.capability].flatMap(words)), weight: weights.name },
+    { words: new Set(words(entry.action.split(search.action_separator).join(search.token_joiner))), weight: weights.action },
+    { words: name, weight: weights.name },
     { words: new Set([entry.summary, ...entry.search_terms].flatMap(words)), weight: weights.summary },
     { words: new Set(words(entry.path)), weight: weights.path },
   ];
   return {
     all: new Set([...[entry.id, entry.plane, entry.method, entry.host, entry.effect, entry.execution_identity].flatMap(words), ...ranked.flatMap((field) => [...field.words])]),
+    name,
     ranked,
   };
+}
+
+interface Token {
+  readonly stem: string;
+  readonly instead: readonly (readonly string[])[];
 }
 
 interface Rank {
   readonly index: number;
   readonly share: number;
   readonly score: number;
+  readonly focus: number;
 }
 
-function rank(text: Searchable | undefined, tokens: readonly string[], rarity: ReadonlyMap<string, number>, index: number): Rank {
+function holds(text: Searchable, token: Token): boolean {
+  return text.all.has(token.stem) || token.instead.some((phrase) => phrase.every((word) => text.all.has(word)));
+}
+
+function weightOf(text: Searchable, token: Token): number {
+  const direct = text.ranked.find((field) => field.words.has(token.stem))?.weight;
+  if (direct !== undefined) return direct;
+  const phrase = token.instead.find((candidate) => candidate.every((word) => text.all.has(word)));
+  if (phrase === undefined) return 0;
+  return Math.min(...phrase.map((word) => text.ranked.find((field) => field.words.has(word))?.weight ?? search.weights.other));
+}
+
+function rank(text: Searchable | undefined, tokens: readonly Token[], rarity: ReadonlyMap<string, number>, index: number, commonness: (word: string) => number): Rank {
   let held = 0;
   let whole = 0;
   let score = 0;
   for (const token of tokens) {
-    const weight = rarity.get(token)!;
+    const weight = rarity.get(token.stem)!;
     whole += weight;
-    if (text === undefined || !text.all.has(token)) continue;
+    if (text === undefined || !holds(text, token)) continue;
     held += weight;
-    score += weight * (text.ranked.find((field) => field.words.has(token))?.weight ?? search.weights.other);
+    score += weight * (weightOf(text, token) || search.weights.other);
   }
-  return { index, share: whole === 0 ? (tokens.length === 0 ? 1 : 0) : held / whole, score };
+  let extra = 0;
+  for (const word of text?.name ?? []) if (!tokens.some((token) => token.stem === word || token.instead.some((phrase) => phrase.includes(word)))) extra += commonness(word);
+  return { index, share: whole === 0 ? (tokens.length === 0 ? 1 : 0) : held / whole, score, focus: -extra };
+}
+
+function distance(left: string, right: string, most: number): number {
+  if (Math.abs(left.length - right.length) > most) return most + 1;
+  let previous = Array.from({ length: right.length + 1 }, (_, at) => at);
+  for (let row = 1; row <= left.length; row += 1) {
+    const current = [row];
+    for (let column = 1; column <= right.length; column += 1) {
+      current[column] = Math.min(previous[column]! + 1, current[column - 1]! + 1, previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[right.length]!;
+}
+
+export interface ValueName {
+  readonly name: string;
+  readonly value: string;
 }
 
 function pageValid(offset: number, limit: number): boolean {
   return Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= limits.max_page_size;
 }
 
-export function createCatalogSearch(entries: readonly CatalogEntry[]): (query?: string, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
+export function createCatalogSearch(entries: readonly CatalogEntry[], names: () => readonly ValueName[] = () => []): (query?: string, offset?: number, limit?: number, filters?: CatalogFilters) => Promise<JsonObject> {
   const text = new Map(entries.map((entry) => [entry.id, searchable(entry)]));
   const counts = new Map<string, number>();
   for (const entry of text.values()) for (const word of entry.all) counts.set(word, (counts.get(word) ?? 0) + 1);
-  const frequency = (token: string): number => counts.get(token) ?? 0;
+  const vocabulary = [...counts.keys()];
+  let known: { readonly from: readonly ValueName[]; readonly pairs: readonly { readonly left: readonly string[]; readonly right: readonly string[] }[] } | undefined;
+  const pairs = (): readonly { readonly left: readonly string[]; readonly right: readonly string[] }[] => {
+    const from = names();
+    if (known?.from !== from) known = { from, pairs: from.filter((entry) => worded.test(entry.value)).map((entry) => ({ left: words(entry.name), right: words(entry.value) })).filter((entry) => entry.left.length > 0 && entry.right.length > 0 && entry.left.join(search.token_joiner) !== entry.right.join(search.token_joiner)) };
+    return known.pairs;
+  };
+  const nearest = (word: string): string | undefined => {
+    const { max_distance: most, max_share: share, min_length: least } = search.spelling;
+    if (word.length < least) return undefined;
+    const allowed = Math.min(most, Math.floor(word.length * share));
+    let best: { word: string; at: number; count: number } | undefined;
+    for (const candidate of vocabulary) {
+      const at = distance(word, candidate, allowed);
+      if (at > allowed || at === 0) continue;
+      const count = counts.get(candidate)!;
+      if (best === undefined || at < best.at || at === best.at && count > best.count) best = { word: candidate, at, count };
+    }
+    return best?.word;
+  };
   return async (query = "", offset = 0, limit = limits.default_page_size, filters = {}) => {
     if (typeof query !== "string" || !pageValid(offset, limit)) throw new ApiOperationsError(shared.codes.input_invalid, errors.page_invalid.message);
     const said = spoken(query);
-    const tokens = [...new Set(said.map(stem))];
+    const stems = [...new Set(said.map(stem))];
+    const equal = pairs();
+    const instead = (token: string): (readonly string[])[] => equal.flatMap((pair) => [pair.left.includes(token) && pair.left.every((word) => stems.includes(word)) ? [pair.right] : [], pair.right.includes(token) && pair.right.every((word) => stems.includes(word)) ? [pair.left] : []].flat());
+    const replaced: { word: string; with: string }[] = [];
+    const unknown: string[] = [];
+    const tokens: Token[] = [];
+    for (const token of stems) {
+      const other = instead(token);
+      const heldBy = (candidate: Token): number => [...text.values()].filter((entry) => holds(entry, candidate)).length;
+      if ((counts.get(token) ?? 0) > 0 || other.length > 0 && heldBy({ stem: token, instead: other }) > 0) { tokens.push({ stem: token, instead: other }); continue; }
+      const original = said.find((word) => stem(word) === token) ?? token;
+      const near = nearest(token);
+      if (near === undefined) { unknown.push(original); continue; }
+      replaced.push({ word: original, with: near });
+      if (!tokens.some((entry) => entry.stem === near)) tokens.push({ stem: near, instead: [] });
+    }
     const candidates = filterCatalog(entries, filters);
-    const rarity = new Map(tokens.map((token) => [token, frequency(token) === 0 ? 0 : Math.log(1 + entries.length / frequency(token))]));
-    const ranks = new Map(candidates.map((entry, index) => [entry.id, rank(text.get(entry.id), tokens, rarity, index)]));
-    const found = candidates.filter((entry) => ranks.get(entry.id)!.share >= search.partial.min_share);
-    const every = found.filter((entry) => ranks.get(entry.id)!.share === 1).length;
-    const unknown = [...new Set(said.filter((word) => frequency(stem(word)) === 0))];
-    const ordered = [...found].sort((left, right) => ranks.get(right.id)!.share - ranks.get(left.id)!.share || ranks.get(right.id)!.score - ranks.get(left.id)!.score || ranks.get(left.id)!.index - ranks.get(right.id)!.index);
+    const rarity = new Map(tokens.map((token) => { const count = token.instead.length === 0 ? counts.get(token.stem) ?? 0 : [...text.values()].filter((entry) => holds(entry, token)).length; return [token.stem, count === 0 ? 0 : Math.log(1 + entries.length / count)]; }));
+    const ranks = new Map(candidates.map((entry, index) => [entry.id, rank(text.get(entry.id), tokens, rarity, index, (word) => Math.log(1 + entries.length / (counts.get(word) ?? 1)))]));
+    const best = Math.max(0, ...candidates.map((entry) => ranks.get(entry.id)!.share));
+    const least = Math.min(search.partial.min_share, best);
+    const found = tokens.length === 0 && stems.length > 0 ? [] : candidates.filter((entry) => { const share = ranks.get(entry.id)!.share; return share >= least && (share > 0 || tokens.length === 0); });
+    const every = unknown.length > 0 ? 0 : found.filter((entry) => ranks.get(entry.id)!.share === 1).length;
+    const ordered = [...found].sort((left, right) => {
+      const one = ranks.get(left.id)!;
+      const two = ranks.get(right.id)!;
+      return Number(two.share === 1) - Number(one.share === 1) || two.score - one.score || two.share - one.share || two.focus - one.focus || one.index - two.index;
+    });
     const matched = [...ordered.filter((entry) => entry.retired === undefined), ...ordered.filter((entry) => entry.retired !== undefined)];
-    const items = matched.slice(offset, offset + limit).map(catalogSummary);
+    const page = matched.slice(offset, offset + limit);
+    const items = page.map(catalogSummary);
     const next = offset + items.length;
-    return { query, filters: { ...filters }, total: matched.length, ...(tokens.length === 0 ? {} : { holding_every_word: every, ...(unknown.length === 0 ? {} : { words_in_no_operation: unknown }) }), offset, limit, items, next_offset: next < matched.length ? next : null };
+    const scarce = every > 0 || tokens.length < search.partial.min_words_for_least || page.length === 0 ? undefined : tokens.map((token) => ({ token, count: page.filter((entry) => holds(text.get(entry.id)!, token)).length })).sort((left, right) => left.count - right.count)[0];
+    const scarceWord = scarce === undefined || scarce.count === page.length ? undefined : said.find((word) => stem(word) === scarce.token.stem) ?? scarce.token.stem;
+    return {
+      query, filters: { ...filters }, total: matched.length,
+      ...(stems.length === 0 ? {} : {
+        holding_every_word: every,
+        ...(replaced.length === 0 ? {} : { words_replaced: replaced.map((entry) => ({ word: entry.word, with: entry.with, says: search.texts.replaced })) }),
+        ...(unknown.length === 0 ? {} : { words_in_no_operation: unknown }),
+        ...(scarceWord === undefined ? {} : { least_held_word: { word: scarceWord, held_by: scarce!.count, of: page.length, says: search.texts.least_held } }),
+      }),
+      offset, limit, items, next_offset: next < matched.length ? next : null,
+    };
   };
 }

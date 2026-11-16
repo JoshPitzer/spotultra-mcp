@@ -36,8 +36,17 @@ export interface CorpusComposition {
 const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = compositionConfig.wire_policies.operations;
 
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
-  const catalog = await createOperationCatalog({ root: input.corpus_root });
+  let names: readonly { readonly name: string; readonly value: string }[] = [];
+  const catalog = await createOperationCatalog({ root: input.corpus_root, names: () => names });
   const sources = await loadValueSources(catalog.readText, catalog.list().filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
+  const named = new Map<string, { name: string; value: string }>();
+  for (const entry of catalog.list()) {
+    const loaded = sources.operation(entry.id);
+    if (!isLoaded(loaded)) continue;
+    const meanings = [...loaded.document.members.map((member) => member.meanings), ...(loaded.document.lists ?? []).flatMap((list) => list.conditions.map((condition) => condition.meanings))];
+    for (const map of meanings) for (const [value, list] of Object.entries(map ?? {})) for (const name of list) named.set(value + shared.paths.separator + name, { name, value });
+  }
+  names = [...named.values()];
   const executor = createOperationExecutor({
     ...executorSettings,
     catalog: {
