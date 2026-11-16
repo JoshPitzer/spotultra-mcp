@@ -36,6 +36,7 @@
     "digest_marker": "skip_failures",
     "reason_members": ["code", "error_code", "error_message", "detail"]
   },
+  "stated_bindings": ["value", "file"],
   "step_end": {
     "outcomes": ["accepted"]
   },

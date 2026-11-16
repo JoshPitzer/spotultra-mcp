@@ -3,7 +3,7 @@ import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { conditionForms, excludesValues, fragmentSays, normalized, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { compareModes, interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import { excludedSays, goneSays, kinComplete, memberValues, shownRecords, unreadableSays } from "./match.js";
+import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, shownRecords, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection, StepResult } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
@@ -347,6 +347,12 @@ function lookedUp(run: RunState, steps: ReadonlySet<string>): JsonObject {
     const selection = run.selections.get(step.key);
     return selection === undefined ? [] : selection.records.map((record) => ({ for: step.serves!, list: step.source!.collection, ...targetsOf(run, step, selection).get(record) }));
   });
+  for (const ref of refs) {
+    const picked = run.picked.get(ref);
+    if (picked === undefined) continue;
+    const step = { key: ref, source: picked.source, ...(picked.list === undefined ? {} : { list: picked.list }) } as PlanStep;
+    found.push(...picked.selection.records.map((record) => ({ for: ref, list: picked.source.collection, ...targetsOf(run, step, picked.selection).get(record), chosen: true })));
+  }
   return found.length ? { targets: capped(found), ...cutTargets(found.length) } : {};
 }
 
@@ -390,6 +396,7 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
     goal: { need: run.request.goal.need.said },
     stated: statedView(run),
     ...filledBy(run, new Set(byStep.keys())),
+    ...(run.conversions.length === 0 ? {} : { converted: capped(run.conversions).map((entry) => ({ says: convertedSays(entry), ref: entry.ref, read: entry.read, sent: entry.sent })) }),
     ...lookedUp(run, new Set(byStep.keys())),
     ...(selection === undefined ? {} : {
       set: {

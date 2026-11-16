@@ -56,7 +56,7 @@ const operations = {
     name: "Items_List", effect: "read", path: "/v1/workspaces/{workspaceId}/items",
     members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("query_parameters:type", false, "fixed_values", { source: { enum_ref: 8 } })],
     lists: [list("response:value[]", ["response:value[].displayName", "response:value[].type"], [
-      { member: "response:value[].type", compare: "fixed_values", enum_ref: 8, filter: { input: "query_parameters:type" }, applied: "filter" },
+      { member: "response:value[].type", compare: "fixed_values", enum_ref: 8, meanings: { SemanticModel: ["dataset", "PowerBI semantic model"] }, filter: { input: "query_parameters:type" }, applied: "filter" },
       { member: "response:value[].displayName", compare: "value", applied: "after-reading" },
       { member: "response:value[].configuredBy", compare: "value", applied: "after-reading" },
       { member: "response:value[].connectionDetails.type", compare: "value", applied: "after-reading" },

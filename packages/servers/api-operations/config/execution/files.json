@@ -8,7 +8,7 @@
     ]
   },
   "messages": {
-    "form": "from_file must be an object keyed by body input slot keys of this operation. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}: a file in the folder for files to send (spotultra_status shows it under data.files), by its path inside that folder. An entry must hold at least one such reference.",
+    "form": "from_file must be an object keyed by body input slot keys of this operation. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}: a file in the folder for files to send (spotultra_status shows it under files_to_send), by its path inside that folder. An entry must hold at least one such reference.",
     "not_body": "Only a request-body input can be filled from a file.",
     "slot_twice": "This input is given more than once, in input, from_result or from_file. Give it once.",
     "not_text": "The file is not valid UTF-8 text, and this input takes text as it is. Only an input whose contract asks for base64 content takes other bytes.",

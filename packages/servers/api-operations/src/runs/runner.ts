@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
-import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -11,7 +11,7 @@ import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readP
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { carried, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
+import { type Narrowing, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import type { RunStore } from "./store.js";
 import type { Excluded, KinFailure, KinReport, ListRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
@@ -25,7 +25,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
@@ -33,6 +33,10 @@ type ProjectionKey = "select" | "max_items" | "max_bytes";
 
 const runModes: readonly RunMode[] = ["answers", "confirm", "continue", "discard", "read"];
 const pausing: readonly StopReason[] = ["paused", "read_budget"];
+const unfitted: readonly string[] = limits.stated_bindings;
+const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
+const formatNames: Readonly<Record<string, string>> = texts.format_names;
+const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
 const projectionKeys: readonly ProjectionKey[] = ["select", "max_items", "max_bytes"];
 const refSeparator = planningConfig.refs.separator;
 const uncertainMessage = executionConfig.invoke.uncertain_message;
@@ -110,6 +114,7 @@ class Execution {
   private listReads = 0;
   private readonly allowed = new Map<number, readonly JsonValue[]>();
   private readonly waits = new Map<string, readonly string[]>();
+  private readonly forms = new Map<string, PlanningForm>();
 
   constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>) {
     this.deadline = now() + limits.call_budget_ms;
@@ -164,6 +169,16 @@ class Execution {
     for (const input of this.plan.inputs) {
       if (input.binding?.kind === "same_record" && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
     }
+    this.run.picked.clear();
+    for (const input of this.plan.inputs) {
+      const source = input.binding?.kind === "select" && input.binding.token !== undefined ? this.memberDocument(input)?.source : undefined;
+      if (input.binding?.kind !== "select" || input.binding.token === undefined || !isIdentitySource(source)) continue;
+      const token = this.deps.store.resolve(input.binding.token, this.owner());
+      const lists = this.deps.corpus.valueSource(source.operation);
+      const list = isLoaded(lists) ? (lists.document.lists ?? []).find((entry) => entry.records === source.records) : undefined;
+      if (token !== undefined && token.kind === "record") this.run.picked.set(input.ref, { selection: chosen(token), source, ...(list === undefined ? {} : { list }) });
+    }
+    for (const step of this.plan.steps) if (!this.forms.has(step.operation)) this.forms.set(step.operation, await this.deps.corpus.form(step.operation));
     try {
       const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
       for (const step of this.plan.steps) {
@@ -579,9 +594,22 @@ class Execution {
     for (const input of this.plan.inputs) {
       if (input.step !== stepKey) continue;
       const value = this.resolveBinding(input, input.binding, item);
-      if (value !== undefined) entries.push({ member: input.member, value });
+      if (value !== undefined) entries.push({ member: input.member, value: this.fitted(input, value) });
     }
     return entries;
+  }
+
+  private fitted(input: PlanInput, value: Resolved): Resolved {
+    const fit = this.forms.get(this.step(input.step)?.operation ?? "")?.fit;
+    if (fit === undefined || input.binding === undefined || unfitted.includes(input.binding.kind)) return value;
+    const one = (entry: unknown): unknown => {
+      if (typeof entry !== "string") return entry;
+      const made = fit(input.member, entry);
+      if (made.misfit === true) throw new RunStop("format_misfit", interleave(texts.format_misfit, [JSON.stringify(entry), formatName(made.from), input.ref, formatName(made.to)]));
+      if (made.read !== undefined && !this.run.conversions.some((known) => known.ref === input.ref && known.read === made.read)) { this.run.conversions.push({ ref: input.ref, read: made.read, sent: made.value, from: made.from ?? "", to: made.to ?? "" }); if (this.run.conversions.length <= limits.max_names) this.run.notes.push(convertedSays(this.run.conversions.at(-1)!)); }
+      return made.value;
+    };
+    return Array.isArray(value) ? value.map(one) : one(value);
   }
 
   private async lookup(step: PlanStep, source: IdentitySource, item?: RunItem): Promise<ListRead> {
@@ -621,7 +649,8 @@ class Execution {
     const outside: OutsideList[] = [];
     for (const spec of specs) {
       if (spec.token !== undefined) { selected.push(this.token(spec.token, step.key, step.operation).record); continue; }
-      const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.meanings);
+      const fit = served === undefined ? undefined : this.forms.get(this.step(served.step)?.operation ?? "")?.fit;
+      const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.meanings, fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
       if (candidates.length === 0 && spec.id !== undefined && (step.if_unlisted ?? []).length > 0) {
         const accepted = await this.outsideList(step, source, read, spec.id);
         selected.push(accepted.record);
@@ -728,9 +757,14 @@ class Execution {
     return isIdentitySource(source) ? source.operation : "";
   }
 
-  private async narrowing(source: IdentitySource): Promise<Map<string, readonly JsonValue[]>> {
-    const narrow = new Map<string, readonly JsonValue[]>();
-    for (const entry of source.select_by ?? []) narrow.set(entry.member, await this.deps.corpus.enumValues(entry.enum_ref));
+  private async narrowing(source: IdentitySource): Promise<Map<string, Narrowing>> {
+    const narrow = new Map<string, Narrowing>();
+    const loaded = this.deps.corpus.valueSource(source.operation);
+    const conditions = isLoaded(loaded) ? (loaded.document.lists ?? []).find((list) => list.records === source.records)?.conditions ?? [] : [];
+    for (const entry of source.select_by ?? []) {
+      const meanings = conditions.find((condition) => condition.member === entry.member)?.meanings;
+      narrow.set(entry.member, { values: await this.deps.corpus.enumValues(entry.enum_ref), ...(meanings === undefined ? {} : { meanings }) });
+    }
     return narrow;
   }
 
@@ -1285,7 +1319,7 @@ class Execution {
 
   private listOutcome(read: ListRead, records: readonly unknown[]): InvocationOutcome {
     const shown = typeof this.run.projection.max_items === "number" ? this.run.projection.max_items : limits.read_default_limit;
-    return { status: "completed", sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => this.origin(record) !== undefined).length }) } };
+    return { status: "completed", sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => this.origin(record) !== undefined).length }) } };
   }
 
   private tracked(goal: PlanStep): boolean {
@@ -1431,7 +1465,7 @@ class Execution {
     for (let at = items.indexOf(item); at >= 0; at -= 1) {
       const other = items[at]!;
       if (other.withheld !== undefined) continue;
-      if (!this.failedRecord(other)) break;
+      if (other.index < (this.run.failure_base ?? 0) || !this.failedRecord(other)) break;
       count += 1;
     }
     return count;
@@ -1462,7 +1496,7 @@ class Execution {
     this.run.status = outcome.status === "failed" || outcome.status === "refused" ? "failed" : "stopped";
     const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
     this.run.stop = limit ? { reason: "failure_limit", detail: interleave(texts.failure_limit, [String(limits.skip_failures.max_consecutive), where]) } : { reason: outcome.status, detail: where };
-    this.release(texts.not_sent);
+    this.release(limit ? limitNote : texts.not_sent);
   }
 
   private confirm(pending: readonly PendingWrite[]): void {
@@ -1517,7 +1551,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
         const run = deps.store.create(owner, (id) => ({
           id, owner, request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), gone: [], unreadable: [], kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
+          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
         }));
         return advance(run, context, signal);
       }
@@ -1574,6 +1608,13 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (run.status === "needs_confirmation" && run.confirmation !== undefined && run.confirmation.expires <= now()) {
         for (const write of run.confirmation.writes) deps.invoker.release(write.composed);
         delete run.confirmation;
+        return advance(run, context, signal);
+      }
+      if (run.stop?.reason === "failure_limit") {
+        const unsent = [...run.items ?? []].filter((item) => [...item.steps.values()].some((result) => result.outcome === "not_sent" && result.note === limitNote));
+        if (unsent.length === 0) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
+        for (const item of unsent) for (const [key, result] of item.steps) if (result.outcome === "not_sent" && result.note === limitNote) item.steps.delete(key);
+        run.failure_base = Math.min(...unsent.map((item) => item.index));
         return advance(run, context, signal);
       }
       if (run.status !== "paused") throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));

@@ -104,7 +104,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
   const onboarding = report.onboarding as unknown as { readonly pending: readonly OnboardingStep[] };
   const signIn = report.authentication as unknown as { readonly account?: { readonly username?: string } };
   const chosen = report.sign_in as unknown as { readonly mode: string; readonly tenant_id?: string; readonly client_id?: string };
-  const data = report.data as unknown as { readonly state: string; readonly downloads?: string };
+  const data = report.data as unknown as { readonly state: string; readonly downloads?: string; readonly files?: string };
   const program = programFor(configuration);
   const todo: JsonObject[] = onboarding.pending.map((step) => ({ pending: step, need: settings.pending[step], action: fill(settings.actions[step], { program }) }));
   if (restartRequired) todo.push({ pending: settings.restart_step, action: settings.restart });
@@ -120,6 +120,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     ...(onboarding.pending.includes("sign_in") ? {} : { sign_in_option: chosen.mode }),
     data_state: data.state,
     downloads: data.downloads ?? null,
+    files_to_send: data.files ?? null,
     corpus_root: (report.install as unknown as { readonly corpus_root: string | null }).corpus_root,
     corpus: compactCorpus(report.corpus as JsonObject),
     directory_lookup: report.directory_lookup as JsonObject,

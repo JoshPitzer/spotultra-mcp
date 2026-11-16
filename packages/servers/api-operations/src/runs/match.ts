@@ -3,11 +3,16 @@ import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
 import { collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import type { Excluded, Gone, Unreadable } from "./types.js";
+import type { Conversion, Excluded, Gone, Unreadable } from "./types.js";
 
 export function excludedSays(entry: Excluded): string {
   const { limits, texts } = runsConfig;
   return interleave(entry.taken ? texts.requires_excluded : texts.excludes_excluded, [entry.member, JSON.stringify(entry.values)]) + entry.names.slice(0, limits.max_names).join(texts.list_separator) + interleave(texts.excluded_reason, [entry.reason]);
+}
+
+export function convertedSays(entry: Conversion): string {
+  const names: Readonly<Record<string, string>> = runsConfig.texts.format_names;
+  return interleave(runsConfig.texts.converted, [JSON.stringify(entry.read), names[entry.from] ?? entry.from, entry.ref, names[entry.to] ?? entry.to, JSON.stringify(entry.sent)]);
 }
 
 export function unreadableSays(entry: Unreadable): string {
@@ -119,15 +124,21 @@ export interface LookupSpec {
   readonly id?: string;
 }
 
-export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, readonly JsonValue[]>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>): unknown[] {
+export interface Narrowing {
+  readonly values: readonly JsonValue[];
+  readonly meanings?: Readonly<Record<string, readonly string[]>>;
+}
+
+export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source.records, constraint.member), constraint.value)) return false;
-    if (spec.id !== undefined && !equalValue(memberValue(record, source.records, source.identity), spec.id)) return false;
+    const identity = memberValue(record, source.records, source.identity);
+    if (spec.id !== undefined && !equalValue(identity, spec.id) && !(fit !== undefined && equalValue(fit(identity), spec.id))) return false;
     for (const [member, given] of Object.entries(spec.match ?? {})) {
       const recordValue = memberValue(record, source.records, member);
       const allowed = narrow.get(member);
       if (allowed !== undefined) {
-        if (recordValue !== (mapAllowedValue(given, allowed) ?? given)) return false;
+        if (recordValue !== (mapAllowedValue(given, allowed.values, allowed.meanings) ?? given)) return false;
         continue;
       }
       if (equalValue(recordValue, given)) continue;

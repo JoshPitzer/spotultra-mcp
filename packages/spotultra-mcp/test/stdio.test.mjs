@@ -216,3 +216,32 @@ test("stdio rejects oversized pages and missing context before touching an upstr
   assert.equal(JSON.parse(missing.content[0].text).error.code, "context_required");
   assert.deepEqual(await readdir(home), []);
 });
+
+async function shippedTexts(folder) {
+  const found = [];
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) found.push(...await shippedTexts(path));
+    else if (/\.(json|md)$/u.test(entry.name)) found.push({ path, text: await readFile(path, "utf8") });
+  }
+  return found;
+}
+
+test("every text that says where the status tool shows something names a field the status tool returns", async (t) => {
+  const { home, flags } = await isolated(t);
+  const env = { ...cliEnvironment({ shippedTo: await corpusRepository(t) }), [settings.environment.client_id]: "22222222-2222-4222-8222-222222222222", [settings.environment.tenant_id]: "33333333-3333-4333-8333-333333333333" };
+  await run(process.execPath, [cli, "setup", "--data-home", join(home, "chosen"), ...flags], { env, cwd: home });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
+  const client = new Client({ name: "stdio-status-fields", version: "0.0.0" });
+  t.after(() => client.close());
+  await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
+  const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
+  const texts = [...await shippedTexts(fileURLToPath(new URL("../config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../servers/api-operations/config", import.meta.url)))];
+  const pointing = /spotultra_status`?[^.;:]{0,60}?\b(?:as|under) `?([a-z][a-z_]*(?:\.[a-z_]+)*)`?/gu;
+  const named = texts.flatMap(({ path, text }) => [...text.matchAll(pointing)].map((match) => ({ path, field: match[1] })));
+  assert.ok(named.length >= 10, `${named.length} texts name a status field`);
+  const held = (field) => field.split(".").reduce((value, key) => value !== null && typeof value === "object" && Object.hasOwn(value, key) ? value[key] : undefined, report) !== undefined;
+  assert.deepEqual(named.filter((entry) => !held(entry.field)).map((entry) => `${entry.path}: ${entry.field}`), []);
+  assert.equal(report.files_to_send, join(await realpath(join(home, "chosen")), settings.data.directory, settings.data.files_directory));
+  assert.ok(named.some((entry) => entry.field === "files_to_send") && named.some((entry) => entry.field === "client_id"));
+});

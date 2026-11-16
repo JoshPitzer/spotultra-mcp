@@ -103,3 +103,43 @@ test("a plan takes a value by any of its names in every list condition that has 
   assert.ok(counts.names >= 150, `${counts.names} names planned`);
   assert.ok(counts.asked >= 10, `${counts.asked} questions narrowed`);
 });
+
+test("a record named with match or narrow_by on a member with allowed values is found by any name of the value, for every input that can be narrowed, and the question offers the names", async () => {
+  const { lookupCandidates } = await import("../dist/src/runs/match.js");
+  const narrowed = liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.kind === "identity" && (member.source?.select_by ?? []).length > 0).map((member) => ({ id, member })));
+  const counts = { inputs: narrowed.length, named: 0, names: 0, offered: 0 };
+  const asked = new Set();
+  for (const { id, member } of narrowed) {
+    const source = member.source;
+    const list = (valueSourceOf(source.operation).lists ?? []).find((entry) => entry.records === source.records);
+    for (const by of source.select_by) {
+      const meanings = list?.conditions.find((condition) => condition.member === by.member)?.meanings;
+      if (meanings === undefined) continue;
+      counts.named += 1;
+      const values = enumOf(by.enum_ref);
+      const narrow = new Map([[by.member, { values, meanings }]]);
+      const short = shortMember(source.records, by.member);
+      const records = values.map((value, index) => { const record = { id: `r-${index}` }; short.split(".").reduce((node, key, at, keys) => node[key] ??= at === keys.length - 1 ? value : {}, record); return record; });
+      const flat = { ...source, records: "response:value[]", identity: "response:value[].id", name: null, match_on: [], select_by: [{ ...by, member: `response:value[].${short}` }] };
+      const flatNarrow = new Map([[`response:value[].${short}`, { values, meanings }]]);
+      for (const [value, names] of Object.entries(meanings)) {
+        for (const name of names) {
+          if (fittingValues(name, values, meanings).length !== 1) continue;
+          const found = lookupCandidates(records, flat, { match: { [`response:value[].${short}`]: name } }, flatNarrow, []);
+          assert.deepEqual(found.map((record) => record.id), [`r-${values.findIndex((candidate) => String(candidate) === value)}`], `${id} ${member.member}: ${name}`);
+          counts.names += 1;
+        }
+      }
+      assert.equal(narrow.size, 1);
+      if (asked.has(`${id} ${member.member}`) || asked.size >= 40) continue;
+      asked.add(`${id} ${member.member}`);
+      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
+      const question = plan.questions.find((candidate) => candidate.ref === `g1/${member.member}`);
+      if (question === undefined) continue;
+      assert.deepEqual(question.answer_forms.narrow_by.find((entry) => entry.member === short)?.meanings, meanings, `${id} ${member.member}`);
+      counts.offered += 1;
+    }
+  }
+  assert.ok(counts.inputs >= 140, `${counts.inputs} inputs can be narrowed`);
+  assert.ok(counts.named >= 100 && counts.names >= 500 && counts.offered >= 20, JSON.stringify(counts));
+});

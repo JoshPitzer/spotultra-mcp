@@ -1,6 +1,7 @@
 import type { Plan, PlanRequest, Question } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContinuation, InvocationStatus, ReadStop } from "../ports/index.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
+import type { IdentitySource, ListEntry } from "../sources/index.js";
 
 export type RunStatus = "needs_answer" | "needs_confirmation" | "paused" | "stopped" | "completed" | "failed";
 
@@ -90,6 +91,20 @@ export interface Selection {
   readonly child_reads?: readonly ChildReads[];
   readonly unreadable?: readonly Unreadable[];
   readonly gone?: readonly Gone[];
+}
+
+export interface Picked {
+  readonly selection: Selection;
+  readonly source: IdentitySource;
+  readonly list?: ListEntry;
+}
+
+export interface Conversion {
+  readonly ref: string;
+  readonly read: JsonValue;
+  readonly sent: JsonValue;
+  readonly from: string;
+  readonly to: string;
 }
 
 export interface Unreadable {
@@ -205,6 +220,8 @@ export interface RunState {
   readonly unions: Map<string, ListRead>;
   readonly gone: Gone[];
   readonly unreadable: Unreadable[];
+  readonly conversions: Conversion[];
+  readonly picked: Map<string, Picked>;
   readonly childReads: Map<string, ChildReads>;
   readonly kinFailures: Map<string, KinFailure>;
   readonly origins: WeakMap<object, RecordOrigin>;
@@ -217,6 +234,7 @@ export interface RunState {
   confirmation?: Confirmation;
   on_failure?: "skip";
   discarded?: number;
+  failure_base?: number;
   questions: Question[];
   stop?: RunStop;
   notes: string[];

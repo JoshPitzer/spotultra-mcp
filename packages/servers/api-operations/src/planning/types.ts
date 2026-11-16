@@ -228,6 +228,14 @@ export interface ValueViolation {
   readonly expected?: string;
 }
 
+export interface Fitted {
+  readonly value: JsonValue;
+  readonly read?: JsonValue;
+  readonly from?: string;
+  readonly to?: string;
+  readonly misfit?: boolean;
+}
+
 export interface RequiredGroup {
   readonly address: string;
   readonly always: boolean;
@@ -239,6 +247,7 @@ export interface PlanningForm {
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   longText?(member: string): boolean;
+  fit?(member: string, value: JsonValue): Fitted;
 }
 
 export interface PlanningCorpus {

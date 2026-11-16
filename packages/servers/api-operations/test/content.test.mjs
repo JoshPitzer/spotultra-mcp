@@ -467,6 +467,6 @@ test("a plan answer takes a file for a body input the person writes, and the con
   const unnamed = { ...request, answers: { ...request.answers, "g1/body:definition.parts[].payload": { from: "person", said: "create the notebook", file: "notebooks/big.ipynb" } } };
   await assert.rejects(operationHandlers.operation_plan(runtime, unnamed, signal), { code: "answer_not_stated" });
   const asked = await operationHandlers.operation_plan(runtime, { goal: request.goal, answers: {} }, signal);
-  assert.match(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, /in the folder for files to send, which spotultra_status shows as data.files/u);
+  assert.match(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, /in the folder for files to send, which spotultra_status shows as files_to_send/u);
   assert.equal(asked.questions.find((question) => question.ref === "g1/path_parameters:workspaceId").answer_forms.file, undefined);
 });

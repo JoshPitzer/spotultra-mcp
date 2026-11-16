@@ -8,7 +8,7 @@ async function formOf(api, id) {
   return forms.get(id);
 }
 
-function descriptorFor(form, member) {
+export function descriptorFor(form, member) {
   const [section, path] = [member.slice(0, member.indexOf(":")), member.slice(member.indexOf(":") + 1)];
   const location = { path_parameters: "path", query_parameters: "query", header_parameters: "header", body: "body" }[section];
   const slots = form.slots.filter((slot) => slot.location === location);

@@ -1,6 +1,7 @@
 import type { OperationCatalog } from "../catalog/index.js";
 import { executorSettings } from "../execution/index.js";
-import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
+import { parentReaders, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
+import { pattern } from "../shared/pattern.js";
 import { validateValue, type RequestViolation, type ResolvedDescriptor } from "../requests/index.js";
 import type { OperationExecutor } from "../ports/index.js";
 import { shared } from "../shared/config.js";
@@ -9,6 +10,8 @@ import { isLoaded, memberWithin, slotKeyOf, type HandOver, type JobState, type K
 import { sourcesConfig } from "../sources/config.js";
 import { requestsConfig } from "../requests/config.js";
 import { planningConfig } from "../planning/config.js";
+
+const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: pattern(entry.holds), lossless: pattern(entry.lossless) }));
 
 interface FormSlot {
   readonly key?: unknown;
@@ -70,7 +73,15 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
       return descriptor !== undefined && descriptor.type === planningConfig.content.long_text.type && descriptor.permitted_values === undefined && planningConfig.content.long_text.without.every((bound) => bounds?.[bound] === undefined);
     };
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText });
+    const fit = (name: string, value: JsonValue): Fitted => {
+      const key = slotKeyOf(name, open);
+      const descriptor = key === undefined ? undefined : described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name));
+      const format = descriptor?.format ?? descriptor?.items?.format;
+      const rule = typeof value === "string" ? fits.find((entry) => entry.to === format && entry.holds.test(value)) : undefined;
+      if (rule === undefined || typeof value !== "string") return { value };
+      return rule.lossless.test(value) ? { value: value.replace(rule.lossless, rule.take), read: value, from: rule.from, to: rule.to } : { value, from: rule.from, to: rule.to, misfit: true };
+    };
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

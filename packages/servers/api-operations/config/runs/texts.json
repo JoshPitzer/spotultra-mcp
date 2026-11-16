@@ -64,7 +64,7 @@
   "failure_limit": [
     "Stopped after ",
     " records in a row did not complete, the last at ",
-    ". The records after it were not sent; not_completed names every record that is not done, with the reason where the service gave one."
+    ". The records after it were not sent, and the run has ended. not_completed names every record that is not done: the ones the service refused, with its reason, and the ones not sent. To go on with the records not yet sent, call the run with continue: it gives a new confirmation for those records only, the count of failures in a row starts again, and the person agrees again. Nothing already sent is sent again."
   ],
   "throttled_pause": [
     "Paused for throttling: the service asked to wait ",
@@ -91,6 +91,10 @@
   ],
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
+  "not_sent_limit": [
+    "Not sent: the run stopped after ",
+    " records in a row did not complete. Call the run with continue to get a new confirmation for the records not yet sent."
+  ],
   "stage_needs_confirmation": "Writes this run already sent are done and stay as they are; each is listed with its outcome. The writes in this confirmation have not been sent. Show it to the person and pass its digest only after they agree. If it expires first, call the run with continue for a new confirmation of the same writes. Nothing already sent is sent again, and nothing already written is removed.",
   "stage_expired": "This confirmation expired. Writes this run already sent are done and stay as they are; the writes this confirmation lists were not sent. Call the run with continue for a new confirmation of the same writes. Nothing already sent is sent again, and nothing already written is removed.",
   "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Show the candidates to the person and answer the question's ref with the token of the one they choose, with their words in said; the run then goes on without sending anything again. No other answer can change now.",
@@ -334,6 +338,25 @@
     " (not in the list; name not available)"
   ],
   "no_record_read": "the corpus has no read of that record by its ID",
+  "format_misfit": [
+    "The value ",
+    " is ",
+    ", and the input ",
+    " takes ",
+    ". It has no reading in that form without losing part of it, so nothing was sent."
+  ],
+  "format_names": {
+    "date": "a date (a day, with no time)",
+    "date-time": "a date and time"
+  },
+  "converted": [
+    "The record holds ",
+    " (",
+    "); the input ",
+    " takes ",
+    ", so ",
+    " is sent."
+  ],
   "value_unplaceable": [
     "",
     " cannot be placed in the request of ",
@@ -601,6 +624,12 @@
   ],
   "not_listed_client": "Page through the records with read on the step named under read, or ask the person for the record's ID.",
   "candidates_cut_client": "A record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart.",
+  "records_rest": [
+    "This reply holds the first ",
+    " of ",
+    " records. The run holds all of them: read the rest with read {\"step\": \"<the goal's step>\", \"offset\": ",
+    "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
+  ],
   "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
   "parents_say": "parents[i] is the record of the outer list under which records[i] was read.",
   "message_cut": " …",

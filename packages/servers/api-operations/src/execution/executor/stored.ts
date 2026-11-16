@@ -39,7 +39,8 @@ export async function describeStored(parts: ExecutorParts, result: LifecycleResu
   }, context);
   const variant = target.contract.responseVariants.find((candidate) => candidate.status === target.status);
   const collection = variant === undefined ? undefined : responseCollection(variant);
-  const total = collection === undefined ? undefined : itemsOf(stored.body, collection)?.length;
+  const ticket = variant === undefined || collection === undefined ? undefined : parts.results.read(handle, context);
+  const total = ticket === undefined || variant === undefined || collection === undefined ? undefined : itemsOf(await storedBody(parts, ticket, collection, continuationOf(variant)), collection)?.length;
   const returned = collection === undefined ? undefined : projectedItems(document.response, collection);
   if (total === undefined || returned === undefined) return { ...document, result: handle };
   const more = returned < total ? { next_step: results.more.replace(results.placeholders.returned, String(returned)).replace(results.placeholders.total, String(total)) } : {};

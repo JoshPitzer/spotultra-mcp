@@ -1,0 +1,11 @@
+{
+  "fits": [
+    {
+      "to": "date",
+      "from": "date-time",
+      "holds": { "source": "^\\d{4}-\\d{2}-\\d{2}T", "flags": "u" },
+      "lossless": { "source": "^(\\d{4}-\\d{2}-\\d{2})T00:00:00(?:\\.0+)?(?:Z|[+-]00:00)?$", "flags": "u" },
+      "take": "$1"
+    }
+  ]
+}

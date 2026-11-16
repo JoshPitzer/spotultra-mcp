@@ -786,7 +786,8 @@ class Planner {
   private async identityQuestion(context: StepContext, member: ValueMember, source: IdentitySource): Promise<Question> {
     const list = await this.listOf(source);
     const goal = context.goalIndex !== undefined;
-    const narrow = await Promise.all((source.select_by ?? []).map(async (entry) => ({ member: shortMember(source.records, entry.member), values: [...await this.corpus.enumValues(entry.enum_ref)] })));
+    const named = (entry: { readonly member: string }) => list?.conditions.find((condition) => condition.member === entry.member)?.meanings;
+    const narrow = await Promise.all((source.select_by ?? []).map(async (entry) => ({ member: shortMember(source.records, entry.member), values: [...await this.corpus.enumValues(entry.enum_ref)], ...(named(entry) === undefined ? {} : { meanings: namesOf(named(entry)!) }) })));
     const listed = goal && list !== undefined ? await this.listConditions(source, list) : undefined;
     const candidates = this.sameAsCandidates(ref(context.key, member.member), source);
     return {

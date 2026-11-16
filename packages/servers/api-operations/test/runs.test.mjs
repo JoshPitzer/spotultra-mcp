@@ -136,6 +136,28 @@ test("a field several records share stops with those records as candidates, each
   assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["n-3"]);
 });
 
+test("every record a pending write acts on is among the confirmation's targets, however it was chosen: by a name, by its ID, by a candidate's token or by a condition", async () => {
+  const targetOf = (pending) => [...(pending.confirmation.targets ?? []), ...(pending.confirmation.set?.targets ?? [])].map((target) => [target.name, target.id]);
+  const named = setup(namedHandlers());
+  const byName = await named.start(goal(["fabric/71"], "delete the Archive connection"), { [connectionRef]: { from: "person", said: "delete the Archive connection", match: { displayName: "Archive" } } });
+  assert.deepEqual(targetOf(byName), [["Archive", "n-4"]]);
+  const stated = setup(namedHandlers());
+  const byId = await stated.start(goal(["fabric/71"], "delete the connection n-4"), { [connectionRef]: { from: "person", said: "delete the connection n-4", id: "n-4" } });
+  assert.deepEqual(targetOf(byId), [["Archive", "n-4"]]);
+  const asking = setup(namedHandlers());
+  const asked = await asking.start(goal(["fabric/71"], "delete the AzureBlobs connection"), byType("AzureBlobs"));
+  const candidate = asked.questions[0].facts.candidates[2];
+  const byToken = await asking.call({ run_id: asked.run_id, answers: { [connectionRef]: { from: "person", said: "the Archive one", token: candidate.token } } });
+  assert.equal(byToken.status, "needs_confirmation");
+  assert.deepEqual(targetOf(byToken), [["Archive", "n-4"]]);
+  assert.equal(byToken.confirmation.targets[0].chosen, true);
+  assert.equal(byToken.confirmation.targets[0].list, "/v1/connections");
+  const several = setup(namedHandlers());
+  const bySet = await several.start(goal(["fabric/71"], "delete every connection named Archive"), { [connectionRef]: { from: "person", said: "delete every connection named Archive", set: { where: { displayName: "Archive" } } } });
+  assert.equal(bySet.status, "needs_confirmation", JSON.stringify(bySet.stop));
+  assert.deepEqual(targetOf(bySet), [["Archive", "n-4"]]);
+});
+
 test("several fields in one answer must all match, a value that is only part of a field matches nothing, and a name still names a record", async () => {
   const narrowed = setup(namedHandlers());
   const both = await narrowed.start(goal(["fabric/71"], "delete the AzureBlobs connection named Archive"), { [connectionRef]: { from: "person", said: "the AzureBlobs connection named Archive", match: { "connectionDetails.type": "AzureBlobs", displayName: "archive" } } });
@@ -439,6 +461,18 @@ test("candidates with the same name show their identity and the member that tell
   assert.equal(asked.status, "needs_answer", JSON.stringify(asked));
   assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.show), [{ type: "Lakehouse" }, { type: "SemanticModel" }]);
   assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["l-1", "l-2"]);
+});
+
+test("a record named with its type in the person's word is found through the name the corpus gives that type, and a word that is no type matches nothing", async () => {
+  const twins = [{ id: "l-1", displayName: "Lake", type: "Lakehouse" }, { id: "l-2", displayName: "Lake", type: "SemanticModel" }, { id: "l-3", displayName: "Other", type: "Lakehouse" }];
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: twins }) }));
+  for (const word of ["dataset", "Power BI semantic model", "semantic model"]) {
+    const found = await start(goal(["fabric/24"], `describe the ${word} named Lake in workspace ABC`), { ...abc, "g1/path_parameters:itemId": { from: "person", said: `the ${word} named Lake`, match: { displayName: "Lake", type: word } } });
+    assert.equal(found.status, "needs_confirmation", `${word}: ${JSON.stringify(found.stop ?? found.questions)}`);
+    assert.deepEqual(found.confirmation.targets.filter((target) => target.for === "g1/path_parameters:itemId").map((target) => target.id), ["l-2"], word);
+  }
+  const none = await start(goal(["fabric/24"], "describe the spreadsheet named Lake in workspace ABC"), { ...abc, "g1/path_parameters:itemId": { from: "person", said: "the spreadsheet named Lake", match: { displayName: "Lake", type: "spreadsheet" } } });
+  assert.equal(none.status, "needs_answer");
 });
 
 test("a name that stands for a numeric identity through meanings selects that record", async () => {
@@ -1482,14 +1516,42 @@ test("the run stops at the limit of refused records in a row, sends nothing furt
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
   assert.equal(done.status, "failed");
   assert.equal(done.stop.reason, "failure_limit");
-  assert.equal(done.stop.detail, `Stopped after ${limit} records in a row did not complete, the last at g1 for Report ${limit}. The records after it were not sent; not_completed names every record that is not done, with the reason where the service gave one.`);
+  assert.match(done.stop.detail, new RegExp(`^Stopped after ${limit} records in a row did not complete, the last at g1 for Report ${limit}\\. The records after it were not sent, and the run has ended\\..*call the run with continue: it gives a new confirmation for those records only, the count of failures in a row starts again, and the person agrees again`, "u"));
   assert.deepEqual(deletedReports(invoker), manyReports.slice(0, limit + 1).map((report) => report.id));
   assert.deepEqual(done.counts.records, { completed: 1, failed: limit, not_sent: manyReports.length - limit - 1 });
   assert.deepEqual(done.not_completed.map((entry) => entry.state), [...Array(limit).fill("failed"), ...Array(manyReports.length - limit - 1).fill("not_sent")]);
-  assert.match(done.not_completed.at(-1).notes[0], /an earlier step of the run did not complete/u);
+  assert.match(done.not_completed.at(-1).notes[0], new RegExp(`^Not sent: the run stopped after ${limit} records in a row did not complete\\. Call the run with continue`, "u"));
+  assert.doesNotMatch(done.not_completed.at(-1).notes[0], /an earlier step/u);
   assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, manyReports.length);
-  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
   assert.equal(deletedReports(invoker).length, limit + 1);
+});
+
+test("a run stopped at the limit is continued with a new confirmation for the records not yet sent, the count starts again, and nothing already sent is sent again", async () => {
+  const limit = runLimits.skip_failures.max_consecutive;
+  const ten = Array.from({ length: 10 }, (_, index) => ({ id: `t-${index + 1}`, name: `Report ${index + 1}` }));
+  const refusing = [1, 2, 3, 7, 8, 9].slice(0, limit * 2).map((number) => `t-${number}`);
+  const { invoker, start, call } = setup(deleteHandlers(refusing, ten));
+  const pending = await start(deleteGoal, deleteAll);
+  const first = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(first.stop.reason, "failure_limit");
+  assert.deepEqual(deletedReports(invoker), ["t-1", "t-2", "t-3"]);
+  await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }), { code: "confirmation_mismatch" });
+  const again = await call({ run_id: pending.run_id, continue: true });
+  assert.equal(again.status, "needs_confirmation", JSON.stringify(again.stop));
+  assert.notEqual(again.confirmation.digest, pending.confirmation.skip_failures.digest);
+  assert.equal(again.confirmation.writes[0].requests, 7);
+  assert.deepEqual(deletedReports(invoker), ["t-1", "t-2", "t-3"]);
+  const second = await call({ run_id: pending.run_id, confirm: again.confirmation.digest });
+  assert.equal(second.stop.reason, "failure_limit", JSON.stringify(second.stop));
+  assert.deepEqual(deletedReports(invoker), ["t-1", "t-2", "t-3", "t-4", "t-5", "t-6", "t-7", "t-8", "t-9"]);
+  assert.deepEqual(second.counts.records, { failed: 6, completed: 3, not_sent: 1 });
+  const last = await call({ run_id: pending.run_id, continue: true });
+  assert.equal(last.confirmation.writes[0].requests, 1);
+  const done = await call({ run_id: pending.run_id, confirm: last.confirmation.digest });
+  assert.equal(done.stop.reason, "records_failed");
+  assert.deepEqual(done.counts.records, { failed: 6, completed: 4 });
+  assert.deepEqual(deletedReports(invoker), ten.map((report) => report.id));
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
 });
 
 test("an uncertain outcome still stops the run under the choice to carry on, and is never resent", async () => {
