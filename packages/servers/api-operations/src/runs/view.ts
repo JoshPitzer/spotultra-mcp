@@ -195,9 +195,14 @@ function itemView(run: RunState, item: RunItem, targets: Targets): JsonObject {
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined);
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
+  const answered = [...item.steps.entries()].flatMap(([step, result]) => {
+    const response = result.result?.response;
+    const headers = isObject(response) && isObject(response.headers) ? response.headers : {};
+    return ending.includes(result.outcome) && Object.keys(headers).length ? [{ step, http_status: result.http_status ?? null, headers: json(headers) }] : [];
+  });
   return {
     ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
-    ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}),
+    ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(answered.length ? { accepted: answered } : {}),
   };
 }
 
