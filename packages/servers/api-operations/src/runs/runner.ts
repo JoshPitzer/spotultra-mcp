@@ -11,9 +11,9 @@ import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readP
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { carried, equalValue, excludedSays, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies, showMembers, tellingMembers } from "./match.js";
+import { carried, equalValue, excludedSays, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import type { RunStore } from "./store.js";
-import type { Excluded, KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import type { Excluded, KinFailure, KinReport, ListRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
@@ -77,6 +77,11 @@ function placed(target: Readonly<Record<string, unknown>>, path: readonly string
   const [head, ...rest] = path;
   const inner = target[head!];
   return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
+}
+
+function firstLine(message: string): string {
+  const line = message.split(pattern(limits.line_break))[0]!.replace(messageEnd, "");
+  return line.length > limits.max_message_length ? line.slice(0, limits.max_message_length) + texts.message_cut : line;
 }
 
 function chosen(token: RecordToken): Selection {
@@ -422,7 +427,7 @@ class Execution {
     const said = [error.error_message, error.reason, error.message].find((value): value is string => typeof value === "string" && value.length > 0);
     return {
       facts: { operation, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), ...(code === undefined ? {} : { error_code: code }), ...(said === undefined ? {} : { message: said }) },
-      http: httpStatus === undefined ? texts.unknown_status : String(httpStatus), code: code ?? texts.no_code, message: said === undefined ? "" : interleave(texts.message_part, [said.replace(messageEnd, "")]),
+      http: httpStatus === undefined ? texts.unknown_status : String(httpStatus), code: code ?? texts.no_code, message: said === undefined ? "" : interleave(texts.message_part, [firstLine(said)]),
     };
   }
 
@@ -775,7 +780,7 @@ class Execution {
   }
 
   private matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, unconfirmed?: readonly ProbeRead[]): RunStop {
-    const label = source.collection;
+    const label = interleave(planningConfig.texts.list_label, [source.collection, source.operation]);
     const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
       : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source.records, member), JSON.stringify(value)])).join(texts.match_joiner);
     const qualification = (read.first_page_only ? texts.first_page_only : "") + (source.scope === "caller" && candidates.length === 0 ? texts.caller_scope : "")
@@ -783,15 +788,20 @@ class Execution {
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return this.incomplete(label, read);
     const everything = candidates.length === 0 && read.complete && read.records.length <= limits.max_candidates;
     const offered = everything ? read.records : candidates;
-    const show = this.candidateMembers(step, source, offered.slice(0, limits.max_candidates));
+    const shown = offered.slice(0, limits.max_candidates);
+    const used = Object.keys(spec.match ?? {});
+    const shows = shownRecords(step.list, source, shown, shown.map((record) => recordName(record, source)), used);
     const unlisted = offered.length > limits.max_candidates || candidates.length === 0 && !everything && read.records.length > 0;
-    const listed = offered.slice(0, limits.max_candidates).map((record) => ({
+    const listed = shown.map((record, index) => ({
       token: this.deps.store.token({ kind: "record", operation: step.operation, value: memberValue(record, source.records, source.identity) as JsonValue, record, name: recordName(record, source) }, this.owner()),
-      name: recordName(record, source), show: recordShow(record, source.records, show),
+      name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null,
+      ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
+      ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source.records, shows[index]!.naming.member) } : {}),
     }));
     const ref = step.serves ?? step.key;
     const more = candidates.length > listed.length ? interleave(texts.candidates_cut, [String(candidates.length), String(listed.length)])
-      : unlisted ? interleave(texts.not_listed, [String(read.records.length), step.key]) : everything && listed.length ? texts.all_listed : "";
+      : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
+    const client = candidates.length > listed.length ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
     const ask = interleave(candidates.length === 0 ? texts.zero_match : candidates.length === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + more + (kinComplete(read) ? "" : this.kinSummary(read));
     const consumer = step.serves === undefined ? undefined : this.input(step.serves);
     const needing = consumer === undefined ? undefined : this.step(consumer.step);
@@ -800,14 +810,10 @@ class Execution {
       ref, kind: "identity", ask, why,
       answer_forms: { token: listed.length > 0, match: source.match_on.map((member) => shortMember(source.records, member)) },
       facts: {
-        records_read: read.records.length, list_complete: read.complete, ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
+        records_read: read.records.length, list_complete: read.complete, ...(client === undefined ? {} : { for_client: client, read: { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
         ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offered.length, candidates_cut_short: offered.length > listed.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
       },
     });
-  }
-
-  private candidateMembers(step: PlanStep, source: IdentitySource, records: readonly unknown[]): readonly string[] {
-    return [...new Set([...showMembers(step.list, source), ...tellingMembers(step.list, source, records), source.identity])];
   }
 
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {
@@ -929,7 +935,7 @@ class Execution {
       for (const match of matched.records) { found.records.push(match); owners.push(owner); }
     }
     const kin = reads.flatMap((read) => read.in_kind ?? []);
-    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}) };
+    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: selected.names[index] ?? "", id: selected.identities[index] ?? null }))) };
     this.run.selections.set(inner, this.selection(step, source, all, found, source.scope === "caller" || outerSource.scope === "caller"));
     return owners;
   }
@@ -952,16 +958,18 @@ class Execution {
     const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
     const kept: unknown[] = [];
     const seen: unknown[] = [];
+    const parents: Parent[] = [];
     for (const record of records) {
       if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
       const { entries, values } = await this.recordValues(step, source, record);
       const read = await this.readList(step.operation, list.records, list.paging, values, entries);
       seen.push(...read.records);
+      parents.push(...read.records.map(() => ({ name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null })));
       if (read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map()))) kept.push(record);
       else if (!read.complete) throw this.incomplete(collection, read);
     }
     const before = this.run.childReads.get(step.key);
-    this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen] });
+    this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
     return kept;
   }
 
@@ -1507,6 +1515,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         delete run.confirmation;
         for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = texts.discarded_note; }
         run.status = "stopped";
+        run.discarded = confirmation.writes.length;
         run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
         return runView(run, deps, now());
       }

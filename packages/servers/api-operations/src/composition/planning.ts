@@ -21,6 +21,7 @@ function described(descriptor: ResolvedDescriptor | undefined, path: readonly st
   let current = descriptor;
   for (const segment of path) {
     const marker = sourcesConfig.addresses.array_marker;
+    if (segment === marker) { current = current?.items; continue; }
     const many = segment.endsWith(marker);
     const found = current?.members?.find((member) => member.name === (many ? segment.slice(0, -marker.length) : segment));
     current = many ? found?.items : found;
@@ -49,7 +50,8 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     const violations = (member: string, value: JsonValue): readonly ValueViolation[] => {
       const key = slotKeyOf(member, open);
       const slot = key === undefined ? undefined : slots.find((candidate) => candidate.key === key);
-      const descriptor = key === undefined ? undefined : described(slot?.descriptor, memberWithin(key, member));
+      const within = key === undefined ? [] : memberWithin(key, member);
+      const descriptor = key === undefined || within.some((segment) => segment.includes(sourcesConfig.addresses.array_marker)) ? undefined : described(slot?.descriptor, within);
       if (key === undefined || descriptor === undefined) return [];
       const found: RequestViolation[] = [];
       validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
@@ -62,7 +64,13 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: member(slot.key as string), always: true })),
       ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: member(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === planningConfig.refs.wrapper_always })),
     ];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations });
+    const longText = (name: string): boolean => {
+      const key = slotKeyOf(name, open);
+      const descriptor = key === undefined ? undefined : described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name));
+      const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
+      return descriptor !== undefined && descriptor.type === planningConfig.content.long_text.type && descriptor.permitted_values === undefined && planningConfig.content.long_text.without.every((bound) => bounds?.[bound] === undefined);
+    };
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

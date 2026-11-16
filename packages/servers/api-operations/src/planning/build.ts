@@ -3,7 +3,7 @@ import { digestHex } from "../shared/digest.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import {
   compareModes, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isUnder, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
-  type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember,
+  type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember,
 } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { sourcesConfig } from "../sources/config.js";
@@ -17,6 +17,7 @@ import { mapAllowedValue, standing, statedIn } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
+const forms_ = planningConfig.refs.condition_forms;
 
 type ChoiceStatus = "free" | "required" | "not_chosen" | "awaiting";
 
@@ -798,6 +799,7 @@ class Planner {
         ...(goal ? { set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(member.many === undefined ? {} : { fills_list: true, ...(member.many.max_items === undefined ? {} : { max_items_per_request: member.many.max_items }) }) } } : {}),
         ...(member.many !== undefined ? { each: true } : {}),
         ...(candidates.length ? { same_as: candidates } : {}),
+        ...(member.records === undefined ? {} : { records_not_taken: this.recordRules(source, member.records) }),
       },
     };
   }
@@ -811,11 +813,22 @@ class Planner {
     const several = list.conditions.some((condition) => !perRecord(condition) && valueOperatorsFor(condition.compare, true).length > 0);
     const fragments = list.conditions.some((condition) => fragmentOperators(condition).length > 0);
     const bounds = list.conditions.some((condition) => takesOperators(condition.compare));
-    this.lists.set(key, {
-      list: listLabel(source), conditions: conditions as unknown as JsonValue,
-      ...(several ? { several_values: texts.several_values_says } : {}), ...(fragments ? { fragment: texts.fragment_says } : {}), ...(bounds ? { bounds: texts.bounds_says } : {}), ...(children ? { child_list: texts.child_list_says } : {}),
-    });
+    const forms = [...(several ? [forms_.several_values] : []), ...(fragments ? [forms_.fragment] : []), ...(bounds ? [forms_.bounds] : []), ...(children ? [forms_.child_list] : [])];
+    this.lists.set(key, { list: listLabel(source), conditions: conditions as unknown as JsonValue, ...(forms.length ? { forms } : {}) });
     return key;
+  }
+
+  private referencedLists(): Record<string, JsonObject> {
+    const used = new Set(this.questions.map((question) => (question.answer_forms.set as JsonObject | undefined)?.conditions_in).filter((key): key is string => typeof key === "string"));
+    return Object.fromEntries([...this.lists].filter(([key]) => used.has(key)));
+  }
+
+  private recordRules(source: IdentitySource, rules: RecordRules): JsonObject {
+    const says = [
+      ...(rules.requires ?? []).map((rule) => interleave(texts.records_required, [shortMember(source.records, rule.member), JSON.stringify(rule.values)])),
+      ...(rules.excludes ?? []).map((rule) => interleave(texts.records_excluded, [shortMember(source.records, rule.member), JSON.stringify(rule.values)])),
+    ];
+    return { says, reason: rules.reason, effect: texts.records_effect };
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
@@ -842,8 +855,7 @@ class Planner {
       const inner = this.childList(child);
       if (inner === undefined) continue;
       offered.push({
-        member: conditionKey(list, condition), compare: condition.compare, list: this.corpus.operation(child.operation)?.name ?? child.operation, operators: [...operatorsFor(condition.compare)],
-        conditions: inner.conditions.filter(inChildList).map((entry) => conditionKey(inner, entry)),
+        member: conditionKey(list, condition), compare: condition.compare, list: this.corpus.operation(child.operation)?.name ?? child.operation,
       });
     }
     return offered;
@@ -899,13 +911,17 @@ class Planner {
       ask: interleave(texts.person_ask, [this.label(context, member.member)]), why: why ?? this.why(context),
       answer_forms: {
         value: true,
-        ...(member.kind === "person" && requestAddress(member.member)?.section === refs.body_section ? { file: texts.file_says } : {}),
+        ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
         ...(member.form === undefined ? {} : { form: { ...member.form } }),
         ...(member.existing === undefined ? {} : { existing: member.existing }),
         ...(member.accepts === undefined ? {} : { accepts: member.accepts.map((entry) => ({ ...entry })) }),
         ...(member.kind === "gap" && member.gap !== undefined ? { gap: member.gap } : {}),
       },
     };
+  }
+
+  private takesFile(context: StepContext, member: ValueMember): boolean {
+    return member.kind === "person" && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && context.form.longText?.(member.member) === true;
   }
 
   private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
@@ -927,7 +943,7 @@ class Planner {
         return;
       }
       if (answer.file !== undefined) {
-        if (exact || requestAddress(member.member)?.section !== refs.body_section) formInvalid(key, reasons.file_not_allowed);
+        if (exact || !this.takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
         if (!statedIn(answer.file, said)) notStated(key);
         this.record(this.base(context, member, required, "stated", { binding: { kind: "file", path: answer.file }, ...this.provenance(answer) }));
         return;
@@ -1037,7 +1053,7 @@ class Planner {
       return;
     }
     if (!await this.corpus.lookupEnabled(source.operation)) {
-      if (named) formInvalid(key, interleave(reasons.lookup_not_enabled, [String(kind)]));
+      if (named) formInvalid(key, this.lookupOff(context, member, String(kind)));
       this.person(context, member, required, true, this.lookupOff(context, member, String(kind)));
       return;
     }
@@ -1359,7 +1375,8 @@ class Planner {
       case "value": { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
       case "same_record": case "same_as": {
         const anchor = this.byRef.get(binding.kind === "same_record" ? binding.anchor : binding.ref);
-        return anchor === undefined ? 0 : this.arrayDepth(anchor, seen);
+        const own = binding.kind === "same_record" ? this.levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - this.levelsOf(this.identitySources.get(binding.anchor)?.records ?? "", sourcesConfig.addresses.array_marker) : 0;
+        return Math.max(own, 0) + (anchor === undefined ? 0 : this.arrayDepth(anchor, seen));
       }
       default: return 0;
     }
@@ -1398,7 +1415,7 @@ class Planner {
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === "hand_over");
     return Object.freeze({
-      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(Object.fromEntries(this.lists)),
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(this.referencedLists()),
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
       ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }), ...(this.once.length ? { once: this.once } : {}) } }),
       follow_ups: this.followUps(),

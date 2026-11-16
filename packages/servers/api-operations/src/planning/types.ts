@@ -238,6 +238,7 @@ export interface PlanningForm {
   readonly server_keys: ReadonlySet<string>;
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
+  longText?(member: string): boolean;
 }
 
 export interface PlanningCorpus {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
-import { liveOperations } from "./support/generate.mjs";
+import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
@@ -48,7 +48,8 @@ test("every input or wrapper a request cannot be sent without is either given, a
     for (const group of form.required_groups.filter((entry) => entry.always && !entry.address.includes("[]"))) {
       groups += 1;
       const inputs = plan.inputs.filter((input) => input.ref.startsWith("g1/") && !input.ref.slice(3).includes("/") && (under(input.ref.slice(3), group.address) || under(group.address, input.ref.slice(3))));
-      const settled = inputs.some((input) => input.state !== "left_out" && input.state !== "not_chosen");
+      const copies = (plan.copied_from_record?.groups ?? []).flatMap((entry) => entry.inputs).some((ref) => under(ref.slice(3), group.address) || under(group.address, ref.slice(3)));
+      const settled = copies || inputs.some((input) => input.state !== "left_out" && input.state !== "not_chosen");
       const question = plan.questions.find((entry) => entry.ref === `g1/required:${group.address}`);
       const blocked = plan.blocked.some((entry) => entry.ref === `g1/required:${group.address}`);
       assert.ok(settled || question !== undefined || blocked, `${id}: nothing gives, asks for or names ${group.address}`);
@@ -60,4 +61,39 @@ test("every input or wrapper a request cannot be sent without is either given, a
   }
   assert.ok(groups > 1500, String(groups));
   assert.ok(asked >= 60, `questions for an input or wrapper nothing was given for: ${asked}`);
+});
+
+test("a plan reply stays small on the lists with the most child lists, and a question that takes no set carries no list", async () => {
+  const size = async (id) => { const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} }); return { plan, bytes: JSON.stringify(plan).length }; };
+  const sizes = [];
+  for (const id of liveOperations) sizes.push({ id, ...await size(id) });
+  sizes.sort((left, right) => right.bytes - left.bytes);
+  assert.ok(sizes[0].bytes < 32000, `${sizes[0].id}: ${sizes[0].bytes} bytes`);
+  assert.ok(sizes[Math.floor(sizes.length / 2)].bytes < 16000, `median ${sizes[Math.floor(sizes.length / 2)].bytes} bytes`);
+  for (const { id, plan } of sizes) {
+    const child = Object.values(plan.lists ?? {}).flatMap((list) => list.conditions).filter((condition) => condition.compare === "child_list");
+    assert.ok(child.every((condition) => Object.keys(condition).sort().join() === "compare,list,member"), `${id}: a child list carries more than its key and name`);
+    assert.equal(Object.keys(plan.condition_forms ?? {}).every((name) => Object.values(plan.lists).some((list) => (list.forms ?? []).includes(name))), true, id);
+  }
+  const without = sizes.find(({ plan }) => plan.questions.length > 0 && plan.lists === undefined);
+  assert.ok(without !== undefined && without.plan.condition_forms === undefined);
+});
+
+test("the file form is offered only for free text of any length, and a record rule is stated in the question of every input that has one", async () => {
+  let offered = 0;
+  let refused = 0;
+  let rules = 0;
+  for (const id of liveOperations) {
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
+    const form = await api.planning.form(id);
+    for (const question of plan.questions) {
+      const member = question.ref.slice(3);
+      if (question.answer_forms.file !== undefined) { offered += 1; assert.ok(member.startsWith("body:") && form.longText(member), `${id} ${member}`); }
+      else if (question.kind === "person" && member.startsWith("body:") && !form.longText(member)) refused += 1;
+      const declared = valueSourceOf(id).members.find((entry) => entry.member === member)?.records;
+      if (declared !== undefined) { rules += 1; assert.equal(question.answer_forms.records_not_taken.reason, declared.reason, `${id} ${member}`); }
+    }
+  }
+  assert.ok(offered > 50 && refused > 50, `${offered} offered, ${refused} not offered`);
+  assert.ok(rules >= 2, String(rules));
 });

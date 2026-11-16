@@ -14,6 +14,24 @@ function stepView(step: PlanStep): JsonObject {
   };
 }
 
+export function conditionForms(lists: Readonly<Record<string, JsonObject>>): JsonObject {
+  if (!Object.keys(lists).length) return {};
+  const names: Readonly<Record<string, string>> = planningConfig.refs.condition_forms;
+  const says: Readonly<Record<string, string>> = { [names.several_values!]: planningConfig.texts.several_values_says, [names.fragment!]: planningConfig.texts.fragment_says, [names.bounds!]: planningConfig.texts.bounds_says, [names.child_list!]: planningConfig.texts.child_list_says };
+  const used = new Set(Object.values(lists).flatMap((list) => Array.isArray(list.forms) ? list.forms as string[] : []));
+  const forms = Object.fromEntries(Object.entries(says).filter(([name]) => used.has(name)));
+  return { lists: lists as unknown as JsonValue, ...(Object.keys(forms).length ? { condition_forms: forms } : {}) };
+}
+
+function copied(plan: Plan): JsonObject {
+  const groups = new Map<string, string[]>();
+  for (const input of plan.inputs) {
+    if (input.binding?.kind !== "same_record") continue;
+    groups.set(input.binding.anchor, [...groups.get(input.binding.anchor) ?? [], input.ref]);
+  }
+  return groups.size ? { copied_from_record: { says: planningConfig.texts.copied_from_record, groups: [...groups].map(([record_of, inputs]) => ({ record_of, inputs })) } } : {};
+}
+
 export function planView(plan: Plan): JsonObject {
   return {
     plan_sha256: plan.plan_sha256,
@@ -22,16 +40,17 @@ export function planView(plan: Plan): JsonObject {
     ...(plan.set === undefined ? {} : { set: { ref: plan.set.ref, ...(plan.set.fills ? { fills_list: true } : { repeats_goal: true }), ...(plan.set.outer === undefined ? {} : { read_for_each_record_of: plan.set.outer }), ...(plan.set.once === undefined ? {} : { once: [...plan.set.once] }), ...(plan.runnable && plan.steps.some((step) => step.role === "goal" && step.effect === "write" && plan.set?.once?.includes(step.key) !== true) ? { on_failure: planningConfig.texts.set_carry_on } : {}) } }),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     steps: plan.steps.map(stepView),
-    inputs: plan.inputs.map((input) => ({
+    inputs: plan.inputs.filter((input) => input.binding?.kind !== "same_record").map((input) => ({
       ref: input.ref, kind: input.kind, required: input.required, state: input.state,
       ...(input.binding === undefined ? {} : { binding: input.binding as unknown as JsonValue }),
       ...(input.from === undefined ? {} : { from: input.from }),
       ...(input.said === undefined ? {} : { said: input.said }),
     })),
+    ...copied(plan),
     questions: plan.questions as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
     ...(plan.optional.length ? { optional: plan.optional as unknown as JsonValue } : {}),
-    ...(Object.keys(plan.lists).length ? { lists: plan.lists as unknown as JsonValue } : {}),
+    ...conditionForms(plan.lists),
     blocked: plan.blocked as unknown as JsonValue,
   };
 }

@@ -145,8 +145,8 @@
       ". Give the Microsoft Entra object ID exactly as the person states it"
     ],
     "lookup_not_enabled": [
-      "the directory lookup is not enabled for a ",
-      ", so a name cannot be resolved. Give the Microsoft Entra object ID exactly as the person states it, use the operation that takes an email address where one exists, or enable the directory lookup in setup (spotultra_status says how)"
+      "the directory lookup is not enabled for the kind ",
+      " so a principal of that kind cannot be named here: state its Microsoft Entra object ID exactly as the person gives it, or enable the directory lookup in setup"
     ],
     "lookup_condition_kind": [
       "a name is looked up in the list of its kind, so state the condition ",
@@ -215,7 +215,7 @@
       " To name the principal instead of giving its ID, answer with match on one of: ",
       ""
     ],
-    "file_not_allowed": "only a request-body input the person writes takes a file; this input is answered with value"
+    "file_not_allowed": "only a request-body input that holds free text of any length takes a file; this input is answered with value"
   },
   "fields": {
     "goal": "goal",

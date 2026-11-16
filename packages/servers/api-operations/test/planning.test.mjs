@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { buildPlan, conditionForms, parsePlanRequest } from "../dist/src/planning/index.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
 
 const corpus = planningCorpus();
@@ -11,7 +11,9 @@ function plan(goal, answers) {
 
 function setOf(result, ref) {
   const forms = (ref === undefined ? result.questions[0] : result.questions.find((question) => question.ref === ref)).answer_forms.set;
-  return { ...forms, ...(forms.conditions_in === undefined ? {} : result.lists[forms.conditions_in]) };
+  const list = forms.conditions_in === undefined ? {} : result.lists[forms.conditions_in];
+  const says = conditionForms(result.lists).condition_forms ?? {};
+  return { ...forms, ...list, ...Object.fromEntries((list.forms ?? []).map((name) => [name, says[name]])) };
 }
 
 function goal(operations, need = "move every report in workspace ABC into the Archive folder") {
@@ -477,7 +479,8 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   assert.deepEqual(tests(result)[0].slice(2, 4), [[{ operator: "before", operand: "2026-01-01" }], true]);
   const asked = await plan(goal(["fabric/71"], "delete connections"));
   const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
-  assert.match(asked.lists["fabric/70"].bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
+  assert.match(setOf(asked, "g1/path_parameters:connectionId").bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
+  assert.deepEqual(asked.lists["fabric/70"].forms, ["several_values", "fragment", "bounds"]);
   assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text });
@@ -499,10 +502,8 @@ test("a set question offers each child list of the records with that list's own 
   assert.deepEqual(offered.map((condition) => condition.member), ["power-bi/183", "power-bi/186"]);
   const history = offered[0];
   assert.equal(history.list, "Datasets_GetRefreshHistoryInGroup");
-  assert.deepEqual(history.operators, ["where"]);
-  assert.equal(history.or_absent, undefined);
-  assert.deepEqual(history.conditions, ["refreshType", "startTime", "status"]);
-  assert.match(set.child_list, /operation_describe of that list's operation/u);
+  assert.deepEqual(history, { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup" });
+  assert.match(set.child_list, /operation_describe of that operation shows them under value_sources\.lists/u);
 });
 
 test("a child-list condition on power-bi/160 against its refresh history power-bi/183 gives a runnable plan", async () => {
@@ -650,7 +651,7 @@ test("a set question lists any_of and none_of on each condition that takes them,
   assert.equal(perRecord.several_values, undefined);
   assert.ok(perRecord.conditions.every((condition) => condition.operators === undefined));
   const history = setOf(await plan(goal(["power-bi/184"], "refresh datasets"), inGroup), datasetRef).conditions[2];
-  assert.deepEqual(history.operators, ["where"]);
+  assert.equal(history.operators, undefined);
 });
 
 test("several values are refused for a condition looked up for each record, and none_of is refused inside a child list", async () => {

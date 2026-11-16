@@ -1,9 +1,9 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
-import { excludesValues, fragmentSays, normalized, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
+import { conditionForms, excludesValues, fragmentSays, normalized, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { compareModes, interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import { excludedSays, kinComplete, memberValues, recordNaming, recordShow, showMembers, tellingMembers } from "./match.js";
+import { excludedSays, kinComplete, memberValues, shownRecords } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection, StepResult } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
@@ -34,7 +34,9 @@ function cutNames(total: number): JsonObject {
 }
 
 function usedMembers(run: RunState, step: PlanStep): readonly string[] {
-  const binding = run.plan.inputs.find((input) => input.ref === step.key)?.binding;
+  const binding = run.plan.inputs.find((input) => input.ref === (step.serves ?? step.key))?.binding;
+  if (binding?.kind === "select") return Object.keys(binding.match ?? {});
+  if (binding?.kind === "each") return [...new Set(binding.elements.flatMap((element) => Object.keys(element.match ?? {})))];
   return binding?.kind === "set" ? binding.where.filter((condition) => condition.compare !== compareModes.child_list).map((condition) => condition.member) : [];
 }
 
@@ -43,18 +45,10 @@ function targetsOf(run: RunState, step: PlanStep | undefined, selection: Selecti
   const source = step?.source;
   if (step === undefined || source === undefined || selection === undefined) return targets;
   const used = usedMembers(run, step);
-  const base = [...new Set([...showMembers(step.list, source), ...used])];
-  const peers = new Map<string, unknown[]>();
-  selection.records.forEach((record, index) => {
-    const key = normalized(selection.names[index] ?? "");
-    peers.set(key, [...peers.get(key) ?? [], record]);
-  });
+  const shown = shownRecords(step.list, source, selection.records, selection.names, used);
   selection.records.forEach((record, index) => {
     const name = selection.names[index] ?? "";
-    const same = peers.get(normalized(name)) ?? [];
-    const naming = recordNaming(record, source, used);
-    const members = [...new Set([...base, ...(same.length > 1 ? tellingMembers(step.list, source, same) : [])])].filter((member) => member !== source.identity && (naming.unnamed || member !== naming.member));
-    const show = recordShow(record, source.records, members);
+    const { show, naming } = shown[index]!;
     targets.set(record, {
       name, id: json(selection.identities[index] ?? null),
       ...(Object.keys(show).length ? { show } : {}),
@@ -261,7 +255,7 @@ function skipSays(): string {
 
 function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
   const display = write.composed.display;
-  return { ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }), method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
+  return { ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }), ...(item?.identity === undefined ? {} : { id: json(item.identity) }), method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
 }
 
 function setGroups(selection: Selection, items: readonly RunItem[], targets: Targets): JsonObject {
@@ -378,7 +372,8 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
     return {
       step: key, operation: step?.operation ?? "", name: step?.name ?? "", requests: list.length,
       ...(after === undefined ? {} : { condition: interleave(texts.conditional, [after]) }),
-      shown: capped(list).map((write) => writeRequest(write, pendingItem(run, write))),
+      shown: list.slice(0, limits.max_shown_writes).map((write) => writeRequest(write, pendingItem(run, write))),
+      ...(list.length > limits.max_shown_writes ? { shown_count: limits.max_shown_writes, rest: texts.writes_rest } : {}),
     };
   });
   const set = run.plan.set;
@@ -437,7 +432,8 @@ function readView(run: RunState, read: unknown): JsonObject {
     const selection = run.selections.get(read.step);
     const child = run.childReads.get(read.step);
     const all = read.records_read === true ? child?.records ?? selection?.read.records : undefined;
-    if (all !== undefined) return { run_id: run.id, step: read.step, records_read: true, total: all.length, offset, records: json(all.slice(offset, offset + limit)), ...foreign(run, all.slice(offset, offset + limit), offset) };
+    const parents = child?.parents ?? selection?.read.parents;
+    if (all !== undefined) return { run_id: run.id, step: read.step, records_read: true, total: all.length, offset, records: json(all.slice(offset, offset + limit)), ...(parents === undefined ? {} : { parents: json(parents.slice(offset, offset + limit)), parents_say: texts.parents_say }), ...foreign(run, all.slice(offset, offset + limit), offset) };
     if (selection !== undefined) return { run_id: run.id, step: read.step, total: selection.records.length, offset, records: json(selection.records.slice(offset, offset + limit)), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
     const lookup = run.lookups.get(read.step);
     if (lookup !== undefined) return { run_id: run.id, step: read.step, total: lookup.records.length, offset, list_complete: lookup.complete, records: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
@@ -454,7 +450,7 @@ function readView(run: RunState, read: unknown): JsonObject {
   }
   if (read.not_completed === true) {
     const targets = setTargets(run);
-    const open = (run.items ?? []).map((item) => unfinished(run, item, targets)).filter((entry): entry is JsonObject => entry !== undefined);
+    const open = run.discarded !== undefined ? [] : (run.items ?? []).map((item) => unfinished(run, item, targets)).filter((entry): entry is JsonObject => entry !== undefined);
     return { run_id: run.id, total: open.length, offset, not_completed: open.slice(offset, offset + limit) };
   }
   throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
@@ -462,6 +458,7 @@ function readView(run: RunState, read: unknown): JsonObject {
 
 export function runView(run: RunState, _deps: unknown, now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
+  if (run.discarded !== undefined) return { run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
   const items = run.items ?? [];
   const targets = setTargets(run);
   const confirmation = confirmationView(run, now, targets);
@@ -485,7 +482,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...onceView(run),
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { items: capped(items).map((item) => itemView(run, item, targets)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
-    ...(run.questions.length && Object.keys(run.plan.lists).length ? { lists: json(run.plan.lists) } : {}),
+    ...conditionForms(Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)))),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...withheldView(run),
     ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: run.stop.detail, ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),

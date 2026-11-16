@@ -299,8 +299,11 @@ test("with the lookup declined, a name is refused with the same ways forward and
   const { plan, run, state } = await setup(t, undefined);
   const refused = await refusal(plan(grant(asKind("User", { match: { userPrincipalName: "kelly@example.com" } }))));
   assert.equal(refused.code, "answer_form_invalid");
-  assert.match(refused.message, /the directory lookup is not enabled for a User/u);
+  assert.match(refused.message, /for a User: the directory lookup is not enabled for that kind of principal\. There are three ways forward/u);
+  assert.match(refused.message, /plan this operation instead, which makes the same change and takes that name: fabric\/21/u);
   assert.match(refused.message, /enable the directory lookup in setup/u);
+  const group = await refusal(plan(grant(asKind("Group", { match: { displayName: "Finance Analysts" } }))));
+  assert.match(group.message, /for a Group: the directory lookup is not enabled for that kind of principal\. There are two ways forward/u);
   const request = grant(asKind("User", { value: stated }));
   const made = await plan(request);
   assert.equal(made.runnable, true);
@@ -352,7 +355,7 @@ test("a name in a condition without the type condition, or with the lookup decli
   const declined = await setup(t, undefined);
   const off = await refusal(declined.plan(revoke({ "principal.id": { match: { userPrincipalName: "kelly@example.com" } }, "principal.type": "User" })));
   assert.equal(off.code, "answer_form_invalid");
-  assert.match(off.message, /the directory lookup is not enabled for a User/u);
+  assert.match(off.message, /the directory lookup is not enabled for the kind User so a principal of that kind cannot be named here/u);
   const request = { ...revoke({ "principal.id": kelly }), goal: { operations: ["fabric/24"], need: { said: `remove the assignments of ${kelly}` } } };
   request.answers = Object.fromEntries(Object.entries(request.answers).map(([key, value]) => [key, { ...value, said: `remove the assignments of ${kelly} on ${connection}` }]));
   const made = await declined.plan(request);

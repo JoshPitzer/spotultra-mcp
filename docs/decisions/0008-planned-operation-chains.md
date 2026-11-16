@@ -206,6 +206,24 @@ Added 2026-11-16 in the second remediation round. Until then every run test used
   6. Both refresh contracts in the corpus required `notifyOption`, so an enhanced refresh could not be composed; corrected in the corpus from the spec copy's own description.
 - **What the sweeps do not prove.** The generated service answers from the contract, so it cannot show how Microsoft's service differs from its contract; that is what tenant tests are for. About 60 of 648 writes do not reach a confirmation with generated values (a required pattern, a binary body, a runtime value this server does not handle, a gap); each says why.
 
+## Reply size, and what a record is shown by (second round)
+
+Added 2026-11-16. Measured over every operation of the corpus, not over the tested ones: a plan with no answers had a median reply of 29 KB and a largest of 92 KB.
+
+- **A child list is listed by its key and its list's name, nothing more.** Its conditions are in `operation_describe` of that list's operation, under `value_sources.lists`. A workspace has about 70 child lists, and their condition names were most of every plan that asked for a workspace.
+- **`lists` holds only lists a remaining question refers to**, in a plan and in a run. The texts that explain several values, part of a text, bounds and child lists are carried once under `condition_forms`; each list names the ones that apply under `forms`.
+- **Inputs copied from the selected record are grouped** under `copied_from_record` (the input the record was selected for, and the refs copied from it) and left out of `inputs`. One operation sends a whole record back and had 165 such inputs.
+- After these three the median reply is 13 KB and the largest under 32 KB; the sweep asserts both.
+- **One rule says what a record is shown by**, for the candidates of a question and for the targets of a confirmation alike: the list's own `show` members, the members the answer or the conditions used, among records that share a name the members that differ between them (those the list can be narrowed by, those with allowed values, and those a record can be named by), and for a record without a name the members it can be named by. A member with no value is left out, the member whose value became the name is left out, and the ID is always under `id`. Before, every member a record can be named by was shown for every record; 442 of them in the corpus are URLs.
+- **A confirmation shows `max_shown_writes` requests in full**, each with the target's `id`, with `requests` for their number; the rest are paged with `read {"confirmation": true}`. `set.targets` still names every record up to its own limit.
+- **A discard reply is short**: the status, the reason, how many requests were released and how many records the set held. Discarded records are not `not_completed`.
+- **Records read under a parent say which**: a page of `records_read` for a child-list step, or for the inner list of a set inside a set, carries `parents`, one entry (name and ID) for each record.
+- **A stop question's sentence is for the person.** It names the list by the label the plan uses and holds no step reference and no instruction to the client; those are under `facts` (`for_client`, `read`).
+- **The sentence about a failed read carries the first line of the service's message**, cut at `max_message_length`; the whole message stays in `facts.message`.
+- **The `file` form is offered only for an input that holds free text of any length**: a string with no format, pattern, length limit or allowed values, which the form now tells the planner (`longText`). A name or an ID no longer offers it.
+- **The refusal of a name for a principal uses the same text as the question**, with the ways forward for that kind.
+- **An identity question whose input has a record rule states it** (`records_not_taken`: the rule, the reason from the corpus, and what a set and a named record do).
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

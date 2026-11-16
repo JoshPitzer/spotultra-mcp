@@ -6,5 +6,11 @@
   "element_marker": "each:",
   "body_section": "body",
   "required_marker": "required:",
-  "wrapper_always": "always"
+  "wrapper_always": "always",
+  "condition_forms": {
+    "several_values": "several_values",
+    "fragment": "fragment",
+    "bounds": "bounds",
+    "child_list": "child_list"
+  }
 }

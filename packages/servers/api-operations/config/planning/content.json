@@ -1,3 +1,11 @@
 {
-  "kind": "person"
+  "kind": "person",
+  "long_text": {
+    "type": "string",
+    "without": [
+      "format",
+      "pattern",
+      "max_length"
+    ]
+  }
 }

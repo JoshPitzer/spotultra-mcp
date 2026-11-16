@@ -54,6 +54,12 @@ export interface ListRead {
   readonly in_kind?: readonly KinReport[];
   readonly stop?: ReadStop;
   readonly duplicates?: number;
+  readonly parents?: readonly Parent[];
+}
+
+export interface Parent {
+  readonly name: string;
+  readonly id: JsonValue;
 }
 
 export interface ProbeRead {
@@ -99,6 +105,7 @@ export interface ChildReads {
   readonly parents_read: number;
   readonly parents_matched: number;
   readonly records: readonly unknown[];
+  readonly parents: readonly Parent[];
 }
 
 export interface StepResult {
@@ -189,6 +196,7 @@ export interface RunState {
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;
   on_failure?: "skip";
+  discarded?: number;
   questions: Question[];
   stop?: RunStop;
   notes: string[];

@@ -73,7 +73,7 @@ test("a name that matches nothing or several stops with a question and the perso
   assert.equal(forms.candidates_are, "all_records");
   assert.equal(forms.records_read, workspaces.length);
   assert.equal(forms.list_complete, true);
-  assert.equal(missing.questions[0].ask, "No record of /v1/workspaces has displayName \"Nope\". Only the records the signed-in account can access were read. A record that is not in this list can be given only by its ID; the run then checks the ID by reading it. Every record of the list is offered as a candidate; the person must choose one.");
+  assert.equal(missing.questions[0].ask, "No record of /v1/workspaces (fabric/1) has displayName \"Nope\". Only the records the signed-in account can access were read. A record that is not in this list can be given only by its ID; the run then checks the ID by reading it. Every record of the list is offered as a candidate; the person must choose one.");
   assert.equal(missing.questions[0].why, "Required by fabric/2 (Items_List).");
   const lookedUp = await none.call({ run_id: missing.run_id, read: { step: "g1/path_parameters:workspaceId" } });
   assert.equal(lookedUp.total, workspaces.length);
@@ -85,7 +85,7 @@ test("a name that matches nothing or several stops with a question and the perso
   const several = setup(listHandlers());
   const ambiguous = await several.start(goal(["fabric/2"], "what is in workspace dup"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace dup", match: { displayName: "dup" } } });
   assert.equal(ambiguous.status, "needs_answer");
-  assert.equal(ambiguous.questions[0].ask, "Several records of /v1/workspaces have displayName \"dup\". The person must choose one.");
+  assert.equal(ambiguous.questions[0].ask, "Several records of /v1/workspaces (fabric/1) have displayName \"dup\". The person must choose one.");
   assert.equal(ambiguous.questions[0].facts.candidates_are, "matching_records");
   const candidates = ambiguous.questions[0].facts.candidates;
   assert.deepEqual(candidates.map((candidate) => candidate.name), ["Dup", "dup"]);
@@ -117,16 +117,17 @@ test("a field several records share stops with those records as candidates, each
   assert.equal(writes(invoker, "fabric/71").length, 0);
   const question = asked.questions[0];
   assert.equal(question.ref, connectionRef);
-  assert.equal(question.ask, "Several records of /v1/connections have connectionDetails.type \"AzureBlobs\". The person must choose one.");
+  assert.equal(question.ask, "Several records of /v1/connections (fabric/70) have connectionDetails.type \"AzureBlobs\". The person must choose one.");
   const forms = question.facts;
   assert.deepEqual(question.answer_forms, { token: true, match: ["displayName", "connectionDetails.path", "connectionDetails.type"] });
   assert.equal(forms.candidates_are, "matching_records");
   assert.equal(forms.candidate_count, 3);
   assert.equal(forms.candidates_cut_short, false);
   assert.deepEqual(forms.candidates.map((candidate) => candidate.name), ["https://one.example/a", "https://one.example/b", "Archive"]);
-  assert.deepEqual(forms.candidates.map((candidate) => candidate.show["connectionDetails.path"]), ["https://one.example/a", "https://one.example/b", "https://one.example/c"]);
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.show["connectionDetails.path"]), [undefined, undefined, undefined]);
   assert.deepEqual(forms.candidates.map((candidate) => candidate.show["connectionDetails.type"]), ["AzureBlobs", "azureblobs", "AzureBlobs"]);
-  assert.deepEqual(forms.candidates.map((candidate) => candidate.show.id), ["n-2", "n-3", "n-4"]);
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.id), ["n-2", "n-3", "n-4"]);
+  assert.deepEqual(forms.candidates.map((candidate) => [candidate.no_name ?? false, candidate.named_by]), [[true, "connectionDetails.path"], [true, "connectionDetails.path"], [false, undefined]]);
   const pending = await call({ run_id: asked.run_id, answers: { [connectionRef]: { from: "person", said: "the second one", token: forms.candidates[1].token } } });
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(writes(invoker, "fabric/71").length, 0);
@@ -143,7 +144,7 @@ test("several fields in one answer must all match, a value that is only part of 
   const partial = setup(namedHandlers());
   const none = await partial.start(goal(["fabric/71"], "delete the Azure connection"), byType("Azure"));
   assert.equal(none.status, "needs_answer");
-  assert.match(none.questions[0].ask, /^No record of \/v1\/connections has /u);
+  assert.match(none.questions[0].ask, /^No record of \/v1\/connections \(fabric\/70\) has /u);
   assert.equal(none.questions[0].facts.candidates_are, "all_records");
   assert.equal(writes(partial.invoker, "fabric/71").length, 0);
   const byPath = setup(namedHandlers());
@@ -165,7 +166,8 @@ test("more matching records than a question may list are cut at the limit, and t
   assert.equal(forms.candidates.length, runLimits.max_candidates);
   assert.equal(forms.candidate_count, crowd.length);
   assert.equal(forms.candidates_cut_short, true);
-  assert.ok(asked.questions[0].ask.endsWith(` ${crowd.length} records match and only the first ${runLimits.max_candidates} are listed here; a record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart.`), asked.questions[0].ask);
+  assert.ok(asked.questions[0].ask.endsWith(` ${crowd.length} records match and only the first ${runLimits.max_candidates} are listed here.`), asked.questions[0].ask);
+  assert.match(forms.for_client, /cannot be chosen by token\. Ask the person for another of the match members/u);
   assert.equal(writes(invoker, "fabric/71").length, 0);
 });
 
@@ -289,7 +291,7 @@ test("a list too long to offer in full says how many records were read and leave
   assert.equal(question.facts.candidates, undefined);
   assert.equal(question.answer_forms.token, false);
   assert.equal(question.facts.records_read, many.length);
-  assert.match(question.ask, /25 records were read, too many to list here; page through them with read on step g1\/path_parameters:workspaceId\.$/u);
+  assert.match(question.ask, /25 records were read, too many to list here\.$/u);
   const page = await call({ run_id: missing.run_id, read: { step: "g1/path_parameters:workspaceId", offset: 20, limit: 10 } });
   assert.equal(page.total, many.length);
   assert.deepEqual(page.records.map((record) => record.id), many.slice(20).map((record) => record.id));
@@ -435,7 +437,8 @@ test("candidates with the same name show their identity and the member that tell
   const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: twins }) }));
   const asked = await start(goal(["fabric/24"], "describe the Lake item in workspace ABC"), { ...abc, "g1/path_parameters:itemId": { from: "person", said: "the Lake item", match: { displayName: "Lake" } } });
   assert.equal(asked.status, "needs_answer", JSON.stringify(asked));
-  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.show), [{ displayName: "Lake", type: "Lakehouse", id: "l-1" }, { displayName: "Lake", type: "SemanticModel", id: "l-2" }]);
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.show), [{ type: "Lakehouse" }, { type: "SemanticModel" }]);
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.id), ["l-1", "l-2"]);
 });
 
 test("a name that stands for a numeric identity through meanings selects that record", async () => {
@@ -1887,7 +1890,7 @@ test("the confirmation of a write to one looked-up record names that record besi
   const { start } = setup(namedHandlers());
   const pending = await start(goal(["fabric/71"], "delete the mysql connection"), byType("mysql"));
   assert.equal(pending.confirmation.set, undefined);
-  assert.deepEqual(pending.confirmation.targets, [{ for: connectionRef, list: "/v1/connections", name: "CTU TPCDS", id: "n-1", show: { "connectionDetails.path": "server-a;sales", "connectionDetails.type": "MySql" } }]);
+  assert.deepEqual(pending.confirmation.targets, [{ for: connectionRef, list: "/v1/connections", name: "CTU TPCDS", id: "n-1", show: { "connectionDetails.type": "MySql" } }]);
 });
 
 test("a selected record without a name is marked with the field its text came from, and the set counts such records", async () => {
@@ -2008,7 +2011,8 @@ test("a pending confirmation can be discarded: nothing is sent, its writes are r
   assert.equal(dropped.confirmation, undefined);
   assert.equal(deletedReports(invoker).length, 0);
   assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, manyReports.length);
-  assert.deepEqual(dropped.counts.records, { not_sent: manyReports.length });
+  assert.deepEqual(dropped, { run_id: pending.run_id, status: "stopped", plan_sha256: pending.plan_sha256, stop: dropped.stop, released: manyReports.length, record_count: manyReports.length });
+  assert.equal((await call({ run_id: pending.run_id, read: { not_completed: true } })).total, 0);
   await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
   await assert.rejects(call({ run_id: pending.run_id, discard: true }), { code: "run_not_waiting" });
   assert.equal(deletedReports(invoker).length, 0);
@@ -2065,4 +2069,42 @@ test("a record the operation does not take stops the run when the person names i
   const fine = setup(handlers());
   const allowed = await fine.start(goal(["fabric/26"], "remove the Blob connection"), { "g1/path_parameters:connectionId": { from: "person", said: "the Blob connection", match: { displayName: "Blob" } } });
   assert.equal(allowed.status, "needs_confirmation");
+});
+
+test("a confirmation shows a few requests in full with each target's ID and says how to page the rest, and discarding a large set returns a short reply", async () => {
+  const many = Array.from({ length: 200 }, (_, index) => ({ id: `big-${index}`, name: `Report ${index}` }));
+  const { start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: many }), "power-bi/12": () => completed(null) }));
+  const pending = await start(deleteGoal, deleteAll);
+  const write = pending.confirmation.writes[0];
+  assert.deepEqual([write.requests, write.shown.length, write.shown_count], [200, runLimits.max_shown_writes, runLimits.max_shown_writes]);
+  assert.deepEqual(write.shown.map((entry) => [entry.item, entry.id]), [["Report 0", "big-0"], ["Report 1", "big-1"], ["Report 2", "big-2"]]);
+  assert.match(write.rest, /read \{"confirmation": true\}/u);
+  assert.equal(pending.confirmation.set.targets.length, runLimits.max_names);
+  const page = await call({ run_id: pending.run_id, read: { confirmation: true, offset: 150, limit: 100 } });
+  assert.deepEqual([page.total, page.writes.length, page.writes[0].id], [200, 50, "big-150"]);
+  assert.ok(JSON.stringify(pending).length < 14000, String(JSON.stringify(pending).length));
+  const dropped = await call({ run_id: pending.run_id, discard: true });
+  assert.ok(JSON.stringify(dropped).length < 700, JSON.stringify(dropped));
+  assert.deepEqual([dropped.released, dropped.record_count, dropped.items, dropped.not_completed], [200, 200, undefined, undefined]);
+});
+
+test("the sentence about a failed read carries the first line of the service's message up to the limit, and the whole message stays in the facts", async () => {
+  const long = `The item could not be read.\n   at Microsoft.Stack.Frame()\n${"   at Another.Frame()\n".repeat(40)}`;
+  const { start } = setup({ "fabric/1": () => ({ status: "failed", sent: true, http_status: 500, error: { code: "api_error_response", http_status: 500, error_code: "InternalError", error_message: long } }) });
+  const stopped = await start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.equal(stopped.stop.detail, "Reading fabric/1 failed: HTTP 500, code InternalError: The item could not be read.");
+  assert.equal(stopped.stop.facts.message, long);
+  const wordy = setup({ "fabric/1": () => ({ status: "failed", sent: true, http_status: 500, error: { code: "api_error_response", http_status: 500, error_code: "InternalError", error_message: "x".repeat(900) } }) });
+  const cut = await wordy.start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  assert.ok(cut.stop.detail.length < runLimits.max_message_length + 80 && cut.stop.detail.endsWith(" …."), cut.stop.detail.slice(-20));
+});
+
+test("the records a child list read are paged with the parent each was read under", async () => {
+  const { start, call } = setup(refreshHandlers());
+  const pending = await start(refreshGoal, failedRefresh);
+  const child = pending.steps.find((step) => step.role === "child_list");
+  const read = await call({ run_id: pending.run_id, read: { step: child.step, records_read: true } });
+  assert.equal(read.parents.length, read.records.length);
+  assert.deepEqual(read.parents.slice(0, 3), [{ name: "Sales", id: "d-sales" }, { name: "Sales", id: "d-sales" }, { name: "Costs", id: "d-costs" }]);
+  assert.match(read.parents_say, /parents\[i\] is the record of the outer list/u);
 });

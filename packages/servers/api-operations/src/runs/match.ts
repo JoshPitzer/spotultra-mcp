@@ -58,22 +58,46 @@ export function recordName(record: unknown, source: Named, selectedBy: readonly 
   return recordNaming(record, source, selectedBy).name;
 }
 
-export function showMembers(list: ListEntry | undefined, source: IdentitySource): readonly string[] {
-  return [...new Set([...(list?.show ?? (source.name === null ? [source.identity] : [source.name])), ...source.match_on])];
+function differing(source: IdentitySource, members: readonly string[], records: readonly unknown[]): readonly string[] {
+  return members.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source.records, member) ?? null))).size > 1);
 }
 
-export function tellingMembers(list: ListEntry | undefined, source: IdentitySource, records: readonly unknown[]): readonly string[] {
-  const telling = [...(source.select_by ?? []).map((entry) => entry.member), ...(list?.conditions ?? []).filter((condition) => condition.compare === compareModes.fixed_values).map((condition) => condition.member)];
-  return telling.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source.records, member) ?? null))).size > 1);
+function empty(value: unknown): boolean {
+  return value === undefined || value === null || value === "" || Array.isArray(value) && value.length === 0 || typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0;
 }
 
 export function recordShow(record: unknown, records: string, members: readonly string[]): Readonly<Record<string, JsonValue>> {
   const shown: Record<string, JsonValue> = {};
   for (const member of members) {
     const value = memberValue(record, records, member);
-    if (value !== undefined) shown[shortMember(records, member)] = value as JsonValue;
+    if (!empty(value)) shown[shortMember(records, member)] = value as JsonValue;
   }
   return shown;
+}
+
+export interface Shown {
+  readonly show: Readonly<Record<string, JsonValue>>;
+  readonly naming: RecordNaming;
+}
+
+export function shownRecords(list: ListEntry | undefined, source: IdentitySource, records: readonly unknown[], names: readonly string[], used: readonly string[]): readonly Shown[] {
+  const telling = [...(source.select_by ?? []).map((entry) => entry.member), ...(list?.conditions ?? []).filter((condition) => condition.compare === compareModes.fixed_values).map((condition) => condition.member), ...source.match_on];
+  const peers = new Map<string, unknown[]>();
+  records.forEach((record, index) => {
+    const key = sameKey(names[index] ?? "");
+    peers.set(key, [...peers.get(key) ?? [], record]);
+  });
+  return records.map((record, index) => {
+    const same = peers.get(sameKey(names[index] ?? "")) ?? [];
+    const naming = recordNaming(record, source, used);
+    const members = [...new Set([...(list?.show ?? []), ...used, ...(same.length > 1 ? differing(source, telling, same) : []), ...(naming.unnamed ? source.match_on : [])])]
+      .filter((member) => member !== source.identity && member !== naming.member);
+    return { show: recordShow(record, source.records, members), naming };
+  });
+}
+
+function sameKey(name: string): string {
+  return name.normalize(runsConfig.limits.name_normalization as "NFC").trim().toLowerCase();
 }
 
 export function kinComplete(read: { readonly in_kind?: readonly { readonly failures: readonly unknown[]; readonly incomplete: boolean; readonly skipped: number; readonly unavailable?: string }[] }): boolean {

@@ -276,13 +276,12 @@
   ],
   "not_listed": [
     " ",
-    " records were read, too many to list here; page through them with read on step ",
-    "."
+    " records were read, too many to list here."
   ],
   "candidates_cut": [
     " ",
     " records match and only the first ",
-    " are listed here; a record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart."
+    " are listed here."
   ],
   "all_listed": " Every record of the list is offered as a candidate; the person must choose one.",
   "candidates_all": "all_records",
@@ -599,5 +598,10 @@
     " The operation that reads what this one starts is ",
     " (",
     "), on the same path."
-  ]
+  ],
+  "not_listed_client": "Page through the records with read on the step named under read, or ask the person for the record's ID.",
+  "candidates_cut_client": "A record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart.",
+  "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
+  "parents_say": "parents[i] is the record of the outer list under which records[i] was read.",
+  "message_cut": " …"
 }
