@@ -9,6 +9,7 @@ export interface DataLocationState {
   readonly recorded_in: string;
   readonly data_root?: string;
   readonly downloads?: string;
+  readonly files?: string;
   readonly source?: string;
 }
 
@@ -30,7 +31,7 @@ export async function dataLocationState(configuration: ApplicationConfiguration)
   if (root === undefined || source === undefined) return { state: configuration.data_location_invalid ? "record_invalid" : "not_set_up", recorded_in };
   const present = await stat(root).then((status) => status.isDirectory(), () => false);
   if (!present) return { state: configuration.data_source === "record" ? "missing" : "not_created", data_root: root, source, recorded_in };
-  return { state: "ready", data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), source, recorded_in };
+  return { state: "ready", data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), files: join(root, configuration.settings.data.files_directory), source, recorded_in };
 }
 
 function placeholders(location: DataLocationState): Readonly<Record<string, string>> {
@@ -38,6 +39,7 @@ function placeholders(location: DataLocationState): Readonly<Record<string, stri
     record: location.recorded_in,
     ...(location.data_root === undefined ? {} : { path: location.data_root }),
     ...(location.downloads === undefined ? {} : { downloads: location.downloads }),
+    ...(location.files === undefined ? {} : { files: location.files }),
     ...(location.source === undefined ? {} : { source: location.source }),
   };
 }
@@ -53,6 +55,7 @@ export function dataStatus(configuration: ApplicationConfiguration, location: Da
     state: location.state,
     ...(location.data_root === undefined ? {} : { data_root: location.data_root }),
     ...(location.downloads === undefined ? {} : { downloads: location.downloads }),
+    ...(location.files === undefined ? {} : { files: location.files }),
     ...(location.source === undefined ? {} : { source: location.source }),
     recorded_in: location.recorded_in,
     next_step: fill(template, placeholders(location)),

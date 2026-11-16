@@ -264,7 +264,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file inside the user's spotultra-data folder whose content is the value. The person must have named the file."
+                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as data.files) whose content is the value. The person must have named the file."
                 },
                 "branch": {},
                 "from_record": {
@@ -413,7 +413,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file inside the user's spotultra-data folder whose content is the value. The person must have named the file."
+                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as data.files) whose content is the value. The person must have named the file."
                 },
                 "branch": {},
                 "from_record": {
@@ -580,7 +580,7 @@
     {
       "key": "operation_compose",
       "name": "operation_compose",
-      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write. A request-body input may be filled from a saved response instead of being pasted: name it under from_result with the result handle of the read and a response path. The value is copied unchanged from the saved response and never returned; the request shown for review gives each long text as its size in bytes and SHA-256 in place of the text. A request-body input may also be filled from a file inside the user's spotultra-data folder: name it under from_file and give the text as {\"file\": \"<path>\"}; the review shows the file by path, size and SHA-256.",
+      "description": "Compose an exact operation request using input slot keys from operation_form and the current operation_sha256. Returns an account-bound single-use digest with request and response policy for review. Composition sends no Microsoft write. A request-body input may be filled from a saved response instead of being pasted: name it under from_result with the result handle of the read and a response path. The value is copied unchanged from the saved response and never returned; the request shown for review gives each long text as its size in bytes and SHA-256 in place of the text. A request-body input may also be filled from a file in the folder for files to send (spotultra_status shows it as data.files): name it under from_file and give the text as {\"file\": \"<path>\"}; the review shows the file by path, size and SHA-256.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -621,7 +621,7 @@
           },
           "from_file": {
             "type": "object",
-            "description": "Body inputs filled from a file on this machine, keyed by slot key from operation_form. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}, for example {\"body:definition.parts\": [{\"path\": \"notebook-content.ipynb\", \"payloadType\": \"InlineBase64\", \"payload\": {\"file\": \"notebooks/big.ipynb\"}}]}. The file must be inside the user's spotultra-data folder (the path is relative to that folder, or absolute inside it); a path outside it, also through a link or a parent folder, is refused. The server reads the file and encodes it as the input's contract asks (base64 where it asks for base64 content, text otherwise). The content is never returned: the request shown for review gives the file's path with its size in bytes and SHA-256. A slot named here must not also be in input or from_result.",
+            "description": "Body inputs filled from a file on this machine, keyed by slot key from operation_form. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}, for example {\"body:definition.parts\": [{\"path\": \"notebook-content.ipynb\", \"payloadType\": \"InlineBase64\", \"payload\": {\"file\": \"notebooks/big.ipynb\"}}]}. The file must be in the folder for files to send, which spotultra_status shows as data.files (the path is relative to that folder, or absolute inside it); a path outside it, also elsewhere under spotultra-data or through a link or a parent folder, is refused. The server reads the file and writes it as the corpus says for the input (base64 where the input's sibling states it or the input takes bytes, text otherwise). The content is never returned: the request shown for review gives the file's path with its size in bytes and SHA-256. A slot named here must not also be in input or from_result.",
             "additionalProperties": {}
           },
           "select": {

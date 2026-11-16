@@ -245,6 +245,12 @@ The first round gave one value one name by ruling (`SQLEndpoint`, the word a tes
 - **Search ranks partial matches.** Each query word weighs by how rare it is in the catalog. An operation is kept when it holds at least the configured share of that weight (`partial.min_share`), ordered by the share it holds, then by where the words stand (name, summary and terms, path). Operations holding every word therefore come first, and `holding_every_word` counts them. A word no operation holds weighs nothing and is named in `words_in_no_operation`, so one unknown word does not empty the result.
 - **Proof.** `sweep-names.test.mjs` maps every name of every value list in the real corpus in five spellings, plans a set condition by name in every list that has names, and checks the narrowed question; `search.test.mjs` asks 36 operations three ways each (a verb form, a plural, another word order) and rewords the first two search terms of every live operation.
 
+## Files to send, and where the encoding is stated (second round)
+
+- **One folder for files to send.** A file reference is read only from `spotultra-data/files` ([0023](0023-a-body-input-from-a-local-file.md)); the corpus, the user folder, the downloads and the data folder itself are refused, by a relative path, an absolute one and a link.
+- **The corpus states the encoding.** That `payload` is base64 when `payloadType` says `InlineBase64` was a field name in the server's configuration. It is now derived in the corpus for every text input with such a sibling (`encoded` on the value-source record, 99 inputs) and read from there; the server's configuration keeps only what the contract itself states (a `byte` or `binary` format, a binary body root). It is stated in the value-source document and not in `operation-contract.json`, because that file is written only from Microsoft's specification by the corpus's update tool, and the value-source document is where the corpus already states how a person's value is written (`form`).
+- **Without value sources, a file for a text input is refused.** The executor also serves direct calls when an operation's value sources are unavailable; it then cannot know the encoding, and says so, instead of sending bytes as text.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

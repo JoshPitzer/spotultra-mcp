@@ -10,6 +10,7 @@ const settings = {
   user_directory: "user",
   servers_directory: "servers",
   downloads_directory: "downloads",
+  files_directory: "files",
   corpus_directory: "_operations",
 };
 const messages = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).data_messages;
@@ -36,8 +37,10 @@ test("setup provisions user and downloads folders with private permissions", asy
   const paths = serverDataPaths(f.root, "api-operations", settings);
   assert.equal(report.downloads, paths.downloads);
   assert.equal(paths.downloads, join(f.root, "downloads"));
-  for (const path of [f.root, paths.user, paths.downloads]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
-  assert.deepEqual((await readdir(f.root)).sort(), ["downloads", "user"]);
+  assert.equal(report.files, paths.files);
+  assert.equal(paths.files, join(f.root, "files"));
+  for (const path of [f.root, paths.user, paths.downloads, paths.files]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
+  assert.deepEqual((await readdir(f.root)).sort(), ["downloads", "files", "user"]);
 });
 
 test("repeated setup preserves user files and downloads", async (t) => {
@@ -67,6 +70,8 @@ test("setup refuses unsafe namespace and layout segments before creating data", 
   const f = await fixture(t);
   assert.throws(() => serverDataPaths(f.root, "../outside", settings), { code: "data_namespace_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: "../outside" }), { code: "data_configuration_invalid" });
+  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, files_directory: settings.downloads_directory }), /layout is invalid/u);
+  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, files_directory: settings.corpus_directory }), /layout is invalid/u);
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: "../_operations" }), { code: "data_configuration_invalid" });

@@ -649,6 +649,7 @@
         "user_directory",
         "servers_directory",
         "downloads_directory",
+        "files_directory",
         "corpus_directory"
       ],
       "properties": {
@@ -665,6 +666,10 @@
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
         "downloads_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "files_directory": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         },

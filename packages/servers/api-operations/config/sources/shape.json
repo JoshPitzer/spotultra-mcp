@@ -49,6 +49,9 @@
       "tenant",
       "caller"
     ],
+    "encoding": [
+      "base64"
+    ],
     "paging": [
       "continuation",
       "offset",
@@ -114,6 +117,7 @@
         "document": "text",
         "kinds": "keys_of:kind",
         "meanings": "text",
+        "encoded": "text",
         "choices": "list:text",
         "reading_a_list": "list:text",
         "context": "list:text",
@@ -214,6 +218,7 @@
         "accepts": "list:object:accepts",
         "existing": "text",
         "form": "object:form",
+        "encoded": "object:encoded",
         "qualifies": "list:pattern:request_address"
       }
     },
@@ -470,6 +475,18 @@
       "optional": {
         "when": "text",
         "gap": "text"
+      }
+    },
+    "encoded": {
+      "required": {
+        "as": "vocabulary:encoding",
+        "when": "object:encoded_when"
+      }
+    },
+    "encoded_when": {
+      "required": {
+        "member": "pattern:request_address",
+        "values": "list:text"
       }
     },
     "form": {

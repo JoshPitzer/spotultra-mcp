@@ -183,6 +183,11 @@ export interface ContentCarry {
   readonly from_producer: string;
 }
 
+export interface Encoded {
+  readonly as: string;
+  readonly when: { readonly member: string; readonly values: readonly string[] };
+}
+
 export interface Accepts {
   readonly form: string;
   readonly from: AcceptsFrom;
@@ -207,6 +212,7 @@ export interface ValueMember {
   readonly accepts?: readonly Accepts[];
   readonly existing?: string;
   readonly form?: PersonForm;
+  readonly encoded?: Encoded;
   readonly qualifies?: readonly string[];
   readonly gap?: string;
   readonly lookup?: Lookup;

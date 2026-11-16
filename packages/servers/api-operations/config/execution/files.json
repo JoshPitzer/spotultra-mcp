@@ -2,19 +2,20 @@
   "key": "file",
   "base64": {
     "encoding": "base64",
-    "sibling_member": "payloadType",
-    "sibling_values": [
-      "InlineBase64"
-    ],
     "formats": [
       "byte",
       "binary"
     ]
   },
   "messages": {
-    "form": "from_file must be an object keyed by body input slot keys of this operation. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}: a file under the spotultra-data folder, by its path inside that folder. An entry must hold at least one such reference.",
+    "form": "from_file must be an object keyed by body input slot keys of this operation. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}: a file in the folder for files to send (spotultra_status shows it under data.files), by its path inside that folder. An entry must hold at least one such reference.",
     "not_body": "Only a request-body input can be filled from a file.",
     "slot_twice": "This input is given more than once, in input, from_result or from_file. Give it once.",
-    "not_text": "The file is not valid UTF-8 text, and this input takes text as it is. Only an input whose contract asks for base64 content takes other bytes."
+    "not_text": "The file is not valid UTF-8 text, and this input takes text as it is. Only an input whose contract asks for base64 content takes other bytes.",
+    "encoding_unknown": "This input takes text, and whether a file's bytes must be written in another encoding for it is stated by the corpus's value sources, which are unavailable for this operation. Give the content in input, already in the form the operation asks for."
+  },
+  "address": {
+    "element": "[]",
+    "member": "."
   }
 }

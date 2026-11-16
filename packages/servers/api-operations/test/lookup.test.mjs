@@ -18,7 +18,7 @@ const stated = "dddddddd-0000-4000-8000-000000000006";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 const kinds = ["EntireTenant", "Group", "ServicePrincipal", "ServicePrincipalProfile", "User"];

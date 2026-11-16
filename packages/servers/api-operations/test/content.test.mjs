@@ -18,7 +18,7 @@ const item = "cccccccc-0000-4000-8000-000000000003";
 const signal = new AbortController().signal;
 const lines = ["rule"];
 const rules = {
-  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
 };
 
@@ -35,6 +35,8 @@ const consumer = {
     required: true, root: { type: "object" }, additional_properties_allowed: false,
     members: [
       { name: "displayName", type: "string", required: true }, { name: "type", type: "string", required: true }, { name: "definition.format", type: "string", required: false },
+      { name: "cover", type: "string", required: false }, { name: "coverType", type: "string", required: false, enum_ref: 272 },
+      { name: "attachments", type: "array", required: false, items: { type: "object", members: [{ name: "content", type: "string", required: true }, { name: "contentType", type: "string", required: true, enum_ref: 272 }] } },
       { name: "definition.parts", type: "array", required: false, items: { type: "object", members: [{ name: "path", type: "string", required: true }, { name: "payload", type: "string", required: true }, { name: "payloadType", type: "string", required: true, enum_ref: 272 }] } },
     ],
   },
@@ -57,8 +59,10 @@ async function write(root, path, content) {
 async function setup(t, largest = 30000, extend = async () => {}) {
   const root = await mkdtemp(join(tmpdir(), "content-corpus-"));
   const downloads = await mkdtemp(join(tmpdir(), "content-downloads-"));
-  const data = await mkdtemp(join(tmpdir(), "content-data-"));
-  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true }), rm(data, { recursive: true, force: true })]));
+  const dataRoot = await mkdtemp(join(tmpdir(), "content-data-"));
+  const data = join(dataRoot, "files");
+  await mkdir(data);
+  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true }), rm(dataRoot, { recursive: true, force: true })]));
   await write(root, "index.json", { ids: { fabric: { 365: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" }, 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
   for (const document of [producer, consumer]) {
     const id = document.spotultra_id;
@@ -87,7 +91,7 @@ async function setup(t, largest = 30000, extend = async () => {}) {
     id: "fabric/344", operation_sha256: sha("fabric/344"), input: { "path:workspaceId": workspaceB, "body:displayName": "Sales copy", "body:type": "Report", ...input }, from_result,
   }, signal);
   const whole = (result) => ({ "body:definition.format": { result, path: "response:definition.format" }, "body:definition.parts": { result, path: "response:definition.parts" } });
-  return { runtime, state, read, compose, whole, data };
+  return { runtime, state, read, compose, whole, data, dataRoot };
 }
 
 function shown(text) {
@@ -173,24 +177,29 @@ test("a reference is refused when its slot is given twice, is not a body input, 
 });
 
 const member = (name, required, kind, extra = {}) => ({ member: name, required, kind, basis: "rule:test", ...extra });
+const encodedBy = (sibling) => ({ as: "base64", when: { member: sibling, values: ["InlineBase64"] } });
 const valueSources = {
   365: { members: [member("path_parameters:workspaceId", true, "person"), member("path_parameters:itemId", true, "person")] },
   344: {
     members: [
       member("path_parameters:workspaceId", true, "person"), member("body:displayName", true, "person"), member("body:type", true, "person"), member("body:definition.format", false, "option"),
-      member("body:definition.parts[].path", false, "person"), member("body:definition.parts[].payload", false, "person"), member("body:definition.parts[].payloadType", false, "fixed_values", { source: { enum_ref: 272 } }),
+      member("body:definition.parts[].path", false, "person"), member("body:definition.parts[].payload", false, "person", { encoded: encodedBy("body:definition.parts[].payloadType") }), member("body:definition.parts[].payloadType", false, "fixed_values", { source: { enum_ref: 272 } }),
+      member("body:cover", false, "person", { encoded: encodedBy("body:coverType") }), member("body:coverType", false, "fixed_values", { source: { enum_ref: 272 } }),
+      member("body:attachments[].content", false, "person", { encoded: encodedBy("body:attachments[].contentType") }), member("body:attachments[].contentType", false, "fixed_values", { source: { enum_ref: 272 } }),
     ],
     content: [{ input: "body:definition", handed_over_by: [{ operation: "fabric/365", returns: "response:definition" }] }],
   },
 };
 
+async function withSources(root) {
+  for (const [id, entry] of Object.entries(valueSources)) {
+    await write(root, `fabric/${id}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: "Fabric", spotultra_id: id, rules: "value-source-rules.json", ...entry });
+    await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
+  }
+}
+
 async function planned(t) {
-  const made = await setup(t, 30000, async (root) => {
-    for (const [id, entry] of Object.entries(valueSources)) {
-      await write(root, `fabric/${id}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: "Fabric", spotultra_id: id, rules: "value-source-rules.json", ...entry });
-      await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
-    }
-  });
+  const made = await setup(t, 30000, withSources);
   const said = "copy the Sales report from workspace A to workspace B as Sales copy";
   const stated = (value) => ({ from: "person", said, value });
   const request = {
@@ -333,8 +342,8 @@ const notebook = JSON.stringify({ nbformat: 4, cells: [{ cell_type: "code", sour
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const partsFrom = (file) => ({ "body:definition.parts": [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file } }] });
 
-test("a body input is filled from a file under the data folder, encoded as the input asks, reviewed by path, size and SHA-256, and never echoed", async (t) => {
-  const { runtime, state, data } = await setup(t);
+test("a body input is filled from a file in the folder for files to send, encoded as the corpus says for the input, reviewed by path, size and SHA-256, and never echoed", async (t) => {
+  const { runtime, state, data } = await setup(t, 30000, withSources);
   await write(data, "notebooks/big.ipynb", notebook);
   const sha = runtime.catalog.entry("fabric/344").contract_sha256;
   const composed = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
@@ -350,8 +359,58 @@ test("a body input is filled from a file under the data folder, encoded as the i
   assert.deepEqual(absolute.request.body.displayName, { file: "notebooks/big.ipynb", bytes: Buffer.byteLength(notebook), sha256: sha256(notebook), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) });
 });
 
-test("a file outside the data folder is refused with a readable reason, also through a parent folder or a link, and so is a reference that is not one", async (t) => {
+test("a file is written as base64 wherever the corpus says a sibling states it: a top-level input, an element of another array, and as text when the sibling says nothing", async (t) => {
+  const { runtime, state, data } = await setup(t, 30000, withSources);
+  const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x80, 0x41]);
+  await writeFile(join(data, "cover.bin"), bytes);
+  await write(data, "note.txt", "plain words");
+  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
+  const compose = (input, from_file) => operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
+  const encoded = bytes.toString("base64");
+  const top = await compose({ "body:coverType": "InlineBase64" }, { "body:cover": { file: "cover.bin" } });
+  assert.equal(top.error, undefined, JSON.stringify(top));
+  assert.equal(top.request.body.cover.sha256, sha256(encoded));
+  const nested = await compose({}, { "body:attachments": [{ contentType: "InlineBase64", content: { file: "cover.bin" } }, { contentType: "InlineBase64", content: { file: "note.txt" } }] });
+  assert.deepEqual(nested.request.body.attachments.map((entry) => entry.content.sha256), [sha256(encoded), sha256(Buffer.from("plain words").toString("base64"))]);
+  await operationHandlers.operation_send(runtime, { digest: nested.digest }, signal);
+  assert.deepEqual(state.sent[0].body.attachments.map((entry) => entry.content), [encoded, Buffer.from("plain words").toString("base64")]);
+  const unmarked = await compose({}, { "body:cover": { file: "note.txt" } });
+  assert.equal(unmarked.request.body.cover.sha256, sha256("plain words"));
+  const unmarkedBytes = await compose({}, { "body:cover": { file: "cover.bin" } });
+  assert.match(unmarkedBytes.message ?? unmarkedBytes.error?.message, /not valid UTF-8 text/u);
+});
+
+test("without the corpus's value sources for the operation, a file for a text input is refused, because its encoding is not known", async (t) => {
   const { runtime, state, data } = await setup(t);
+  await write(data, "notebooks/big.ipynb", notebook);
+  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
+  const reply = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom("notebooks/big.ipynb") }, signal);
+  assert.equal(reply.error?.code, "file_reference_invalid");
+  assert.match(reply.message ?? reply.error?.message, /value sources, which are unavailable for this operation/u);
+  assert.equal(state.sent.length, 0);
+});
+
+test("a file is read only from the folder for files to send: the installed corpus, the user folder, the downloads and the data folder itself are refused, by a relative path, an absolute one and a link", async (t) => {
+  const { runtime, state, data, dataRoot } = await setup(t, 30000, withSources);
+  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
+  const outsideOf = /outside the folder for files to send/u;
+  for (const folder of ["_operations", "user", "downloads", "anything-else"]) {
+    await write(dataRoot, `${folder}/kept.txt`, "kept");
+    await symlink(join(dataRoot, folder), join(data, `link-${folder}`));
+    for (const file of [join(dataRoot, folder, "kept.txt"), `../${folder}/kept.txt`, `link-${folder}/kept.txt`]) {
+      const reply = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(file) }, signal);
+      assert.equal(reply.error?.code, "file_reference_invalid", file);
+      assert.match(reply.message ?? reply.error?.message, outsideOf, file);
+    }
+  }
+  await write(dataRoot, "top.txt", "top");
+  const top = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook" }, from_file: partsFrom(join(dataRoot, "top.txt")) }, signal);
+  assert.match(top.message ?? top.error?.message, outsideOf);
+  assert.equal(state.sent.length, 0);
+});
+
+test("a file outside the folder for files to send is refused with a readable reason, also through a parent folder or a link, and so is a reference that is not one", async (t) => {
+  const { runtime, state, data } = await setup(t, 30000, withSources);
   const outside = await mkdtemp(join(tmpdir(), "content-outside-"));
   t.after(() => rm(outside, { recursive: true, force: true }));
   await write(outside, "secret.txt", "not for sending");
@@ -365,13 +424,13 @@ test("a file outside the data folder is refused with a readable reason, also thr
     const reply = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Big", "body:type": "Notebook", ...input }, from_file }, signal);
     return [reply.error?.code, reply.message ?? reply.error?.message];
   };
-  const outsideOf = /outside the spotultra-data folder, or reaches outside it through a link or a parent folder/u;
-  for (const file of [join(outside, "secret.txt"), "../" + outside.split("/").pop() + "/secret.txt", "link.txt", "linked-folder/secret.txt"]) {
+  const outsideOf = /outside the folder for files to send, or reaches outside it through a link or a parent folder/u;
+  for (const file of [join(outside, "secret.txt"), "../../" + outside.split("/").pop() + "/secret.txt", "link.txt", "linked-folder/secret.txt"]) {
     const [code, message] = await refusal(partsFrom(file));
     assert.equal(code, "file_reference_invalid", file);
     assert.match(message, outsideOf, file);
   }
-  assert.match((await refusal(partsFrom("absent.ipynb")))[1], /does not exist under the spotultra-data folder/u);
+  assert.match((await refusal(partsFrom("absent.ipynb")))[1], /does not exist in the folder for files to send/u);
   assert.match((await refusal(partsFrom("folder")))[1], /names a folder/u);
   assert.match((await refusal({ "body:displayName": { file: "inside.txt" } }))[1], /given more than once/u);
   assert.match((await refusal({ "path:workspaceId": { file: "inside.txt" } }))[1], /Only a request-body input/u);
@@ -408,6 +467,6 @@ test("a plan answer takes a file for a body input the person writes, and the con
   const unnamed = { ...request, answers: { ...request.answers, "g1/body:definition.parts[].payload": { from: "person", said: "create the notebook", file: "notebooks/big.ipynb" } } };
   await assert.rejects(operationHandlers.operation_plan(runtime, unnamed, signal), { code: "answer_not_stated" });
   const asked = await operationHandlers.operation_plan(runtime, { goal: request.goal, answers: {} }, signal);
-  assert.match(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, /inside the user's spotultra-data folder/u);
+  assert.match(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, /in the folder for files to send, which spotultra_status shows as data.files/u);
   assert.equal(asked.questions.find((question) => question.ref === "g1/path_parameters:workspaceId").answer_forms.file, undefined);
 });

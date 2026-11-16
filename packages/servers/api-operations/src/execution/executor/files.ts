@@ -31,11 +31,26 @@ function reference(value: unknown): string | undefined {
   return keys.length === 1 && typeof path === "string" ? path : undefined;
 }
 
-function encodedAs(slot: string, operation: ResolvedOperation, siblings: Readonly<Record<string, unknown>> | undefined, top: boolean): BufferEncoding | undefined {
-  const marked = siblings !== undefined && files.base64.sibling_values.includes(String(siblings[files.base64.sibling_member]));
-  const member = top ? (operation.contract.body?.members ?? []).find((candidate) => BODY_PREFIX + candidate.name === slot) : undefined;
-  const root = top && slot === BODY_ROOT;
-  return marked || root || member?.format !== undefined && files.base64.formats.includes(member.format) ? files.base64.encoding as BufferEncoding : undefined;
+interface Place {
+  readonly slot: string;
+  readonly address: string;
+  readonly siblings: Readonly<Record<string, unknown>>;
+  readonly top: boolean;
+}
+
+function leaf(address: string): string {
+  return address.slice(address.lastIndexOf(files.address.member) + files.address.member.length);
+}
+
+function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Place): BufferEncoding | undefined {
+  const member = place.top ? (operation.contract.body?.members ?? []).find((candidate) => BODY_PREFIX + candidate.name === place.slot) : undefined;
+  if (place.top && place.slot === BODY_ROOT || member?.format !== undefined && files.base64.formats.includes(member.format)) return files.base64.encoding as BufferEncoding;
+  const stated = parts.input.encodings?.(operation.entry.id);
+  if (stated === undefined) refuse(place.slot, files.messages.encoding_unknown);
+  const encoding = stated.find((entry) => entry.member === place.address);
+  if (encoding === undefined) return undefined;
+  const sibling = place.siblings[place.top ? encoding.when.member : leaf(encoding.when.member)];
+  return encoding.when.values.includes(String(sibling)) ? encoding.as as BufferEncoding : undefined;
 }
 
 function text(slot: string, file: LocalFile, encoding: BufferEncoding | undefined): string {
@@ -44,18 +59,18 @@ function text(slot: string, file: LocalFile, encoding: BufferEncoding | undefine
   catch { return refuse(slot, files.messages.not_text); }
 }
 
-async function filled(parts: ExecutorParts, slot: string, operation: ResolvedOperation, value: unknown, siblings: Readonly<Record<string, unknown>> | undefined, top: boolean, shown: ShownFiles): Promise<unknown> {
+async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, shown: ShownFiles): Promise<unknown> {
   const path = reference(value);
   if (path !== undefined) {
-    const file = await parts.input.files.read(path).catch((error: unknown) => refuse(slot, error instanceof ApiOperationsError ? error.message : files.messages.form));
-    const content = text(slot, file, encodedAs(slot, operation, siblings, top));
+    const file = await parts.input.files.read(path).catch((error: unknown) => refuse(place.slot, error instanceof ApiOperationsError ? error.message : files.messages.form));
+    const content = text(place.slot, file, encodedAs(parts, operation, place));
     shown.set(content, { file: file.path, bytes: Buffer.byteLength(content, textEncoding), sha256: digestHex(content), file_bytes: file.bytes.byteLength, file_sha256: file.sha256 });
     return content;
   }
-  if (Array.isArray(value)) return Promise.all(value.map((entry) => filled(parts, slot, operation, entry, undefined, false, shown)));
+  if (Array.isArray(value)) return Promise.all(value.map((entry) => filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, shown)));
   if (!isObject(value)) return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, slot, operation, entry, value, false, shown);
+  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, shown);
   return output;
 }
 
@@ -67,7 +82,7 @@ export async function fileValues(parts: ExecutorParts, operation: ResolvedOperat
     if (!slot.startsWith(BODY_PREFIX)) refuse(slot, files.messages.not_body);
     if (Object.hasOwn(supplied, slot)) refuse(slot, files.messages.slot_twice);
     const before = shown.size;
-    values[slot] = await filled(parts, slot, operation, value, undefined, true, shown);
+    values[slot] = await filled(parts, operation, value, { slot, address: slot, siblings: { ...supplied, ...given }, top: true }, shown);
     if (shown.size === before) refuse(slot, files.messages.form);
   }
   return { values, shown };

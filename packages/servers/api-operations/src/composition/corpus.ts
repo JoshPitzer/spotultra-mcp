@@ -8,7 +8,7 @@ import { createFileReader } from "../storage/local.js";
 import type { OperationCredentialSource } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { compositionConfig } from "./config.js";
-import { loadGaps, loadKin, loadValueSources, type GapLayer, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
+import { isLoaded, loadGaps, loadKin, loadValueSources, type GapLayer, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createPlanningCorpus } from "./planning.js";
 import { createRunner, createRunStore, type Runner } from "../runs/index.js";
@@ -52,6 +52,10 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),
     files: createFileReader(input.files_root),
+    encodings: (id) => {
+      const loaded = sources.operation(id);
+      return isLoaded(loaded) ? loaded.document.members.flatMap((member) => member.encoded === undefined ? [] : [{ member: member.member, ...member.encoded }]) : undefined;
+    },
     ...(input.user_root === undefined ? {} : { bindings: await readCredentialBindings(input.user_root) }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });

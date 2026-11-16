@@ -90,6 +90,12 @@ export interface OperationFileReader {
   read(reference: string): Promise<LocalFile>;
 }
 
+export interface InputEncoding {
+  readonly member: string;
+  readonly as: string;
+  readonly when: { readonly member: string; readonly values: readonly string[] };
+}
+
 export interface OperationExecutorInput {
   readonly catalog: OperationCatalogSource;
   readonly credentials: OperationCredentialSource;
@@ -100,6 +106,7 @@ export interface OperationExecutorInput {
   readonly bindings?: { resolve(name: string): Uint8Array | null };
   readonly downloads: OperationDownloadWriter;
   readonly files: OperationFileReader;
+  readonly encodings?: (operation: string) => readonly InputEncoding[] | undefined;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
