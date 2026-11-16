@@ -1234,3 +1234,99 @@ test("none_of in the inner set of a set inside a set keeps records without the f
   assert.equal(typo.stop.reason, "exclusion_unmatched");
   assert.equal(writes(invoker, "fabric/77").length, 0);
 });
+
+const named = [
+  { id: "w-1", displayName: "Test alpha" },
+  { id: "w-2", displayName: "beta TEST" },
+  { id: "w-3", displayName: " Contest entries " },
+  { id: "w-4", displayName: "Production" },
+  { id: "w-5", displayName: null },
+  { id: "w-6" },
+  { id: "w-7", displayName: "Café test" },
+  { id: "w-8", displayName: 5 },
+  { id: "w-9", displayName: ["Test"] },
+];
+
+async function workspacesBy(said, where) {
+  const { invoker, start, call } = setup(listHandlers({ "fabric/1": () => completed({ value: named }), "fabric/22": () => completed(null) }));
+  const view = await start(goal(["fabric/22"], said), { "g1/path_parameters:workspaceId": { from: "person", said, set: { where } } });
+  return { view, invoker, call, ids: view.confirmation?.set.targets.map((target) => target.id) };
+}
+
+test("contains reads the list once, confirms every matching workspace by name in one confirmation and deletes them in one run", async () => {
+  const said = "delete every workspace whose name contains Test";
+  const { view, invoker, call, ids } = await workspacesBy(said, { displayName: { contains: "Test" } });
+  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
+  assert.deepEqual(ids, ["w-1", "w-2", "w-3", "w-7"]);
+  assert.deepEqual(view.confirmation.set.targets.map((target) => target.name), ["Test alpha", "beta TEST", " Contest entries ", "Café test"]);
+  assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [4, named.length]);
+  assert.deepEqual(view.confirmation.set.conditions_read_as, ["displayName contains \"Test\", ignoring case and outer spaces. A record without it is not selected."]);
+  assert.ok(view.confirmation.stated.some((entry) => entry.said === said && JSON.stringify(entry.binding.where[0].tests) === JSON.stringify([{ operator: "contains", operand: "Test" }])));
+  assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/1"]);
+  const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/22").map((write) => write.values["path:workspaceId"]), ["w-1", "w-2", "w-3", "w-7"]);
+  assert.equal(writes(invoker, "fabric/1").length, 1);
+});
+
+test("starts_with and ends_with select the same way, ignoring case, outer spaces and the Unicode form, and never a record without text", async () => {
+  assert.deepEqual((await workspacesBy("every workspace whose name starts with test", { displayName: { starts_with: "test" } })).ids, ["w-1"]);
+  assert.deepEqual((await workspacesBy("every workspace whose name ends with TEST", { displayName: { ends_with: "TEST" } })).ids, ["w-2", "w-7"]);
+  assert.deepEqual((await workspacesBy("every workspace whose name ends with entries", { displayName: { ends_with: "entries" } })).ids, ["w-3"]);
+  assert.deepEqual((await workspacesBy("every workspace whose name starts with CONTEST", { displayName: { starts_with: "CONTEST" } })).ids, ["w-3"]);
+  assert.deepEqual((await workspacesBy("every workspace whose name starts with Café", { displayName: { starts_with: "Café" } })).ids, ["w-7"]);
+  assert.deepEqual((await workspacesBy("every workspace whose name contains 5", { displayName: { contains: "5" } })).view.stop.reason, "empty_set");
+});
+
+test("a fragment that matches nothing is an empty set that names the values the list holds, and nothing is sent", async () => {
+  const { view, invoker } = await workspacesBy("delete every workspace whose name contains Staging", { displayName: { contains: "Staging" } });
+  assert.equal(view.status, "stopped");
+  assert.equal(view.stop.reason, "empty_set");
+  assert.match(view.stop.detail, /Values of displayName in the list: Test alpha/u);
+  assert.equal(view.confirmation, undefined);
+  assert.equal(writes(invoker, "fabric/22").length, 0);
+});
+
+test("a plain value is still compared with the whole text: part of a name selects nothing", async () => {
+  const part = await workspacesBy("delete every workspace whose name contains Test", { displayName: "Test" });
+  assert.equal(part.view.stop.reason, "empty_set");
+  assert.equal(writes(part.invoker, "fabric/22").length, 0);
+  assert.deepEqual((await workspacesBy("delete the workspaces named test alpha", { displayName: "test alpha" })).ids, ["w-1"]);
+  assert.deepEqual((await workspacesBy("delete the workspaces named Contest entries", { displayName: "Contest entries" })).ids, ["w-3"]);
+});
+
+test("a fragment among any_of or none_of values, and beside another condition, selects with them", async () => {
+  const either = await connectionsBy("delete every connection named Lake or whose name starts with Re", { displayName: { any_of: ["Lake", { starts_with: "Re" }] } });
+  assert.deepEqual(either.names, ["Reports share", "Lake"]);
+  assert.deepEqual(either.view.confirmation.set.conditions_read_as, ["displayName is one of: \"Lake\", starts with \"Re\". A record without it is not selected."]);
+  const except = await connectionsBy("delete every connection except those whose name ends with share", { displayName: { none_of: [{ ends_with: "share" }] } });
+  assert.deepEqual(except.names, ["Landing", "Lake", "Warehouse", "Untyped", "Null type"]);
+  const beside = await connectionsBy("delete every file connection whose name contains type or share", { "connectionDetails.type": "file", displayName: { any_of: [{ contains: "type" }, { contains: "share" }] } });
+  assert.deepEqual(beside.names, ["Reports share"]);
+  const both = await connectionsBy("delete every connection whose name starts with La and whose type contains lake", { displayName: { starts_with: "La" }, "connectionDetails.type": { contains: "lake" } });
+  assert.deepEqual(both.names, ["Lake"]);
+});
+
+test("an excluded fragment that no record has stops the run, and an included one is reported with the set", async () => {
+  const { view, invoker } = await connectionsBy("delete every connection except those whose name starts with Zz", { displayName: { none_of: [{ starts_with: "Zz" }] } });
+  assert.equal(view.stop.reason, "exclusion_unmatched");
+  assert.match(view.stop.detail, /No record of \/v1\/connections has a displayName that starts with "Zz"/u);
+  assert.match(view.stop.detail, /Reports share/u);
+  assert.equal(writes(invoker, "fabric/71").length, 0);
+  const included = await connectionsBy("delete every connection named Lake or whose name contains Zz", { displayName: { any_of: ["Lake", { contains: "Zz" }] } });
+  assert.deepEqual(included.names, ["Lake"]);
+  assert.ok(included.view.notes.some((note) => /has a displayName that contains "Zz"/u.test(note)));
+});
+
+test("a fragment inside a list of the record is met by any element, and inside a child-list condition by any record of that list", async () => {
+  const tags = await itemsBy("everything with a tag that starts with fin", { "tags[].displayName": { starts_with: "fin" } }, tagged);
+  assert.deepEqual(tags.names, ["Budget", "Upper", "Partial"]);
+  assert.deepEqual(tags.view.confirmation.set.conditions_read_as, ["at least one element of tags[].displayName starts with \"fin\", ignoring case and outer spaces. A record with no element is not selected."]);
+  const without = await itemsBy("everything with no tag that ends with team", { "tags[].displayName": { none_of: [{ ends_with: "team" }] } }, tagged);
+  assert.deepEqual(without.names, ["Budget", "Roster", "Empty", "Absent", "Upper", "Nulls", "NotArray"]);
+  const { start } = setup(refreshHandlers());
+  const said = "every dataset with a refresh whose status starts with fail";
+  const pending = await start(refreshGoal, { ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said, set: { where: { "power-bi/183": { where: { status: { starts_with: "fail" } } } } } } });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(names(pending), ["Sales", "Margins"]);
+});

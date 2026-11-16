@@ -1,6 +1,6 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
-import { excludesValues } from "../planning/index.js";
+import { excludesValues, fragmentSays } from "../planning/index.js";
 import { interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
 import { kinComplete, recordShow } from "./match.js";
@@ -120,11 +120,13 @@ function conditionsReadAs(run: RunState): JsonObject {
   if (binding?.kind !== "set" || records === undefined) return {};
   const sentences = binding.where.flatMap((condition) => {
     const alternatives = condition.alternatives;
-    if (alternatives === undefined) return [];
     const member = shortMember(records, condition.member);
     const array = isArrayMember(member);
+    const fragment = fragmentSays(condition);
+    if (fragment !== undefined) return [interleave(array ? texts.condition_fragment_array : texts.condition_fragment, [member, fragment])];
+    if (alternatives === undefined) return [];
     const parts = excludesValues(alternatives.operator) ? array ? texts.condition_none_of_array : texts.condition_none_of : array ? texts.condition_any_of_array : texts.condition_any_of;
-    const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? JSON.stringify(alternative.value ?? null) : run.selections.get(alternative.resource_step)?.names[0] ?? JSON.stringify(alternative.match ?? null));
+    const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? fragmentSays(alternative) ?? JSON.stringify(alternative.value ?? null) : run.selections.get(alternative.resource_step)?.names[0] ?? JSON.stringify(alternative.match ?? null));
     return [interleave(parts, [member, values.join(texts.list_separator)])];
   });
   return sentences.length ? { conditions_read_as: sentences } : {};

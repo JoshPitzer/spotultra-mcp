@@ -7,7 +7,14 @@
     "absent": { "compare": ["date", "number"], "primitive": "absent" },
     "where": { "compare": ["child_list"], "primitive": "some" },
     "any_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "one_of" },
-    "none_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "none_of" }
+    "none_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "none_of" },
+    "starts_with": { "compare": ["value"], "primitive": "starts", "says": "starts with" },
+    "ends_with": { "compare": ["value"], "primitive": "ends", "says": "ends with" },
+    "contains": { "compare": ["value"], "primitive": "contains", "says": "contains" }
+  },
+  "fragment": {
+    "min_length": 1,
+    "reads": ["", " ", ""]
   },
   "or_absent": "or_absent",
   "date": {

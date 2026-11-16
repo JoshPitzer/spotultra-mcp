@@ -29,7 +29,7 @@ Date: 2026-11-13.
 4. **Refusing to assume is structural.**
    - `goal.need` is the person's words.
    - Every answer carries `from`: `person` with `said`, `run` for a server-issued token, or `client`. `client` is accepted only for options.
-   - Names, ids, existing values, fixed-value words and values for `external:*` gaps must appear in `said` (whole text normalised to NFC, case and separators ignored). The bound of a date or number condition is a free value and is not checked (see "Date and number conditions").
+   - Names, ids, existing values, fixed-value words and values for `external:*` gaps must appear in `said` (whole text normalised to NFC, case and separators ignored). A text fragment in a set condition is checked more strictly: it must stand alone in `said`, with separators kept (see "Part of a text"). The bound of a date or number condition is a free value and is not checked (see "Date and number conditions").
    - Ids are accepted only when the person said them or as tokens this server issued.
    - Inputs are tied together only by an explicit `same_as`.
    - Zero or several matches stop the run with candidates by name and by the members a record can be named by. A single match on a list that can only be read to its first page also stops, for the person to confirm. The server never picks.
@@ -122,6 +122,24 @@ Amended 2026-11-15, for case 7 of the planned-run gaps, from the two case review
 - A value whose lookup was not resolved makes the record fail the condition, for both words, so an unresolved exclusion can never keep a record.
 - The confirmation's `set` gains `records_read`, so an exclusion shows how many records were read beside how many are left, and `conditions_read_as`, one sentence for each condition stated with either word, with looked-up records by name. There is no second confirmation for an exclusion: count, names, `records_read`, the stop above and the write ceiling `max_set_size` apply.
 - Not built: "or" between different fields (`where` is keyed by field, and a disjunction across fields changes how filters and per-record lookups combine; two plans cover it); `or_absent` beside `any_of`; `any_of`/`none_of` on dates and numbers, which have no equality.
+
+## Part of a text
+
+Amended 2026-11-15, for case 9 of the planned-run gaps, from the two case reviews; the developer took each review's recommendation and, where they differed or gave none, the option that can never select a wrong record. Offline tests only; nothing was run against a tenant.
+
+- A `where` entry for a condition whose `compare` is `value` is one value, compared with the whole text as before, or an object with exactly one key holding a non-empty string: `{"starts_with": "..."}`, `{"ends_with": "..."}` or `{"contains": "..."}`. The three words are operators in `config/planning/where.json` (primitives `starts`, `ends`, `contains`) and are read by `src/planning/where.ts` (`parseFragment`); there is still one grammar. The parsed form is one entry of `SetCondition.tests`, the field date and number bounds use.
+- Only these three. No wildcards and no regular expressions: a pattern from the client cannot be checked against the person's words, and `*` or `%` in a fragment are ordinary characters. Two keys in one object are refused, so "starts with A and ends with Z" on one field is not stated.
+- Comparison: both the fragment and the record's text go through the planner's `normalized` (Unicode NFC, outer white space trimmed, lower case), the normalization whole-value matching uses, then `startsWith`, `endsWith` or `includes`. A record whose member is absent, `null` or not a string does not match. `operation_result`'s `contains` keeps its own comparison and is not used here.
+- A fragment applies only to a `value` condition that carries no `basis`. A `value` condition with a `basis` was made by a corpus ruling as an exact value (a time zone ID, an experiment ID): it lists no fragment operators and refuses one with `where_whole`. This follows the corpus rule text for `sets`.
+- **The stated check is stricter than for a whole value.** A whole value that is not in `said` selects nothing at worst; a wrong fragment selects many records. So a fragment must occur in `said` (both normalized as above, separators kept) with no letter or digit directly before or after it (`statedAlone` in `src/planning/words.ts`, the edge pattern in `config/planning/words.json`). "Test" is refused when the person said "Testing"; "e" is refused unless it stands alone. The refusal is `answer_not_stated` with its own text (`fragment_not_in_said`).
+- Minimum length: `fragment.min_length` in `config/planning/where.json`, set to 1, so no length is refused today. The reviews recommend no minimum because fair fragments are short ("HR", "QA", "starts with M"); the value lives in configuration so the owner can raise it. Known gap: a one-letter word that stands alone in `said` ("a") passes the check. The confirmation, the count and the write ceiling `max_set_size` are the guards.
+- The planner cannot check that the person said "contains" rather than "is". The confirmation shows `said` beside the binding, and `conditions_read_as` gains one sentence for each condition stated as a fragment.
+- A fragment is taken wherever a single text value is: as an entry of `any_of` or `none_of` (under its own ref, like every entry), on a member inside an array (some element meets it; with `none_of`, no element does), inside a child-list condition, in the inner set of a set inside a set, and as an answer on the condition's own ref. An excluded fragment that no record read meets stops the run with `exclusion_unmatched`, for the reason an excluded value does; an included one among several is noted.
+- Never sent as a request filter: `value` conditions never are.
+- An object on a text condition that is not one of the three forms is `answer_form_invalid` with the forms it takes (`where_fragment`). Before, it was reported as `answer_not_stated`.
+- Naming one record (`match`) takes no fragment, by both reviews' recommendation: `match` stays whole-value, and a fragment that happens to match one record would select it without the person seeing the others.
+- The set question lists the three words under each text condition's `operators` and explains them once under `fragment`.
+- Not built: a fragment in `match`; wildcards and patterns; several fragments on one field joined by "and"; a rendered check that the person asked for a part rather than the whole.
 
 ## Limits of the structure
 

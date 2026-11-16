@@ -74,7 +74,7 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
 }
 
 function decided(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): boolean {
-  return condition.value !== undefined || condition.resource_step !== undefined && resolved.has(condition.resource_step);
+  return condition.value !== undefined || condition.tests !== undefined || condition.resource_step !== undefined && resolved.has(condition.resource_step);
 }
 
 function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
@@ -85,7 +85,7 @@ function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, Js
 }
 
 export function carried(record: unknown, records: string, condition: SetCondition): boolean {
-  return memberValues(record, records, condition.member).some((value) => equalValue(value, condition.value));
+  return memberValues(record, records, condition.member).some(singleTest(condition, new Map()));
 }
 
 function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {

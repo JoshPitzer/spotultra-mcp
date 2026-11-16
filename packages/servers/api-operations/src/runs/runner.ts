@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
-import { buildPlan, excludesValues, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { buildPlan, excludesValues, fragmentSays, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -796,7 +796,7 @@ class Execution {
     this.unmatchedValues(source, read, where);
     if (records.length === 0) {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
-      const seen = where.filter((condition) => condition.value !== undefined).map((condition) => {
+      const seen = where.filter((condition) => condition.value !== undefined || fragmentSays(condition) !== undefined).map((condition) => {
         const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
         return values.length ? interleave(texts.values_seen, [shortMember(source.records, condition.member), values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
       }).join("");
@@ -810,14 +810,20 @@ class Execution {
 
   private unmatchedValues(source: IdentitySource, read: ListRead, where: readonly SetCondition[]): void {
     for (const condition of where) {
-      const stated = (condition.alternatives?.of ?? []).filter((alternative) => alternative.value !== undefined && alternative.compare !== compareModes.fixed_values);
-      const unmatched = stated.filter((alternative) => !read.records.some((record) => carried(record, source.records, alternative))).map((alternative) => JSON.stringify(alternative.value));
-      if (!unmatched.length) continue;
+      const stated = (condition.alternatives?.of ?? []).filter((alternative) => (alternative.value !== undefined || fragmentSays(alternative) !== undefined) && alternative.compare !== compareModes.fixed_values);
+      const missing = stated.filter((alternative) => !read.records.some((record) => carried(record, source.records, alternative)));
+      const groups = [
+        { unmatched: missing.flatMap((alternative) => fragmentSays(alternative) ?? []), excluded: texts.exclusion_fragment_unmatched, included: texts.included_fragment_unmatched },
+        { unmatched: missing.filter((alternative) => fragmentSays(alternative) === undefined).map((alternative) => JSON.stringify(alternative.value)), excluded: texts.exclusion_unmatched, included: texts.included_unmatched },
+      ];
       const member = shortMember(source.records, condition.member);
-      const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
-      const seen = values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
-      if (excludesValues(condition.alternatives?.operator)) throw new RunStop("exclusion_unmatched", interleave(texts.exclusion_unmatched, [source.collection, member, unmatched.join(texts.list_separator)]) + seen);
-      this.run.notes.push(interleave(texts.included_unmatched, [source.collection, member, unmatched.join(texts.list_separator)]));
+      for (const group of groups.filter((entry) => entry.unmatched.length)) {
+        const stop = [source.collection, member, group.unmatched.join(texts.list_separator)];
+        if (!excludesValues(condition.alternatives?.operator)) { this.run.notes.push(interleave(group.included, stop)); continue; }
+        const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
+        const seen = values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
+        throw new RunStop("exclusion_unmatched", interleave(group.excluded, stop) + seen);
+      }
     }
   }
 

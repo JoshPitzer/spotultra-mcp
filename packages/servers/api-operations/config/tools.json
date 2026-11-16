@@ -243,7 +243,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; or the operator object a date, number or child_list condition takes."
+                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment the person stated as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
                         }
                       }
                     }
@@ -387,7 +387,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; or the operator object a date, number or child_list condition takes."
+                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment the person stated as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
                         }
                       }
                     }

@@ -50,6 +50,13 @@
       " does not appear in the person's words in said. Pass only what the person stated, in their words; ask the person when it was not stated."
     ]
   },
+  "fragment_not_in_said": {
+    "code": "answer_not_stated",
+    "parts": [
+      "The fragment given for ",
+      " does not stand in the person's words in said as a separate piece of text, written as the person wrote it: a letter or digit directly before or after it means the person stated a longer text. Pass only the fragment the person stated; ask the person when it was not stated."
+    ]
+  },
   "form_invalid": {
     "code": "answer_form_invalid",
     "parts": [
@@ -114,6 +121,8 @@
     "where_bound": "a date bound is YYYY-MM-DD (the whole day in UTC) or a date-time, read in UTC when it names no zone; a number bound is a JSON number",
     "where_child": "a child-list condition is stated as an object holding only where, with at least one condition of the named list; it is met when at least one record of that list, read for the record, meets all of them. That list's conditions: ",
     "where_value": "this condition is stated as one value, not as an object",
+    "where_fragment": "a text condition is stated as one value, compared with the whole text, or as an object with exactly one key holding the non-empty text the person stated, compared with the start, the end or any part of the record's text. There are no wildcards or patterns. This condition takes: ",
+    "where_whole": "this condition is an exact value and is compared as a whole; it is stated as one value and takes no fragment",
     "where_values": "several values are stated as an object with one key holding a non-empty list: any_of (the record's value equals one of them) or none_of (it equals none of them; a record without the field is selected). Each entry of the list is one value, stated as a single value is, never a list or another any_of or none_of, and never a bare list in place of the object. This condition takes: ",
     "where_per_record": "this condition is looked up separately for each record, so it takes one value only, not any_of or none_of",
     "where_child_excluded": "none_of is not taken inside a child-list condition: it could mean a record of that list without the value, or no record of that list with it, and those select different records. State the values to include with any_of, or plan it another way",

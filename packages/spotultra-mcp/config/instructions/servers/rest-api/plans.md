@@ -24,7 +24,7 @@ Establish what the user needs, in their own words. The plan carries it. Do not f
 | `match` | One record the user named | `{"from":"person","said":"...","match":{"displayName":"ABC"}}`, using only the members the question lists under `match` and `narrow_by`. A record can be named by more than its name: `{"match":{"connectionDetails.type":"MySql"}}` for "the MySql connection", with a nested member written by its dotted name. Several pairs must all match. Each value must appear in `said`. Matching is whole-value equality, ignoring case; part of a value matches nothing. A `narrow_by` member takes one of the allowed values the question lists, or the user's word for it. |
 | `id` | One record the user gave by ID | `{"from":"person","said":"...","id":"<the id>"}`. The ID must appear in `said`; an ID inside a URL the user gave counts. |
 | `token` | A record or handle a run returned | `{"from":"person","said":"...","token":"<token>"}` for the user's choice among candidates, or `"from":"run"` for a handle. Pass the token unchanged. |
-| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. A condition whose name contains `[]`, such as `"tags[].displayName"` or `"admins[]"`, reads a field inside a list on the record: the record is selected when an element has the value, and a record whose list is empty or missing is not. Conditions inside the same list must all be met by one element of it. A condition whose value is another record (its compare is identity) takes the record's ID as a plain string, compared with each record as stated, or its name as `{"match":{...}}`, looked up in that record's list. Several values for one condition, or values to leave out, are stated with `any_of` or `none_of`, described under "Or and except" below. A condition whose compare is `date` or `number` is stated as an object, described under "Date and number conditions" below. A condition whose compare is `child_list` is about another list read for each record, described under "Conditions on a list read for each record" below. Goal inputs only. |
+| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. A condition whose name contains `[]`, such as `"tags[].displayName"` or `"admins[]"`, reads a field inside a list on the record: the record is selected when an element has the value, and a record whose list is empty or missing is not. Conditions inside the same list must all be met by one element of it. A condition whose value is another record (its compare is identity) takes the record's ID as a plain string, compared with each record as stated, or its name as `{"match":{...}}`, looked up in that record's list. Several values for one condition, or values to leave out, are stated with `any_of` or `none_of`, described under "Or and except" below. A text condition (its compare is `value`) is compared with the whole text when it is given as a plain value; part of a text is stated with `starts_with`, `ends_with` or `contains`, described under "Part of a text" below. A condition whose compare is `date` or `number` is stated as an object, described under "Date and number conditions" below. A condition whose compare is `child_list` is about another list read for each record, described under "Conditions on a list read for each record" below. Goal inputs only. |
 | `each` | Several named records for an input that takes a list | `"each":[{"match":{...}},{"id":"..."}]`. Only where the question offers `each`. |
 | `same_as` | The same record as another input of the plan | `"same_as":"g1/path_parameters:workspaceId"`. The target must be read from the same list; the question lists the valid targets. |
 | `value` | A free value or one of a fixed list | `"value":"ABC"`. A name or other identifying value must appear in `said`. |
@@ -37,7 +37,29 @@ A `set` question names each condition by its path from the record, however deep 
 
 - A record that has no such field is never selected. A role assignment given to a group has no `principal.userDetails`, so a condition on the sign-in name leaves it out; that is not an error.
 - A condition marked with `gap` (`principal.servicePrincipalDetails.aadAppId`, `external:microsoft-entra`) names something no list here can look up. State it as the exact value the person gave, such as the application ID; a name is refused.
-- Text is compared as a whole value, ignoring case and outer spaces, as everywhere else.
+- Text is compared as a whole value, ignoring case and outer spaces, as everywhere else, unless it is stated as part of a text (below).
+
+## Part of a text
+
+A `set` question lists `starts_with`, `ends_with` and `contains` under `operators` for each text condition that takes them: conditions whose `compare` is `value`, except the few that are exact values (a time zone ID, for example), which list only `any_of` and `none_of`.
+
+| Meaning | Form |
+| --- | --- |
+| The text contains a fragment ("whose name contains Test") | `"set":{"where":{"displayName":{"contains":"Test"}}}` |
+| The text starts with it ("whose path starts with C:\Users") | `{"starts_with":"C:\\Users"}` |
+| The text ends with it ("ending in -old") | `{"ends_with":"-old"}` |
+
+- One key only, holding the fragment as text. There are no wildcards and no patterns: `*` and `%` are compared as the characters they are. "Starts with A and ends with Z" on one field cannot be stated.
+- Case, outer spaces and the Unicode form are ignored, on the fragment and on the record's text, as for a whole value. `contains` "Test" also selects "Contest" and "Latest": say so to the person when it matters.
+- A record without the field, or whose field is not text, is not selected. Many records have no name; "every connection whose name contains X" never selects them.
+- The fragment must stand in `said` as a separate piece of text, written as the user wrote it: "Test" is refused when the user said "Testing", and a letter that only occurs inside other words is refused. Separators are not ignored here, unlike a whole value. Never shorten or extend what the user said.
+- Use it only when the user asked for part of a text ("contains", "starts with", "ends with", "beginning with"). When they named a value ("the workspace named Test", "type File"), state the plain value. The server cannot tell which the user meant; the confirmation shows their words beside how the condition was read.
+- A fragment may be an entry of `any_of` or `none_of`: `{"any_of":["Lake",{"starts_with":"Test"}]}`, `{"none_of":[{"contains":"Test"}]}` for "except those whose name contains Test". An excluded fragment that no record has stops the run with `exclusion_unmatched`, as an excluded value does.
+- It works on a field inside a list of the record (some element's text contains the fragment) and inside a `child_list` condition.
+- It is never sent as a filter to the service: the list is read to its end and the fragment compared with each record.
+- A fragment no record has is an empty set: the run stops with `empty_set`, lists values the list holds, and sends nothing.
+- The confirmation lists the selected records by name with their count, and under `conditions_read_as` one sentence for each such condition ("displayName contains \"Test\", ignoring case and outer spaces"). Show it to the user: a short fragment can select far more records than they expect.
+- Naming one record with `match` takes no fragment: `match` is the whole value, and part of a value matches nothing. To act on one record by part of its name, ask the user for the full name, or let a set with a fragment show what it selects.
 
 ## Or and except
 
@@ -56,7 +78,7 @@ A `set` question lists `any_of` and `none_of` under `operators` for each conditi
 - A word that maps to no allowed value, or a name that matches no record or several, is asked about at that value's own ref, `<condition ref>/each:<index>`. Answer that ref; the other values stay.
 - These conditions are never sent as a filter to the service: the list is read to its end and the condition applied to its records.
 - An excluded text value that no record has stops the run with `exclusion_unmatched` and sends nothing, because leaving out a value that is not there would select every record. The stop lists the values the list holds: check the spelling with the person and plan again. An included value that no record has is reported in `notes`, and the set holds what the other values matched.
-- The confirmation shows `records_read` beside `count`, and under `conditions_read_as` one sentence for each such condition. Show both to the person before an "except" write: it can select far more records than they expect.
+- The confirmation shows `records_read` beside `count`, and under `conditions_read_as` one sentence for each such condition, and for each condition stated as part of a text. Show both to the person before an "except" write: it can select far more records than they expect.
 - Not taken: `none_of` inside a `child_list` condition (use `any_of` with the values to include, or do not plan it), either word on a condition that is looked up for each record (its entry lists no `operators`), and either word on a date or number.
 
 ## A set inside a set
@@ -100,7 +122,7 @@ State it as `where` holding conditions of that list:
 
 - A record is selected when **at least one** record of its list meets all the conditions inside `where`. A record whose list is empty is not selected.
 - It never means the latest record, every record or no record. "Datasets whose last refresh failed" cannot be planned this way: this selects datasets with any failed refresh in the history the service returns. Tell the person what it selects, or do not use it.
-- Inside `where`, use the conditions the question lists for that list, each in its own form: a value, `any_of` where the condition lists it, or the date and number operators. Every value must be in `said`, as elsewhere. Where the question names a list without its conditions, an answer naming the list is refused with their names.
+- Inside `where`, use the conditions the question lists for that list, each in its own form: a value, `any_of` or a text fragment where the condition lists it, or the date and number operators. Every value must be in `said`, as elsewhere. Where the question names a list without its conditions, an answer naming the list is refused with their names.
 - It can stand beside the record's own conditions in the same `where`. Those are applied first.
 - The run reads the list once for each record left, so a large set costs many reads. A run that pauses with `read_budget`, or on its time budget, is continued with `continue`; nothing is read twice and nothing has been written by then unless the run's steps say so.
 - A list the service returns only in part by default, such as a refresh history limited to its most recent entries, is tested over what it returns.

@@ -1,18 +1,26 @@
 import { isObject, type JsonValue } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
-import { compareModes, type CompareMode } from "../sources/index.js";
+import { compareModes, interleave, type CompareMode } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";
+import { normalized } from "./words.js";
 
-type Primitive = "less" | "greater" | "absent" | "one_of" | "none_of";
+type Primitive = "less" | "greater" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains";
+type FragmentCheck = (value: string, fragment: string) => boolean;
 
 const listPrimitives: readonly Primitive[] = ["one_of", "none_of"];
+const fragmentChecks: Readonly<Partial<Record<Primitive, FragmentCheck>>> = {
+  starts: (value, fragment) => value.startsWith(fragment),
+  ends: (value, fragment) => value.endsWith(fragment),
+  contains: (value, fragment) => value.includes(fragment),
+};
 
 interface Operator {
   readonly compare: readonly string[];
   readonly primitive: string;
   readonly bound?: string;
+  readonly says?: string;
 }
 
 interface Bound {
@@ -45,8 +53,22 @@ export function valueOperatorsFor(compare: CompareMode, excluding: boolean): rea
   return operatorsFor(compare).filter((word) => listsValues(word) && (excluding || !excludesValues(word)));
 }
 
+function fragmentCheck(word: string): FragmentCheck | undefined {
+  return fragmentChecks[operators[word]?.primitive as Primitive];
+}
+
+export function fragmentOperatorsFor(compare: CompareMode): readonly string[] {
+  return operatorsFor(compare).filter((word) => fragmentCheck(word) !== undefined);
+}
+
 export function takesOperators(compare: CompareMode): boolean {
-  return operatorsFor(compare).some((word) => !listsValues(word));
+  return operatorsFor(compare).some((word) => !listsValues(word) && fragmentCheck(word) === undefined);
+}
+
+export function fragmentSays(condition: Pick<SetCondition, "tests">): string | undefined {
+  const test = condition.tests?.[0];
+  const says = test === undefined ? undefined : operators[test.operator]?.says;
+  return test === undefined || says === undefined || fragmentCheck(test.operator) === undefined ? undefined : interleave(where.fragment.reads, [says, JSON.stringify(test.operand)]);
 }
 
 function instant(text: string): number | undefined {
@@ -106,6 +128,15 @@ export function parseValues(given: JsonValue, ref: string, compare: CompareMode)
   return { operator, values: values as readonly JsonValue[] };
 }
 
+export function parseFragment(given: JsonValue, ref: string, compare: CompareMode): Pick<SetCondition, "tests"> | undefined {
+  const allowed = fragmentOperatorsFor(compare);
+  if (!isObject(given) || allowed.length === 0) return undefined;
+  const entries = Object.entries(given as Readonly<Record<string, JsonValue>>);
+  const [operator, operand] = entries[0] ?? [];
+  if (entries.length !== 1 || operator === undefined || !allowed.includes(operator) || typeof operand !== "string" || normalized(operand).length < where.fragment.min_length) formInvalid(ref, reasons.where_fragment + listed(allowed));
+  return { tests: [{ operator, operand: operand as string }] };
+}
+
 export function parseTests(given: JsonValue, ref: string, compare: CompareMode): Pick<SetCondition, "tests" | "or_absent"> {
   const allowed = operatorsFor(compare);
   const form = (): never => formInvalid(ref, reasons.where_form + listed(allowed));
@@ -137,8 +168,18 @@ function check(compare: CompareMode, test: ConditionTest): (value: number) => bo
   return () => false;
 }
 
+function fragmentsMet(tests: readonly ConditionTest[]): (value: unknown) => boolean {
+  const checks = tests.map((test) => {
+    const met = fragmentCheck(test.operator);
+    const fragment = typeof test.operand === "string" ? normalized(test.operand) : "";
+    return (value: string) => met !== undefined && fragment.length > 0 && met(value, fragment);
+  });
+  return (value) => typeof value === "string" && checks.every((met) => met(normalized(value)));
+}
+
 export function testsMet(condition: SetCondition): (value: unknown) => boolean {
   const tests = condition.tests ?? [];
+  if (tests.some((test) => fragmentCheck(test.operator) !== undefined)) return fragmentsMet(tests);
   const absent = condition.or_absent === true || tests.some((test) => operators[test.operator]?.primitive === "absent");
   const checks = tests.map((test) => check(condition.compare, test));
   return (value) => {

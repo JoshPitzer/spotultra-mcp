@@ -177,6 +177,7 @@ const operations = {
       member("body:others", false, "identity", { source: sources.items, many: { element: "each element", fill: "either", max_items: 2, max_items_shared_with: ["body:items"] } }),
     ],
   },
+  "fabric/22": { name: "Workspaces_Delete", effect: "write", path: "/v1/workspaces/{workspaceId}", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })] },
   "fabric/23": { name: "Items_Create", effect: "write", path: "/v1/workspaces/{workspaceId}/items", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("body:displayName", true, "person")] },
   "fabric/24": {
     name: "Items_Update", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}",
@@ -212,6 +213,7 @@ const operations = {
       { member: "response:value[].displayName", compare: "value", applied: "after-reading" },
       { member: "response:value[].connectionDetails.type", compare: "value", applied: "after-reading" },
       { member: "response:value[].connectivityType", compare: "value", applied: "after-reading" },
+      { member: "response:value[].timeZoneId", compare: "value", basis: "ruling:test", reason: "test", applied: "after-reading" },
       { member: "response:value[].connectionRecency.lastCredentialUsedDateTime", compare: "date", applied: "after-reading" },
       { member: "response:value[].usageCount", compare: "number", applied: "after-reading" },
       { member: "response:value[].bindings[].boundDateTime", compare: "date", applied: "after-reading" },

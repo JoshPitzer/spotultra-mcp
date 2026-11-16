@@ -7,13 +7,13 @@ import {
 } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { sourcesConfig } from "../sources/config.js";
-import { formInvalid, notStated, requireSaid } from "./request.js";
+import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
 import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
   type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
-import { excludesValues, operatorsFor, parseChild, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { mapAllowedValue, statedIn } from "./words.js";
+import { excludesValues, fragmentOperatorsFor, operatorsFor, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
+import { mapAllowedValue, statedAlone, statedIn } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -69,6 +69,10 @@ function conditionKey(list: ListEntry, condition: ListCondition): string {
 
 function inChildList(condition: ListCondition): boolean {
   return condition.compare !== compareModes.identity && condition.compare !== compareModes.child_list;
+}
+
+function fragmentOperators(condition: ListCondition): readonly string[] {
+  return condition.basis === undefined ? fragmentOperatorsFor(condition.compare) : [];
 }
 
 function perRecord(condition: ListCondition): boolean {
@@ -508,6 +512,12 @@ class Planner {
       for (const [index, value] of several.values.entries()) of.push(await this.condition(setRef, ref(conditionRef, refs.element_marker + String(index)), condition, value, givenSaid, depth, child, true));
       return { ...base, alternatives: { operator: several.operator, of } };
     }
+    const fragment = fragmentOperators(condition).length ? parseFragment(given, conditionRef, condition.compare) : undefined;
+    if (fragment !== undefined) {
+      if (!fragment.tests!.every((test) => typeof test.operand === "string" && statedAlone(test.operand, givenSaid))) fragmentNotStated(conditionRef);
+      return { ...base, ...fragment };
+    }
+    if (isObject(given) && fragmentOperatorsFor(condition.compare).length) formInvalid(conditionRef, reasons.where_whole);
     if (isObject(given) && condition.compare !== "identity") formInvalid(conditionRef, reasons.where_value);
     if (condition.compare === "fixed_values") {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
@@ -674,6 +684,7 @@ class Planner {
     const conditions = goal && list !== undefined ? await this.offeredConditions(list) : [];
     const children = conditions.some((condition) => condition.compare === compareModes.child_list);
     const several = goal && (list?.conditions ?? []).some((condition) => !perRecord(condition) && valueOperatorsFor(condition.compare, true).length > 0);
+    const fragments = goal && (list?.conditions ?? []).some((condition) => fragmentOperators(condition).length > 0);
     const candidates = this.sameAsCandidates(ref(context.key, member.member), source);
     return {
       ref: ref(context.key, member.member), kind: "identity",
@@ -683,7 +694,7 @@ class Planner {
         match: source.match_on.map((entry) => shortMember(source.records, entry)),
         ...(narrow.length ? { narrow_by: narrow } : {}),
         id: shortMember(source.records, source.identity),
-        ...(goal ? { set: { conditions: conditions as unknown as JsonValue, ...(several ? { several_values: texts.several_values_says } : {}), ...(children ? { child_list: texts.child_list_says } : {}), ...(member.many === undefined ? {} : { fills_list: true, ...(member.many.max_items === undefined ? {} : { max_items_per_request: member.many.max_items }) }) } } : {}),
+        ...(goal ? { set: { conditions: conditions as unknown as JsonValue, ...(several ? { several_values: texts.several_values_says } : {}), ...(fragments ? { fragment: texts.fragment_says } : {}), ...(children ? { child_list: texts.child_list_says } : {}), ...(member.many === undefined ? {} : { fills_list: true, ...(member.many.max_items === undefined ? {} : { max_items_per_request: member.many.max_items }) }) } } : {}),
         ...(member.many !== undefined ? { each: true } : {}),
         ...(candidates.length ? { same_as: candidates } : {}),
       },
@@ -691,7 +702,7 @@ class Planner {
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
-    const several = perRecord(condition) ? [] : valueOperatorsFor(condition.compare, !child);
+    const several = perRecord(condition) ? [] : [...valueOperatorsFor(condition.compare, !child), ...fragmentOperators(condition)];
     return {
       member: conditionKey(list, condition), compare: condition.compare,
       ...(takesOperators(condition.compare) ? { operators: [...operatorsFor(condition.compare)], or_absent: true } : several.length ? { operators: [...several] } : {}),

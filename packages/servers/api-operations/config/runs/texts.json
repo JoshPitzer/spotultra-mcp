@@ -152,6 +152,28 @@
     " equal to ",
     "; the set holds only the records that matched the other values stated for it."
   ],
+  "exclusion_fragment_unmatched": [
+    "No record of ",
+    " has a ",
+    " that ",
+    ", so leaving it out would leave out nothing and the set would be every record. Nothing was sent. Check the fragment with the person and plan again."
+  ],
+  "included_fragment_unmatched": [
+    "No record of ",
+    " has a ",
+    " that ",
+    "; the set holds only the records that matched the other values stated for it."
+  ],
+  "condition_fragment": [
+    "",
+    " ",
+    ", ignoring case and outer spaces. A record without it is not selected."
+  ],
+  "condition_fragment_array": [
+    "at least one element of ",
+    " ",
+    ", ignoring case and outer spaces. A record with no element is not selected."
+  ],
   "condition_any_of": [
     "",
     " is one of: ",

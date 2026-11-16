@@ -6,6 +6,7 @@ const { words } = planningConfig;
 const separators = pattern(words.separators);
 const whitespace = pattern(words.whitespace);
 const boundaries = words.word_boundaries.map(pattern);
+const fragmentEdge = pattern(words.fragment_edge);
 
 export function normalized(value: string): string {
   return value.normalize(words.normalization as "NFC").trim().toLowerCase();
@@ -22,6 +23,22 @@ export function sameName(left: string, right: string): boolean {
 export function statedIn(value: JsonValue, said: string): boolean {
   const needle = compact(typeof value === "string" ? value : JSON.stringify(value));
   return needle.length > 0 && compact(said).includes(needle);
+}
+
+function edged(character: string | undefined): boolean {
+  return character !== undefined && fragmentEdge.test(character);
+}
+
+export function statedAlone(fragment: string, said: string): boolean {
+  const needle = normalized(fragment);
+  const text = normalized(said);
+  if (needle.length === 0) return false;
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+    const before = [...text.slice(0, at)].at(-1);
+    const after = [...text.slice(at + needle.length)][0];
+    if (!edged(before) && !edged(after)) return true;
+  }
+  return false;
 }
 
 function splitWords(value: string): string {

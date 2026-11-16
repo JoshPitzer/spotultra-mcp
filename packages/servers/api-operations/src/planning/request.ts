@@ -93,6 +93,10 @@ export function requireSaid(answer: Answer, ref: string): string {
   return answer.said;
 }
 
+export function fragmentNotStated(ref: string): never {
+  throw new PlanRefusal(errors.fragment_not_in_said.code, interleave(errors.fragment_not_in_said.parts, [ref]));
+}
+
 export function notStated(ref: string): never {
   throw new PlanRefusal(errors.not_in_said.code, interleave(errors.not_in_said.parts, [ref]));
 }
