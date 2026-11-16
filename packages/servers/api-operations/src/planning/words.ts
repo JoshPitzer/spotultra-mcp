@@ -60,20 +60,43 @@ function decide(allowed: readonly JsonValue[], test: (candidate: JsonValue) => b
   return allowed.filter(test);
 }
 
-export function mapAllowedValue(word: JsonValue, allowed: readonly JsonValue[], meanings?: Readonly<Record<string, string>>): JsonValue | undefined {
-  if (allowed.some((candidate) => candidate === word)) return word;
+export type ValueNames = Readonly<Record<string, readonly string[]>>;
+
+export function fittingValues(word: JsonValue, allowed: readonly JsonValue[], meanings?: ValueNames): readonly JsonValue[] {
+  if (allowed.some((candidate) => candidate === word)) return [word];
   const text = typeof word === "string" ? word : JSON.stringify(word);
   const spoken = normalized(text);
+  const names = (candidate: JsonValue): readonly string[] => meanings !== undefined && Object.hasOwn(meanings, String(candidate)) ? meanings[String(candidate)]! : [];
   const steps: ((candidate: JsonValue) => boolean)[] = [
-    (candidate) => meanings !== undefined && Object.hasOwn(meanings, String(candidate)) && normalized(meanings[String(candidate)]!) === spoken,
+    (candidate) => names(candidate).some((name) => normalized(name) === spoken),
+    (candidate) => names(candidate).some((name) => compact(name) === compact(text)),
     (candidate) => normalized(String(candidate)) === spoken,
     (candidate) => compact(String(candidate)) === compact(text),
     (candidate) => splitWords(String(candidate)) === splitWords(text),
     (candidate) => lastWord(String(candidate)) === spoken,
   ];
+  let several: readonly JsonValue[] = [];
   for (const step of steps) {
     const found = decide(allowed, step);
-    if (found.length === 1) return found[0];
+    if (found.length === 1) return found;
+    if (found.length > 1 && several.length === 0) several = found;
   }
-  return undefined;
+  return several;
+}
+
+export function mapAllowedValue(word: JsonValue, allowed: readonly JsonValue[], meanings?: ValueNames): JsonValue | undefined {
+  const fitting = fittingValues(word, allowed, meanings);
+  return fitting.length === 1 ? fitting[0] : undefined;
+}
+
+export function offeredValues(words: readonly JsonValue[], allowed: readonly JsonValue[], meanings?: ValueNames): { readonly values: JsonValue[]; readonly meanings?: Record<string, string[]>; readonly narrowed: boolean } {
+  const fitting = words.map((word) => fittingValues(word, allowed, meanings));
+  const narrowed = fitting.length > 0 && fitting.every((found) => found.length > 0) && fitting.some((found) => found.length > 1);
+  const values = narrowed ? allowed.filter((candidate) => fitting.some((found) => found.includes(candidate))) : [...allowed];
+  const named = meanings === undefined ? [] : Object.entries(meanings).filter(([value]) => values.some((candidate) => String(candidate) === value));
+  return { values, ...(named.length === 0 ? {} : { meanings: namesOf(Object.fromEntries(named)) }), narrowed };
+}
+
+export function namesOf(meanings: ValueNames): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(meanings).map(([value, names]) => [value, [...names]]));
 }

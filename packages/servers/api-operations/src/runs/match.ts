@@ -119,7 +119,7 @@ export interface LookupSpec {
   readonly id?: string;
 }
 
-export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, readonly JsonValue[]>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, string>>): unknown[] {
+export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, readonly JsonValue[]>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>): unknown[] {
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source.records, constraint.member), constraint.value)) return false;
     if (spec.id !== undefined && !equalValue(memberValue(record, source.records, source.identity), spec.id)) return false;
@@ -131,7 +131,7 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
         continue;
       }
       if (equalValue(recordValue, given)) continue;
-      const meant = meanings === undefined ? undefined : Object.entries(meanings).find(([, name]) => typeof given === "string" && sameName(name, given))?.[0];
+      const meant = meanings === undefined ? undefined : Object.entries(meanings).find(([, names]) => typeof given === "string" && names.some((name) => sameName(name, given)))?.[0];
       if (meant !== undefined && String(memberValue(record, source.records, source.identity)) === meant) continue;
       return false;
     }

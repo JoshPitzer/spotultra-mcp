@@ -13,7 +13,7 @@ import {
   type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
 import { excludesValues, fragmentOperatorsFor, operatorsFor, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { mapAllowedValue, standing, statedIn } from "./words.js";
+import { mapAllowedValue, namesOf, offeredValues, standing, statedIn, type ValueNames } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -158,7 +158,7 @@ class Planner {
   private readonly unfiltered = new Map<string, string[]>();
   private kinUsed = false;
   private readonly lists = new Map<string, JsonObject>();
-  private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: Readonly<Record<string, string>> }>();
+  private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: ValueNames }>();
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {}
 
@@ -621,7 +621,8 @@ class Planner {
       const allowed = await this.allowedValues(condition);
       const mapped = mapAllowedValue(given, allowed, condition.meanings);
       if (mapped === undefined) {
-        this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.unmapped, [JSON.stringify(given)]), answer_forms: { values: [...allowed], ...(condition.meanings === undefined ? {} : { meanings: { ...condition.meanings } }) } });
+        const offered = offeredValues([given], allowed, condition.meanings);
+        this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(offered.narrowed ? texts.unmapped_several : texts.unmapped, [JSON.stringify(given)]), answer_forms: { values: offered.values, ...(offered.meanings === undefined ? {} : { meanings: offered.meanings }) } });
         return base;
       }
       return { ...base, value: mapped };
@@ -836,7 +837,7 @@ class Planner {
     return {
       member: conditionKey(list, condition), compare: condition.compare,
       ...(takesOperators(condition.compare) ? { operators: [...operatorsFor(condition.compare)], or_absent: true } : several.length ? { operators: [...several] } : {}),
-      ...(condition.compare === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(condition.meanings === undefined ? {} : { meanings: { ...condition.meanings } }) } : {}),
+      ...(condition.compare === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(condition.meanings === undefined ? {} : { meanings: namesOf(condition.meanings) }) } : {}),
       ...(condition.compare === compareModes.identity && condition.resource !== undefined && isGapResource(condition.resource) ? { gap: condition.resource.gap, ...await this.offeredLookup(list, condition.resource.lookup) } : {}),
     };
   }
@@ -871,11 +872,14 @@ class Planner {
       return;
     }
     const allowed = await this.allowedValues(source);
-    const question = (note?: string): Question => ({
-      ref: key, kind: "fixed_values", ask: interleave(texts.fixed_ask, [this.label(context, member.member)]),
-      why: note ?? this.why(context),
-      answer_forms: { values: [...allowed], ...(member.meanings === undefined ? {} : { meanings: { ...member.meanings } }), ...(source.applies_to === undefined ? {} : { each_element: true }) },
-    });
+    const question = (unmapped?: readonly JsonValue[]): Question => {
+      const offered = offeredValues(unmapped ?? [], allowed, member.meanings);
+      return {
+        ref: key, kind: "fixed_values", ask: interleave(texts.fixed_ask, [this.label(context, member.member)]),
+        why: unmapped === undefined ? this.why(context) : interleave(offered.narrowed ? texts.unmapped_several : texts.unmapped, [JSON.stringify(unmapped.length === 1 ? unmapped[0] : unmapped)]),
+        answer_forms: { values: offered.values, ...(offered.meanings === undefined ? {} : { meanings: offered.meanings }), ...(source.applies_to === undefined ? {} : { each_element: true }) },
+      };
+    };
     if (answer !== undefined) {
       const said = requireSaid(answer, key);
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -885,7 +889,7 @@ class Planner {
       const mapped = items.map((item) => mapAllowedValue(item, allowed, member.meanings));
       if (mapped.some((item) => item === undefined)) {
         this.record(this.base(context, member, required, "unresolved", this.provenance(answer)));
-        this.questions.push(question(interleave(texts.unmapped, [JSON.stringify(given)])));
+        this.questions.push(question(items.filter((_, index) => mapped[index] === undefined)));
         return;
       }
       const value = source.applies_to !== undefined && Array.isArray(given) ? mapped as JsonValue[] : mapped[0]!;
@@ -1411,7 +1415,7 @@ class Planner {
     const optional = this.inputs.filter((input) => input.state === "left_out" && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       const fixed = this.fixedOptions.get(input.ref);
-      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: { ...fixed.meanings } }) }) };
+      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }) }) };
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === "hand_over");
     return Object.freeze({

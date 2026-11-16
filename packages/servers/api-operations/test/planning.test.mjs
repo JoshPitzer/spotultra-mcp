@@ -950,5 +950,5 @@ test("a condition maps the person's word through the names the corpus gives its 
   assert.equal(result.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, "ServicePrincipal");
   const asked = await plan(goal(["fabric/77"], said));
   const offered = setOf(asked, "g1/path_parameters:workspaceRoleAssignmentId").conditions.find((condition) => condition.member === "principal.type");
-  assert.deepEqual(offered.meanings, { ServicePrincipal: "App registration" });
+  assert.deepEqual(offered.meanings, { ServicePrincipal: ["App registration", "application"] });
 });

@@ -100,7 +100,7 @@ test("a person's word maps to an allowed value by the rules' steps and never by 
   assert.equal(mapAllowedValue("pipeline", allowed), "DataPipeline");
   assert.equal(mapAllowedValue("model", allowed), undefined);
   assert.equal(mapAllowedValue("reports", allowed), undefined);
-  assert.equal(mapAllowedValue("Test", [0, 1, 2], { 0: "Development", 1: "Test", 2: "Production" }), 1);
+  assert.equal(mapAllowedValue("Test", [0, 1, 2], { 0: ["Development"], 1: ["Test"], 2: ["Production"] }), 1);
   assert.equal(mapAllowedValue(true, [false, true]), true);
 });
 

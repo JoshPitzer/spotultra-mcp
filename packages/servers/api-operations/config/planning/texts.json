@@ -79,6 +79,10 @@
     "The word given, ",
     ", maps to none or several of the allowed values."
   ],
+  "unmapped_several": [
+    "The word given, ",
+    ", fits several of the allowed values. Only those are offered: ask the person which is meant."
+  ],
   "blocked_gap": [
     "Nothing in the corpus supplies this value (gap ",
     "). The plan cannot run while it is needed."

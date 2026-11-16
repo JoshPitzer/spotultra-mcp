@@ -186,7 +186,7 @@
         "reason": "text",
         "many": "object:many",
         "records": "object:record_rules",
-        "meanings": "map:text"
+        "meanings": "map:list:text"
       }
     },
     "member_fixed_values": {
@@ -199,7 +199,7 @@
       },
       "optional": {
         "reason": "text",
-        "meanings": "map:text"
+        "meanings": "map:list:text"
       }
     },
     "member_person": {
@@ -547,7 +547,7 @@
       "optional": {
         "enum_ref": "integer",
         "values": "list:scalar",
-        "meanings": "map:text",
+        "meanings": "map:list:text",
         "filter": "object:condition_filter",
         "basis": "text",
         "reason": "text"

@@ -211,7 +211,7 @@ export interface ValueMember {
   readonly gap?: string;
   readonly lookup?: Lookup;
   readonly sign_in_name?: SignInName;
-  readonly meanings?: Readonly<Record<string, string>>;
+  readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface ConditionFilter {
@@ -233,7 +233,7 @@ export interface ListCondition {
   readonly child?: ChildList;
   readonly enum_ref?: number;
   readonly values?: readonly JsonValue[];
-  readonly meanings?: Readonly<Record<string, string>>;
+  readonly meanings?: Readonly<Record<string, readonly string[]>>;
   readonly filter?: ConditionFilter;
   readonly basis?: string;
   readonly reason?: string;

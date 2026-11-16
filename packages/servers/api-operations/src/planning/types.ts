@@ -133,7 +133,7 @@ export interface OptionalInput {
   readonly kind: ValueKind;
   readonly match?: readonly string[];
   readonly values?: readonly JsonValue[];
-  readonly meanings?: Readonly<Record<string, string>>;
+  readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface PlanKin {

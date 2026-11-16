@@ -149,7 +149,7 @@ const operations = {
     members: [member("body:targetGroupId", false, "identity", { source: sources.groups }), member("body:targetDashboardId", true, "identity", { source: source("fabric/44", "/v1.0/myorg/groups/{groupId}/dashboards", { context: [{ input: "path_parameters:groupId", from: "body:targetGroupId", when_absent: "my-workspace" }] }) })],
   },
   "fabric/44": { name: "Dashboards_List", effect: "read", path: "/v1.0/myorg/groups/{groupId}/dashboards", members: [member("path_parameters:groupId", true, "identity", { source: sources.groups })], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
-  "fabric/45": { name: "Stage_Get", effect: "read", path: "/v1/stages/{stageId}", members: [member("path_parameters:stageId", true, "identity", { source: source("fabric/46", "/v1/stages"), meanings: { 0: "Development", 1: "Test", 2: "Production" } })] },
+  "fabric/45": { name: "Stage_Get", effect: "read", path: "/v1/stages/{stageId}", members: [member("path_parameters:stageId", true, "identity", { source: source("fabric/46", "/v1/stages"), meanings: { 0: ["Development"], 1: ["Test"], 2: ["Production"] } })] },
   "fabric/46": { name: "Stages_List", effect: "read", path: "/v1/stages", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
   "fabric/47": {
     name: "AdminItems_List", effect: "read", path: "/v1/admin/items",
@@ -315,7 +315,7 @@ Object.assign(operations, {
     members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })],
     lists: [list("response:value[]", ["response:value[].id", "response:value[].principal.type", "response:value[].role"], [
       { member: "response:value[].principal.id", compare: "identity", resource: entra, applied: "after-reading" },
-      { member: "response:value[].principal.type", compare: "fixed_values", values: ["User", "Group", "ServicePrincipal"], meanings: { ServicePrincipal: "App registration" }, applied: "after-reading" },
+      { member: "response:value[].principal.type", compare: "fixed_values", values: ["User", "Group", "ServicePrincipal"], meanings: { ServicePrincipal: ["App registration", "application"] }, applied: "after-reading" },
       { member: "response:value[].role", compare: "fixed_values", enum_ref: 10, applied: "after-reading" },
       { member: "response:value[].principal.userDetails.userPrincipalName", compare: "value", applied: "after-reading" },
       { member: "response:value[].principal.groupDetails.groupType", compare: "value", applied: "after-reading" },
