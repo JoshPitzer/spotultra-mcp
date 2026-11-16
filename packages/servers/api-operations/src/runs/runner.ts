@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
-import { buildPlan, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { buildPlan, excludesValues, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -11,7 +11,7 @@ import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readP
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies } from "./match.js";
+import { carried, equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies } from "./match.js";
 import type { RunStore } from "./store.js";
 import type { KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
@@ -25,7 +25,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "read";
 
@@ -755,7 +755,7 @@ class Execution {
     const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
     if (!read.complete) throw this.incomplete(source.collection, read);
     const resolved = new Map<string, JsonValue>();
-    for (const condition of where) {
+    for (const condition of where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
       if (condition.token !== undefined && condition.resource_step !== undefined) { resolved.set(condition.resource_step, this.token(condition.token, condition.ref, condition.resource_operation ?? "").value); continue; }
       if (condition.resource_step === undefined) continue;
       const selection = this.run.selections.get(condition.resource_step);
@@ -792,6 +792,7 @@ class Execution {
   private selection(step: PlanStep, source: IdentitySource, read: ListRead, found: Matching, callerScoped: boolean): Selection {
     const { records, where, undecided, excluded } = found;
     const selectedBy = where.map((condition) => condition.member);
+    this.unmatchedValues(source, read, where);
     if (records.length === 0) {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
       const seen = where.filter((condition) => condition.value !== undefined).map((condition) => {
@@ -804,6 +805,19 @@ class Execution {
       records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
     };
+  }
+
+  private unmatchedValues(source: IdentitySource, read: ListRead, where: readonly SetCondition[]): void {
+    for (const condition of where) {
+      const stated = (condition.alternatives?.of ?? []).filter((alternative) => alternative.value !== undefined && alternative.compare !== compareModes.fixed_values);
+      const unmatched = stated.filter((alternative) => !read.records.some((record) => carried(record, source.records, alternative))).map((alternative) => JSON.stringify(alternative.value));
+      if (!unmatched.length) continue;
+      const member = shortMember(source.records, condition.member);
+      const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
+      const seen = values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
+      if (excludesValues(condition.alternatives?.operator)) throw new RunStop("exclusion_unmatched", interleave(texts.exclusion_unmatched, [source.collection, member, unmatched.join(texts.list_separator)]) + seen);
+      this.run.notes.push(interleave(texts.included_unmatched, [source.collection, member, unmatched.join(texts.list_separator)]));
+    }
   }
 
   private async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {

@@ -1,4 +1,4 @@
-import { mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
+import { excludesValues, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
 import { collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource } from "../sources/index.js";
@@ -73,7 +73,22 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
   });
 }
 
+function decided(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): boolean {
+  return condition.value !== undefined || condition.resource_step !== undefined && resolved.has(condition.resource_step);
+}
+
 function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
+  const of = condition.alternatives?.of;
+  if (of === undefined) return singleTest(condition, resolved);
+  const tests = of.map((alternative) => singleTest(alternative, resolved));
+  return (value) => tests.some((test) => test(value));
+}
+
+export function carried(record: unknown, records: string, condition: SetCondition): boolean {
+  return memberValues(record, records, condition.member).some((value) => equalValue(value, condition.value));
+}
+
+function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
   if (condition.tests !== undefined) return testsMet(condition);
   if (condition.compare === compareModes.date || condition.compare === compareModes.number) return () => false;
   if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
@@ -87,7 +102,10 @@ export function satisfies(record: unknown, records: string, conditions: readonly
   for (const condition of conditions) {
     const parts = recordMemberPath(records, condition.member);
     if (parts === undefined) return false;
-    tests.push({ parts, test: conditionTest(condition, resolved) });
+    if ((condition.alternatives?.of ?? []).some((alternative) => !decided(alternative, resolved))) return false;
+    const entry = { parts, test: conditionTest(condition, resolved) };
+    if (!excludesValues(condition.alternatives?.operator)) tests.push(entry);
+    else if (allMet(record, [entry])) return false;
   }
   return allMet(record, tests);
 }

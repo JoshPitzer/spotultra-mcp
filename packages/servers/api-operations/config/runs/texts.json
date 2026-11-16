@@ -140,6 +140,38 @@
     ": "
   ],
   "in_kind_incomplete": " That list could not be read to its end.",
+  "exclusion_unmatched": [
+    "No record of ",
+    " has ",
+    " equal to ",
+    ", so leaving it out would leave out nothing and the set would be every record. Nothing was sent. Check the value with the person and plan again."
+  ],
+  "included_unmatched": [
+    "No record of ",
+    " has ",
+    " equal to ",
+    "; the set holds only the records that matched the other values stated for it."
+  ],
+  "condition_any_of": [
+    "",
+    " is one of: ",
+    ". A record without it is not selected."
+  ],
+  "condition_none_of": [
+    "",
+    " is none of: ",
+    ". A record without it is selected."
+  ],
+  "condition_any_of_array": [
+    "at least one element of ",
+    " is one of: ",
+    ". A record with no element is not selected."
+  ],
+  "condition_none_of_array": [
+    "no element of ",
+    " is any of: ",
+    ". A record with no element is selected."
+  ],
   "values_seen": [
     " Values of ",
     " in the list: ",

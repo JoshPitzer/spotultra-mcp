@@ -5,7 +5,9 @@ import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";
 
-type Primitive = "less" | "greater" | "absent";
+type Primitive = "less" | "greater" | "absent" | "one_of" | "none_of";
+
+const listPrimitives: readonly Primitive[] = ["one_of", "none_of"];
 
 interface Operator {
   readonly compare: readonly string[];
@@ -30,8 +32,21 @@ export function operatorsFor(compare: CompareMode): readonly string[] {
   return Object.entries(operators).filter(([, operator]) => operator.compare.includes(compare)).map(([word]) => word);
 }
 
+function listsValues(word: string): boolean {
+  return listPrimitives.includes(operators[word]?.primitive as Primitive);
+}
+
+export function excludesValues(word: string | undefined): boolean {
+  const excluding: Primitive = "none_of";
+  return word !== undefined && operators[word]?.primitive === excluding;
+}
+
+export function valueOperatorsFor(compare: CompareMode, excluding: boolean): readonly string[] {
+  return operatorsFor(compare).filter((word) => listsValues(word) && (excluding || !excludesValues(word)));
+}
+
 export function takesOperators(compare: CompareMode): boolean {
-  return operatorsFor(compare).length > 0;
+  return operatorsFor(compare).some((word) => !listsValues(word));
 }
 
 function instant(text: string): number | undefined {
@@ -70,6 +85,25 @@ export function parseChild(given: JsonValue, ref: string, compare: CompareMode, 
   const inner = entries.length === 1 && allowed.includes(entries[0]![0]) ? entries[0]![1] : undefined;
   if (!isObject(inner) || Object.keys(inner).length === 0) formInvalid(ref, reasons.where_child + listed(names));
   return inner as Readonly<Record<string, JsonValue>>;
+}
+
+export interface ValueList {
+  readonly operator: string;
+  readonly values: readonly JsonValue[];
+}
+
+export function parseValues(given: JsonValue, ref: string, compare: CompareMode): ValueList | undefined {
+  const allowed = valueOperatorsFor(compare, true);
+  const form = (): never => formInvalid(ref, reasons.where_values + listed(allowed));
+  if (Array.isArray(given)) form();
+  if (!isObject(given)) return undefined;
+  const entries = Object.entries(given as Readonly<Record<string, JsonValue>>);
+  if (!entries.some(([word]) => allowed.includes(word))) return undefined;
+  const [operator, values] = entries[0]!;
+  if (entries.length !== 1 || !Array.isArray(values) || values.length === 0) form();
+  const nested = (values as readonly JsonValue[]).some((value) => Array.isArray(value) || isObject(value) && Object.keys(value).some((word) => allowed.includes(word)));
+  if (nested) form();
+  return { operator, values: values as readonly JsonValue[] };
 }
 
 export function parseTests(given: JsonValue, ref: string, compare: CompareMode): Pick<SetCondition, "tests" | "or_absent"> {

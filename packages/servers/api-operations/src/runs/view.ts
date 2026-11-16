@@ -1,6 +1,7 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
-import { interleave } from "../sources/index.js";
+import { excludesValues } from "../planning/index.js";
+import { interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
 import { kinComplete, recordShow } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection } from "./types.js";
@@ -112,6 +113,23 @@ function callerScope(run: RunState): JsonObject {
   return scoped ? { scope: texts.caller_scope.trim() } : {};
 }
 
+function conditionsReadAs(run: RunState): JsonObject {
+  const set = run.plan.set;
+  const binding = run.plan.inputs.find((input) => input.ref === set?.ref)?.binding;
+  const records = run.plan.steps.find((step) => step.key === set?.ref)?.source?.records;
+  if (binding?.kind !== "set" || records === undefined) return {};
+  const sentences = binding.where.flatMap((condition) => {
+    const alternatives = condition.alternatives;
+    if (alternatives === undefined) return [];
+    const member = shortMember(records, condition.member);
+    const array = isArrayMember(member);
+    const parts = excludesValues(alternatives.operator) ? array ? texts.condition_none_of_array : texts.condition_none_of : array ? texts.condition_any_of_array : texts.condition_any_of;
+    const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? JSON.stringify(alternative.value ?? null) : run.selections.get(alternative.resource_step)?.names[0] ?? JSON.stringify(alternative.match ?? null));
+    return [interleave(parts, [member, values.join(texts.list_separator)])];
+  });
+  return sentences.length ? { conditions_read_as: sentences } : {};
+}
+
 function confirmationView(run: RunState, now: number): JsonObject | undefined {
   const confirmation = run.confirmation;
   if (confirmation === undefined) return undefined;
@@ -138,7 +156,8 @@ function confirmationView(run: RunState, now: number): JsonObject | undefined {
     stated: run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding ?? null) })),
     ...(selection === undefined ? {} : {
       set: {
-        count: selection.records.length, sent_to: selection.records.length - run.withheld.length,
+        count: selection.records.length, sent_to: selection.records.length - run.withheld.length, records_read: selection.read.records.length,
+        ...conditionsReadAs(run),
         ...(set?.outer === undefined
           ? { targets: capped(selection.names).map((name, index) => ({ name, id: json(selection.identities[index] ?? null), ...(origin(run, selection.records[index]) === undefined ? {} : { found_through: origin(run, selection.records[index])! }), ...(run.withheld.some((entry) => entry.id === selection.identities[index]) ? { withheld: true } : {}) })) }
           : setGroups(run, selection, items)),

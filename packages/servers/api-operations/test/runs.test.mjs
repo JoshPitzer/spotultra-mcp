@@ -1005,3 +1005,157 @@ test("a value of the outer record fills an input of each inner record's request"
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "power-bi/10").slice(0, 4).map((entry) => [entry.values["path:groupId"], entry.values["path:reportId"], entry.values["body:name"]]), [["g-abc", "r-1", "ABC"], ["g-abc", "r-2", "ABC"], ["g-abc", "r-3", "ABC"], ["g-xyz", "r-1", "XYZ"]]);
 });
+
+const typed = [
+  { id: "y-1", displayName: "Reports share", connectionDetails: { type: "File" } },
+  { id: "y-2", displayName: "Landing", connectionDetails: { type: " folder " } },
+  { id: "y-3", displayName: "Lake", connectionDetails: { type: "AzureDataLakeStorage" } },
+  { id: "y-4", displayName: "Warehouse", connectionDetails: { type: "SQL" } },
+  { id: "y-5", displayName: "Untyped" },
+  { id: "y-6", displayName: "Null type", connectionDetails: { type: null } },
+];
+
+async function connectionsBy(said, where) {
+  const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: typed }) }));
+  const view = await start(goal(["fabric/71"], said), { "g1/path_parameters:connectionId": { from: "person", said, set: { where } } });
+  return { view, invoker, call, names: view.confirmation?.set.targets.map((target) => target.name) };
+}
+
+test("any_of reads the list once, confirms every record with one of the values by name in one confirmation and deletes them in one run", async () => {
+  const { view, invoker, call, names } = await connectionsBy("delete every File or Folder connection", { "connectionDetails.type": { any_of: ["File", "Folder"] } });
+  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
+  assert.deepEqual(names, ["Reports share", "Landing"]);
+  assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [2, typed.length]);
+  assert.deepEqual(view.confirmation.set.conditions_read_as, ["connectionDetails.type is one of: \"File\", \"Folder\". A record without it is not selected."]);
+  assert.ok(view.confirmation.stated.some((entry) => entry.said === "delete every File or Folder connection" && entry.binding.where[0].alternatives.operator === "any_of"));
+  assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
+  const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/71").map((write) => write.values["path:connectionId"]), ["y-1", "y-2"]);
+  assert.equal(writes(invoker, "fabric/70").length, 1);
+});
+
+test("none_of selects every record with another value and every record without the field, and the confirmation says so", async () => {
+  const { view, invoker, call, names } = await connectionsBy("delete every connection except the AzureDataLakeStorage ones", { "connectionDetails.type": { none_of: ["AzureDataLakeStorage"] } });
+  assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
+  assert.deepEqual(names, ["Reports share", "Landing", "Warehouse", "Untyped", "Null type"]);
+  assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [5, typed.length]);
+  assert.deepEqual(view.confirmation.set.conditions_read_as, ["connectionDetails.type is none of: \"AzureDataLakeStorage\". A record without it is selected."]);
+  assert.equal(writes(invoker, "fabric/71").length, 0);
+  const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
+  assert.deepEqual(writes(invoker, "fabric/71").map((write) => write.values["path:connectionId"]), ["y-1", "y-2", "y-4", "y-5", "y-6"]);
+  assert.equal(done.status, "completed");
+});
+
+test("several excluded values and a condition beside them must all hold", async () => {
+  assert.deepEqual((await connectionsBy("everything except File and SQL", { "connectionDetails.type": { none_of: ["file", "sql"] } })).names, ["Landing", "Lake", "Untyped", "Null type"]);
+  assert.deepEqual((await connectionsBy("everything except File and SQL, named Lake or Untyped", { "connectionDetails.type": { none_of: ["file", "sql"] }, displayName: { any_of: ["Lake", "Untyped"] } })).names, ["Lake", "Untyped"]);
+});
+
+test("an excluded text value that no record read has stops the run instead of selecting every record", async () => {
+  const { view, invoker } = await connectionsBy("delete every connection except the Azure Data Lake Storage ones", { "connectionDetails.type": { none_of: ["Azure Data Lake Storage"] } });
+  assert.equal(view.status, "stopped");
+  assert.equal(view.stop.reason, "exclusion_unmatched");
+  assert.match(view.stop.detail, /No record of \/v1\/connections has connectionDetails\.type equal to "Azure Data Lake Storage"/u);
+  assert.match(view.stop.detail, /AzureDataLakeStorage/u);
+  assert.equal(view.confirmation, undefined);
+  assert.equal(writes(invoker, "fabric/71").length, 0);
+  const partly = await connectionsBy("everything except File and Oracle", { "connectionDetails.type": { none_of: ["File", "Oracle"] } });
+  assert.equal(partly.view.stop.reason, "exclusion_unmatched");
+  assert.match(partly.view.stop.detail, /"Oracle"/u);
+});
+
+test("an included value among several that no record has is reported with the set, and none matching is an empty set", async () => {
+  const { view, names } = await connectionsBy("delete every File or Oracle connection", { "connectionDetails.type": { any_of: ["File", "Oracle"] } });
+  assert.equal(view.status, "needs_confirmation");
+  assert.deepEqual(names, ["Reports share"]);
+  assert.ok(view.notes.some((note) => /No record of \/v1\/connections has connectionDetails\.type equal to "Oracle"/u.test(note)));
+  const none = await connectionsBy("delete every Oracle or Db2 connection", { "connectionDetails.type": { any_of: ["Oracle", "Db2"] } });
+  assert.equal(none.view.stop.reason, "empty_set");
+  assert.equal(writes(none.invoker, "fabric/71").length, 0);
+});
+
+async function itemsBy(said, where, records = items) {
+  const { invoker, start, call } = setup(listHandlers({ "fabric/2": (values) => completed({ value: records.filter((item) => values["query:type"] === undefined || item.type === values["query:type"]) }), "fabric/3": () => completed(null), "fabric/94": () => completed({ value: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }] }) }));
+  const view = await start(goal(["fabric/3"], said), byCondition(said, where));
+  return { view, invoker, call, names: view.confirmation?.set.targets.map((target) => target.name) };
+}
+
+test("allowed values stated with any_of or none_of are read without the list's filter, and an excluded allowed value no record has excludes nothing", async () => {
+  const either = await itemsBy("every report or semantic model", { type: { any_of: ["report", "semantic model"] } });
+  assert.deepEqual(either.names, ["Sales", "Costs", "Model", "Margins"]);
+  const except = await itemsBy("everything except reports", { type: { none_of: ["report"] } });
+  assert.deepEqual(except.names, ["Model"]);
+  assert.equal(writes(except.invoker, "fabric/2")[0].values["query:type"], undefined);
+  const unused = await itemsBy("everything except lakehouses", { type: { none_of: ["lakehouse"] } });
+  assert.equal(unused.view.status, "needs_confirmation");
+  assert.deepEqual(unused.names, ["Sales", "Costs", "Model", "Margins"]);
+});
+
+test("each value of an identity condition is resolved through its list: any_of selects the union and none_of the rest", async () => {
+  const either = await itemsBy("everything in folder Q1 or Archive", { folderId: { any_of: [{ match: { displayName: "Q1" } }, { match: { displayName: "Archive" } }] } }, [...items, { id: "it-5", displayName: "Loose", type: "Report" }]);
+  assert.equal(either.view.status, "needs_confirmation", JSON.stringify(either.view.stop ?? either.view.questions));
+  assert.deepEqual(either.names, ["Sales", "Costs", "Model", "Margins"]);
+  assert.equal(writes(either.invoker, "fabric/4").length, 1);
+  assert.deepEqual(either.view.confirmation.set.conditions_read_as, ["folderId is one of: Q1, Archive. A record without it is not selected."]);
+  const except = await itemsBy("everything not in folder Archive", { folderId: { none_of: [{ match: { displayName: "Archive" } }] } }, [...items, { id: "it-5", displayName: "Loose", type: "Report" }]);
+  assert.deepEqual(except.names, ["Sales", "Model", "Margins", "Loose"]);
+  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["folderId is none of: Archive. A record without it is selected."]);
+  const byId = await itemsBy("everything not in folder f-9", { folderId: { none_of: ["f-9"] } });
+  assert.equal(byId.view.stop.reason, "exclusion_unmatched");
+});
+
+test("a misspelt name in none_of asks at that value's own ref before anything is selected, and the chosen record continues the run", async () => {
+  const { view, invoker, call } = await itemsBy("everything not in folder Archiv", { folderId: { none_of: [{ match: { displayName: "Archiv" } }] } });
+  assert.equal(view.status, "needs_answer");
+  assert.equal(view.stop?.reason ?? "no_match", "no_match");
+  assert.equal(view.questions[0].ref, "g1/body:items/where:folderId/each:0");
+  assert.equal(writes(invoker, "fabric/2").length, 0);
+  const archive = view.questions[0].answer_forms.candidates.find((candidate) => candidate.name === "Archive");
+  const picked = await call({ run_id: view.run_id, answers: { "g1/body:items/where:folderId/each:0": { from: "person", said: "I meant Archive", token: archive.token } } });
+  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop ?? picked.questions));
+  assert.deepEqual(picked.confirmation.set.targets.map((target) => target.name), ["Sales", "Model", "Margins"]);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("inside a list of the record, any_of means some element has one of the values and none_of means no element has any of them", async () => {
+  const either = await itemsBy("everything tagged Finance or Other", { "tags[].displayName": { any_of: ["finance", "other"] } }, tagged);
+  assert.deepEqual(either.names, ["Budget", "Roster", "Upper"]);
+  const except = await itemsBy("everything not tagged Finance", { "tags[].displayName": { none_of: ["finance"] } }, tagged);
+  assert.deepEqual(except.names, ["Roster", "Empty", "Absent", "Partial", "Nulls", "NotArray"]);
+  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["no element of tags[].displayName is any of: \"finance\". A record with no element is selected."]);
+  const beside = await itemsBy("everything not tagged Finance where ann@example.com is owner", { "tags[].displayName": { none_of: ["finance"] }, "users[].identifier": "ann@example.com", "users[].accessRight": "owner" }, tagged);
+  assert.deepEqual(beside.names, ["Roster"]);
+  const sameElement = await itemsBy("everything where ann@example.com or bob@example.com is owner", { "users[].identifier": { any_of: ["ann@example.com", "bob@example.com"] }, "users[].accessRight": "owner" }, tagged);
+  assert.deepEqual(sameElement.names, ["Budget", "Roster"]);
+  const byTag = await itemsBy("everything not tagged Finance", { "tags[].id": { none_of: [{ match: { displayName: "Finance" } }] } }, tagged);
+  assert.deepEqual(byTag.names, ["Roster", "Empty", "Absent", "Upper", "Partial", "Nulls", "NotArray"]);
+});
+
+test("any_of inside a child-list condition selects parents with a child record that has one of the values", async () => {
+  const { invoker, start } = setup(refreshHandlers());
+  const said = "every dataset with a Failed or Completed refresh";
+  const pending = await start(refreshGoal, { ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said, set: { where: { "power-bi/183": { where: { status: { any_of: ["Failed", "Completed"] } } } } } } });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(names(pending), ["Sales", "Costs", "Margins"]);
+  assert.equal(writes(invoker, "power-bi/184").length, 0);
+});
+
+test("none_of in the inner set of a set inside a set keeps records without the field and is checked over every outer record's read", async () => {
+  const { invoker, start } = setup(roleHandlers());
+  const said = "remove everyone except sam@example.com from the role assignments of every workspace";
+  const answers = (value) => ({
+    "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
+    "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said, set: { where: { "principal.userDetails.userPrincipalName": { none_of: [value] } } } },
+  });
+  const pending = await start(goal(["fabric/77"], said), answers("sam@example.com"));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(pending.confirmation.set.groups.map((group) => [group.name, group.targets.map((target) => target.id)]), [["ABC", ["ra-1", "ra-3", "ra-4", "ra-7"]], ["Dup", ["ra-6"]]]);
+  assert.equal(pending.confirmation.set.records_read, 7);
+  const typo = await start(goal(["fabric/77"], "remove everyone except sam@example.org from the role assignments of every workspace"), {
+    ...answers("sam@example.org"),
+    "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "everyone except sam@example.org", set: { where: { "principal.userDetails.userPrincipalName": { none_of: ["sam@example.org"] } } } },
+  });
+  assert.equal(typo.stop.reason, "exclusion_unmatched");
+  assert.equal(writes(invoker, "fabric/77").length, 0);
+});

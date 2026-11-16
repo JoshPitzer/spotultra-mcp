@@ -17,6 +17,8 @@ function input(result, ref) {
   return result.inputs.find((entry) => entry.ref === ref);
 }
 
+const several = ["any_of", "none_of"];
+
 const moveAnswers = {
   "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } },
   "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
@@ -191,11 +193,11 @@ test("a set question offers members three and more levels deep by their short me
   const result = await plan(goal(["fabric/77"], kellySaid));
   const offered = result.questions.find((question) => question.ref === "g1/path_parameters:workspaceRoleAssignmentId").answer_forms.set.conditions;
   assert.deepEqual(offered.filter((condition) => condition.member.split(".").length > 2), [
-    { member: "principal.userDetails.userPrincipalName", compare: "value" },
-    { member: "principal.groupDetails.groupType", compare: "value" },
-    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", gap: "external:microsoft-entra" },
-    { member: "grant.origin.channel.review.state", compare: "fixed_values", values: ["Direct", "Inherited"] },
-    { member: "grant.origin.folderId", compare: "identity" },
+    { member: "principal.userDetails.userPrincipalName", compare: "value", operators: several },
+    { member: "principal.groupDetails.groupType", compare: "value", operators: several },
+    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", operators: several, gap: "external:microsoft-entra" },
+    { member: "grant.origin.channel.review.state", compare: "fixed_values", operators: several, values: ["Direct", "Inherited"] },
+    { member: "grant.origin.folderId", compare: "identity", operators: several },
   ]);
 });
 
@@ -337,11 +339,8 @@ test("a set question offers top-level and nested text value conditions by their 
   const result = await plan(goal(["fabric/3"]));
   const items = result.questions.find((question) => question.ref === "g1/body:items");
   const values = items.answer_forms.set.conditions.filter((condition) => condition.compare === "value");
-  assert.deepEqual(values, [
-    { member: "displayName", compare: "value" }, { member: "configuredBy", compare: "value" }, { member: "connectionDetails.type", compare: "value" },
-    { member: "tags[].displayName", compare: "value" }, { member: "users[].identifier", compare: "value" }, { member: "subscriptions[].title", compare: "value" }, { member: "subscriptions[].users[].identifier", compare: "value" },
-    { member: "subscriptions[].users[].role", compare: "value" }, { member: "admins[]", compare: "value" },
-  ]);
+  assert.deepEqual(values, ["displayName", "configuredBy", "connectionDetails.type", "tags[].displayName", "users[].identifier", "subscriptions[].title", "subscriptions[].users[].identifier", "subscriptions[].users[].role", "admins[]"]
+    .map((member) => ({ member, compare: "value", operators: several })));
 });
 
 test("a nested value condition is kept as stated, compared after reading, never bound as a filter, and refused when not stated", async () => {
@@ -432,7 +431,7 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   const conditions = asked.questions.find((question) => question.ref === "g1/path_parameters:connectionId").answer_forms.set.conditions;
   assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
-  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value" });
+  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: several });
 });
 
 const datasetRef = "g1/path_parameters:datasetId";
@@ -513,4 +512,122 @@ test("a child list the corpus does not describe, or binds nothing of from the re
   assert.equal(unbound.runnable, false);
   assert.match(unbound.blocked[0].detail, /binds no input of power-bi\/186 from the record/u);
   assert.equal(unbound.steps.some((step) => step.role === "child_list"), false);
+});
+
+const connectionRef = "g1/path_parameters:connectionId";
+const typeRef = `${connectionRef}/where:connectionDetails.type`;
+
+function typedConnections(said, where, extra = {}) {
+  return plan(goal(["fabric/71"], said), { [connectionRef]: { from: "person", said, set: { where } }, ...extra });
+}
+
+function itemSet(said, where, extra = {}) {
+  return plan(goal(["fabric/3"], said), { ...moveAnswers, "g1/body:items": { from: "person", said, set: { where } }, ...extra });
+}
+
+test("a condition stated with any_of gives one runnable plan that holds each value under its own ref", async () => {
+  const result = await typedConnections("delete every File or Folder connection", { "connectionDetails.type": { any_of: ["File", "Folder"] } });
+  assert.equal(result.runnable, true, JSON.stringify(result.questions));
+  const condition = input(result, connectionRef).binding.where[0];
+  assert.deepEqual([condition.member, condition.value, condition.alternatives.operator], ["response:value[].connectionDetails.type", undefined, "any_of"]);
+  assert.deepEqual(condition.alternatives.of.map((alternative) => [alternative.ref, alternative.value]), [[`${typeRef}/each:0`, "File"], [`${typeRef}/each:1`, "Folder"]]);
+  assert.deepEqual(result.steps.map((step) => step.key), [connectionRef, "g1"]);
+});
+
+test("a condition stated with none_of gives a runnable plan, and one condition takes one of the two forms", async () => {
+  const result = await typedConnections("delete every connection except the AzureDataLakeStorage ones", { "connectionDetails.type": { none_of: ["AzureDataLakeStorage"] } });
+  assert.equal(result.runnable, true);
+  const condition = input(result, connectionRef).binding.where[0];
+  assert.deepEqual([condition.alternatives.operator, condition.alternatives.of.map((alternative) => alternative.value)], ["none_of", ["AzureDataLakeStorage"]]);
+  await assert.rejects(typedConnections("File but not Folder", { "connectionDetails.type": { any_of: ["File"], none_of: ["Folder"] } }), { code: "answer_form_invalid" });
+});
+
+test("each value of any_of and none_of must be in the person's words, as a single value must", async () => {
+  await assert.rejects(typedConnections("delete every File connection", { "connectionDetails.type": { any_of: ["File", "Folder"] } }), { code: "answer_not_stated" });
+  await assert.rejects(typedConnections("delete every connection except the lake ones", { "connectionDetails.type": { none_of: ["AzureDataLakeStorage"] } }), { code: "answer_not_stated" });
+  await assert.rejects(itemSet("every report", { type: { any_of: ["report", "lakehouse"] } }), { code: "answer_not_stated" });
+  await assert.rejects(itemSet("everything in folder Q1", { folderId: { any_of: [{ match: { displayName: "Q1" } }, { match: { displayName: "Archive" } }] } }), { code: "answer_not_stated" });
+});
+
+test("a bare list, an empty list, a list inside a list and a modifier beside the list are refused with the form to use", async () => {
+  const said = "delete every File or Folder connection";
+  for (const entry of [["File", "Folder"], { any_of: [] }, { any_of: "File" }, { any_of: [["File", "Folder"]] }, { any_of: [{ none_of: ["File"] }] }, { any_of: ["File"], or_absent: true }]) {
+    await assert.rejects(typedConnections(said, { "connectionDetails.type": entry }), (error) => error.code === "answer_form_invalid" && /any_of/u.test(error.message) && /none_of/u.test(error.message), JSON.stringify(entry));
+  }
+  await assert.rejects(itemSet("every report or lakehouse", { type: ["report", "lakehouse"] }), { code: "answer_form_invalid" });
+  await assert.rejects(itemSet("everything in folder Q1 or Archive", { folderId: ["Q1", "Archive"] }), { code: "answer_form_invalid" });
+  await assert.rejects(typedConnections(said, { "connectionDetails.type": { any_of: ["File", "Folder"] } }, { [`${typeRef}/each:0`]: { from: "person", said: "File or Folder", value: { any_of: ["File", "Folder"] } } }), { code: "answer_form_invalid" });
+});
+
+test("any_of on allowed values maps each word and is not sent as the list's filter, while one value still is", async () => {
+  const result = await itemSet("every report or lakehouse", { type: { any_of: ["report", "lakehouse"] } });
+  assert.equal(result.runnable, true);
+  const condition = input(result, "g1/body:items").binding.where[0];
+  assert.deepEqual(condition.alternatives.of.map((alternative) => alternative.value), ["Report", "Lakehouse"]);
+  assert.equal(input(result, "g1/body:items/query_parameters:type"), undefined);
+  const single = await itemSet("every report", { type: { any_of: ["report"] } });
+  assert.equal(input(single, "g1/body:items/query_parameters:type"), undefined);
+  const plain = await plan(goal(["fabric/3"]), moveAnswers);
+  assert.deepEqual(input(plain, "g1/body:items/query_parameters:type").binding, { kind: "value", value: "Report" });
+});
+
+test("a word that maps to no allowed value is asked about at its own ref, and the answer replaces only that value", async () => {
+  const said = "every report or spreadsheet";
+  const asked = await itemSet(said, { type: { none_of: ["report", "spreadsheet"] } });
+  assert.equal(asked.runnable, false);
+  assert.deepEqual(asked.questions.map((question) => question.ref), ["g1/body:items/where:type/each:1"]);
+  const answered = await itemSet(said, { type: { none_of: ["report", "spreadsheet"] } }, { "g1/body:items/where:type/each:1": { from: "person", said: "I mean lakehouse", value: "lakehouse" } });
+  assert.equal(answered.runnable, true);
+  assert.deepEqual(input(answered, "g1/body:items").binding.where[0].alternatives.of.map((alternative) => alternative.value), ["Report", "Lakehouse"]);
+});
+
+test("each value of an identity condition is looked up in its own step, ordered before the selection", async () => {
+  const found = await itemSet("everything in folder Q1 or f-9", { folderId: { any_of: [{ match: { displayName: "Q1" } }, "f-9"] } });
+  assert.equal(found.runnable, true, JSON.stringify(found.questions));
+  const order = found.steps.map((step) => step.key);
+  const lookups = found.steps.filter((step) => step.role === "condition");
+  assert.deepEqual(lookups.map((step) => [step.key, step.operation, step.condition_match.match]), [["g1/body:items/where:folderId/each:0", "fabric/4", { "response:value[].displayName": "Q1" }]]);
+  assert.ok(order.indexOf("g1/body:items/where:folderId/each:0") < order.indexOf("g1/body:items"));
+  const alternatives = input(found, "g1/body:items").binding.where[0].alternatives.of;
+  assert.deepEqual(alternatives.map((alternative) => [alternative.resource_step, alternative.value]), [["g1/body:items/where:folderId/each:0", undefined], [undefined, "f-9"]]);
+});
+
+test("a set question lists any_of and none_of on each condition that takes them, and says what they mean", async () => {
+  const result = await plan(goal(["fabric/3"]));
+  const set = result.questions.find((question) => question.ref === "g1/body:items").answer_forms.set;
+  assert.match(set.several_values, /a record without the field is selected too/u);
+  assert.match(set.several_values, /no element has any of them/u);
+  assert.ok(set.conditions.every((condition) => JSON.stringify(condition.operators) === JSON.stringify(several)));
+  const perRecord = (await plan(goal(["fabric/49"], "tag items"))).questions[0].answer_forms.set;
+  assert.equal(perRecord.several_values, undefined);
+  assert.ok(perRecord.conditions.every((condition) => condition.operators === undefined));
+  const history = (await plan(goal(["power-bi/184"], "refresh datasets"), inGroup)).questions.find((question) => question.ref === datasetRef).answer_forms.set.conditions[2];
+  assert.deepEqual(history.conditions.map((condition) => condition.operators), [["any_of"], ["before", "after", "absent"], ["any_of"]]);
+});
+
+test("several values are refused for a condition looked up for each record, and none_of is refused inside a child list", async () => {
+  const perRecord = plan(goal(["fabric/49"], "tag everything in folder Q1 or Archive"), { "g1/body:items": { from: "person", said: "everything in folder Q1 or Archive", set: { where: { folderId: { any_of: [{ match: { displayName: "Q1" } }, { match: { displayName: "Archive" } }] } } } } });
+  await assert.rejects(perRecord, (error) => error.code === "answer_form_invalid" && /one value only/u.test(error.message));
+  const included = await datasetSet({ "power-bi/183": { where: { status: { any_of: ["Failed", "Completed"] } } } }, "every dataset with a Failed or Completed refresh");
+  assert.equal(included.runnable, true);
+  assert.deepEqual(input(included, datasetRef).binding.where[0].child.where[0].alternatives.of.map((alternative) => alternative.value), ["Failed", "Completed"]);
+  await assert.rejects(datasetSet({ "power-bi/183": { where: { status: { none_of: ["Failed"] } } } }, "every dataset with no Failed refresh"), (error) => error.code === "answer_form_invalid" && /no record of that list/u.test(error.message));
+});
+
+test("none_of on a field inside a list of the record stands alone on that list", async () => {
+  const alone = await itemSet("everything not tagged Finance, of type report", { "tags[].displayName": { none_of: ["Finance"] }, type: "report" });
+  assert.equal(alone.runnable, true);
+  const otherList = await itemSet("everything not tagged Finance that ann@example.com uses", { "tags[].displayName": { none_of: ["Finance"] }, "users[].identifier": "ann@example.com" });
+  assert.equal(otherList.runnable, true);
+  await assert.rejects(itemSet("tag id tag-oth but not tagged Finance", { "tags[].displayName": { none_of: ["Finance"] }, "tags[].id": "tag-oth" }), (error) => error.code === "answer_form_invalid" && /tags\[\]\.displayName, tags\[\]\.id/u.test(error.message));
+  const included = await itemSet("tag id tag-oth and tagged Finance or Other", { "tags[].displayName": { any_of: ["Finance", "Other"] }, "tags[].id": "tag-oth" });
+  assert.equal(included.runnable, true);
+});
+
+test("an inner set of a set inside a set takes several of its own values but no value looked up in another list", async () => {
+  const outer = { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" } };
+  const assignment = "g1/path_parameters:workspaceRoleAssignmentId";
+  const own = await plan(goal(["fabric/77"], kellySaid), { ...outer, [assignment]: { from: "person", said: "everyone except kelly@example.com", set: { where: { "principal.userDetails.userPrincipalName": { none_of: ["kelly@example.com"] } } } } });
+  assert.equal(own.runnable, true, JSON.stringify(own.blocked));
+  await assert.rejects(plan(goal(["fabric/77"], kellySaid), { ...outer, [assignment]: { from: "person", said: "granted in folder Q1", set: { where: { "grant.origin.folderId": { any_of: [{ match: { displayName: "Q1" } }] } } } } }), { code: "plan_set_limit" });
 });

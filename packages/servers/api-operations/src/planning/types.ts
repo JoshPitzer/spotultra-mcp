@@ -54,12 +54,18 @@ export interface SetCondition {
   readonly value?: JsonValue;
   readonly tests?: readonly ConditionTest[];
   readonly or_absent?: true;
+  readonly alternatives?: ConditionAlternatives;
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly resource_step?: string;
   readonly resource_operation?: string;
   readonly token?: string;
   readonly child?: ChildCondition;
   readonly ref: string;
+}
+
+export interface ConditionAlternatives {
+  readonly operator: string;
+  readonly of: readonly SetCondition[];
 }
 
 export interface ChildCondition {

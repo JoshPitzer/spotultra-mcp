@@ -242,7 +242,8 @@
                       ],
                       "properties": {
                         "where": {
-                          "type": "object"
+                          "type": "object",
+                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; or the operator object a date, number or child_list condition takes."
                         }
                       }
                     }
@@ -385,7 +386,8 @@
                       ],
                       "properties": {
                         "where": {
-                          "type": "object"
+                          "type": "object",
+                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; or the operator object a date, number or child_list condition takes."
                         }
                       }
                     }
