@@ -53,7 +53,7 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   const api = await corpusRuntime(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (init.method === "GET" && path === "/v1.0/myorg/datasets") return json({ value: datasets });
-    if (init.method === "POST" && path.endsWith("/refreshes")) { sent += 1; return json(undefined, 202, sent === 1 ? { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" } : {}); }
+    if (init.method === "POST" && path.endsWith("/refreshes")) { sent += 1; return json(undefined, 202, sent === 1 ? { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" } : { location: `https://api.powerbi.com${path}/ffffffff-0000-4000-8000-00000000000b` }); }
     return json({ error: { code: "NotFound" } }, 404);
   });
   const said = "refresh every dataset in my workspace";
@@ -62,14 +62,19 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.match(pending.confirmation.writes[0].starts_work, /only accepts this request: each one starts work that goes on after the service answers.*a failure of the work itself is never reported here/u);
+  assert.match(pending.confirmation.skip_failures.says, /passed over only when the service refuses to start the work; work that was started and fails later is not seen by this run/u);
   const done = await operationHandlers.operation_run(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
   assert.equal(sent, 2);
+  const located = api.planning.readAt(`https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b`);
+  assert.match(done.items[1].notes[0], new RegExp(`The service answered with the place to read it: ${located.operation.id.replace("/", "\\/")} \\(${located.operation.name}\\), with datasetId ${datasets[1].id}, refreshId ffffffff-0000-4000-8000-00000000000b\\.`, "u"));
+  assert.doesNotMatch(done.items[1].notes[0], /on the same path/u);
   assert.deepEqual(done.counts.records, { accepted: 2 });
   assert.match(done.items[0].notes[0], /The operation that reads what this one starts is power-bi\/110 \(Datasets_GetRefreshHistory\), on the same path\./u);
   assert.deepEqual(done.items.map((entry) => entry.accepted), [
     [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" }, headers_not_sent: ["location"] }],
-    [{ step: "g1", http_status: 202, headers_not_sent: ["location", "x-ms-request-id"] }],
+    [{ step: "g1", http_status: 202, headers: { location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b` }, headers_not_sent: ["x-ms-request-id"] }],
   ]);
 });
 
@@ -87,4 +92,55 @@ test("the accepted note names a read on the same path for the writes that have o
     assert.equal(api.catalog.entry(read.id).path, entry.path);
     assert.equal(api.catalog.entry(read.id).effect, "read");
   }
+});
+
+test("every write the corpus declares as only accepted is told apart from the form, and every other write is not; a write that is tracked is not called accepted-only", async (t) => {
+  const api = await corpusRuntime(t, async () => json(undefined, 404));
+  const counts = { accepted: 0, other: 0 };
+  for (const entry of api.catalog.list().filter((candidate) => candidate.retired === undefined && candidate.effect === "write")) {
+    const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
+    const only = contract.response.variants.length > 0 && contract.response.variants.every((variant) => variant.lifecycle.kind === "accepted_untrackable");
+    assert.equal((await api.planning.form(entry.id)).accepted_only, only, entry.id);
+    counts[only ? "accepted" : "other"] += 1;
+  }
+  assert.ok(counts.accepted >= 8 && counts.other >= 500, JSON.stringify(counts));
+});
+
+test("a location is matched to the read whose path it has, with the IDs it carries, for every read of the corpus; a location no read has names none", async (t) => {
+  const api = await corpusRuntime(t, async () => json(undefined, 404));
+  const reads = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "read" && entry.method === "GET");
+  let matched = 0;
+  for (const entry of reads) {
+    const values = {};
+    const path = entry.path.replace(/\{([^}]+)\}/gu, (_, name) => { values[name] = `id-of-${name}`; return `id-of-${name}`; });
+    const found = api.planning.readAt(`https://${entry.host}${path}?x=1`);
+    assert.notEqual(found, undefined, entry.id);
+    assert.equal(api.catalog.entry(found.operation.id).path.split("/").length, entry.path.split("/").length, entry.id);
+    if (found.operation.id === entry.id) { assert.deepEqual(found.values, values, entry.id); matched += 1; }
+  }
+  assert.ok(matched >= reads.length * 0.9, `${matched} of ${reads.length}`);
+  assert.equal(api.planning.readAt("https://api.fabric.microsoft.com/v1/nothing/like/this/at/all/anywhere"), undefined);
+  assert.equal(api.planning.readAt("not a url at all ::"), undefined);
+});
+
+test("the confirmation of every accepted-only write says the request only starts work, and that of no other write does", async (t) => {
+  const { answered } = await import("./support/driver.mjs");
+  const { fakeService } = await import("./support/service.mjs");
+  const api = await corpusRuntime(t, fakeService());
+  const counts = { accepted: 0, other: 0 };
+  const writes = api.catalog.list().filter((candidate) => candidate.retired === undefined && candidate.effect === "write");
+  for (const entry of writes) {
+    const only = (await api.planning.form(entry.id)).accepted_only === true;
+    if (!only && counts.other >= 60) continue;
+    let made;
+    try { made = await answered(api, [entry.id]); } catch { continue; }
+    if (made.refusal !== undefined || !made.plan.runnable) continue;
+    const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    if (run.status !== "needs_confirmation") continue;
+    const says = run.confirmation.writes.map((write) => write.starts_work);
+    if (only) assert.ok(says.every((text) => /only accepts this request/u.test(text ?? "")), entry.id);
+    else assert.ok(says.every((text) => text === undefined), entry.id);
+    counts[only ? "accepted" : "other"] += 1;
+  }
+  assert.ok(counts.accepted >= 8 && counts.other >= 40, JSON.stringify(counts));
 });

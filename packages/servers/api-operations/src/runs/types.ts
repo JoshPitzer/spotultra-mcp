@@ -190,6 +190,7 @@ export interface PendingWrite {
   readonly item: number;
   readonly composed: ComposedInvocation;
   readonly after?: string;
+  readonly accepted_only?: true;
 }
 
 export interface Confirmation {

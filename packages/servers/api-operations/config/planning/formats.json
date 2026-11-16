@@ -3,9 +3,38 @@
     {
       "to": "date",
       "from": "date-time",
-      "holds": { "source": "^\\d{4}-\\d{2}-\\d{2}T", "flags": "u" },
-      "lossless": { "source": "^(\\d{4}-\\d{2}-\\d{2})T00:00:00(?:\\.0+)?(?:Z|[+-]00:00)?$", "flags": "u" },
+      "holds": {
+        "source": "^\\d{4}-\\d{2}-\\d{2}T",
+        "flags": "u"
+      },
+      "lossless": {
+        "source": "^(\\d{4}-\\d{2}-\\d{2})T00:00:00(?:\\.0+)?(?:Z|[+-]00:00)?$",
+        "flags": "u"
+      },
       "take": "$1"
     }
-  ]
+  ],
+  "accepted_only": {
+    "effect": "write",
+    "lifecycles": [
+      "accepted_untrackable"
+    ]
+  },
+  "location": {
+    "base": "https://location.invalid",
+    "placeholder": {
+      "source": "\\{([^}]+)\\}",
+      "flags": "gu"
+    },
+    "escaped": {
+      "source": "[.*+?^${}()|[\\]\\\\]",
+      "flags": "gu"
+    },
+    "escape_with": "\\$&",
+    "captured": "(.+?)",
+    "segment_start": "^",
+    "segment_end": "$",
+    "segment_flags": "iu",
+    "segment_parts": 2
+  }
 }

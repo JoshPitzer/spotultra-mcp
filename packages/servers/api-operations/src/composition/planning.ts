@@ -13,6 +13,11 @@ import { planningConfig } from "../planning/config.js";
 
 const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: pattern(entry.holds), lossless: pattern(entry.lossless) }));
 
+const accepts: readonly string[] = planningConfig.formats.accepted_only.lifecycles;
+const placeholderSegment = pattern(planningConfig.formats.location.placeholder);
+const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: segmentFlags, captured, segment_parts: segmentParts, escape_with: escapeWith } = planningConfig.formats.location;
+const escaped = pattern(planningConfig.formats.location.escaped);
+
 interface FormSlot {
   readonly key?: unknown;
   readonly server_owned?: unknown;
@@ -81,7 +86,9 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       if (rule === undefined || typeof value !== "string") return { value };
       return rule.lossless.test(value) ? { value: value.replace(rule.lossless, rule.take), read: value, from: rule.from, to: rule.to } : { value, from: rule.from, to: rule.to, misfit: true };
     };
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit });
+    const variants = isObject(document) && Array.isArray(document.response_variants) ? document.response_variants as readonly { readonly lifecycle?: { readonly kind?: unknown } }[] : [];
+    const accepted_only = isObject(document) && document.effect === planningConfig.formats.accepted_only.effect && variants.length > 0 && variants.every((variant) => accepts.includes(String(variant.lifecycle?.kind)));
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);
@@ -135,6 +142,31 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const written = catalog.list().find((candidate) => candidate.id === id);
       const read = written === undefined ? undefined : catalog.list().find((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === "read" && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
       return read === undefined ? undefined : this.operation(read.id);
+    },
+    readAt(location: string) {
+      let target: URL;
+      try { target = new URL(location, planningConfig.formats.location.base); } catch { return undefined; }
+      const actual = target.pathname.split(shared.paths.separator).filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment));
+      let best: { entry: ReturnType<OperationCatalog["list"]>[number]; values: Record<string, string>; literals: number } | undefined;
+      for (const entry of catalog.list()) {
+        if (entry.retired !== undefined || entry.effect !== "read" || entry.method !== shared.http.methods.get || entry.host.toLowerCase() !== target.host.toLowerCase()) continue;
+        const template = entry.path.split(shared.paths.separator).filter((segment) => segment.length > 0);
+        if (template.length !== actual.length) continue;
+        const values: Record<string, string> = {};
+        let literals = 0;
+        const fits = template.every((segment, index) => {
+          const names = [...segment.matchAll(placeholderSegment)].map((found) => found[1]!);
+          if (names.length === 0) { literals += 1; return segment.toLowerCase() === actual[index]!.toLowerCase(); }
+          const shape = new RegExp(segmentStart + segment.split(placeholderSegment).filter((_, at) => at % segmentParts === 0).map((literal) => literal.replace(escaped, escapeWith)).join(captured) + segmentEnd, segmentFlags);
+          const found = shape.exec(actual[index]!);
+          if (found === null) return false;
+          names.forEach((name, at) => { values[name] = found[at + 1]!; });
+          return true;
+        });
+        if (fits && (best === undefined || literals > best.literals)) best = { entry, values, literals };
+      }
+      const operation = best === undefined ? undefined : this.operation(best.entry.id);
+      return best === undefined || operation === undefined ? undefined : { operation, values: best.values };
     },
     enumValues(ref: number) {
       if (!enums.has(ref)) enums.set(ref, readEnum(ref));

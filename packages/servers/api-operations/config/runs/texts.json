@@ -634,6 +634,19 @@
     ". Why: ",
     " Nothing was sent."
   ],
+  "accepted_read_at": [
+    " The service answered with the place to read it: ",
+    " (",
+    "), with ",
+    "."
+  ],
+  "accepted_read_value": [
+    "",
+    " ",
+    ""
+  ],
+  "starts_work": "The service only accepts this request: each one starts work that goes on after the service answers. This run sees whether the work was started, not whether it finishes or succeeds; a failure of the work itself is never reported here, and is read from the service afterwards.",
+  "on_failure_skip_accepted": " For these requests, a record is passed over only when the service refuses to start the work; work that was started and fails later is not seen by this run and is not counted.",
   "accepted_read_from": [
     " The operation that reads what this one starts is ",
     " (",

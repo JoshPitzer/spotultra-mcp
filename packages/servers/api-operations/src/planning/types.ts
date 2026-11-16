@@ -276,6 +276,7 @@ export interface PlanningForm {
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   longText?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;
+  readonly accepted_only?: boolean;
 }
 
 export interface PlanningCorpus {
@@ -289,6 +290,7 @@ export interface PlanningCorpus {
   readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];
   lookupEnabled(operation: string): Promise<boolean>;
   readOnPath?(operation: string): PlanningOperation | undefined;
+  readAt?(location: string): { readonly operation: PlanningOperation; readonly values: Readonly<Record<string, string>> } | undefined;
 }
 
 export class PlanRefusal extends ApiOperationsError {}

@@ -1295,7 +1295,7 @@ class Execution {
           this.deps.invoker.release(composed);
           throw new RunStop("uncertain_earlier", uncertainMessage);
         }
-        pending.push({ step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }) });
+        pending.push({ step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }), ...(this.forms.get(goal.operation)?.accepted_only === true && this.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) });
         item.steps.set(goal.key, { outcome: "awaiting_confirmation" });
       }
       if (this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
@@ -1396,7 +1396,9 @@ class Execution {
 
   private record(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
     const reader = outcome.status === "accepted" ? this.deps.corpus.readOnPath?.(goal.operation) : undefined;
-    const note = outcome.status === "uncertain" ? texts.uncertain : outcome.status === "accepted" ? texts.accepted + (reader === undefined ? "" : interleave(texts.accepted_read_from, [reader.id, reader.name])) : undefined;
+    const located = outcome.status === "accepted" && outcome.headers?.location !== undefined ? this.deps.corpus.readAt?.(outcome.headers.location) : undefined;
+    const reads = located !== undefined ? interleave(texts.accepted_read_at, [located.operation.id, located.operation.name, Object.entries(located.values).map(([name, value]) => interleave(texts.accepted_read_value, [name, value])).join(texts.list_separator)]) : reader === undefined ? "" : interleave(texts.accepted_read_from, [reader.id, reader.name]);
+    const note = outcome.status === "uncertain" ? texts.uncertain : outcome.status === "accepted" ? texts.accepted + reads : undefined;
     const carried = this.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
     item.steps.set(goal.key, {
       outcome: outcome.status,

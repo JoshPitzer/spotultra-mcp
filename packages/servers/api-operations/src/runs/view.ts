@@ -249,8 +249,8 @@ function progress(run: RunState, items: readonly RunItem[], targets: Targets): J
   return { counts: { records, steps }, ...(open.length ? { not_completed_count: open.length, not_completed: capped(open) } : {}) };
 }
 
-function skipSays(): string {
-  return interleave(texts.on_failure_skip, [String(limits.skip_failures.max_consecutive)]);
+function skipSays(accepted = false): string {
+  return interleave(texts.on_failure_skip, [String(limits.skip_failures.max_consecutive)]) + (accepted ? texts.on_failure_skip_accepted : "");
 }
 
 function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
@@ -382,6 +382,7 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
       ...(after === undefined ? {} : { condition: interleave(texts.conditional, [after]) }),
       shown: list.slice(0, limits.max_shown_writes).map((write) => writeRequest(write, pendingItem(run, write))),
       ...(list.length > limits.max_shown_writes ? { shown_count: limits.max_shown_writes, rest: texts.writes_rest } : {}),
+      ...(list.some((write) => write.accepted_only === true) ? { starts_work: texts.starts_work } : {}),
     };
   });
   const set = run.plan.set;
@@ -390,10 +391,11 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
   const lookups = [...run.selections.entries()].filter(([step, held]) => step !== set?.ref && held.read.in_kind !== undefined).map(([step, held]) => ({ step, ...kinView(run, held.read, held) }));
   const batchFacts = [String(batches), String(items[0]?.batch?.records.length ?? 0)];
   const passing = run.on_failure !== undefined;
+  const startsWork = confirmation.writes.some((write) => write.accepted_only === true);
   return {
     digest: confirmation.digest,
-    ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays() : texts.on_failure_stop } : {}),
-    ...(confirmation.skip_digest === undefined ? {} : { skip_failures: { digest: confirmation.skip_digest, says: skipSays() + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
+    ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays(startsWork) : texts.on_failure_stop } : {}),
+    ...(confirmation.skip_digest === undefined ? {} : { skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
     expires_in_ms: Math.max(confirmation.expires - now, 0),
     goal: { need: run.request.goal.need.said },
     stated: statedView(run),
