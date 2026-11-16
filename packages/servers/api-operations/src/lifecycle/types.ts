@@ -93,7 +93,7 @@ export interface LifecycleResult {
   readonly result_complete: boolean;
   readonly outcome: "completed" | "in_progress" | "failed" | "accepted_untrackable" | "succeeded_result_pending" | "succeeded_result_unavailable";
   readonly stop_reason: string;
-  readonly requests: number;
+  readonly follow_up_requests: number;
   readonly retry_safe: false;
   readonly operation_id?: string;
   readonly operation_status?: number;

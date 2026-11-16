@@ -81,6 +81,16 @@ export interface Selection {
   readonly outside_list?: readonly OutsideList[];
   readonly excluded?: { readonly member: string; readonly values: readonly JsonValue[]; readonly names: readonly string[] };
   readonly undecided?: readonly string[];
+  readonly child_reads?: readonly ChildReads[];
+}
+
+export interface ChildReads {
+  readonly step: string;
+  readonly reads: number;
+  readonly records_read: number;
+  readonly parents_read: number;
+  readonly parents_matched: number;
+  readonly records: readonly unknown[];
 }
 
 export interface StepResult {
@@ -160,6 +170,7 @@ export interface RunState {
   selections: Map<string, Selection>;
   readonly lookups: Map<string, ListRead>;
   readonly unions: Map<string, ListRead>;
+  readonly childReads: Map<string, ChildReads>;
   readonly kinFailures: Map<string, KinFailure>;
   readonly origins: WeakMap<object, RecordOrigin>;
   readonly unlisted: WeakMap<object, OutsideList>;

@@ -879,3 +879,12 @@ test("a set or a value returned for each record that waits on an earlier goal op
   assert.deepEqual(everyStage.blocked.map((entry) => entry.ref), ["g2/path_parameters:stageId"]);
   assert.match(everyStage.blocked[0].detail, /an operation that runs once/u);
 });
+
+test("a runnable plan whose set is written to says the confirmation will offer the choice to carry on", async () => {
+  const { planView } = await import("../dist/src/planning/index.js");
+  const written = planView(await plan(goal(["fabric/22"], "delete every workspace"), { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" } }));
+  assert.equal(written.runnable, true);
+  assert.match(written.set.on_failure, /second digest that carries on past records the service refuses/u);
+  const read = planView(await plan(goal(["fabric/2"], "what is in every workspace"), { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" } }));
+  assert.equal(read.set.on_failure, undefined);
+});

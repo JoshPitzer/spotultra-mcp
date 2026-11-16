@@ -196,7 +196,7 @@ function itemView(run: RunState, item: RunItem, targets: Targets): JsonObject {
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
   return {
-    item: item.name, ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
+    ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
     ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}),
   };
 }
@@ -255,7 +255,7 @@ function skipSays(): string {
 
 function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
   const display = write.composed.display;
-  return { item: item?.name ?? "", method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
+  return { ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }), method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
 }
 
 function setGroups(selection: Selection, items: readonly RunItem[], targets: Targets): JsonObject {
@@ -429,6 +429,9 @@ function readView(run: RunState, read: unknown): JsonObject {
   }
   if (typeof read.step === "string") {
     const selection = run.selections.get(read.step);
+    const child = run.childReads.get(read.step);
+    const all = read.records_read === true ? child?.records ?? selection?.read.records : undefined;
+    if (all !== undefined) return { run_id: run.id, step: read.step, records_read: true, total: all.length, offset, records: json(all.slice(offset, offset + limit)), ...foreign(run, all.slice(offset, offset + limit), offset) };
     if (selection !== undefined) return { run_id: run.id, step: read.step, total: selection.records.length, offset, records: json(selection.records.slice(offset, offset + limit)), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
     const lookup = run.lookups.get(read.step);
     if (lookup !== undefined) return { run_id: run.id, step: read.step, total: lookup.records.length, offset, list_complete: lookup.complete, records: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
@@ -460,10 +463,12 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
   const steps = run.plan.steps.map((step) => {
     const selection = run.selections.get(step.key);
     const lookup = selection === undefined ? run.lookups.get(step.key) : undefined;
+    const child = run.childReads.get(step.key);
     return {
       step: step.key, operation: step.operation, name: step.name, role: step.role, effect: step.effect,
       ...(selection === undefined ? {} : { records_read: selection.read.records.length, list_complete: selection.read.complete, selected: selection.records.length, names: capped(selection.names), ...cutNames(selection.names.length), ...readFacts(selection.read), ...kinView(run, selection.read, selection), ...outsideView(selection) }),
       ...(lookup === undefined ? {} : { records_read: lookup.records.length, list_complete: lookup.complete, ...readFacts(lookup) }),
+      ...(child === undefined ? {} : { reads: child.reads, records_read: child.records_read, parents_read: child.parents_read, parents_matched: child.parents_matched }),
     };
   });
   return {
@@ -472,7 +477,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),
     ...stageView(run, now),
     ...onceView(run),
-    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, items: capped(items).map((item) => itemView(run, item, targets)), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
+    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { items: capped(items).map((item) => itemView(run, item, targets)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...withheldView(run),

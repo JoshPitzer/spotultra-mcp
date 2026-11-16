@@ -147,8 +147,8 @@ test("a token for an in-kind-only record keeps its origin when it is used in ano
   const { invoker, start } = await setup(connectionHandlers());
   const asked = await start(goal(["fabric/72"], "show connection Nope"), { "g1/path_parameters:connectionId": { from: "person", said: "connection Nope", match: { displayName: "Nope" } } });
   assert.equal(asked.status, "needs_answer");
-  const candidate = asked.questions[0].answer_forms.candidates.find((entry) => entry.show.id === "c-9");
-  assert.equal(asked.questions[0].answer_forms.in_kind[0].added, 3);
+  const candidate = asked.questions[0].facts.candidates.find((entry) => entry.show.id === "c-9");
+  assert.equal(asked.questions[0].facts.in_kind[0].added, 3);
   const refused = await start(goal(["fabric/71"], "delete that connection"), { "g1/path_parameters:connectionId": { from: "person", said: "that one", token: candidate.token } });
   assert.equal(refused.status, "stopped");
   assert.equal(refused.stop.reason, "in_kind_only");
@@ -365,7 +365,7 @@ test("a token from another list is refused as the target of a write", async () =
   const { invoker, start } = await setup(connectionHandlers());
   const asked = await start(goal(["power-bi/71"], "data sources on gateway Nope"), { "g1/path_parameters:gatewayId": { from: "person", said: "gateway Nope", match: { name: "Nope" } } });
   assert.equal(asked.status, "needs_answer");
-  const gateway = asked.questions[0].answer_forms.candidates[0];
+  const gateway = asked.questions[0].facts.candidates[0];
   const refused = await start(goal(["fabric/71"], "delete that one"), { "g1/path_parameters:connectionId": { from: "person", said: "that one", token: gateway.token } });
   assert.equal(refused.status, "stopped");
   assert.equal(refused.stop.reason, "token_unknown");
@@ -401,7 +401,7 @@ test("a combined list says when the other plane was not fully read, in the resul
   assert.equal(listed.result.list_complete, true);
   assert.equal(listed.result.in_kind_complete, false);
   const asked = await partial.start(goal(["fabric/72"], "show connection Nope"), { "g1/path_parameters:connectionId": { from: "person", said: "connection Nope", match: { displayName: "Nope" } } });
-  assert.equal(asked.questions[0].answer_forms.in_kind_complete, false);
+  assert.equal(asked.questions[0].facts.in_kind_complete, false);
   assert.match(asked.questions[0].ask, /power-bi\/71 was also read: 3 records added, 1 reads failed/u);
   const whole = await setup(connectionHandlers({ "power-bi/71": () => completed({ value: [] }) }));
   const full = await whole.start(goal(["fabric/70"], "show my connections"));
@@ -411,7 +411,7 @@ test("a combined list says when the other plane was not fully read, in the resul
 test("a token in a set condition is accepted only from the list that condition names", async () => {
   const { invoker, start } = await setup({ ...listHandlers(), ...connectionHandlers() });
   const asked = await start(goal(["fabric/72"], "show connection Nope"), { "g1/path_parameters:connectionId": { from: "person", said: "connection Nope", match: { displayName: "Nope" } } });
-  const connection = asked.questions[0].answer_forms.candidates[0];
+  const connection = asked.questions[0].facts.candidates[0];
   const folder = { "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } }, "g1/body:items": { from: "person", said: "everything in that folder", set: { where: { folderId: "Q1" } } } };
   const wrong = await start(goal(["fabric/3"], "move everything in that folder"), { ...folder, "g1/body:items/where:folderId": { from: "person", said: "that folder", token: connection.token } });
   assert.equal(wrong.status, "stopped");

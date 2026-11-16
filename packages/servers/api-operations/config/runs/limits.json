@@ -48,6 +48,7 @@
   },
   "unreadable_read_retries": 2,
   "different_id_status": "different_id",
+  "discarded_reason": "discarded",
   "stop_max_pages": "max_pages",
   "stop_max_items": "max_items"
 }

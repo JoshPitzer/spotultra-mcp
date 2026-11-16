@@ -55,13 +55,13 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
   let id: string;
   try { id = operationId(input); }
   catch {
-    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.location_invalid, requests: 0, retry_safe: false };
+    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.location_invalid, follow_up_requests: 0, retry_safe: false };
   }
   const now = clock(input);
   let started: number;
   try { started = now(); }
   catch {
-    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.time_limit, requests: 0, retry_safe: false, operation_id: id };
+    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.time_limit, follow_up_requests: 0, retry_safe: false, operation_id: id };
   }
   let response = input.response;
   let requests = 0;
@@ -75,7 +75,7 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     result_complete: resultComplete,
     outcome,
     stop_reason: stop,
-    requests,
+    follow_up_requests: requests,
     retry_safe: false,
     operation_id: id,
     polls_fetched: polls,

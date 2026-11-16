@@ -96,6 +96,7 @@ export interface Question {
   readonly why: string;
   readonly guidance?: string;
   readonly answer_forms: JsonObject;
+  readonly facts?: JsonObject;
 }
 
 export interface Blocked {

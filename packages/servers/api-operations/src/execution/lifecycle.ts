@@ -60,7 +60,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   if (variant.lifecycle.kind === "accepted_with_reconciliation_read") {
     return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
   }
-  if (variant.lifecycle.kind === "accepted_untrackable") return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: variant.lifecycle.kind, requests: 0, retry_safe: false };
+  if (variant.lifecycle.kind === "accepted_untrackable") return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false };
   if (variant.pagination) return followPagination(shared);
-  return { response, complete: true, operation_complete: true, result_complete: true, outcome: "completed", stop_reason: variant.lifecycle.kind, requests: 0, retry_safe: false, response_contract_status: status };
+  return { response, complete: true, operation_complete: true, result_complete: true, outcome: "completed", stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
 }

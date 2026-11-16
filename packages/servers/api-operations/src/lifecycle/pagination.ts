@@ -116,7 +116,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     result_complete: complete,
     outcome: complete || finished ? "completed" : "in_progress",
     stop_reason: stopReason,
-    requests,
+    follow_up_requests: requests,
     retry_safe: false,
     pages_fetched: pages,
     truncated: !complete,

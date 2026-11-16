@@ -156,6 +156,21 @@ Added 2026-11-16 after the case 4 to 13 tests. No test changed a wrong record, b
 
 Texts are in `config/runs/texts.json` (`condition_says`, `unnamed_targets`, `set_confirmed_later`, `caller_scope_of`); `max_given_length` in `config/runs/limits.json` bounds a value shown under `given`.
 
+## Run wording, reads and discarding a confirmation
+
+Added 2026-11-16 after the case 4 to 13 tests.
+
+- **A request that cannot be composed** stops with the record's name (left out when the run has none) and one sentence for each violation: which input, and what is wrong with it. The composer's own answer stays under `stop.facts.error`. Sentences are `compose_violations` and `compose_bounds` in `config/runs/texts.json`.
+- **A stop question is ready to show.** It names the member by its short name with the stated value ("Several records of /v1/connections have connectionDetails.type \"WebForPipeline\""). `answer_forms` holds only forms (`token`, `match`); what was read and the candidates are in the sibling `facts` (`records_read`, `list_complete`, `candidates`, `candidate_count`, `candidates_cut_short`, `candidates_are`, and the in-kind facts).
+- **An excluded value that no record has** says what the set would have been: every record, or the records that meet the other stated conditions, with their number. Their values of the member are listed first. Only conditions that need no lookup are counted as "the other conditions".
+- **An empty set from a plain value** that records hold inside a longer text says how many records do, lists their values first, and, where the condition takes a fragment, says to state it as `contains`, `starts_with` or `ends_with`. This is read from the records, not from the person's words: the decision not to interpret operator words in `said` stands.
+- **Child-list reads are counted.** The child list's step reports `reads`, `records_read`, `parents_read` and `parents_matched`. `read` with a step returns the records that step selected, as before; with `records_read: true` it pages every record the step read, and for a child-list step the records read for every parent.
+- **`discard`** is a fifth way to call a run. It is taken only while the run waits for a confirmation: the composed writes are released, their steps become `not_sent`, and the run ends `stopped` with reason `discarded`. Nothing of that confirmation is sent. Writes an earlier confirmation of the same run sent stay as they are and the stop says so. A confirmation is removed from the run when it is confirmed, so a discard can never follow a write of the same confirmation.
+- **Before any write is sent a set confirmation lists `targets` and the requests, not also `items`**, where every entry would read `awaiting_confirmation`. `item_count` stays.
+- **`item` is left out** of a request and of an outcome when the run has no set, instead of being an empty text.
+- **The count of requests in a single call's result is `follow_up_requests`**: the requests made after the first one, to poll or to page. It was `requests`, which read as "nothing was sent" when it was 0.
+- **A runnable plan whose set is written to** says under `set.on_failure` that the confirmation will offer the choice to carry on (`set_carry_on` in `config/planning/texts.json`).
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

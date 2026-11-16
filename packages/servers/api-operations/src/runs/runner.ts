@@ -27,11 +27,11 @@ const messageEnd = pattern(limits.message_end);
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
   | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | InvocationOutcome["status"];
 
-type RunMode = "answers" | "confirm" | "continue" | "read";
+type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
 type ProjectionKey = "select" | "max_items" | "max_bytes";
 
-const runModes: readonly RunMode[] = ["answers", "confirm", "continue", "read"];
+const runModes: readonly RunMode[] = ["answers", "confirm", "continue", "discard", "read"];
 const pausing: readonly StopReason[] = ["paused", "read_budget"];
 const projectionKeys: readonly ProjectionKey[] = ["select", "max_items", "max_bytes"];
 const refSeparator = planningConfig.refs.separator;
@@ -143,6 +143,7 @@ class Execution {
 
   async advance(): Promise<void> {
     this.run.questions = [];
+    if (this.run.items === undefined) this.run.childReads.clear();
     delete this.run.stop;
     for (const input of this.plan.inputs) {
       if (input.binding?.kind === "same_record" && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
@@ -166,11 +167,24 @@ class Execution {
     }
   }
 
-  private async compose(operation: string, values: Readonly<Record<string, unknown>>): Promise<ComposedInvocation> {
+  private async compose(operation: string, values: Readonly<Record<string, unknown>>, record = ""): Promise<ComposedInvocation> {
     const entry = this.deps.corpus.operation(operation)!;
     const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, values });
-    if ("error" in attempt) throw new RunStop("compose_refused", interleave(texts.compose_refused, [operation, "", JSON.stringify(attempt.error)]));
+    if ("error" in attempt) throw new RunStop("compose_refused", interleave(texts.compose_refused, [operation, record.length ? interleave(texts.compose_for_record, [record]) : "", this.violationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
     return attempt.composed;
+  }
+
+  private violationsSay(error: Readonly<Record<string, unknown>>): string {
+    const says: Readonly<Record<string, readonly string[]>> = texts.compose_violations;
+    const bounds: Readonly<Record<string, string>> = texts.compose_bounds;
+    const violations = Array.isArray(error.violations) ? error.violations.filter(isObject) : [];
+    if (!violations.length) return interleave(texts.compose_code, [String(error.code ?? texts.no_code)]);
+    return violations.slice(0, limits.max_values_seen).map((violation) => {
+      const known = says[String(violation.code)];
+      const bound = typeof violation.bound === "string" ? bounds[violation.bound] ?? violation.bound : "";
+      const input = String(violation.path ?? violation.key ?? "");
+      return known === undefined ? interleave(says.other!, [input, String(violation.code)]) : interleave(known, [input, bound]);
+    }).join(texts.sentence_separator);
   }
 
   private async read(operation: string, values: Readonly<Record<string, unknown>>, project: boolean): Promise<InvocationOutcome> {
@@ -739,7 +753,8 @@ class Execution {
 
   private matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, unconfirmed?: readonly ProbeRead[]): RunStop {
     const label = source.collection;
-    const given = JSON.stringify(spec.match ?? spec.id ?? null);
+    const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
+      : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source.records, member), JSON.stringify(value)])).join(texts.match_joiner);
     const qualification = (read.first_page_only ? texts.first_page_only : "") + (source.scope === "caller" && candidates.length === 0 ? texts.caller_scope : "")
       + (candidates.length === 0 ? this.unlistedSentence(step, source, spec, unconfirmed) : "");
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return this.incomplete(label, read);
@@ -760,8 +775,9 @@ class Execution {
     const why = needing === undefined ? interleave(texts.why_step, [step.key]) : interleave(planningConfig.texts.why_goal, [needing.operation, needing.name]);
     return new RunStop(unconfirmed !== undefined ? "id_not_confirmed" : candidates.length === 0 ? "no_match" : "several_matches", ask, {
       ref, kind: "identity", ask, why,
-      answer_forms: {
-        token: listed.length > 0, match: source.match_on.map((member) => shortMember(source.records, member)), records_read: read.records.length, list_complete: read.complete, ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
+      answer_forms: { token: listed.length > 0, match: source.match_on.map((member) => shortMember(source.records, member)) },
+      facts: {
+        records_read: read.records.length, list_complete: read.complete, ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
         ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offered.length, candidates_cut_short: offered.length > listed.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
       },
     });
@@ -823,7 +839,13 @@ class Execution {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
       const seen = where.filter((condition) => condition.value !== undefined || fragmentSays(condition) !== undefined).map((condition) => {
         const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
-        return values.length ? interleave(texts.values_seen, [shortMember(source.records, condition.member), values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
+        const member = shortMember(source.records, condition.member);
+        const plain = typeof condition.value === "string" && condition.compare === compareModes.value && condition.tests === undefined ? normalized(condition.value) : "";
+        const holding = plain.length ? values.filter((value) => normalized(value).includes(plain)) : [];
+        const fragments = step.list?.conditions.find((entry) => entry.member === condition.member)?.basis === undefined;
+        const hint = holding.length ? interleave(texts.part_of_text, [member, JSON.stringify(condition.value), String(read.records.filter((record) => memberValues(record, source.records, condition.member).some((value) => typeof value === "string" && normalized(value).includes(plain))).length)]) + (fragments ? texts.part_of_text_remedy : "") : "";
+        const ordered = [...holding, ...values.filter((value) => !holding.includes(value))];
+        return hint + (ordered.length ? interleave(texts.values_seen, [member, ordered.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "");
       }).join("");
       throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + seen);
     }
@@ -845,9 +867,14 @@ class Execution {
       for (const group of groups.filter((entry) => entry.unmatched.length)) {
         const stop = [source.collection, member, group.unmatched.join(texts.list_separator)];
         if (!excludesValues(condition.alternatives?.operator)) { this.run.notes.push(interleave(group.included, stop)); continue; }
-        const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
+        const local = (entry: SetCondition): boolean => entry !== condition && entry.resource_step === undefined && !(entry.alternatives?.of ?? []).some((alternative) => alternative.resource_step !== undefined);
+        const others = where.filter(local);
+        const meeting = read.records.filter((record) => satisfies(record, source.records, others, new Map()));
+        const valuesOf = (records: readonly unknown[]): string[] => records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String);
+        const values = [...new Set([...valuesOf(meeting), ...valuesOf(read.records)])];
         const seen = values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
-        throw new RunStop("exclusion_unmatched", interleave(group.excluded, stop) + seen);
+        const scope = where.length > 1 ? interleave(texts.exclusion_scope_others, [String(meeting.length)]) : texts.exclusion_scope_all;
+        throw new RunStop("exclusion_unmatched", interleave(group.excluded, [...stop, scope]) + seen);
       }
     }
   }
@@ -899,13 +926,17 @@ class Execution {
     if (child === undefined || step === undefined || list === undefined || list.records !== child.records) throw new RunStop("child_list_unreadable", interleave(texts.child_list_unreadable, [condition.ref]));
     const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
     const kept: unknown[] = [];
+    const seen: unknown[] = [];
     for (const record of records) {
       if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
       const { entries, values } = await this.recordValues(step, source, record);
       const read = await this.readList(step.operation, list.records, list.paging, values, entries);
+      seen.push(...read.records);
       if (read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map()))) kept.push(record);
       else if (!read.complete) throw this.incomplete(collection, read);
     }
+    const before = this.run.childReads.get(step.key);
+    this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen] });
     return kept;
   }
 
@@ -1120,7 +1151,7 @@ class Execution {
           item.steps.set(goal.key, { outcome: "withheld", note: reason });
           throw new RunStop("in_kind_only", reason);
         }
-        const composed = await this.compose(goal.operation, values);
+        const composed = await this.compose(goal.operation, values, item.name);
         if (this.deps.invoker.uncertain(composed, this.context)) {
           this.deps.invoker.release(composed);
           throw new RunStop("uncertain_earlier", uncertainMessage);
@@ -1394,7 +1425,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
         const run = deps.store.create(owner, (id) => ({
           id, owner, request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
+          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
         }));
         return advance(run, context, signal);
       }
@@ -1427,6 +1458,16 @@ export function createRunner(deps: RunnerDependencies): Runner {
           return runView(run, deps, now());
         }
         return advance(run, context, signal);
+      }
+      if (request.discard !== undefined) {
+        const confirmation = run.confirmation;
+        if (run.status !== "needs_confirmation" || confirmation === undefined) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
+        for (const write of confirmation.writes) deps.invoker.release(write.composed);
+        delete run.confirmation;
+        for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = texts.discarded_note; }
+        run.status = "stopped";
+        run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
+        return runView(run, deps, now());
       }
       if (request.confirm !== undefined) {
         const confirmation = run.confirmation;

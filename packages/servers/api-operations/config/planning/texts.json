@@ -133,5 +133,6 @@
   "blocked_unplaceable": [
     "One value for every element of ",
     " was given, but no other input gives that list its elements, so the value could not be placed in the request. Answer an input of the same list with the records it is for."
-  ]
+  ],
+  "set_carry_on": "The run stops at the first record that does not complete. When the set holds more than one record, the confirmation also offers a second digest that carries on past records the service refuses and reports them; pass that one only when the person said, in their own words, to carry on past records that fail."
 }

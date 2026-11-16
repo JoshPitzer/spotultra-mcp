@@ -98,3 +98,10 @@ test("a page still throttled after the configured retries, or asking for a longe
   assert.equal(long.result.stop_reason, "page_refused");
   assert.deepEqual(long.slept, []);
 });
+
+test("a lifecycle result counts the requests made after the first one under a name that says so", async () => {
+  const read = await pages([blocked("45")]);
+  assert.equal(read.result.requests, undefined);
+  assert.equal(typeof read.result.follow_up_requests, "number");
+  assert.ok(read.result.follow_up_requests >= 1);
+});

@@ -120,7 +120,7 @@ test("an ID that no read confirms stops the run with what each read answered and
   assert.equal(result.confirmation, undefined);
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/72", "power-bi/71"]);
   assert.match(result.questions[0].ask, /no read by ID confirmed it: power-bi\/72 HTTP 404, power-bi\/71 HTTP 401\. Nothing was sent\./u);
-  assert.deepEqual(result.questions[0].answer_forms.candidates.map((candidate) => candidate.name), ["Own"]);
+  assert.deepEqual(result.questions[0].facts.candidates.map((candidate) => candidate.name), ["Own"]);
 });
 
 test("a record a write would change is not accepted outside its list on a read under it alone", async () => {
@@ -151,7 +151,7 @@ test("a name that matches nothing still stops with no match, says an unlisted re
 test("a token issued for another list is still refused, and no read by ID is made for it", async () => {
   const { invoker, start } = setup();
   const asked = await start(goal(["power-bi/71"], "data sources on gateway Cloud"), { "g1/path_parameters:gatewayId": { from: "person", said: "gateway Cloud", match: { name: "Cloud" } } });
-  const gateway = asked.questions[0].answer_forms.candidates[0];
+  const gateway = asked.questions[0].facts.candidates[0];
   const refused = await start(goal(["fabric/71"], "delete that one"), { "g1/path_parameters:connectionId": { from: "person", said: "that one", token: gateway.token } });
   assert.equal(refused.status, "stopped");
   assert.equal(refused.stop.reason, "token_unknown");

@@ -230,8 +230,8 @@ test("several groups with one name stop the run with the candidates, and nothing
   const asked = await run({ plan_sha256: made.plan_sha256, ...request });
   assert.equal(asked.status, "needs_answer");
   assert.equal(asked.questions[0].ref, "g1/body:principal.id");
-  assert.equal(asked.questions[0].answer_forms.candidates_are, "matching_records");
-  assert.deepEqual(asked.questions[0].answer_forms.candidates.map((candidate) => candidate.name), ["Finance Analysts", "Finance Analysts"]);
+  assert.equal(asked.questions[0].facts.candidates_are, "matching_records");
+  assert.deepEqual(asked.questions[0].facts.candidates.map((candidate) => candidate.name), ["Finance Analysts", "Finance Analysts"]);
   assert.deepEqual(state.directory, [{ path: "/v1.0/groups", filter: "displayName eq 'Finance Analysts'", select: "id,displayName,mail" }]);
   assert.equal(state.sent.length, 0);
 });

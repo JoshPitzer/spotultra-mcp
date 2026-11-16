@@ -1,13 +1,13 @@
 {
   "zero_match": [
     "No record of ",
-    " matches ",
+    " has ",
     ".",
     ""
   ],
   "several_match": [
     "Several records of ",
-    " match ",
+    " have ",
     ".",
     " The person must choose one."
   ],
@@ -117,8 +117,9 @@
   ],
   "compose_refused": [
     "The request for ",
-    " could not be composed for ",
-    ": "
+    " could not be composed",
+    ": ",
+    ""
   ],
   "token_unknown": [
     "The token for ",
@@ -175,7 +176,8 @@
     "No record of ",
     " has ",
     " equal to ",
-    ", so leaving it out would leave out nothing and the set would be every record. Nothing was sent. Check the value with the person and plan again."
+    ", so leaving it out would leave out nothing and the set would be ",
+    ". Nothing was sent. Check the value with the person and plan again."
   ],
   "included_unmatched": [
     "No record of ",
@@ -187,7 +189,8 @@
     "No record of ",
     " has a ",
     " that ",
-    ", so leaving it out would leave out nothing and the set would be every record. Nothing was sent. Check the fragment with the person and plan again."
+    ", so leaving it out would leave out nothing and the set would be ",
+    ". Nothing was sent. Check the fragment with the person and plan again."
   ],
   "included_fragment_unmatched": [
     "No record of ",
@@ -244,7 +247,7 @@
   ],
   "single_unconfirmed": [
     "One record of ",
-    " matches ",
+    " has ",
     ".",
     " The person must confirm it is the one meant."
   ],
@@ -494,5 +497,85 @@
       " of the ",
       " selected records have no value for it."
     ]
-  }
+  },
+  "match_pair": [
+    "",
+    " ",
+    ""
+  ],
+  "match_joiner": " and ",
+  "match_id": [
+    "the ID ",
+    ""
+  ],
+  "compose_for_record": [
+    " for ",
+    ""
+  ],
+  "compose_code": [
+    "the composer answered ",
+    "."
+  ],
+  "sentence_separator": " ",
+  "compose_violations": {
+    "missing_required": [
+      "",
+      " is required and has no value."
+    ],
+    "wrong_type": [
+      "",
+      " has a value of the wrong type."
+    ],
+    "value_not_permitted": [
+      "",
+      " has a value that is not one of its allowed values."
+    ],
+    "constraint_violated": [
+      "",
+      " does not have ",
+      " its contract asks for."
+    ],
+    "unknown_member": [
+      "",
+      " is not a member the request takes."
+    ],
+    "malformed_value": [
+      "",
+      " has a value that cannot be read."
+    ],
+    "other": [
+      "",
+      " was refused: ",
+      "."
+    ]
+  },
+  "compose_bounds": {
+    "format": "the format",
+    "pattern": "the pattern",
+    "not_values": "a value other than the ones",
+    "min_length": "the least length",
+    "max_length": "the greatest length",
+    "minimum": "the least value",
+    "maximum": "the greatest value",
+    "min_items": "the least number of elements",
+    "max_items": "the greatest number of elements",
+    "max_value_bytes": "the greatest size",
+    "max_values_bytes": "the greatest total size",
+    "max_value_nodes": "the greatest number of parts"
+  },
+  "exclusion_scope_all": "every record",
+  "exclusion_scope_others": [
+    "the ",
+    " records that meet the other stated conditions"
+  ],
+  "part_of_text": [
+    " Records read whose ",
+    " contains ",
+    " inside a longer text: ",
+    ". A plain value is compared with the whole text, so none of them was selected."
+  ],
+  "part_of_text_remedy": " If the person meant part of the text, state the condition as contains, starts_with or ends_with with their words and plan again.",
+  "discarded": "The pending confirmation was discarded at the client's request. Nothing was sent, and the writes it listed are released. Plan again to start over.",
+  "discarded_after_writes": "The pending confirmation was discarded at the client's request. The writes it listed were not sent and are released. Writes this run sent earlier are done and stay as they are; each is listed with its outcome.",
+  "discarded_note": "Not sent, because the confirmation was discarded."
 }

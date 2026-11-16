@@ -53,7 +53,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   let started: number;
   try { started = now(); }
   catch {
-    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.time_limit, requests: 0, retry_safe: false };
+    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.time_limit, follow_up_requests: 0, retry_safe: false };
   }
   let response = input.response;
   let requests = 0;
@@ -61,13 +61,13 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   let selected: SelectedRead | null;
   try { selected = await selectRead(input); }
   catch {
-    return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.reconciliation_contract_unavailable, requests, retry_safe: false };
+    return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
   }
-  if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.location_invalid, requests, retry_safe: false };
+  if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.location_invalid, follow_up_requests: requests, retry_safe: false };
   const definition = selected.definition;
   const expected = completion(definition);
-  if (expected === undefined) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: stopReasons.location_untrackable, requests, retry_safe: false };
-  if (!selected.operation.contract.selectablePaths.includes(expected.path)) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.reconciliation_contract_unavailable, requests, retry_safe: false };
+  if (expected === undefined) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: stopReasons.location_untrackable, follow_up_requests: requests, retry_safe: false };
+  if (!selected.operation.contract.selectablePaths.includes(expected.path)) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
   const retryHeader = definition.target?.retryAfterHeader ?? input.retry_after_header;
   let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? input.limits.default_delay_ms : delay(input.response, input.limits, retryHeader));
   const tracking = (): ReconciliationTracking => ({
@@ -85,7 +85,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     result_complete: false,
     outcome: "in_progress",
     stop_reason: reason,
-    requests,
+    follow_up_requests: requests,
     retry_safe: false,
     polls_fetched: polls,
     retry_after_ms: delayMs,
@@ -132,7 +132,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
       result_complete: true,
       outcome: succeeded ? "completed" : "failed",
       stop_reason: succeeded ? stopReasons.succeeded : stopReasons.operation_failed,
-      requests,
+      follow_up_requests: requests,
       retry_safe: false,
       polls_fetched: polls,
       retry_after_ms: 0,
