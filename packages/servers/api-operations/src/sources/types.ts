@@ -6,7 +6,7 @@ export type ListScope = "tenant" | "caller";
 
 export type PagingMode = "continuation" | "offset" | "none" | "first-page-only";
 
-export type CompareMode = "identity" | "fixed_values" | "value" | "date" | "number";
+export type CompareMode = "identity" | "fixed_values" | "value" | "date" | "number" | "child_list";
 
 export type AppliedMode = "filter" | "after-reading";
 
@@ -178,11 +178,18 @@ export interface ConditionFilter {
   readonly with?: readonly { readonly input: string; readonly value: JsonValue }[];
 }
 
+export interface ChildList {
+  readonly operation: string;
+  readonly records: string;
+  readonly context: readonly ContextBinding[];
+}
+
 export interface ListCondition {
   readonly member: string;
   readonly compare: CompareMode;
   readonly applied: AppliedMode;
   readonly resource?: IdentitySource | GapResource;
+  readonly child?: ChildList;
   readonly enum_ref?: number;
   readonly values?: readonly JsonValue[];
   readonly filter?: ConditionFilter;
@@ -266,6 +273,10 @@ export function isGapResource(resource: IdentitySource | GapResource | undefined
 
 export function isIdentitySource(source: ValueMember["source"]): source is IdentitySource {
   return source !== undefined && "operation" in source && "records" in source;
+}
+
+export function isChildList(source: IdentitySource | ChildList): source is ChildList {
+  return !("identity" in source);
 }
 
 export function isLoaded(entry: LoadedValueSource | ValueSourceFailure | undefined): entry is LoadedValueSource {

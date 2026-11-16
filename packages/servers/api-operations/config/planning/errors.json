@@ -101,6 +101,7 @@
     "where_form": "a date or number condition is stated as an object: one bound, one lower and one upper bound together, a bound with or_absent set to true, or absent set to true alone. This condition takes: ",
     "where_operator": "this condition takes only: ",
     "where_bound": "a date bound is YYYY-MM-DD (the whole day in UTC) or a date-time, read in UTC when it names no zone; a number bound is a JSON number",
+    "where_child": "a child-list condition is stated as an object holding only where, with at least one condition of the named list; it is met when at least one record of that list, read for the record, meets all of them. That list's conditions: ",
     "where_value": "this condition is stated as one value, not as an object",
     "set_not_allowed": "this input cannot take a set",
     "each_not_allowed": "only an input that takes many identities accepts each",

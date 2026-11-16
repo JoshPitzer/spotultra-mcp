@@ -6,7 +6,7 @@ export type Provenance = "person" | "client" | "run";
 
 export type InputState = "stated" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
-export type StepRole = "goal" | "lookup" | "selection" | "condition";
+export type StepRole = "goal" | "lookup" | "selection" | "condition" | "child_list";
 
 export type StepEffect = "read" | "write";
 
@@ -58,7 +58,15 @@ export interface SetCondition {
   readonly resource_step?: string;
   readonly resource_operation?: string;
   readonly token?: string;
+  readonly child?: ChildCondition;
   readonly ref: string;
+}
+
+export interface ChildCondition {
+  readonly step: string;
+  readonly operation: string;
+  readonly records: string;
+  readonly where: readonly SetCondition[];
 }
 
 export type Binding =

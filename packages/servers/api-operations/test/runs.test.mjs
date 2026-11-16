@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, context, fakeInvoker, items, listHandlers, otherContext, planningCorpus, workspaces } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, context, fakeInvoker, items, listHandlers, otherContext, planningCorpus, refreshes, refreshHandlers, workspaces } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -751,4 +751,101 @@ test("confirming a date-selected set writes only the selected records", async ()
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["d-1"]);
+});
+
+const failedRefresh = {
+  "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } },
+  "g1/path_parameters:datasetId": { from: "person", said: "every dataset whose refresh history has a record with status Failed", set: { where: { "power-bi/183": { where: { status: "Failed" } } } } },
+};
+const refreshGoal = goal(["power-bi/184"], "refresh every dataset in workspace ABC that has a failed refresh");
+const names = (view) => view.confirmation.set.targets.map((target) => target.name);
+const historyReads = (invoker) => writes(invoker, "power-bi/183").map((call) => call.values["path:datasetId"]);
+
+test("a child-list condition reads the parent list once and each parent's child list once, and selects only parents with a matching child record", async () => {
+  const { invoker, start, call } = setup(refreshHandlers());
+  const pending = await start(refreshGoal, failedRefresh);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(writes(invoker, "power-bi/160").length, 1);
+  assert.deepEqual(historyReads(invoker), ["d-sales", "d-costs", "d-new", "d-margins"]);
+  assert.ok(writes(invoker, "power-bi/183").every((read) => read.values["path:groupId"] === "g-abc" && read.values["query:$top"] === undefined));
+  assert.deepEqual([pending.confirmation.set.count, names(pending)], [2, ["Sales", "Margins"]]);
+  assert.equal(writes(invoker, "power-bi/184").length, 0);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "power-bi/184").map((write) => write.values["path:datasetId"]), ["d-sales", "d-margins"]);
+  assert.equal(writes(invoker, "power-bi/160").length, 1);
+  assert.equal(writes(invoker, "power-bi/183").length, 4);
+});
+
+test("a parent with no child records is not selected, and no matching child record anywhere is an empty set", async () => {
+  const some = setup(refreshHandlers());
+  const answers = { ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said: "every dataset with a Completed refresh", set: { where: { "power-bi/183": { where: { status: "Completed" } } } } } };
+  const pending = await some.start(refreshGoal, answers);
+  assert.deepEqual(names(pending), ["Sales", "Costs"]);
+  const none = setup(refreshHandlers({ "power-bi/183": () => completed({ value: [] }) }));
+  const empty = await none.start(refreshGoal, failedRefresh);
+  assert.equal(empty.status, "stopped");
+  assert.equal(empty.stop.reason, "empty_set");
+  assert.equal(writes(none.invoker, "power-bi/184").length, 0);
+});
+
+test("a child-list condition is applied with the record's own conditions and reads child lists only for the records those leave", async () => {
+  const { invoker, start } = setup(refreshHandlers());
+  const answers = { ...failedRefresh, "g1/path_parameters:datasetId": { from: "person", said: "the dataset named Margins if it has a Failed ViaApi refresh after 2 November", set: { where: { name: "margins", "power-bi/183": { where: { status: "Failed", refreshType: "ViaApi", startTime: { after: "2026-11-02" } } } } } } };
+  const pending = await start(refreshGoal, answers);
+  assert.deepEqual(names(pending), ["Margins"]);
+  assert.deepEqual(historyReads(invoker), ["d-margins"]);
+});
+
+test("an unfinished child read stops the run unless a record read from it already matches", async () => {
+  const partial = (matching) => refreshHandlers({ "power-bi/183": (values) => completed({ value: refreshes[values["path:datasetId"]] }, { complete: values["path:datasetId"] === matching ? false : true }) });
+  const kept = setup(partial("d-sales"));
+  const pending = await kept.start(refreshGoal, failedRefresh);
+  assert.deepEqual(names(pending), ["Sales", "Margins"]);
+  const undecided = setup(partial("d-costs"));
+  const stopped = await undecided.start(refreshGoal, failedRefresh);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "list_incomplete");
+  assert.match(stopped.stop.detail, /datasets\/\{datasetId\}\/refreshes/u);
+  assert.equal(writes(undecided.invoker, "power-bi/184").length, 0);
+});
+
+test("the list read budget pauses a run before anything is written, and continuing reads only what is left", async () => {
+  const many = Array.from({ length: runLimits.max_list_reads + 5 }, (_, index) => ({ id: `d-${index}`, name: `Dataset ${index}` }));
+  const failing = new Set(["d-3", `d-${runLimits.max_list_reads + 2}`]);
+  const { invoker, start, call } = setup(refreshHandlers({
+    "power-bi/160": () => completed({ value: many }),
+    "power-bi/183": (values) => completed({ value: failing.has(values["path:datasetId"]) ? [{ status: "Failed" }] : [{ status: "Completed" }] }),
+  }));
+  const paused = await start(refreshGoal, failedRefresh);
+  assert.equal(paused.status, "paused");
+  assert.equal(paused.stop.reason, "read_budget");
+  assert.match(paused.stop.detail, new RegExp(`Paused after reading ${runLimits.max_list_reads} lists`, "u"));
+  assert.deepEqual(paused.stop.facts, { lists_read: runLimits.max_list_reads, limit: runLimits.max_list_reads, resumable: true });
+  assert.equal(historyReads(invoker).length, runLimits.max_list_reads - 2);
+  assert.equal(writes(invoker, "power-bi/184").length, 0);
+  const pending = await call({ run_id: paused.run_id, continue: true });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(names(pending), ["Dataset 3", `Dataset ${runLimits.max_list_reads + 2}`]);
+  const reads = historyReads(invoker);
+  assert.equal(reads.length, many.length);
+  assert.equal(new Set(reads).size, many.length);
+  assert.equal(writes(invoker, "power-bi/160").length, 1);
+});
+
+test("child reads pause on the call's time budget and are not sent again when the run continues", async () => {
+  const corpus = planningCorpus();
+  let clock = 0;
+  const invoker = fakeInvoker(refreshHandlers({ "power-bi/183": (values) => { clock += runLimits.call_budget_ms; return completed({ value: refreshes[values["path:datasetId"]] }); } }));
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), now: () => clock, sleep: async () => {} });
+  const built = await buildPlan(corpus, parsePlanRequest({ goal: refreshGoal, answers: failedRefresh }));
+  const paused = await runner.handle({ plan_sha256: built.plan_sha256, goal: refreshGoal, answers: failedRefresh }, context, signal);
+  assert.equal(paused.status, "paused");
+  assert.equal(paused.stop.reason, "paused");
+  assert.deepEqual(historyReads(invoker), ["d-sales", "d-costs"]);
+  let last = paused;
+  for (let calls = 0; last.status === "paused" && calls < 4; calls += 1) last = await runner.handle({ run_id: paused.run_id, continue: true }, context, signal);
+  assert.equal(last.status, "needs_confirmation");
+  assert.deepEqual(names(last), ["Sales", "Margins"]);
+  assert.deepEqual(historyReads(invoker), ["d-sales", "d-costs", "d-new", "d-margins"]);
 });

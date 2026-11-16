@@ -25,13 +25,14 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "set_too_large" | "record_condition_ambiguous" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "read";
 
 type ProjectionKey = "select" | "max_items" | "max_bytes";
 
 const runModes: readonly RunMode[] = ["answers", "confirm", "continue", "read"];
+const pausing: readonly StopReason[] = ["paused", "read_budget"];
 const projectionKeys: readonly ProjectionKey[] = ["select", "max_items", "max_bytes"];
 const refSeparator = planningConfig.refs.separator;
 const uncertainMessage = executionConfig.invoke.uncertain_message;
@@ -77,6 +78,7 @@ async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise
 class Execution {
   private readonly deadline: number;
   private nextWriteAt = 0;
+  private listReads = 0;
   private readonly allowed = new Map<number, readonly JsonValue[]>();
 
   constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>) {
@@ -116,7 +118,7 @@ class Execution {
       if (error instanceof RunStop) {
         this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
         if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = "needs_answer"; }
-        else this.run.status = error.reason === "paused" ? "paused" : "stopped";
+        else this.run.status = pausing.includes(error.reason) ? "paused" : "stopped";
         return;
       }
       throw error;
@@ -306,6 +308,8 @@ class Execution {
     const key = canonical([operation, values]);
     const cached = this.run.reads.get(key);
     if (cached !== undefined) return cached;
+    if (this.listReads >= limits.max_list_reads) throw new RunStop("read_budget", interleave(texts.read_budget, [String(this.listReads)]), undefined, undefined, { lists_read: this.listReads, limit: limits.max_list_reads, resumable: true });
+    this.listReads += 1;
     const all: unknown[] = [];
     let complete = true;
     let pages = 0;
@@ -728,7 +732,8 @@ class Execution {
 
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {
     const setInput = this.input(step.key);
-    const where: readonly SetCondition[] = setInput?.binding?.kind === "set" ? setInput.binding.where : [];
+    const stated: readonly SetCondition[] = setInput?.binding?.kind === "set" ? setInput.binding.where : [];
+    const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
     if (!read.complete) throw this.incomplete(source.collection, read);
     const resolved = new Map<string, JsonValue>();
     for (const condition of where) {
@@ -737,7 +742,7 @@ class Execution {
       const selection = this.run.selections.get(condition.resource_step);
       if (selection !== undefined) resolved.set(condition.resource_step, selection.identities[0]!);
     }
-    const unsupplied = (record: unknown): boolean => { const origin = this.origin(record); return origin !== undefined && where.some((condition) => !origin.members.has(condition.member)); };
+    const unsupplied = (record: unknown): boolean => { const origin = this.origin(record); return origin !== undefined && stated.some((condition) => !origin.members.has(condition.member)); };
     const undecided = read.records.filter(unsupplied).map((record) => recordName(record, source));
     const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step));
     let records = read.records.filter((record) => !unsupplied(record)).filter((record) => satisfies(record, source.records, where.filter((entry) => !pending.includes(entry)), resolved));
@@ -752,6 +757,7 @@ class Execution {
       }
       records = records.filter((record) => satisfies(record, source.records, where.filter((entry) => !unread.has(entry)), perRecord.get(record) ?? resolved));
     }
+    for (const condition of stated) if (condition.compare === compareModes.child_list) records = await this.childMatches(source, records, condition);
     const member = setInput === undefined ? undefined : this.memberDocument(setInput);
     const selectedBy = where.map((condition) => condition.member);
     let excluded: Selection["excluded"];
@@ -775,19 +781,42 @@ class Execution {
     };
   }
 
+  private async recordValues(step: PlanStep, source: IdentitySource, record: unknown): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
+    const entries: MemberValue[] = [];
+    for (const input of this.plan.inputs) {
+      if (input.step !== step.key) continue;
+      const value = input.binding?.kind === "record_member" ? this.bound(record, source.records, input.binding.member, input.ref) : this.resolveBinding(input, input.binding);
+      if (value !== undefined) entries.push({ member: input.member, value });
+    }
+    return { entries, values: assemble(entries, await this.slots(step.operation)) };
+  }
+
+  private async childMatches(source: IdentitySource, records: readonly unknown[], condition: SetCondition): Promise<unknown[]> {
+    const child = condition.child;
+    const step = child === undefined ? undefined : this.step(child.step);
+    const list = step?.list;
+    if (child === undefined || step === undefined || list === undefined || list.records !== child.records) throw new RunStop("child_list_unreadable", interleave(texts.child_list_unreadable, [condition.ref]));
+    const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
+    const kept: unknown[] = [];
+    for (const record of records) {
+      if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+      const { entries, values } = await this.recordValues(step, source, record);
+      const read = await this.readList(step.operation, list.records, list.paging, values, entries);
+      if (read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map()))) kept.push(record);
+      else if (!read.complete) throw this.incomplete(collection, read);
+    }
+    return kept;
+  }
+
   private async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition): Promise<Map<unknown, JsonValue> | undefined> {
     const step = this.step(condition.resource_step!);
     const resource = step?.source;
     if (step === undefined || resource === undefined) return undefined;
     const targets = new Map<unknown, JsonValue>();
-    const bound = this.plan.inputs.filter((input) => input.step === step.key);
     for (const record of records) {
-      const entries: MemberValue[] = [];
-      for (const input of bound) {
-        const value = input.binding?.kind === "record_member" ? this.bound(record, source.records, input.binding.member, input.ref) : this.resolveBinding(input, input.binding);
-        if (value !== undefined) entries.push({ member: input.member, value });
-      }
-      const read = this.unique(await this.readList(step.operation, resource.records, resource.paging, assemble(entries, await this.slots(step.operation)), entries), resource);
+      if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+      const { entries, values } = await this.recordValues(step, source, record);
+      const read = this.unique(await this.readList(step.operation, resource.records, resource.paging, values, entries), resource);
       const spec = step.condition_match ?? {};
       const candidates = lookupCandidates(read.records, resource, spec, await this.narrowing(resource), []);
       if (candidates.length === 0 && !read.complete) throw this.incomplete(resource.collection, read);

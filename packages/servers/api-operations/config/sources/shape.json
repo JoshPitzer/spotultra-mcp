@@ -60,7 +60,8 @@
       "fixed_values",
       "value",
       "date",
-      "number"
+      "number",
+      "child_list"
     ],
     "applied": [
       "filter",
@@ -444,8 +445,31 @@
         "fixed_values": "condition_fixed_values",
         "value": "condition_value",
         "date": "condition_ordered",
-        "number": "condition_ordered"
+        "number": "condition_ordered",
+        "child_list": "condition_child_list"
       }
+    },
+    "condition_child_list": {
+      "required": {
+        "member": "pattern:response_address",
+        "compare": "vocabulary:compare",
+        "child": "object:child_source",
+        "applied": "vocabulary:applied",
+        "basis": "text"
+      }
+    },
+    "child_source": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "records": "pattern:response_address",
+        "context": "list:object:child_context"
+      }
+    },
+    "child_context": {
+      "one_of": [
+        "context_from",
+        "context_record"
+      ]
     },
     "condition_identity": {
       "required": {

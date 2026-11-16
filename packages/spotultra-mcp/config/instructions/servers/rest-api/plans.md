@@ -24,7 +24,7 @@ Establish what the user needs, in their own words. The plan carries it. Do not f
 | `match` | One record the user named | `{"from":"person","said":"...","match":{"displayName":"ABC"}}`, using only the members the question lists. Each value must appear in `said`. Matching is whole-value equality, ignoring case. |
 | `id` | One record the user gave by ID | `{"from":"person","said":"...","id":"<the id>"}`. The ID must appear in `said`; an ID inside a URL the user gave counts. |
 | `token` | A record or handle a run returned | `{"from":"person","said":"...","token":"<token>"}` for the user's choice among candidates, or `"from":"run"` for a handle. Pass the token unchanged. |
-| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. A condition whose name contains `[]`, such as `"tags[].displayName"` or `"admins[]"`, reads a field inside a list on the record: the record is selected when an element has the value, and a record whose list is empty or missing is not. Conditions inside the same list must all be met by one element of it. A condition whose value is another record (its compare is identity) takes the record's ID as a plain string, compared with each record as stated, or its name as `{"match":{...}}`, looked up in that record's list. A condition whose compare is `date` or `number` is stated as an object, described under "Date and number conditions" below. Goal inputs only. |
+| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. A condition whose name contains `[]`, such as `"tags[].displayName"` or `"admins[]"`, reads a field inside a list on the record: the record is selected when an element has the value, and a record whose list is empty or missing is not. Conditions inside the same list must all be met by one element of it. A condition whose value is another record (its compare is identity) takes the record's ID as a plain string, compared with each record as stated, or its name as `{"match":{...}}`, looked up in that record's list. A condition whose compare is `date` or `number` is stated as an object, described under "Date and number conditions" below. A condition whose compare is `child_list` is about another list read for each record, described under "Conditions on a list read for each record" below. Goal inputs only. |
 | `each` | Several named records for an input that takes a list | `"each":[{"match":{...}},{"id":"..."}]`. Only where the question offers `each`. |
 | `same_as` | The same record as another input of the plan | `"same_as":"g1/path_parameters:workspaceId"`. The target must be read from the same list; the question lists the valid targets. |
 | `value` | A free value or one of a fixed list | `"value":"ABC"`. A name or other identifying value must appear in `said`. |
@@ -48,6 +48,21 @@ A `set` question lists each condition with its `compare`. A condition whose `com
 - A value that cannot be read as a date or a number meets no bound.
 - A bound need not appear in `said`. Convert what the person said ("since January", "older than 90 days") to an absolute date or number yourself when you plan, and tell the person the resolved bound: the confirmation shows it next to their words, with the count and names of the selected records, before anything is written.
 - There is no "equal to" for a date or a number, and these conditions are never sent as a filter to the service: the list is read to its end and the bound is applied to its records.
+
+## Conditions on a list read for each record
+
+Some records have a list of their own that only a second read returns: a dataset's refresh history, a workspace's items. A `set` question lists each such list as a condition whose `compare` is `child_list`. Its name is the list's operation ID, and `list` gives the operation's name.
+
+State it as `where` holding conditions of that list:
+
+`"set":{"where":{"power-bi/183":{"where":{"status":"Failed"}}}}`
+
+- A record is selected when **at least one** record of its list meets all the conditions inside `where`. A record whose list is empty is not selected.
+- It never means the latest record, every record or no record. "Datasets whose last refresh failed" cannot be planned this way: this selects datasets with any failed refresh in the history the service returns. Tell the person what it selects, or do not use it.
+- Inside `where`, use the conditions the question lists for that list, each in its own form: a value, or the date and number operators. Every value must be in `said`, as elsewhere. Where the question names a list without its conditions, an answer naming the list is refused with their names.
+- It can stand beside the record's own conditions in the same `where`. Those are applied first.
+- The run reads the list once for each record left, so a large set costs many reads. A run that pauses with `read_budget`, or on its time budget, is continued with `continue`; nothing is read twice and nothing has been written by then unless the run's steps say so.
+- A list the service returns only in part by default, such as a refresh history limited to its most recent entries, is tested over what it returns.
 
 ## Limits today
 

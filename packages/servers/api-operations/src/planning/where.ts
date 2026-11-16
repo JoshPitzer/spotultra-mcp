@@ -64,6 +64,14 @@ function listed(words: readonly string[]): string {
   return words.join(texts.list_separator);
 }
 
+export function parseChild(given: JsonValue, ref: string, compare: CompareMode, names: readonly string[]): Readonly<Record<string, JsonValue>> {
+  const allowed = operatorsFor(compare);
+  const entries = isObject(given) ? Object.entries(given as Readonly<Record<string, JsonValue>>) : [];
+  const inner = entries.length === 1 && allowed.includes(entries[0]![0]) ? entries[0]![1] : undefined;
+  if (!isObject(inner) || Object.keys(inner).length === 0) formInvalid(ref, reasons.where_child + listed(names));
+  return inner as Readonly<Record<string, JsonValue>>;
+}
+
 export function parseTests(given: JsonValue, ref: string, compare: CompareMode): Pick<SetCondition, "tests" | "or_absent"> {
   const allowed = operatorsFor(compare);
   const form = (): never => formInvalid(ref, reasons.where_form + listed(allowed));

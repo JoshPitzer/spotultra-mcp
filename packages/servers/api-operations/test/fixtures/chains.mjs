@@ -261,6 +261,44 @@ const operations = {
   "power-bi/74": { name: "Gateways_Rename", effect: "write", path: "/v1.0/myorg/gateways/{gatewayId}", members: [member("path_parameters:gatewayId", true, "identity", { source: sources.gateways }), member("body:name", true, "person")] },
 };
 
+sources.datasets = source("power-bi/160", "/v1.0/myorg/groups/{groupId}/datasets", { name: "response:value[].name", match_on: ["response:value[].name"], context: [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }] });
+
+const datasetPath = [member("path_parameters:groupId", true, "identity", { source: sources.groups }), member("path_parameters:datasetId", true, "identity", { source: sources.datasets })];
+
+function childList(operation, context = [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }, { input: "path_parameters:datasetId", from_member: "response:value[].id" }]) {
+  return { member: "response:value[].id", compare: "child_list", child: { operation, records: "response:value[]", context }, applied: "after-reading", basis: "rule:child-list" };
+}
+
+Object.assign(operations, {
+  "power-bi/160": {
+    name: "Datasets_GetDatasetsInGroup", effect: "read", path: "/v1.0/myorg/groups/{groupId}/datasets",
+    members: [member("path_parameters:groupId", true, "identity", { source: sources.groups })],
+    lists: [list("response:value[]", ["response:value[].name"], [
+      { member: "response:value[].name", compare: "value", applied: "after-reading" },
+      { member: "response:value[].isRefreshable", compare: "fixed_values", values: [false, true], applied: "after-reading" },
+      childList("power-bi/183"),
+      childList("power-bi/185"),
+      childList("power-bi/186", [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }]),
+    ])],
+  },
+  "power-bi/183": {
+    name: "Datasets_GetRefreshHistoryInGroup", effect: "read", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/refreshes",
+    members: [...datasetPath, member("query_parameters:$top", false, "option")],
+    lists: [list("response:value[]", ["response:value[].refreshType"], [
+      { member: "response:value[].refreshType", compare: "fixed_values", values: ["Scheduled", "OnDemand", "ViaApi"], applied: "after-reading" },
+      { member: "response:value[].startTime", compare: "date", applied: "after-reading" },
+      { member: "response:value[].status", compare: "value", applied: "after-reading" },
+      { member: "response:value[].requestId", compare: "identity", resource: { gap: "unselectable-identity", basis: "rule:test" }, applied: "after-reading" },
+    ])],
+  },
+  "power-bi/184": { name: "Datasets_RefreshDatasetInGroup", effect: "write", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/refreshes", members: datasetPath },
+  "power-bi/185": { name: "Datasets_GetDatasourcesInGroup", effect: "read", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/datasources", members: datasetPath },
+  "power-bi/186": {
+    name: "Datasets_GetParametersInGroup", effect: "read", path: "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/parameters", members: datasetPath,
+    lists: [list("response:value[]", ["response:value[].name"], [{ member: "response:value[].name", compare: "value", applied: "after-reading" }])],
+  },
+});
+
 export function documentOf(id) {
   const [plane, number] = id.split("/");
   const entry = operations[id];
@@ -370,6 +408,23 @@ export const items = [
 export const folders = [{ id: "f-1", displayName: "Q1" }, { id: "f-2", displayName: "Archive" }];
 export const groups = [{ id: "g-abc", name: "ABC" }, { id: "g-xyz", name: "XYZ" }, { id: "g-other", name: "Other" }];
 export const reports = [{ id: "r-1", name: "Sales" }, { id: "r-2", name: "Costs" }, { id: "r-3", name: "Margins" }];
+
+export const datasets = [{ id: "d-sales", name: "Sales" }, { id: "d-costs", name: "Costs" }, { id: "d-new", name: "New" }, { id: "d-margins", name: "Margins" }];
+export const refreshes = {
+  "d-sales": [{ refreshType: "Scheduled", status: "Completed", startTime: "2026-11-02T06:00:00Z" }, { refreshType: "Scheduled", status: "Failed", startTime: "2026-11-01T06:00:00Z" }],
+  "d-costs": [{ refreshType: "OnDemand", status: "Completed", startTime: "2026-11-02T06:00:00Z" }],
+  "d-new": [],
+  "d-margins": [{ refreshType: "ViaApi", status: "failed", startTime: "2026-11-03T06:00:00Z" }],
+};
+
+export function refreshHandlers(overrides = {}) {
+  return listHandlers({
+    "power-bi/160": () => completed({ value: datasets }),
+    "power-bi/183": (values) => completed({ value: refreshes[values["path:datasetId"]] ?? [] }),
+    "power-bi/184": () => completed(null),
+    ...overrides,
+  });
+}
 
 export function listHandlers(overrides = {}) {
   return {

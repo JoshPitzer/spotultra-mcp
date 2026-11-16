@@ -18,6 +18,7 @@
   "throttle_max_retries": 3,
   "throttle_max_wait_ms": 30000,
   "max_set_size": 200,
+  "max_list_reads": 500,
   "in_kind_max_reads": 50,
   "max_values_seen": 20,
   "max_candidates": 20,

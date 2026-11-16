@@ -48,6 +48,14 @@
     "Paused for throttling: the service asked to wait ",
     " ms."
   ],
+  "read_budget": [
+    "Paused after reading ",
+    " lists in this call, the most one call reads. Continue the run to go on: lists already read are not read again. A condition on a list read for each record costs one read per record."
+  ],
+  "child_list_unreadable": [
+    "The list read for each record by the condition ",
+    " is not part of this plan, so no record can be tested against it. Nothing was concluded from it; plan again."
+  ],
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",

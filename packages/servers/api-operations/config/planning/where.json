@@ -4,7 +4,8 @@
     "after": { "compare": ["date"], "primitive": "greater", "bound": "lower" },
     "below": { "compare": ["number"], "primitive": "less", "bound": "upper" },
     "above": { "compare": ["number"], "primitive": "greater", "bound": "lower" },
-    "absent": { "compare": ["date", "number"], "primitive": "absent" }
+    "absent": { "compare": ["date", "number"], "primitive": "absent" },
+    "where": { "compare": ["child_list"], "primitive": "some" }
   },
   "or_absent": "or_absent",
   "date": {

@@ -4,5 +4,5 @@ export { compareModes, interleave } from "./shape.js";
 export { valueSourceLayerView, valueSourceView } from "./view.js";
 export { gapLayerView, loadGaps, type GapLayer, type GapOperation } from "./gaps.js";
 export { kinLayerView, loadKin, type KinInput, type KinLayer, type KinList, type KinMember, type KinOperation, type KinRead, type KinStatus, type KinValue, type KinWhere, type KinWrite } from "./kin.js";
-export { isGapResource, isIdentitySource, isLoaded } from "./types.js";
+export { isChildList, isGapResource, isIdentitySource, isLoaded } from "./types.js";
 export type * from "./types.js";

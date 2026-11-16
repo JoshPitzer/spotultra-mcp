@@ -129,3 +129,21 @@ test("date and number conditions load, and one that carries a filter is refused 
   assert.match(problems["fabric/2"], /unknown value "range"/u);
   assert.equal(layer.operation("fabric/1").document.spotultra_id, "1");
 });
+
+test("a child-list condition loads, and one without its child list or with a value of its own is refused for that operation only", async () => {
+  const loaded = await loadValueSources(reader({}), operations);
+  assert.equal(loaded.status, "available");
+  const child = loaded.operation("power-bi/160").document.lists[0].conditions.find((condition) => condition.compare === "child_list");
+  assert.equal(child.child.operation, "power-bi/183");
+  const bare = structuredClone(documentOf("power-bi/160"));
+  delete bare.lists[0].conditions.find((condition) => condition.compare === "child_list").child;
+  const unbound = structuredClone(documentOf("power-bi/160"));
+  unbound.lists[0].conditions.find((condition) => condition.compare === "child_list").child.context = [{ input: "path_parameters:datasetId", when_absent: "resolve-independently" }];
+  const first = await loadValueSources(reader({ documents: { "power-bi/160": bare } }), operations);
+  assert.equal(first.status, "degraded");
+  assert.match(first.failures.find((failure) => failure.id === "power-bi/160").problem, /child/u);
+  const second = await loadValueSources(reader({ documents: { "power-bi/160": unbound } }), operations);
+  assert.equal(second.status, "degraded");
+  assert.deepEqual(second.failures.map((failure) => failure.id), ["power-bi/160"]);
+  assert.equal(second.operation("power-bi/183").document.spotultra_id, "183");
+});

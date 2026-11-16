@@ -85,6 +85,15 @@
     "The condition's resource is not listed by any operation (gap ",
     ")."
   ],
+  "blocked_child_list": [
+    "The list ",
+    " read for each record is not described in the corpus, so its conditions cannot be stated."
+  ],
+  "blocked_child_unbound": [
+    "The corpus binds no input of ",
+    " from the record, so it cannot be read for each record."
+  ],
+  "child_list_says": "A child_list condition is about another list, read once for each record of this one. State it as {\"<member>\": {\"where\": {...}}} with conditions of that list. A record is selected when at least one record of that list meets all of them; a record with no records in that list is not selected. It never means the latest record of that list, so do not use it for 'the last one'. Where a list's conditions are not shown, an answer naming the list is refused with their names.",
   "list_separator": ", ",
   "input_label": [
     "",

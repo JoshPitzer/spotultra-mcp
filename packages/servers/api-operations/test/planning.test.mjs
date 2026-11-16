@@ -374,3 +374,83 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
   assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value" });
 });
+
+const datasetRef = "g1/path_parameters:datasetId";
+const inGroup = { "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } } };
+
+function datasetSet(where, said = "every dataset whose refresh history has a record with status Failed") {
+  return plan(goal(["power-bi/184"], "refresh every dataset in workspace ABC that has a failed refresh"), { ...inGroup, [datasetRef]: { from: "person", said, set: { where } } });
+}
+
+test("a set question offers each child list of the records with that list's own conditions", async () => {
+  const result = await plan(goal(["power-bi/184"], "refresh datasets"), inGroup);
+  const set = result.questions.find((question) => question.ref === datasetRef).answer_forms.set;
+  assert.match(set.child_list, /at least one record/u);
+  assert.match(set.child_list, /never means the latest/u);
+  const offered = set.conditions.filter((condition) => condition.compare === "child_list");
+  assert.deepEqual(offered.map((condition) => condition.member), ["power-bi/183", "power-bi/186"]);
+  const history = offered[0];
+  assert.equal(history.list, "Datasets_GetRefreshHistoryInGroup");
+  assert.deepEqual(history.operators, ["where"]);
+  assert.equal(history.or_absent, undefined);
+  assert.deepEqual(history.conditions.map((condition) => [condition.member, condition.compare]), [["refreshType", "fixed_values"], ["startTime", "date"], ["status", "value"]]);
+  assert.deepEqual(history.conditions[0].values, ["Scheduled", "OnDemand", "ViaApi"]);
+  assert.deepEqual(history.conditions[1].operators, ["before", "after", "absent"]);
+});
+
+test("a child-list condition on power-bi/160 against its refresh history power-bi/183 gives a runnable plan", async () => {
+  const result = await datasetSet({ "power-bi/183": { where: { status: "Failed" } } });
+  assert.equal(result.runnable, true, JSON.stringify(result.blocked) + JSON.stringify(result.questions));
+  const where = input(result, datasetRef).binding.where;
+  assert.equal(where.length, 1);
+  const childRef = `${datasetRef}/where:power-bi/183`;
+  assert.deepEqual([where[0].member, where[0].compare, where[0].applied], ["response:value[].id", "child_list", "after-reading"]);
+  assert.deepEqual(where[0].child, {
+    step: childRef, operation: "power-bi/183", records: "response:value[]",
+    where: [{ member: "response:value[].status", compare: "value", applied: "after-reading", ref: `${childRef}/where:status`, value: "Failed" }],
+  });
+  const step = result.steps.find((entry) => entry.key === childRef);
+  assert.deepEqual([step.operation, step.role, step.effect, step.source], ["power-bi/183", "child_list", "read", undefined]);
+  assert.deepEqual([...step.after].sort(), [datasetRef, "g1/path_parameters:groupId"]);
+  assert.deepEqual(input(result, `${childRef}/path_parameters:datasetId`).binding, { kind: "record_member", member: "response:value[].id" });
+  assert.deepEqual(input(result, `${childRef}/path_parameters:groupId`).binding, { kind: "context", ref: `${datasetRef}/path_parameters:groupId` });
+  assert.equal(input(result, `${childRef}/query_parameters:$top`), undefined);
+  assert.equal(result.steps.filter((entry) => entry.operation === "power-bi/160").length, 1);
+});
+
+test("a child-list condition combines with the record's own conditions and takes the child list's date, number and fixed-value forms", async () => {
+  const result = await datasetSet({ isRefreshable: true, "power-bi/183": { where: { status: "Failed", refreshType: "scheduled", startTime: { after: "2026-11-01" } } } }, "every refreshable dataset with a Failed scheduled refresh this month, isRefreshable true");
+  assert.equal(result.runnable, true);
+  const where = input(result, datasetRef).binding.where;
+  assert.deepEqual(where.map((condition) => condition.compare), ["fixed_values", "child_list"]);
+  assert.deepEqual(where[1].child.where.map((condition) => [condition.member, condition.value, condition.tests]), [
+    ["response:value[].status", "Failed", undefined],
+    ["response:value[].refreshType", "Scheduled", undefined],
+    ["response:value[].startTime", undefined, [{ operator: "after", operand: "2026-11-01" }]],
+  ]);
+});
+
+test("a child-list condition refuses anything but where with stated conditions of the child list", async () => {
+  const refused = async (where, pattern, code = "answer_form_invalid") => assert.rejects(datasetSet(where), (error) => error.code === code && pattern.test(error.message), JSON.stringify(where));
+  await refused({ "power-bi/183": "Failed" }, /holding only where.*refreshType, startTime, status/u);
+  await refused({ "power-bi/183": { where: {} } }, /at least one condition/u);
+  await refused({ "power-bi/183": { latest: { status: "Failed" } } }, /holding only where/u);
+  await refused({ "power-bi/183": { where: { status: "Failed" }, or_absent: true } }, /holding only where/u);
+  await refused({ "power-bi/183": { where: { state: "Failed" } } }, /may name only these conditions: refreshType, startTime, status$/u);
+  await refused({ "power-bi/183": { where: { requestId: "abc" } } }, /may name only these conditions: refreshType, startTime, status$/u);
+  await refused({ "power-bi/183": { where: { "power-bi/183": { where: { status: "Failed" } } } } }, /may name only these conditions/u);
+  await refused({ "power-bi/183": { where: { status: "Cancelled" } } }, /power-bi\/183\/where:status/u, "answer_not_stated");
+  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only these conditions: name, isRefreshable, power-bi\/183, power-bi\/185, power-bi\/186$/u);
+  await assert.rejects(plan(goal(["power-bi/184"], "refresh"), { ...inGroup, [datasetRef]: { from: "person", said: "status Failed", set: { where: { "power-bi/183": { where: { status: "Failed" } } } } }, [`${datasetRef}/where:power-bi/183`]: { from: "person", said: "Failed", value: "Failed" } }), (error) => error.code === "answer_ref_unknown");
+});
+
+test("a child list the corpus does not describe, or binds nothing of from the record, blocks the plan", async () => {
+  const undescribed = await datasetSet({ "power-bi/185": { where: { name: "Failed" } } });
+  assert.equal(undescribed.runnable, false);
+  assert.deepEqual(undescribed.blocked.map((entry) => [entry.ref, entry.reason]), [[`${datasetRef}/where:power-bi/185`, "child_list"]]);
+  assert.match(undescribed.blocked[0].detail, /power-bi\/185.*not described/u);
+  const unbound = await datasetSet({ "power-bi/186": { where: { name: "Failed" } } });
+  assert.equal(unbound.runnable, false);
+  assert.match(unbound.blocked[0].detail, /binds no input of power-bi\/186 from the record/u);
+  assert.equal(unbound.steps.some((step) => step.role === "child_list"), false);
+});
