@@ -88,7 +88,11 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     };
     const variants = isObject(document) && Array.isArray(document.response_variants) ? document.response_variants as readonly { readonly lifecycle?: { readonly kind?: unknown } }[] : [];
     const accepted_only = isObject(document) && document.effect === planningConfig.formats.accepted_only.effect && variants.length > 0 && variants.every((variant) => accepts.includes(String(variant.lifecycle?.kind)));
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only });
+    const credential = (name: string): boolean => {
+      const key = slotKeyOf(name, open);
+      return key !== undefined && described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name))?.credential_input !== undefined;
+    };
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only, credential });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

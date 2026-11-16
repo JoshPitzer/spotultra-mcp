@@ -1020,9 +1020,10 @@ class Planner {
   private personQuestion(context: StepContext, member: ValueMember, why?: string): Question {
     return {
       ref: ref(context.key, member.member), kind: member.kind,
-      ask: interleave(texts.person_ask, [this.label(context, member.member)]) + (member.form === undefined ? "" : interleave(texts.person_ask_form, [member.form.evidence])), why: why ?? this.why(context),
+      ask: context.form.credential?.(member.member) === true ? interleave(texts.credential_ask, [this.label(context, member.member)]) : interleave(texts.person_ask, [this.label(context, member.member)]) + (member.form === undefined ? "" : interleave(texts.person_ask_form, [member.form.evidence])), why: why ?? this.why(context),
       answer_forms: {
         value: true,
+        ...(context.form.credential?.(member.member) === true ? { credential_binding_name_only: true } : {}),
         ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
         ...(member.form === undefined ? {} : { form: { ...member.form } }),
         ...(member.existing === undefined ? {} : { existing: member.existing }),

@@ -100,3 +100,24 @@ test("the file form is offered only for free text the corpus marks as content or
   assert.ok(offered > 20 && refused > 200, `${offered} offered, ${refused} not offered`);
   assert.ok(rules >= 2, String(rules));
 });
+
+test("every credential input is asked for in words that say it is never given in an answer, and never offers a file", async () => {
+  let asked = 0;
+  let inputs = 0;
+  for (const id of liveOperations) {
+    const form = await api.planning.form(id);
+    const credentials = valueSourceOf(id).members.filter((member) => form.credential(member.member));
+    if (credentials.length === 0) continue;
+    inputs += credentials.length;
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
+    for (const member of credentials) {
+      const question = plan.questions.find((candidate) => candidate.ref === `g1/${member.member}`);
+      if (question === undefined) continue;
+      assert.match(question.ask, /is a credential\. Spotultra MCP never takes a credential in an answer.*made in the Fabric or Power BI portal/u, `${id} ${member.member}`);
+      assert.equal(question.answer_forms.file, undefined, `${id} ${member.member}`);
+      assert.equal(question.answer_forms.credential_binding_name_only, true);
+      asked += 1;
+    }
+  }
+  assert.ok(asked >= 2 && inputs >= asked, `${asked} asked of ${inputs} credential inputs`);
+});

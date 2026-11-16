@@ -279,6 +279,7 @@ export interface PlanningForm {
   longText?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;
   readonly accepted_only?: boolean;
+  credential?(member: string): boolean;
 }
 
 export interface PlanningCorpus {
