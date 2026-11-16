@@ -1,6 +1,7 @@
 {
   "invalid_input": "invalid_input",
   "digest_unknown": "digest_unknown_or_expired",
+  "path_not_selectable": "path_not_selectable",
   "resume_token_unknown": "resume_token_unknown_or_expired",
   "result_unknown": "result_unknown_or_expired",
   "reference_invalid": "result_reference_invalid",

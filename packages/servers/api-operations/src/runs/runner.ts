@@ -7,13 +7,14 @@ import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
+import { resolveSelect } from "../shared/select.js";
 import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, type ContentCarry, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging, type RecordRequirement } from "../sources/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import type { RunStore } from "./store.js";
-import type { Excluded, KinFailure, KinReport, ListRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import type { Excluded, KinFailure, KinReport, ListRead, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
@@ -1265,12 +1266,14 @@ class Execution {
           }
           const whole = read?.records.length;
           if (read !== undefined && goal.own !== undefined && goal.own.where.length > 0) {
-            const selection = this.selection(goal, goal.own.source, read, await this.matching(goal, goal.own.source, read, goal.own.where), false);
-            this.run.selections.set(goal.key, selection);
-            read = { ...read, records: [...selection.records] };
+            const matched = await this.matching(goal, goal.own.source, read, goal.own.where);
+            const gathered = this.run.ownReads.get(goal.key) ?? new Map<number, OwnRead>();
+            gathered.set(item.index, { parent: { name: item.name, id: item.identity ?? null }, read, records: matched.records, undecided: matched.undecided, ...(matched.excluded === undefined ? {} : { excluded: matched.excluded }) });
+            this.run.ownReads.set(goal.key, gathered);
+            read = { ...read, records: [...matched.records] };
           }
           const shown = read === undefined ? undefined : read.records.map((record) => {
-            const view = selectedRecord(record, list!.records, this.selected());
+            const view = selectedRecord(record, list!.records, this.selected(goal));
             const origin = this.origin(record);
             if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
             return view;
@@ -1314,6 +1317,7 @@ class Execution {
       }
       if (this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
     }
+    this.ownSelections(goals, once === undefined ? items : [once, ...items]);
     if (pending.length) { this.confirm(pending); return; }
     const active = items.filter((item) => item.withheld === undefined);
     if (this.run.withheld.length && active.length === 0) {
@@ -1334,15 +1338,40 @@ class Execution {
     else if (!done && stalled) this.run.stop = { reason: "stalled", detail: texts.not_sent };
   }
 
+  private ownSelections(goals: readonly PlanStep[], items: readonly RunItem[]): void {
+    for (const goal of goals) {
+      const gathered = this.run.ownReads.get(goal.key);
+      if (goal.own === undefined || gathered === undefined) continue;
+      const due = items.filter((item) => item.withheld === undefined && this.runsOnce(goal.key) === (item === this.run.once));
+      const every = due.every((item) => gathered.has(item.index));
+      const reads = [...gathered.values()];
+      const kin = reads.flatMap((entry) => entry.read.in_kind ?? []);
+      const all: ListRead = {
+        records: reads.flatMap((entry) => entry.read.records), complete: reads.every((entry) => entry.read.complete), first_page_only: reads.some((entry) => entry.read.first_page_only),
+        pages: reads.reduce((count, entry) => count + entry.read.pages, 0), ...(kin.length ? { in_kind: kin } : {}),
+        ...(due.length > 1 ? { parents: reads.flatMap((entry) => entry.read.records.map(() => entry.parent)) } : {}),
+      };
+      const excluded = reads.flatMap((entry) => entry.excluded ?? []);
+      const found: Matching = { records: reads.flatMap((entry) => entry.records), where: goal.own.where.filter((condition) => condition.compare !== compareModes.child_list), undecided: reads.flatMap((entry) => entry.undecided), ...(excluded.length ? { excluded } : {}) };
+      if (!every && found.records.length === 0) continue;
+      try { this.run.selections.set(goal.key, this.selection(goal, goal.own.source, all, found, false)); }
+      catch (error) {
+        if (!(error instanceof RunStop) || every) throw error;
+      }
+    }
+  }
+
   private ownList(operation: string): ListEntry | undefined {
     const loaded = this.deps.corpus.valueSource(operation);
     const lists = isLoaded(loaded) ? loaded.document.lists ?? [] : [];
     return lists.length === 1 ? lists[0] : undefined;
   }
 
-  private selected(): readonly string[] {
+  private selected(goal: PlanStep): readonly string[] {
     const select = this.run.projection.select;
-    return Array.isArray(select) ? select.filter((path): path is string => typeof path === "string") : [];
+    const stated = Array.isArray(select) ? select.filter((path): path is string => typeof path === "string") : [];
+    const selectable = this.forms.get(goal.operation)?.selectable;
+    return selectable === undefined ? stated : resolveSelect(selectable, stated).paths;
   }
 
   private listOutcome(read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
@@ -1579,9 +1608,26 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (!computed.plan.runnable) refuse(errors.not_runnable);
         const projection: Record<string, unknown> = {};
         for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
+        if (Array.isArray(projection.select)) {
+          const stated = projection.select.filter((path): path is string => typeof path === "string");
+          const returned = new Set<string>();
+          let known = true;
+          for (const step of computed.plan.steps) {
+            if (step.role !== "goal") continue;
+            const selectable = (await deps.corpus.form(step.operation)).selectable;
+            if (selectable === undefined) known = false;
+            else for (const path of selectable) returned.add(path);
+          }
+          const unknown = known ? resolveSelect([...returned], stated).unknown : [];
+          if (unknown.length) {
+            const listed = [...returned].slice(0, errors.select_unknown.max_listed);
+            const more = returned.size > listed.length ? interleave(errors.select_unknown.more, [String(returned.size - listed.length)]) : "";
+            throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator), listed.join(texts.list_separator) + more]));
+          }
+        }
         const run = deps.store.create(owner, (id) => ({
           id, owner, request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
+          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
         }));
         return advance(run, context, signal);
       }

@@ -9,7 +9,7 @@ import { itemsOf, matchingItems, responseCollection, searchablePaths, withItems,
 import { requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
 import { OperationExecutorError } from "../errors.js";
-import { projectResponse, responsePolicy } from "../projection.js";
+import { projectResponse, responsePolicy, selectedPaths } from "../projection.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { StoredTicket } from "../state.js";
 import { run } from "./outcome.js";
@@ -116,7 +116,8 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
   return run(parts, request, async () => {
     const input = requestRecord(request);
     const { ticket, operation, variant } = await saved(parts, input.result, context);
-    const policy = responsePolicy(input, parts.input);
+    const stated = responsePolicy(input, parts.input);
+    const policy = { ...stated, select: selectedPaths(operation.contract, stated.select, { status: ticket.status }) };
     const offset = input.offset ?? 0;
     const search = input.search;
     if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || search !== undefined && typeof search !== "string") throw new OperationExecutorError(codes.projection_request_invalid);

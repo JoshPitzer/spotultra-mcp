@@ -4,6 +4,7 @@ import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
+import { resolveSelect } from "../shared/select.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import { responseWirePolicy } from "./wire.js";
@@ -31,6 +32,20 @@ export function responsePolicy(input: Record<string, unknown>, settings: Operati
     || !Number.isSafeInteger(maxItems) || (maxItems as number) < limits.minMaxItems || (maxItems as number) > limits.maxMaxItems
     || !Number.isSafeInteger(maxBytes) || (maxBytes as number) < limits.minMaxBytes || (maxBytes as number) > limits.maxMaxBytes) throw new OperationExecutorError(codes.projection_request_invalid);
   return { select: select as string[], maxItems: maxItems as number, maxBytes: maxBytes as number, ...(input.match === undefined ? {} : { match: input.match }) };
+}
+
+export function selectedPaths(contract: LoadedOperationContract, select: readonly string[], options: { readonly status?: number; readonly lenient?: boolean } = {}): string[] {
+  if (select.length === 0) return [];
+  const variants = options.status === undefined ? contract.responseVariants : contract.responseVariants.filter((variant) => variant.status === options.status);
+  const selectable = [...new Set(variants.flatMap((variant) => variant.selectablePaths))];
+  const resolved = resolveSelect(selectable, select);
+  if (resolved.unknown.length && options.lenient !== true) {
+    throw new OperationExecutorError(codes.path_not_selectable, {
+      reason: projection.select_refused.reason, not_selectable: resolved.unknown,
+      selectable: selectable.slice(0, projection.select_refused.max_listed), selectable_total: selectable.length,
+    });
+  }
+  return [...resolved.paths];
 }
 
 function headerValue(value: string, member: ResponseMember): unknown {

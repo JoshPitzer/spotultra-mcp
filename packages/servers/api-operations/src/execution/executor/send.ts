@@ -5,7 +5,7 @@ import { composeOperation, operationIdentity, requireOperationDigest } from "../
 import { executionConfig } from "../config.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
-import { responsePolicy } from "../projection.js";
+import { responsePolicy, selectedPaths } from "../projection.js";
 import { clearTicket } from "../state.js";
 import type { TransportObservation } from "../transport.js";
 import { continueLifecycle, sendComposed } from "./dispatch.js";
@@ -66,7 +66,8 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
   requireOperationDigest(input, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.lifecycle.kind === "fabric_core_lro");
   if (!variant) throw new OperationExecutorError(shared.codes.lro_not_declared);
-  const plan = { operation, policy: responsePolicy(input, parts.input), linked: {} };
+  const stated = responsePolicy(input, parts.input);
+  const plan = { operation, policy: { ...stated, select: selectedPaths(operation.contract, stated.select) }, linked: {} };
   const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
   return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId, once: input.wait_for_completion === false }, context, observation, signal);
 };

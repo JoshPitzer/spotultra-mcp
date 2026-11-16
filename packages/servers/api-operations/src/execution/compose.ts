@@ -6,7 +6,7 @@ import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { linkedDigests } from "./links.js";
 import { object, OperationExecutorError } from "./errors.js";
-import { responsePolicy } from "./projection.js";
+import { responsePolicy, selectedPaths } from "./projection.js";
 import type { OperationResolver, ResolvedOperation } from "./resolve.js";
 import type { ComposedTicket } from "./state.js";
 
@@ -39,7 +39,8 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
   if (!object(request.values)) throw new OperationExecutorError(codes.invalid_input);
-  const policy = responsePolicy(request, input);
+  const stated = responsePolicy(request, input);
+  const policy = { ...stated, select: selectedPaths(operation.contract, stated.select) };
   admit?.(operation);
   const composed = composeResolved(input, operation, request.values, shownAs);
   const linked = await linkedDigests(operation, resolver);

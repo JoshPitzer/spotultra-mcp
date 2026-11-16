@@ -147,6 +147,14 @@ export interface ChildReads {
   readonly parents: readonly Parent[];
 }
 
+export interface OwnRead {
+  readonly parent: Parent;
+  readonly read: ListRead;
+  readonly records: readonly unknown[];
+  readonly undecided: readonly string[];
+  readonly excluded?: readonly Excluded[];
+}
+
 export interface StepResult {
   outcome: StepOutcome;
   http_status?: number;
@@ -231,6 +239,7 @@ export interface RunState {
   readonly picked: Map<string, Picked>;
   readonly matched: WeakMap<object, MatchedChild[]>;
   readonly childReads: Map<string, ChildReads>;
+  readonly ownReads: Map<string, Map<number, OwnRead>>;
   readonly kinFailures: Map<string, KinFailure>;
   readonly origins: WeakMap<object, RecordOrigin>;
   readonly unlisted: WeakMap<object, OutsideList>;

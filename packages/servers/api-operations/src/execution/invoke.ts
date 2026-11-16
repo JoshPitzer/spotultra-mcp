@@ -9,7 +9,7 @@ import { OperationExecutorError } from "./errors.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
 import { createPager, finish, store } from "./executor/result.js";
 import { contractStatus, operationLifecycle, preconditionRequest } from "./lifecycle.js";
-import { isBinaryResponse, isFinalResponse, responsePolicy } from "./projection.js";
+import { isBinaryResponse, isFinalResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
 import { clearTicket, type ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
 import { responseOverlay } from "./wire.js";
@@ -57,6 +57,11 @@ function stopOf(input: OperationExecutorInput, result: LifecycleResult): ReadSto
   };
 }
 
+function projected(project: Record<string, unknown>, local: ExecutorParts, ticket: ComposedTicket): ResponsePolicy {
+  const stated = responsePolicy(project, local.input);
+  return { ...stated, select: selectedPaths(ticket.operation.contract, stated.select, { lenient: true }) };
+}
+
 export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   const tickets = new WeakMap<ComposedInvocation, ComposedTicket>();
   function withLimits(options: InvokeOptions): ExecutorParts {
@@ -79,7 +84,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     return { status, sent, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), error: details, ...(wait === undefined ? {} : { retry_after_ms: wait }) };
   }
   async function complete(local: ExecutorParts, ticket: ComposedTicket, composed: ComposedInvocation, status: number, result: LifecycleResult, context: InvocationContext, options: InvokeOptions, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<InvocationOutcome> {
-    const plan: SendPlan = { operation: ticket.operation, policy: options.project === undefined ? ticket.policy : { ...ticket.policy, ...responsePolicy(options.project, local.input) }, linked: ticket.linked };
+    const plan: SendPlan = { operation: ticket.operation, policy: options.project === undefined ? ticket.policy : { ...ticket.policy, ...projected(options.project, local, ticket) }, linked: ticket.linked };
     const binary = isBinaryResponse(ticket.operation.contract, status);
     const stored = await store(local, plan, result, signal, pages);
     const body = stored.body;

@@ -70,7 +70,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     const collection = readPath(response.body, declaration.collectionPath);
     if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
     for (const item of collection.present ? collection.value as readonly unknown[] : []) {
-      if (items.length >= input.limits.max_items) {
+      if (input.whole_pages !== true && items.length >= input.limits.max_items) {
         const remaining = continuationControls(response.body, declaration, input.limits);
         finished = remaining.uri === null && remaining.token === null;
         stopReason = stopReasons.max_items;

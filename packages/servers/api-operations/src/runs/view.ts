@@ -186,7 +186,45 @@ function pendingItem(run: RunState, write: PendingWrite): RunItem | undefined {
   return runsOnce(run, write.step) ? undefined : (run.items ?? []).find((item) => item.index === write.item);
 }
 
-function itemView(run: RunState, item: RunItem, targets: Targets): JsonObject {
+interface RepeatedReads {
+  readonly per: ReadonlyMap<RunItem, JsonObject[]>;
+  readonly result?: JsonObject;
+}
+
+function repeatedSteps(run: RunState): PlanStep[] {
+  const items = run.items ?? [];
+  if (items.length <= limits.singular) return [];
+  return run.plan.steps.filter((step) => step.role === "goal" && step.effect === "read" && !runsOnce(run, step.key) && items.some((item) => item.steps.get(step.key)?.records !== undefined));
+}
+
+function repeatedRecords(run: RunState, step: string): { parent: JsonObject; record: unknown }[] {
+  return (run.items ?? []).flatMap((item) => (item.steps.get(step)?.records ?? []).map((record) => ({ parent: { name: item.name, id: item.identity ?? null }, record })));
+}
+
+function repeatedReads(run: RunState): RepeatedReads {
+  const per = new Map<RunItem, JsonObject[]>();
+  let result: JsonObject | undefined;
+  for (const step of repeatedSteps(run)) {
+    const limit = typeof run.projection.max_items === "number" ? run.projection.max_items : limits.read_default_limit;
+    let listed = 0;
+    let total = 0;
+    let parents = 0;
+    for (const item of run.items ?? []) {
+      const held = item.steps.get(step.key);
+      if (held?.records === undefined) continue;
+      const shown = held.records.slice(0, Math.max(limit - listed, 0));
+      listed += shown.length;
+      total += held.records.length;
+      parents += 1;
+      const read = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
+      per.set(item, [...per.get(item) ?? [], { step: step.key, total: held.records.length, ...read, ...(held.list_complete === undefined ? {} : { list_complete: held.list_complete }), records: json(shown), ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
+    }
+    result = { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), step.key, String(listed)]) } : {}) };
+  }
+  return { per, ...(result === undefined ? {} : { result }) };
+}
+
+function itemView(run: RunState, item: RunItem, targets: Targets, reads?: ReadonlyMap<RunItem, JsonObject[]>): JsonObject {
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined);
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
@@ -198,6 +236,7 @@ function itemView(run: RunState, item: RunItem, targets: Targets): JsonObject {
   });
   return {
     ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
+    ...(reads?.get(item) === undefined ? {} : { reads: reads.get(item)! }),
     ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(answered.length ? { accepted: answered } : {}),
   };
 }
@@ -443,6 +482,10 @@ function readView(run: RunState, read: unknown): JsonObject {
     return { run_id: run.id, total: run.confirmation.writes.length, offset, writes };
   }
   if (typeof read.step === "string") {
+    if (read.records_read !== true && repeatedSteps(run).some((step) => step.key === read.step)) {
+      const all = repeatedRecords(run, read.step);
+      return { run_id: run.id, step: read.step, total: all.length, offset, records: json(all.slice(offset, offset + limit)), records_say: texts.repeated_say, ...foreign(run, all.slice(offset, offset + limit).map((entry) => entry.record), offset) };
+    }
     const selection = run.selections.get(read.step);
     const child = run.childReads.get(read.step);
     const all = read.records_read === true ? child?.records ?? selection?.read.records : undefined;
@@ -487,7 +530,8 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
   const items = run.items ?? [];
   const targets = setTargets(run);
   const confirmation = confirmationView(run, now, targets);
-  const result = resultView(run);
+  const repeated = repeatedReads(run);
+  const result = resultView(run) ?? repeated.result;
   const steps = run.plan.steps.map((step) => {
     const selection = run.selections.get(step.key);
     const lookup = selection === undefined ? run.lookups.get(step.key) : undefined;
@@ -505,7 +549,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),
     ...stageView(run, now),
     ...onceView(run),
-    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { items: capped(items).map((item) => itemView(run, item, targets)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
+    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { items: capped(items).map((item) => itemView(run, item, targets, repeated.per)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
     ...conditionForms(Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)))),
     ...(confirmation === undefined ? {} : { confirmation }),

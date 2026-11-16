@@ -73,6 +73,7 @@ export interface LifecycleInput extends LifecycleServices {
   readonly request: LifecycleRequest;
   readonly response: LifecycleResponse;
   readonly limits: LifecycleLimits;
+  readonly whole_pages?: boolean;
 }
 
 export interface ReconciliationTracking {

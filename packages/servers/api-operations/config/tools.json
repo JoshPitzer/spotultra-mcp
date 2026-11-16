@@ -459,7 +459,8 @@
               "type": "string",
               "minLength": 1
             },
-            "uniqueItems": true
+            "uniqueItems": true,
+            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
           },
           "max_items": {
             "type": "integer",
@@ -653,7 +654,8 @@
             "uniqueItems": true,
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
-            }
+            },
+            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
           },
           "max_items": {
             "type": "integer",
@@ -758,7 +760,8 @@
             "uniqueItems": true,
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
-            }
+            },
+            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
           },
           "max_items": {
             "type": "integer",
@@ -986,7 +989,8 @@
             "uniqueItems": true,
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
-            }
+            },
+            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
           },
           "max_bytes": {
             "type": "integer",
@@ -1057,7 +1061,8 @@
             "uniqueItems": true,
             "maxItems": {
               "$limit": "projection.maxSelectPaths"
-            }
+            },
+            "description": "Members to return. Name each by its full address (response:value[].displayName), by its name within the response (value[].displayName), or by its name within a record of the list the response holds (displayName); naming an object returns everything under it. A name that selects nothing is refused before anything is sent or read, with the members that can be selected."
           },
           "where": {
             "type": "array",

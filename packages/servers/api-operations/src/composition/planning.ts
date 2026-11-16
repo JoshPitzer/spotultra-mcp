@@ -92,7 +92,8 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const key = slotKeyOf(name, open);
       return key !== undefined && described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name))?.credential_input !== undefined;
     };
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only, credential });
+    const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only, selectable, credential });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

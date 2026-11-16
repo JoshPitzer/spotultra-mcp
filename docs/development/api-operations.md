@@ -103,6 +103,20 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 | `operation_plan` | Compute the backward chain for a goal from the corpus's value sources: steps, where every input's value comes from, open questions and blocked inputs. Offline. |
 | `operation_run` | Run a plan with no open questions: read lists to their end, match, carry values between steps, repeat per record, and stop for answers and for confirmation before any write. Continue, answer, confirm or read held results by `run_id`. |
 
+### Choosing the members to return
+
+`select` on `operation_call`, `operation_send`, `operation_compose`, `operation_result` and `operation_run` names members of the response. One rule resolves a name (`src/shared/select.ts`), tried in this order: the full address (`response:value[].displayName`); the name within the response (`value[].displayName`); the name within a record of a list the response holds, the outermost list first (`displayName`). A name that stands for an object or a list selects every member under it.
+
+A name that resolves to nothing is refused before any request is sent: a single call answers `path_not_selectable` with `not_selectable`, the first `select_refused.max_listed` selectable addresses and their total (`config/execution/projection.json`); a run answers `run_select_invalid` when it is started, naming what its goals return. In a run a name applies to each goal that returns it.
+
+`match` on a single call looks at every record of each page it reads: a page that was read is never cut at `lifecycle.max_items`; the limit stops the read between pages.
+
+### A read repeated over a set
+
+A read goal that runs once for each record of a set (the items of every workspace) keeps each parent's records. The report gives, under each item, `reads` with that parent's `total`, `list_complete` and records, and under `result` the total over all parents, how many parents were read and how many records are listed; `max_items` is the number of records listed over all parents. `read {"step": "<goal>", "offset": n}` pages through all of them, each with its `parent`.
+
+When the read has a condition on its own records, every parent is read before anything is concluded. A parent with no matching record has a total of 0. "No records satisfy the stated conditions" (`empty_set`) is reported once, after the last parent, with the values the parents hold; the excluded values a condition names are checked against all parents together.
+
 ### Waiting for an operation to end
 
 `operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. It stops when the operation ends or at `lifecycle.max_polls` or `lifecycle.max_duration_ms` (`config/execution/settings.json`), pausing between reads as the service asks. A reply that is still `in_progress` carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.

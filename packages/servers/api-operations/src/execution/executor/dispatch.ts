@@ -29,7 +29,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
   const pager = createPager(parts, ticket, signal);
-  const result = await operationLifecycle(parts.input, parts.resolver, operation, request, response, values, dispatch, { defer, page: pager.page, ...(signal ? { signal } : {}) });
+  const result = await operationLifecycle(parts.input, parts.resolver, operation, request, response, values, dispatch, { defer, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
   const stored = await store(parts, ticket, result, signal, pager.files);
   return describeStored(parts, result, stored, await finish(parts, ticket, contractStatus(operation, response.status), result, context, signal, stored), context);
 }

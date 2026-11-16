@@ -678,6 +678,14 @@
     " records. The run holds all of them: read the rest with read {\"step\": \"<the goal's step>\", \"offset\": ",
     "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
   ],
+  "repeated_rest": [
+    "This reply holds the first ",
+    " of ",
+    " records, each under the record it was read for. The run holds all of them: read the rest with read {\"step\": \"",
+    "\", \"offset\": ",
+    "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
+  ],
+  "repeated_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record the list was read for.",
   "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
   "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",
   "message_cut": " …",
