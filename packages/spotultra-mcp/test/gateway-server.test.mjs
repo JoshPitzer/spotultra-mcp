@@ -100,3 +100,33 @@ test("profile rejects origin, resource, and duplicate identity substitutions", a
   await assert.rejects(configuration(t, { additional_servers: [{ ...raw, id: "microsoft/bad-resource", resource: "fabric" }] }), { code: "upstream_endpoint_refused" });
   await assert.rejects(configuration(t, { additional_servers: [raw] }), { code: "upstream_id_conflict" });
 });
+
+test("the gateway tool advertises the range the gateway enforces for every bounded input, with its limit taken from the gateway limits", async (t) => {
+  const config = await configuration(t);
+  const limits = config.settings.gateway_limits;
+  const gateway = createGateway({ definitions: [], limits, upstream: { listTools: async () => [], callTool: async () => ({}), close: async () => {} } });
+  const { tool } = await pair(t, (input) => gateway.execute(input));
+  const schema = tool.inputSchema;
+  assert.ok(!JSON.stringify(schema).includes(config.settings.tool.limit_reference));
+  assert.equal(schema.properties.limit.maximum, limits.max_page_size);
+  const refused = async (request) => {
+    try { await gateway.execute(request); return false; }
+    catch (error) { assert.equal(error.code, "invalid_request", JSON.stringify(request)); return true; }
+  };
+  const probed = [];
+  for (const [name, declared] of Object.entries(schema.properties)) {
+    if (declared.type === "integer") {
+      assert.ok(Number.isSafeInteger(declared.minimum), `${name} states its minimum`);
+      assert.equal(await refused({ mode: "search", [name]: declared.minimum - 1 }), true, `${name} below its minimum`);
+      assert.equal(await refused({ mode: "search", [name]: declared.minimum }), false, `${name} at its minimum`);
+      assert.equal(await refused({ mode: "search", [name]: declared.maximum ?? Number.MAX_SAFE_INTEGER }), false, `${name} at its maximum`);
+      if (declared.maximum !== undefined) assert.equal(await refused({ mode: "search", [name]: declared.maximum + 1 }), true, `${name} above its maximum`);
+      probed.push(name);
+    }
+    if (declared.type === "string" && declared.minLength !== undefined) {
+      assert.equal(await refused({ mode: "describe", server_id: "microsoft/test", tool: "synthetic", [name]: "".padEnd(declared.minLength - 1, "x") }), true, `${name} shorter than its minimum`);
+      probed.push(name);
+    }
+  }
+  assert.deepEqual(probed, ["server_id", "tool", "offset", "limit"]);
+});

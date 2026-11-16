@@ -6,6 +6,7 @@ import type { JsonObject } from "../shared/json.js";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
+import { advertisedSchema } from "./schemas.js";
 
 const { errors, identity, result, tools } = serverConfig;
 
@@ -33,7 +34,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
     const handler = dispatch.get(tool.key)!;
     server.registerTool(tool.name, {
       description: tool.description,
-      inputSchema: fromJsonSchema<JsonObject>(tool.input_schema),
+      inputSchema: fromJsonSchema<JsonObject>(advertisedSchema(tool.input_schema as JsonObject)),
       annotations: tool.annotations,
     }, async (request, context) => {
       try {

@@ -103,6 +103,21 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 | `operation_plan` | Compute the backward chain for a goal from the corpus's value sources: steps, where every input's value comes from, open questions and blocked inputs. Offline. |
 | `operation_run` | Run a plan with no open questions: read lists to their end, match, carry values between steps, repeat per record, and stop for answers and for confirmation before any write. Continue, answer, confirm or read held results by `run_id`. |
 
+### Limits in the tool schemas
+
+A tool's advertised input schema states the range of every bounded input, and the number comes from the configuration that owns the limit, never from the schema file. In `config/tools.json` a schema keyword whose value is `{ "$limit": "<owner>.<name>" }` (`limit_reference` and `owner_separator` in `config/server/schema.json`) is replaced by that number when the server registers its tools (`src/server/schemas.ts`); a name no owner holds stops the server from starting. The owners are `catalog` (`config/catalog/limits.json`), `projection` (`limits.projection` in `config/execution/settings.json`) and `planning` (`config/planning/limits.json`).
+
+| Input | Tools | Range |
+| --- | --- | --- |
+| `limit` | `operation_search` | 1 to `catalog.max_page_size` |
+| `max_items` | `operation_call`, `operation_send`, `operation_compose`, `operation_result` | `projection.minMaxItems` to `projection.maxMaxItems` |
+| `max_bytes` | the same four | `projection.minMaxBytes` to `projection.maxMaxBytes` |
+| `select` | the same four | at most `projection.maxSelectPaths` paths of at most `projection.maxPathBytes` each (the schema counts characters, the handler bytes) |
+| `goal.operations` | `operation_plan`, `operation_run` | at most `planning.max_goal_operations` |
+| `said` | `operation_plan`, `operation_run` | at most `planning.max_said_bytes` |
+
+`operation_run` states no range for `max_items`, `max_bytes` and `select`: a run applies them step by step, and a list read by the run takes any value while a single record read takes the range above. `read.limit` of a run is cut to `read_max_limit` (`config/runs/limits.json`) and not refused.
+
 ## Value sources
 
 A corpus publishes, per operation, `operation-contract/operation-contract-value-source.json`, and once, beside `index.json`, `value-source-rules.json`. Together they give every input of every operation one kind (`identity`, `fixed_values`, `person`, `same_record`, `option`, `runtime` or `gap`) and, where the kind needs one, one source. The server reads them as-is when it is selected and validates them against the shape in `config/sources/shape.json`:

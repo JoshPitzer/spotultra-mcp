@@ -36,11 +36,16 @@
       "additionalProperties": false,
       "required": [
         "name",
+        "limit_reference",
         "description",
         "annotations"
       ],
       "properties": {
         "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit_reference": {
           "type": "string",
           "minLength": 1
         },

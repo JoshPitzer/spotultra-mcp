@@ -28,6 +28,8 @@ Only that server is contacted. Results contain summaries and upstream annotation
 { "mode": "describe", "server_id": "microsoft/powerbi", "tool": "GetSemanticModelSchema" }
 ```
 
+The gateway tool's own schema states the range of `limit`: its maximum is `gateway_limits.max_page_size` of `config/runtime.json`, written into the schema when the tool is registered. In `config/gateway-tool.schema.json` a keyword whose value is `{ "$limit": "<name>" }` (`tool.limit_reference`) stands for that member of `gateway_limits`.
+
 Describe returns the full selected input schema, any output schema/annotations, and `schema_sha256`. Use the live schema rather than guessing argument names from this example or old documentation.
 
 ## Call the described tool

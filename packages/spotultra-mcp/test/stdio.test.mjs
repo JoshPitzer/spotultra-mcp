@@ -208,7 +208,9 @@ test("stdio rejects oversized pages and missing context before touching an upstr
   const { client, tool, home } = await clientFor(t);
   const oversized = await client.callTool({ name: tool.name, arguments: { mode: "search", limit: settings.gateway_limits.max_page_size + 1 } }, { toolDefinition: tool });
   assert.equal(oversized.isError, true);
-  assert.equal(JSON.parse(oversized.content[0].text).error.code, "invalid_request");
+  assert.equal(tool.inputSchema.properties.limit.maximum, settings.gateway_limits.max_page_size);
+  assert.match(oversized.content[0].text, /limit/u);
+  assert.ok(oversized.content[0].text.includes(String(settings.gateway_limits.max_page_size)), oversized.content[0].text);
   const selected = catalog.upstreams.find((entry) => entry.context.length > 0);
   assert.ok(selected);
   const missing = await client.callTool({ name: tool.name, arguments: { mode: "search", server_id: selected.id } }, { toolDefinition: tool });
