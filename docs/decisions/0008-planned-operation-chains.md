@@ -44,7 +44,7 @@ Date: 2026-11-13.
    - Reads run on their own and read lists to their end per the data's paging, under read limits for each list kept separate from single-call limits, and under a count of lists read per call (see "Child-list conditions").
    - Before a write, the run returns a confirmation: the goal, the stated answers, and every composed request with its targets by name; for a set, the count and names, grouped by outer record for a set inside a set, and a sentence saying so when a list returned only what the signed-in account can access.
    - A write runs only against a digest bound to the run, the account, the plan and the exact requests. A later write whose request is known in advance goes into the same confirmation, conditional on the earlier step. A write that depends on an earlier write's result is confirmed after the earlier writes have run for all records.
-   - Records run one at a time. The run continues only on `completed`. `accepted` and `in_progress` pause or stop the run; `uncertain`, `failed` and `refused` stop it, and later requests are not sent. An accepted call is followed only where the contract's lifecycle or the value-source `state` says how.
+   - Records run one at a time. The run continues on `completed`, and on a write the service only `accepted` (see "Writes the service only accepts" below). `in_progress` pauses or stops the run; `uncertain`, `failed` and `refused` stop it, and later requests are not sent. An accepted call is followed only where the contract's lifecycle or the value-source `state` says how.
    - A configured ceiling limits how many records one run writes to.
    - Retry-After is honoured for reads, with bounded retries, and between writes. A write that was sent is never resent.
 7. **Run state lives in memory.** Runs and tokens are bound to tenant and account, expire, and are lost when the process ends. Nothing is written to disk, which keeps [0006](0006-user-data-directory-and-downloads.md) intact.
@@ -140,6 +140,18 @@ Amended 2026-11-15, for case 9 of the planned-run gaps, from the two case review
 - Naming one record (`match`) takes no fragment, by both reviews' recommendation: `match` stays whole-value, and a fragment that happens to match one record would select it without the person seeing the others.
 - The set question lists the three words under each text condition's `operators` and explains them once under `fragment`.
 - Not built: a fragment in `match`; wildcards and patterns; several fragments on one field joined by "and"; a rendered check that the person asked for a part rather than the whole.
+
+## Writes the service only accepts
+
+Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.
+
+- Some writes answer 202 with nothing that reports their completion (the corpus declares the answer `accepted_untrackable`; a refresh is one). The executor reports such a write as `accepted`. When no step of the plan tracks it, `accepted` is the end of that step for the run: the outcome is recorded with a note saying the server cannot see when the request finishes and that the result is read from the service, and the run goes on to the next record. The outcomes that end a step this way are `step_end.outcomes` in `config/runs/limits.json`.
+- A run whose records are all `completed` or `accepted` ends with status `completed`. `counts.records` counts `accepted` as its own number, each item keeps the outcome `accepted` with the note, and an accepted record is not listed under `not_completed`. The same holds for a run on one record.
+- A later goal for the same record needs the earlier step to have completed, which the server cannot know. It is not sent for that record: its confirmed write is released and the step is reported `not_sent` with its own note. The run still goes on to the next record. When it reaches the end with such records it ends `stopped` with reason `steps_after_accepted`, and `not_completed` names each record with the step that was not sent.
+- An accepted write is never composed or sent again in its run, also after a pause and `continue`.
+- A write that a later step tracks through the value-source `state` behaves as before: the later step polls and completes it.
+- `uncertain`, `throttled`, `failed`, `refused` and `in_progress` are unchanged. An uncertain outcome still stops the run.
+- **A 202 that lacks the `Location` header its contract expects still stops the run.** The executor reports it as `in_progress` with nothing to follow, the same outcome it gives when a tracking contract is unavailable. It is not the declared "accepted, nothing to follow": the service answered differently from what the corpus describes, the cause is likely shared by every record of the set, and sending the remaining writes would repeat a request whose answer the server cannot read. Stopping can never send a write to a further record, so it is the choice that cannot change a wrong one. The fix for such an operation is its corpus declaration.
 
 ## Limits of the structure
 

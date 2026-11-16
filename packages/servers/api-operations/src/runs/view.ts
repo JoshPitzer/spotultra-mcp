@@ -7,6 +7,7 @@ import { kinComplete, recordShow } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection, StepResult } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
+const ending: readonly string[] = limits.step_end.outcomes;
 
 function json(value: unknown): JsonValue {
   return value as JsonValue;
@@ -142,8 +143,13 @@ function itemView(run: RunState, item: RunItem): JsonObject {
   };
 }
 
+function settled(state: string): boolean {
+  return state === "completed" || ending.includes(state);
+}
+
 function recordState(outcomes: JsonObject): string {
-  return String(Object.values(outcomes).find((outcome) => outcome !== "completed") ?? "completed");
+  const all = Object.values(outcomes).map(String);
+  return all.find((outcome) => !settled(outcome)) ?? all.find((outcome) => outcome !== "completed") ?? "completed";
 }
 
 function tally(counts: Record<string, number>, outcome: string): void {
@@ -164,7 +170,7 @@ function reasons(item: RunItem): JsonObject[] {
 function unfinished(run: RunState, item: RunItem): JsonObject | undefined {
   const outcomes = itemOutcomes(run, item);
   const state = recordState(outcomes);
-  if (state === "completed") return undefined;
+  if (settled(state)) return undefined;
   const notes = [...new Set([...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined))];
   const failures = reasons(item);
   return { item: item.name, state, outcomes, ...(notes.length ? { notes } : {}), ...(failures.length ? { failures } : {}) };

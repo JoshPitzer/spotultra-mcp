@@ -25,7 +25,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "records_failed" | "failure_limit" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "read";
 
@@ -38,6 +38,7 @@ const refSeparator = planningConfig.refs.separator;
 const uncertainMessage = executionConfig.invoke.uncertain_message;
 const pathSeparator = shared.paths.separator;
 const passable: readonly string[] = limits.skip_failures.outcomes;
+const ending: readonly string[] = limits.step_end.outcomes;
 
 class RunStop extends Error {
   constructor(readonly reason: StopReason, readonly detail: string, readonly question?: Question, readonly outcome?: InvocationOutcome, readonly facts?: JsonObject) {
@@ -1056,15 +1057,17 @@ class Execution {
           continue;
         }
         const current = item.steps.get(goal.key);
-        if (current?.outcome === "completed") continue;
+        if (current?.outcome === "completed" || current?.outcome === "accepted") continue;
         if (this.passed(current)) break;
         const earlier = goals.slice(0, position).map((step) => this.held(item, step.key));
+        if (earlier.some((result) => result !== undefined && ending.includes(result.outcome)) && !this.tracked(goal)) { this.endRecord(item, texts.after_accepted); break; }
         if (earlier.some((result) => result === undefined || result.outcome !== "completed" && result.outcome !== "awaiting_confirmation" && !(result.outcome === "accepted" && this.tracked(goal)))) { stalled = true; break; }
         const conditional = goals.slice(0, position).find((step) => this.held(item, step.key)?.outcome === "awaiting_confirmation");
         if (current?.outcome === "in_progress" && current.continuation !== undefined) {
           const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
           this.record(item, goal, outcome);
           if (outcome.continuation === undefined && goal.effect === "read") this.deps.invoker.release(current.continuation.composed);
+          if (this.ends(goal, outcome)) continue;
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
@@ -1111,7 +1114,7 @@ class Execution {
           this.deps.invoker.release(confirmed.composed);
           if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + Math.min(outcome.retry_after_ms, limits.throttle_max_wait_ms);
           this.record(item, goal, outcome);
-          if (outcome.status === "accepted" && this.trackedBy(goal) !== undefined) continue;
+          if (outcome.status === "accepted" && this.trackedBy(goal) !== undefined || this.ends(goal, outcome)) continue;
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
@@ -1140,7 +1143,7 @@ class Execution {
       this.run.stop = { reason: "in_kind_only", detail: interleave(texts.withheld_all, [String(this.run.withheld.length)]) };
       return;
     }
-    const done = active.every((item) => goals.every((goal) => this.held(item, goal.key)?.outcome === "completed"));
+    const done = active.every((item) => goals.every((goal) => this.settled(this.held(item, goal.key))));
     const failed = active.filter((item) => this.failedRecord(item));
     if (!done && failed.length) {
       this.run.status = "failed";
@@ -1148,7 +1151,9 @@ class Execution {
       return;
     }
     this.run.status = done ? "completed" : "stopped";
-    if (!done && stalled) this.run.stop = { reason: "stalled", detail: texts.not_sent };
+    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(this.held(item, goal.key)?.outcome ?? "")) && !goals.every((goal) => this.settled(this.held(item, goal.key))));
+    if (!done && unfollowed.length) this.run.stop = { reason: "steps_after_accepted", detail: interleave(texts.steps_after_accepted, [String(unfollowed.length), String(active.length)]) };
+    else if (!done && stalled) this.run.stop = { reason: "stalled", detail: texts.not_sent };
   }
 
   private ownList(operation: string): ListEntry | undefined {
@@ -1282,6 +1287,19 @@ class Execution {
     if (Object.keys(tokens).length) result.handle_tokens = tokens;
   }
 
+  private ends(goal: PlanStep, outcome: InvocationOutcome): boolean {
+    return goal.effect === "write" && ending.includes(outcome.status) && this.trackedBy(goal) === undefined;
+  }
+
+  private settled(result: StepResult | undefined): boolean {
+    return result !== undefined && (result.outcome === "completed" || ending.includes(result.outcome));
+  }
+
+  private endRecord(item: RunItem, note: string): void {
+    this.release(note, item);
+    for (const later of this.goals()) if (!this.runsOnce(later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: "not_sent", note });
+  }
+
   private passed(result: StepResult | undefined): boolean {
     return this.run.on_failure !== undefined && result !== undefined && passable.includes(result.outcome);
   }
@@ -1305,8 +1323,7 @@ class Execution {
   private passOver(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
     if (this.run.on_failure === undefined || !passable.includes(outcome.status) || this.runsOnce(goal.key)) { this.halt(item, goal, outcome); return false; }
     if (this.failedInARow(item) >= limits.skip_failures.max_consecutive) { this.halt(item, goal, outcome, true); return false; }
-    this.release(texts.record_skipped, item);
-    for (const later of this.goals()) if (!item.steps.has(later.key)) item.steps.set(later.key, { outcome: "not_sent", note: texts.record_skipped });
+    this.endRecord(item, texts.record_skipped);
     return true;
   }
 

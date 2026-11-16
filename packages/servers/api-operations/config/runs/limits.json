@@ -29,6 +29,9 @@
     "digest_marker": "skip_failures",
     "reason_members": ["code", "error_code", "error_message", "detail"]
   },
+  "step_end": {
+    "outcomes": ["accepted"]
+  },
   "state_poll_max": 30,
   "state_poll_delay_ms": 2000,
   "read_default_limit": 50,

@@ -518,12 +518,14 @@ test("a handed-over identity is used on the producer's own workspace in the depe
   assert.deepEqual(second.confirmation.writes[0].shown[0].body, { "path:workspaceId": "ws-abc", "path:itemId": "it-new" });
 });
 
-test("an accepted producer run on its own stops, names where its result is fetched and hands back a token for it", async () => {
+test("an accepted producer run on its own ends completed with the write stated as accepted, names where its result is fetched and hands back a token for it", async () => {
   const { start, call } = setup(listHandlers({ "power-bi/32": () => ({ status: "accepted", sent: true, http_status: 202, body: { id: "exp-9" } }) }));
   const pending = await start(goal(["power-bi/32"], "export report Sales from ABC"), { "g1/path_parameters:groupId": { from: "person", said: "from ABC", match: { name: "ABC" } }, "g1/path_parameters:reportId": { from: "person", said: "report Sales", match: { name: "Sales" } } });
   const stopped = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.equal(stopped.status, "stopped");
-  assert.equal(stopped.stop.reason, "accepted");
+  assert.equal(stopped.status, "completed");
+  assert.equal(stopped.stop, undefined);
+  assert.equal(stopped.outcome.outcomes.g1, "accepted");
+  assert.match(stopped.outcome.notes[0], /cannot see when it finishes/u);
   assert.equal(stopped.follow_ups[0].result_operation, "power-bi/34");
   assert.ok(typeof stopped.outcome.handle_tokens["power-bi/34/path_parameters:exportId"] === "string");
 });
@@ -1791,4 +1793,65 @@ test("a confirmation that expired before anything was sent is renewed by continu
   const done = await call({ run_id: pending.run_id, confirm: renewed.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(writes(invoker, "fabric/3").length, 2);
+});
+
+const acceptedOnly = { status: "accepted", sent: true, http_status: 202 };
+const threeReports = manyReports.slice(0, 3);
+
+test("a set over a write the service only accepts sends every record and ends completed, with accepted counted and stated on each record", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": () => acceptedOnly }));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(done.stop, undefined);
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1", "m-2"]);
+  assert.deepEqual(done.counts, { records: { accepted: 3 }, steps: { g1: { accepted: 3 } } });
+  assert.equal(done.not_completed, undefined);
+  assert.equal(done.not_completed_count, undefined);
+  assert.ok(done.items.every((item) => item.outcomes.g1 === "accepted" && /cannot see when it finishes/u.test(item.notes[0])));
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  assert.equal(deletedReports(invoker).length, 3);
+});
+
+test("accepted writes in a set behave the same under the choice to carry on", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": () => acceptedOnly }));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1", "m-2"]);
+  assert.deepEqual(done.counts.records, { accepted: 3 });
+});
+
+test("a later step that needs an accepted step to have finished is not sent for that record, and the run still reaches the next record", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/10": (values) => values["path:reportId"] === "r-2" ? completed({ id: "copy" }) : acceptedOnly, "power-bi/12": () => completed(null) }));
+  const pending = await start(goal(["power-bi/10", "power-bi/12"], "move every report from ABC to XYZ"), cloneDelete);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/10" || entry.id === "power-bi/12").map((entry) => [entry.id, entry.values["path:reportId"]]), [["power-bi/10", "r-1"], ["power-bi/10", "r-2"], ["power-bi/12", "r-2"], ["power-bi/10", "r-3"]]);
+  assert.deepEqual(done.items.map((item) => [item.item, item.outcomes.g1, item.outcomes.g2]), [["Sales", "accepted", "not_sent"], ["Costs", "completed", "completed"], ["Margins", "accepted", "not_sent"]]);
+  assert.equal(done.status, "stopped");
+  assert.equal(done.stop.reason, "steps_after_accepted");
+  assert.match(done.stop.detail, /^2 of 3 records have a later step that was not sent/u);
+  assert.deepEqual(done.counts.records, { not_sent: 2, completed: 1 });
+  assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.state]), [["Sales", "not_sent"], ["Margins", "not_sent"]]);
+  assert.ok(done.not_completed[0].notes.some((note) => /only accepted by the service/u.test(note)));
+  assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, 3);
+});
+
+test("an uncertain outcome between accepted writes still stops the run", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": (values) => values["path:reportId"] === "m-1" ? { status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } } : acceptedOnly }));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "stopped");
+  assert.equal(done.stop.reason, "uncertain");
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+  assert.deepEqual(done.counts.records, { accepted: 1, uncertain: 1, not_sent: 1 });
+});
+
+test("a write in a set that is left in progress with nothing to follow still stops the run", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": () => ({ status: "in_progress", sent: true, http_status: 202 }) }));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "stopped");
+  assert.equal(done.stop.reason, "in_progress");
+  assert.deepEqual(deletedReports(invoker), ["m-0"]);
 });
