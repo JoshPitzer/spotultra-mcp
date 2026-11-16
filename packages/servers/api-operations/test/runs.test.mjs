@@ -549,7 +549,8 @@ test("a nested value condition selects whole values ignoring case and outer spac
   const said = "move every item whose connection type is sql";
   const pending = await start(goal(["fabric/3"], said), byCondition(said, { "connectionDetails.type": "sql" }));
   assert.equal(pending.status, "needs_confirmation");
-  assert.deepEqual(pending.confirmation.set.targets, [{ name: "Exact", id: "c-1" }, { name: "Spaced", id: "c-2" }]);
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "Exact", id: "c-1", show: { "connectionDetails.type": "SQL", type: "Report" } }, { name: "Spaced", id: "c-2", show: { "connectionDetails.type": " sql ", type: "Report" } }]);
+  assert.deepEqual(pending.confirmation.set.conditions_read_as, ['connectionDetails.type equals "sql" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected.']);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -653,7 +654,8 @@ test("a set condition on a member inside an array selects every record where any
   const said = "move every item tagged finance";
   const pending = await start(goal(["fabric/3"], said), byCondition(said, { "tags[].displayName": "finance" }));
   assert.equal(pending.status, "needs_confirmation");
-  assert.deepEqual(pending.confirmation.set.targets, [{ name: "Budget", id: "t-1" }, { name: "Upper", id: "t-5" }]);
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => [target.name, target.id]), [["Budget", "t-1"], ["Upper", "t-5"]]);
+  assert.match(pending.confirmation.set.conditions_read_as[0], /^at least one element of tags\[\]\.displayName equals "finance" as a whole text/u);
   assert.equal(writes(invoker, "fabric/3").length, 0);
 });
 
@@ -957,8 +959,8 @@ test("a condition on a member three levels deep selects by whole value in one na
   const { invoker, start, call } = setup(roleHandlers());
   const pending = await start(removeGoal(kellySaid), { ...abc, ...kelly });
   assert.equal(pending.status, "needs_confirmation");
-  assert.deepEqual(pending.confirmation.set.targets, [{ name: "kelly@example.com", id: "ra-1" }]);
-  assert.equal(pending.confirmation.set.scope, "Only the records the signed-in account can access were read.");
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "kelly@example.com", id: "ra-1", show: { "principal.type": "User", role: "Owner" } }]);
+  assert.equal(pending.confirmation.set.scope, "Only the records of /v1/workspaces/{workspaceId}/roleAssignments that the signed-in account can access were read.");
   assert.deepEqual(deleted(invoker), []);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
@@ -990,10 +992,10 @@ test("a set inside a set reads the outer list once and the inner list once per o
   assert.equal(set.count, 2);
   assert.equal(set.group_count, 2);
   assert.equal(set.targets, undefined);
-  assert.equal(set.scope, "Only the records the signed-in account can access were read.");
+  assert.equal(set.scope, "Only the records of /v1/workspaces, /v1/workspaces/{workspaceId}/roleAssignments that the signed-in account can access were read.");
   assert.deepEqual(set.groups, [
-    { name: "ABC", id: "ws-abc", count: 1, targets: [{ name: "kelly@example.com", id: "ra-1", show: { id: "ra-1", "principal.type": "User", role: "Owner" } }] },
-    { name: "Dup", id: "ws-dup-1", count: 1, targets: [{ name: " Kelly@Example.com", id: "ra-6", show: { id: "ra-6", "principal.type": "User", role: "Viewer" } }] },
+    { name: "ABC", id: "ws-abc", count: 1, targets: [{ name: "kelly@example.com", id: "ra-1", show: { "principal.type": "User", role: "Owner", "grant.origin.channel.review.state": "Direct" } }] },
+    { name: "Dup", id: "ws-dup-1", count: 1, targets: [{ name: " Kelly@Example.com", id: "ra-6", show: { "principal.type": "User", role: "Viewer" } }] },
   ]);
   assert.deepEqual(pending.items.map((item) => item.item), ["kelly@example.com in ABC", " Kelly@Example.com in Dup"]);
   assert.equal(pending.confirmation.writes[0].requests, 2);
@@ -1077,7 +1079,7 @@ test("a value of the outer record fills an input of each inner record's request"
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(pending.confirmation.set.count, groups.length * 3);
   assert.deepEqual(pending.confirmation.set.groups.map((group) => [group.name, group.count]), groups.map((group) => [group.name, 3]));
-  assert.equal(pending.confirmation.set.scope, "Only the records the signed-in account can access were read.");
+  assert.equal(pending.confirmation.set.scope, "Only the records of /v1.0/myorg/groups, /v1.0/myorg/groups/{groupId}/reports that the signed-in account can access were read.");
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "power-bi/10").slice(0, 4).map((entry) => [entry.values["path:groupId"], entry.values["path:reportId"], entry.values["body:name"]]), [["g-abc", "r-1", "ABC"], ["g-abc", "r-2", "ABC"], ["g-abc", "r-3", "ABC"], ["g-xyz", "r-1", "XYZ"]]);
@@ -1117,7 +1119,7 @@ test("none_of selects every record with another value and every record without t
   assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
   assert.deepEqual(names, ["Reports share", "Landing", "Warehouse", "Untyped", "Null type"]);
   assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [5, typed.length]);
-  assert.deepEqual(view.confirmation.set.conditions_read_as, ["connectionDetails.type is none of: \"AzureDataLakeStorage\". A record without it is selected."]);
+  assert.deepEqual(view.confirmation.set.conditions_read_as, ["connectionDetails.type is none of: \"AzureDataLakeStorage\". A record without it is selected. 2 of the 5 selected records have no value for it."]);
   assert.equal(writes(invoker, "fabric/71").length, 0);
   const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
   assert.deepEqual(writes(invoker, "fabric/71").map((write) => write.values["path:connectionId"]), ["y-1", "y-2", "y-4", "y-5", "y-6"]);
@@ -1177,7 +1179,7 @@ test("each value of an identity condition is resolved through its list: any_of s
   assert.deepEqual(either.view.confirmation.set.conditions_read_as, ["folderId is one of: Q1, Archive. A record without it is not selected."]);
   const except = await itemsBy("everything not in folder Archive", { folderId: { none_of: [{ match: { displayName: "Archive" } }] } }, [...items, { id: "it-5", displayName: "Loose", type: "Report" }]);
   assert.deepEqual(except.names, ["Sales", "Model", "Margins", "Loose"]);
-  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["folderId is none of: Archive. A record without it is selected."]);
+  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["folderId is none of: Archive. A record without it is selected. 1 of the 4 selected records have no value for it."]);
   const byId = await itemsBy("everything not in folder f-9", { folderId: { none_of: ["f-9"] } });
   assert.equal(byId.view.stop.reason, "exclusion_unmatched");
 });
@@ -1200,7 +1202,7 @@ test("inside a list of the record, any_of means some element has one of the valu
   assert.deepEqual(either.names, ["Budget", "Roster", "Upper"]);
   const except = await itemsBy("everything not tagged Finance", { "tags[].displayName": { none_of: ["finance"] } }, tagged);
   assert.deepEqual(except.names, ["Roster", "Empty", "Absent", "Partial", "Nulls", "NotArray"]);
-  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["no element of tags[].displayName is any of: \"finance\". A record with no element is selected."]);
+  assert.deepEqual(except.view.confirmation.set.conditions_read_as, ["no element of tags[].displayName is any of: \"finance\". A record with no element is selected. 4 of the 6 selected records have no value for it."]);
   const beside = await itemsBy("everything not tagged Finance where ann@example.com is owner", { "tags[].displayName": { none_of: ["finance"] }, "users[].identifier": "ann@example.com", "users[].accessRight": "owner" }, tagged);
   assert.deepEqual(beside.names, ["Roster"]);
   const sameElement = await itemsBy("everything where ann@example.com or bob@example.com is owner", { "users[].identifier": { any_of: ["ann@example.com", "bob@example.com"] }, "users[].accessRight": "owner" }, tagged);
@@ -1447,7 +1449,7 @@ test("with the person's choice a refused record is passed over, every other reco
   assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
   assert.deepEqual(done.counts, { records: { completed: manyReports.length - 1, failed: 1 }, steps: { g1: { completed: manyReports.length - 1, failed: 1 } } });
   assert.equal(done.not_completed_count, 1);
-  assert.deepEqual(done.not_completed, [{ item: "Report 1", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
+  assert.deepEqual(done.not_completed, [{ item: "Report 1", id: "m-1", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
   const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
   assert.equal(page.total, 1);
   assert.equal(page.not_completed[0].item, "Report 1");
@@ -1560,7 +1562,7 @@ test("a long-running operation that ends failed is passed over with the reason i
   const pending = await start(deleteGoal, deleteAll);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
   assert.equal(done.stop.reason, "records_failed");
-  assert.deepEqual(done.not_completed, [{ item: "Report 2", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 200, error_code: "OperationFailed", error_message: "The job ended in a failed state." }] }]);
+  assert.deepEqual(done.not_completed, [{ item: "Report 2", id: "m-2", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 200, error_code: "OperationFailed", error_message: "The job ended in a failed state." }] }]);
 });
 
 test("a set sent as separate requests carries on past a refused request under the choice, and the confirmation says so", async () => {
@@ -1622,6 +1624,8 @@ test("a goal that runs once before a set is confirmed first, sent once, and fill
   assert.equal(first.confirmation.writes[0].shown[0].item, "");
   assert.equal(first.confirmation.set.count, 3);
   assert.deepEqual(first.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
+  assert.equal(first.confirmation.set.confirmed_later, "This confirmation covers only the step that runs once. The writes for the 3 records of the set are not part of it and nothing is sent to those records yet: they are shown and confirmed separately once this step is done.");
+  assert.deepEqual(first.confirmation.targets.map((target) => [target.for, target.name, target.id]), [["g1/path_parameters:workspaceId", "ABC", "ws-abc"]]);
   assert.equal(first.confirmation.skip_failures, undefined);
   assert.equal(first.between_stages, undefined);
   assert.deepEqual(first.once.map((entry) => [entry.step, entry.name, entry.outcome]), [["g1", "Folders_Create", "awaiting_confirmation"]]);
@@ -1632,8 +1636,9 @@ test("a goal that runs once before a set is confirmed first, sent once, and fill
   assert.equal(writes(invoker, "fabric/3").length, 0);
   assert.deepEqual(second.confirmation.writes.map((entry) => [entry.step, entry.requests]), [["g2", 2]]);
   assert.deepEqual(second.confirmation.writes[0].shown.map((entry) => [entry.body["body:targetFolderId"], entry.body["body:items"], entry.body["path:workspaceId"]]), [["f-new", ["it-1", "it-2"], "ws-abc"], ["f-new", ["it-4"], "ws-abc"]]);
-  assert.deepEqual(second.confirmation.filled_by_earlier_steps, [{ ref: "g2/body:targetFolderId", value: "f-new", returned_by: "g1", operation: "fabric/6", name: "Folders_Create" }]);
+  assert.deepEqual(second.confirmation.filled_by_earlier_steps, [{ ref: "g2/body:targetFolderId", value: "f-new", returned_by: "g1", operation: "fabric/6", name: "Folders_Create", given: [{ ref: "g1/body:displayName", value: "Archive" }] }]);
   assert.deepEqual(second.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
+  assert.equal(second.confirmation.set.confirmed_later, undefined);
   assert.ok(second.confirmation.stated.some((entry) => entry.said === "a folder named Archive"));
   assert.ok(second.confirmation.skip_failures.digest);
   assert.match(second.between_stages, /have not been sent/u);
@@ -1854,4 +1859,74 @@ test("a write in a set that is left in progress with nothing to follow still sto
   assert.equal(done.status, "stopped");
   assert.equal(done.stop.reason, "in_progress");
   assert.deepEqual(deletedReports(invoker), ["m-0"]);
+});
+
+const lakes = [
+  { id: "lk-1", displayName: "C12_Lake", type: "Lakehouse" },
+  { id: "lk-2", displayName: "C12_Lake", type: "SemanticModel" },
+  { id: "lk-3", displayName: "Other", type: "Report" },
+];
+const moveLakes = { ...abc, "g1/path_parameters:itemId": { from: "person", said: "everything named C12_Lake", set: { where: { displayName: "C12_Lake" } } } };
+
+test("two records of a set with the same name are told apart by the member that differs, in the targets, the items and the records not done", async () => {
+  const { start, call } = setup(listHandlers({ "fabric/2": () => completed({ value: lakes }), "fabric/7": (values) => values["path:itemId"] === "lk-2" ? ownedByOther : completed(null) }));
+  const pending = await start(goal(["fabric/7"], "move everything named C12_Lake in workspace ABC"), moveLakes);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "C12_Lake", id: "lk-1", show: { type: "Lakehouse" } }, { name: "C12_Lake", id: "lk-2", show: { type: "SemanticModel" } }]);
+  assert.equal(pending.confirmation.set.targets_listed, undefined);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual(done.items.map((item) => [item.item, item.id, item.show.type]), [["C12_Lake", "lk-1", "Lakehouse"], ["C12_Lake", "lk-2", "SemanticModel"]]);
+  assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.id, entry.show.type]), [["C12_Lake", "lk-2", "SemanticModel"]]);
+  const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
+  assert.equal(page.not_completed[0].show.type, "SemanticModel");
+});
+
+test("the confirmation of a write to one looked-up record names that record beside the request", async () => {
+  const { start } = setup(namedHandlers());
+  const pending = await start(goal(["fabric/71"], "delete the mysql connection"), byType("mysql"));
+  assert.equal(pending.confirmation.set, undefined);
+  assert.deepEqual(pending.confirmation.targets, [{ for: connectionRef, list: "/v1/connections", name: "CTU TPCDS", id: "n-1", show: { "connectionDetails.path": "server-a;sales", "connectionDetails.type": "MySql" } }]);
+});
+
+test("a selected record without a name is marked with the field its text came from, and the set counts such records", async () => {
+  const { start } = setup(namedHandlers());
+  const said = "every connection except the SharePoint ones";
+  const pending = await start(goal(["fabric/71"], said), { [connectionRef]: { from: "person", said, set: { where: { "connectionDetails.type": { none_of: ["SharePoint"] } } } } });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  const targets = pending.confirmation.set.targets;
+  assert.deepEqual(targets.map((target) => [target.name, target.no_name ?? false, target.named_by]), [["CTU TPCDS", false, undefined], ["https://one.example/a", true, "connectionDetails.path"], ["https://one.example/b", true, "connectionDetails.path"], ["Archive", false, undefined]]);
+  assert.equal(targets[1].show["connectionDetails.type"], "AzureBlobs");
+  assert.match(pending.confirmation.set.unnamed, /^2 of the 4 selected records have no name/u);
+  assert.match(pending.confirmation.set.conditions_read_as[0], /0 of the 4 selected records have no value for it\.$/u);
+});
+
+test("every form of a set condition is read back as a sentence in the confirmation", async () => {
+  const said = async (where, words) => (await chosen(where, words)).pending.confirmation.set.conditions_read_as;
+  assert.deepEqual(await said({ [lastUsed]: { before: "2026-01-01" } }), [`${lastUsed} is earlier than 2026-01-01T00:00:00.000Z, when the day "2026-01-01" begins in UTC. A record without a value that can be read is not selected.`]);
+  assert.deepEqual(await said({ [lastUsed]: { after: "2026-01-01" } }), [`${lastUsed} is 2026-01-02T00:00:00.000Z or later, which is after the whole day "2026-01-01" in UTC. A record without a value that can be read is not selected.`]);
+  assert.deepEqual(await said({ [lastUsed]: { after: "2025-12-31T00:00:00+02:00", before: "2026-01-01T12:00:00Z" } }), [`${lastUsed} is later than 2025-12-30T22:00:00.000Z (stated as "2025-12-31T00:00:00+02:00"). A value equal to it is not selected. ${lastUsed} is earlier than 2026-01-01T12:00:00.000Z (stated as "2026-01-01T12:00:00Z"). A value equal to it is not selected. A record without a value that can be read is not selected.`]);
+  assert.deepEqual(await said({ [lastUsed]: { absent: true } }, "never used"), [`${lastUsed} has no value. Only records without it are selected. 2 of the 2 selected records have no value for it.`]);
+  assert.deepEqual(await said({ [lastUsed]: { before: "2026-01-01", or_absent: true } }), [`${lastUsed} is earlier than 2026-01-01T00:00:00.000Z, when the day "2026-01-01" begins in UTC. A record without a value is selected as well. 2 of the 6 selected records have no value for it.`]);
+  assert.deepEqual(await said({ usageCount: { above: 0, below: 5 } }, "used 1 to 4 times"), ["usageCount is above 0; a value equal to it is not selected. usageCount is below 5; a value equal to it is not selected. A record without a value that can be read is not selected."]);
+  assert.deepEqual(await said({ "bindings[].boundDateTime": { before: "2025-01-01" } }, "bound before 2025"), ['at least one element of bindings[].boundDateTime is earlier than 2025-01-01T00:00:00.000Z, when the day "2025-01-01" begins in UTC. A record without a value that can be read is not selected.']);
+  assert.deepEqual(await said({ displayName: "old" }, "the connection named old"), ['displayName equals "old" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected.']);
+});
+
+test("a fixed value, a looked-up record and a child-list condition are read back as sentences too", async () => {
+  const fixed = await itemsBy("every report", { type: "report" });
+  assert.deepEqual(fixed.view.confirmation.set.conditions_read_as, ['type is exactly "Report". A record without it is not selected.']);
+  const inFolder = await itemsBy("everything in folder Archive", { folderId: { match: { displayName: "Archive" } } });
+  assert.deepEqual(inFolder.view.confirmation.set.conditions_read_as, ["folderId is Archive. A record without it is not selected."]);
+  const { start } = setup(refreshHandlers());
+  const pending = await start(refreshGoal, failedRefresh);
+  assert.deepEqual(pending.confirmation.set.conditions_read_as, ['at least one record of Datasets_GetRefreshHistoryInGroup (power-bi/183) read for the record meets all of this: status equals "Failed" as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected. It does not mean the latest record of that list.']);
+});
+
+test("a list of names cut at the limit says how many are listed", async () => {
+  const many = Array.from({ length: runLimits.max_names + 5 }, (_, index) => ({ id: `q-${index}`, name: `Report ${index}` }));
+  const { start } = setup(listHandlers({ "power-bi/11": () => completed({ value: many }), "power-bi/12": () => completed(null) }));
+  const pending = await start(deleteGoal, deleteAll);
+  const step = pending.steps.find((entry) => entry.step === "g1/path_parameters:reportId");
+  assert.deepEqual([step.selected, step.names.length, step.names_listed], [many.length, runLimits.max_names, runLimits.max_names]);
+  assert.deepEqual([pending.confirmation.set.count, pending.confirmation.set.targets.length, pending.confirmation.set.targets_listed], [many.length, runLimits.max_names, runLimits.max_names]);
 });

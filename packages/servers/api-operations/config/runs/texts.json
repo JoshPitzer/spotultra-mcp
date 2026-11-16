@@ -404,5 +404,95 @@
     "the ",
     " ms Microsoft asked for"
   ],
-  "wait_unstated": "a short wait"
+  "wait_unstated": "a short wait",
+  "caller_scope_of": [
+    "Only the records of ",
+    " that the signed-in account can access were read."
+  ],
+  "unnamed_targets": [
+    "",
+    " of the ",
+    " selected records have no name. Each is shown under the value of another of its fields, with no_name and the field in named_by; check them by what is under show."
+  ],
+  "set_confirmed_later": [
+    "This confirmation covers only the step that runs once. The writes for the ",
+    " records of the set are not part of it and nothing is sent to those records yet: they are shown and confirmed separately once this step is done."
+  ],
+  "condition_says": {
+    "array_subject": [
+      "at least one element of ",
+      ""
+    ],
+    "clause_separator": " ",
+    "date_before": [
+      "",
+      " is earlier than ",
+      " (stated as ",
+      "). A value equal to it is not selected."
+    ],
+    "date_after": [
+      "",
+      " is later than ",
+      " (stated as ",
+      "). A value equal to it is not selected."
+    ],
+    "date_before_day": [
+      "",
+      " is earlier than ",
+      ", when the day ",
+      " begins in UTC."
+    ],
+    "date_after_day": [
+      "",
+      " is ",
+      " or later, which is after the whole day ",
+      " in UTC."
+    ],
+    "number_below": [
+      "",
+      " is below ",
+      "; a value equal to it is not selected."
+    ],
+    "number_above": [
+      "",
+      " is above ",
+      "; a value equal to it is not selected."
+    ],
+    "unreadable_not_selected": " A record without a value that can be read is not selected.",
+    "or_absent": " A record without a value is selected as well.",
+    "absent": [
+      "",
+      " has no value. Only records without it are selected."
+    ],
+    "value": [
+      "",
+      " equals ",
+      " as a whole text, ignoring case and outer spaces; a part of a text does not match. A record without it is not selected."
+    ],
+    "fixed": [
+      "",
+      " is exactly ",
+      ". A record without it is not selected."
+    ],
+    "identity": [
+      "",
+      " is ",
+      ". A record without it is not selected."
+    ],
+    "child_list": [
+      "at least one record of ",
+      " read for the record meets all of this: ",
+      " It does not mean the latest record of that list."
+    ],
+    "list_named": [
+      "",
+      " (",
+      ")"
+    ],
+    "absent_count": [
+      " ",
+      " of the ",
+      " selected records have no value for it."
+    ]
+  }
 }

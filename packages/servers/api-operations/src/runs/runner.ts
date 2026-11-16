@@ -11,7 +11,7 @@ import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readP
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { carried, equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies } from "./match.js";
+import { carried, equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies, showMembers, tellingMembers } from "./match.js";
 import type { RunStore } from "./store.js";
 import type { KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
@@ -768,13 +768,7 @@ class Execution {
   }
 
   private candidateMembers(step: PlanStep, source: IdentitySource, records: readonly unknown[]): readonly string[] {
-    const telling = [...(source.select_by ?? []).map((entry) => entry.member), ...(step.list?.conditions ?? []).filter((condition) => condition.compare === compareModes.fixed_values).map((condition) => condition.member)];
-    const differing = telling.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source.records, member) ?? null))).size > 1);
-    return [...new Set([...this.showMembers(step, source), ...differing, source.identity])];
-  }
-
-  private showMembers(step: PlanStep, source: IdentitySource): readonly string[] {
-    return [...new Set([...(step.list?.show ?? (source.name === null ? [source.identity] : [source.name])), ...source.match_on])];
+    return [...new Set([...showMembers(step.list, source), ...tellingMembers(step.list, source, records), source.identity])];
   }
 
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {

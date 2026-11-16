@@ -71,6 +71,25 @@ export function fragmentSays(condition: Pick<SetCondition, "tests">): string | u
   return test === undefined || says === undefined || fragmentCheck(test.operator) === undefined ? undefined : interleave(where.fragment.reads, [says, JSON.stringify(test.operand)]);
 }
 
+export interface TestReading {
+  readonly kind: "less" | "greater" | "absent";
+  readonly operand: JsonValue;
+  readonly at?: string;
+  readonly whole_day: boolean;
+}
+
+export function testReadings(condition: Pick<SetCondition, "compare" | "tests">): readonly TestReading[] {
+  return (condition.tests ?? []).flatMap((test): TestReading[] => {
+    const primitive = operators[test.operator]?.primitive as Primitive | undefined;
+    if (primitive === "absent") return [{ kind: "absent", operand: test.operand, whole_day: false }];
+    if (primitive !== "less" && primitive !== "greater") return [];
+    const bound = boundOf(condition.compare, test.operand);
+    if (bound === undefined) return [];
+    const at = condition.compare === compareModes.date ? new Date(primitive === "less" ? bound.from : bound.until).toISOString() : undefined;
+    return [{ kind: primitive, operand: test.operand, ...(at === undefined ? {} : { at }), whole_day: bound.until > bound.from }];
+  });
+}
+
 function instant(text: string): number | undefined {
   const parsed = zoned.test(text) || day.test(text) ? Date.parse(text) : unzoned.test(text) ? Date.parse(text + where.date.utc_suffix) : Number.NaN;
   return Number.isNaN(parsed) ? undefined : parsed;

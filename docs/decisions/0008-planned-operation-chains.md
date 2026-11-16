@@ -141,6 +141,21 @@ Amended 2026-11-15, for case 9 of the planned-run gaps, from the two case review
 - The set question lists the three words under each text condition's `operators` and explains them once under `fragment`.
 - Not built: a fragment in `match`; wildcards and patterns; several fragments on one field joined by "and"; a rendered check that the person asked for a part rather than the whole.
 
+## What a confirmation and a result show about each target
+
+Added 2026-11-16 after the case 4 to 13 tests. No test changed a wrong record, but several confirmations named a target by name and ID alone, which is not enough to tell two records with the same name apart or to notice a record that has no name.
+
+- **One rule builds a target wherever a record is shown**: the targets of a set (flat or grouped by outer record), each item of a result, each entry of `not_completed`, and the candidates of a question. A target has `name`, `id` and `show`. `show` holds the members the list is shown by and can be named by, the members the stated conditions use, and, among records that share a name, the members with allowed values that differ between them (the rule the candidates of a question already used). The name member is left out of `show` when it is the name, and the ID is always under `id`.
+- **A write to looked-up records names them.** Every confirmation carries `targets`: one entry for each record a lookup found for an input of the pending writes, with the input's ref under `for` and the list it came from. A plan without a set therefore shows the record's name beside the request, and a set's confirmation also names the workspace or folder its requests go to.
+- **A record without a name is marked.** A record whose list has a name member but holds no value for it is shown under the first other member that has text. Its target then carries `no_name: true` and `named_by` with that member, and the set says how many such records it holds (`unnamed`).
+- **Every condition is read back.** `conditions_read_as` has one sentence for each stated condition in every form: a bound (with the resolved instant, that bounds are exclusive and what a day stands for), `absent`, `or_absent`, a whole text, an allowed value, a looked-up record, part of a text, several values, and a child list (met by at least one record of that list, never "the latest"). A condition that also selects records without the member says how many of the selected records have none.
+- **`filled_by_earlier_steps` says what the earlier step was given**: the short values the person stated for the producing step (`given`), so the ID a folder create returned is shown with the name it was created under. Nothing is inferred about which of them is the name.
+- **A cut list says so**: `names_listed` beside `selected` on a step and `targets_listed` beside `count` in a confirmation, present only when the list was cut at `max_names`.
+- **`scope` names the lists** the sentence applies to.
+- **A first confirmation that holds only the one-time step says the set comes later** (`set.confirmed_later`), with the number of records, so the targets it already shows are not read as part of what is being agreed to.
+
+Texts are in `config/runs/texts.json` (`condition_says`, `unnamed_targets`, `set_confirmed_later`, `caller_scope_of`); `max_given_length` in `config/runs/limits.json` bounds a value shown under `given`.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

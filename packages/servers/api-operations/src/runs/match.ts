@@ -1,7 +1,7 @@
 import { excludesValues, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
-import { collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource } from "../sources/index.js";
+import { collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
 import { runsConfig } from "./config.js";
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
@@ -28,11 +28,37 @@ export function equalValue(recordValue: unknown, given: unknown): boolean {
   return recordValue === given;
 }
 
-export function recordName(record: unknown, source: Pick<IdentitySource, "records" | "name" | "identity"> & Partial<Pick<IdentitySource, "match_on">>, selectedBy: readonly string[] = []): string {
+type Named = Pick<IdentitySource, "records" | "name" | "identity"> & Partial<Pick<IdentitySource, "match_on">>;
+
+export interface RecordNaming {
+  readonly name: string;
+  readonly member: string;
+  readonly unnamed: boolean;
+}
+
+export function recordNaming(record: unknown, source: Named, selectedBy: readonly string[] = []): RecordNaming {
   const members = [...(source.name === null ? [] : [source.name]), ...(source.match_on ?? []), ...selectedBy];
-  const named = members.map((member) => memberValue(record, source.records, member)).find((value) => typeof value === "string" && value.length > 0);
-  const value = named ?? memberValue(record, source.records, source.identity);
-  return typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
+  const unnamed = (member: string): boolean => source.name !== null && member !== source.name;
+  for (const member of members) {
+    const value = memberValue(record, source.records, member);
+    if (typeof value === "string" && value.length > 0) return { name: value, member, unnamed: unnamed(member) };
+  }
+  const value = memberValue(record, source.records, source.identity);
+  const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
+  return { name, member: source.identity, unnamed: unnamed(source.identity) };
+}
+
+export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {
+  return recordNaming(record, source, selectedBy).name;
+}
+
+export function showMembers(list: ListEntry | undefined, source: IdentitySource): readonly string[] {
+  return [...new Set([...(list?.show ?? (source.name === null ? [source.identity] : [source.name])), ...source.match_on])];
+}
+
+export function tellingMembers(list: ListEntry | undefined, source: IdentitySource, records: readonly unknown[]): readonly string[] {
+  const telling = [...(source.select_by ?? []).map((entry) => entry.member), ...(list?.conditions ?? []).filter((condition) => condition.compare === compareModes.fixed_values).map((condition) => condition.member)];
+  return telling.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source.records, member) ?? null))).size > 1);
 }
 
 export function recordShow(record: unknown, records: string, members: readonly string[]): Readonly<Record<string, JsonValue>> {
