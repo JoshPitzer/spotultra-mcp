@@ -151,6 +151,7 @@ class Planner {
   private readonly producerContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from?: string }[] }[] = [];
   private set?: PlannedSet;
   private outer?: PlannedSet;
+  private once: readonly string[] = [];
   private readonly proposals: ProposedBinding[] = [];
   private readonly unanswerable = new Set<string>();
   private readonly unfiltered = new Map<string, string[]>();
@@ -1109,15 +1110,20 @@ class Planner {
     this.nestSets();
     const set = this.set;
     if (set === undefined) return;
+    const once: string[] = [];
+    for (const key of this.goalSteps) {
+      if (key === set.step || this.tiedToSet(key, set) || !this.handsOn(key)) break;
+      once.push(key);
+    }
+    this.once = once;
     if (set.fills) {
-      if (this.goalSteps.length > 1) throw new PlanRefusal(errors.set_with_many_goals.code, errors.set_with_many_goals.message);
+      if (this.goalSteps.some((key) => key !== set.step && !once.includes(key))) throw new PlanRefusal(errors.set_with_many_goals.code, errors.set_with_many_goals.message);
       return;
     }
     const repeating = new Set<string>([set.step]);
     for (const key of this.goalSteps) {
-      if (key === set.step) continue;
-      const tied = this.inputs.some((input) => input.step === key && (input.binding?.kind === "same_as" && this.resolveSameAs(input.ref) === set.ref
-        || input.binding?.kind === "hand_over" && repeating.has(input.binding.step)));
+      if (key === set.step || once.includes(key)) continue;
+      const tied = this.tiedToSet(key, set) || this.inputs.some((input) => input.step === key && input.binding?.kind === "hand_over" && repeating.has(input.binding.step));
       const open = this.inputs.filter((input) => input.step === key && input.kind === "identity" && input.state === "unresolved");
       if (!tied && open.length === 0) refuse(errors.goal_not_tied, [key]);
       if (!tied) {
@@ -1132,7 +1138,34 @@ class Planner {
       }
       repeating.add(key);
     }
-    for (const key of this.goalSteps) this.steps.get(key)!.repeat = set.ref;
+    for (const key of this.goalSteps) if (!once.includes(key)) this.steps.get(key)!.repeat = set.ref;
+  }
+
+  private tiedToSet(key: string, set: PlannedSet): boolean {
+    return this.inputs.some((input) => input.step === key && input.binding?.kind === "same_as" && this.resolveSameAs(input.ref) === set.ref);
+  }
+
+  private handsOn(key: string): boolean {
+    return this.inputs.some((input) => input.binding?.kind === "hand_over" && input.binding.step === key);
+  }
+
+  private throughSet(input: PlanInput | undefined, seen = new Set<string>()): boolean {
+    const binding = input?.binding;
+    if (input === undefined || binding === undefined || seen.has(input.ref)) return false;
+    seen.add(input.ref);
+    switch (binding.kind) {
+      case "set": case "from_record": case "record_member": return true;
+      case "same_as": case "context": return this.throughSet(this.byRef.get(binding.ref), seen);
+      case "same_record": return this.throughSet(this.byRef.get(binding.anchor), seen);
+      default: return false;
+    }
+  }
+
+  private duringRun(step: PlanStep, waited: readonly string[], goals: ReadonlySet<string>): boolean {
+    const served = step.serves === undefined ? undefined : this.byRef.get(step.serves);
+    return step.role === "lookup" && served !== undefined && goals.has(served.step)
+      && waited.every((key) => this.set === undefined || this.once.includes(key))
+      && !this.inputs.some((input) => input.step === step.key && this.throughSet(input));
   }
 
   private finishFromRecord(): void {
@@ -1252,13 +1285,11 @@ class Planner {
   private result(): Plan {
     const goals = new Set(this.goalSteps);
     const steps = this.ordered();
-    const upstream = (key: string, seen = new Set<string>()): boolean => {
-      if (seen.has(key)) return false;
-      seen.add(key);
-      const step = steps.find((candidate) => candidate.key === key);
-      return (step?.after ?? []).some((before) => goals.has(before) || upstream(before, seen));
-    };
-    for (const step of steps) if (!goals.has(step.key) && upstream(step.key)) this.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+    for (const step of steps) {
+      if (goals.has(step.key)) continue;
+      const waited = goalsBefore(steps, step.key);
+      if (waited.length && !this.duringRun(step, waited, goals)) this.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+    }
     this.unplaceable(goals);
     const operations = [...this.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
     const rules = this.corpus.layer.rules_sha256 ?? "";
@@ -1271,7 +1302,7 @@ class Planner {
     return Object.freeze({
       proposed: Object.freeze(proposed), optional: Object.freeze(optional),
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
-      ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }) } }),
+      ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }), ...(this.once.length ? { once: this.once } : {}) } }),
       follow_ups: this.followUps(),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,
     });
@@ -1280,6 +1311,21 @@ class Planner {
 
 function name(condition: ListCondition): string {
   return memberName(condition.member);
+}
+
+export function goalsBefore(steps: readonly PlanStep[], key: string): string[] {
+  const found = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (current: string): void => {
+    if (seen.has(current)) return;
+    seen.add(current);
+    for (const before of steps.find((step) => step.key === current)?.after ?? []) {
+      if (steps.find((step) => step.key === before)?.role === "goal") found.add(before);
+      else visit(before);
+    }
+  };
+  visit(key);
+  return [...found];
 }
 
 export function buildPlan(corpus: PlanningCorpus, request: PlanRequest): Promise<Plan> {

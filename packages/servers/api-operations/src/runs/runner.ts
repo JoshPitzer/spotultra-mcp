@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
-import { buildPlan, excludesValues, fragmentSays, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -13,7 +13,7 @@ import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
 import { carried, equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies } from "./match.js";
 import type { RunStore } from "./store.js";
-import type { KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import type { KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
@@ -67,6 +67,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(sort(value));
 }
 
+function chosen(token: RecordToken): Selection {
+  return { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } };
+}
+
 export interface RunnerDependencies {
   readonly corpus: PlanningCorpus;
   readonly invoker: OperationInvoker;
@@ -88,6 +92,7 @@ class Execution {
   private nextWriteAt = 0;
   private listReads = 0;
   private readonly allowed = new Map<number, readonly JsonValue[]>();
+  private readonly waits = new Map<string, readonly string[]>();
 
   constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>) {
     this.deadline = now() + limits.call_budget_ms;
@@ -109,6 +114,32 @@ class Execution {
     return this.run.owner;
   }
 
+  private runsOnce(key: string): boolean {
+    return this.plan.set?.once?.includes(key) === true;
+  }
+
+  private held(item: RunItem | undefined, key: string): StepResult | undefined {
+    return (this.runsOnce(key) ? this.run.once : item)?.steps.get(key);
+  }
+
+  private waited(step: PlanStep): readonly string[] {
+    const known = this.waits.get(step.key);
+    if (known !== undefined) return known;
+    const found = step.role === "goal" ? [] : goalsBefore(this.plan.steps, step.key);
+    this.waits.set(step.key, found);
+    return found;
+  }
+
+  private async lookedUp(goal: PlanStep, item: RunItem): Promise<boolean> {
+    for (const step of this.plan.steps) {
+      const waited = this.waited(step);
+      if (!waited.length || this.run.selections.has(step.key) || this.input(step.serves ?? "")?.step !== goal.key) continue;
+      if (waited.some((key) => this.held(item, key)?.outcome !== "completed")) return false;
+      await this.resolveStep(step, item);
+    }
+    return true;
+  }
+
   async advance(): Promise<void> {
     this.run.questions = [];
     delete this.run.stop;
@@ -118,7 +149,7 @@ class Execution {
     try {
       const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
       for (const step of this.plan.steps) {
-        if (step.role === "goal" || step.key === inner || this.run.selections.has(step.key)) continue;
+        if (step.role === "goal" || step.key === inner || this.run.selections.has(step.key) || this.waited(step).length) continue;
         await this.resolveStep(step);
       }
       if (this.run.items === undefined) this.run.items = await this.buildItems();
@@ -460,7 +491,7 @@ class Execution {
   }
 
   private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item?: RunItem): Resolved {
-    const result = item?.steps.get(producer);
+    const result = this.held(item, producer);
     if (result === undefined || !(result.outcome === "completed" || result.outcome === "accepted" && state !== undefined)) throw new Waiting(producer);
     return this.extract(input, producer, returns, result);
   }
@@ -517,30 +548,28 @@ class Execution {
     return this.unique(await this.readList(step.operation, source.records, source.paging, values, entries), source);
   }
 
-  private async resolveStep(step: PlanStep): Promise<void> {
+  private async resolveStep(step: PlanStep, item?: RunItem): Promise<void> {
     const source = step.source;
     if (source === undefined) return;
     const served = step.serves === undefined ? undefined : this.input(step.serves);
     const binding = served?.binding;
     if (binding?.kind === "select" && binding.token !== undefined) {
-      const token = this.token(binding.token, step.key, step.operation);
-      this.run.selections.set(step.key, { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } });
+      this.run.selections.set(step.key, chosen(this.token(binding.token, step.key, step.operation)));
       return;
     }
     if (step.role === "condition" && step.condition_match?.token !== undefined) {
-      const token = this.token(step.condition_match.token, step.key, step.operation);
-      this.run.selections.set(step.key, { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } });
+      this.run.selections.set(step.key, chosen(this.token(step.condition_match.token, step.key, step.operation)));
       return;
     }
     const perRecord = this.plan.inputs.some((input) => input.step === step.key && input.binding?.kind === "record_member");
     if (step.role === "condition" && perRecord) return;
-    const read = await this.lookup(step, source);
+    const read = await this.lookup(step, source, item);
     this.run.lookups.set(step.key, read);
     if (step.role === "selection") { this.run.selections.set(step.key, await this.select(step, source, read)); return; }
     const specs = binding?.kind === "each" ? binding.elements : step.role === "condition" ? (step.condition_match === undefined ? [] : [step.condition_match]) : binding?.kind === "select" ? [binding] : [];
     const consumerMember = served === undefined ? undefined : this.memberDocument(served);
     const narrow = await this.narrowing(source);
-    const constraints = this.constraints(step, source);
+    const constraints = this.constraints(step, source, item);
     const selected: unknown[] = [];
     const outside: OutsideList[] = [];
     for (const spec of specs) {
@@ -662,12 +691,12 @@ class Execution {
     return narrow;
   }
 
-  private constraints(step: PlanStep, source: IdentitySource): { member: string; value: unknown }[] {
+  private constraints(step: PlanStep, source: IdentitySource, item?: RunItem): { member: string; value: unknown }[] {
     const consumer = step.serves === undefined ? undefined : this.input(step.serves)?.step;
     if (consumer === undefined) return [];
     return (source.match ?? []).map((entry) => {
       const target = this.input(consumer + refSeparator + entry.equals);
-      return { member: entry.record_member, value: target === undefined ? undefined : this.resolveBinding(target, target.binding) };
+      return { member: entry.record_member, value: target === undefined ? undefined : this.resolveBinding(target, target.binding, item) };
     });
   }
 
@@ -945,7 +974,7 @@ class Execution {
     const selection = this.run.selections.get(set.ref);
     const step = this.step(set.ref);
     if (selection === undefined || step?.source === undefined) return [{ index: 0, name: "", steps: new Map() }];
-    const writers = this.goals().filter((goal) => goal.effect === "write");
+    const writers = this.goals().filter((goal) => goal.effect === "write" && !this.runsOnce(goal.key));
     const reasons = selection.records.map((record) => {
       const origin = this.origin(record);
       const refused = origin === undefined ? undefined : writers.find((goal) => !origin.writes.includes(goal.operation));
@@ -1016,9 +1045,11 @@ class Execution {
     const items = this.run.items!;
     const pending: PendingWrite[] = [];
     let stalled = false;
-    for (const item of items) {
+    const once = this.plan.set?.once?.length && items.some((item) => item.withheld === undefined) ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
+    for (const item of once === undefined ? items : [once, ...items]) {
       let held = false;
       for (const [position, goal] of goals.entries()) {
+        if (this.runsOnce(goal.key) !== (item === once)) continue;
         if (item.withheld !== undefined && (held || goal.effect === "write")) {
           held = true;
           item.steps.set(goal.key, { outcome: "withheld", note: item.withheld });
@@ -1027,9 +1058,9 @@ class Execution {
         const current = item.steps.get(goal.key);
         if (current?.outcome === "completed") continue;
         if (this.passed(current)) break;
-        const earlier = goals.slice(0, position).map((step) => item.steps.get(step.key));
+        const earlier = goals.slice(0, position).map((step) => this.held(item, step.key));
         if (earlier.some((result) => result === undefined || result.outcome !== "completed" && result.outcome !== "awaiting_confirmation" && !(result.outcome === "accepted" && this.tracked(goal)))) { stalled = true; break; }
-        const conditional = goals.slice(0, position).find((step) => item.steps.get(step.key)?.outcome === "awaiting_confirmation");
+        const conditional = goals.slice(0, position).find((step) => this.held(item, step.key)?.outcome === "awaiting_confirmation");
         if (current?.outcome === "in_progress" && current.continuation !== undefined) {
           const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
           this.record(item, goal, outcome);
@@ -1037,6 +1068,7 @@ class Execution {
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
+        if (!await this.lookedUp(goal, item)) { stalled = true; break; }
         let entries: MemberValue[];
         try { entries = this.memberValues(goal.key, item); }
         catch (error) {
@@ -1099,7 +1131,7 @@ class Execution {
         pending.push({ step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }) });
         item.steps.set(goal.key, { outcome: "awaiting_confirmation" });
       }
-      if (this.now() > this.deadline && pending.length === 0 && items.some((other) => other.index > item.index)) throw new RunStop("paused", texts.budget_pause);
+      if (this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
     }
     if (pending.length) { this.confirm(pending); return; }
     const active = items.filter((item) => item.withheld === undefined);
@@ -1108,7 +1140,7 @@ class Execution {
       this.run.stop = { reason: "in_kind_only", detail: interleave(texts.withheld_all, [String(this.run.withheld.length)]) };
       return;
     }
-    const done = active.every((item) => goals.every((goal) => item.steps.get(goal.key)?.outcome === "completed"));
+    const done = active.every((item) => goals.every((goal) => this.held(item, goal.key)?.outcome === "completed"));
     const failed = active.filter((item) => this.failedRecord(item));
     if (!done && failed.length) {
       this.run.status = "failed";
@@ -1145,7 +1177,7 @@ class Execution {
   }
 
   private async trackedRead(goal: PlanStep, item: RunItem, values: Record<string, unknown>): Promise<InvocationOutcome> {
-    const tracking = this.plan.inputs.find((input) => input.step === goal.key && input.binding?.kind === "hand_over" && input.binding.state !== undefined && item.steps.get(input.binding.step)?.outcome === "accepted");
+    const tracking = this.plan.inputs.find((input) => input.step === goal.key && input.binding?.kind === "hand_over" && input.binding.state !== undefined && this.held(item, input.binding.step)?.outcome === "accepted");
     const state = tracking?.binding?.kind === "hand_over" ? tracking.binding.state : undefined;
     if (tracking === undefined || state === undefined || tracking.binding?.kind !== "hand_over") return this.read(goal.operation, values, true);
     const producer = tracking.binding.step;
@@ -1155,7 +1187,7 @@ class Execution {
       if (outcome.status !== "completed") return outcome;
       const value = readPath(outcome.body, state.member.slice(state.member.indexOf(addresses.separator) + addresses.separator.length).split(addresses.member_separator));
       if (state.succeeded.some((entry) => entry === value)) {
-        const result = item.steps.get(producer);
+        const result = this.held(item, producer);
         if (result !== undefined) result.outcome = "completed";
         return state.operation === goal.operation ? outcome : this.read(goal.operation, values, true);
       }
@@ -1168,7 +1200,7 @@ class Execution {
   }
 
   private async stateValues(state: JobState, producer: string, item: RunItem): Promise<Record<string, unknown>> {
-    const result = item.steps.get(producer);
+    const result = this.held(item, producer);
     const sent = this.memberValues(producer, item);
     const entries: MemberValue[] = [];
     for (const binding of state.context) {
@@ -1207,6 +1239,21 @@ class Execution {
       ...(note === undefined ? {} : { note }),
     });
     if (outcome.status === "accepted") this.handleTokens(item, goal);
+    if (outcome.status === "completed") this.returned(item, goal);
+  }
+
+  private returned(item: RunItem, goal: PlanStep): void {
+    const result = item.steps.get(goal.key);
+    if (result === undefined) return;
+    const values: Returned[] = [];
+    for (const input of this.plan.inputs) {
+      if (input.binding?.kind !== "hand_over" || input.binding.step !== goal.key) continue;
+      try {
+        const value = this.extract(input, goal.key, input.binding.returns, result);
+        if (typeof value === "string" || typeof value === "number") values.push({ ref: input.ref, value });
+      } catch { continue; }
+    }
+    if (values.length) result.returned = values;
   }
 
   private handleTokens(item: RunItem, goal: PlanStep): void {
@@ -1256,7 +1303,7 @@ class Execution {
   }
 
   private passOver(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
-    if (this.run.on_failure === undefined || !passable.includes(outcome.status)) { this.halt(item, goal, outcome); return false; }
+    if (this.run.on_failure === undefined || !passable.includes(outcome.status) || this.runsOnce(goal.key)) { this.halt(item, goal, outcome); return false; }
     if (this.failedInARow(item) >= limits.skip_failures.max_consecutive) { this.halt(item, goal, outcome, true); return false; }
     this.release(texts.record_skipped, item);
     for (const later of this.goals()) if (!item.steps.has(later.key)) item.steps.set(later.key, { outcome: "not_sent", note: texts.record_skipped });
@@ -1265,11 +1312,11 @@ class Execution {
 
   private release(note: string, item?: RunItem): void {
     for (const [key, write] of this.run.confirmed) {
-      if (item !== undefined && write.item !== item.index) continue;
+      if (item !== undefined && (write.item !== item.index || this.runsOnce(write.step))) continue;
       this.deps.invoker.release(write.composed);
       this.run.confirmed.delete(key);
     }
-    for (const other of item === undefined ? this.run.items ?? [] : [item]) for (const result of other.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = note; }
+    for (const other of item === undefined ? [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []] : [item]) for (const result of other.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = note; }
   }
 
   private halt(item: RunItem, goal: PlanStep, outcome: InvocationOutcome, limit = false): void {
@@ -1287,10 +1334,10 @@ class Execution {
   private confirm(pending: readonly PendingWrite[]): void {
     const outside = [...this.run.selections.values()].flatMap((selection) => selection.outside_list ?? []).map((entry) => [entry.list, entry.id, entry.proven_by.operation]);
     const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
-    const chosen = this.run.on_failure !== undefined;
+    const passes = this.run.on_failure !== undefined;
     const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
-    const offered = !chosen && (this.run.items ?? []).filter((item) => item.withheld === undefined).length > 1;
-    this.run.confirmation = { digest: chosen ? passing : digestHex(JSON.stringify(bound)), expires: this.now() + limits.confirmation_ttl_ms, writes: pending, ...(offered ? { skip_digest: passing } : {}) };
+    const offered = !passes && pending.some((write) => !this.runsOnce(write.step)) && (this.run.items ?? []).filter((item) => item.withheld === undefined).length > 1;
+    this.run.confirmation = { digest: passes ? passing : digestHex(JSON.stringify(bound)), expires: this.now() + limits.confirmation_ttl_ms, writes: pending, ...(offered ? { skip_digest: passing } : {}) };
     this.run.status = "needs_confirmation";
   }
 }
@@ -1302,6 +1349,21 @@ export function createRunner(deps: RunnerDependencies): Runner {
     const parsed = parsePlanRequest({ goal: request.goal, ...(request.answers === undefined ? {} : { answers: request.answers }) });
     return { plan: await buildPlan(deps.corpus, parsed), request: parsed };
   }
+  function choose(run: RunState, answers: JsonObject, owner: string): void {
+    const picks = Object.entries(parsePlanRequest({ goal: run.request.goal, answers }).answers).map(([ref, answer]) => {
+      const step = run.plan.steps.find((candidate) => candidate.role === "lookup" && candidate.serves === ref);
+      const token = answer.token === undefined ? undefined : deps.store.resolve(answer.token, owner);
+      const asked = run.questions.some((question) => question.ref === ref) && run.plan.inputs.find((input) => input.ref === ref)?.binding?.kind === "select";
+      if (step === undefined || !asked || answer.from !== "person" || answer.said === undefined || token === undefined || token.kind !== "record" || token.operation !== step.operation) refuse(errors.answers_after_writes);
+      return { step: step.key, token, pick: { ref, said: answer.said, name: token.name } };
+    });
+    if (run.status !== "needs_answer" || !picks.length) refuse(errors.answers_after_writes);
+    for (const entry of picks) {
+      run.selections.set(entry.step, chosen(entry.token));
+      run.chosen.push(entry.pick);
+    }
+  }
+
   async function advance(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
     if (run.busy) refuse(errors.run_busy);
     run.busy = true;
@@ -1321,7 +1383,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
         const run = deps.store.create(owner, (id) => ({
           id, owner, request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], confirmed: new Map(), questions: [], notes: [], sent: false,
+          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
         }));
         return advance(run, context, signal);
       }
@@ -1332,8 +1394,11 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (request.read !== undefined) return runView(run, deps, now(), request.read);
       if (run.busy) refuse(errors.run_busy);
       if (request.answers !== undefined) {
-        if (run.sent) refuse(errors.answers_after_writes);
-        if (!isObject(request.answers)) refuse(errors.request_invalid);
+        if (!isObject(request.answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
+        if (run.sent) {
+          choose(run, request.answers, owner);
+          return advance(run, context, signal);
+        }
         const merged: Record<string, unknown> = { ...run.request.answers as unknown as Record<string, unknown>, ...request.answers };
         const computed = await plan({ goal: run.request.goal as unknown as JsonValue, answers: merged as JsonObject });
         run.request = computed.request;
@@ -1341,6 +1406,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         run.selections = new Map();
         run.withheld = [];
         delete run.items;
+        delete run.once;
         delete run.confirmation;
         delete run.on_failure;
         run.confirmed.clear();
@@ -1357,6 +1423,11 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (run.status !== "needs_confirmation" || confirmation === undefined || !passing && confirmation.digest !== request.confirm || confirmation.expires <= now()) refuse(errors.confirm_mismatch);
         if (passing) run.on_failure = "skip";
         for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
+        delete run.confirmation;
+        return advance(run, context, signal);
+      }
+      if (run.status === "needs_confirmation" && run.confirmation !== undefined && run.confirmation.expires <= now()) {
+        for (const write of run.confirmation.writes) deps.invoker.release(write.composed);
         delete run.confirmation;
         return advance(run, context, signal);
       }

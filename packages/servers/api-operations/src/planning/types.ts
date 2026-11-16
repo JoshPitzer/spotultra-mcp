@@ -196,7 +196,7 @@ export interface Plan {
   readonly blocked: readonly Blocked[];
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
-  readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean; readonly outer?: string };
+  readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean; readonly outer?: string; readonly once?: readonly string[] };
   readonly follow_ups: readonly FollowUp[];
   readonly operations: readonly PlannedOperation[];
   readonly rules_sha256: string;

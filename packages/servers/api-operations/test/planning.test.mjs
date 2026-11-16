@@ -816,3 +816,66 @@ test("a set of records is tied to the later goal through the content its read ha
   assert.deepEqual(result.steps.filter((step) => step.role === "goal").map((step) => step.repeat), ["g1/path_parameters:itemId", "g1/path_parameters:itemId"]);
   assert.equal(input(result, "g2/body:definition").binding.step, "g1");
 });
+
+const archive = {
+  "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } },
+  "g1/body:displayName": { from: "person", said: "a folder named Archive", value: "Archive" },
+};
+const archiveNeed = "create a folder named Archive in workspace ABC and move every report in that workspace into it";
+const everyReportInto = { from: "person", said: "every report", set: { where: { type: "report" } } };
+const intoQ1 = { from: "person", said: "into Q1", match: { displayName: "Q1" } };
+const pipeline = {
+  "g1/body:displayName": { from: "person", said: "a pipeline named Release", value: "Release" },
+  "g2/body:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
+};
+const pipelineNeed = "create a pipeline named Release and assign workspace ABC to its Test stage";
+
+test("a goal that runs once before a set is accepted when it hands a value to the set's goals", async () => {
+  const filling = await plan(goal(["fabric/6", "fabric/3"], archiveNeed), { ...archive, "g2/body:items": everyReportInto });
+  assert.equal(filling.runnable, true);
+  assert.deepEqual(filling.set.once, ["g1"]);
+  assert.equal(filling.set.fills, true);
+  assert.deepEqual(filling.proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:targetFolderId", "g1", "response:id"]]);
+  assert.deepEqual(input(filling, "g2/path_parameters:workspaceId").binding, { kind: "context", ref: "g1/path_parameters:workspaceId" });
+  assert.ok(filling.steps.filter((step) => step.role === "goal").every((step) => step.repeat === undefined));
+  const repeating = await plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, "g2/path_parameters:itemId": everyReportInto });
+  assert.equal(repeating.runnable, true);
+  assert.deepEqual(repeating.set.once, ["g1"]);
+  assert.equal(repeating.steps.find((step) => step.key === "g1").repeat, undefined);
+  assert.equal(repeating.steps.find((step) => step.key === "g2").repeat, "g2/path_parameters:itemId");
+  const asked = await plan(goal(["fabric/6", "fabric/7"], archiveNeed), { "g1/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g2/path_parameters:itemId": everyReportInto });
+  assert.equal(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.from_record, undefined);
+  await assert.rejects(plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, "g2/path_parameters:itemId": everyReportInto, "g1/body:displayName": { from: "person", said: "named like each report", from_record: { set: "g2/path_parameters:itemId", member: "displayName" } } }), { code: "answer_form_invalid" });
+});
+
+test("a goal that runs once is still refused when it hands nothing to the set's goals or comes after them", async () => {
+  const own = { "g2/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } } };
+  await assert.rejects(plan(goal(["fabric/6", "fabric/3"], archiveNeed), { ...archive, ...own, "g2/body:items": everyReportInto, "g2/body:targetFolderId": intoQ1 }), { code: "plan_set_limit", message: /run once and hand it a value/u });
+  await assert.rejects(plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, ...own, "g2/path_parameters:itemId": everyReportInto, "g2/body:targetFolderId": intoQ1 }), { code: "goal_not_tied", message: /runs once before them/u });
+  await assert.rejects(plan(goal(["fabric/3", "fabric/6"], archiveNeed), {
+    "g1/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g1/body:items": everyReportInto, "g1/body:targetFolderId": intoQ1,
+    "g2/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g2/body:displayName": archive["g1/body:displayName"],
+  }), { code: "plan_set_limit" });
+});
+
+test("a lookup that needs a value a goal that runs once returns is planned for the run, not blocked", async () => {
+  const result = await plan(goal(["fabric/8", "fabric/10"], pipelineNeed), { ...pipeline, "g2/path_parameters:stageId": { from: "person", said: "its Test stage", match: { displayName: "Test" } } });
+  assert.equal(result.runnable, true);
+  assert.deepEqual(result.blocked, []);
+  assert.equal(result.set, undefined);
+  const lookup = result.steps.find((step) => step.key === "g2/path_parameters:stageId");
+  assert.equal(lookup.role, "lookup");
+  assert.deepEqual(lookup.after, ["g1"]);
+  assert.equal(input(result, "g2/path_parameters:stageId").said, "its Test stage");
+  assert.deepEqual(input(result, "g2/path_parameters:deploymentPipelineId").binding, { kind: "hand_over", step: "g1", returns: "response:id" });
+  const everyWorkspace = await plan(goal(["fabric/8", "fabric/10"], pipelineNeed), { ...pipeline, "g2/body:workspaceId": { from: "person", said: "every workspace", set: "all" }, "g2/path_parameters:stageId": { from: "person", said: "its Test stage", match: { displayName: "Test" } } });
+  assert.equal(everyWorkspace.runnable, true);
+  assert.deepEqual(everyWorkspace.set.once, ["g1"]);
+});
+
+test("a set or a value returned for each record that waits on an earlier goal operation stays blocked", async () => {
+  const everyStage = await plan(goal(["fabric/8", "fabric/10"], pipelineNeed), { ...pipeline, "g2/path_parameters:stageId": { from: "person", said: "every stage", set: "all" } });
+  assert.equal(everyStage.runnable, false);
+  assert.deepEqual(everyStage.blocked.map((entry) => entry.ref), ["g2/path_parameters:stageId"]);
+  assert.match(everyStage.blocked[0].detail, /an operation that runs once/u);
+});

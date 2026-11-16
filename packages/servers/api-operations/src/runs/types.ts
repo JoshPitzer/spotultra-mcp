@@ -95,6 +95,18 @@ export interface StepResult {
   handle_tokens?: JsonObject;
   records?: readonly unknown[];
   list_complete?: boolean;
+  returned?: readonly Returned[];
+}
+
+export interface Returned {
+  readonly ref: string;
+  readonly value: JsonValue;
+}
+
+export interface Chosen {
+  readonly ref: string;
+  readonly said: string;
+  readonly name: string;
 }
 
 export interface OuterRecord {
@@ -153,6 +165,8 @@ export interface RunState {
   readonly unlisted: WeakMap<object, OutsideList>;
   withheld: Withheld[];
   items?: RunItem[];
+  once?: RunItem;
+  chosen: Chosen[];
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;
   on_failure?: "skip";

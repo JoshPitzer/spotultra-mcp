@@ -33,6 +33,9 @@ sources.adminItems = source("fabric/91", "/v1/admin/items", {
   context: [{ input: "query_parameters:workspaceId", from: "path_parameters:workspaceId" }],
 });
 sources.tags = source("fabric/94", "/v1/tags");
+sources.newFolders = { ...sources.folders, handed_over_by: [{ operation: "fabric/6", returns: "response:id", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
+sources.pipelines = source("fabric/11", "/v1/deploymentPipelines", { handed_over_by: [{ operation: "fabric/8", returns: "response:id" }] });
+sources.pipelineStages = source("fabric/9", "/v1/deploymentPipelines/{deploymentPipelineId}/stages", { context: [{ input: "path_parameters:deploymentPipelineId", from: "path_parameters:deploymentPipelineId" }] });
 sources.datasources = source("power-bi/71", "/v1.0/myorg/gateways/{gatewayId}/datasources", { name: "response:value[].datasourceName", match_on: ["response:value[].datasourceName"], context: [{ input: "path_parameters:gatewayId", from: "path_parameters:gatewayId" }] });
 
 function list(records, show, conditions, paging = { by: "none" }) {
@@ -72,7 +75,7 @@ const operations = {
     name: "Items_BulkMove", effect: "write", path: "/v1/workspaces/{workspaceId}/items/bulkMove",
     members: [
       member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
-      member("body:targetFolderId", false, "identity", { source: sources.folders }),
+      member("body:targetFolderId", false, "identity", { source: sources.newFolders }),
       member("body:items", true, "identity", { source: sources.items, many: { element: "each element", fill: "either", max_items: 2 } }),
     ],
   },
@@ -361,6 +364,32 @@ Object.assign(operations, {
   },
 });
 
+Object.assign(operations, {
+  "fabric/6": { name: "Folders_Create", effect: "write", path: "/v1/workspaces/{workspaceId}/folders", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("body:displayName", true, "person")] },
+  "fabric/7": {
+    name: "Items_Move", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/move",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: sources.items }),
+      member("body:targetFolderId", false, "identity", { source: sources.newFolders }),
+    ],
+  },
+  "fabric/8": { name: "Pipelines_Create", effect: "write", path: "/v1/deploymentPipelines", members: [member("body:displayName", true, "person")] },
+  "fabric/9": {
+    name: "Pipelines_ListStages", effect: "read", path: "/v1/deploymentPipelines/{deploymentPipelineId}/stages",
+    members: [member("path_parameters:deploymentPipelineId", true, "identity", { source: sources.pipelines })], lists: [list("response:value[]", ["response:value[].displayName"], [])],
+  },
+  "fabric/10": {
+    name: "Pipelines_AssignWorkspaceToStage", effect: "write", path: "/v1/deploymentPipelines/{deploymentPipelineId}/stages/{stageId}/assignWorkspace",
+    members: [
+      member("path_parameters:deploymentPipelineId", true, "identity", { source: sources.pipelines }),
+      member("path_parameters:stageId", true, "identity", { source: sources.pipelineStages }),
+      member("body:workspaceId", true, "identity", { source: sources.workspaces }),
+    ],
+  },
+  "fabric/11": { name: "Pipelines_List", effect: "read", path: "/v1/deploymentPipelines", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
+});
+
 export function documentOf(id) {
   const [plane, number] = id.split("/");
   const entry = operations[id];
@@ -468,6 +497,7 @@ export const items = [
   { id: "it-4", displayName: "Margins", type: "Report", folderId: "f-1" },
 ];
 export const folders = [{ id: "f-1", displayName: "Q1" }, { id: "f-2", displayName: "Archive" }];
+export const stages = [{ id: "st-dev", displayName: "Development" }, { id: "st-test", displayName: "Test" }, { id: "st-prod", displayName: "Production" }];
 export const groups = [{ id: "g-abc", name: "ABC" }, { id: "g-xyz", name: "XYZ" }, { id: "g-other", name: "Other" }];
 export const reports = [{ id: "r-1", name: "Sales" }, { id: "r-2", name: "Costs" }, { id: "r-3", name: "Margins" }];
 

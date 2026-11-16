@@ -4,17 +4,17 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, workspaces } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, stages as pipelineStages, workspaces } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
-function setup(handlers) {
+function setup(handlers, now) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); } });
+  const runner = createRunner({ corpus, invoker, store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) });
   async function start(goal, answers, extra = {}) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, context, signal);
@@ -1587,4 +1587,208 @@ test("the run tool describes the choice to carry on and the paged list of record
   const run = tools.tools.find((tool) => tool.name === "operation_run");
   assert.match(run.description, /skip_failures digest/u);
   assert.deepEqual(run.input_schema.properties.read.properties.not_completed, { const: true });
+});
+
+const archiveNeed = "create a folder named Archive in workspace ABC and move every report in that workspace into it";
+const archive = {
+  "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } },
+  "g1/body:displayName": { from: "person", said: "a folder named Archive", value: "Archive" },
+};
+const archiveAll = { ...archive, "g2/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } } };
+const archiveEach = { ...archive, "g2/path_parameters:itemId": { from: "person", said: "every report", set: { where: { type: "report" } } } };
+const pipelineNeed = "create a pipeline named Release and assign workspace ABC to its Test stage";
+const release = {
+  "g1/body:displayName": { from: "person", said: "a pipeline named Release", value: "Release" },
+  "g2/body:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
+  "g2/path_parameters:stageId": { from: "person", said: "its Test stage", match: { displayName: "Test" } },
+};
+const refusedWrite = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "Not allowed." } };
+
+function archiveHandlers(overrides = {}) {
+  return listHandlers({ "fabric/6": () => completed({ id: "f-new", displayName: "Archive" }), "fabric/3": () => completed(null), "fabric/7": () => completed(null), ...overrides });
+}
+
+function pipelineHandlers(overrides = {}) {
+  return listHandlers({ "fabric/8": () => completed({ id: "p-new", displayName: "Release" }), "fabric/9": () => completed({ value: pipelineStages }), "fabric/10": () => completed(null), ...overrides });
+}
+
+test("a goal that runs once before a set is confirmed first, sent once, and fills every request of the set in a second confirmation that names the targets", async () => {
+  const { invoker, start, call } = setup(archiveHandlers());
+  const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
+  assert.equal(first.status, "needs_confirmation");
+  assert.deepEqual(first.confirmation.writes.map((entry) => [entry.step, entry.requests]), [["g1", 1]]);
+  assert.equal(first.confirmation.writes[0].shown[0].item, "");
+  assert.equal(first.confirmation.set.count, 3);
+  assert.deepEqual(first.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
+  assert.equal(first.confirmation.skip_failures, undefined);
+  assert.equal(first.between_stages, undefined);
+  assert.deepEqual(first.once.map((entry) => [entry.step, entry.name, entry.outcome]), [["g1", "Folders_Create", "awaiting_confirmation"]]);
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/6" || entry.id === "fabric/3").length, 0);
+  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(second.status, "needs_confirmation");
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  assert.deepEqual(second.confirmation.writes.map((entry) => [entry.step, entry.requests]), [["g2", 2]]);
+  assert.deepEqual(second.confirmation.writes[0].shown.map((entry) => [entry.body["body:targetFolderId"], entry.body["body:items"], entry.body["path:workspaceId"]]), [["f-new", ["it-1", "it-2"], "ws-abc"], ["f-new", ["it-4"], "ws-abc"]]);
+  assert.deepEqual(second.confirmation.filled_by_earlier_steps, [{ ref: "g2/body:targetFolderId", value: "f-new", returned_by: "g1", operation: "fabric/6", name: "Folders_Create" }]);
+  assert.deepEqual(second.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
+  assert.ok(second.confirmation.stated.some((entry) => entry.said === "a folder named Archive"));
+  assert.ok(second.confirmation.skip_failures.digest);
+  assert.match(second.between_stages, /have not been sent/u);
+  assert.deepEqual(second.once, [{ step: "g1", operation: "fabric/6", name: "Folders_Create", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
+  assert.deepEqual(second.items.map((item) => item.outcomes), [{ g2: "awaiting_confirmation" }, { g2: "awaiting_confirmation" }]);
+  await assert.rejects(call({ run_id: first.run_id, continue: true }), { code: "run_not_waiting" });
+  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(done.between_stages, undefined);
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.deepEqual(writes(invoker, "fabric/3").map((entry) => [entry.values["body:targetFolderId"], entry.values["body:items"]]), [["f-new", ["it-1", "it-2"]], ["f-new", ["it-4"]]]);
+  assert.deepEqual(done.counts.records, { completed: 2 });
+});
+
+test("a goal that runs once and fails sends nothing of the set", async () => {
+  const { invoker, start, call } = setup(archiveHandlers({ "fabric/6": () => refusedWrite }));
+  const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
+  const done = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "failed");
+  assert.equal(done.once[0].outcome, "failed");
+  assert.equal(done.once[0].error.error_code, "InsufficientPrivileges");
+  assert.equal(done.once[0].returned, undefined);
+  assert.deepEqual(done.items.map((item) => item.outcomes.g2), ["not_sent", "not_sent"]);
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  await assert.rejects(call({ run_id: first.run_id, continue: true }), { code: "run_not_waiting" });
+});
+
+test("a set that repeats per record takes the one-time step's value for every record, and a failed second stage reports what the first stage created and leaves it", async () => {
+  const fine = setup(archiveHandlers());
+  const first = await fine.start(goal(["fabric/6", "fabric/7"], archiveNeed), archiveEach);
+  assert.deepEqual(first.confirmation.writes.map((entry) => entry.step), ["g1"]);
+  const second = await fine.call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.deepEqual(second.confirmation.writes.map((entry) => [entry.step, entry.requests]), [["g2", 3]]);
+  assert.deepEqual(second.confirmation.writes[0].shown.map((entry) => [entry.item, entry.body["path:itemId"], entry.body["body:targetFolderId"]]), [["Sales", "it-1", "f-new"], ["Costs", "it-2", "f-new"], ["Margins", "it-4", "f-new"]]);
+  const done = await fine.call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(fine.invoker, "fabric/6").length, 1);
+  assert.deepEqual(writes(fine.invoker, "fabric/7").map((entry) => entry.values["body:targetFolderId"]), ["f-new", "f-new", "f-new"]);
+  assert.deepEqual(done.items.map((item) => item.outcomes), [{ g2: "completed" }, { g2: "completed" }, { g2: "completed" }]);
+
+  const { invoker, start, call } = setup(archiveHandlers({ "fabric/7": (values) => values["path:itemId"] === "it-2" ? refusedWrite : completed(null) }));
+  const one = await start(goal(["fabric/6", "fabric/7"], archiveNeed), archiveEach);
+  const two = await call({ run_id: one.run_id, confirm: one.confirmation.digest });
+  const stopped = await call({ run_id: one.run_id, confirm: two.confirmation.digest });
+  assert.equal(stopped.status, "failed");
+  assert.deepEqual(stopped.once, [{ step: "g1", operation: "fabric/6", name: "Folders_Create", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
+  assert.deepEqual(stopped.items.map((item) => [item.item, item.outcomes.g2]), [["Sales", "completed"], ["Costs", "failed"], ["Margins", "not_sent"]]);
+  assert.deepEqual(stopped.not_completed.map((entry) => [entry.item, entry.state]), [["Costs", "failed"], ["Margins", "not_sent"]]);
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id !== "fabric/1" && entry.id !== "fabric/2").map((entry) => entry.id), ["fabric/6", "fabric/7", "fabric/7"]);
+  await assert.rejects(call({ run_id: one.run_id, continue: true }), { code: "run_not_waiting" });
+  await assert.rejects(call({ run_id: one.run_id, confirm: two.confirmation.digest }), { code: "confirmation_mismatch" });
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+});
+
+test("under the choice to carry on, a refused record of the second stage is passed over and the one-time step is never passed over or sent again", async () => {
+  const { invoker, start, call } = setup(archiveHandlers({ "fabric/7": (values) => values["path:itemId"] === "it-2" ? refusedWrite : completed(null) }));
+  const one = await start(goal(["fabric/6", "fabric/7"], archiveNeed), archiveEach);
+  const two = await call({ run_id: one.run_id, confirm: one.confirmation.digest });
+  const done = await call({ run_id: one.run_id, confirm: two.confirmation.skip_failures.digest });
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "records_failed");
+  assert.deepEqual(done.items.map((item) => item.outcomes.g2), ["completed", "failed", "completed"]);
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  const failing = setup(archiveHandlers({ "fabric/6": () => refusedWrite }));
+  const first = await failing.start(goal(["fabric/6", "fabric/7"], archiveNeed), archiveEach);
+  assert.equal(first.confirmation.skip_failures, undefined);
+  const failed = await failing.call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(failed.stop.reason, "failed");
+  assert.equal(writes(failing.invoker, "fabric/7").length, 0);
+});
+
+test("a lookup after a write reads the list bound to the new value, and the write it serves is confirmed with the record it found", async () => {
+  const { invoker, start, call } = setup(pipelineHandlers());
+  const first = await start(goal(["fabric/8", "fabric/10"], pipelineNeed), release);
+  assert.equal(first.status, "needs_confirmation");
+  assert.deepEqual(first.confirmation.writes.map((entry) => entry.step), ["g1"]);
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/9").length, 0);
+  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(second.status, "needs_confirmation");
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/9").map((entry) => entry.values["path:deploymentPipelineId"]), ["p-new"]);
+  assert.deepEqual(second.confirmation.writes.map((entry) => entry.step), ["g2"]);
+  assert.deepEqual(second.confirmation.writes[0].shown[0].body, { "path:deploymentPipelineId": "p-new", "path:stageId": "st-test", "body:workspaceId": "ws-abc" });
+  assert.deepEqual(second.confirmation.filled_by_earlier_steps.map((entry) => [entry.ref, entry.value]), [["g2/path_parameters:deploymentPipelineId", "p-new"]]);
+  assert.deepEqual(second.steps.find((step) => step.step === "g2/path_parameters:stageId").names, ["Test"]);
+  assert.match(second.between_stages, /have not been sent/u);
+  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/8").length, 1);
+  assert.equal(writes(invoker, "fabric/10").length, 1);
+  assert.equal(done.once, undefined);
+});
+
+test("a lookup with no match after a write stops with candidates, and only the person's token answer resumes, without sending anything again", async () => {
+  const { invoker, start, call } = setup(pipelineHandlers());
+  const answers = { ...release, "g2/path_parameters:stageId": { from: "person", said: "its Staging stage", match: { displayName: "Staging" } } };
+  const first = await start(goal(["fabric/8", "fabric/10"], "create a pipeline named Release and assign workspace ABC to its Staging stage"), answers);
+  const asked = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(asked.status, "needs_answer");
+  assert.equal(asked.stop.reason, "no_match");
+  assert.deepEqual(asked.outcome.outcomes, { g1: "completed", g2: "awaiting_confirmation" });
+  assert.deepEqual(asked.outcome.returned, [{ step: "g1", for: "g2/path_parameters:deploymentPipelineId", value: "p-new" }]);
+  assert.match(asked.between_stages, /Nothing further has been sent/u);
+  const question = asked.questions[0];
+  assert.equal(question.ref, "g2/path_parameters:stageId");
+  assert.deepEqual(question.answer_forms.candidates.map((candidate) => candidate.name), ["Development", "Test", "Production"]);
+  const token = question.answer_forms.candidates[1].token;
+  await assert.rejects(call({ run_id: first.run_id, answers: { "g2/body:workspaceId": { from: "person", said: "workspace XYZ", match: { displayName: "XYZ" } } } }), { code: "run_answers_refused" });
+  await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "its Test stage", match: { displayName: "Test" } } } }), { code: "run_answers_refused" });
+  await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", token } } }), { code: "run_answers_refused" });
+  await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "the Test one", token: "0".repeat(32) } } }), { code: "run_answers_refused" });
+  const still = await call({ run_id: first.run_id, read: { items: true } });
+  assert.equal(still.items[0].outcomes.g1, "completed");
+  const second = await call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "the Test one", token } } });
+  assert.equal(second.status, "needs_confirmation");
+  assert.equal(second.confirmation.writes[0].shown[0].body["path:stageId"], "st-test");
+  assert.ok(second.confirmation.stated.some((entry) => entry.ref === "g2/path_parameters:stageId" && entry.said === "the Test one" && entry.chosen === "Test"));
+  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/8").length, 1);
+  assert.equal(writes(invoker, "fabric/10")[0].values["path:stageId"], "st-test");
+});
+
+test("a confirmation that expired between stages is renewed by continue, and nothing already sent is sent again", async () => {
+  let time = 1_000_000;
+  const { invoker, start, call } = setup(archiveHandlers(), () => time);
+  const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
+  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  time += runLimits.confirmation_ttl_ms + 1;
+  await assert.rejects(call({ run_id: first.run_id, confirm: second.confirmation.digest }), { code: "confirmation_mismatch", message: /continue/u });
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  const expired = await call({ run_id: first.run_id, read: { items: true } });
+  assert.deepEqual(expired.items.map((item) => item.outcomes.g2), ["awaiting_confirmation", "awaiting_confirmation"]);
+  const renewed = await call({ run_id: first.run_id, continue: true });
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.equal(renewed.confirmation.expires_in_ms, runLimits.confirmation_ttl_ms);
+  assert.deepEqual(renewed.confirmation.writes.map((entry) => [entry.step, entry.requests]), [["g2", 2]]);
+  assert.equal(renewed.once[0].outcome, "completed");
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  const done = await call({ run_id: first.run_id, confirm: renewed.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.equal(writes(invoker, "fabric/3").length, 2);
+});
+
+test("a confirmation that expired before anything was sent is renewed by continue as well", async () => {
+  let time = 1_000_000;
+  const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => completed(null) }), () => time);
+  const pending = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
+  time += runLimits.confirmation_ttl_ms + 1;
+  const renewed = await call({ run_id: pending.run_id, continue: true });
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.equal(renewed.between_stages, undefined);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  const done = await call({ run_id: pending.run_id, confirm: renewed.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/3").length, 2);
 });

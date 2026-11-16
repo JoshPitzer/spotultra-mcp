@@ -1,4 +1,4 @@
-export { buildPlan } from "./build.js";
+export { buildPlan, goalsBefore } from "./build.js";
 export { parsePlanRequest } from "./request.js";
 export { mapAllowedValue, sameName, statedIn, normalized } from "./words.js";
 export { excludesValues, fragmentSays, testsMet } from "./where.js";

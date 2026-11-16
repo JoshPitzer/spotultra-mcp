@@ -1,6 +1,6 @@
 # Planned operation chains from corpus value sources
 
-Status: design accepted by the owner through the "Spotultra-mcp development" session; implemented with offline tests; not yet exercised against the tenant. Answers the open decision on reintroducing multi-operation workflows. It does not reintroduce the authored DAG definitions removed by [0005](0005-corpus-driven-api-operations.md). The rule in decision 6 that a set stops at the first record that does not complete is amended by [0019](0019-carrying-on-past-refused-records.md).
+Status: design accepted by the owner through the "Spotultra-mcp development" session; implemented with offline tests; not yet exercised against the tenant. Answers the open decision on reintroducing multi-operation workflows. It does not reintroduce the authored DAG definitions removed by [0005](0005-corpus-driven-api-operations.md). The rule in decision 6 that a set stops at the first record that does not complete is amended by [0019](0019-carrying-on-past-refused-records.md). The rule in decision 5 that every goal operation is tied to the current record, the deferred lookups after a write, and what a run accepts once it has written are amended by [0020](0020-one-time-steps-and-lookups-after-a-write.md).
 
 Date: 2026-11-13.
 
@@ -35,7 +35,7 @@ Date: 2026-11-13.
    - Zero or several matches stop the run with candidates by name and by the members a record can be named by. A single match on a list that can only be read to its first page also stops, for the person to confirm. The server never picks.
 5. **Sets and sequences are generic executor behaviour.**
    - A plan holds one set, or one set inside another whose list is read for each of its records (see "A set inside a set").
-   - On an input that takes one identity, the goal operations repeat per record, in the order the client names them. Each goal operation must be tied to the current record through `same_as` or a hand-over.
+   - On an input that takes one identity, the goal operations repeat per record, in the order the client names them. Each goal operation must be tied to the current record through `same_as` or a hand-over, or run once before the set and hand a value on ([0020](0020-one-time-steps-and-lookups-after-a-write.md)).
    - On an input that takes many, the set fills the list and is split into requests within `max_items`, counted together with `max_items_shared_with`. Elements the person names one by one are split by the same rule, under one confirmation that shows the separate requests.
    - A value from the record being processed is bound with `from_record`, only from the person's words; when unstated, one question covers the whole set.
    - An identity condition given as an ID is compared with each record as stated, without reading its resource list; an ID no record holds gives an empty set that names the IDs seen. Given by name (`match`), it is resolved through its resource list, and the plan's binding shows the stated ID or name.
@@ -164,7 +164,7 @@ Other facts kept for the person:
 - Deferred:
   - persisted runs;
   - a set more than two levels deep, two sets that are not nested, and a condition on another list inside a nested set;
-  - lookups that need a value produced by a write in the same plan (blocked at planning);
+  - a set, a condition, or a lookup after an operation that repeats over a set, when it needs a value an earlier goal operation returns (blocked at planning; a lookup of named records after an operation that runs once is done during the run, see [0020](0020-one-time-steps-and-lookups-after-a-write.md));
   - the runtime handlers this server does not implement (blocked at planning).
 - Offline tests only; see [testing](../development/testing.md) and [limitations](../limitations.md).
 

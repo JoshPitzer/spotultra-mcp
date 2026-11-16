@@ -91,6 +91,9 @@
   ],
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
+  "stage_needs_confirmation": "Writes this run already sent are done and stay as they are; each is listed with its outcome. The writes in this confirmation have not been sent. Show it to the person and pass its digest only after they agree. If it expires first, call the run with continue for a new confirmation of the same writes. Nothing already sent is sent again, and nothing already written is removed.",
+  "stage_expired": "This confirmation expired. Writes this run already sent are done and stay as they are; the writes this confirmation lists were not sent. Call the run with continue for a new confirmation of the same writes. Nothing already sent is sent again, and nothing already written is removed.",
+  "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Show the candidates to the person and answer the question's ref with the token of the one they choose, with their words in said; the run then goes on without sending anything again. No other answer can change now.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
   "accepted": "The service accepted the request but reports no completion for it here.",
   "state_undetermined": [

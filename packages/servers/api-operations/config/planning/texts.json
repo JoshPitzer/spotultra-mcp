@@ -126,7 +126,7 @@
   "sentence_separator": " ",
   "blocked_lookup_after_write": [
     "Looking up ",
-    " needs a value that a write in this plan produces, which is not supported yet. Plan that part as a separate run after the write.",
+    " needs a value that an earlier operation of this plan returns. That works during the run only for one named record or named records of a goal operation's input, after an operation that runs once; a set, a condition, or a value returned for each record of a set does not. Plan that part as a separate run after it.",
     ""
   ],
   "if_unlisted": "If the ID the person gave is not in this list, the run reads it with these operations, in order, before using it: a record read must return the same ID, a read of a list under it must succeed. Only a successful response counts. Nothing is written if none succeeds, and every use is reported.",

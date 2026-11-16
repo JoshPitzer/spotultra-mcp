@@ -92,13 +92,13 @@
   },
   "set_with_many_goals": {
     "code": "plan_set_limit",
-    "message": "A set that fills a list input applies to one goal operation; plan the other goal operations separately."
+    "message": "A set that fills a list input applies to one goal operation, after any goal operations that run once and hand it a value; plan the other goal operations separately."
   },
   "goal_not_tied": {
     "code": "goal_not_tied",
     "parts": [
       "Goal operation ",
-      " does not act on the selected records. Tie one of its identities to the set with same_as, or plan it separately."
+      " neither acts on the selected records nor runs once before them and hands a value to an operation that does. Tie one of its identities to the set with same_as, or plan it separately."
     ]
   },
   "branch_conflict": {
