@@ -101,14 +101,21 @@ const typed = createCatalogSearch([
   entry("fabric/15", "RoleAssignments_Add", "Adds a user to the workspace.", "/v1/workspaces/{workspaceId}/roleAssignments"),
 ].map((item, index) => ({ ...item, action: ["delete", "delete", "list", "refresh", "add"][index], capability: `d/a/${["delete", "delete", "list", "refresh", "add"][index]}` })), () => [{ name: "dataset", value: "SemanticModel" }, { name: "people", value: "User" }, { name: "person", value: "User" }]);
 
-test("a misspelt word is searched as the nearest word of the catalogue and the reply says so; a word with no near word is named and nothing is said to hold every word", async () => {
-  const fixed = await typed("refesh semantic models");
-  assert.deepEqual(fixed.words_replaced.map((entry) => [entry.word, entry.with]), [["refesh", "refresh"]]);
-  assert.equal(fixed.items[0].id, "fabric/14");
-  assert.equal(fixed.holding_every_word, 1);
-  assert.equal(fixed.words_in_no_operation, undefined);
+test("a word no operation holds is never searched as another word: it is named, the nearest word of the catalogue is offered as a suggestion marked as one, and the results come from the query's other words", async () => {
+  const misspelt = await typed("refesh semantic models");
+  assert.deepEqual(misspelt.words_in_no_operation, ["refesh"]);
+  assert.deepEqual(misspelt.suggested_words.map((entry) => [entry.word, entry.suggestion]), [["refesh", "refresh"]]);
+  assert.match(misspelt.suggested_words[0].says, /^This is only a suggestion: .* It was not searched; the results come from the query's other words\./u);
+  assert.equal(misspelt.words_replaced, undefined);
+  assert.equal(misspelt.holding_every_word, 0);
+  const others = await typed("semantic models");
+  assert.deepEqual(misspelt.items.map((item) => item.id), others.items.map((item) => item.id));
+  const followed = await typed("refresh semantic models");
+  assert.equal(followed.items[0].id, "fabric/14");
+  assert.equal(followed.holding_every_word, 1);
   const lost = await typed("delete item zzyzxq");
   assert.deepEqual(lost.words_in_no_operation, ["zzyzxq"]);
+  assert.equal(lost.suggested_words, undefined);
   assert.equal(lost.holding_every_word, 0);
   assert.equal(lost.items[0].id, "fabric/12");
 });
@@ -153,23 +160,43 @@ test("across the real corpus, the cards' use-case titles, which the search does 
   assert.ok(counts.top_five / counts.cases >= 0.55, JSON.stringify(counts));
 });
 
-test("across the real corpus, a query with one letter dropped from its longest word still finds its operation on the first page nine times in ten, and says which word it replaced", async () => {
-  let asked = 0;
-  let found = 0;
-  let said = 0;
+test("across the real corpus, a query with one letter dropped from its longest word is never searched with another word: the word is named, the suggestion is the word that was meant nine times in ten, and searching again with the suggestion finds the operation nine times in ten", async (t) => {
+  const counts = { asked: 0, named: 0, suggested: 0, right: 0, found_without: 0, found_with: 0 };
   for (const [id, queries] of Object.entries(table)) {
     for (const query of queries) {
       const parts = query.split(" ");
       const longest = parts.reduce((best, word) => word.length > best.length ? word : best, "");
       if (longest.length < 7) continue;
-      const broken = parts.map((word) => word === longest ? word.slice(0, 3) + word.slice(4) : word).join(" ");
-      const reply = await operationHandlers.operation_search(api, { query: broken });
-      asked += 1;
-      if (reply.items.some((item) => item.id === id)) found += 1;
-      if ((reply.words_replaced ?? []).length > 0) said += 1;
+      const cut = longest.slice(0, 3) + longest.slice(4);
+      const reply = await operationHandlers.operation_search(api, { query: parts.map((word) => word === longest ? cut : word).join(" ") });
+      counts.asked += 1;
+      assert.equal(reply.words_replaced, undefined, query);
+      if (reply.items.some((item) => item.id === id)) counts.found_without += 1;
+      if (!(reply.words_in_no_operation ?? []).includes(cut)) continue;
+      counts.named += 1;
+      const offered = (reply.suggested_words ?? []).find((entry) => entry.word === cut);
+      if (offered === undefined) continue;
+      counts.suggested += 1;
+      const again = await operationHandlers.operation_search(api, { query: parts.map((word) => word === longest ? offered.suggestion : word).join(" ") });
+      const meant = await operationHandlers.operation_search(api, { query });
+      if (again.items[0]?.id === meant.items[0]?.id) counts.right += 1;
+      if (again.items.some((item) => item.id === id)) counts.found_with += 1;
     }
   }
-  assert.ok(asked >= 80 && found / asked >= 0.9 && said / asked >= 0.6, JSON.stringify({ asked, found, said }));
+  t.diagnostic(JSON.stringify(counts));
+  assert.ok(counts.asked >= 80 && counts.found_without / counts.asked >= 0.95 && counts.named / counts.asked >= 0.85, JSON.stringify(counts));
+  assert.ok(counts.suggested / counts.named >= 0.95 && counts.right / counts.suggested >= 0.95 && counts.found_with / counts.suggested >= 0.95, JSON.stringify(counts));
+});
+
+test("across the real corpus, a word of the query that the catalogue does not hold is reported and never turned into a catalogue word, whatever word it is near", async () => {
+  for (const [query, word] of [["budget reports", "budget"], ["invoice datasets", "invoice"], ["customers workspace", "customers"]]) {
+    const reply = await operationHandlers.operation_search(api, { query });
+    assert.equal(reply.words_replaced, undefined, query);
+    if (!(reply.words_in_no_operation ?? []).includes(word)) continue;
+    const without = await operationHandlers.operation_search(api, { query: query.split(" ").filter((part) => part !== word).join(" ") });
+    assert.deepEqual(reply.items.map((item) => item.id), without.items.map((item) => item.id), `${query}: the results come from the other words`);
+    for (const entry of reply.suggested_words ?? []) assert.match(entry.says, /^This is only a suggestion/u);
+  }
 });
 
 test("across the real corpus, every name the corpus gives a value finds what the value's own words find", async () => {

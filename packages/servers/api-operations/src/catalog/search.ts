@@ -158,7 +158,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
     const stems = [...new Set(said.map(stem))];
     const equal = pairs();
     const instead = (token: string): (readonly string[])[] => equal.flatMap((pair) => [pair.left.includes(token) && pair.left.every((word) => stems.includes(word)) ? [pair.right] : [], pair.right.includes(token) && pair.right.every((word) => stems.includes(word)) ? [pair.left] : []].flat());
-    const replaced: { word: string; with: string }[] = [];
+    const suggested: { word: string; nearest: string }[] = [];
     const unknown: string[] = [];
     const tokens: Token[] = [];
     for (const token of stems) {
@@ -167,9 +167,8 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
       if ((counts.get(token) ?? 0) > 0 || other.length > 0 && heldBy({ stem: token, instead: other }) > 0) { tokens.push({ stem: token, instead: other }); continue; }
       const original = said.find((word) => stem(word) === token) ?? token;
       const near = nearest(token);
-      if (near === undefined) { unknown.push(original); continue; }
-      replaced.push({ word: original, with: near });
-      if (!tokens.some((entry) => entry.stem === near)) tokens.push({ stem: near, instead: [] });
+      unknown.push(original);
+      if (near !== undefined) suggested.push({ word: original, nearest: near });
     }
     const candidates = filterCatalog(entries, filters);
     const rarity = new Map(tokens.map((token) => { const count = token.instead.length === 0 ? counts.get(token.stem) ?? 0 : [...text.values()].filter((entry) => holds(entry, token)).length; return [token.stem, count === 0 ? 0 : Math.log(1 + entries.length / count)]; }));
@@ -193,8 +192,8 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
       query, filters: { ...filters }, total: matched.length,
       ...(stems.length === 0 ? {} : {
         holding_every_word: every,
-        ...(replaced.length === 0 ? {} : { words_replaced: replaced.map((entry) => ({ word: entry.word, with: entry.with, says: search.texts.replaced })) }),
         ...(unknown.length === 0 ? {} : { words_in_no_operation: unknown }),
+        ...(suggested.length === 0 ? {} : { suggested_words: suggested.map((entry) => ({ word: entry.word, suggestion: entry.nearest, says: search.texts.suggested })) }),
         ...(scarceWord === undefined ? {} : { least_held_word: { word: scarceWord, held_by: scarce!.count, of: page.length, says: search.texts.least_held } }),
       }),
       offset, limit, items, next_offset: next < matched.length ? next : null,
