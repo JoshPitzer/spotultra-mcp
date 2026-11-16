@@ -1394,3 +1394,197 @@ test("every record of a set is copied with its own content after one confirmatio
     ["Sales", undefined, definitions["it-1"].parts], ["Costs", "PBIR", definitions["it-2"].parts], ["Margins", "PBIR", definitions["it-4"].parts],
   ]);
 });
+
+const deleteAll = {
+  "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } },
+  "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+};
+const deleteGoal = goal(["power-bi/12"], "delete every report in workspace ABC and tell me which could not be deleted");
+const manyReports = Array.from({ length: runLimits.skip_failures.max_consecutive + 3 }, (_, index) => ({ id: `m-${index}`, name: `Report ${index}` }));
+const ownedByOther = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges", error_message: "The caller is not the owner.", error_text: "x".repeat(4096) } };
+
+function deleteHandlers(failing, records = manyReports, outcome = ownedByOther) {
+  return listHandlers({ "power-bi/11": () => completed({ value: records }), "power-bi/12": (values) => failing.includes(values["path:reportId"]) ? outcome : completed(null) });
+}
+
+function deletedReports(invoker) {
+  return writes(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]);
+}
+
+test("a set's confirmation offers carrying on past refused records as a second digest, and the confirmation's own digest still stops at the first failure", async () => {
+  const { invoker, start, call } = setup(deleteHandlers(["m-1"]));
+  const pending = await start(deleteGoal, deleteAll);
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(pending.on_failure, undefined);
+  assert.equal(pending.counts, undefined);
+  assert.match(pending.confirmation.on_failure, /stops at the first record that does not complete/u);
+  assert.match(pending.confirmation.skip_failures.digest, /^[a-f0-9]{64}$/u);
+  assert.notEqual(pending.confirmation.skip_failures.digest, pending.confirmation.digest);
+  assert.match(pending.confirmation.skip_failures.says, new RegExp(`${runLimits.skip_failures.max_consecutive} records in a row`, "u"));
+  assert.match(pending.confirmation.skip_failures.says, /only when the person said, in their own words/u);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "failed");
+  assert.equal(done.on_failure, undefined);
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+  assert.deepEqual(done.counts.records, { completed: 1, failed: 1, not_sent: manyReports.length - 2 });
+  assert.equal(done.not_completed_count, manyReports.length - 1);
+  assert.deepEqual(done.not_completed[0].failures, [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }]);
+  await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }), { code: "confirmation_mismatch" });
+  assert.equal(deletedReports(invoker).length, 2);
+});
+
+test("with the person's choice a refused record is passed over, every other record is attempted once, and the result names the refused record with the service's reason", async () => {
+  const { invoker, start, call } = setup(deleteHandlers(["m-1"]));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "records_failed");
+  assert.equal(done.stop.detail, `1 of ${manyReports.length} records did not complete; not_completed names each with the reason. The other records are done and nothing was sent twice.`);
+  assert.match(done.on_failure, /passed over/u);
+  assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
+  assert.deepEqual(done.counts, { records: { completed: manyReports.length - 1, failed: 1 }, steps: { g1: { completed: manyReports.length - 1, failed: 1 } } });
+  assert.equal(done.not_completed_count, 1);
+  assert.deepEqual(done.not_completed, [{ item: "Report 1", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 403, code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "The caller is not the owner." }] }]);
+  const page = await call({ run_id: pending.run_id, read: { not_completed: true } });
+  assert.equal(page.total, 1);
+  assert.equal(page.not_completed[0].item, "Report 1");
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }), { code: "confirmation_mismatch" });
+  assert.equal(deletedReports(invoker).length, manyReports.length);
+});
+
+test("a request that could not be sent for one record is passed over like a refusal, and refusals that are not in a row never reach the limit", async () => {
+  const unsent = { status: "refused", sent: false, error: { code: "request_too_large" } };
+  const { invoker, start, call } = setup(deleteHandlers(["m-0", "m-1", "m-3", "m-4"], manyReports, unsent));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.stop.reason, "records_failed");
+  assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
+  assert.deepEqual(done.counts.records, { refused: 4, completed: manyReports.length - 4 });
+  assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.state, entry.failures[0].code]), ["Report 0", "Report 1", "Report 3", "Report 4"].map((name) => [name, "refused", "request_too_large"]));
+});
+
+test("the run stops at the limit of refused records in a row, sends nothing further and names every record that is not done", async () => {
+  const limit = runLimits.skip_failures.max_consecutive;
+  const failing = manyReports.slice(1).map((report) => report.id);
+  const { invoker, start, call } = setup(deleteHandlers(failing));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "failure_limit");
+  assert.equal(done.stop.detail, `Stopped after ${limit} records in a row did not complete, the last at g1 for Report ${limit}. The records after it were not sent; not_completed names every record that is not done, with the reason where the service gave one.`);
+  assert.deepEqual(deletedReports(invoker), manyReports.slice(0, limit + 1).map((report) => report.id));
+  assert.deepEqual(done.counts.records, { completed: 1, failed: limit, not_sent: manyReports.length - limit - 1 });
+  assert.deepEqual(done.not_completed.map((entry) => entry.state), [...Array(limit).fill("failed"), ...Array(manyReports.length - limit - 1).fill("not_sent")]);
+  assert.match(done.not_completed.at(-1).notes[0], /an earlier step of the run did not complete/u);
+  assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, manyReports.length);
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  assert.equal(deletedReports(invoker).length, limit + 1);
+});
+
+test("an uncertain outcome still stops the run under the choice to carry on, and is never resent", async () => {
+  const timeout = { status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } };
+  const { invoker, start, call } = setup(deleteHandlers(["m-1"], manyReports, timeout));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "stopped");
+  assert.equal(done.stop.reason, "uncertain");
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+  assert.deepEqual(done.counts.records, { completed: 1, uncertain: 1, not_sent: manyReports.length - 2 });
+  assert.equal(done.not_completed[0].state, "uncertain");
+  assert.match(done.not_completed[0].notes[0], /never resent/u);
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  const again = await start(deleteGoal, deleteAll);
+  assert.equal(again.status, "stopped");
+  assert.equal(again.stop.reason, "uncertain_earlier");
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+});
+
+test("a throttled record still stops the run under the choice to carry on", async () => {
+  const { invoker, start, call } = setup(deleteHandlers(["m-1"], manyReports, { status: "throttled", sent: true, http_status: 429, error: { code: "api_error_response" } }));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "stopped");
+  assert.equal(done.stop.reason, "throttled");
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+});
+
+test("when a record takes several operations, a refused step skips the rest for that record only and releases its confirmed write", async () => {
+  const { invoker, start, call } = setup(listHandlers({
+    "power-bi/10": (values) => values["path:reportId"] === "r-2" ? ownedByOther : completed({ id: "copy" }),
+    "power-bi/12": () => completed(null),
+  }));
+  const pending = await start(goal(["power-bi/10", "power-bi/12"], "move every report from ABC to XYZ"), cloneDelete);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "records_failed");
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/10" || entry.id === "power-bi/12").map((entry) => [entry.id, entry.values["path:reportId"]]), [["power-bi/10", "r-1"], ["power-bi/12", "r-1"], ["power-bi/10", "r-2"], ["power-bi/10", "r-3"], ["power-bi/12", "r-3"]]);
+  assert.deepEqual(done.items.map((item) => [item.item, item.outcomes.g1, item.outcomes.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "completed", "completed"]]);
+  assert.deepEqual(done.counts, { records: { completed: 2, failed: 1 }, steps: { g1: { completed: 2, failed: 1 }, g2: { completed: 2, not_sent: 1 } } });
+  assert.deepEqual(done.not_completed[0].notes, ["Not sent, because an earlier step for this record did not complete."]);
+  assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, 3);
+});
+
+test("after a pause a passed-over record is not composed, confirmed or sent again", async () => {
+  const corpus = planningCorpus();
+  let time = 0;
+  const invoker = fakeInvoker(deleteHandlers(["m-1"]));
+  const send = invoker.send;
+  invoker.send = async (entry, as) => {
+    const outcome = await send(entry, as);
+    if (entry.display.body?.["path:reportId"] === "m-1") time += runLimits.call_budget_ms + 1;
+    return outcome;
+  };
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), now: () => time, sleep: async () => {} });
+  const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
+  const pending = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+  const paused = await runner.handle({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }, context, signal);
+  assert.equal(paused.status, "paused");
+  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
+  assert.match(paused.on_failure, /passed over/u);
+  const composedBefore = invoker.composed.length;
+  const done = await runner.handle({ run_id: pending.run_id, continue: true }, context, signal);
+  assert.equal(done.status, "failed");
+  assert.equal(done.stop.reason, "records_failed");
+  assert.equal(done.confirmation, undefined);
+  assert.equal(invoker.composed.length, composedBefore);
+  assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
+});
+
+test("a long-running operation that ends failed is passed over with the reason it reported", async () => {
+  const ended = { status: "failed", sent: true, http_status: 200, result: { operation_error: { error_code: "OperationFailed", error_message: "The job ended in a failed state." } } };
+  const { start, call } = setup(deleteHandlers(["m-2"], manyReports, ended));
+  const pending = await start(deleteGoal, deleteAll);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.stop.reason, "records_failed");
+  assert.deepEqual(done.not_completed, [{ item: "Report 2", state: "failed", outcomes: { g1: "failed" }, failures: [{ step: "g1", http_status: 200, error_code: "OperationFailed", error_message: "The job ended in a failed state." }] }]);
+});
+
+test("a set sent as separate requests carries on past a refused request under the choice, and the confirmation says so", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "fabric/3": (values) => values["body:items"].includes("it-1") ? ownedByOther : completed(null) }));
+  const pending = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
+  assert.match(pending.confirmation.separate_requests, /the later ones are not sent/u);
+  assert.match(pending.confirmation.skip_failures.separate_requests, /2 separate requests of at most 2 each.*the later ones are still sent/u);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.equal(done.stop.reason, "records_failed");
+  assert.deepEqual(writes(invoker, "fabric/3").map((entry) => entry.values["body:items"]), [["it-1", "it-2"], ["it-4"]]);
+  assert.deepEqual(done.counts.records, { failed: 1, completed: 1 });
+});
+
+test("a write to one record offers no choice to carry on", async () => {
+  const { start, call } = setup(namedHandlers());
+  const pending = await start(goal(["fabric/71"], "delete the mysql connection"), byType("mysql"));
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(pending.confirmation.skip_failures, undefined);
+  assert.equal(pending.confirmation.on_failure, undefined);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(done.counts, undefined);
+});
+
+test("the run tool describes the choice to carry on and the paged list of records that are not done", () => {
+  const run = tools.tools.find((tool) => tool.name === "operation_run");
+  assert.match(run.description, /skip_failures digest/u);
+  assert.deepEqual(run.input_schema.properties.read.properties.not_completed, { const: true });
+});

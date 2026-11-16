@@ -84,6 +84,53 @@ function itemView(run: RunState, item: RunItem): JsonObject {
   };
 }
 
+function recordState(outcomes: JsonObject): string {
+  return String(Object.values(outcomes).find((outcome) => outcome !== "completed") ?? "completed");
+}
+
+function tally(counts: Record<string, number>, outcome: string): void {
+  counts[outcome] = (counts[outcome] ?? 0) + 1;
+}
+
+function reasons(item: RunItem): JsonObject[] {
+  return [...item.steps.entries()].flatMap(([step, result]) => {
+    if (result.outcome === "completed") return [];
+    const reported = result.result?.operation_error;
+    const source = result.error ?? (isObject(reported) ? reported : undefined);
+    if (source === undefined) return [];
+    const stated = Object.fromEntries(limits.skip_failures.reason_members.filter((member) => source[member] !== undefined).map((member) => [member, json(source[member])]));
+    return [{ step, ...(result.http_status === undefined ? {} : { http_status: result.http_status }), ...stated }];
+  });
+}
+
+function unfinished(run: RunState, item: RunItem): JsonObject | undefined {
+  const outcomes = itemOutcomes(run, item);
+  const state = recordState(outcomes);
+  if (state === "completed") return undefined;
+  const notes = [...new Set([...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined))];
+  const failures = reasons(item);
+  return { item: item.name, state, outcomes, ...(notes.length ? { notes } : {}), ...(failures.length ? { failures } : {}) };
+}
+
+function progress(run: RunState, items: readonly RunItem[]): JsonObject {
+  if (run.confirmation !== undefined && !run.sent) return {};
+  const records: Record<string, number> = {};
+  const steps: Record<string, Record<string, number>> = {};
+  const open: JsonObject[] = [];
+  for (const item of items) {
+    const outcomes = itemOutcomes(run, item);
+    tally(records, recordState(outcomes));
+    for (const [step, outcome] of Object.entries(outcomes)) tally(steps[step] ??= {}, String(outcome));
+    const entry = unfinished(run, item);
+    if (entry !== undefined) open.push(entry);
+  }
+  return { counts: { records, steps }, ...(open.length ? { not_completed_count: open.length, not_completed: capped(open) } : {}) };
+}
+
+function skipSays(): string {
+  return interleave(texts.on_failure_skip, [String(limits.skip_failures.max_consecutive)]);
+}
+
 function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
   const display = write.composed.display;
   return { item: item?.name ?? "", method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
@@ -151,8 +198,12 @@ function confirmationView(run: RunState, now: number): JsonObject | undefined {
   const selection = set === undefined ? undefined : run.selections.get(set.ref);
   const batches = items.some((item) => item.batch !== undefined) ? items.length : 0;
   const lookups = [...run.selections.entries()].filter(([step, held]) => step !== set?.ref && held.read.in_kind !== undefined).map(([step, held]) => ({ step, ...kinView(run, held.read, held) }));
+  const batchFacts = [String(batches), String(items[0]?.batch?.records.length ?? 0)];
+  const passing = run.on_failure !== undefined;
   return {
     digest: confirmation.digest,
+    ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays() : texts.on_failure_stop } : {}),
+    ...(confirmation.skip_digest === undefined ? {} : { skip_failures: { digest: confirmation.skip_digest, says: skipSays() + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
     expires_in_ms: Math.max(confirmation.expires - now, 0),
     goal: { need: run.request.goal.need.said },
     stated: run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding ?? null) })),
@@ -171,7 +222,7 @@ function confirmationView(run: RunState, now: number): JsonObject | undefined {
     ...withheldView(run),
     ...acceptedOutside(run),
     ...(lookups.length ? { in_kind_lookups: lookups } : {}),
-    ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests, [String(batches), String(items[0]?.batch?.records.length ?? 0)]) } : {}),
+    ...(batches > 1 ? { separate_requests: interleave(passing ? texts.separate_requests_skip : texts.separate_requests, batchFacts) } : {}),
     writes,
   };
 }
@@ -207,6 +258,10 @@ function readView(run: RunState, read: unknown): JsonObject {
     const items = run.items ?? [];
     return { run_id: run.id, total: items.length, offset, items: items.slice(offset, offset + limit).map((item) => itemView(run, item)) };
   }
+  if (read.not_completed === true) {
+    const open = (run.items ?? []).map((item) => unfinished(run, item)).filter((entry): entry is JsonObject => entry !== undefined);
+    return { run_id: run.id, total: open.length, offset, not_completed: open.slice(offset, offset + limit) };
+  }
   throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
 }
 
@@ -227,7 +282,8 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
   return {
     run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, steps,
     stated: run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding ?? null) })),
-    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, items: capped(items).map((item) => itemView(run, item)) } : items.length === 1 ? { outcome: itemView(run, items[0]!) } : {}),
+    ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),
+    ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, items: capped(items).map((item) => itemView(run, item)), ...progress(run, items) } : items.length === 1 ? { outcome: itemView(run, items[0]!) } : {}),
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...withheldView(run),

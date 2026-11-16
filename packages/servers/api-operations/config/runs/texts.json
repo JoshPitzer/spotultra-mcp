@@ -44,6 +44,28 @@
     " separate requests of at most ",
     " each. Each has its own outcome; if one does not complete, the later ones are not sent and the earlier ones stay done."
   ],
+  "separate_requests_skip": [
+    "The set is sent as ",
+    " separate requests of at most ",
+    " each. Each has its own outcome; one that is refused is reported with its reason and the later ones are still sent. A request is counted as one record."
+  ],
+  "on_failure_stop": "The run stops at the first record that does not complete, and the records after it are not sent.",
+  "on_failure_skip": [
+    "A record the service refused with a definite answer, or whose request could not be sent, is passed over: the rest of that record's steps are not sent, the run goes on with the next record, and the result names every record that did not complete with the service's reason. Nothing is sent twice. An uncertain outcome still stops the run, and so do ",
+    " records in a row that do not complete."
+  ],
+  "skip_failures_choice": " Pass this digest instead of the confirmation's own only when the person said, in their own words, to carry on past records that fail; never choose it for them.",
+  "record_skipped": "Not sent, because an earlier step for this record did not complete.",
+  "records_failed": [
+    "",
+    " of ",
+    " records did not complete; not_completed names each with the reason. The other records are done and nothing was sent twice."
+  ],
+  "failure_limit": [
+    "Stopped after ",
+    " records in a row did not complete, the last at ",
+    ". The records after it were not sent; not_completed names every record that is not done, with the reason where the service gave one."
+  ],
   "throttled_pause": [
     "Paused for throttling: the service asked to wait ",
     " ms."

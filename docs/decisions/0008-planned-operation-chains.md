@@ -1,6 +1,6 @@
 # Planned operation chains from corpus value sources
 
-Status: design accepted by the owner through the "Spotultra-mcp development" session; implemented with offline tests; not yet exercised against the tenant. Answers the open decision on reintroducing multi-operation workflows. It does not reintroduce the authored DAG definitions removed by [0005](0005-corpus-driven-api-operations.md).
+Status: design accepted by the owner through the "Spotultra-mcp development" session; implemented with offline tests; not yet exercised against the tenant. Answers the open decision on reintroducing multi-operation workflows. It does not reintroduce the authored DAG definitions removed by [0005](0005-corpus-driven-api-operations.md). The rule in decision 6 that a set stops at the first record that does not complete is amended by [0019](0019-carrying-on-past-refused-records.md).
 
 Date: 2026-11-13.
 

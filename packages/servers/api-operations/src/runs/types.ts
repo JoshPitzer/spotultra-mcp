@@ -126,6 +126,7 @@ export interface Confirmation {
   readonly digest: string;
   readonly expires: number;
   readonly writes: readonly PendingWrite[];
+  readonly skip_digest?: string;
 }
 
 export interface RunStop {
@@ -154,6 +155,7 @@ export interface RunState {
   items?: RunItem[];
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;
+  on_failure?: "skip";
   questions: Question[];
   stop?: RunStop;
   notes: string[];

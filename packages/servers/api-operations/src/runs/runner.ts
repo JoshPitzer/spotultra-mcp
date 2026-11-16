@@ -25,7 +25,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "records_failed" | "failure_limit" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "read";
 
@@ -37,6 +37,7 @@ const projectionKeys: readonly ProjectionKey[] = ["select", "max_items", "max_by
 const refSeparator = planningConfig.refs.separator;
 const uncertainMessage = executionConfig.invoke.uncertain_message;
 const pathSeparator = shared.paths.separator;
+const passable: readonly string[] = limits.skip_failures.outcomes;
 
 class RunStop extends Error {
   constructor(readonly reason: StopReason, readonly detail: string, readonly question?: Question, readonly outcome?: InvocationOutcome, readonly facts?: JsonObject) {
@@ -1025,6 +1026,7 @@ class Execution {
         }
         const current = item.steps.get(goal.key);
         if (current?.outcome === "completed") continue;
+        if (this.passed(current)) break;
         const earlier = goals.slice(0, position).map((step) => item.steps.get(step.key));
         if (earlier.some((result) => result === undefined || result.outcome !== "completed" && result.outcome !== "awaiting_confirmation" && !(result.outcome === "accepted" && this.tracked(goal)))) { stalled = true; break; }
         const conditional = goals.slice(0, position).find((step) => item.steps.get(step.key)?.outcome === "awaiting_confirmation");
@@ -1032,7 +1034,7 @@ class Execution {
           const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
           this.record(item, goal, outcome);
           if (outcome.continuation === undefined && goal.effect === "read") this.deps.invoker.release(current.continuation.composed);
-          if (outcome.status !== "completed") return this.halt(item, goal, outcome);
+          if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
         let entries: MemberValue[];
@@ -1063,7 +1065,7 @@ class Execution {
           const outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!);
           this.record(item, goal, outcome);
           if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; }
-          if (outcome.status !== "completed") return this.halt(item, goal, outcome);
+          if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
         const key = goal.key + refSeparator + String(item.index);
@@ -1078,7 +1080,7 @@ class Execution {
           if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + Math.min(outcome.retry_after_ms, limits.throttle_max_wait_ms);
           this.record(item, goal, outcome);
           if (outcome.status === "accepted" && this.trackedBy(goal) !== undefined) continue;
-          if (outcome.status !== "completed") return this.halt(item, goal, outcome);
+          if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
         this.unlistedTarget(goal, item);
@@ -1107,6 +1109,12 @@ class Execution {
       return;
     }
     const done = active.every((item) => goals.every((goal) => item.steps.get(goal.key)?.outcome === "completed"));
+    const failed = active.filter((item) => this.failedRecord(item));
+    if (!done && failed.length) {
+      this.run.status = "failed";
+      this.run.stop = { reason: "records_failed", detail: interleave(texts.records_failed, [String(failed.length), String(active.length)]) };
+      return;
+    }
     this.run.status = done ? "completed" : "stopped";
     if (!done && stalled) this.run.stop = { reason: "stalled", detail: texts.not_sent };
   }
@@ -1227,23 +1235,62 @@ class Execution {
     if (Object.keys(tokens).length) result.handle_tokens = tokens;
   }
 
-  private halt(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
+  private passed(result: StepResult | undefined): boolean {
+    return this.run.on_failure !== undefined && result !== undefined && passable.includes(result.outcome);
+  }
+
+  private failedRecord(item: RunItem): boolean {
+    return [...item.steps.values()].some((result) => this.passed(result));
+  }
+
+  private failedInARow(item: RunItem): number {
+    const items = this.run.items ?? [];
+    let count = 0;
+    for (let at = items.indexOf(item); at >= 0; at -= 1) {
+      const other = items[at]!;
+      if (other.withheld !== undefined) continue;
+      if (!this.failedRecord(other)) break;
+      count += 1;
+    }
+    return count;
+  }
+
+  private passOver(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
+    if (this.run.on_failure === undefined || !passable.includes(outcome.status)) { this.halt(item, goal, outcome); return false; }
+    if (this.failedInARow(item) >= limits.skip_failures.max_consecutive) { this.halt(item, goal, outcome, true); return false; }
+    this.release(texts.record_skipped, item);
+    for (const later of this.goals()) if (!item.steps.has(later.key)) item.steps.set(later.key, { outcome: "not_sent", note: texts.record_skipped });
+    return true;
+  }
+
+  private release(note: string, item?: RunItem): void {
+    for (const [key, write] of this.run.confirmed) {
+      if (item !== undefined && write.item !== item.index) continue;
+      this.deps.invoker.release(write.composed);
+      this.run.confirmed.delete(key);
+    }
+    for (const other of item === undefined ? this.run.items ?? [] : [item]) for (const result of other.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = note; }
+  }
+
+  private halt(item: RunItem, goal: PlanStep, outcome: InvocationOutcome, limit = false): void {
     if (outcome.status === "in_progress" && (outcome.continuation !== undefined || goal.effect === "read")) {
       this.run.status = "paused";
       this.run.stop = { reason: outcome.status, detail: goal.key };
       return;
     }
     this.run.status = outcome.status === "failed" || outcome.status === "refused" ? "failed" : "stopped";
-    this.run.stop = { reason: outcome.status, detail: interleave(texts.step_item, [goal.key, item.name]) };
-    for (const write of this.run.confirmed.values()) this.deps.invoker.release(write.composed);
-    this.run.confirmed.clear();
-    for (const other of this.run.items ?? []) for (const result of other.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = texts.not_sent; }
+    const where = interleave(texts.step_item, [goal.key, item.name]);
+    this.run.stop = limit ? { reason: "failure_limit", detail: interleave(texts.failure_limit, [String(limits.skip_failures.max_consecutive), where]) } : { reason: outcome.status, detail: where };
+    this.release(texts.not_sent);
   }
 
   private confirm(pending: readonly PendingWrite[]): void {
     const outside = [...this.run.selections.values()].flatMap((selection) => selection.outside_list ?? []).map((entry) => [entry.list, entry.id, entry.proven_by.operation]);
-    const digest = digestHex(JSON.stringify([this.run.id, this.run.owner, this.run.plan.plan_sha256, pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])]));
-    this.run.confirmation = { digest, expires: this.now() + limits.confirmation_ttl_ms, writes: pending };
+    const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
+    const chosen = this.run.on_failure !== undefined;
+    const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
+    const offered = !chosen && (this.run.items ?? []).filter((item) => item.withheld === undefined).length > 1;
+    this.run.confirmation = { digest: chosen ? passing : digestHex(JSON.stringify(bound)), expires: this.now() + limits.confirmation_ttl_ms, writes: pending, ...(offered ? { skip_digest: passing } : {}) };
     this.run.status = "needs_confirmation";
   }
 }
@@ -1295,6 +1342,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         run.withheld = [];
         delete run.items;
         delete run.confirmation;
+        delete run.on_failure;
         run.confirmed.clear();
         if (!computed.plan.runnable) {
           run.status = "needs_answer";
@@ -1305,7 +1353,9 @@ export function createRunner(deps: RunnerDependencies): Runner {
       }
       if (request.confirm !== undefined) {
         const confirmation = run.confirmation;
-        if (run.status !== "needs_confirmation" || confirmation === undefined || confirmation.digest !== request.confirm || confirmation.expires <= now()) refuse(errors.confirm_mismatch);
+        const passing = confirmation?.skip_digest !== undefined && confirmation.skip_digest === request.confirm;
+        if (run.status !== "needs_confirmation" || confirmation === undefined || !passing && confirmation.digest !== request.confirm || confirmation.expires <= now()) refuse(errors.confirm_mismatch);
+        if (passing) run.on_failure = "skip";
         for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
         delete run.confirmation;
         return advance(run, context, signal);
