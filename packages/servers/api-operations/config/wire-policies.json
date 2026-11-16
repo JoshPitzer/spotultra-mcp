@@ -711,6 +711,21 @@
       "path_encoding": {
         "prefix": "segments"
       }
+    },
+    "onelake/73": {
+      "source_contract_sha256": "53e450e0d04020e4a79fd51eb975335af2d557f94d608cf40042403f0fb4cd54",
+      "response_xml_root": "EnumerationResults",
+      "response_xml_array_items": {
+        "Blobs.Blob.Tags.TagSet": "Tag"
+      },
+      "response_xml_text": [
+        "Blobs.Blob.Name.content",
+        "Blobs.BlobPrefix.Name.content"
+      ],
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs",
+        "https://learn.microsoft.com/en-us/fabric/onelake/onelake-api-parity"
+      ]
     }
   },
   "policy_notes": {

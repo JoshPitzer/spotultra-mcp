@@ -2,7 +2,7 @@
 
 `packages/servers/api-operations/config/wire-policies.json` owns wire details absent from, or contradicted by, the preserved schema-3 contracts. Each entry uses the canonical provider/ID and pins the original contract's raw SHA-256. The original reference files remain unchanged. Runtime composition attaches the reviewed policy to the corresponding catalog entry; request and response modules interpret that data without operation-specific branches.
 
-The supplemental file covers four XML request bodies, five XML response declarations, seven binary request bodies, fifty-nine hierarchical path parameters, and four array-valued query parameters. Overlap produces sixty-five operation entries. These are wire-policy entries, not the operation inventory or an execution allowlist.
+The supplemental file covers four XML request bodies, six XML response declarations, seven binary request bodies, fifty-nine hierarchical path parameters, and four array-valued query parameters. Overlap produces sixty-six operation entries. These are wire-policy entries, not the operation inventory or an execution allowlist.
 
 ## XML structure
 
@@ -16,10 +16,20 @@ The supplemental file covers four XML request bodies, five XML response declarat
 | `onelake/12` | `KeyInfo` | `UserDelegationKey` | — |
 | `onelake/23` | `BlockList` | — | `Committed`, `Uncommitted`, and `Latest` repeat directly |
 | `onelake/40` | `Tags` | — | `TagSet` contains `Tag` children |
+| `onelake/73` | — | `EnumerationResults` | `Blob` and `BlobPrefix` repeat directly under `Blobs`; `Blobs.Blob.Tags.TagSet` contains `Tag` children; the blob name is the text of `Name` |
 
-The request roots and layouts are supported by Microsoft's [Query Blob Contents](https://learn.microsoft.com/en-us/rest/api/storageservices/query-blob-contents), [Get User Delegation Key](https://learn.microsoft.com/en-us/rest/api/storageservices/get-user-delegation-key), [Put Block List](https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list), and [Set Blob Tags](https://learn.microsoft.com/en-us/rest/api/storageservices/set-blob-tags) references. The response layouts are supported by [Get Block List](https://learn.microsoft.com/en-us/rest/api/storageservices/get-block-list), [Get Page Ranges](https://learn.microsoft.com/en-us/rest/api/storageservices/get-page-ranges), [Get Blob Tags](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob-tags), and [Get Container ACL](https://learn.microsoft.com/en-us/rest/api/storageservices/get-container-acl).
+The request roots and layouts are supported by Microsoft's [Query Blob Contents](https://learn.microsoft.com/en-us/rest/api/storageservices/query-blob-contents), [Get User Delegation Key](https://learn.microsoft.com/en-us/rest/api/storageservices/get-user-delegation-key), [Put Block List](https://learn.microsoft.com/en-us/rest/api/storageservices/put-block-list), and [Set Blob Tags](https://learn.microsoft.com/en-us/rest/api/storageservices/set-blob-tags) references. The response layouts are supported by [Get Block List](https://learn.microsoft.com/en-us/rest/api/storageservices/get-block-list), [Get Page Ranges](https://learn.microsoft.com/en-us/rest/api/storageservices/get-page-ranges), [Get Blob Tags](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob-tags), [Get Container ACL](https://learn.microsoft.com/en-us/rest/api/storageservices/get-container-acl), and [List Blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs).
 
 Array-path keys start at the body property, excluding the XML document root. A present mapping supplies the repeated child name inside a wrapper named by the property. Without a mapping, array elements repeat the property itself. XML text and attributes are handled by the generic transport modules; operation data supplies names and layout.
+
+A response is read against the contract's members by one rule for every operation (`src/execution/xml.ts`):
+
+- A member with a dotted name (`Blobs.Blob`, `Properties.Content-Length`) is read from the nested elements of those names, and returned nested.
+- A scalar member with no element of its name is read from the attribute of that name on the element that holds it (`ServiceEndpoint` on the root, `Encoded` on `Name`).
+- A member listed in `response_xml_text` is the text of the element that holds it (`Blobs.Blob.Name.content` is the text of `Name`).
+- An array member that is always present and has no element is an empty list.
+
+An element or attribute the contract does not declare is left out.
 
 ## Binary requests
 

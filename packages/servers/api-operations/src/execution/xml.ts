@@ -1,5 +1,5 @@
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
-import { memberPath } from "../shared/addresses.js";
+import { MEMBER_SEPARATOR, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
@@ -14,12 +14,22 @@ const entityReference = pattern(xml.patterns.entity_reference);
 const forbiddenDeclaration = pattern(xml.patterns.forbidden_declaration);
 const tokenPattern = pattern(xml.patterns.token);
 const startTag = pattern(xml.patterns.start_tag);
+const attributePattern = xml.patterns.attribute;
 const decimalInteger = pattern(shared.patterns.decimal_integer);
 
 interface XmlNode {
   readonly name: string;
   readonly children: XmlNode[];
+  readonly attributes: ReadonlyMap<string, string>;
   text: string;
+}
+
+const noAttributes: ReadonlyMap<string, string> = new Map();
+
+function attributesOf(token: string): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  for (const match of token.matchAll(pattern(attributePattern))) found.set(match[1]!.split(xml.namespace_separator).at(-1)!, decode(match[2] ?? match[3] ?? ""));
+  return found;
 }
 
 function invalid(): OperationExecutorError {
@@ -38,7 +48,7 @@ function decode(text: string): string {
 function parse(text: string, maxDepth: number): XmlNode {
   if (forbiddenDeclaration.test(text)) throw invalid();
   const tokens = text.match(tokenPattern) ?? [];
-  const root: XmlNode = { name: "", children: [], text: "" };
+  const root: XmlNode = { name: "", children: [], attributes: noAttributes, text: "" };
   const stack = [root];
   for (const token of tokens) {
     if (token.startsWith(markup.processing_instruction_open) || token.startsWith(markup.comment_open)) continue;
@@ -51,7 +61,7 @@ function parse(text: string, maxDepth: number): XmlNode {
     } else if (token.startsWith(markup.tag_open)) {
       const match = startTag.exec(token);
       if (!match || stack.length > maxDepth) throw invalid();
-      const child: XmlNode = { name: match[1]!, children: [], text: "" };
+      const child: XmlNode = { name: match[1]!, children: [], attributes: attributesOf(token), text: "" };
       node.children.push(child);
       if (!token.endsWith(markup.empty_tag_close)) stack.push(child);
     } else node.text += decode(token);
@@ -68,9 +78,7 @@ function childPath(path: string, name: string): string {
   return path ? memberPath(path, name) : name;
 }
 
-function scalar(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember): unknown {
-  const value = node.text;
-  if (node.children.length) throw invalid();
+function scalarText(value: string, descriptor: ResponseDescriptor | ResponseMember): unknown {
   if (descriptor.type === "string" || descriptor.type === "binary") return value;
   if (descriptor.type === "boolean") {
     if (xml.boolean.true_texts.includes(value)) return true;
@@ -84,37 +92,83 @@ function scalar(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember):
   throw invalid();
 }
 
-function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember, arrays: Readonly<Record<string, string>>, path: string): unknown {
-  if (descriptor.type !== "object" && descriptor.type !== "array") return scalar(node, descriptor);
+function scalar(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember): unknown {
+  if (node.children.length) throw invalid();
+  return scalarText(node.text, descriptor);
+}
+
+function isContainer(descriptor: ResponseDescriptor | ResponseMember): boolean {
+  return descriptor.type === "object" || descriptor.type === "array";
+}
+
+function place(target: Record<string, unknown>, segments: readonly string[], value: unknown): void {
+  let current = target;
+  for (const segment of segments.slice(0, -1)) {
+    const next = current[segment];
+    if (next === undefined) current = current[segment] = {};
+    else if (typeof next === "object" && next !== null && !Array.isArray(next)) current = next as Record<string, unknown>;
+    else throw invalid();
+  }
+  current[segments.at(-1)!] = value;
+}
+
+function holderOf(node: XmlNode, segments: readonly string[]): XmlNode | undefined {
+  let holder: XmlNode | undefined = node;
+  for (const segment of segments.slice(0, -1)) {
+    const next: XmlNode[] = holder.children.filter((child) => localName(child) === segment);
+    if (next.length > 1) throw invalid();
+    holder = next[0];
+    if (holder === undefined) return undefined;
+  }
+  return holder;
+}
+
+interface XmlLayout {
+  readonly arrays: Readonly<Record<string, string>>;
+  readonly texts: ReadonlySet<string>;
+}
+
+function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember, layout: XmlLayout, path: string): unknown {
+  if (!isContainer(descriptor)) return scalar(node, descriptor);
   if (descriptor.type === "array") {
     if (!descriptor.items) throw invalid();
-    return node.children.map((child) => convert(child, descriptor.items!, arrays, path));
+    return node.children.map((child) => convert(child, descriptor.items!, layout, path));
   }
   const members = "members" in descriptor ? descriptor.members : undefined;
   const result: Record<string, unknown> = {};
   for (const member of members ?? []) {
-    const matching = node.children.filter((child) => localName(child) === member.name);
+    const segments = member.nameSemantics === "literal" ? [member.name] : member.name.split(MEMBER_SEPARATOR);
+    const leaf = segments.at(-1)!;
+    const memberAddress = childPath(path, member.name);
+    const holder = holderOf(node, segments);
+    const matching = holder === undefined ? [] : holder.children.filter((child) => localName(child) === leaf);
+    if (holder !== undefined && layout.texts.has(memberAddress)) {
+      if (holder.children.length) throw invalid();
+      place(result, segments, scalarText(holder.text, member));
+      continue;
+    }
     if (!matching.length) {
-      if (member.type === "array" && member.alwaysPresent === true) result[member.name] = [];
+      const attribute = isContainer(member) ? undefined : holder?.attributes.get(leaf);
+      if (attribute !== undefined) place(result, segments, scalarText(attribute, member));
+      else if (member.type === "array" && member.alwaysPresent === true) place(result, segments, []);
       continue;
     }
     if (member.type === "array") {
       if (!member.items) throw invalid();
       let items = matching;
-      const memberAddress = childPath(path, member.name);
-      const itemName = arrays[memberAddress];
+      const itemName = layout.arrays[memberAddress];
       if (itemName !== undefined) {
         if (matching.length !== 1) throw invalid();
         items = matching[0]!.children.filter((child) => localName(child) === itemName);
       } else if (matching.length === 1 && member.items.type === "object") {
-        const expected = new Set(member.items.members?.map((item) => item.name) ?? []);
+        const expected = new Set(member.items.members?.map((item) => item.name.split(MEMBER_SEPARATOR)[0]!) ?? []);
         const wrapper = matching[0]!;
         if (wrapper.children.length && wrapper.children.every((child) => !expected.has(localName(child)))) items = wrapper.children;
       }
-      result[member.name] = items.map((item) => convert(item, member.items!, arrays, memberAddress));
+      place(result, segments, items.map((item) => convert(item, member.items!, layout, memberAddress)));
     } else {
       if (matching.length !== 1) throw invalid();
-      result[member.name] = convert(matching[0]!, member, arrays, childPath(path, member.name));
+      place(result, segments, convert(matching[0]!, member, layout, memberAddress));
     }
   }
   return result;
@@ -131,7 +185,9 @@ export function decodeXmlResponse(text: string, descriptor: ResponseDescriptor, 
       mapping[path] = name;
     }
   }
-  return convert(root, descriptor, mapping, "");
+  const texts = policy?.response_xml_text;
+  if (texts !== undefined && (!Array.isArray(texts) || texts.some((entry) => typeof entry !== "string"))) throw new OperationExecutorError(codes.wire_policy_invalid);
+  return convert(root, descriptor, { arrays: mapping, texts: new Set(texts as readonly string[] | undefined) }, "");
 }
 
 function record(node: XmlNode): unknown {

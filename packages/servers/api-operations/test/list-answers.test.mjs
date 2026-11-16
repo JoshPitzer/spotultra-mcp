@@ -91,3 +91,98 @@ test("every response member the corpus declares as possibly written as a string 
   }
   assert.ok(operations.size >= 3, `${operations.size} operations`);
 });
+
+const xmlAnswers = {
+  "onelake/2": {
+    body: `<?xml version="1.0" encoding="utf-8"?><BlockList><CommittedBlocks><Block><Name>QUFBQQ==</Name><Size>4194304</Size></Block><Block><Name>QUFBQg==</Name><Size>1024</Size></Block></CommittedBlocks><UncommittedBlocks><Block><Name>QUFBQw==</Name><Size>512</Size></Block></UncommittedBlocks></BlockList>`,
+    data: { CommittedBlocks: [{ Name: "QUFBQQ==", Size: 4194304 }, { Name: "QUFBQg==", Size: 1024 }], UncommittedBlocks: [{ Name: "QUFBQw==", Size: 512 }] },
+  },
+  "onelake/4": {
+    body: `<?xml version="1.0" encoding="utf-8"?><PageList><PageRange><Start>0</Start><End>511</End></PageRange><ClearRange><Start>512</Start><End>1023</End></ClearRange><NextMarker /></PageList>`,
+    data: { PageRange: [{ Start: 0, End: 511 }], ClearRange: [{ Start: 512, End: 1023 }], NextMarker: "" },
+  },
+  "onelake/5": {
+    body: `<?xml version="1.0" encoding="utf-8"?><Tags><TagSet><Tag><Key>project</Key><Value>alpha</Value></Tag><Tag><Key>stage</Key><Value>draft</Value></Tag></TagSet></Tags>`,
+    data: { TagSet: [{ Key: "project", Value: "alpha" }, { Key: "stage", Value: "draft" }] },
+  },
+  "onelake/12": {
+    body: `<?xml version="1.0" encoding="utf-8"?><UserDelegationKey><SignedOid>${guid(1)}</SignedOid><SignedTid>${guid(2)}</SignedTid><SignedStart>2026-01-15T10:00:00Z</SignedStart><SignedExpiry>2026-01-16T10:00:00Z</SignedExpiry><SignedService>b</SignedService><SignedVersion>2026-06-06</SignedVersion><Value>c3dlZXA=</Value></UserDelegationKey>`,
+  },
+  "onelake/73": {
+    input: { "path:workspaceGUID": guid(1), "query:delimiter": "/" },
+    body: `<?xml version="1.0" encoding="utf-8"?>
+<EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/" ContainerName="workspace one">
+  <Prefix>item/Files/audit/</Prefix>
+  <Delimiter>/</Delimiter>
+  <Blobs>
+    <BlobPrefix>
+      <Name>item/Files/audit/ingestion/</Name>
+      <Properties><Creation-Time>Thu, 15 Jan 2026 10:00:00 GMT</Creation-Time><Content-Length>0</Content-Length></Properties>
+    </BlobPrefix>
+    <Blob>
+      <Name Encoded="false">item/Files/audit/latest &amp; previous.json</Name>
+      <Properties>
+        <Creation-Time>Thu, 15 Jan 2026 10:00:00 GMT</Creation-Time>
+        <Last-Modified>Thu, 15 Jan 2026 10:05:00 GMT</Last-Modified>
+        <Etag>0x8DF440C28F2508C</Etag>
+        <ResourceType>file</ResourceType>
+        <Content-Length>65808</Content-Length>
+        <Content-Type>application/octet-stream</Content-Type>
+        <Content-Encoding />
+        <Content-MD5 />
+        <BlobType>BlockBlob</BlobType>
+        <AccessTier>Hot</AccessTier>
+        <AccessTierInferred>true</AccessTierInferred>
+        <LeaseStatus>unlocked</LeaseStatus>
+        <LeaseState>available</LeaseState>
+        <ServerEncrypted>true</ServerEncrypted>
+      </Properties>
+      <Tags><TagSet><Tag><Key>project</Key><Value>alpha</Value></Tag></TagSet></Tags>
+      <OrMetadata />
+    </Blob>
+  </Blobs>
+  <NextMarker />
+</EnumerationResults>`,
+    data: {
+      ServiceEndpoint: "https://onelake.blob.fabric.microsoft.com/",
+      ContainerName: "workspace one",
+      Delimiter: "/",
+      Prefix: "item/Files/audit/",
+      Blobs: {
+        Blob: [{
+          Name: { Encoded: false, content: "item/Files/audit/latest & previous.json" },
+          Properties: {
+            "Creation-Time": "Thu, 15 Jan 2026 10:00:00 GMT", "Last-Modified": "Thu, 15 Jan 2026 10:05:00 GMT", Etag: "0x8DF440C28F2508C", "Content-Length": 65808, "Content-Type": "application/octet-stream",
+            "Content-Encoding": "", "Content-MD5": "", BlobType: "BlockBlob", LeaseStatus: "unlocked", LeaseState: "available", ServerEncrypted: true, AccessTier: "Hot", AccessTierInferred: true,
+          },
+          Tags: { TagSet: [{ Key: "project", Value: "alpha" }] },
+        }],
+        BlobPrefix: [{ Name: { content: "item/Files/audit/ingestion/" } }],
+      },
+      NextMarker: "",
+    },
+  },
+};
+
+test("every read whose answer is XML returns its records from a document in the service's layout: nested elements, attributes, element text and repeated or wrapped lists", async (t) => {
+  const declared = liveOperations.filter((id) => contractOf(id).method !== "HEAD" && contractOf(id).response.variants.some((variant) => variant.wire_format === "xml"));
+  assert.deepEqual(declared, Object.keys(xmlAnswers));
+  for (const id of declared) {
+    const answer = xmlAnswers[id];
+    const api = await corpusRuntime(t, async () => new Response(answer.body, { status: 200, headers: { "content-type": "application/xml" } }));
+    const result = await call(api, id, answer.input);
+    assert.equal(result.code, undefined, `${id}: ${JSON.stringify(result.diagnostic)}`);
+    const data = JSON.parse(JSON.stringify(result.response.data));
+    if (answer.data === undefined) assert.ok(Object.keys(data).length >= 7, id);
+    else assert.deepEqual(data, answer.data, id);
+  }
+});
+
+test("a blob listing that holds only folders, or nothing, is returned with an empty list of blobs", async (t) => {
+  for (const blobs of ["<Blobs><BlobPrefix><Name>item/Files/a/</Name></BlobPrefix></Blobs>", "<Blobs />"]) {
+    const api = await corpusRuntime(t, async () => new Response(`<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://onelake.blob.fabric.microsoft.com/" ContainerName="workspace one"><Delimiter>/</Delimiter>${blobs}<NextMarker /></EnumerationResults>`, { status: 200, headers: { "content-type": "application/xml" } }));
+    const result = await call(api, "onelake/73", xmlAnswers["onelake/73"].input);
+    assert.equal(result.code, undefined, JSON.stringify(result.diagnostic));
+    assert.deepEqual(JSON.parse(JSON.stringify(result.response.data.Blobs.Blob)), []);
+  }
+});
