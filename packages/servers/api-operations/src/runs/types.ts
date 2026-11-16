@@ -97,11 +97,18 @@ export interface StepResult {
   list_complete?: boolean;
 }
 
+export interface OuterRecord {
+  readonly record: unknown;
+  readonly identity: JsonValue;
+  readonly name: string;
+}
+
 export interface RunItem {
   readonly index: number;
   readonly name: string;
   readonly record?: unknown;
   readonly identity?: JsonValue;
+  readonly outer?: OuterRecord;
   readonly batch?: { readonly records: readonly unknown[]; readonly identities: readonly JsonValue[]; readonly names: readonly string[] };
   readonly batch_for?: string;
   readonly withheld?: string;

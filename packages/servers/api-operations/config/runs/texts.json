@@ -56,6 +56,17 @@
     "The list read for each record by the condition ",
     " is not part of this plan, so no record can be tested against it. Nothing was concluded from it; plan again."
   ],
+  "nested_item": [
+    "",
+    " in ",
+    ""
+  ],
+  "nested_read_stopped": [
+    "While reading ",
+    " for the record of ",
+    " named ",
+    ": "
+  ],
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",

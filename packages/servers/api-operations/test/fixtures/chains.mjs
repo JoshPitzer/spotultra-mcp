@@ -299,6 +299,31 @@ Object.assign(operations, {
   },
 });
 
+sources.roleAssignments = source("fabric/75", "/v1/workspaces/{workspaceId}/roleAssignments", { name: null, match_on: [], context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }] });
+
+const entra = { gap: "external:microsoft-entra", basis: "rule:test" };
+
+Object.assign(operations, {
+  "fabric/75": {
+    name: "Workspaces_ListWorkspaceRoleAssignments", effect: "read", path: "/v1/workspaces/{workspaceId}/roleAssignments",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })],
+    lists: [list("response:value[]", ["response:value[].id", "response:value[].principal.type", "response:value[].role"], [
+      { member: "response:value[].principal.id", compare: "identity", resource: entra, applied: "after-reading" },
+      { member: "response:value[].principal.type", compare: "fixed_values", values: ["User", "Group", "ServicePrincipal"], applied: "after-reading" },
+      { member: "response:value[].role", compare: "fixed_values", enum_ref: 10, applied: "after-reading" },
+      { member: "response:value[].principal.userDetails.userPrincipalName", compare: "value", applied: "after-reading" },
+      { member: "response:value[].principal.groupDetails.groupType", compare: "value", applied: "after-reading" },
+      { member: "response:value[].principal.servicePrincipalDetails.aadAppId", compare: "identity", resource: entra, applied: "after-reading" },
+      { member: "response:value[].grant.origin.channel.review.state", compare: "fixed_values", values: ["Direct", "Inherited"], applied: "after-reading" },
+      { member: "response:value[].grant.origin.folderId", compare: "identity", resource: { ...sources.folders, basis: "rule:test" }, applied: "after-reading" },
+    ])],
+  },
+  "fabric/77": {
+    name: "Workspaces_DeleteWorkspaceRoleAssignment", effect: "write", path: "/v1/workspaces/{workspaceId}/roleAssignments/{workspaceRoleAssignmentId}",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("path_parameters:workspaceRoleAssignmentId", true, "identity", { source: sources.roleAssignments })],
+  },
+});
+
 export function documentOf(id) {
   const [plane, number] = id.split("/");
   const entry = operations[id];
@@ -416,6 +441,27 @@ export const refreshes = {
   "d-new": [],
   "d-margins": [{ refreshType: "ViaApi", status: "failed", startTime: "2026-11-03T06:00:00Z" }],
 };
+
+export const roleAssignments = {
+  "ws-abc": [
+    { id: "ra-1", role: "Owner", principal: { id: "p-kelly", type: "User", userDetails: { userPrincipalName: "kelly@example.com" } }, grant: { origin: { channel: { review: { state: "Direct" } } } } },
+    { id: "ra-2", role: "Viewer", principal: { id: "p-sam", type: "User", userDetails: { userPrincipalName: "sam@example.com" } } },
+    { id: "ra-3", role: "Viewer", principal: { id: "p-team", type: "Group", groupDetails: { groupType: "SecurityGroup" } } },
+    { id: "ra-4", role: "Owner", principal: { id: "p-app", type: "ServicePrincipal", servicePrincipalDetails: { aadAppId: "00000000-0000-0000-0000-00000000aaaa" } }, grant: { origin: { channel: { review: { state: "Inherited" } } } } },
+    { id: "ra-7", role: "Viewer", principal: { id: "p-null", type: "User", userDetails: null } },
+  ],
+  "ws-xyz": [{ id: "ra-5", role: "Viewer", principal: { id: "p-sam", type: "User", userDetails: { userPrincipalName: "sam@example.com" } } }],
+  "ws-dup-1": [{ id: "ra-6", role: "Viewer", principal: { id: "p-kelly", type: "User", userDetails: { userPrincipalName: " Kelly@Example.com" } } }],
+  "ws-dup-2": [],
+};
+
+export function roleHandlers(overrides = {}) {
+  return listHandlers({
+    "fabric/75": (values) => completed({ value: roleAssignments[values["path:workspaceId"]] ?? [] }),
+    "fabric/77": () => completed(null),
+    ...overrides,
+  });
+}
 
 export function refreshHandlers(overrides = {}) {
   return listHandlers({

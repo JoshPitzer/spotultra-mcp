@@ -147,12 +147,72 @@ test("several goal operations repeat per record only when each is tied to the se
   await assert.rejects(plan(goal(["power-bi/10"], "clone"), { ...base, "g1/body:name": { from: "person", said: "keep", from_record: { set: "g1/path_parameters:reportId", member: "id" } } }), { code: "answer_form_invalid" });
 });
 
-test("a plan selects at most one set, and a set fills only the goal operation it belongs to", async () => {
-  await assert.rejects(plan(goal(["power-bi/10"], "every report of every workspace"), {
-    "g1/path_parameters:groupId": { from: "person", said: "every workspace", set: "all" },
-    "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
-  }), { code: "plan_set_limit" });
+const everyReport = {
+  "g1/path_parameters:groupId": { from: "person", said: "every workspace", set: "all" },
+  "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+};
+
+test("a set whose list is read for each record of another set is planned inside it, whichever answer comes first", async () => {
+  const nested = await plan(goal(["power-bi/10"], "clone every report of every workspace"), { ...everyReport, "g1/body:name": { from: "person", said: "name each copy after its workspace", from_record: { set: "g1/path_parameters:groupId", member: "name" } } });
+  assert.equal(nested.runnable, true);
+  assert.deepEqual(nested.set, { ref: "g1/path_parameters:reportId", step: "g1", fills: false, outer: "g1/path_parameters:groupId" });
+  assert.deepEqual(input(nested, "g1/path_parameters:reportId/path_parameters:groupId").binding, { kind: "context", ref: "g1/path_parameters:groupId" });
+  assert.deepEqual(input(nested, "g1/body:name").binding, { kind: "from_record", set: "g1/path_parameters:groupId", member: "response:value[].name" });
+  const order = nested.steps.map((step) => step.key);
+  assert.ok(order.indexOf("g1/path_parameters:groupId") < order.indexOf("g1/path_parameters:reportId"));
+  assert.equal(nested.steps.find((step) => step.key === "g1").repeat, "g1/path_parameters:reportId");
+  const reversed = await plan(goal(["power-bi/12"], "delete every report of every workspace"), Object.fromEntries(Object.entries(everyReport).reverse()));
+  assert.deepEqual(reversed.set, { ref: "g1/path_parameters:reportId", step: "g1", fills: false, outer: "g1/path_parameters:groupId" });
+  const asked = await plan(goal(["power-bi/10"], "clone every report of every workspace"), everyReport);
+  assert.deepEqual(asked.questions.find((question) => question.ref === "g1/body:name").answer_forms.from_record, { set: "g1/path_parameters:reportId", members: ["name"], outer: { set: "g1/path_parameters:groupId", members: ["name"] } });
+});
+
+test("two sets that are not one inside the other, a nested set that fills a list and a nested condition on another list are refused with a reason", async () => {
+  const named = { from: "person", said: "in ABC", match: { name: "ABC" } };
+  await assert.rejects(plan(goal(["power-bi/12", "power-bi/12"], "delete every report in ABC twice"), {
+    "g1/path_parameters:groupId": named, "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+    "g2/path_parameters:groupId": named, "g2/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+  }), { code: "plan_set_limit", message: /g2\/path_parameters:reportId is a third set, or is not read for each record of the other set/u });
+  await assert.rejects(plan(goal(["fabric/3"], "move every report of every workspace"), {
+    "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
+    "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
+  }), { code: "plan_set_limit", message: /neither of the two sets can fill a list input/u });
+  await assert.rejects(plan(goal(["fabric/77"], "remove every assignment granted in folder Archive from every workspace"), {
+    "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
+    "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "granted in folder Archive", set: { where: { "grant.origin.folderId": { match: { displayName: "Archive" } } } } },
+  }), { code: "plan_set_limit", message: /g1\/path_parameters:workspaceRoleAssignmentId\/where:grant\.origin\.folderId is a condition on another list/u });
   await assert.rejects(plan(goal(["fabric/3", "fabric/3"]), { ...moveAnswers }), { code: "plan_set_limit" });
+});
+
+const kellySaid = "remove kelly@example.com from the role assignments of every workspace";
+const kelly = { from: "person", said: kellySaid, set: { where: { "principal.userDetails.userPrincipalName": "kelly@example.com" } } };
+
+test("a set question offers members three and more levels deep by their short member, with an external identity marked as a gap", async () => {
+  const result = await plan(goal(["fabric/77"], kellySaid));
+  const offered = result.questions.find((question) => question.ref === "g1/path_parameters:workspaceRoleAssignmentId").answer_forms.set.conditions;
+  assert.deepEqual(offered.filter((condition) => condition.member.split(".").length > 2), [
+    { member: "principal.userDetails.userPrincipalName", compare: "value" },
+    { member: "principal.groupDetails.groupType", compare: "value" },
+    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", gap: "external:microsoft-entra" },
+    { member: "grant.origin.channel.review.state", compare: "fixed_values", values: ["Direct", "Inherited"] },
+    { member: "grant.origin.folderId", compare: "identity" },
+  ]);
+});
+
+test("a condition on a deep member is bound as stated for one named workspace and for every workspace, and refused when not stated", async () => {
+  const one = await plan(goal(["fabric/77"], kellySaid), { "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": kelly });
+  assert.equal(one.runnable, true);
+  assert.deepEqual(one.set, { ref: "g1/path_parameters:workspaceRoleAssignmentId", step: "g1", fills: false });
+  assert.deepEqual(input(one, "g1/path_parameters:workspaceRoleAssignmentId").binding.where, [{ member: "response:value[].principal.userDetails.userPrincipalName", compare: "value", applied: "after-reading", ref: "g1/path_parameters:workspaceRoleAssignmentId/where:principal.userDetails.userPrincipalName", value: "kelly@example.com" }]);
+  const every = await plan(goal(["fabric/77"], kellySaid), { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" }, "g1/path_parameters:workspaceRoleAssignmentId": kelly });
+  assert.equal(every.runnable, true);
+  assert.deepEqual(every.set, { ref: "g1/path_parameters:workspaceRoleAssignmentId", step: "g1", fills: false, outer: "g1/path_parameters:workspaceId" });
+  const deep = await plan(goal(["fabric/77"], "every inherited assignment of app 00000000-0000-0000-0000-00000000aaaa in ABC"), {
+    "g1/path_parameters:workspaceId": { from: "person", said: "in ABC", match: { displayName: "ABC" } },
+    "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "every inherited assignment of app 00000000-0000-0000-0000-00000000aaaa", set: { where: { "grant.origin.channel.review.state": "inherited", "principal.servicePrincipalDetails.aadAppId": "00000000-0000-0000-0000-00000000aaaa" } } },
+  });
+  assert.deepEqual(input(deep, "g1/path_parameters:workspaceRoleAssignmentId").binding.where.map((condition) => [condition.member, condition.value]), [["response:value[].grant.origin.channel.review.state", "Inherited"], ["response:value[].principal.servicePrincipalDetails.aadAppId", "00000000-0000-0000-0000-00000000aaaa"]]);
+  await assert.rejects(plan(goal(["fabric/77"], "remove that person"), { "g1/path_parameters:workspaceId": { from: "person", said: "in ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { ...kelly, said: "remove that person" } }), { code: "answer_not_stated" });
 });
 
 test("a value an earlier goal operation returns is handed over, with its state where the corpus states one", async () => {

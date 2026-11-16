@@ -29,7 +29,28 @@ Establish what the user needs, in their own words. The plan carries it. Do not f
 | `same_as` | The same record as another input of the plan | `"same_as":"g1/path_parameters:workspaceId"`. The target must be read from the same list; the question lists the valid targets. |
 | `value` | A free value or one of a fixed list | `"value":"ABC"`. A name or other identifying value must appear in `said`. |
 | `branch` | Which alternative of a choice | `"branch":"<name or value>"`, one of the branches the question lists. |
-| `from_record` | A value taken from each record of the set | `"from_record":{"set":"<the set's ref>","member":"displayName"}`, for an input of a step that repeats over the set. |
+| `from_record` | A value taken from each record of the set | `"from_record":{"set":"<the set's ref>","member":"displayName"}`, for an input of a step that repeats over the set. With a set inside a set, the question also offers the outer set under `outer`: name its ref to take the value from the outer record. |
+
+## Fields deep inside a record
+
+A `set` question names each condition by its path from the record, however deep the field lies: `principal.userDetails.userPrincipalName`, `properties.sqlEndpointProperties.provisioningStatus`. Use the name exactly as the question gives it, in the form its `compare` takes.
+
+- A record that has no such field is never selected. A role assignment given to a group has no `principal.userDetails`, so a condition on the sign-in name leaves it out; that is not an error.
+- A condition marked with `gap` (`principal.servicePrincipalDetails.aadAppId`, `external:microsoft-entra`) names something no list here can look up. State it as the exact value the person gave, such as the application ID; a name is refused.
+- Text is compared as a whole value, ignoring case and outer spaces, as everywhere else.
+
+## A set inside a set
+
+Two inputs of one goal operation may each take a `set` when the list of one is read under the records of the other: every role assignment of a person in every workspace, every report of every workspace. Answer both inputs with `set`; the order does not matter.
+
+`"g1/path_parameters:workspaceId":{"from":"person","said":"every workspace","set":"all"}` with `"g1/path_parameters:workspaceRoleAssignmentId":{"from":"person","said":"remove kelly@example.com","set":{"where":{"principal.userDetails.userPrincipalName":"kelly@example.com"}}}`
+
+- The plan's `set` names the inner set and, under `read_for_each_record_of`, the outer one. The goal operations repeat once for each inner record.
+- The run reads the outer list once, then the inner list once for each outer record, and applies the inner conditions. An outer record with no matching inner record contributes nothing; that is not an error. No match under any outer record is an empty set, and nothing is sent.
+- The confirmation groups the targets by outer record, with the count in each group and the total, and each target with the fields its list is shown by. Each list shows at most 50 entries; `group_count` and each group's `count` say how many there are. When a list returns only what the signed-in account can access, the confirmation says so under `scope`: "every workspace" means every workspace that account can see.
+- Writes run one record at a time across all groups and stop at the first that does not complete. The ceiling on how many records one run writes to counts all groups together.
+- It costs one read per outer record. A run that pauses with `read_budget`, or on its time budget, is continued with `continue`; nothing is read twice. An inner read the service refuses for one outer record stops the whole run before anything is written, and names that record: narrow the outer set to the records the account may read.
+- Refused with `plan_set_limit`: two sets that are not one inside the other, a third set, a set that fills a list input next to another set, and an inner set with a condition on another list (a `match` on an identity condition, or a `child_list` condition). Name the outer record instead, or plan each as its own run.
 
 ## Date and number conditions
 
@@ -66,7 +87,7 @@ State it as `where` holding conditions of that list:
 
 ## Limits today
 
-- A plan selects at most one set. A second `set` answer is refused with `plan_set_limit`: plan the second set as its own run.
+- A plan selects one set, or one set inside another (see "A set inside a set"). Any other second `set` answer, and any third, is refused with `plan_set_limit`: plan it as its own run.
 - When a plan has a set, every goal operation must act on the set's records: one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over. An operation that runs once (creating a workspace) or that only consumes what an earlier one returned in its body is refused with `goal_not_tied`: plan it separately, before or after.
 - A lookup that needs a value written earlier in the same plan is blocked. Run the write first, then plan the rest.
 - Nothing copies a response body into a later request body. An operation that needs a definition or other content another operation returned cannot be planned from it.

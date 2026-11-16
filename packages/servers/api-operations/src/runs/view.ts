@@ -2,7 +2,7 @@ import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { interleave } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import { kinComplete } from "./match.js";
+import { kinComplete, recordShow } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
@@ -88,6 +88,30 @@ function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObjec
   return { item: item?.name ?? "", method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
 }
 
+function setGroups(run: RunState, selection: Selection, items: readonly RunItem[]): JsonObject {
+  const step = run.plan.steps.find((candidate) => candidate.key === run.plan.set?.ref);
+  const records = step?.source?.records;
+  const groups = new Map<unknown, { name: string; id: JsonValue; targets: JsonObject[] }>();
+  for (const item of items) {
+    const owner = item.outer;
+    if (owner === undefined) continue;
+    const group = groups.get(owner.record) ?? { name: owner.name, id: owner.identity, targets: [] };
+    groups.set(owner.record, group);
+    group.targets.push({
+      name: selection.names[item.index] ?? "", id: json(item.identity ?? null),
+      ...(records === undefined ? {} : { show: recordShow(item.record, records, step?.list?.show ?? []) }),
+      ...(item.withheld === undefined ? {} : { withheld: true }),
+    });
+  }
+  return { group_count: groups.size, groups: capped([...groups.values()]).map((group) => ({ name: group.name, id: group.id, count: group.targets.length, targets: capped(group.targets) })) };
+}
+
+function callerScope(run: RunState): JsonObject {
+  const set = run.plan.set;
+  const scoped = run.plan.steps.some((step) => (step.key === set?.ref || step.key === set?.outer) && step.source?.scope === "caller");
+  return scoped ? { scope: texts.caller_scope.trim() } : {};
+}
+
 function confirmationView(run: RunState, now: number): JsonObject | undefined {
   const confirmation = run.confirmation;
   if (confirmation === undefined) return undefined;
@@ -115,7 +139,10 @@ function confirmationView(run: RunState, now: number): JsonObject | undefined {
     ...(selection === undefined ? {} : {
       set: {
         count: selection.records.length, sent_to: selection.records.length - run.withheld.length,
-        targets: capped(selection.names).map((name, index) => ({ name, id: json(selection.identities[index] ?? null), ...(origin(run, selection.records[index]) === undefined ? {} : { found_through: origin(run, selection.records[index])! }), ...(run.withheld.some((entry) => entry.id === selection.identities[index]) ? { withheld: true } : {}) })),
+        ...(set?.outer === undefined
+          ? { targets: capped(selection.names).map((name, index) => ({ name, id: json(selection.identities[index] ?? null), ...(origin(run, selection.records[index]) === undefined ? {} : { found_through: origin(run, selection.records[index])! }), ...(run.withheld.some((entry) => entry.id === selection.identities[index]) ? { withheld: true } : {}) })) }
+          : setGroups(run, selection, items)),
+        ...callerScope(run),
         ...kinView(run, selection.read, selection),
         ...(selection.excluded === undefined ? {} : { excluded: interleave(texts.requires_excluded, [selection.excluded.member, JSON.stringify(selection.excluded.values)]) + capped(selection.excluded.names).join(texts.list_separator) }),
       },

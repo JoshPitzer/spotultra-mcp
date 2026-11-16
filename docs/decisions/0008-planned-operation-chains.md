@@ -34,7 +34,7 @@ Date: 2026-11-13.
    - Inputs are tied together only by an explicit `same_as`.
    - Zero or several matches stop the run with candidates by name. A single match on a list that can only be read to its first page also stops, for the person to confirm. The server never picks.
 5. **Sets and sequences are generic executor behaviour.**
-   - A plan holds at most one set.
+   - A plan holds one set, or one set inside another whose list is read for each of its records (see "A set inside a set").
    - On an input that takes one identity, the goal operations repeat per record, in the order the client names them. Each goal operation must be tied to the current record through `same_as` or a hand-over.
    - On an input that takes many, the set fills the list and is split into requests within `max_items`, counted together with `max_items_shared_with`. Elements the person names one by one are split by the same rule, under one confirmation that shows the separate requests.
    - A value from the record being processed is bound with `from_record`, only from the person's words; when unstated, one question covers the whole set.
@@ -42,7 +42,7 @@ Date: 2026-11-13.
    - A condition on a member inside an array of the record (`tags[].displayName`, `subscriptions[].users[].identifier`, or an element itself, `admins[]`) is met when an element has the value; an empty or absent array meets none. Conditions that name the same array must all be met by one element of it, level by level: `subscriptions[].title` and `subscriptions[].users[].identifier` by one subscription, and two conditions on `subscriptions[].users[]` by one user of that subscription. Conditions on different arrays, and conditions outside arrays, are met independently. The planner's matcher (`satisfies`, `runs/match.ts`) and a condition resolved per record use the shared `allMet` (`shared/addresses.ts`). The `operation_result` filter reads arrays through the shared walker `valuesAt` and keeps its own meaning: each test is met by any element, compared with `===`.
 6. **Writes stay safe.**
    - Reads run on their own and read lists to their end per the data's paging, under read limits for each list kept separate from single-call limits, and under a count of lists read per call (see "Child-list conditions").
-   - Before a write, the run returns a confirmation: the goal, the stated answers, and every composed request with its targets by name; for a set, the count and names.
+   - Before a write, the run returns a confirmation: the goal, the stated answers, and every composed request with its targets by name; for a set, the count and names, grouped by outer record for a set inside a set, and a sentence saying so when a list returned only what the signed-in account can access.
    - A write runs only against a digest bound to the run, the account, the plan and the exact requests. A later write whose request is known in advance goes into the same confirmation, conditional on the earlier step. A write that depends on an earlier write's result is confirmed after the earlier writes have run for all records.
    - Records run one at a time. The run continues only on `completed`. `accepted` and `in_progress` pause or stop the run; `uncertain`, `failed` and `refused` stop it, and later requests are not sent. An accepted call is followed only where the contract's lifecycle or the value-source `state` says how.
    - A configured ceiling limits how many records one run writes to.
@@ -83,6 +83,27 @@ Amended 2026-11-15, at the architect's direction for case 5 of the planned-run g
 - Read cost: one child read per record that met the record's own conditions. Two limits bound it, both per `operation_run` call. `max_list_reads` (`config/runs/limits.json`) counts lists read in the call, child lists and all others, each list once however many pages it has; a list already held by the run is not counted. Reaching it pauses the run with reason `read_budget` and the count, the limit and `resumable: true` as facts. The time budget `call_budget_ms` is checked before every per-record read, for child lists and for conditions resolved once per record. Either pause is continued with `continue`: the selection is worked again from the lists the run holds, so no list is read twice. Selection comes before any write, but the same count also covers list reads that are goals, so the pause text does not say whether anything was sent; the run's steps do.
 - The write ceiling `max_set_size` is still checked after selection, so a large parent list costs its child reads before the ceiling can stop the run.
 
+## Members at any depth
+
+Amended 2026-11-15, for case 6 of the planned-run gaps, from the two case reviews. Offline tests only; nothing was run against a tenant.
+
+- The corpus offers a condition on a member any number of objects deep (`principal.userDetails.userPrincipalName`, `properties.publishDetails.componentPublishInfo.sparkLibraries.state`). The planner and the matcher needed no change: a condition is keyed by its member's path from the record, the shape sets no depth, and the matcher reads one property per segment.
+- A record in which an object on the path is absent or `null` does not hold the member and meets no value or bound stated for it.
+- A deep identity the corpus marks as an external gap (`aadAppId`, `external:microsoft-entra`) is compared with each record as the exact value the person stated, like `principal.id`.
+- The corpus now binds a nested identity to the scope its enclosing object names (`target.oneLake.itemId` to `target.oneLake.workspaceId`, with `from_member`), so such a condition is resolved once per record. A record that does not hold the condition's member cannot meet it, so no list is read for it; before, the resource list was read for every record left, with whatever inputs the record could fill.
+
+## A set inside a set
+
+Amended 2026-11-15, for case 6 of the planned-run gaps, from the MCP review. It replaces "A plan holds at most one set" in decision 5 and takes "more than one set per plan" off the deferred list. Offline tests only; nothing was run against a tenant.
+
+- Two inputs of one goal operation may each take a set when the list of one is read under the records of the other: the inner list's `context` binds one of its inputs from the goal input that holds the outer set (`fabric/575`, a workspace's role assignments, under the workspaces of `fabric/577`). The planner decides which is the inner one after every supplier is known, from the plan's own bindings, so the order of the answers does not matter. The plan's `set` is the inner set and carries `outer`, the outer set's ref; no new binding kind or plan state exists.
+- Two levels only. Refused with `plan_set_limit`, each with its own text in `config/planning/errors.json`: two sets that are not nested this way and any third set (`second_set`); either set filling a list input, because a filling set is already split into requests (`nested_fill`); an inner set with a condition resolved through another list or a child-list condition (`nested_condition`), because such a condition is resolved before any record exists and its inputs would need the outer record. A refusal can never select a wrong record.
+- The run selects the outer set as any set. It then reads the inner list once for each outer record, with the inner list's inputs bound to that record, through the same cached list read as every other list, and applies the inner conditions. Each inner record becomes one item that carries its outer record; a `set`, `from_record` or `same_record` binding on the outer set reads that record.
+- An outer record with no matching inner record contributes nothing. An empty outer set, or no inner match under any outer record, stops with `empty_set`, qualified as caller-scoped when either list is. An inner list not read to its end stops with `list_incomplete`. A failed inner read stops the run before any write, as any failed list read does, and the stop names the outer record.
+- The write ceiling `max_set_size` counts the inner records of all outer records together. Read cost is one inner read per outer record, bounded as child reads are: `max_list_reads` per call and the time budget before each inner read, both continued with `continue` without reading any list again.
+- The confirmation's `set` holds the total, `group_count`, and `groups`: for each outer record its name, ID, count and targets, each target with the `show` members of its list, because the records of a nested list often have no name of their own (a role assignment). Groups and targets are each capped at `max_names`. One digest covers every write; writes run one at a time across the groups and stop at the first that does not complete.
+- Every set confirmation, nested or not, now carries `scope` when a list it was selected from returns only what the signed-in account can access. Before, that sentence appeared only on no-match and empty-set stops.
+
 ## Limits of the structure
 
 The server has no channel to the person. `said`, `from: "person"` and the confirmation digest are all supplied by the client model, which also received the confirmation it passes back. The server cannot tell the person's words from text the model wrote, or the person's yes from the model's. The structure does not make assuming impossible. It makes assuming an explicit false statement (a value marked as the person's, a quote, a digest passed without agreement) instead of a silent default, and it refuses every shortcut that does not require such a statement. The single-operation write path has the same property. Carrying confirmations to the person directly through MCP elicitation, on clients that support it, is being investigated and is not built.
@@ -105,7 +126,7 @@ Other facts kept for the person:
 - Configuration under `config/sources/`, `config/planning/`, `config/runs/` and `config/execution/invoke.json`.
 - Deferred:
   - persisted runs;
-  - more than one set per plan;
+  - a set more than two levels deep, two sets that are not nested, and a condition on another list inside a nested set;
   - lookups that need a value produced by a write in the same plan (blocked at planning);
   - the runtime handlers this server does not implement (blocked at planning).
 - Offline tests only; see [testing](../development/testing.md) and [limitations](../limitations.md).

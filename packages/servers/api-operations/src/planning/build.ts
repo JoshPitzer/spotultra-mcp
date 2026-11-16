@@ -46,6 +46,14 @@ interface MutableStep {
   after: Set<string>;
 }
 
+interface PlannedSet {
+  readonly ref: string;
+  readonly step: string;
+  readonly fills: boolean;
+  readonly source: IdentitySource;
+  readonly list?: ListEntry;
+}
+
 interface Deferred {
   readonly ref: string;
   readonly consumer: string;
@@ -99,7 +107,8 @@ class Planner {
   private readonly identitySources = new Map<string, IdentitySource>();
   private readonly handOverContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from_producer: string }[] }[] = [];
   private readonly producerContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from?: string }[] }[] = [];
-  private set?: { ref: string; step: string; fills: boolean; source: IdentitySource; list?: ListEntry };
+  private set?: PlannedSet;
+  private outer?: PlannedSet;
   private readonly proposals: ProposedBinding[] = [];
   private readonly unanswerable = new Set<string>();
   private readonly unfiltered = new Map<string, string[]>();
@@ -382,12 +391,14 @@ class Planner {
     if (answer.set !== undefined) {
       requireSaid(answer, key);
       if (context.goalIndex === undefined) refuse(errors.set_not_goal, [key]);
-      if (this.set !== undefined) refuse(errors.second_set, [key]);
+      if (this.set !== undefined && this.outer !== undefined) refuse(errors.second_set, [key]);
       if (member.many?.fill === "named") formInvalid(key, reasons.named_only);
       const list = await this.listOf(source);
       this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: "selection" });
       const where = answer.set === "all" ? [] : await this.conditions(key, list?.conditions ?? [], list, answer.set.where, requireSaid(answer, key), context.depth);
-      this.set = { ref: key, step: context.key, fills: member.many !== undefined, source, ...(list === undefined ? {} : { list }) };
+      const chosen: PlannedSet = { ref: key, step: context.key, fills: member.many !== undefined, source, ...(list === undefined ? {} : { list }) };
+      if (this.set === undefined) this.set = chosen;
+      else this.outer = chosen;
       this.record(this.base(context, member, required, "set", { binding: { kind: "set", step: key, where }, ...provenance }));
       return;
     }
@@ -889,7 +900,34 @@ class Planner {
     return this.resolveSameAs(input.binding.ref, seen);
   }
 
+  private readBy(inner: PlannedSet, outer: PlannedSet): boolean {
+    return inner.step === outer.step && (inner.source.context ?? []).some((entry) => {
+      const bound = this.byRef.get(ref(inner.ref, entry.input))?.binding;
+      return bound?.kind === "context" && bound.ref === outer.ref;
+    });
+  }
+
+  private nestSets(): void {
+    const first = this.set;
+    const second = this.outer;
+    if (first === undefined || second === undefined) return;
+    const inner = this.readBy(first, second) ? first : this.readBy(second, first) ? second : undefined;
+    if (inner === undefined) refuse(errors.second_set, [second.ref]);
+    const outer = inner === first ? second : first;
+    if (inner.fills || outer.fills) throw new PlanRefusal(errors.nested_fill.code, errors.nested_fill.message);
+    const binding = this.byRef.get(inner.ref)?.binding;
+    const perRecord = binding?.kind === "set" ? binding.where.find((condition) => condition.resource_step !== undefined || condition.child !== undefined) : undefined;
+    if (perRecord !== undefined) refuse(errors.nested_condition, [perRecord.ref]);
+    this.set = inner;
+    this.outer = outer;
+  }
+
+  private recordMembers(set: PlannedSet): string[] {
+    return [...new Set([...set.source.match_on, ...(set.source.name === null ? [] : [set.source.name]), ...(set.list?.show ?? [])])];
+  }
+
   private finishSet(): void {
+    this.nestSets();
     const set = this.set;
     if (set === undefined) return;
     if (set.fills) {
@@ -920,12 +958,11 @@ class Planner {
 
   private finishFromRecord(): void {
     for (const entry of this.fromRecord) {
-      const set = this.set;
+      const set = this.outer?.ref === entry.set ? this.outer : this.set;
       const step = this.steps.get(entry.step);
-      const list = set?.list;
-      const members = set === undefined ? [] : [...set.source.match_on, ...(set.source.name === null ? [] : [set.source.name]), ...(list?.show ?? [])];
+      const members = set === undefined ? [] : this.recordMembers(set);
       const full = set === undefined ? undefined : members.find((candidate) => shortMember(set.source.records, candidate) === entry.member);
-      if (set === undefined || entry.set !== set.ref || step?.repeat !== set.ref || full === undefined) {
+      if (set === undefined || entry.set !== set.ref || step?.repeat !== this.set?.ref || full === undefined) {
         formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => shortMember(set.source.records, candidate)))].join(texts.list_separator)));
       }
       const input = this.byRef.get(entry.ref)!;
@@ -950,8 +987,8 @@ class Planner {
   private withRecordForm(stepKey: string, question: Question): Question {
     const set = this.set;
     if (set === undefined || this.steps.get(stepKey)?.repeat !== set.ref) return question;
-    const members = [...new Set([...set.source.match_on, ...(set.source.name === null ? [] : [set.source.name]), ...(set.list?.show ?? [])].map((entry) => shortMember(set.source.records, entry)))];
-    return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, from_record: { set: set.ref, members } } };
+    const form = (target: PlannedSet): JsonObject => ({ set: target.ref, members: [...new Set(this.recordMembers(target).map((entry) => shortMember(target.source.records, entry)))] });
+    return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, from_record: { ...form(set), ...(this.outer === undefined ? {} : { outer: form(this.outer) }) } } };
   }
 
   private producer(key: string, seen = new Set<string>()): string | undefined {
@@ -1055,7 +1092,7 @@ class Planner {
     return Object.freeze({
       proposed: Object.freeze(proposed), optional: Object.freeze(optional),
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
-      ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills } }),
+      ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }) } }),
       follow_ups: this.followUps(),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,
     });

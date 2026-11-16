@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, context, fakeInvoker, items, listHandlers, otherContext, planningCorpus, refreshes, refreshHandlers, workspaces } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, context, fakeInvoker, groups, items, listHandlers, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, workspaces } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -652,6 +652,24 @@ test("a per-record identity condition does not keep a record without the member 
   assert.equal(result.stop.reason, "empty_set");
 });
 
+test("a per-record identity condition is resolved in the scope each record names, and no list is read for a record without the member", async () => {
+  const folders = { "ws-abc": [{ id: "f-1", displayName: "Q1" }], "ws-xyz": [{ id: "x-1", displayName: "Q1" }, { id: "x-2", displayName: "Archive" }] };
+  const { invoker, start } = setup({
+    "fabric/47": () => completed({ value: [
+      { id: "a-1", displayName: "One", workspaceId: "ws-abc", homeFolderId: "f-1" },
+      { id: "a-2", displayName: "Two", workspaceId: "ws-xyz", homeFolderId: "x-1" },
+      { id: "a-3", displayName: "Three", workspaceId: "ws-xyz", homeFolderId: "x-2" },
+      { id: "a-4", displayName: "Four" },
+    ] }),
+    "fabric/4": (values) => completed({ value: folders[values["path:workspaceId"]] }),
+    "fabric/49": () => completed(null),
+  });
+  const result = await start(goal(["fabric/49"], "tag everything whose home folder is Q1"), { "g1/body:items": { from: "person", said: "everything whose home folder is Q1", set: { where: { homeFolderId: { match: { displayName: "Q1" } } } } } });
+  assert.equal(result.status, "needs_confirmation", JSON.stringify(result));
+  assert.deepEqual(result.confirmation.set.targets.map((target) => target.id), ["a-1", "a-2"]);
+  assert.deepEqual(writes(invoker, "fabric/4").map((entry) => entry.values["path:workspaceId"]), ["ws-abc", "ws-xyz"]);
+});
+
 test("several conditions inside one array must be met by one element: ann as Owner does not select a record where ann is Viewer and someone else is Owner", async () => {
   const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }) }));
   const said = "move every item where ann@example.com is Owner";
@@ -848,4 +866,142 @@ test("child reads pause on the call's time budget and are not sent again when th
   assert.equal(last.status, "needs_confirmation");
   assert.deepEqual(names(last), ["Sales", "Margins"]);
   assert.deepEqual(historyReads(invoker), ["d-sales", "d-costs", "d-new", "d-margins"]);
+});
+
+const removeGoal = (need) => goal(["fabric/77"], need);
+const everyWorkspace = { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" } };
+const assignments = (said, where) => ({ "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said, set: { where } } });
+const kellySaid = "remove kelly@example.com from the role assignments";
+const kelly = assignments(kellySaid, { "principal.userDetails.userPrincipalName": "kelly@example.com" });
+const deleted = (invoker) => writes(invoker, "fabric/77").map((entry) => [entry.values["path:workspaceId"], entry.values["path:workspaceRoleAssignmentId"]]);
+const assignmentReads = (invoker) => writes(invoker, "fabric/75").map((entry) => entry.values["path:workspaceId"]);
+
+test("a condition on a member three levels deep selects by whole value in one named workspace, and never a record that lacks the member", async () => {
+  const { invoker, start, call } = setup(roleHandlers());
+  const pending = await start(removeGoal(kellySaid), { ...abc, ...kelly });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "kelly@example.com", id: "ra-1" }]);
+  assert.equal(pending.confirmation.set.scope, "Only the records the signed-in account can access were read.");
+  assert.deepEqual(deleted(invoker), []);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deleted(invoker), [["ws-abc", "ra-1"]]);
+});
+
+test("deeper members and an external identity stated as its value select the same way, and the fields of the earlier cases still select", async () => {
+  const targets = async (said, where) => {
+    const { start } = setup(roleHandlers());
+    const pending = await start(removeGoal(said), { ...abc, ...assignments(said, where) });
+    return pending.status === "needs_confirmation" ? pending.confirmation.set.targets.map((target) => target.id) : pending.stop.reason;
+  };
+  assert.deepEqual(await targets("every inherited assignment", { "grant.origin.channel.review.state": "inherited" }), ["ra-4"]);
+  assert.deepEqual(await targets("the app 00000000-0000-0000-0000-00000000AAAA", { "principal.servicePrincipalDetails.aadAppId": "00000000-0000-0000-0000-00000000AAAA" }), ["ra-4"]);
+  assert.deepEqual(await targets("every SecurityGroup group", { "principal.groupDetails.groupType": "securitygroup" }), ["ra-3"]);
+  assert.deepEqual(await targets("every viewer that is a user", { role: "viewer", "principal.type": "user" }), ["ra-2", "ra-7"]);
+  assert.deepEqual(await targets("the owner kelly@example.com", { role: "owner", "principal.userDetails.userPrincipalName": "kelly@example.com" }), ["ra-1"]);
+  assert.equal(await targets("remove kelly@example", { "principal.userDetails.userPrincipalName": "kelly@example" }), "empty_set");
+});
+
+test("a set inside a set reads the outer list once and the inner list once per outer record, and confirms the targets grouped by outer record", async () => {
+  const { invoker, start, call } = setup(roleHandlers());
+  const pending = await start(removeGoal(`${kellySaid} of every workspace`), { ...everyWorkspace, ...assignments(`${kellySaid} of every workspace`, { "principal.userDetails.userPrincipalName": "kelly@example.com" }) });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(writes(invoker, "fabric/1").length, 1);
+  assert.deepEqual(assignmentReads(invoker), workspaces.map((workspace) => workspace.id));
+  assert.deepEqual(deleted(invoker), []);
+  const set = pending.confirmation.set;
+  assert.equal(set.count, 2);
+  assert.equal(set.group_count, 2);
+  assert.equal(set.targets, undefined);
+  assert.equal(set.scope, "Only the records the signed-in account can access were read.");
+  assert.deepEqual(set.groups, [
+    { name: "ABC", id: "ws-abc", count: 1, targets: [{ name: "kelly@example.com", id: "ra-1", show: { id: "ra-1", "principal.type": "User", role: "Owner" } }] },
+    { name: "Dup", id: "ws-dup-1", count: 1, targets: [{ name: " Kelly@Example.com", id: "ra-6", show: { id: "ra-6", "principal.type": "User", role: "Viewer" } }] },
+  ]);
+  assert.deepEqual(pending.items.map((item) => item.item), ["kelly@example.com in ABC", " Kelly@Example.com in Dup"]);
+  assert.equal(pending.confirmation.writes[0].requests, 2);
+  const inner = pending.steps.find((step) => step.step === "g1/path_parameters:workspaceRoleAssignmentId");
+  assert.equal(inner.selected, 2);
+  assert.equal(inner.records_read, Object.values(roleAssignments).flat().length);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deleted(invoker), [["ws-abc", "ra-1"], ["ws-dup-1", "ra-6"]]);
+  assert.equal(assignmentReads(invoker).length, workspaces.length);
+});
+
+test("a set inside a set writes one record at a time and stops at the first write that does not complete", async () => {
+  const said = "remove every viewer from every workspace";
+  const { invoker, start, call } = setup(roleHandlers({ "fabric/77": (values) => values["path:workspaceRoleAssignmentId"] === "ra-3" ? { status: "failed", sent: true, http_status: 409, error: { code: "api_error_response" } } : completed(null) }));
+  const pending = await start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.set.groups.map((group) => [group.name, group.count]), [["ABC", 3], ["XYZ", 1], ["Dup", 1]]);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "failed");
+  assert.deepEqual(deleted(invoker), [["ws-abc", "ra-2"], ["ws-abc", "ra-3"]]);
+  assert.deepEqual(done.items.map((item) => item.outcomes.g1), ["completed", "failed", "not_sent", "not_sent", "not_sent"]);
+});
+
+test("an outer record with no inner match contributes nothing, and no match under any outer record is an empty set that sends nothing", async () => {
+  const said = "remove nobody@example.com from every workspace";
+  const { invoker, start } = setup(roleHandlers());
+  const stopped = await start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { "principal.userDetails.userPrincipalName": "nobody@example.com" }) });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "empty_set");
+  assert.match(stopped.stop.detail, /Only the records the signed-in account can access were read\..* Values of principal\.userDetails\.userPrincipalName in the list: kelly@example\.com, sam@example\.com/u);
+  assert.equal(assignmentReads(invoker).length, workspaces.length);
+  assert.deepEqual(deleted(invoker), []);
+  const none = setup(roleHandlers({ "fabric/1": () => completed({ value: [] }) }));
+  const empty = await none.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { "principal.userDetails.userPrincipalName": "nobody@example.com" }) });
+  assert.equal(empty.stop.reason, "empty_set");
+  assert.deepEqual(assignmentReads(none.invoker), []);
+});
+
+test("the records of every outer record together are held to the ceiling one run writes to, and an inner read that fails names its outer record", async () => {
+  const said = "remove every viewer from every workspace";
+  const crowd = Array.from({ length: Math.ceil((runLimits.max_set_size + 1) / 2) }, (_, index) => ({ id: `ra-${index}`, role: "Viewer", principal: { type: "User" } }));
+  const large = setup(roleHandlers({ "fabric/1": () => completed({ value: workspaces.slice(0, 2) }), "fabric/75": (values) => completed({ value: crowd.map((entry) => ({ ...entry, id: `${values["path:workspaceId"]}-${entry.id}` })) }) }));
+  const big = await large.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
+  assert.equal(big.status, "stopped");
+  assert.equal(big.stop.reason, "set_too_large");
+  assert.deepEqual(deleted(large.invoker), []);
+  const denied = setup(roleHandlers({ "fabric/75": (values) => values["path:workspaceId"] === "ws-xyz" ? { status: "failed", sent: true, http_status: 403, error: { error_code: "InsufficientPrivileges" } } : completed({ value: roleAssignments[values["path:workspaceId"]] }) }));
+  const refused = await denied.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
+  assert.equal(refused.status, "stopped");
+  assert.equal(refused.stop.reason, "failed");
+  assert.match(refused.stop.detail, /^While reading \/v1\/workspaces\/\{workspaceId\}\/roleAssignments for the record of \/v1\/workspaces named XYZ: Reading fabric\/75 failed: HTTP 403, code InsufficientPrivileges\./u);
+  assert.deepEqual(deleted(denied.invoker), []);
+});
+
+test("inner reads pause on the call's time budget and are not sent again when the run continues", async () => {
+  const corpus = planningCorpus();
+  let clock = 0;
+  const invoker = fakeInvoker(roleHandlers({ "fabric/75": (values) => { clock += runLimits.call_budget_ms; return completed({ value: roleAssignments[values["path:workspaceId"]] }); } }));
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), now: () => clock, sleep: async () => {} });
+  const request = { goal: removeGoal(`${kellySaid} of every workspace`), answers: { ...everyWorkspace, ...assignments(`${kellySaid} of every workspace`, { "principal.userDetails.userPrincipalName": "kelly@example.com" }) } };
+  const built = await buildPlan(corpus, parsePlanRequest(request));
+  const paused = await runner.handle({ plan_sha256: built.plan_sha256, ...request }, context, signal);
+  assert.equal(paused.status, "paused");
+  assert.equal(paused.stop.reason, "paused");
+  assert.deepEqual(assignmentReads(invoker), ["ws-abc", "ws-xyz"]);
+  let last = paused;
+  for (let calls = 0; last.status === "paused" && calls < 4; calls += 1) last = await runner.handle({ run_id: paused.run_id, continue: true }, context, signal);
+  assert.equal(last.status, "needs_confirmation");
+  assert.equal(last.confirmation.set.count, 2);
+  assert.deepEqual(assignmentReads(invoker), workspaces.map((workspace) => workspace.id));
+});
+
+test("a value of the outer record fills an input of each inner record's request", async () => {
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/10": () => completed({ id: "copy" }) }));
+  const pending = await start(goal(["power-bi/10"], "clone every report of every workspace"), {
+    "g1/path_parameters:groupId": { from: "person", said: "every workspace", set: "all" },
+    "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+    "g1/body:name": { from: "person", said: "name each copy after its workspace", from_record: { set: "g1/path_parameters:groupId", member: "name" } },
+  });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(pending.confirmation.set.count, groups.length * 3);
+  assert.deepEqual(pending.confirmation.set.groups.map((group) => [group.name, group.count]), groups.map((group) => [group.name, 3]));
+  assert.equal(pending.confirmation.set.scope, "Only the records the signed-in account can access were read.");
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "power-bi/10").slice(0, 4).map((entry) => [entry.values["path:groupId"], entry.values["path:reportId"], entry.values["body:name"]]), [["g-abc", "r-1", "ABC"], ["g-abc", "r-2", "ABC"], ["g-abc", "r-3", "ABC"], ["g-xyz", "r-1", "XYZ"]]);
 });

@@ -13,7 +13,7 @@ import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
 import { equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies } from "./match.js";
 import type { RunStore } from "./store.js";
-import type { KinFailure, KinReport, ListRead, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import type { KinFailure, KinReport, ListRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
@@ -49,6 +49,13 @@ class Waiting {
 }
 
 type Resolved = unknown;
+
+interface Matching {
+  readonly records: readonly unknown[];
+  readonly where: readonly SetCondition[];
+  readonly undecided: readonly string[];
+  readonly excluded?: Selection["excluded"];
+}
 
 function refuse(entry: { readonly code: string; readonly message: string }): never {
   throw new ApiOperationsError(entry.code, entry.message);
@@ -108,8 +115,9 @@ class Execution {
       if (input.binding?.kind === "same_record" && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
     }
     try {
+      const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
       for (const step of this.plan.steps) {
-        if (step.role === "goal" || this.run.selections.has(step.key)) continue;
+        if (step.role === "goal" || step.key === inner || this.run.selections.has(step.key)) continue;
         await this.resolveStep(step);
       }
       if (this.run.items === undefined) this.run.items = await this.buildItems();
@@ -390,6 +398,7 @@ class Execution {
       case "each": return item?.batch_for === input.ref ? item.batch?.identities : this.run.selections.get(input.ref)?.identities;
       case "set": {
         if (item === undefined) return undefined;
+        if (binding.step === this.plan.set?.outer) return item.outer?.identity;
         return this.plan.set?.fills ? item.batch?.identities : item.identity;
       }
       case "same_as": {
@@ -402,8 +411,9 @@ class Execution {
         return this.run.selections.get(binding.ref)?.identities[0];
       }
       case "from_record": {
-        const set = this.plan.set === undefined ? undefined : this.step(this.plan.set.ref);
-        return item?.record === undefined || set?.source === undefined ? undefined : this.bound(item.record, set.source.records, binding.member, input.ref);
+        const set = this.step(binding.set);
+        const record = binding.set === this.plan.set?.outer ? item?.outer?.record : item?.record;
+        return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source.records, binding.member, input.ref);
       }
       case "hand_over": return this.handedOver(input, binding.step, binding.returns, binding.state, item);
       case "same_record": return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
@@ -424,6 +434,7 @@ class Execution {
     if (binding.kind === "same_as") return this.anchorRecords(binding.ref, item);
     if (binding.kind === "select") return { records: binding.token === undefined ? this.run.selections.get(binding.step)?.records.slice(0, 1) ?? [] : [this.token(binding.token, anchorRef, this.sourceOperation(anchor!)).record], many: false };
     if (binding.kind === "each") return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : this.run.selections.get(anchorRef)?.records ?? [], many: true };
+    if (binding.kind === "set" && item !== undefined && binding.step === this.plan.set?.outer) return { records: item.outer === undefined ? [] : [item.outer.record], many: false };
     if (binding.kind === "set" && item !== undefined) return this.plan.set?.fills ? { records: item.batch?.records ?? [], many: true } : { records: item.record === undefined ? [] : [item.record], many: false };
     return undefined;
   }
@@ -494,6 +505,17 @@ class Execution {
     return entries;
   }
 
+  private async lookup(step: PlanStep, source: IdentitySource, item?: RunItem): Promise<ListRead> {
+    let entries: MemberValue[];
+    try { entries = this.memberValues(step.key, item); }
+    catch (error) {
+      if (error instanceof Waiting) throw new RunStop("lookup_after_write", step.key);
+      throw error;
+    }
+    const values = assemble(entries, await this.slots(step.operation));
+    return this.unique(await this.readList(step.operation, source.records, source.paging, values, entries), source);
+  }
+
   private async resolveStep(step: PlanStep): Promise<void> {
     const source = step.source;
     if (source === undefined) return;
@@ -511,14 +533,7 @@ class Execution {
     }
     const perRecord = this.plan.inputs.some((input) => input.step === step.key && input.binding?.kind === "record_member");
     if (step.role === "condition" && perRecord) return;
-    let entries: MemberValue[];
-    try { entries = this.memberValues(step.key); }
-    catch (error) {
-      if (error instanceof Waiting) throw new RunStop("lookup_after_write", step.key);
-      throw error;
-    }
-    const values = assemble(entries, await this.slots(step.operation));
-    const read = this.unique(await this.readList(step.operation, source.records, source.paging, values, entries), source);
+    const read = await this.lookup(step, source);
     this.run.lookups.set(step.key, read);
     if (step.role === "selection") { this.run.selections.set(step.key, await this.select(step, source, read)); return; }
     const specs = binding?.kind === "each" ? binding.elements : step.role === "condition" ? (step.condition_match === undefined ? [] : [step.condition_match]) : binding?.kind === "select" ? [binding] : [];
@@ -731,6 +746,10 @@ class Execution {
   }
 
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {
+    return this.selection(step, source, read, await this.matching(step, source, read), source.scope === "caller");
+  }
+
+  private async matching(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Matching> {
     const setInput = this.input(step.key);
     const stated: readonly SetCondition[] = setInput?.binding?.kind === "set" ? setInput.binding.where : [];
     const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
@@ -767,18 +786,54 @@ class Execution {
       if (dropped.length) excluded = { member: shortMember(source.records, requirement.member), values: requirement.values, names: dropped.map((record) => recordName(record, source, selectedBy)) };
       records = keep;
     }
+    return { records, where, undecided, ...(excluded === undefined ? {} : { excluded }) };
+  }
+
+  private selection(step: PlanStep, source: IdentitySource, read: ListRead, found: Matching, callerScoped: boolean): Selection {
+    const { records, where, undecided, excluded } = found;
+    const selectedBy = where.map((condition) => condition.member);
     if (records.length === 0) {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
       const seen = where.filter((condition) => condition.value !== undefined).map((condition) => {
         const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
         return values.length ? interleave(texts.values_seen, [shortMember(source.records, condition.member), values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
       }).join("");
-      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (source.scope === "caller" ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + seen);
+      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + seen);
     }
     return {
       records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
     };
+  }
+
+  private async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
+    const step = this.step(inner);
+    const source = step?.source;
+    const outerSource = this.step(outer)?.source;
+    const selected = this.run.selections.get(outer);
+    if (step === undefined || source === undefined || outerSource === undefined || selected === undefined) return undefined;
+    const owners: OuterRecord[] = [];
+    const reads: ListRead[] = [];
+    const found = { records: [] as unknown[], where: [] as readonly SetCondition[], undecided: [] as string[] };
+    for (const [index, record] of selected.records.entries()) {
+      if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+      const owner: OuterRecord = { record, identity: selected.identities[index]!, name: selected.names[index] ?? "" };
+      let read: ListRead;
+      try { read = await this.lookup(step, source, { index, name: owner.name, outer: owner, steps: new Map() }); }
+      catch (error) {
+        if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source.collection, outerSource.collection, owner.name]) + error.detail, undefined, error.outcome, error.facts);
+        throw error;
+      }
+      const matched = await this.matching(step, source, read);
+      reads.push(read);
+      found.where = matched.where;
+      found.undecided.push(...matched.undecided);
+      for (const match of matched.records) { found.records.push(match); owners.push(owner); }
+    }
+    const kin = reads.flatMap((read) => read.in_kind ?? []);
+    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}) };
+    this.run.selections.set(inner, this.selection(step, source, all, found, source.scope === "caller" || outerSource.scope === "caller"));
+    return owners;
   }
 
   private async recordValues(step: PlanStep, source: IdentitySource, record: unknown): Promise<{ readonly entries: MemberValue[]; readonly values: Record<string, unknown> }> {
@@ -814,6 +869,7 @@ class Execution {
     if (step === undefined || resource === undefined) return undefined;
     const targets = new Map<unknown, JsonValue>();
     for (const record of records) {
+      if (memberValues(record, source.records, condition.member).every((value) => value === undefined || value === null)) continue;
       if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
       const { entries, values } = await this.recordValues(step, source, record);
       const read = this.unique(await this.readList(step.operation, resource.records, resource.paging, values, entries), resource);
@@ -863,6 +919,7 @@ class Execution {
   private async buildItems(): Promise<RunItem[]> {
     const set = this.plan.set;
     if (set === undefined) return this.namedItems();
+    const owners = set.outer === undefined ? undefined : await this.nestedSelection(set.ref, set.outer);
     const selection = this.run.selections.get(set.ref);
     const step = this.step(set.ref);
     if (selection === undefined || step?.source === undefined) return [{ index: 0, name: "", steps: new Map() }];
@@ -876,7 +933,11 @@ class Execution {
     if (writers.length && sent > limits.max_set_size) throw new RunStop("set_too_large", interleave(texts.set_too_large, [String(sent), String(limits.max_set_size)]));
     this.run.withheld = reasons.flatMap((entry, index): Withheld[] => entry === undefined ? [] : [{ name: selection.names[index] ?? "", id: selection.identities[index] ?? null, ...entry }]);
     if (!set.fills) {
-      return selection.records.map((record, index) => ({ index, name: selection.names[index] ?? "", record, identity: selection.identities[index]!, ...(reasons[index] === undefined ? {} : { withheld: reasons[index].reason }), steps: new Map() }));
+      return selection.records.map((record, index) => {
+        const owner = owners?.[index];
+        const name = selection.names[index] ?? "";
+        return { index, name: owner === undefined ? name : interleave(texts.nested_item, [name, owner.name]), record, identity: selection.identities[index]!, ...(owner === undefined ? {} : { outer: owner }), ...(reasons[index] === undefined ? {} : { withheld: reasons[index].reason }), steps: new Map() };
+      });
     }
     const input = this.input(set.ref);
     const member = input === undefined ? undefined : this.memberDocument(input);
