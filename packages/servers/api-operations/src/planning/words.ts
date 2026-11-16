@@ -67,12 +67,15 @@ export function fittingValues(word: JsonValue, allowed: readonly JsonValue[], me
   const text = typeof word === "string" ? word : JSON.stringify(word);
   const spoken = normalized(text);
   const names = (candidate: JsonValue): readonly string[] => meanings !== undefined && Object.hasOwn(meanings, String(candidate)) ? meanings[String(candidate)]! : [];
+  const ending = (candidate: JsonValue): boolean => splitWords(text).endsWith(words.word_joiner + splitWords(String(candidate)));
+  const longest = Math.max(...allowed.filter(ending).map((candidate) => splitWords(String(candidate)).length));
   const steps: ((candidate: JsonValue) => boolean)[] = [
     (candidate) => names(candidate).some((name) => normalized(name) === spoken),
     (candidate) => names(candidate).some((name) => compact(name) === compact(text)),
     (candidate) => normalized(String(candidate)) === spoken,
     (candidate) => compact(String(candidate)) === compact(text),
     (candidate) => splitWords(String(candidate)) === splitWords(text),
+    (candidate) => ending(candidate) && splitWords(String(candidate)).length === longest,
     (candidate) => lastWord(String(candidate)) === spoken,
   ];
   let several: readonly JsonValue[] = [];
