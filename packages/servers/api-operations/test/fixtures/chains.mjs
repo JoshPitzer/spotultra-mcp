@@ -24,7 +24,7 @@ sources.items = source("fabric/2", "/v1/workspaces/{workspaceId}/items", {
 });
 sources.reports = source("power-bi/11", "/v1.0/myorg/groups/{groupId}/reports", { name: "response:value[].name", match_on: ["response:value[].name"], context: [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }] });
 sources.created = { ...sources.workspaces, handed_over_by: [{ operation: "fabric/20", returns: "response:id" }] };
-sources.connections = source("fabric/70", "/v1/connections");
+sources.connections = source("fabric/70", "/v1/connections", { match_on: ["response:value[].displayName", "response:value[].connectionDetails.path", "response:value[].connectionDetails.type"] });
 sources.gateways = source("power-bi/70", "/v1.0/myorg/gateways", { name: "response:value[].name", match_on: ["response:value[].name"] });
 sources.parameters = source("power-bi/80", "/v1.0/myorg/parameters", { identity: "response:value[].name", name: "response:value[].name", match_on: ["response:value[].name"] });
 sources.adminWorkspaces = source("fabric/90", "/v1/admin/workspaces", { records: "response:workspaces[]", identity: "response:workspaces[].id", name: "response:workspaces[].name", match_on: ["response:workspaces[].name"] });
@@ -522,6 +522,13 @@ export const connections = [
   { id: "c-2", displayName: "Site", gatewayId: "gw-a", connectivityType: "PersonalCloud", connectionDetails: { type: "SharePoint" } },
   { id: "c-3", displayName: "Lake", gatewayId: "gw-b", connectivityType: "ShareableCloud", connectionDetails: { type: "AzureDataLakeStorage" } },
   { id: "c-4", displayName: "Page", gatewayId: "gw-a", connectivityType: "PersonalCloud", connectionDetails: { type: "Web" } },
+];
+export const namedConnections = [
+  { id: "n-1", displayName: "CTU TPCDS", connectionDetails: { type: "MySql", path: "server-a;sales" } },
+  { id: "n-2", displayName: null, connectionDetails: { type: "AzureBlobs", path: "https://one.example/a" } },
+  { id: "n-3", displayName: null, connectionDetails: { type: "azureblobs", path: "https://one.example/b" } },
+  { id: "n-4", displayName: "Archive", connectionDetails: { type: "AzureBlobs", path: "https://one.example/c" } },
+  { id: "n-5", displayName: "Site", connectionDetails: { type: "SharePoint", path: "https://one.example/site" } },
 ];
 export const gateways = [{ id: "gw-own", name: "Own" }, { id: "gw-a", name: "A" }];
 export const datasources = {

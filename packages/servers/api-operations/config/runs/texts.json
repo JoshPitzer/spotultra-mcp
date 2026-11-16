@@ -222,6 +222,11 @@
     " records were read, too many to list here; page through them with read on step ",
     "."
   ],
+  "candidates_cut": [
+    " ",
+    " records match and only the first ",
+    " are listed here; a record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart."
+  ],
   "all_listed": " Every record of the list is offered as a candidate; the person must choose one.",
   "candidates_all": "all_records",
   "candidates_matching": "matching_records",

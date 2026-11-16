@@ -721,7 +721,8 @@ class Execution {
       name: recordName(record, source), show: recordShow(record, source.records, show),
     }));
     const ref = step.serves ?? step.key;
-    const more = unlisted ? interleave(texts.not_listed, [String(read.records.length), step.key]) : everything && listed.length ? texts.all_listed : "";
+    const more = candidates.length > listed.length ? interleave(texts.candidates_cut, [String(candidates.length), String(listed.length)])
+      : unlisted ? interleave(texts.not_listed, [String(read.records.length), step.key]) : everything && listed.length ? texts.all_listed : "";
     const ask = interleave(candidates.length === 0 ? texts.zero_match : candidates.length === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + more + (kinComplete(read) ? "" : this.kinSummary(read));
     const consumer = step.serves === undefined ? undefined : this.input(step.serves);
     const needing = consumer === undefined ? undefined : this.step(consumer.step);
@@ -730,7 +731,7 @@ class Execution {
       ref, kind: "identity", ask, why,
       answer_forms: {
         token: listed.length > 0, match: source.match_on.map((member) => shortMember(source.records, member)), records_read: read.records.length, list_complete: read.complete, ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
-        ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offered.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
+        ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offered.length, candidates_cut_short: offered.length > listed.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
       },
     });
   }
@@ -742,7 +743,7 @@ class Execution {
   }
 
   private showMembers(step: PlanStep, source: IdentitySource): readonly string[] {
-    return step.list?.show ?? (source.name === null ? [source.identity] : [source.name]);
+    return [...new Set([...(step.list?.show ?? (source.name === null ? [source.identity] : [source.name])), ...source.match_on])];
   }
 
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {

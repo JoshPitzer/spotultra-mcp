@@ -147,7 +147,7 @@ test("a token for an in-kind-only record keeps its origin when it is used in ano
   const { invoker, start } = await setup(connectionHandlers());
   const asked = await start(goal(["fabric/72"], "show connection Nope"), { "g1/path_parameters:connectionId": { from: "person", said: "connection Nope", match: { displayName: "Nope" } } });
   assert.equal(asked.status, "needs_answer");
-  const candidate = asked.questions[0].answer_forms.candidates.find((entry) => entry.name === "c-9");
+  const candidate = asked.questions[0].answer_forms.candidates.find((entry) => entry.show.id === "c-9");
   assert.equal(asked.questions[0].answer_forms.in_kind[0].added, 3);
   const refused = await start(goal(["fabric/71"], "delete that connection"), { "g1/path_parameters:connectionId": { from: "person", said: "that one", token: candidate.token } });
   assert.equal(refused.status, "stopped");

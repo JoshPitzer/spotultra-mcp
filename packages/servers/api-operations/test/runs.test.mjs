@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, context, fakeInvoker, groups, items, listHandlers, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, workspaces } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, workspaces } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -91,6 +91,81 @@ test("a name that matches nothing or several stops with a question and the perso
   const chosen = await several.call({ run_id: ambiguous.run_id, answers: { "g1/path_parameters:workspaceId": { from: "person", said: "the lower-case one", token: candidates[1].token } } });
   assert.equal(chosen.status, "completed");
   assert.equal(several.invoker.sent.at(-1).values["path:workspaceId"], "ws-dup-2");
+});
+
+const connectionRef = "g1/path_parameters:connectionId";
+const namedHandlers = (records = namedConnections) => connectionHandlers({ "fabric/70": () => completed({ value: records }) });
+const byType = (type, said = `the ${type} connection`) => ({ [connectionRef]: { from: "person", said, match: { "connectionDetails.type": type } } });
+
+test("a record named by a field other than its name is selected when exactly one record has the value, and the write waits for confirmation", async () => {
+  const { invoker, start, call } = setup(namedHandlers());
+  const pending = await start(goal(["fabric/71"], "delete the mysql connection"), byType("mysql"));
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
+  assert.deepEqual(pending.steps.find((step) => step.step === connectionRef).names, ["CTU TPCDS"]);
+  assert.ok(pending.confirmation.stated.some((entry) => entry.said === "the mysql connection"));
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["n-1"]);
+});
+
+test("a field several records share stops with those records as candidates, each told apart by the fields a record can be named by, and never picks", async () => {
+  const { invoker, start, call } = setup(namedHandlers());
+  const asked = await start(goal(["fabric/71"], "delete the AzureBlobs connection"), byType("AzureBlobs"));
+  assert.equal(asked.status, "needs_answer");
+  assert.equal(writes(invoker, "fabric/71").length, 0);
+  const question = asked.questions[0];
+  assert.equal(question.ref, connectionRef);
+  assert.equal(question.ask, "Several records of /v1/connections match {\"response:value[].connectionDetails.type\":\"AzureBlobs\"}. The person must choose one.");
+  const forms = question.answer_forms;
+  assert.deepEqual(forms.match, ["displayName", "connectionDetails.path", "connectionDetails.type"]);
+  assert.equal(forms.candidates_are, "matching_records");
+  assert.equal(forms.candidate_count, 3);
+  assert.equal(forms.candidates_cut_short, false);
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.name), ["https://one.example/a", "https://one.example/b", "Archive"]);
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.show["connectionDetails.path"]), ["https://one.example/a", "https://one.example/b", "https://one.example/c"]);
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.show["connectionDetails.type"]), ["AzureBlobs", "azureblobs", "AzureBlobs"]);
+  assert.deepEqual(forms.candidates.map((candidate) => candidate.show.id), ["n-2", "n-3", "n-4"]);
+  const pending = await call({ run_id: asked.run_id, answers: { [connectionRef]: { from: "person", said: "the second one", token: forms.candidates[1].token } } });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(writes(invoker, "fabric/71").length, 0);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["n-3"]);
+});
+
+test("several fields in one answer must all match, a value that is only part of a field matches nothing, and a name still names a record", async () => {
+  const narrowed = setup(namedHandlers());
+  const both = await narrowed.start(goal(["fabric/71"], "delete the AzureBlobs connection named Archive"), { [connectionRef]: { from: "person", said: "the AzureBlobs connection named Archive", match: { "connectionDetails.type": "AzureBlobs", displayName: "archive" } } });
+  assert.equal(both.status, "needs_confirmation");
+  assert.deepEqual(both.steps.find((step) => step.step === connectionRef).names, ["Archive"]);
+  const partial = setup(namedHandlers());
+  const none = await partial.start(goal(["fabric/71"], "delete the Azure connection"), byType("Azure"));
+  assert.equal(none.status, "needs_answer");
+  assert.match(none.questions[0].ask, /^No record of \/v1\/connections matches/u);
+  assert.equal(none.questions[0].answer_forms.candidates_are, "all_records");
+  assert.equal(writes(partial.invoker, "fabric/71").length, 0);
+  const byPath = setup(namedHandlers());
+  const unnamed = await byPath.start(goal(["fabric/71"], "delete the connection to https://one.example/b"), { [connectionRef]: { from: "person", said: "the connection to https://one.example/b", match: { "connectionDetails.path": "https://one.example/b" } } });
+  assert.equal(unnamed.status, "needs_confirmation");
+  assert.deepEqual(unnamed.steps.find((step) => step.step === connectionRef).names, ["https://one.example/b"]);
+  const byName = setup(namedHandlers());
+  const named = await byName.start(goal(["fabric/71"], "delete the connection Site"), { [connectionRef]: { from: "person", said: "the connection Site", match: { displayName: "Site" } } });
+  assert.equal(named.status, "needs_confirmation");
+  assert.deepEqual(named.steps.find((step) => step.step === connectionRef).names, ["Site"]);
+});
+
+test("more matching records than a question may list are cut at the limit, and the question says so in words and in its facts", async () => {
+  const crowd = Array.from({ length: runLimits.max_candidates + 3 }, (_, index) => ({ id: `b-${index}`, displayName: null, connectionDetails: { type: "AzureBlobs", path: `https://one.example/${index}` } }));
+  const { invoker, start } = setup(namedHandlers([...crowd, namedConnections[0]]));
+  const asked = await start(goal(["fabric/71"], "delete the AzureBlobs connection"), byType("AzureBlobs"));
+  assert.equal(asked.status, "needs_answer");
+  const forms = asked.questions[0].answer_forms;
+  assert.equal(forms.candidates.length, runLimits.max_candidates);
+  assert.equal(forms.candidate_count, crowd.length);
+  assert.equal(forms.candidates_cut_short, true);
+  assert.ok(asked.questions[0].ask.endsWith(` ${crowd.length} records match and only the first ${runLimits.max_candidates} are listed here; a record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart.`), asked.questions[0].ask);
+  assert.equal(writes(invoker, "fabric/71").length, 0);
 });
 
 test("a set write stops for confirmation, is split at the element limit and runs once against the exact digest", async () => {

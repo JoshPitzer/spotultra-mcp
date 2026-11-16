@@ -86,6 +86,45 @@ test("value sources that are unavailable refuse planning with their reason", asy
   await assert.rejects(buildPlan(planningCorpus({ status: "unavailable" }), parsePlanRequest({ goal: goal(["fabric/3"]) })), { code: "value_sources_unavailable", message: "no rules" });
 });
 
+test("one record may be named by any member its source lists, a nested one by its dotted name, and by no other", async () => {
+  const asked = await plan(goal(["fabric/71"], "delete the MySql connection"));
+  const forms = asked.questions.find((question) => question.ref === "g1/path_parameters:connectionId").answer_forms;
+  assert.deepEqual(forms.match, ["displayName", "connectionDetails.path", "connectionDetails.type"]);
+  const byType = { "g1/path_parameters:connectionId": { from: "person", said: "the MySql connection", match: { "connectionDetails.type": "MySql" } } };
+  const result = await plan(goal(["fabric/71"], "delete the MySql connection"), byType);
+  assert.equal(result.runnable, true);
+  assert.deepEqual(input(result, "g1/path_parameters:connectionId").binding, { kind: "select", step: "g1/path_parameters:connectionId", match: { "response:value[].connectionDetails.type": "MySql" } });
+  const both = await plan(goal(["fabric/71"], "delete the MySql connection named CTU TPCDS"), { "g1/path_parameters:connectionId": { from: "person", said: "the MySql connection named CTU TPCDS", match: { "connectionDetails.type": "MySql", displayName: "CTU TPCDS" } } });
+  assert.deepEqual(input(both, "g1/path_parameters:connectionId").binding.match, { "response:value[].connectionDetails.type": "MySql", "response:value[].displayName": "CTU TPCDS" });
+  await assert.rejects(plan(goal(["fabric/71"], "delete the MySql connection"), { "g1/path_parameters:connectionId": { from: "person", said: "the connection", match: { "connectionDetails.type": "MySql" } } }), { code: "answer_not_stated" });
+  await assert.rejects(plan(goal(["fabric/71"], "delete the personal connection"), { "g1/path_parameters:connectionId": { from: "person", said: "the PersonalCloud connection", match: { connectivityType: "PersonalCloud" } } }), (error) => {
+    assert.equal(error.code, "answer_form_invalid");
+    assert.match(error.message, /displayName, connectionDetails\.path, connectionDetails\.type/u);
+    return true;
+  });
+});
+
+test("a member with allowed values that the source offers to narrow by is accepted in a match answer", async () => {
+  const asked = await plan(goal(["fabric/24"], "update the Sales report in workspace ABC"), { "g1/path_parameters:workspaceId": moveAnswers["g1/path_parameters:workspaceId"] });
+  const forms = asked.questions.find((question) => question.ref === "g1/path_parameters:itemId").answer_forms;
+  assert.deepEqual(forms.narrow_by.map((entry) => entry.member), ["type"]);
+  const result = await plan(goal(["fabric/24"], "update the Sales report in workspace ABC"), {
+    "g1/path_parameters:workspaceId": moveAnswers["g1/path_parameters:workspaceId"],
+    "g1/path_parameters:itemId": { from: "person", said: "the Sales report", match: { displayName: "Sales", type: "report" } },
+  });
+  assert.equal(result.runnable, true);
+  assert.deepEqual(input(result, "g1/path_parameters:itemId").binding.match, { "response:value[].displayName": "Sales", "response:value[].type": "report" });
+});
+
+test("a value taken from each record of a set may be any member the record can be named by", async () => {
+  const everyBlob = { "g1/path_parameters:connectionId": { from: "person", said: "every AzureBlobs connection", set: { where: { "connectionDetails.type": "AzureBlobs" } } } };
+  const asked = await plan(goal(["fabric/74"], "note on every AzureBlobs connection its path"), everyBlob);
+  assert.deepEqual(asked.questions.find((question) => question.ref === "g1/body:note").answer_forms.from_record, { set: "g1/path_parameters:connectionId", members: ["displayName", "connectionDetails.path", "connectionDetails.type", "connectivityType"] });
+  const result = await plan(goal(["fabric/74"], "note on every AzureBlobs connection its path"), { ...everyBlob, "g1/body:note": { from: "person", said: "its path", from_record: { set: "g1/path_parameters:connectionId", member: "connectionDetails.path" } } });
+  assert.equal(result.runnable, true);
+  assert.deepEqual(input(result, "g1/body:note").binding, { kind: "from_record", set: "g1/path_parameters:connectionId", member: "response:value[].connectionDetails.path" });
+});
+
 test("a fixed value the person names maps to the allowed value, and an unmappable word becomes a question", async () => {
   const mapped = await plan(goal(["fabric/2"], "list the pipelines in ABC"), {
     "g1/path_parameters:workspaceId": { from: "person", said: "ABC", match: { displayName: "ABC" } },

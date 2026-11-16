@@ -32,7 +32,7 @@ Date: 2026-11-13.
    - Names, ids, existing values, fixed-value words and values for `external:*` gaps must appear in `said` (whole text normalised to NFC, case and separators ignored). The bound of a date or number condition is a free value and is not checked (see "Date and number conditions").
    - Ids are accepted only when the person said them or as tokens this server issued.
    - Inputs are tied together only by an explicit `same_as`.
-   - Zero or several matches stop the run with candidates by name. A single match on a list that can only be read to its first page also stops, for the person to confirm. The server never picks.
+   - Zero or several matches stop the run with candidates by name and by the members a record can be named by. A single match on a list that can only be read to its first page also stops, for the person to confirm. The server never picks.
 5. **Sets and sequences are generic executor behaviour.**
    - A plan holds one set, or one set inside another whose list is read for each of its records (see "A set inside a set").
    - On an input that takes one identity, the goal operations repeat per record, in the order the client names them. Each goal operation must be tied to the current record through `same_as` or a hand-over.
@@ -149,3 +149,17 @@ Other facts kept for the person:
   - lookups that need a value produced by a write in the same plan (blocked at planning);
   - the runtime handlers this server does not implement (blocked at planning).
 - Offline tests only; see [testing](../development/testing.md) and [limitations](../limitations.md).
+
+## Naming one record by more of its fields
+
+Amended 2026-11-15, for case 8 of the planned-run gaps, from the two case reviews; the developer took each review's recommendation and, where they gave none, the option that can never pick a wrong record. Offline tests only; nothing was run against a tenant.
+
+- Which members one record can be named by is the corpus's decision, not the MCP's: `match_on` of the identity source. The corpus now lists, after the name, every text member a person can state, at any depth inside objects (`connectionDetails.type`, `principal.userDetails.userPrincipalName`), by the same test that makes a member a text condition of a set. The planner, the lookup and the matcher needed no change: the question offers the listed members by their short name, a `match` answer may name those and the `select_by` members and no other, each value must be in the person's words, and a pair is compared as a whole value, trimmed and ignoring case. There is no partial match.
+- Members with allowed values and booleans are not in `match_on`. One record is narrowed by an allowed value only through `select_by`, which the question offers as `narrow_by` and which maps the person's word to the value; a whole-value text comparison would bypass that mapping. A type or a flag usually yields a set, which the `set` answer covers.
+- Descriptions stay out, as they do for set conditions. Members inside arrays stay out: `from_record` offers every `match_on` member as a value taken from the record being processed, and that must be one value.
+- A broad member matches several records more often than a name does. The rule is unchanged and absolute: exactly one match on a list read to its end is selected, anything else stops with a question, and the server never picks. A write still waits for the confirmation, which names the record.
+- Candidates are shown by name, and by the members the record can be named by: each candidate's `show` holds the list's `show` members, then every `match_on` member, the differing fixed-value members and the identity. A record without a name is named by the first `match_on` member that has a text value (a connection's path), so two unnamed records are told apart.
+- The number of candidates listed is `max_candidates` in `config/runs/limits.json`. When more records match than that, the question says how many match and how many are listed, in words (`candidates_cut` in `config/runs/texts.json`) and as facts (`candidate_count`, `candidates_cut_short`), and says that a record not listed cannot be chosen by token: the person gives another member or the record's ID. There is no paging through matches only; `read` on the step returns every record read.
+- `from_record` widens with `match_on`: a value taken from each record of a set may be any member the record can be named by.
+- A hand-over still comes first: a source with a hand-over from an earlier step of the same plan is bound to it whatever `match_on` holds, and an answer overrides it as before.
+- Not built: partial text matching (case 9); naming one record by a member with allowed values that the list cannot filter by, or by a boolean; naming one record by a member inside an array; choosing a match beyond the listed candidates by token.
