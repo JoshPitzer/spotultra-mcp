@@ -6,13 +6,13 @@ import {
   type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember, readPath } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { sourcesConfig } from "../sources/config.js";
-import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
+import { allowedNotStated, formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
 import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
   type OwnList, type PlanningOperation, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
 import { typedMatch, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { mapAllowedValue, namesOf, offeredValues, standing, statedIn, type ValueNames } from "./words.js";
+import { mapAllowedValue, namesOf, offeredValues, sameWritten, standing, statedIn, type ValueNames } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -695,15 +695,15 @@ class Planner {
     if (isObject(given) && fragmentOperatorsFor(condition.compare).length) formInvalid(conditionRef, reasons.where_whole);
     if (isObject(given) && condition.compare !== "identity") formInvalid(conditionRef, reasons.where_value + formsFor(condition.compare).join(texts.list_separator));
     if (condition.compare === "fixed_values") {
-      if (!statedIn(given, givenSaid)) notStated(conditionRef);
       const allowed = await this.allowedValues(condition);
+      if (!statedIn(given, givenSaid)) allowedNotStated(conditionRef, allowed, condition.meanings);
       const mapped = mapAllowedValue(given, allowed, condition.meanings);
       if (mapped === undefined) {
         const offered = offeredValues([given], allowed, condition.meanings);
         this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(offered.narrowed ? texts.unmapped_several : texts.unmapped, [JSON.stringify(given)]), answer_forms: { values: offered.values, ...(offered.meanings === undefined ? {} : { meanings: offered.meanings }) } });
         return base;
       }
-      return { ...base, value: mapped };
+      return { ...base, value: mapped, ...(sameWritten(mapped, given) ? {} : { mapped_from: given }) };
     }
     if (condition.compare === "value") {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
@@ -977,7 +977,7 @@ class Planner {
       const given = answer.value;
       const listed = (source.applies_to !== undefined || answer.per_element === true) && Array.isArray(given);
       const items = listed ? given : [given];
-      if (items.some((item) => !statedIn(item, said))) notStated(key);
+      if (items.some((item) => !statedIn(item, said))) allowedNotStated(key, allowed, member.meanings);
       const mapped = items.map((item) => mapAllowedValue(item, allowed, member.meanings));
       if (mapped.some((item) => item === undefined)) {
         this.record(this.base(context, member, required, "unresolved", this.provenance(answer)));
@@ -985,7 +985,8 @@ class Planner {
         return;
       }
       const value = listed ? mapped as JsonValue[] : mapped[0]!;
-      this.record(this.base(context, member, required, "stated", { binding: { kind: "value", value }, ...this.provenance(answer) }));
+      const changed = items.some((item, index) => !sameWritten(mapped[index]!, item));
+      this.record(this.base(context, member, required, "stated", { binding: { kind: "value", value }, ...this.provenance(answer), ...(changed ? { mapped_from: given } : {}) }));
       return;
     }
     if (required && allowed.length === 1 && source.applies_to === undefined) {

@@ -169,7 +169,7 @@ function filledBy(run: RunState, steps: ReadonlySet<string>): JsonObject {
 
 function statedView(run: RunState): JsonObject[] {
   return [
-    ...run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding ?? null) })),
+    ...run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding ?? null), ...(input.mapped_from === undefined || input.binding?.kind !== "value" ? {} : { read_as: interleave(texts.mapped_from, [JSON.stringify(input.binding.value), JSON.stringify(input.mapped_from)]) }) })),
     ...run.chosen.map((entry) => ({ ref: entry.ref, said: entry.said, chosen: entry.name })),
   ];
 }
@@ -317,7 +317,7 @@ function conditionSays(run: RunState, records: string, condition: SetCondition):
   if (condition.tests !== undefined) return boundSays(condition, member);
   if (condition.resource_step !== undefined) return interleave(says.identity, [subject(member), run.selections.get(condition.resource_step)?.names[0] ?? JSON.stringify(condition.match ?? condition.value ?? null)]);
   const parts = condition.compare === compareModes.value ? says.value : condition.compare === compareModes.fixed_values ? says.fixed : says.identity;
-  return interleave(parts, [subject(member), JSON.stringify(condition.value ?? null)]);
+  return interleave(parts, [subject(member), JSON.stringify(condition.value ?? null) + (condition.mapped_from === undefined ? "" : interleave(says.mapped_from, [JSON.stringify(condition.mapped_from)]))]);
 }
 
 function absentSelected(selection: Selection, records: string, condition: SetCondition): string {

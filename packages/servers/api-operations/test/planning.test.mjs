@@ -942,6 +942,16 @@ test("search ranks a word found in the operation's name above one in its summary
   assert.equal(found.total, 5);
 });
 
+test("an allowed value that is not in the person's words is refused with the values and their names, so the client can ask the person; a word the corpus maps is kept beside the value", async () => {
+  const said = "remove every one of those from workspace ABC";
+  const answers = { "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said, set: { where: { "principal.type": "ServicePrincipal" } } } };
+  await assert.rejects(plan(goal(["fabric/77"], said), answers), (error) => error.code === "answer_not_stated" && /takes one of a fixed list of values.*Do not choose for the person.*User, Group, ServicePrincipal \(App registration or application\)\./u.test(error.message) && error.details.values.length === 3 && error.details.meanings.ServicePrincipal.length === 2);
+  const mapped = await plan(goal(["fabric/77"], "remove every app registration from workspace ABC"), { ...answers, "g1/path_parameters:workspaceId": { from: "person", said: "from workspace ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "every app registration", set: { where: { "principal.type": "app registration" } } } });
+  assert.deepEqual([mapped.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].value, mapped.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].mapped_from], ["ServicePrincipal", "app registration"]);
+  const plain = await plan(goal(["fabric/77"], "remove every group from workspace ABC"), { ...answers, "g1/path_parameters:workspaceId": { from: "person", said: "from workspace ABC", match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "every group", set: { where: { "principal.type": "group" } } } });
+  assert.equal(plain.inputs.find((entry) => entry.ref === "g1/path_parameters:workspaceRoleAssignmentId").binding.where[0].mapped_from, undefined);
+});
+
 test("a condition maps the person's word through the names the corpus gives its allowed values, and offers those names", async () => {
   const said = "remove every app registration from workspace ABC";
   const answers = { "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } }, "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said, set: { where: { "principal.type": "app registration" } } } };

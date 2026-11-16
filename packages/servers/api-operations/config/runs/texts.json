@@ -490,6 +490,10 @@
       "",
       " has no value. Only records without it are selected."
     ],
+    "mapped_from": [
+      " (from the word ",
+      ")"
+    ],
     "absent_empty": [
       "",
       " has no value (it is missing, null or empty). Only records without it are selected."
@@ -654,6 +658,11 @@
   ],
   "not_listed_client": "Page through the records with read on the step named under read, or ask the person for the record's ID.",
   "candidates_cut_client": "A record that is not listed cannot be chosen by token. Ask the person for another of the match members, or for the record's ID, to tell them apart.",
+  "mapped_from": [
+    "",
+    " (from the word ",
+    ")"
+  ],
   "records_rest": [
     "This reply holds the first ",
     " of ",

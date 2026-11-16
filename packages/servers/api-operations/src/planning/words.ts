@@ -16,6 +16,10 @@ function compact(value: string): string {
   return normalized(value).replace(separators, "");
 }
 
+export function sameWritten(left: JsonValue, right: JsonValue): boolean {
+  return left === right || compact(String(left)) === compact(String(right));
+}
+
 export function sameName(left: string, right: string): boolean {
   return normalized(left) === normalized(right);
 }

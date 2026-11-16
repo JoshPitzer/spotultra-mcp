@@ -3,7 +3,7 @@ import { interleave } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { PlanRefusal, type Answer, type Goal, type PlanRequest, type Provenance } from "./types.js";
 
-const { errors, limits } = planningConfig;
+const { errors, limits, texts } = planningConfig;
 const provenances: readonly Provenance[] = ["person", "client", "run"];
 type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value" | "branch" | "from_record" | "file";
 const modes: readonly AnswerMode[] = ["match", "id", "token", "set", "each", "same_as", "value", "branch", "from_record", "file"];
@@ -96,6 +96,12 @@ export function requireSaid(answer: Answer, ref: string): string {
 
 export function fragmentNotStated(ref: string): never {
   throw new PlanRefusal(errors.fragment_not_in_said.code, interleave(errors.fragment_not_in_said.parts, [ref]));
+}
+
+export function allowedNotStated(ref: string, values: readonly JsonValue[], meanings: Readonly<Record<string, readonly string[]>> | undefined): never {
+  const listed = values.slice(0, limits.max_allowed_listed).map((value) => { const names = meanings?.[String(value)] ?? []; return names.length ? interleave(texts.allowed_named, [String(value), names.join(texts.name_separator)]) : String(value); });
+  const rest = values.length > listed.length ? interleave(texts.allowed_more, [String(values.length - listed.length)]) : "";
+  throw new PlanRefusal(errors.allowed_not_in_said.code, interleave(errors.allowed_not_in_said.parts, [ref, listed.join(texts.list_separator) + rest]), { values: [...values] as JsonValue[], ...(meanings === undefined ? {} : { meanings: Object.fromEntries(Object.entries(meanings).map(([value, names]) => [value, [...names]])) }) });
 }
 
 export function notStated(ref: string): never {

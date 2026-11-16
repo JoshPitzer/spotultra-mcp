@@ -192,3 +192,24 @@ test("every child list takes 'no record' and 'no record that meets this', planne
   }
   assert.ok(exercised >= 150, String(exercised));
 });
+
+test("an allowed value the person's words do not hold is refused with the values the condition takes, for every allowed-value condition of every list; a mapped word is kept beside its value", async () => {
+  const counts = { refused: 0, mapped: 0 };
+  for (const { operation, list } of lists) {
+    if (!reachable(operation, list.records)) continue;
+    for (const condition of list.conditions) {
+      if (condition.compare !== "fixed_values") continue;
+      const generated = conditionCase(condition, list.records);
+      if (typeof generated.yes !== "string") continue;
+      const label = `${operation} ${generated.short}`;
+      await assert.rejects(planned(operation, list.records, { [generated.short]: generated.where }, "every record of that one kind"), (error) => error.code === "answer_not_stated" && error.message.includes("Do not choose for the person") && error.details.values.includes(generated.yes), label);
+      counts.refused += 1;
+      const name = Object.entries(condition.meanings ?? {}).find(([value]) => value === generated.yes)?.[1][0];
+      if (name === undefined) continue;
+      const made = await planned(operation, list.records, { [generated.short]: name }, `every record with ${name}`);
+      assert.deepEqual([made.condition.value, made.condition.mapped_from], [generated.yes, name], label);
+      counts.mapped += 1;
+    }
+  }
+  assert.ok(counts.refused >= 300 && counts.mapped >= 5, JSON.stringify(counts));
+});

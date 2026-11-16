@@ -56,6 +56,7 @@ export interface SetCondition {
   readonly applied: "filter" | "after-reading";
   readonly filter?: { readonly input: string; readonly with?: readonly { readonly input: string; readonly value: JsonValue }[] };
   readonly value?: JsonValue;
+  readonly mapped_from?: JsonValue;
   readonly tests?: readonly ConditionTest[];
   readonly or_absent?: true;
   readonly alternatives?: ConditionAlternatives;
@@ -122,6 +123,7 @@ export interface PlanInput {
   readonly binding?: Binding;
   readonly said?: string;
   readonly from?: Provenance;
+  readonly mapped_from?: JsonValue;
 }
 
 export interface ProposedBinding {

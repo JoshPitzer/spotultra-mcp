@@ -293,6 +293,13 @@ Added 2026-11-16. The second round's search handled word forms and order; spelli
 - **No operation holds every word.** `least_held_word` names the query word held by the fewest of the operations shown. A query never returns nothing while some operation holds one of its words.
 - **Measure.** The test takes its queries from the cards' use-case titles, which the search does not index: 3,454 titles of 1,211 operations. 65.5% find their operation on the first page, 58% in the first five, 37% first, none finds nothing (before: 64.3% on the first page, 187 found nothing). These titles are scenarios, not requests ("Populating a capacity picker"), so the rate is a floor to watch, not a target; the test fails below 63%.
 
+## Allowed values and the person's words (third round, part built)
+
+Added 2026-11-16. The rule that a value must stand in the person's words is the owner's and is unchanged: an allowed value is taken only when the person's words hold it or one of its names. Whether a client may choose an allowed value the person did not say literally ("don't send any notification" for `NoNotification`) waits for the owner (D-11). Two parts need no rule change and are built:
+
+- **The refusal names the choices.** `answer_not_stated` for an input or condition with allowed values lists the values, each with its names, in the message and under `details`, and tells the client to ask the person a plain question and answer with their word.
+- **A mapped word is echoed.** Where the person's word was mapped to another value through a name or the value's words, the condition's sentence and the confirmation's `stated` entry show both: `"SemanticModel" (from the word "dataset")`. A difference of case or spacing only is not echoed.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.
