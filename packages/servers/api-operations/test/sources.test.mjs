@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loadValueSources, slotKeyOf, valueSourceView } from "../dist/src/sources/index.js";
 import { mapAllowedValue, statedIn } from "../dist/src/planning/index.js";
-import { documentOf, operationIds, rulesDocument, shape, version } from "./fixtures/chains.mjs";
+import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains.mjs";
 
 const layout = JSON.parse(await readFile(new URL("../config/sources/layout.json", import.meta.url), "utf8"));
 const rulesPath = layout.rules_file;
@@ -26,7 +26,6 @@ function reader({ rules = rulesDocument(), documents = {}, missing = [] } = {}) 
 test("a corpus that publishes valid value sources is available and every fixture operation loads", async () => {
   const layer = await loadValueSources(reader(), operations);
   assert.equal(layer.status, "available");
-  assert.equal(layer.schema_version, version);
   assert.equal(layer.failures.length, 0);
   for (const id of operationIds) assert.equal(layer.operation(id).document.spotultra_id, id.split("/")[1]);
   const view = valueSourceView(layer, "fabric/3");
@@ -40,13 +39,6 @@ test("a corpus without the rules file reports value sources unavailable and name
   assert.equal(layer.code, "value_sources_unavailable");
   assert.match(layer.reason, /value-source-rules\.json/u);
   assert.deepEqual(valueSourceView(layer, "fabric/3"), { status: "unavailable", code: layer.code, reason: layer.reason });
-});
-
-test("an unsupported schema version is refused with the version named", async () => {
-  const layer = await loadValueSources(reader({ rules: { ...rulesDocument(), schema_version: "9.9" } }), operations);
-  assert.equal(layer.status, "unavailable");
-  assert.match(layer.reason, /"9\.9"/u);
-  assert.match(layer.reason, new RegExp(version.replace(".", "\\."), "u"));
 });
 
 test("a rules file with an unknown key or unreadable JSON is unavailable", async () => {

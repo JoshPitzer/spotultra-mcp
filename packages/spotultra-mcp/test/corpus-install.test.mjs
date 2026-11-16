@@ -7,7 +7,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { corpusChange, corpusContent, corpusIndexFile, corpusRevision } from "@spotultra/server-api-operations";
 import { checkCorpus, corpusStatus, setupCorpus, updateCorpus } from "../dist/data/corpus.js";
-import { schemaVersion } from "./corpus-fixture.mjs";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const settings = runtime.corpus;
@@ -30,9 +29,9 @@ async function repository(t, planes = { fabric: ["1"], "power-bi": ["2"] }) {
   const root = await mkdtemp(join(tmpdir(), "corpus-repo-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   git(root, "init", "--quiet", "-b", "main");
-  await write(root, "index.json", JSON.stringify({ schema_version: "1.0", ids: Object.fromEntries(Object.entries(planes).map(([plane, ids]) => [plane, Object.fromEntries(ids.map((id) => [id, {}]))])) }));
+  await write(root, "index.json", JSON.stringify({ ids: Object.fromEntries(Object.entries(planes).map(([plane, ids]) => [plane, Object.fromEntries(ids.map((id) => [id, {}]))])) }));
   await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
-  await write(root, "value-source-rules.json", JSON.stringify({ schema_version: schemaVersion }));
+  await write(root, "value-source-rules.json", JSON.stringify({}));
   await write(root, "enum/1/enum.json", "{}");
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await write(root, `${plane}/${id}/operation-contract/operation-contract.json`, "{}");
   await write(root, "tools/build.sh", "echo never run\n");
@@ -57,7 +56,7 @@ function inspector(valid = () => true) {
     change: corpusChange,
     async inspect(root) {
       const ok = await valid(root);
-      return ok ? { valid: true, operations: 2, schema_version: "test", value_sources: { status: "available" } } : { valid: false, operations: 0, schema_version: null, value_sources: { status: "unavailable" }, problem: "fixture refused" };
+      return ok ? { valid: true, operations: 2, value_sources: { status: "available" } } : { valid: false, operations: 0, value_sources: { status: "unavailable" }, problem: "fixture refused" };
     },
   };
 }
@@ -93,7 +92,7 @@ test("an installed corpus is left alone unless an update is asked for, and an up
   const repo = await repository(t);
   const data = await dataRoot(t);
   await setupCorpus(input(data, { repository: repo }));
-  await write(repo, "index.json", JSON.stringify({ schema_version: "1.0", ids: { fabric: { 1: {} }, "power-bi": { 2: {} }, onelake: { 3: {} } } }));
+  await write(repo, "index.json", JSON.stringify({ ids: { fabric: { 1: {} }, "power-bi": { 2: {} }, onelake: { 3: {} } } }));
   await write(repo, "onelake/3/operation-contract/operation-contract.json", "{}");
   git(repo, "add", "-A");
   git(repo, "commit", "--quiet", "-m", "onelake");
@@ -142,7 +141,7 @@ test("a corpus that fails validation is never installed, and a failed update ret
   assert.match(refused.error.message, /fixture refused/u);
   assert.deepEqual(await readdir(data), []);
   const first = await setupCorpus(input(data, { repository: repo }));
-  await write(repo, "value-source-rules.json", JSON.stringify({ schema_version: schemaVersion, broken: true }));
+  await write(repo, "value-source-rules.json", JSON.stringify({ broken: true }));
   git(repo, "commit", "--quiet", "-am", "broken");
   const rejectBroken = inspector(async (root) => !(await readFile(join(root, "value-source-rules.json"), "utf8")).includes("broken"));
   const undone = await setupCorpus(input(data, { repository: repo, update: true, inspector: rejectBroken }));
@@ -194,7 +193,6 @@ test("status reports the installed commit and source, and an explicit root that 
   assert.equal(ready.ref, "main");
   assert.equal(ready.repository, repo);
   assert.equal(ready.local_changes, false);
-  assert.equal(ready.schema_version, "test");
   assert.equal(ready.update.update_available, false);
   assert.equal(ready.update.check_due, false);
   assert.ok(ready.update.last_checked);
@@ -307,11 +305,11 @@ async function commitAll(repo, label) {
   return git(repo, "rev-parse", "HEAD");
 }
 
-test("an update reports what changed in terms of operations and schema, and asks for a client restart", { skip }, async (t) => {
+test("an update reports what changed in terms of operations, and asks for a client restart", { skip }, async (t) => {
   const repo = await repository(t);
   const data = await dataRoot(t);
   await setupCorpus(input(data, { repository: repo }));
-  await write(repo, "index.json", JSON.stringify({ schema_version: "1.0", ids: { fabric: { 1: {}, 5: {} } } }));
+  await write(repo, "index.json", JSON.stringify({ ids: { fabric: { 1: {}, 5: {} } } }));
   await write(repo, "fabric/5/operation-contract/operation-contract.json", "{}");
   await write(repo, "fabric/1/operation-contract/operation-contract.json", "{\"changed\":true}");
   await rm(join(repo, "power-bi"), { recursive: true });
@@ -320,36 +318,8 @@ test("an update reports what changed in terms of operations and schema, and asks
   assert.equal(result.state, "updated", JSON.stringify(result));
   assert.deepEqual([result.changes.added, result.changes.removed, result.changes.changed], [1, 1, 1]);
   assert.deepEqual(result.changes.examples, { added: ["fabric/5"], removed: ["power-bi/2"], changed: ["fabric/1"], retired: [] });
-  assert.equal(result.changes.schema_version_before, schemaVersion);
-  assert.equal(result.changes.schema_version_after, schemaVersion);
   assert.match(result.message, /1 operations added, 1 removed, 1 changed and 0 retired/u);
   assert.match(result.message, /must be restarted/u);
-});
-
-test("a corpus at a schema version this build cannot read is refused before anything changes", { skip }, async (t) => {
-  const repo = await repository(t);
-  const data = await dataRoot(t);
-  const first = await setupCorpus(input(data, { repository: repo }));
-  await write(repo, "value-source-rules.json", JSON.stringify({ schema_version: "99.0" }));
-  await write(repo, "index.json", JSON.stringify({ schema_version: "1.0", ids: { fabric: { 1: {} } } }));
-  await commitAll(repo, "future schema");
-  const installed = join(data, directory);
-  const before = await readFile(join(installed, "index.json"), "utf8");
-  const check = await checkCorpus(maintained(data));
-  assert.equal(check.state, "update_available");
-  assert.equal(check.applicable, false);
-  assert.equal(check.blocked_by, "schema_unsupported");
-  assert.match(check.message, /Spotultra MCP itself must be updated first/u);
-  const refused = await updateCorpus(maintained(data));
-  assert.equal(refused.error.code, "corpus_schema_unsupported");
-  assert.equal(refused.error.schema_version, "99.0");
-  assert.match(refused.error.message, /Nothing was installed or changed/u);
-  assert.equal(git(installed, "rev-parse", "HEAD"), first.commit);
-  assert.equal(await readFile(join(installed, "index.json"), "utf8"), before);
-  const fresh = await dataRoot(t);
-  const install = await setupCorpus(input(fresh, { repository: repo }));
-  assert.equal(install.error.code, "corpus_schema_unsupported");
-  assert.deepEqual(await readdir(fresh), []);
 });
 
 test("a check fetches and previews an update without changing the corpus, and status then reports it locally", { skip }, async (t) => {
@@ -359,7 +329,7 @@ test("a check fetches and previews an update without changing the corpus, and st
   const installed = join(data, directory);
   const current = await checkCorpus(maintained(data));
   assert.equal(current.state, "up_to_date", JSON.stringify(current));
-  await write(repo, "index.json", JSON.stringify({ schema_version: "1.0", ids: { fabric: { 1: {} }, "power-bi": { 2: {} }, onelake: { 3: {} } } }));
+  await write(repo, "index.json", JSON.stringify({ ids: { fabric: { 1: {} }, "power-bi": { 2: {} }, onelake: { 3: {} } } }));
   await write(repo, "onelake/3/operation-contract/operation-contract.json", "{}");
   const next = await commitAll(repo, "onelake");
   const found = await checkCorpus(maintained(data));
@@ -424,7 +394,7 @@ test("an update that retires an operation reports it as retired rather than chan
   const data = await dataRoot(t);
   await setupCorpus(input(data, { repository: repo }));
   const retired = { removed_on: "2026-10-01", evidence: "Removed by Microsoft.", replaced_by: [{ operation: "fabric/1" }] };
-  await write(repo, "index.json", JSON.stringify({ schema_version: "1.0", ids: { fabric: { 1: {} }, "power-bi": { 2: { retired } } } }));
+  await write(repo, "index.json", JSON.stringify({ ids: { fabric: { 1: {} }, "power-bi": { 2: { retired } } } }));
   await write(repo, "power-bi/2/operation-contract/operation-contract.json", "{\"retired\":true}");
   await commitAll(repo, "retire power-bi/2");
   const result = await updateCorpus(maintained(data));

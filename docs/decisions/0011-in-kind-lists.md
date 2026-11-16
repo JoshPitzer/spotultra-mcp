@@ -22,13 +22,12 @@ Choosing one plane per resource was rejected: it needs a truth about each plane 
 6. **Nothing unsupplied is assumed.** A binding that needs a member the mapping does not supply, on a record found only on the other plane, stops the run. A condition on such a member leaves the record out and reports it as undecided.
 7. **Every result says what was combined.** The report (reads, matched, added, differing, skipped, incomplete, failures) appears on the step, in the list result, in the empty-set stop, in the zero-match question and in the confirmation. Confirmation targets carry `found_through`. The confirmation digest covers the withheld records and the failed reads. The original record of an in-kind-only record stays readable through `read` and is never bound.
 8. **The plan shows and digests it.** A step that reads a joined list carries `in_kind`. The in-kind operations go through the planner's normal load, so `plan_sha256` covers their contracts and value sources, and it also covers the join file's digest when a plan uses a join. A plan that uses no join has the same digest as before.
-9. **An invalid join file is refused, not ignored.** The shape is closed and versioned (`config/sources/shape.json`, `kin_versions`). Beyond the shape, the loader checks that operations are live, that the collections are lists of those operations, that members belong to their collections, that every required input of the other list is filled, that an own source needs no inputs, that at most one input is filled from records, that a pair is joined once, and that `writes` name write operations. An invalid file makes the corpus invalid for install and update, and plans are refused with `in_kind_lists_unavailable`. An absent file means no joins. One case is narrower: when a joined operation is live but its value-source file is unusable, only that read is unavailable; the plan step and the run report say so and the list is read alone.
+9. **An invalid join file is refused, not ignored.** The shape is closed (`config/sources/shape.json`). Beyond the shape, the loader checks that operations are live, that the collections are lists of those operations, that members belong to their collections, that every required input of the other list is filled, that an own source needs no inputs, that at most one input is filled from records, that a pair is joined once, and that `writes` name write operations. An invalid file makes the corpus invalid for install and update, and plans are refused with `in_kind_lists_unavailable`. An absent file means no joins. One case is narrower: when a joined operation is live but its value-source file is unusable, only that read is unavailable; the plan step and the run report say so and the list is read alone.
 
 ## The file
 
 ```json
 {
-  "schema_version": "1.0",
   "document": "in-kind-lists",
   "groups": [
     {

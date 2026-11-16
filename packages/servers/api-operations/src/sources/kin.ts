@@ -65,7 +65,6 @@ interface KinGroup {
 }
 
 interface KinDocument {
-  readonly schema_version: string;
   readonly document: string;
   readonly groups: readonly KinGroup[];
 }
@@ -75,7 +74,6 @@ export interface KinLayer {
   readonly file: string;
   readonly code?: string;
   readonly reason?: string;
-  readonly schema_version?: string;
   readonly sha256?: string;
   readonly count: number;
   reads(operation: string, records: string): readonly KinRead[];
@@ -169,10 +167,6 @@ export async function loadKin(read: KinReader, operations: readonly KinOperation
   catch (error) { return missing(error) ? layer("absent") : unavailable(interleave(errors.kin.unreadable, [file])); }
   let value: unknown;
   try { value = JSON.parse(content) as unknown; } catch { return unavailable(interleave(errors.kin.unreadable, [file])); }
-  const version = (value as { readonly schema_version?: unknown } | null)?.schema_version;
-  if (typeof version !== "string" || !shape.kin_versions.includes(version)) {
-    return unavailable(interleave(errors.kin.schema_unsupported, [JSON.stringify(version) ?? String(version), shape.kin_versions.join(errors.violations.list_separator)]));
-  }
   const violations = shapeViolations(value, shape.root_shapes.kin, layout.max_violations_per_file);
   const document = value as KinDocument;
   if (violations.length || document.document !== shape.documents.kin) return unavailable(interleave(errors.kin.shape, [file, violations.join(errors.violations.separator)]));
@@ -195,7 +189,7 @@ export async function loadKin(read: KinReader, operations: readonly KinOperation
   const index = new Map<string, KinRead[]>();
   const key = (operation: string, records: string): string => [operation, records].join(shared.paths.separator);
   for (const entry of entries) index.set(key(entry.list.operation, entry.list.records), [...index.get(key(entry.list.operation, entry.list.records)) ?? [], entry]);
-  return layer("available", { schema_version: version, sha256: digestHex(content), count: entries.length, reads: (operation, records) => index.get(key(operation, records)) ?? none });
+  return layer("available", { sha256: digestHex(content), count: entries.length, reads: (operation, records) => index.get(key(operation, records)) ?? none });
 }
 
 export function kinLayerView(kin: KinLayer): JsonObject {
@@ -203,7 +197,6 @@ export function kinLayerView(kin: KinLayer): JsonObject {
     status: kin.status, file: kin.file,
     ...(kin.code === undefined ? {} : { code: kin.code }),
     ...(kin.reason === undefined ? {} : { reason: kin.reason }),
-    ...(kin.schema_version === undefined ? {} : { schema_version: kin.schema_version }),
     ...(kin.status === "available" ? { reads: kin.count } : {}),
   };
 }

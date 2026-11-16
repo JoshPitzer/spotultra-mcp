@@ -25,10 +25,6 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     failUnsupported();
   }
 
-  const schemaVersion = readOwnDataValue(input, KEYS.schema_version);
-  if (!schemaVersion.present || schemaVersion.value !== shared.contract.schema_version) {
-    failUnsupported();
-  }
   const document = readOwnDataValue(input, KEYS.document);
   if (!document.present || document.value !== shared.contract.document) {
     failUnsupported();

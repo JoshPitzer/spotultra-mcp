@@ -203,11 +203,13 @@ test("same_as joins only inputs read from the same list, and only those are offe
   assert.deepEqual(untied.questions.find((question) => question.ref === "g2/path_parameters:groupId").answer_forms.same_as, ["g1/path_parameters:groupId"]);
 });
 
-test("an identity condition given as an id is still resolved through its resource list", async () => {
+test("an identity condition given as an id is compared with the record as stated, and one given by name resolves through its list, each shown in the binding", async () => {
   const result = await plan(goal(["fabric/3"], "move everything in folder f-1"), { ...moveAnswers, "g1/body:items": { from: "person", said: "everything in folder f-1", set: { where: { folderId: "f-1" } } } });
-  const step = result.steps.find((entry) => entry.key === "g1/body:items/where:folderId");
-  assert.equal(step.operation, "fabric/4");
-  assert.deepEqual(step.condition_match, { step: "g1/body:items/where:folderId", id: "f-1" });
+  assert.equal(result.steps.find((entry) => entry.key === "g1/body:items/where:folderId"), undefined);
+  assert.deepEqual(input(result, "g1/body:items").binding.where, [{ member: "response:value[].folderId", compare: "identity", applied: "after-reading", ref: "g1/body:items/where:folderId", value: "f-1" }]);
+  const named = await plan(goal(["fabric/3"], "move everything in folder Q1"), { ...moveAnswers, "g1/body:items": { from: "person", said: "everything in folder Q1", set: { where: { folderId: { match: { displayName: "Q1" } } } } } });
+  assert.equal(named.steps.find((entry) => entry.key === "g1/body:items/where:folderId").operation, "fabric/4");
+  assert.deepEqual(input(named, "g1/body:items").binding.where[0].match, { displayName: "Q1" });
   await assert.rejects(plan(goal(["fabric/3"], "move everything"), { ...moveAnswers, "g1/body:items": { from: "person", said: "everything in that folder", set: { where: { folderId: "f-1" } } } }), { code: "answer_not_stated" });
 });
 
@@ -275,7 +277,11 @@ test("a set question offers top-level and nested text value conditions by their 
   const result = await plan(goal(["fabric/3"]));
   const items = result.questions.find((question) => question.ref === "g1/body:items");
   const values = items.answer_forms.set.conditions.filter((condition) => condition.compare === "value");
-  assert.deepEqual(values, [{ member: "displayName", compare: "value" }, { member: "configuredBy", compare: "value" }, { member: "connectionDetails.type", compare: "value" }]);
+  assert.deepEqual(values, [
+    { member: "displayName", compare: "value" }, { member: "configuredBy", compare: "value" }, { member: "connectionDetails.type", compare: "value" },
+    { member: "tags[].displayName", compare: "value" }, { member: "users[].identifier", compare: "value" }, { member: "subscriptions[].title", compare: "value" }, { member: "subscriptions[].users[].identifier", compare: "value" },
+    { member: "subscriptions[].users[].role", compare: "value" }, { member: "admins[]", compare: "value" },
+  ]);
 });
 
 test("a nested value condition is kept as stated, compared after reading, never bound as a filter, and refused when not stated", async () => {
@@ -287,4 +293,24 @@ test("a nested value condition is kept as stated, compared after reading, never 
   assert.equal(input(result, "g1/body:items/query_parameters:type"), undefined);
   const unstated = { ...moveAnswers, "g1/body:items": { from: "person", said: "every item of that kind", set: { where: { "connectionDetails.type": "SQL" } } } };
   await assert.rejects(plan(goal(["fabric/3"], "every item of that kind"), unstated), { code: "answer_not_stated" });
+});
+
+test("a condition inside an array is offered and bound by its short member with the array marker, and must be stated", async () => {
+  const said = "move every item tagged Finance";
+  const answers = { ...moveAnswers, "g1/body:items": { from: "person", said, set: { where: { "tags[].displayName": "Finance" } } } };
+  const result = await plan(goal(["fabric/3"], said), answers);
+  assert.equal(result.runnable, true);
+  assert.deepEqual(input(result, "g1/body:items").binding.where, [{ member: "response:value[].tags[].displayName", compare: "value", applied: "after-reading", ref: "g1/body:items/where:tags[].displayName", value: "Finance" }]);
+  const unstated = { ...moveAnswers, "g1/body:items": { from: "person", said: "move every item with that tag", set: { where: { "tags[].displayName": "Finance" } } } };
+  await assert.rejects(plan(goal(["fabric/3"], "move every item with that tag"), unstated), { code: "answer_not_stated" });
+});
+
+test("several conditions inside one array, at any depth, and an array of single values are bound as stated", async () => {
+  const ask = (where, said) => plan(goal(["fabric/3"], said), { ...moveAnswers, "g1/body:items": { from: "person", said, set: { where } } });
+  const owner = await ask({ "users[].identifier": "ann@example.com", "users[].accessRight": "Owner" }, "every item where ann@example.com is Owner");
+  assert.equal(owner.runnable, true);
+  assert.deepEqual(input(owner, "g1/body:items").binding.where.map((condition) => condition.member), ["response:value[].users[].identifier", "response:value[].users[].accessRight"]);
+  const nested = await ask({ "subscriptions[].title": "Weekly", "subscriptions[].users[].identifier": "ann@example.com", "admins[]": "bob@example.com" }, "every item with the Weekly subscription for ann@example.com that bob@example.com administers");
+  assert.equal(nested.runnable, true);
+  assert.equal(input(nested, "g1/body:items").binding.where.length, 3);
 });

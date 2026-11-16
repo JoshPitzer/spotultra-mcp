@@ -21,7 +21,7 @@ The corpus was read from a path the user had to configure, with no default. Duri
    - `--corpus-ref` chooses a branch, tag or commit. The default is the repository's default branch.
 3. **Only the corpus content.** The install is a sparse checkout of `index.json`, `routing-index.json`, `value-source-rules.json`, `enum/` and the plane folders that `index.json` lists. The repository's tooling, docs and README never reach `spotultra-data`. The list comes from the index through a function `api-operations` exports, so the application does not learn the corpus format and a new plane needs no code change.
 4. **Validated before use.**
-   - The clone is made in a hidden folder inside `spotultra-data`. It is validated with the reader `api-operations` uses: an unreadable index, or value sources missing or at an unsupported `schema_version`, refuses the install. Only a valid clone is renamed to `_operations`.
+   - The clone is made in a hidden folder inside `spotultra-data`. It is validated with the reader `api-operations` uses: an unreadable index, or missing value sources, refuses the install. Only a valid clone is renamed to `_operations`.
    - An update that fails validation returns to the previous commit.
 5. **Explicit updates only.**
    - Launch never changes the installed corpus. Setup leaves an installed corpus alone unless `--update-corpus` is given.
@@ -38,9 +38,9 @@ The corpus was read from a path the user had to configure, with no default. Duri
    - A private repository needs the user's own git credentials; setup never prompts for them. The git environment is configuration (`corpus.git_environment`): no terminal prompts, no askpass helper, no Git Credential Manager dialog, no ssh askpass.
 
 9. **Keeping the corpus current.** The client agent finds out and applies updates through two explicit commands; nothing contacts the repository on its own.
-   - `corpus check` fetches into the installed clone, which moves only remote-tracking refs. It records the check time in the clone's git configuration and previews the available commit: operations added, removed and changed, and the value-source schema version before and after.
+   - `corpus check` fetches into the installed clone, which moves only remote-tracking refs. It records the check time in the clone's git configuration and previews the available commit: operations added, removed and changed.
    - `status` and `spotultra_status` stay local. From the refs and the recorded time they report whether the last check found an update and whether a check is due (`corpus.check_interval_ms`), and `next_step` tells the agent which command to run.
-   - `corpus update` (the same update as `setup --update-corpus`) reads the target commit's schema version before checkout and refuses a version this build cannot read, saying that Spotultra MCP itself must be updated first. Its result says from which commit to which and what changed, and that the MCP client must be restarted.
+   - `corpus update` (the same update as `setup --update-corpus`) checks out the target commit, validates it, and returns to the previous commit if validation fails. Its result says from which commit to which and what changed, and that the MCP client must be restarted.
    - The agent tells the user what an update would change and applies it only when the user agrees, then relays the result. An update never runs silently and never discards local changes.
 
 ## What this supersedes

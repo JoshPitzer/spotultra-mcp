@@ -3,7 +3,7 @@
     {
       "key": "operation_search",
       "name": "operation_search",
-      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. When the query asks for something Microsoft offers no operation for, the result starts with capability_gaps: tell the user it is not available through Microsoft's public API, with the statement and source given, and offer the nearest routes in the order listed, saying what each does and does not do. An operation marked not_for is not the thing named there. This offline metadata discovery does not sign in or contact Microsoft.",
+      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. This offline metadata discovery does not sign in or contact Microsoft.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -151,7 +151,7 @@
     {
       "key": "operation_plan",
       "name": "operation_plan",
-      "description": "Plan how to reach an outcome that takes more than one REST operation, or one operation whose inputs have to be looked up first: a workspace or item the person names, or every record that meets a condition. Name the goal operation (or operations, in order, when one record needs several), and what the person needs, in their words. The plan works backward from the goal through the lists that supply each input and shows where every value comes from. Anything still missing comes back as a question saying why it is needed and what form the answer takes; answer by ref with the person's words, never with a value you assumed. Offline: nothing is signed in or sent. Run a plan that has no questions with operation_run. If the plan carries capability_gaps, or a goal step carries not_for, tell the user before running: what they asked for is not available through Microsoft's public API, or the goal operation is not that thing.",
+      "description": "Plan how to reach an outcome that takes more than one REST operation, or one operation whose inputs have to be looked up first: a workspace or item the person names, or every record that meets a condition. Name the goal operation (or operations, in order, when one record needs several), and what the person needs, in their words. The plan works backward from the goal through the lists that supply each input and shows where every value comes from. Anything still missing comes back as a question saying why it is needed and what form the answer takes; answer by ref with the person's words, never with a value you assumed. Offline: nothing is signed in or sent. Run a plan that has no questions with operation_run.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

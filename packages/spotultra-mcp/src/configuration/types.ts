@@ -24,8 +24,8 @@ export interface CliSettings {
 
 export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
   | "not_repository" | "foreign_origin" | "local_changes" | "local_commits" | "left_alone" | "installed" | "updated" | "current" | "root_missing" | "placeholder_data_home" | "no_default"
-  | "schema_unsupported" | "schema_blocked" | "changes_blocked" | "commits_blocked" | "update_available" | "up_to_date" | "not_managed"
-  | "change_summary" | "schema_same" | "schema_changed" | "unknown_version" | "never_checked";
+  | "changes_blocked" | "commits_blocked" | "update_available" | "up_to_date" | "not_managed"
+  | "change_summary" | "never_checked";
 export type CorpusStatusStep = Exclude<CorpusState, "missing"> | "current" | "update_available" | "check_due";
 
 export interface CorpusSettings {
@@ -79,7 +79,6 @@ export interface InstructionSet {
 }
 
 export interface RuntimeSettings {
-  readonly schema_version: number;
   readonly instructions: string;
   readonly tool: { readonly name: string; readonly description: string; readonly annotations: Record<string, boolean> };
   readonly gateway_limits: GatewayLimits;

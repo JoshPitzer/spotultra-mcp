@@ -30,7 +30,7 @@ So every user without a grant for `Tenant.ReadWrite.All` was asked for it at sig
 
 ## Data ownership
 
-`config/setup/permissions.json` stays the one list of permissions; the setup guidance renders it and sign-in now reads it. `runtime.json` `sign_in_scopes` owns only which API each resource uses, its audience, which consent class is requested at sign-in, and the separator.
+`config/setup/permissions.json` stays the one list of permissions; the setup guidance renders it and sign-in now reads it. `runtime.json` `sign_in_scopes` owns only which API each resource uses, its audience, which consent class is requested at sign-in, and the separator. Every permission in it must be one its API publishes, enabled and in the consent class it is listed under; `test/permissions.test.mjs` checks this against `data/published-permissions.json`. In the development tenant on 2026-11-15 the Power BI Service published 202 delegated permissions and none for tags or domains, although Microsoft's reference pages name `Tag.Read.All` (`GET /v1/tags`) and `Domain.Read.All` (`GET /v1/domains`); asking for them at sign-in fails with `AADSTS650053`, so they are not listed, and those operations cannot be called with a user sign-in there.
 
 ## Consequences
 

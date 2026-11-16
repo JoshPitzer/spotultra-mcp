@@ -7,9 +7,13 @@
 - The accepted architecture is recorded in `docs/decisions/0002-single-process-gateway-and-upstreams.md`.
 - The active implementation includes the stdio-first pass in `docs/decisions/0003-stdio-first-implementation.md` and local API operations/data setup in `docs/decisions/0004-local-api-operations-and-data.md`.
 - Keep the npm workspace scaffold and ECMAScript module boundaries consistent with `docs/architecture/`.
-- Stay within the authorized implementation task. Do not infer approval for live sign-in, Microsoft API calls, cloud changes, hosted deployment, publication, or commits.
+- Stay within the authorized implementation task. Do not infer approval for live sign-in, cloud changes outside the development tenant, hosted deployment, publication, or commits.
+- The Power BI and Fabric tenant used for development and testing is dedicated to Spotultra MCP development. It holds no sensitive data: everything in it is synthetic. Agents may read and write in it freely, and Microsoft API calls against it need no further approval. Use the Fabric trial capacity; it has no cost.
 - Tests require explicit authorization. Dependency preparation, compilation, and static source checks belong to the authorized implementation workflow.
 - Ask for clarification when an unresolved requirement materially affects the requested work.
+- Never fracture the application. Work in the one existing checkout of each repository and the one existing `spotultra-data` folder. Do not create side worktrees, copies of a repository, parallel data folders, or alternate data locations, and do not repoint the MCP at one.
+- Add no unnecessary ceremony: do only what completing the work needs. This never excuses suboptimal or poor code.
+- This product has never been released. It is the first build, version 1, and it is completed before anything is released. Versioning is not yet implemented: do not add version numbers, schema version bumps, compatibility gates, migration paths, or support for earlier formats.
 
 ## Architecture
 
@@ -35,7 +39,7 @@
 
 ## Values and documentation
 
-- Use data and configuration wherever feasible for changeable values, settings, catalogs, endpoints, defaults, and limits.
+- Do not hardcode values in code. Values, settings, catalogs, endpoints, defaults, limits, names, markers, patterns, and message texts come from data and configuration.
 - Give each configuration value and maintained dataset a clear owner; do not duplicate definitions across components.
 - Do not add comments to code. Place explanations, rationale, and architectural decisions in `docs/`.
 - Update architecture documentation when responsibilities, interfaces, or dependency rules change.

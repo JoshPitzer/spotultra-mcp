@@ -342,13 +342,24 @@ test("an uncertain write is remembered beyond its run, so a new run of the same 
   assert.equal(writes(invoker, "fabric/3").length, 1);
 });
 
-test("an identity condition given as an id must exist in its resource list", async () => {
-  const { start } = setup(listHandlers({ "fabric/3": () => completed(null) }));
+test("an identity condition given as an id is compared with each record without reading its resource list, and an id no record holds gives an empty set naming the ids seen", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/3": () => completed(null) }));
   const found = await start(goal(["fabric/3"], "move everything in folder f-2"), { ...move, "g1/body:items": { from: "person", said: "everything in folder f-2", set: { where: { folderId: "f-2" } } } });
   assert.deepEqual(found.confirmation.set.targets.map((target) => target.name), ["Costs"]);
+  assert.equal(found.steps.some((step) => step.step === "g1/body:items/where:folderId"), false);
   const missing = await start(goal(["fabric/3"], "move everything in folder f-9"), { ...move, "g1/body:items": { from: "person", said: "everything in folder f-9", set: { where: { folderId: "f-9" } } } });
-  assert.equal(missing.status, "needs_answer");
-  assert.equal(missing.questions[0].ref, "g1/body:items/where:folderId");
+  assert.equal(missing.status, "stopped");
+  assert.equal(missing.stop.reason, "empty_set");
+  assert.match(missing.stop.detail, /f-1/u);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("candidates with the same name show their identity and the member that tells them apart", async () => {
+  const twins = [{ id: "l-1", displayName: "Lake", type: "Lakehouse" }, { id: "l-2", displayName: "Lake", type: "SemanticModel" }, { id: "l-3", displayName: "Other", type: "Lakehouse" }];
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: twins }) }));
+  const asked = await start(goal(["fabric/24"], "describe the Lake item in workspace ABC"), { ...abc, "g1/path_parameters:itemId": { from: "person", said: "the Lake item", match: { displayName: "Lake" } } });
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked));
+  assert.deepEqual(asked.questions[0].answer_forms.candidates.map((candidate) => candidate.show), [{ displayName: "Lake", type: "Lakehouse", id: "l-1" }, { displayName: "Lake", type: "SemanticModel", id: "l-2" }]);
 });
 
 test("a name that stands for a numeric identity through meanings selects that record", async () => {
@@ -547,4 +558,129 @@ test("a record with no name and no match_on value is named by the field the set 
   assert.equal(recordName(record, assignments), "ra-1");
   assert.equal(recordName(record, assignments, ["response:value[].principal.displayName"]), "Kelly Smith");
   assert.equal(recordName({ id: "ra-2", principal: {} }, assignments, ["response:value[].principal.displayName"]), "ra-2");
+});
+
+const tagged = [
+  { id: "t-1", displayName: "Budget", type: "Report", tags: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Viewer" }, { identifier: "bob@example.com", accessRight: "Owner" }] },
+  { id: "t-2", displayName: "Roster", type: "Report", tags: [{ id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Owner" }] },
+  { id: "t-3", displayName: "Empty", type: "Report", tags: [], users: [] },
+  { id: "t-4", displayName: "Absent", type: "Report" },
+  { id: "t-5", displayName: "Upper", type: "Report", tags: [{ id: "tag-fin-2", displayName: " FINANCE " }] },
+  { id: "t-6", displayName: "Partial", type: "Report", tags: [{ id: "tag-team", displayName: "Finance team" }] },
+  { id: "t-7", displayName: "Nulls", type: "Report", tags: null },
+  { id: "t-8", displayName: "NotArray", type: "Report", tags: { id: "tag-fin", displayName: "Finance" } },
+];
+
+test("a set condition on a member inside an array selects every record where any element matches, ignoring case, and no record with an empty or absent array", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }) }));
+  const said = "move every item tagged finance";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "tags[].displayName": "finance" }));
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "Budget", id: "t-1" }, { name: "Upper", id: "t-5" }]);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("a value no element holds, or only part of an element's value, gives an empty set that names the values seen inside the array and sends nothing", async () => {
+  const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }) }));
+  const said = "move every item tagged Fin";
+  const stopped = await start(goal(["fabric/3"], said), byCondition(said, { "tags[].displayName": "Fin" }));
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "empty_set");
+  assert.match(stopped.stop.detail, /Finance team/u);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("a fixed-value condition inside an array matches any element exactly", async () => {
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }) }));
+  const said = "move every item where someone is Owner";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "users[].accessRight": "Owner" }));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["t-1", "t-2"]);
+});
+
+test("a condition through two array levels matches when any inner element of any outer element matches", async () => {
+  const subscribed = [
+    { id: "s-1", displayName: "Two", subscriptions: [{ title: "A", users: [{ identifier: "bob@example.com" }] }, { title: "B", users: [{ identifier: "Ann@Example.com" }] }] },
+    { id: "s-2", displayName: "NoUsers", subscriptions: [{ title: "C", users: [] }] },
+    { id: "s-3", displayName: "AbsentUsers", subscriptions: [{ title: "D" }] },
+    { id: "s-4", displayName: "Other", subscriptions: [{ title: "E", users: [{ identifier: "carl@example.com" }] }] },
+  ];
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: subscribed }) }));
+  const said = "move every item ann@example.com is subscribed to";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "subscriptions[].users[].identifier": "ann@example.com" }));
+  assert.deepEqual(pending.confirmation.set.targets, [{ name: "Two", id: "s-1" }]);
+});
+
+test("an identity condition inside an array resolves the name through its list, and a misspelt name asks before anything is written", async () => {
+  const tags = [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }];
+  const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }), "fabric/94": () => completed({ value: tags }) }));
+  const said = "move every item tagged Finance";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "tags[].id": { match: { displayName: "Finance" } } }));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["t-1"]);
+  const typo = "move every item tagged Finanse";
+  const asked = await start(goal(["fabric/3"], typo), byCondition(typo, { "tags[].id": { match: { displayName: "Finanse" } } }));
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked));
+  assert.equal(asked.questions[0].ref, "g1/body:items/where:tags[].id");
+  assert.match(JSON.stringify(asked.questions[0]), /Finance/u);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+});
+
+test("an identity condition inside an array that is resolved for each record keeps a record when any element names the resolved record", async () => {
+  const { invoker, start } = setup({
+    "fabric/47": () => completed({ value: [
+      { id: "a-1", displayName: "One", workspaceId: "ws-abc", shortcuts: [{ folderId: "f-2" }, { folderId: "f-1" }] },
+      { id: "a-2", displayName: "Two", workspaceId: "ws-abc", shortcuts: [{ folderId: "f-2" }] },
+      { id: "a-3", displayName: "Three", workspaceId: "ws-abc" },
+    ] }),
+    "fabric/4": () => completed({ value: [{ id: "f-1", displayName: "Q1" }, { id: "f-2", displayName: "Archive" }] }),
+    "fabric/49": () => completed(null),
+  });
+  const result = await start(goal(["fabric/49"], "tag everything with a shortcut in folder Q1"), { "g1/body:items": { from: "person", said: "everything with a shortcut in folder Q1", set: { where: { "shortcuts[].folderId": { match: { displayName: "Q1" } } } } } });
+  assert.equal(result.status, "needs_confirmation", JSON.stringify(result));
+  assert.deepEqual(result.confirmation.set.targets.map((target) => target.id), ["a-1"]);
+  assert.equal(writes(invoker, "fabric/49").length, 0);
+});
+
+test("a per-record identity condition does not keep a record without the member when the resolved record has no identity", async () => {
+  const { start } = setup({
+    "fabric/47": () => completed({ value: [{ id: "a-1", displayName: "One", workspaceId: "ws-abc" }, { id: "a-2", displayName: "Two", workspaceId: "ws-abc", homeFolderId: "f-1" }] }),
+    "fabric/4": () => completed({ value: [{ displayName: "Q1" }] }),
+    "fabric/49": () => completed(null),
+  });
+  const result = await start(goal(["fabric/49"], "tag everything whose home folder is Q1"), { "g1/body:items": { from: "person", said: "everything whose home folder is Q1", set: { where: { homeFolderId: { match: { displayName: "Q1" } } } } } });
+  assert.equal(result.status, "stopped", JSON.stringify(result));
+  assert.equal(result.stop.reason, "empty_set");
+});
+
+test("several conditions inside one array must be met by one element: ann as Owner does not select a record where ann is Viewer and someone else is Owner", async () => {
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: tagged }) }));
+  const said = "move every item where ann@example.com is Owner";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "users[].identifier": "ann@example.com", "users[].accessRight": "Owner" }));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["t-2"]);
+});
+
+test("conditions through nested arrays share the outer element, and conditions on the same inner array share the inner element", async () => {
+  const records = [
+    { id: "n-1", displayName: "Split", subscriptions: [{ title: "Weekly", users: [{ identifier: "bob@example.com", role: "Owner" }] }, { title: "Daily", users: [{ identifier: "ann@example.com", role: "Owner" }] }] },
+    { id: "n-2", displayName: "Same", subscriptions: [{ title: "Daily" }, { title: "Weekly", users: [{ identifier: "bob@example.com", role: "Owner" }, { identifier: "ann@example.com", role: "Owner" }] }] },
+    { id: "n-3", displayName: "Crossed", subscriptions: [{ title: "Weekly", users: [{ identifier: "ann@example.com", role: "Viewer" }, { identifier: "bob@example.com", role: "Owner" }] }] },
+  ];
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: records }) }));
+  const said = "move every item whose Weekly subscription has ann@example.com as Owner";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "subscriptions[].title": "Weekly", "subscriptions[].users[].identifier": "ann@example.com", "subscriptions[].users[].role": "Owner" }));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["n-2"]);
+});
+
+test("a condition on an array of single values matches any element, and conditions on different arrays combine independently", async () => {
+  const records = [
+    { id: "a-1", displayName: "Both", admins: ["Bob@Example.com", "carl@example.com"], tags: [{ id: "tag-fin", displayName: "Finance" }] },
+    { id: "a-2", displayName: "AdminOnly", admins: ["bob@example.com"], tags: [] },
+    { id: "a-3", displayName: "Empty", admins: [], tags: [{ id: "tag-fin", displayName: "Finance" }] },
+    { id: "a-4", displayName: "NotArray", admins: "bob@example.com", tags: [{ id: "tag-fin", displayName: "Finance" }] },
+  ];
+  const { start } = setup(listHandlers({ "fabric/2": () => completed({ value: records }) }));
+  const said = "move every item tagged Finance that bob@example.com administers";
+  const pending = await start(goal(["fabric/3"], said), byCondition(said, { "admins[]": "bob@example.com", "tags[].displayName": "Finance" }));
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["a-1"]);
 });

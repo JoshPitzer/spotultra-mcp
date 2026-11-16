@@ -9,7 +9,6 @@ import { gapLayerView, kinLayerView, loadGaps, loadKin, loadValueSources, valueS
 export interface CorpusInspection {
   readonly valid: boolean;
   readonly operations: number;
-  readonly schema_version: string | null;
   readonly value_sources: JsonObject;
   readonly in_kind?: JsonObject;
   readonly capability_gaps?: JsonObject;
@@ -29,7 +28,7 @@ export async function inspectCorpus(root: string): Promise<CorpusInspection> {
   let catalog;
   try { catalog = await createOperationCatalog({ root }); }
   catch (error) {
-    return { valid: false, operations: 0, schema_version: null, value_sources: { status: "unavailable" }, problem: error instanceof Error ? error.message : String(error) };
+    return { valid: false, operations: 0, value_sources: { status: "unavailable" }, problem: error instanceof Error ? error.message : String(error) };
   }
   const operations = catalog.list();
   const layer = await loadValueSources(catalog.readText, operations.filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
@@ -38,7 +37,7 @@ export async function inspectCorpus(root: string): Promise<CorpusInspection> {
   const valid = layer.status !== "unavailable" && kin.status !== "unavailable" && gaps.status !== "unavailable";
   const problem = layer.status === "unavailable" ? layer.reason : kin.status === "unavailable" ? kin.reason : gaps.reason;
   return {
-    valid, operations: operations.length, schema_version: layer.schema_version ?? null, value_sources: valueSourceLayerView(layer), in_kind: kinLayerView(kin), capability_gaps: gapLayerView(gaps),
+    valid, operations: operations.length, value_sources: valueSourceLayerView(layer), in_kind: kinLayerView(kin), capability_gaps: gapLayerView(gaps),
     ...(valid || problem === undefined ? {} : { problem }),
   };
 }
@@ -48,9 +47,6 @@ export type CorpusTextReader = (relativePath: string) => Promise<string>;
 export interface CorpusRevision {
   readonly operations: readonly string[];
   readonly retired: readonly string[];
-  readonly schema_version: string | null;
-  readonly schema_supported: boolean;
-  readonly supported_versions: readonly string[];
 }
 
 export interface CorpusChange {
@@ -72,11 +68,7 @@ export async function corpusRevision(read: CorpusTextReader): Promise<CorpusRevi
   catch { references = []; }
   const operations = references.map((reference) => corpusFile(reference.provider, reference.reference_id)).sort();
   const retired = references.filter((reference) => reference.retired !== undefined).map((reference) => corpusFile(reference.provider, reference.reference_id)).sort();
-  const rules = await readJson(read, sourcesConfig.layout.rules_file);
-  const version = (rules as { readonly schema_version?: unknown } | undefined)?.schema_version;
-  const schema_version = typeof version === "string" ? version : null;
-  const supported = sourcesConfig.shape.schema_versions;
-  return { operations, retired, schema_version, schema_supported: schema_version !== null && supported.includes(schema_version), supported_versions: [...supported] };
+  return { operations, retired };
 }
 
 export function corpusChange(before: CorpusRevision, after: CorpusRevision, changedPaths: readonly string[]): CorpusChange {

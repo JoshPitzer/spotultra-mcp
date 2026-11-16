@@ -16,7 +16,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
     return fixedValue === undefined ? slot : { ...slot, server_owned: true, descriptor: { ...slot.descriptor, fixedValue } };
   });
   return {
-    schema_version: shared.contract.schema_version, plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,
+    plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,
     operation_sha256: operation.entry.contract_sha256, method: operation.contract.method, effect: operation.entry.effect,
     execution_identity: operation.contract.executionIdentity, slots,
     selectable_response_paths: operation.contract.selectablePaths,

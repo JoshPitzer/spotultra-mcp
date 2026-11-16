@@ -78,7 +78,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const profile = validated<UserProfile>(profileValidator, await optionalProfile(profilePath, settings.profile_max_bytes));
   const upstreamValidator = validator(await readJson(resourcePath(root, files.upstreams_schema)));
   const shipped = validated<{ upstreams: UpstreamDefinition[] }>(upstreamValidator, await readJson(resourcePath(root, files.catalog)));
-  const extra = { schema_version: settings.schema_version, upstreams: profile.additional_servers ?? [] };
+  const extra = { upstreams: profile.additional_servers ?? [] };
   validated(upstreamValidator, extra);
   const authentication = {
     ...profile.authentication,

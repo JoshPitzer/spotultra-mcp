@@ -9,7 +9,6 @@ const serverRoot = dirname(fileURLToPath(import.meta.resolve("@spotultra/server-
 const shape = JSON.parse(await readFile(join(serverRoot, "config", "sources", "shape.json"), "utf8"));
 
 export const shippedRepository = runtime.corpus.repository;
-export const schemaVersion = shape.schema_versions[0];
 
 let gitPresent = true;
 try { execFileSync("git", ["--version"], { stdio: "ignore" }); } catch { gitPresent = false; }
@@ -34,7 +33,7 @@ async function write(root, path, content) {
 function rules() {
   const lines = ["rule"];
   return {
-    schema_version: shape.schema_versions[0], document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
     choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
   };
 }
@@ -52,7 +51,7 @@ export async function addOperation(root, plane, id) {
 export async function corpusRepository(t, { planes = { fabric: ["1"], "power-bi": ["2"] } } = {}) {
   const root = await temporary(t, "corpus-repository-");
   git(root, "init", "--quiet");
-  await write(root, "index.json", JSON.stringify({ schema_version: "1.0", ids: {} }));
+  await write(root, "index.json", JSON.stringify({ ids: {} }));
   for (const [plane, ids] of Object.entries(planes)) for (const id of ids) await addOperation(root, plane, id);
   await write(root, "routing-index.json", JSON.stringify({ entries: [] }));
   await write(root, "value-source-rules.json", JSON.stringify(rules()));

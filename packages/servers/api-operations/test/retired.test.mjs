@@ -19,7 +19,7 @@ const retirements = {
 function rules() {
   const lines = ["rule"];
   return {
-    schema_version: shape.schema_versions[0], document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
     choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
   };
 }
@@ -34,7 +34,7 @@ async function corpus(t, { retired = retirements } = {}) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const names = { ...live, "60": "Workspaces_ListOld", "61": "Workspaces_ListLegacy", "62": "Workspaces_Withdrawn" };
   const ids = Object.fromEntries(Object.keys(names).map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z", ...(retired[id] === undefined ? {} : { retired: retired[id] }) }]));
-  await write(root, "index.json", { schema_version: "1.0", ids: { fabric: ids } });
+  await write(root, "index.json", { ids: { fabric: ids } });
   for (const [id, name] of Object.entries(names)) {
     await write(root, `fabric/${id}/operation-contract/operation-contract.json`, { plane: "Fabric", operation: name, method: "GET", path: `/v1/workspaces/${id}`, host: "api.fabric.microsoft.com", execution_identity: "delegated" });
     const statement = retired[id] === undefined ? `Lists workspaces (${name}).` : `Retired by Microsoft; use the replacement named in the catalog.`;
@@ -131,8 +131,8 @@ test("a revision reports its retired operations, and a change counts newly retir
     if (path === "value-source-rules.json") return JSON.stringify(rules());
     throw new Error("missing");
   };
-  const before = await corpusRevision(text({ schema_version: "1.0", ids: { fabric: { 58: {}, 60: {} } } }));
-  const after = await corpusRevision(text({ schema_version: "1.0", ids: { fabric: { 58: {}, 60: { retired: retirements["60"] } } } }));
+  const before = await corpusRevision(text({ ids: { fabric: { 58: {}, 60: {} } } }));
+  const after = await corpusRevision(text({ ids: { fabric: { 58: {}, 60: { retired: retirements["60"] } } } }));
   assert.deepEqual(after.retired, ["fabric/60"]);
   const change = corpusChange(before, after, ["fabric/60/what-it-does.md", "fabric/58/search-terms.md"]);
   assert.deepEqual(change, { added: [], removed: [], changed: ["fabric/58"], retired: ["fabric/60"] });

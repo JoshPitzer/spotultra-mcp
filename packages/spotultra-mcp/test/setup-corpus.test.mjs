@@ -234,26 +234,6 @@ test("the client model finds out about a corpus update with corpus check, applie
   assert.equal(again.reply.state, "current");
 });
 
-test("corpus update refuses a corpus this build cannot read and leaves the installed one in use", { skip }, async (t) => {
-  const repo = await corpusRepository(t);
-  const { directory, state, parent, data } = await place(t);
-  const env = cliEnvironment({ shippedTo: repo });
-  const installed = await run(["setup", "--data-home", parent, ...state], env, directory);
-  await writeFile(join(repo, "value-source-rules.json"), JSON.stringify({ schema_version: "99.0" }));
-  git(repo, "commit", "--quiet", "-am", "future schema");
-  const check = await run(["corpus", "check", ...state], env, directory);
-  assert.equal(check.code, 0);
-  assert.equal(check.reply.applicable, false);
-  assert.equal(check.reply.blocked_by, "schema_unsupported");
-  const update = await run(["corpus", "update", ...state], env, directory);
-  assert.equal(update.code, 1);
-  assert.equal(update.reply.error.code, "corpus_schema_unsupported");
-  assert.match(update.reply.error.message, /Spotultra MCP itself must be updated/u);
-  assert.equal(git(join(data, corpus), "rev-parse", "HEAD"), installed.reply.corpus.commit);
-  const status = await run(["status", ...state], env, directory);
-  assert.equal(status.reply.corpus.state, "ready");
-});
-
 test("corpus check without an installed corpus says how to install it", { skip }, async (t) => {
   const { directory, state } = await place(t);
   const check = await run(["corpus", "check", ...state], cliEnvironment(), directory);

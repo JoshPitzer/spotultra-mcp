@@ -9,7 +9,6 @@ import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusSta
 export interface CorpusInspection {
   readonly valid: boolean;
   readonly operations: number;
-  readonly schema_version: string | null;
   readonly value_sources: JsonObject;
   readonly in_kind?: JsonObject;
   readonly capability_gaps?: JsonObject;
@@ -19,9 +18,6 @@ export interface CorpusInspection {
 export interface CorpusRevision {
   readonly operations: readonly string[];
   readonly retired: readonly string[];
-  readonly schema_version: string | null;
-  readonly schema_supported: boolean;
-  readonly supported_versions: readonly string[];
 }
 
 export interface CorpusChange {
@@ -131,15 +127,6 @@ async function recordCheck(settings: CorpusSettings, directory: string): Promise
   await git(settings, ["-C", directory, "config", settings.checked_config_key, new Date().toISOString()]);
 }
 
-async function compatible(settings: CorpusSettings, inspector: CorpusInspector, directory: string, commit: string, values: Values): Promise<CorpusRevision> {
-  const revision = await inspector.revision(readerAt(settings, directory, commit));
-  if (revision.schema_version !== null && !revision.schema_supported) {
-    throw refused(settings, "schema_unsupported", { ...values, commit: short(commit), version: revision.schema_version, supported: revision.supported_versions.join(", ") },
-      { schema_version: revision.schema_version, supported_versions: [...revision.supported_versions] });
-  }
-  return revision;
-}
-
 async function changeBetween(settings: CorpusSettings, inspector: CorpusInspector, directory: string, previous: string, after: CorpusRevision, commit: string): Promise<JsonObject> {
   const before = await inspector.revision(readerAt(settings, directory, previous));
   const paths = (await git(settings, ["-C", directory, "diff", "--name-only", "--no-renames", "-z", previous, commit])).split("\0").filter((path) => path.length > 0);
@@ -149,18 +136,14 @@ async function changeBetween(settings: CorpusSettings, inspector: CorpusInspecto
     operations_before: before.operations.length, operations_after: after.operations.length,
     added: change.added.length, removed: change.removed.length, changed: change.changed.length, retired: change.retired.length,
     examples: { added: change.added.slice(0, limit), removed: change.removed.slice(0, limit), changed: change.changed.slice(0, limit), retired: change.retired.slice(0, limit) },
-    schema_version_before: before.schema_version, schema_version_after: after.schema_version,
   };
 }
 
 function describeChange(settings: CorpusSettings, changes: JsonObject): string {
   const messages = settings.messages;
-  const before = String(changes.schema_version_before ?? messages.unknown_version);
-  const after = String(changes.schema_version_after ?? messages.unknown_version);
-  const schema = before === after ? fill(messages.schema_same, { version: after }) : fill(messages.schema_changed, { before, after });
   return fill(messages.change_summary, {
     added: String(changes.added), removed: String(changes.removed), changed: String(changes.changed), retired: String(changes.retired),
-    operations_before: String(changes.operations_before), operations_after: String(changes.operations_after), schema,
+    operations_before: String(changes.operations_before), operations_after: String(changes.operations_after),
   });
 }
 
@@ -219,15 +202,15 @@ async function install(input: CorpusSetupInput, target: string, repository: stri
     if (!await git(settings, ["-C", staging, "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes", "refs/tags"])) throw refused(settings, "empty", values);
     await sparse(settings, staging, [inspector.index_file]);
     const { label, commit } = await resolveRef(settings, staging, values, input.ref);
-    const revision = await compatible(settings, inspector, staging, commit, values);
+    const revision = await inspector.revision(readerAt(settings, staging, commit));
     const problem = await usable(settings, inspector, staging, commit);
     if (problem !== undefined) throw refused(settings, "invalid", { ...values, commit: short(commit), reason: problem });
     await git(settings, ["-C", staging, "config", settings.ref_config_key, label]);
     await recordCheck(settings, staging);
     await rename(staging, target);
     return {
-      state: "installed", repository, ref: label, commit, operations: revision.operations.length, schema_version: revision.schema_version,
-      message: message(settings, "installed", { ...values, commit: short(commit), operations: String(revision.operations.length), version: revision.schema_version ?? settings.messages.unknown_version }),
+      state: "installed", repository, ref: label, commit, operations: revision.operations.length,
+      message: message(settings, "installed", { ...values, commit: short(commit), operations: String(revision.operations.length) }),
     };
   } finally {
     await rm(staging, { recursive: true, force: true });
@@ -282,7 +265,7 @@ async function update(input: CorpusSetupInput, target: string, base: Values): Pr
     await git(settings, ["-C", target, "config", settings.ref_config_key, label]);
     return { state: "current", repository, ref: label, commit, message: message(settings, "current", { ...values, commit: short(commit) }) };
   }
-  const after = await compatible(settings, inspector, target, commit, values);
+  const after = await inspector.revision(readerAt(settings, target, commit));
   const changes = await changeBetween(settings, inspector, target, previous, after, commit);
   const problem = await usable(settings, inspector, target, commit);
   if (problem !== undefined) {
@@ -325,12 +308,7 @@ export async function checkCorpus(input: CorpusMaintenanceInput): Promise<JsonOb
     const common = { path: target, repository: state.repository, ref: label, installed: state.previous, available: commit };
     if (commit === state.previous) return { state: "up_to_date", ...common, message: message(settings, "up_to_date", { ...values, ref: label, commit: short(commit) }) };
     const available = { ...values, ref: label, commit: short(commit) };
-    let after: CorpusRevision;
-    try { after = await compatible(settings, input.inspector, target, commit, available); }
-    catch (error) {
-      if (!(error instanceof CorpusRefusal)) throw error;
-      return { state: "update_available", applicable: false, blocked_by: "schema_unsupported", ...common, ...error.details, message: message(settings, "schema_blocked", { ...available, version: String(error.details.schema_version), supported: (error.details.supported_versions as string[]).join(", ") }) };
-    }
+    const after = await input.inspector.revision(readerAt(settings, target, commit));
     const changes = await changeBetween(settings, input.inspector, target, state.previous, after, commit);
     const summary = describeChange(settings, changes);
     if (state.blocked !== undefined) {
@@ -441,7 +419,7 @@ export async function corpusStatus(configuration: ApplicationConfiguration, insp
   const inspection = await inspector.inspect(root);
   const details = source === "installed" ? await installedDetails(settings, root) : {};
   const base: JsonObject = {
-    operations: inspection.operations, schema_version: inspection.schema_version, value_sources: inspection.value_sources,
+    operations: inspection.operations, value_sources: inspection.value_sources,
     ...(inspection.in_kind === undefined ? {} : { in_kind: inspection.in_kind }),
     ...(inspection.capability_gaps === undefined ? {} : { capability_gaps: inspection.capability_gaps }),
     ...(details === undefined ? {} : details),

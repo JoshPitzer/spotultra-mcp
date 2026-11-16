@@ -7,11 +7,11 @@ import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
-import { interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging } from "../sources/index.js";
+import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging } from "../sources/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
-import { equalValue, kinComplete, lookupCandidates, memberValue, recordName, recordShow, recordsOf, satisfies } from "./match.js";
+import { equalValue, kinComplete, lookupCandidates, memberValue, memberValues, recordName, recordShow, recordsOf, satisfies } from "./match.js";
 import type { RunStore } from "./store.js";
 import type { KinFailure, KinReport, ListRead, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
@@ -693,9 +693,9 @@ class Execution {
     const qualification = (read.first_page_only ? texts.first_page_only : "") + (source.scope === "caller" && candidates.length === 0 ? texts.caller_scope : "")
       + (candidates.length === 0 ? this.unlistedSentence(step, source, spec, unconfirmed) : "");
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return this.incomplete(label, read);
-    const show = this.showMembers(step, source);
     const everything = candidates.length === 0 && read.complete && read.records.length <= limits.max_candidates;
     const offered = everything ? read.records : candidates;
+    const show = this.candidateMembers(step, source, offered.slice(0, limits.max_candidates));
     const unlisted = offered.length > limits.max_candidates || candidates.length === 0 && !everything && read.records.length > 0;
     const listed = offered.slice(0, limits.max_candidates).map((record) => ({
       token: this.deps.store.token({ kind: "record", operation: step.operation, value: memberValue(record, source.records, source.identity) as JsonValue, record, name: recordName(record, source) }, this.owner()),
@@ -716,6 +716,12 @@ class Execution {
     });
   }
 
+  private candidateMembers(step: PlanStep, source: IdentitySource, records: readonly unknown[]): readonly string[] {
+    const telling = [...(source.select_by ?? []).map((entry) => entry.member), ...(step.list?.conditions ?? []).filter((condition) => condition.compare === compareModes.fixed_values).map((condition) => condition.member)];
+    const differing = telling.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source.records, member) ?? null))).size > 1);
+    return [...new Set([...this.showMembers(step, source), ...differing, source.identity])];
+  }
+
   private showMembers(step: PlanStep, source: IdentitySource): readonly string[] {
     return step.list?.show ?? (source.name === null ? [source.identity] : [source.name]);
   }
@@ -733,12 +739,18 @@ class Execution {
     }
     const unsupplied = (record: unknown): boolean => { const origin = this.origin(record); return origin !== undefined && where.some((condition) => !origin.members.has(condition.member)); };
     const undecided = read.records.filter(unsupplied).map((record) => recordName(record, source));
-    let records = read.records.filter((record) => !unsupplied(record)).filter((record) => where.every((condition) => {
-      if (condition.resource_step !== undefined && !resolved.has(condition.resource_step)) return true;
-      return satisfies(record, source.records, condition, resolved);
-    }));
-    for (const condition of where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step))) {
-      records = await this.perRecordCondition(source, records, condition);
+    const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step));
+    let records = read.records.filter((record) => !unsupplied(record)).filter((record) => satisfies(record, source.records, where.filter((entry) => !pending.includes(entry)), resolved));
+    if (pending.length) {
+      const perRecord = new Map<unknown, Map<string, JsonValue>>();
+      const unread = new Set<SetCondition>();
+      for (const condition of pending) {
+        const targets = await this.perRecordTargets(source, records, condition);
+        if (targets === undefined) { unread.add(condition); continue; }
+        records = records.filter((record) => targets.has(record));
+        for (const [record, target] of targets) perRecord.set(record, new Map([...(perRecord.get(record) ?? resolved), [condition.resource_step!, target]]));
+      }
+      records = records.filter((record) => satisfies(record, source.records, where.filter((entry) => !unread.has(entry)), perRecord.get(record) ?? resolved));
     }
     const member = setInput === undefined ? undefined : this.memberDocument(setInput);
     const selectedBy = where.map((condition) => condition.member);
@@ -751,8 +763,8 @@ class Execution {
     }
     if (records.length === 0) {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
-      const seen = where.filter((condition) => condition.compare === "value").map((condition) => {
-        const values = [...new Set(read.records.map((record) => memberValue(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
+      const seen = where.filter((condition) => condition.value !== undefined).map((condition) => {
+        const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
         return values.length ? interleave(texts.values_seen, [shortMember(source.records, condition.member), values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
       }).join("");
       throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (source.scope === "caller" ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + seen);
@@ -763,12 +775,12 @@ class Execution {
     };
   }
 
-  private async perRecordCondition(source: IdentitySource, records: readonly unknown[], condition: SetCondition): Promise<unknown[]> {
+  private async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition): Promise<Map<unknown, JsonValue> | undefined> {
     const step = this.step(condition.resource_step!);
     const resource = step?.source;
-    if (step === undefined || resource === undefined) return [...records];
+    if (step === undefined || resource === undefined) return undefined;
+    const targets = new Map<unknown, JsonValue>();
     const bound = this.plan.inputs.filter((input) => input.step === step.key);
-    const kept: unknown[] = [];
     for (const record of records) {
       const entries: MemberValue[] = [];
       for (const input of bound) {
@@ -783,10 +795,9 @@ class Execution {
       if (candidates.length > 1 || !read.complete) {
         throw new RunStop("record_condition_ambiguous", interleave(texts.record_condition_ambiguous, [recordName(record, source), resource.collection, candidates.map((candidate) => recordName(candidate, resource)).join(texts.list_separator)]));
       }
-      const target = memberValue(candidates[0], resource.records, resource.identity);
-      if (equalValue(memberValue(record, source.records, condition.member), target)) kept.push(record);
+      targets.set(record, memberValue(candidates[0], resource.records, resource.identity) as JsonValue);
     }
-    return kept;
+    return targets;
   }
 
   private batches(fills: string, selection: Selection, size: number): RunItem[] {

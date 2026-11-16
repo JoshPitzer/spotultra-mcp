@@ -16,12 +16,12 @@ const matchRefused = JSON.parse(await readFile(new URL("../config/responses/diag
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const lines = ["rule"];
 const rules = {
-  schema_version: shape.schema_versions[0], document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
   choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
 };
 const member = { name: "id", type: "string", always_present: true };
 const contract = {
-  schema_version: "3.0", document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Get", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+  document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Get", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [member, member] }] },
 };
 
@@ -33,7 +33,7 @@ async function write(root, path, content) {
 async function corpus(t, document = contract) {
   const root = await mkdtemp(join(tmpdir(), "contract-corpus-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await write(root, "index.json", { schema_version: "1.0", ids: { fabric: { 70: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
+  await write(root, "index.json", { ids: { fabric: { 70: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
   await write(root, "fabric/70/operation-contract/operation-contract.json", document);
   await write(root, "fabric/70/what-it-does.md", "---\ncapability: things/thing/get\npath: /v1/things\n---\n\n## What it does\n\nGets a thing.\n");
   await write(root, "fabric/70/search-terms.md", "## Search terms\n\n1. get thing\n");
@@ -79,7 +79,7 @@ test("a path reaches into the items of an array whatever the array member's name
 
 function typedByBranch(branches) {
   return {
-    schema_version: "3.0", document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Create", method: "POST", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Create", method: "POST", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
     body: {
       required: true, root: { type: "object" }, additional_properties_allowed: false,
       members: [{ name: "settings.parameters", type: "array", required: true, items: { type: "object", members: [{ name: "dataType", type: "string", required: true }, { name: "value", type: "discriminated_scalar", required: false }] } }],
@@ -122,7 +122,7 @@ test("a per-branch request member is refused when a branch that lists it gives n
 
 test("a discriminator with one branch loads, and an enum value with no listed branch is a branch with no members", async (t) => {
   const scoped = {
-    schema_version: "3.0", document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Policies_Set", method: "POST", path: "/v1/policies", host: "api.fabric.microsoft.com", execution_identity: "either",
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Policies_Set", method: "POST", path: "/v1/policies", host: "api.fabric.microsoft.com", execution_identity: "either",
     body: {
       required: true, root: { type: "object" }, additional_properties_allowed: false,
       members: [{ name: "scopeType", type: "string", required: true, enum_ref: 1 }, { name: "capacityId", type: "string", required: false }],
@@ -152,7 +152,7 @@ test("a required wrapper resolves through flattened member names at any depth", 
 
 function wrapped(when) {
   return {
-    schema_version: "3.0", document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Reports_Create", method: "POST", path: "/v1/reports", host: "api.fabric.microsoft.com", execution_identity: "either",
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Reports_Create", method: "POST", path: "/v1/reports", host: "api.fabric.microsoft.com", execution_identity: "either",
     body: {
       required: true, root: { type: "object" }, additional_properties_allowed: false,
       members: [{ name: "displayName", type: "string", required: true }, { name: "payload.reference.kind", type: "string", required: false }, { name: "payload.reference.itemId", type: "string", required: false }],
@@ -174,7 +174,7 @@ test("a discriminator is required only when its parent object is present or requ
 });
 
 const paged = {
-  schema_version: "3.0", document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_List", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+  document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_List", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, pagination: { collection_path: "value", continuation_uri_path: "continuationUri", continuation_token_path: "continuationToken", token_query_parameter: "continuationToken" }, members: [
     { name: "value", type: "array", always_present: true, items: { type: "object", members: [{ name: "id", type: "string", always_present: true }] } },
     { name: "continuationToken", type: "string", always_present: false },
@@ -253,7 +253,7 @@ test("a malformed or unmatchable match is refused with the reason", async (t) =>
 });
 
 const parameters = {
-  schema_version: "3.0", document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Parameters_List", method: "GET", path: "/v1/parameters", host: "api.fabric.microsoft.com", execution_identity: "either",
+  document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Parameters_List", method: "GET", path: "/v1/parameters", host: "api.fabric.microsoft.com", execution_identity: "either",
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [
     { name: "value", type: "array", always_present: true, items: { type: "object", members: [
       { name: "name", type: "string", always_present: true },

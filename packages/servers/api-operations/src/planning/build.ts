@@ -482,13 +482,16 @@ class Planner {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       return { ...base, value: given };
     }
-    if ((given === null || typeof given !== "object" || Array.isArray(given)) && typeof given !== "string") formInvalid(conditionRef, reasons.identity_forms);
-    const nested: Answer = typeof given === "string" ? { from: "person", said: givenSaid, id: given }
-      : { from: "person", said: givenSaid, ...(Object.hasOwn(given, "match") ? { match: (given as JsonObject).match as Readonly<Record<string, JsonValue>> } : { match: given }) };
+    if (typeof given === "string") {
+      if (!statedIn(given, givenSaid)) notStated(conditionRef);
+      return { ...base, value: given };
+    }
+    if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
+    const nested: Answer = { from: "person", said: givenSaid, ...(Object.hasOwn(given, "match") ? { match: (given as JsonObject).match as Readonly<Record<string, JsonValue>> } : { match: given }) };
     const spec = this.selectSpec(conditionRef, nested, resource);
     this.conditionMatches.set(conditionRef, spec);
     this.deferred.push({ ref: conditionRef, consumer: setRef, depth: depth + 1, kind: "identity", source: resource, role: "condition" });
-    return { ...base, resource_step: spec.step };
+    return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(resource.records, member), value])) };
   }
 
   private async supplier(task: Deferred): Promise<void> {
@@ -547,8 +550,7 @@ class Planner {
 
   private async unlisted(task: Deferred): Promise<UnlistedProbe[] | undefined> {
     const binding = this.byRef.get(task.ref)?.binding;
-    const ids = task.role === "condition" ? [this.conditionMatches.get(task.ref)?.id]
-      : binding?.kind === "select" ? [binding.id] : binding?.kind === "each" ? binding.elements.map((element) => element.id) : [];
+    const ids = binding?.kind === "select" ? [binding.id] : binding?.kind === "each" ? binding.elements.map((element) => element.id) : [];
     if (!ids.some((id) => id !== undefined)) return undefined;
     const readers = this.corpus.readers(task.source);
     const goals = new Set(this.goalSteps.map((key) => this.steps.get(key)!.operation));
@@ -974,14 +976,7 @@ class Planner {
 
   private result(): Plan {
     const goals = new Set(this.goalSteps);
-    const gapLayer = this.corpus.gaps;
-    const gaps = gapLayer === undefined ? [] : gapLayer.match(this.request.goal.need.said);
-    const gapsUsed = gaps.length > 0;
-    const steps = this.ordered().map((step) => {
-      const notFor = goals.has(step.key) && gapLayer !== undefined ? gapLayer.notFor(step.operation).filter((entry) => gaps.some((gap) => gap.id === entry.gap.id)) : [];
-      if (!notFor.length) return step;
-      return Object.freeze({ ...step, not_for: notFor.map((entry) => ({ gap: entry.gap.id, capability: entry.gap.capability, is: entry.is })) });
-    });
+    const steps = this.ordered();
     const upstream = (key: string, seen = new Set<string>()): boolean => {
       if (seen.has(key)) return false;
       seen.add(key);
@@ -992,7 +987,7 @@ class Planner {
     this.unplaceable(goals);
     const operations = [...this.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
     const rules = this.corpus.layer.rules_sha256 ?? "";
-    const plan_sha256 = digestHex(JSON.stringify(canonical({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}), ...(gapsUsed ? { capability_gaps: gapLayer?.sha256 ?? "" } : {}) })));
+    const plan_sha256 = digestHex(JSON.stringify(canonical({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) })));
     const optional = this.inputs.filter((input) => input.state === "left_out" && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }) };
@@ -1003,7 +998,6 @@ class Planner {
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
       ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills } }),
       follow_ups: this.followUps(),
-      ...(gaps.length ? { capability_gaps: Object.freeze([...gaps]) } : {}),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,
     });
   }

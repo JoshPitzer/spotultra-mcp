@@ -204,7 +204,6 @@ test("the join file is optional, and an invalid one is refused with the reason",
   assert.equal((await kinFor(undefined)).status, "absent");
   const cases = [
     ["{ not json", /not valid JSON/u],
-    [{ ...kinDocument(), schema_version: "9.9" }, /schema_version "9.9"/u],
     [{ ...kinDocument(), extra: true }, /unknown key extra/u],
     [kinDocument({ reads: [{ ...kinForward, with: { ...kinForward.with, operation: "power-bi/999" } }] }), /operation power-bi\/999 is not a live operation/u],
     [kinDocument({ reads: [{ ...kinForward, inputs: [] }] }), /required input path_parameters:gatewayId of power-bi\/71 is not filled/u],

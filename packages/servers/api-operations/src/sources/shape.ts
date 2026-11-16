@@ -1,7 +1,7 @@
 import { isObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import { sourcesConfig } from "./config.js";
-import type { ShapeTypeName } from "./types.js";
+import type { CompareMode, ShapeTypeName } from "./types.js";
 
 interface ObjectShape {
   readonly required?: Readonly<Record<string, string>>;
@@ -16,6 +16,8 @@ const { shape, errors } = sourcesConfig;
 const text = errors.violations;
 const shapes: Readonly<Record<string, ObjectShape>> = shape.shapes;
 const vocabularies: Readonly<Record<string, readonly string[]>> = shape.vocabularies;
+
+export const compareModes = Object.freeze(Object.fromEntries(shape.vocabularies.compare.map((mode) => [mode, mode]))) as Readonly<Record<CompareMode, CompareMode>>;
 const patterns = new Map(Object.entries(shape.patterns).map(([name, entry]) => [name, pattern(entry)]));
 
 export function interleave(parts: readonly string[], values: readonly string[]): string {

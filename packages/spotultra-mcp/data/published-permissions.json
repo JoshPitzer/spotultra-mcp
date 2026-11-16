@@ -1,0 +1,1032 @@
+{
+  "read_on": "2026-11-15",
+  "apis": [
+    {
+      "app_id": "00000009-0000-0000-c000-000000000000",
+      "name": "Power BI Service",
+      "scopes": [
+        {
+          "value": "App.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Capacity.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Capacity.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Catalog.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "CatalogMirroring.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Code.AccessAzureDataExplorer.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Code.AccessAzureDataLake.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Code.AccessAzureKeyvault.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Code.AccessFabric.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Code.AccessSQL.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Code.AccessStorage.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Connection.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Connection.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Connection.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Content.Create",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "CopyJob.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "CopyJob.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "CopyJob.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "CopyJob.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dashboard.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dashboard.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dashboard.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dashboard.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataAgent.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataAgent.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataAgent.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataAgent.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataPipeline.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataPipeline.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataPipeline.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DataPipeline.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DatabricksCatalog.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dataflow.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dataflow.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dataflow.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dataflow.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Datamart.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Datamart.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Datamart.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Datamart.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dataset.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Dataset.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "DevX.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Environment.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Environment.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Environment.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Environment.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventhouse.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventhouse.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventhouse.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventhouse.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventstream.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventstream.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventstream.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Eventstream.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "ExternalDataShare.Accept.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Fabric.Embed",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Fabric.Extend",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Fabric.Extend.IframeSandbox",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Gateway.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Gateway.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphInstance.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphInstance.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphInstance.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphInstance.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphQL.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphQLApi.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphQLApi.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphQLApi.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "GraphQLApi.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Item.Audit.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Item.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Item.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Item.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Item.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Item.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "ItemMetadata.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "ItemMetadata.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDashboard.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDashboard.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDashboard.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDashboard.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDataConnection.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDataConnection.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDataConnection.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDataConnection.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDatabase.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDatabase.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDatabase.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDatabase.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLDatabase.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLQueryset.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLQueryset.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLQueryset.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "KQLQueryset.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Lakehouse.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Lakehouse.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Lakehouse.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Lakehouse.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Lakehouse.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLExperiment.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLExperiment.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLExperiment.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLExperiment.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLModel.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLModel.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLModel.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MLModel.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MetricSet.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MetricSet.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MetricSet.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MetricSet.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredAzureDatabricksCatalog.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredAzureDatabricksCatalog.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredAzureDatabricksCatalog.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredAzureDatabricksCatalog.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredDatabase.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredDatabase.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredDatabase.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredDatabase.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MirroredDatabase.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MountedDataFactory.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MountedDataFactory.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MountedDataFactory.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "MountedDataFactory.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Notebook.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Notebook.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Notebook.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Notebook.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "OneLake.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "OneLake.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "OrgApp.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "OrgApp.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "OrgApp.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "PaginatedReport.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "PaginatedReport.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "PaginatedReport.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "PaginatedReport.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Pipeline.Deploy",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Pipeline.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Pipeline.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "PrincipalDetails.ReadBasic.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Reflex.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Reflex.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Reflex.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Reflex.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Report.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Report.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Report.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Report.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "RetailDataManager.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "RetailDataManager.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "RetailDataManager.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "RetailDataManager.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLDatabase.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLDatabase.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLDatabase.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLDatabase.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLDatabase.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLEndpoint.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLEndpoint.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLEndpoint.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SQLEndpoint.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Scorecard.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Scorecard.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Scorecard.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Scorecard.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SemanticModel.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SemanticModel.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SemanticModel.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SemanticModel.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SemanticModel.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SparkJobDefinition.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SparkJobDefinition.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SparkJobDefinition.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "SparkJobDefinition.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "StorageAccount.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "StorageAccount.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Tenant.Read.All",
+          "type": "Admin",
+          "enabled": true
+        },
+        {
+          "value": "Tenant.ReadWrite.All",
+          "type": "Admin",
+          "enabled": true
+        },
+        {
+          "value": "UserDataFunction.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "UserDataFunction.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "UserDataFunction.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "UserState.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "VariableLibrary.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "VariableLibrary.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "VariableLibrary.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "VariableLibrary.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Warehouse.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Warehouse.ExternalDataShare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Warehouse.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Warehouse.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Warehouse.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Warehouse.Restore.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "WarehouseSnapshot.Execute.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "WarehouseSnapshot.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "WarehouseSnapshot.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "WarehouseSnapshot.Reshare.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Workspace.GitCommit.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Workspace.GitUpdate.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Workspace.Read.All",
+          "type": "User",
+          "enabled": true
+        },
+        {
+          "value": "Workspace.ReadWrite.All",
+          "type": "User",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "app_id": "e406a681-f3d4-42a8-90b6-c2b029497af1",
+      "name": "Azure Storage",
+      "scopes": [
+        {
+          "value": "user_impersonation",
+          "type": "User",
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

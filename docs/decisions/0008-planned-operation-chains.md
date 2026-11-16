@@ -17,9 +17,9 @@ Date: 2026-11-13.
 
 1. **The corpus's value-source layer is the only source of chains.** Each operation's `operation-contract-value-source.json`, with the release's `value-source-rules.json`, gives every input one kind and, where needed, one source. The server computes the backward chain from these files at request time. No chain, workflow or DAG definition is authored or stored in this repository.
 2. **Shape in config; values from data.**
-   - `config/sources/shape.json` defines the supported `schema_version`, the keys of every object, which keys are required, and the closed vocabularies that drive behaviour (kinds, paging modes, comparisons, absence rules, choice rules).
+   - `config/sources/shape.json` defines the keys of every object, which keys are required, and the closed vocabularies that drive behaviour (kinds, paging modes, comparisons, absence rules, choice rules).
    - Any other key, missing key or unknown vocabulary value fails, naming the file and the JSON path. A rules-file failure makes the layer unavailable; a per-operation failure marks the layer degraded and makes only that operation unplannable.
-   - Values are interpreted generically and need no code change. The corpus side bumps `schema_version` whenever a rule's meaning changes.
+   - Values are interpreted generically and need no code change.
    - The files are read once, when the server is selected, as the catalog does with contracts.
    - A corpus without the layer leaves every other tool working, and the new capability reports itself unavailable with the reason.
 3. **Two tools.**
@@ -38,6 +38,8 @@ Date: 2026-11-13.
    - On an input that takes one identity, the goal operations repeat per record, in the order the client names them. Each goal operation must be tied to the current record through `same_as` or a hand-over.
    - On an input that takes many, the set fills the list and is split into requests within `max_items`, counted together with `max_items_shared_with`. Elements the person names one by one are split by the same rule, under one confirmation that shows the separate requests.
    - A value from the record being processed is bound with `from_record`, only from the person's words; when unstated, one question covers the whole set.
+   - An identity condition given as an ID is compared with each record as stated, without reading its resource list; an ID no record holds gives an empty set that names the IDs seen. Given by name (`match`), it is resolved through its resource list, and the plan's binding shows the stated ID or name.
+   - A condition on a member inside an array of the record (`tags[].displayName`, `subscriptions[].users[].identifier`, or an element itself, `admins[]`) is met when an element has the value; an empty or absent array meets none. Conditions that name the same array must all be met by one element of it, level by level: `subscriptions[].title` and `subscriptions[].users[].identifier` by one subscription, and two conditions on `subscriptions[].users[]` by one user of that subscription. Conditions on different arrays, and conditions outside arrays, are met independently. The planner's matcher (`satisfies`, `runs/match.ts`) and a condition resolved per record use the shared `allMet` (`shared/addresses.ts`). The `operation_result` filter reads arrays through the shared walker `valuesAt` and keeps its own meaning: each test is met by any element, compared with `===`.
 6. **Writes stay safe.**
    - Reads run on their own and read lists to their end per the data's paging, under a chain read budget kept separate from single-call limits.
    - Before a write, the run returns a confirmation: the goal, the stated answers, and every composed request with its targets by name; for a set, the count and names.

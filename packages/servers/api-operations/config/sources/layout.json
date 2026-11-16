@@ -7,29 +7,5 @@
   "max_reported_failures": 20,
   "max_violations_per_file": 5,
   "missing_file_code": "ENOENT",
-  "gaps_file": "capability-gaps.json",
-  "gap_word_separator": {
-    "source": "[^\\p{L}\\p{N}]+",
-    "flags": "gu"
-  },
-  "gap_stemming": {
-    "suffixes": [
-      "ing",
-      "ed",
-      "es",
-      "s"
-    ],
-    "minimum_stem": 3,
-    "kept_after": {
-      "s": "s"
-    },
-    "final_letter": "e"
-  },
-  "gap_word_window": 2,
-  "gap_uncounted_words": [
-    "power",
-    "bi",
-    "fabric",
-    "microsoft"
-  ]
+  "gaps_file": "capability-gaps.json"
 }

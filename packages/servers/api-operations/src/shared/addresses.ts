@@ -1,4 +1,5 @@
 import { shared } from "./config.js";
+import { isObject } from "./json.js";
 
 const { addresses } = shared;
 
@@ -52,6 +53,49 @@ export function stripArraySuffix(segment: string): string {
 
 export function arrayPart(part: string): { array: boolean; name: string } {
   return { array: part.endsWith(ARRAY_SUFFIX), name: stripArraySuffix(part) };
+}
+
+export function ownMember(value: unknown, name: string): unknown {
+  return isObject(value) && Object.hasOwn(value, name) ? value[name] : undefined;
+}
+
+export function valuesAt(value: unknown, parts: readonly string[]): readonly unknown[] {
+  const [head, ...rest] = parts;
+  if (head === undefined) return Array.isArray(value) ? value : [value];
+  const part = arrayPart(head);
+  const found = ownMember(value, part.name);
+  if (!part.array) return valuesAt(found, rest);
+  return Array.isArray(found) ? found.flatMap((entry) => valuesAt(entry, rest)) : [];
+}
+
+export interface PathTest {
+  readonly parts: readonly string[];
+  readonly test: (value: unknown) => boolean;
+}
+
+export function valueAt(value: unknown, parts: readonly string[]): unknown {
+  return parts.reduce<unknown>(ownMember, value);
+}
+
+export function allMet(value: unknown, tests: readonly PathTest[]): boolean {
+  const groups = new Map<string, { readonly array: readonly string[]; readonly tests: PathTest[] }>();
+  for (const entry of tests) {
+    const at = entry.parts.findIndex((part) => arrayPart(part).array);
+    if (at < 0) {
+      if (!entry.test(valueAt(value, entry.parts))) return false;
+      continue;
+    }
+    const head = entry.parts.slice(0, at + 1);
+    const key = head.join(MEMBER_SEPARATOR);
+    const group = groups.get(key) ?? { array: [...head.slice(0, -1), arrayPart(head[at]!).name], tests: [] };
+    group.tests.push({ parts: entry.parts.slice(at + 1), test: entry.test });
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    const elements = valueAt(value, group.array);
+    if (!Array.isArray(elements) || !elements.some((element) => allMet(element, group.tests))) return false;
+  }
+  return true;
 }
 
 export const ROOT_ITEMS = arrayItems(ADDRESS_ROOT);

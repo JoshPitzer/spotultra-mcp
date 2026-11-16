@@ -65,7 +65,7 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
 }
 
 function compactCorpus(corpus: JsonObject): JsonObject {
-  const keep = ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "schema_version", "next_step"];
+  const keep = ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "next_step"];
   const value_sources = corpus.value_sources as JsonObject | undefined;
   const in_kind = corpus.in_kind as JsonObject | undefined;
   const capability_gaps = corpus.capability_gaps as JsonObject | undefined;

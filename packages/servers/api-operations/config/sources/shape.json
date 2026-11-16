@@ -1,7 +1,4 @@
 {
-  "schema_versions": [
-    "2.7"
-  ],
   "documents": {
     "operation": "operation-contract-value-source",
     "rules": "operation-contract-value-source-rules",
@@ -111,7 +108,6 @@
   "shapes": {
     "rules": {
       "required": {
-        "schema_version": "text",
         "document": "text",
         "kinds": "keys_of:kind",
         "meanings": "text",
@@ -129,7 +125,6 @@
     },
     "document": {
       "required": {
-        "schema_version": "text",
         "document": "text",
         "plane": "text",
         "spotultra_id": "text",
@@ -636,7 +631,6 @@
     },
     "kin": {
       "required": {
-        "schema_version": "text",
         "document": "text",
         "groups": "list:object:kin_group"
       }
@@ -719,7 +713,6 @@
     },
     "gaps": {
       "required": {
-        "schema_version": "text",
         "document": "text",
         "gaps": "list:object:gap"
       }
@@ -755,11 +748,5 @@
         "is": "text"
       }
     }
-  },
-  "kin_versions": [
-    "1.0"
-  ],
-  "gaps_versions": [
-    "1.0"
-  ]
+  }
 }

@@ -31,7 +31,7 @@ function unavailable(code: string, reason: string, rulesFile: string): ValueSour
   return Object.freeze({ status: "unavailable", code, reason, rules_file: rulesFile, failures: [], operation: () => undefined });
 }
 
-async function loadOperation(read: ValueSourceReader, operation: ValueSourceOperation, schemaVersion: string): Promise<LoadedValueSource | ValueSourceFailure> {
+async function loadOperation(read: ValueSourceReader, operation: ValueSourceOperation): Promise<LoadedValueSource | ValueSourceFailure> {
   const file = corpusPath(operation.id, layout.operation_document);
   const failure = (parts: readonly string[], detail: string): ValueSourceFailure => ({ id: operation.id, file, problem: interleave(parts, [detail]) });
   let content: string;
@@ -42,7 +42,6 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   const violations = shapeViolations(value, shape.root_shapes.operation, layout.max_violations_per_file);
   if (violations.length) return failure(errors.operation.shape, violations.join(errors.violations.separator));
   const document = value as ValueSourceDocument;
-  if (document.schema_version !== schemaVersion) return failure(errors.operation.schema, document.schema_version);
   if (document.document !== shape.documents.operation || document.plane !== operation.plane || document.spotultra_id !== operation.reference_id || document.rules !== layout.rules_file) return failure(errors.operation.identity, file);
   return Object.freeze({ id: operation.id, file, sha256: digestHex(content), document });
 }
@@ -58,21 +57,16 @@ export async function loadValueSources(read: ValueSourceReader, operations: read
   }
   const rules = parse(content);
   if (rules === undefined) return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]), rulesFile);
-  const version = (rules as { readonly schema_version?: unknown }).schema_version;
-  if (typeof version !== "string" || !shape.schema_versions.includes(version)) {
-    return unavailable(errors.unavailable.code, interleave(errors.unavailable.schema_unsupported, [JSON.stringify(version) ?? String(version), shape.schema_versions.join(errors.violations.list_separator)]), rulesFile);
-  }
   const violations = shapeViolations(rules, shape.root_shapes.rules, layout.max_violations_per_file);
   const documentName = (rules as { readonly document?: unknown }).document;
   if (violations.length || documentName !== shape.documents.rules) {
     return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_shape, [rulesFile, violations.join(errors.violations.separator)]), rulesFile);
   }
-  const loaded = await mapBounded(operations, layout.read_concurrency, (operation) => loadOperation(read, operation, version));
+  const loaded = await mapBounded(operations, layout.read_concurrency, (operation) => loadOperation(read, operation));
   const byId = new Map(loaded.map((entry) => [entry.id, entry]));
   const failures = loaded.filter((entry): entry is ValueSourceFailure => "problem" in entry);
   return Object.freeze({
     status: failures.length ? "degraded" : "available",
-    schema_version: version,
     rules_file: rulesFile,
     rules_sha256: digestHex(content),
     failures: Object.freeze(failures),

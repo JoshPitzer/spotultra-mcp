@@ -4,14 +4,14 @@ import { parentReaders, type ParentReaders, type PlanningCorpus, type PlanningFo
 import type { OperationExecutor } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { isObject, type JsonValue } from "../shared/json.js";
-import { isLoaded, type GapLayer, type HandOver, type JobState, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
+import { isLoaded, type HandOver, type JobState, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
 
 interface FormSlot {
   readonly key?: unknown;
   readonly server_owned?: unknown;
 }
 
-export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, gaps?: GapLayer): PlanningCorpus {
+export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
@@ -59,7 +59,6 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
   return Object.freeze({
     layer,
     kin,
-    ...(gaps === undefined ? {} : { gaps }),
     results,
     readers,
     operation(id: string) {

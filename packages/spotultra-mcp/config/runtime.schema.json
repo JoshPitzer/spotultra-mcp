@@ -2,7 +2,6 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schema_version",
     "instructions",
     "tool",
     "gateway_limits",
@@ -27,9 +26,6 @@
     "corpus"
   ],
   "properties": {
-    "schema_version": {
-      "const": 1
-    },
     "instructions": {
       "type": "string",
       "minLength": 1
@@ -1403,17 +1399,12 @@
             "placeholder_data_home",
             "no_default",
             "check_failed",
-            "schema_unsupported",
-            "schema_blocked",
             "changes_blocked",
             "commits_blocked",
             "update_available",
             "up_to_date",
             "not_managed",
             "change_summary",
-            "schema_same",
-            "schema_changed",
-            "unknown_version",
             "never_checked",
             "reasons",
             "install_steps",
@@ -1504,14 +1495,6 @@
               "type": "string",
               "minLength": 1
             },
-            "schema_unsupported": {
-              "type": "string",
-              "minLength": 1
-            },
-            "schema_blocked": {
-              "type": "string",
-              "minLength": 1
-            },
             "changes_blocked": {
               "type": "string",
               "minLength": 1
@@ -1533,18 +1516,6 @@
               "minLength": 1
             },
             "change_summary": {
-              "type": "string",
-              "minLength": 1
-            },
-            "schema_same": {
-              "type": "string",
-              "minLength": 1
-            },
-            "schema_changed": {
-              "type": "string",
-              "minLength": 1
-            },
-            "unknown_version": {
               "type": "string",
               "minLength": 1
             },

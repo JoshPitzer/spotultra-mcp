@@ -9,7 +9,6 @@ export function valueSourceView(layer: ValueSourceLayer, id: string): JsonObject
   const { members, lists, choices } = entry.document;
   return {
     status: "available",
-    schema_version: entry.document.schema_version,
     rules_file: layer.rules_file ?? "",
     file: entry.file,
     sha256: entry.sha256,
@@ -24,7 +23,6 @@ export function valueSourceLayerView(layer: ValueSourceLayer): JsonObject {
     status: layer.status,
     ...(layer.code === undefined ? {} : { code: layer.code }),
     ...(layer.reason === undefined ? {} : { reason: layer.reason }),
-    ...(layer.schema_version === undefined ? {} : { schema_version: layer.schema_version }),
     ...(layer.failures.length ? { failures: layer.failures.slice(0, sourcesConfig.layout.max_reported_failures).map((failure) => ({ id: failure.id, problem: failure.problem })), failure_count: layer.failures.length } : {}),
   };
 }

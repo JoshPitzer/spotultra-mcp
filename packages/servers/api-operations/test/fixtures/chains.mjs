@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { parentReaders } from "../../dist/src/planning/index.js";
 
 export const shape = JSON.parse(await readFile(new URL("../../config/sources/shape.json", import.meta.url), "utf8"));
-export const version = shape.schema_versions[0];
 export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 export const otherContext = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "someone-else" };
 
@@ -33,6 +32,7 @@ sources.adminItems = source("fabric/91", "/v1/admin/items", {
   records: "response:itemEntities[]", identity: "response:itemEntities[].id", name: "response:itemEntities[].name", match_on: ["response:itemEntities[].name"],
   context: [{ input: "query_parameters:workspaceId", from: "path_parameters:workspaceId" }],
 });
+sources.tags = source("fabric/94", "/v1/tags");
 sources.datasources = source("power-bi/71", "/v1.0/myorg/gateways/{gatewayId}/datasources", { name: "response:value[].datasourceName", match_on: ["response:value[].datasourceName"], context: [{ input: "path_parameters:gatewayId", from: "path_parameters:gatewayId" }] });
 
 function list(records, show, conditions, paging = { by: "none" }) {
@@ -45,7 +45,7 @@ function member(name, required, kind, extra = {}) {
 
 const exportContext = [{ input: "path_parameters:groupId", from: "path_parameters:groupId" }, { input: "path_parameters:reportId", from: "path_parameters:reportId" }];
 
-export const enums = { 8: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"], 9: ["Report", "Lakehouse"] };
+export const enums = { 8: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"], 9: ["Report", "Lakehouse"], 10: ["Owner", "Viewer"] };
 
 const operations = {
   "fabric/1": { name: "Workspaces_List", effect: "read", path: "/v1/workspaces", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [{ member: "response:value[].displayName", compare: "value", applied: "after-reading" }], continuation)] },
@@ -58,6 +58,14 @@ const operations = {
       { member: "response:value[].configuredBy", compare: "value", applied: "after-reading" },
       { member: "response:value[].connectionDetails.type", compare: "value", applied: "after-reading" },
       { member: "response:value[].folderId", compare: "identity", resource: { ...sources.folders, basis: "rule:test" }, applied: "after-reading" },
+      { member: "response:value[].tags[].displayName", compare: "value", applied: "after-reading" },
+      { member: "response:value[].tags[].id", compare: "identity", resource: { ...sources.tags, basis: "rule:test" }, applied: "after-reading" },
+      { member: "response:value[].users[].identifier", compare: "value", applied: "after-reading" },
+      { member: "response:value[].users[].accessRight", compare: "fixed_values", enum_ref: 10, applied: "after-reading" },
+      { member: "response:value[].subscriptions[].title", compare: "value", applied: "after-reading" },
+      { member: "response:value[].subscriptions[].users[].identifier", compare: "value", applied: "after-reading" },
+      { member: "response:value[].subscriptions[].users[].role", compare: "value", applied: "after-reading" },
+      { member: "response:value[].admins[]", compare: "value", applied: "after-reading" },
     ])],
   },
   "fabric/3": {
@@ -143,9 +151,14 @@ const operations = {
   "fabric/47": {
     name: "AdminItems_List", effect: "read", path: "/v1/admin/items",
     members: [],
-    lists: [list("response:value[]", ["response:value[].displayName"], [{ member: "response:value[].folderId", compare: "identity", resource: { ...source("fabric/48", "/v1/workspaces/{workspaceId}/folders", { paging: { by: "first-page-only", next: "response:next" }, context: [{ input: "path_parameters:workspaceId", from_member: "response:value[].workspaceId" }] }), basis: "rule:test" }, applied: "after-reading" }])],
+    lists: [list("response:value[]", ["response:value[].displayName"], [
+      { member: "response:value[].folderId", compare: "identity", resource: { ...source("fabric/48", "/v1/workspaces/{workspaceId}/folders", { paging: { by: "first-page-only", next: "response:next" }, context: [{ input: "path_parameters:workspaceId", from_member: "response:value[].workspaceId" }] }), basis: "rule:test" }, applied: "after-reading" },
+      { member: "response:value[].shortcuts[].folderId", compare: "identity", resource: { ...source("fabric/4", "/v1/workspaces/{workspaceId}/folders", { context: [{ input: "path_parameters:workspaceId", from_member: "response:value[].workspaceId" }] }), basis: "rule:test" }, applied: "after-reading" },
+      { member: "response:value[].homeFolderId", compare: "identity", resource: { ...source("fabric/4", "/v1/workspaces/{workspaceId}/folders", { context: [{ input: "path_parameters:workspaceId", from_member: "response:value[].workspaceId" }] }), basis: "rule:test" }, applied: "after-reading" },
+    ])],
   },
   "fabric/48": { name: "AdminFolders_List", effect: "read", path: "/v1/workspaces/{workspaceId}/folders", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })], lists: [list("response:value[]", ["response:value[].displayName"], [], { by: "first-page-only", next: "response:next" })] },
+  "fabric/94": { name: "Tags_List", effect: "read", path: "/v1/tags", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
   "fabric/49": { name: "AdminItems_Tag", effect: "write", path: "/v1/admin/items/tag", members: [member("body:items", true, "identity", { source: source("fabric/47", "/v1/admin/items"), many: { element: "each element", fill: "either" } })] },
   "fabric/50": {
     name: "Items_Typed", effect: "write", path: "/v1/workspaces/{workspaceId}/items/typed",
@@ -248,13 +261,13 @@ const operations = {
 export function documentOf(id) {
   const [plane, number] = id.split("/");
   const entry = operations[id];
-  return { schema_version: version, document: shape.documents.operation, plane: plane === "power-bi" ? "PowerBI" : "Fabric", spotultra_id: number, rules: "value-source-rules.json", members: entry.members, ...(entry.lists ? { lists: entry.lists } : {}), ...(entry.choices ? { choices: entry.choices } : {}) };
+  return { document: shape.documents.operation, plane: plane === "power-bi" ? "PowerBI" : "Fabric", spotultra_id: number, rules: "value-source-rules.json", members: entry.members, ...(entry.lists ? { lists: entry.lists } : {}), ...(entry.choices ? { choices: entry.choices } : {}) };
 }
 
 export function rulesDocument() {
   const lines = ["rule"];
   return {
-    schema_version: version, document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
+    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings",
     choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, basis: "basis",
   };
 }
@@ -393,7 +406,7 @@ const reverse = {
 
 export function kinDocument({ writes, reads } = {}) {
   return {
-    schema_version: shape.kin_versions[0], document: shape.documents.kin,
+    document: shape.documents.kin,
     groups: [{ id: "connections", resource: "Connections and gateway data sources", evidence: "test", reads: reads ?? [{ ...forward, ...(writes === undefined ? {} : { writes }) }, reverse] }],
   };
 }

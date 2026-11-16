@@ -1,7 +1,6 @@
 {
   "closed_keys": {
     "top_level": [
-      "schema_version",
       "document",
       "plane",
       "spotultra_id",

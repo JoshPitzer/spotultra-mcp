@@ -226,7 +226,6 @@ export interface Choice {
 }
 
 export interface ValueSourceDocument {
-  readonly schema_version: string;
   readonly document: string;
   readonly plane: string;
   readonly spotultra_id: string;
@@ -255,7 +254,6 @@ export interface ValueSourceLayer {
   readonly status: ValueSourceStatus;
   readonly code?: string;
   readonly reason?: string;
-  readonly schema_version?: string;
   readonly rules_file?: string;
   readonly rules_sha256?: string;
   readonly failures: readonly ValueSourceFailure[];

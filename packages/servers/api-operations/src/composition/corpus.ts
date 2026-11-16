@@ -54,7 +54,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   });
   const kin = await loadKin(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), sources);
   const gaps = await loadGaps(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
-  const planning = createPlanningCorpus(catalog, executor, sources, kin, gaps);
+  const planning = createPlanningCorpus(catalog, executor, sources, kin);
   const store = createRunStore();
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => store.clear() });

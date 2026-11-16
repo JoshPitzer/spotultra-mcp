@@ -1,6 +1,7 @@
 import { mapAllowedValue, sameName, type SetCondition } from "../planning/index.js";
+import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
-import { collectionPath, readPath, recordMemberPath, shortMember, type IdentitySource } from "../sources/index.js";
+import { collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource } from "../sources/index.js";
 import { runsConfig } from "./config.js";
 
 export function recordsOf(body: unknown, records: string): readonly unknown[] | undefined {
@@ -13,6 +14,12 @@ export function recordsOf(body: unknown, records: string): readonly unknown[] | 
 export function memberValue(record: unknown, records: string, member: string): unknown {
   const path = recordMemberPath(records, member);
   return path === undefined ? undefined : readPath(record, path);
+}
+
+export function memberValues(record: unknown, records: string, member: string): readonly unknown[] {
+  const path = recordMemberPath(records, member);
+  if (path === undefined) return [];
+  return isArrayMember(member.slice(records.length)) ? valuesAt(record, path) : [readPath(record, path)];
 }
 
 export function equalValue(recordValue: unknown, given: unknown): boolean {
@@ -66,10 +73,19 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
   });
 }
 
-export function satisfies(record: unknown, records: string, condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): boolean {
-  const value = memberValue(record, records, condition.member);
-  if (condition.compare === "fixed_values") return value === condition.value;
-  if (condition.compare === "value") return equalValue(value, condition.value);
+function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
+  if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
+  if (condition.compare === compareModes.value) return (value) => equalValue(value, condition.value);
   const target = condition.resource_step === undefined ? condition.value : resolved.get(condition.resource_step);
-  return target !== undefined && equalValue(value, target);
+  return (value) => target !== undefined && equalValue(value, target);
+}
+
+export function satisfies(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue>): boolean {
+  const tests: PathTest[] = [];
+  for (const condition of conditions) {
+    const parts = recordMemberPath(records, condition.member);
+    if (parts === undefined) return false;
+    tests.push({ parts, test: conditionTest(condition, resolved) });
+  }
+  return allMet(record, tests);
 }
