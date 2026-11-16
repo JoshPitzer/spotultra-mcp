@@ -117,7 +117,7 @@ A name that resolves to nothing is refused before any request is sent: a single 
 
 A read goal that runs once for each record of a set (the items of every workspace) keeps each parent's records. The report gives, under each item, `reads` with that parent's `total`, `list_complete` and records, and under `result` the total over all parents, how many parents were read and how many records are listed; `max_items` is the number of records listed over all parents. `read {"step": "<goal>", "offset": n}` pages through all of them, each with its `parent`.
 
-When the read has a condition on its own records, every parent is read before anything is concluded. A parent with no matching record has a total of 0. "No records satisfy the stated conditions" (`empty_set`) is reported once, after the last parent, with the values the parents hold; the excluded values a condition names are checked against all parents together.
+When the read has a condition on its own records, every parent is read before anything is concluded. A parent with no matching record has a total of 0. "No records satisfy the stated conditions" is concluded once, after the last parent, with the values the parents hold (as a note of a completed run when the plan only reads); the excluded values a condition names are checked against all parents together.
 
 ### A condition on a member the list does not return
 
@@ -133,7 +133,7 @@ A condition that names a record of another list is read back with that record's 
 
 A step's `names` lists records by the confirmation's naming rule; records that have no name are counted in `no_name_count` and given in `no_name` with the field their text came from (`named_by`), as targets are.
 
-A run whose plan holds no write is worded as a read: its stop and notes never say that nothing was sent or that a step was not sent (`read_wording` in `config/runs/texts.json` pairs each phrase with its wording for a read). Its status is unchanged: a read whose condition no record meets still ends `stopped` with `empty_set`.
+A run whose plan holds no write is worded as a read: its stop and notes never say that nothing was sent or that a step was not sent (`read_wording` in `config/runs/texts.json` pairs each phrase with its wording for a read). In such a plan a condition that no record meets is an answer, not a stop: the run ends `completed`, `result.total` is 0, and the sentence that a plan with a write gives as its `empty_set` stop, with the values the list holds for the field, is a note. This holds for a read's condition on its own records, for a read repeated over a set, and for an empty set of parents. A plan with a write goal still stops with `empty_set` before anything is sent.
 
 ### Values the person states
 

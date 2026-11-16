@@ -562,7 +562,8 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
   const targets = setTargets(run);
   const confirmation = confirmationView(run, now, targets);
   const repeated = repeatedReads(run);
-  const result = resultView(run) ?? repeated.result;
+  const nothing = readOnly(run) && run.status === "completed" && run.plan.set !== undefined && items.length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
+  const result = resultView(run) ?? repeated.result ?? nothing;
   const steps = run.plan.steps.map((step) => {
     const selection = run.selections.get(step.key);
     const lookup = selection === undefined ? run.lookups.get(step.key) : undefined;

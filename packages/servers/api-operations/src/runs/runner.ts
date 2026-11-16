@@ -996,7 +996,10 @@ class Execution {
         + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
       const lacking = this.unreturned(read, source.records, where.filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).map((condition) => condition.member));
       if (lacking.length) throw this.notReturned(source.collection, source.records, lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + left);
-      throw new RunStop("empty_set", interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen);
+      const none = interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen;
+      if (this.goals().some((goal) => goal.effect === "write")) throw new RunStop("empty_set", none);
+      this.run.notes.push(none);
+      return { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) };
     }
     return {
       records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),

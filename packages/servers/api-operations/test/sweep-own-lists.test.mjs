@@ -72,14 +72,16 @@ test("a read goal with a condition returns only the records that meet it through
     assert.match(some.conditions_read_as[0], new RegExp(`^${short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} `, "u"), id);
     counts.selected += 1;
     const none = await run({ [short]: { absent: true } }, "which of them have none");
-    assert.ok(none.status === "stopped" && none.stop.reason === "empty_set" || none.status === "completed", `${id} ${short}: ${JSON.stringify(none.stop)}`);
+    assert.deepEqual([none.status, none.stop], ["completed", undefined], `${id} ${short}: ${JSON.stringify(none.stop)}`);
     counts.absent += 1;
     if (typeof value === "string" && condition.compare === "value") {
       const empty = await run({ [short]: "zzyzx nothing has this" }, "which of them have zzyzx nothing has this");
-      assert.deepEqual([empty.status, empty.stop?.reason], ["stopped", "empty_set"], id);
-      assert.doesNotMatch(empty.stop.detail, /\bsent\b/iu, `${id}: a read that finds nothing says nothing about sending`);
+      assert.deepEqual([empty.status, empty.stop, empty.result.total, empty.result.records], ["completed", undefined, 0, []], id);
+      assert.equal(empty.result.records_read, whole.result.total, id);
+      const note = empty.notes.find((entry) => /satisfy the stated conditions\./u.test(entry));
+      assert.match(note, new RegExp(short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"), `${id}: the note gives what the list holds for the field`);
+      assert.doesNotMatch(JSON.stringify(empty.notes), /\bsent\b/iu, `${id}: a read that finds nothing says nothing about sending`);
       assert.deepEqual(empty.outcome.outcomes, { g1: "completed" }, `${id}: the list was read`);
-      assert.match(empty.stop.detail, new RegExp(short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"), id);
       counts.empty += 1;
     }
   }

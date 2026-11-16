@@ -43,8 +43,8 @@ test("a read whose condition is on a member the list returns for no record says 
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     const start = { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers };
     const held = await operationHandlers.operation_run(api, start, signal);
-    if (held.stop?.reason !== "empty_set") continue;
-    assert.match(held.stop.detail, /satisfy the stated conditions/u, id);
+    if (held.status !== "completed" || held.result?.total !== 0) continue;
+    assert.ok(held.notes.some((note) => /satisfy the stated conditions/u.test(note)), id);
     Object.assign(state, { operation: id, key: plainKey(list.records), member });
     notReturned(await operationHandlers.operation_run(api, start, signal), member, id);
     proven += 1;
