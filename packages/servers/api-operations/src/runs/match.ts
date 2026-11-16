@@ -1,4 +1,4 @@
-import { absentOnly, excludesValues, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
+import { absentOnly, excludesValues, sameReading, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
 import { collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
@@ -125,6 +125,7 @@ export interface LookupSpec {
 }
 
 export interface Narrowing {
+  readonly compare?: string;
   readonly values: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
 }
@@ -137,6 +138,10 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
     for (const [member, given] of Object.entries(spec.match ?? {})) {
       const recordValue = memberValue(record, source.records, member);
       const allowed = narrow.get(member);
+      if (allowed?.compare !== undefined) {
+        if (!sameReading(allowed.compare as "date", recordValue, given)) return false;
+        continue;
+      }
       if (allowed !== undefined) {
         if (recordValue !== (mapAllowedValue(given, allowed.values, allowed.meanings) ?? given)) return false;
         continue;

@@ -103,6 +103,38 @@ A `set` question lists `any_of` and `none_of` under `operators` for each conditi
 - The confirmation shows `records_read` beside `count`, and under `conditions_read_as` one sentence for each condition. A condition that also selects records without the field says how many of the selected records have none. Show both to the person before an "except" write: it can select far more records than they expect.
 - Not taken: `none_of` inside a `child_list` condition (use `any_of` with the values to include, or do not plan it), either word on a condition that is looked up for each record (its entry lists no `operators`), and either word on a date or number.
 
+## Which of these have …
+
+A read goal that returns one list can return only the records that meet conditions. The plan offers it under `read_conditions`, with the ref to answer (`g1/list`) and the list whose conditions apply (`conditions_in`).
+
+- Answer that ref as a set: `{"from":"person","said":"which capacities are paused","set":{"where":{"state":"Paused"}}}`. Every form a set takes is taken: several values, part of a text, bounds, `absent`, a list read for each record with `where` or `none`.
+- It is optional. Without it the read returns every record.
+- The run reads the whole list, keeps the records that meet the conditions, and reports `conditions_read_as` (one sentence for each condition), `total` (the records kept) and `records_read` (the records read).
+- No record that meets them stops the run with `empty_set` and the values the list does hold, as for a set. Nothing is wrong with the list: tell the user none was found.
+- This is how a question about a list is asked when no later operation takes one of its records.
+
+## One record named by a date, a number or a type
+
+`match` names one record. Besides the members a question lists under `match` and `narrow_by`, it takes the members under `match_also`: dates, numbers and members with allowed values of the same list.
+
+| Meaning | Form |
+| --- | --- |
+| "the goal that ends on 31 December" | `"match":{"completionDate":"2026-12-31"}` (any time on that day in UTC; a date-time names an instant) |
+| "the stage with order 1" | `"match":{"order":1}` |
+| "the lakehouse named Sales" | `"match":{"displayName":"Sales","type":"lakehouse"}` |
+
+- One record that fits is taken. Several stop the run with the candidates, as for a name; none is picked. Use this, not a set, when the user's words name one record: a set goes to a confirmation for however many match.
+- A date or number need not stand in `said` literally (the user says "31 December"); an allowed value and a name must.
+
+## A list the person writes
+
+A list of the request body whose elements the user writes (the parts of a definition, the rows of a table) is answered as a whole. The plan lists such lists under `written_lists`, each with its ref, the members an element holds, and under `files` the members that take a file.
+
+- Answer the list's ref with `each`, one object for each element: `"g1/body:definition.parts":{"from":"person","said":"create it from notebook.ipynb","each":[{"path":"notebook-content.ipynb","payloadType":"InlineBase64","payload":{"file":"notebook.ipynb"}}]}`.
+- A member under `files` takes `{"file":"<path>"}` in place of a text; see "A value from a file" for the folder. In one list a member is a file in every element or in none.
+- Values the user must state (a name, an allowed value) must each stand in `said`, as for any answer.
+- When a write is planned with nothing for the input that holds its content, the plan says so under `without_content`. Tell the user: as planned, the item is created without it. When the user's words name a file or content, answer it; do not run the plan as it is.
+
 ## Has none
 
 "Has no", "without", "not assigned", "never" are stated with `absent` or `none`. Every list's `condition_forms` carries the text under `absent`.

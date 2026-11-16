@@ -467,6 +467,17 @@ function readView(run: RunState, read: unknown): JsonObject {
   throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
 }
 
+function readAs(run: RunState, confirmed: boolean): JsonObject {
+  const own = run.plan.steps.flatMap((step) => {
+    const selection = run.selections.get(step.key);
+    if (step.own === undefined || step.own.where.length === 0 || selection === undefined) return [];
+    return step.own.where.map((condition) => conditionSays(run, step.own!.source.records, condition) + absentSelected(selection, step.own!.source.records, condition));
+  });
+  const set = confirmed || run.plan.steps.some((step) => step.role === "goal" && step.effect === "write") ? [] : conditionsReadAs(run).conditions_read_as as string[] | undefined ?? [];
+  const sentences = [...own, ...set];
+  return sentences.length ? { conditions_read_as: sentences } : {};
+}
+
 export function runView(run: RunState, _deps: unknown, now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
@@ -495,6 +506,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(run.questions.length ? { questions: json(run.questions) } : {}),
     ...conditionForms(Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)))),
     ...(confirmation === undefined ? {} : { confirmation }),
+    ...readAs(run, confirmation !== undefined),
     ...withheldView(run),
     ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: run.stop.detail, ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
     ...(result === undefined ? {} : { result }),

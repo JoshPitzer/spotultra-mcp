@@ -53,6 +53,7 @@ function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
       break;
     case "each":
       if (nested || !Array.isArray(raw) || raw.length === 0) formInvalid(ref, errors.reasons.each_not_allowed);
+      if (raw.every((element) => isObject(element) && Object.keys(element).length > 0 && !Object.hasOwn(element, limits.answer_marker))) { answer.elements = raw as Readonly<Record<string, JsonValue>>[]; break; }
       answer.each = raw.map((element) => parseAnswer(element, ref, true));
       if (answer.each.some((element) => element.match === undefined && element.id === undefined && element.token === undefined)) formInvalid(ref, errors.reasons.identity_forms);
       break;

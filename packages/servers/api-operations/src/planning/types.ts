@@ -18,11 +18,14 @@ export interface Answer {
   readonly token?: string;
   readonly set?: "all" | { readonly where: Readonly<Record<string, JsonValue>> };
   readonly each?: readonly Answer[];
+  readonly elements?: readonly Readonly<Record<string, JsonValue>>[];
   readonly same_as?: string;
   readonly value?: JsonValue;
   readonly branch?: JsonValue;
   readonly from_record?: { readonly set: string; readonly member: string };
   readonly file?: string;
+  readonly files?: readonly string[];
+  readonly per_element?: true;
 }
 
 export interface Goal {
@@ -89,6 +92,7 @@ export type Binding =
   | { readonly kind: "context"; readonly ref: string }
   | { readonly kind: "token"; readonly token: string }
   | { readonly kind: "file"; readonly path: string }
+  | { readonly kind: "files"; readonly paths: readonly string[] }
   | { readonly kind: "record_member"; readonly member: string }
   | { readonly kind: "runtime"; readonly handled_by: string };
 
@@ -175,7 +179,27 @@ export interface PlanStep {
   readonly condition_match?: SelectSpec;
   readonly in_kind?: readonly PlanKin[];
   readonly if_unlisted?: readonly UnlistedProbe[];
+  readonly own?: OwnList;
   readonly after: readonly string[];
+}
+
+export interface OwnList {
+  readonly source: IdentitySource;
+  readonly list: ListEntry;
+  readonly where: readonly SetCondition[];
+}
+
+export interface WrittenList {
+  readonly ref: string;
+  readonly members: readonly string[];
+  readonly files?: readonly string[];
+}
+
+export interface ReadConditions {
+  readonly ref: string;
+  readonly step: string;
+  readonly conditions_in: string;
+  readonly says: string;
 }
 
 export interface FollowUp {
@@ -203,6 +227,9 @@ export interface Plan {
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
   readonly lists: Readonly<Record<string, JsonObject>>;
+  readonly read_conditions: readonly ReadConditions[];
+  readonly written_lists: readonly WrittenList[];
+  readonly without_content: readonly string[];
   readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean; readonly outer?: string; readonly once?: readonly string[] };
   readonly follow_ups: readonly FollowUp[];
   readonly operations: readonly PlannedOperation[];

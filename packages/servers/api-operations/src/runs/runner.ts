@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
-import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -473,6 +473,7 @@ class Execution {
       case "value": return binding.value;
       case "token": return this.token(binding.token, input.ref).value;
       case "file": return new FileReference(binding.path);
+      case "files": return binding.paths.map((path) => new FileReference(path));
       case "select": return binding.token === undefined ? this.run.selections.get(binding.step)?.identities[0] : this.token(binding.token, input.ref, this.sourceOperation(input)).value;
       case "each": return item?.batch_for === input.ref ? item.batch?.identities : this.run.selections.get(input.ref)?.identities;
       case "set": {
@@ -765,6 +766,12 @@ class Execution {
       const meanings = conditions.find((condition) => condition.member === entry.member)?.meanings;
       narrow.set(entry.member, { values: await this.deps.corpus.enumValues(entry.enum_ref), ...(meanings === undefined ? {} : { meanings }) });
     }
+    for (const entry of typedMatch(conditions, source.records)) {
+      if (narrow.has(entry.member)) continue;
+      const condition = conditions.find((candidate) => candidate.member === entry.member)!;
+      if (entry.compare !== compareModes.fixed_values) { narrow.set(entry.member, { compare: entry.compare, values: [] }); continue; }
+      narrow.set(entry.member, { values: condition.values ?? (condition.enum_ref === undefined ? [] : await this.deps.corpus.enumValues(condition.enum_ref)), ...(condition.meanings === undefined ? {} : { meanings: condition.meanings }) });
+    }
     return narrow;
   }
 
@@ -854,9 +861,9 @@ class Execution {
     return this.selection(step, source, read, await this.matching(step, source, read), source.scope === "caller");
   }
 
-  private async matching(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Matching> {
+  private async matching(step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[]): Promise<Matching> {
     const setInput = this.input(step.key);
-    const stated: readonly SetCondition[] = setInput?.binding?.kind === "set" ? setInput.binding.where : [];
+    const stated: readonly SetCondition[] = given ?? (setInput?.binding?.kind === "set" ? setInput.binding.where : []);
     const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
     if (!read.complete) throw this.incomplete(source.collection, read);
     const resolved = new Map<string, JsonValue>();
@@ -1242,13 +1249,19 @@ class Execution {
             if (error instanceof RunStop && error.outcome !== undefined) this.record(item, goal, error.outcome);
             throw error;
           }
+          const whole = read?.records.length;
+          if (read !== undefined && goal.own !== undefined && goal.own.where.length > 0) {
+            const selection = this.selection(goal, goal.own.source, read, await this.matching(goal, goal.own.source, read, goal.own.where), false);
+            this.run.selections.set(goal.key, selection);
+            read = { ...read, records: [...selection.records] };
+          }
           const shown = read === undefined ? undefined : read.records.map((record) => {
             const view = selectedRecord(record, list!.records, this.selected());
             const origin = this.origin(record);
             if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
             return view;
           });
-          const outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!);
+          const outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined);
           this.record(item, goal, outcome);
           if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; }
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
@@ -1318,9 +1331,9 @@ class Execution {
     return Array.isArray(select) ? select.filter((path): path is string => typeof path === "string") : [];
   }
 
-  private listOutcome(read: ListRead, records: readonly unknown[]): InvocationOutcome {
+  private listOutcome(read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
     const shown = typeof this.run.projection.max_items === "number" ? this.run.projection.max_items : limits.read_default_limit;
-    return { status: "completed", sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => this.origin(record) !== undefined).length }) } };
+    return { status: "completed", sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => this.origin(record) !== undefined).length }) } };
   }
 
   private tracked(goal: PlanStep): boolean {

@@ -1,4 +1,5 @@
 {
+  "answer_marker": "from",
   "max_goal_operations": 8,
   "max_answers": 256,
   "max_said_bytes": 4096,

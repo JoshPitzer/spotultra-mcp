@@ -31,7 +31,7 @@ test("every live operation plans with no answers: the plan builds, each set ques
         if (condition.compare === "fixed_values") assert.ok(Array.isArray(condition.values) && condition.values.length > 0, `${id} ${condition.member} has no values`);
       }
     }
-    for (const key of Object.keys(plan.lists ?? {})) assert.ok(plan.questions.some((question) => question.answer_forms.set?.conditions_in === key), `${id}: lists holds ${key}, which no question refers to`);
+    for (const key of Object.keys(plan.lists ?? {})) assert.ok(plan.questions.some((question) => question.answer_forms.set?.conditions_in === key) || (plan.read_conditions ?? []).some((entry) => entry.conditions_in === key), `${id}: lists holds ${key}, which no question refers to`);
   }
   assert.deepEqual(seen.refused, []);
   assert.equal(seen.operations, liveOperations.length);

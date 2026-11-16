@@ -19,6 +19,8 @@
   },
   "or_absent": "or_absent",
   "ordered": ["date", "number"],
+  "match_as": ["date", "number", "fixed_values"],
+  "array_marker": "[]",
   "empty_text": "",
   "date": {
     "day": { "source": "^\\d{4}-\\d{2}-\\d{2}$", "flags": "u" },

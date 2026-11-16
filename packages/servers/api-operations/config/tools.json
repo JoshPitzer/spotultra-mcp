@@ -254,7 +254,8 @@
                   "minItems": 1,
                   "items": {
                     "type": "object"
-                  }
+                  },
+                  "description": "For an input that takes several records: one answer for each record, each with match, id or token. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
                 },
                 "same_as": {
                   "type": "string",
@@ -403,7 +404,8 @@
                   "minItems": 1,
                   "items": {
                     "type": "object"
-                  }
+                  },
+                  "description": "For an input that takes several records: one answer for each record, each with match, id or token. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
                 },
                 "same_as": {
                   "type": "string",

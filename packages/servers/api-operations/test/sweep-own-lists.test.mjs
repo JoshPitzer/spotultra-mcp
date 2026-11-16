@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { corpusRuntime, signal } from "./support/corpus.mjs";
+import { answered } from "./support/driver.mjs";
+import { conditionCase, contractOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { fakeService } from "./support/service.mjs";
+
+const reads = liveOperations.filter((id) => contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1 && valueSourceOf(id).lists[0].conditions.length > 0);
+const supplies = new Set(liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.kind === "identity" && member.source?.operation !== undefined).map((member) => member.source.operation)));
+
+test("every read that returns one list offers conditions on its own records, and takes one generated condition of each kind stated as for a set", async (t) => {
+  const api = await corpusRuntime(t, fakeService());
+  const counts = { offered: 0, planned: 0, kinds: {}, no_id: 0 };
+  for (const id of reads) {
+    const list = valueSourceOf(id).lists[0];
+    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
+    const offer = (bare.read_conditions ?? []).find((entry) => entry.ref === "g1/list");
+    assert.notEqual(offer, undefined, `${id}: no read_conditions`);
+    assert.ok(bare.lists[offer.conditions_in]?.conditions.length > 0, `${id}: the list's conditions are carried`);
+    counts.offered += 1;
+    if (!supplies.has(id)) counts.no_id += 1;
+    const taken = new Set();
+    for (const condition of list.conditions) {
+      const generated = conditionCase(condition, list.records);
+      if (generated === undefined || taken.has(condition.compare)) continue;
+      if (condition.compare === "identity" && condition.resource?.gap !== undefined) continue;
+      taken.add(condition.compare);
+      const said = `which of them have ${generated.said}`;
+      let made;
+      try { made = await answered(api, [id], { set: false, preset: { "g1/list": { from: "person", said, set: { where: { [generated.short]: generated.where } } } } }); }
+      catch (error) { assert.fail(`${id} ${generated.short}: planning threw ${error.code} ${error.message}`); }
+      assert.equal(made.refusal, undefined, `${id} ${generated.short}: ${made.refusal?.code} ${made.refusal?.message}`);
+      assert.equal((made.plan.read_conditions ?? []).length, 0, `${id}: an answered list is no longer offered`);
+      counts.planned += 1;
+      counts.kinds[condition.compare] = (counts.kinds[condition.compare] ?? 0) + 1;
+    }
+    await assert.rejects(operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: { "g1/list": { from: "person", said: "which have none", set: { where: { "no such member": "x" } } } } }), (error) => error.code === "answer_form_invalid" && /may name only these conditions/u.test(error.message), id);
+  }
+  assert.ok(counts.offered >= 200, JSON.stringify(counts));
+  assert.ok(counts.no_id >= 40, `${counts.no_id} lists that supply no ID to any operation take conditions`);
+  for (const kind of ["value", "fixed_values", "identity", "date", "number"]) assert.ok((counts.kinds[kind] ?? 0) >= 20, JSON.stringify(counts));
+  t.diagnostic(JSON.stringify(counts));
+});
+
+test("a read goal with a condition returns only the records that meet it through the real executor, says how the condition was read, and stops with what the list holds when none does", async (t) => {
+  const api = await corpusRuntime(t, fakeService());
+  const counts = { selected: 0, absent: 0, empty: 0 };
+  for (const id of reads) {
+    const list = valueSourceOf(id).lists[0];
+    let plain;
+    try { plain = await answered(api, [id], { set: false }); } catch { continue; }
+    if (plain.refusal !== undefined || !plain.plan.runnable) continue;
+    const whole = await operationHandlers.operation_run(api, { plan_sha256: plain.plan.plan_sha256, goal: plain.goal, answers: plain.answers, max_items: 100 }, signal);
+    if (whole.status !== "completed" || !Array.isArray(whole.result?.records) || whole.result.records.length < 2) continue;
+    const condition = list.conditions.find((entry) => (entry.compare === "value" && entry.basis === undefined || entry.compare === "fixed_values") && !shortMember(list.records, entry.member).includes("[]") && !shortMember(list.records, entry.member).includes(".") && ["string", "boolean"].includes(typeof whole.result.records[0][shortMember(list.records, entry.member)]) && whole.result.records[0][shortMember(list.records, entry.member)] !== whole.result.records[1][shortMember(list.records, entry.member)]);
+    if (condition === undefined) continue;
+    const short = shortMember(list.records, condition.member);
+    const value = whole.result.records[0][short];
+    const run = async (where, said) => {
+      const answers = { ...plain.answers, "g1/list": { from: "person", said, set: { where } } };
+      const plan = await operationHandlers.operation_plan(api, { goal: plain.goal, answers });
+      assert.equal(plan.runnable, true, `${id} ${short}: ${JSON.stringify([plan.questions, plan.blocked]).slice(0, 300)}`);
+      return operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: plain.goal, answers, max_items: 100 }, signal);
+    };
+    const some = await run({ [short]: value }, `which of them have ${String(value)}`);
+    assert.equal(some.status, "completed", `${id} ${short}: ${JSON.stringify(some.stop)}`);
+    assert.ok(some.result.total >= 1 && some.result.total < whole.result.total, `${id} ${short}: ${some.result.total} of ${whole.result.total}`);
+    assert.equal(some.result.records_read, whole.result.total, id);
+    assert.ok(some.result.records.every((record) => String(record[short]).toLowerCase() === String(value).toLowerCase()), `${id} ${short}`);
+    assert.equal(some.conditions_read_as.length, 1, id);
+    assert.match(some.conditions_read_as[0], new RegExp(`^${short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} `, "u"), id);
+    counts.selected += 1;
+    const none = await run({ [short]: { absent: true } }, "which of them have none");
+    assert.ok(none.status === "stopped" && none.stop.reason === "empty_set" || none.status === "completed", `${id} ${short}: ${JSON.stringify(none.stop)}`);
+    counts.absent += 1;
+    if (typeof value === "string" && condition.compare === "value") {
+      const empty = await run({ [short]: "zzyzx nothing has this" }, "which of them have zzyzx nothing has this");
+      assert.deepEqual([empty.status, empty.stop?.reason], ["stopped", "empty_set"], id);
+      assert.match(empty.stop.detail, new RegExp(short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"), id);
+      counts.empty += 1;
+    }
+  }
+  assert.ok(counts.selected >= 60 && counts.empty >= 40, JSON.stringify(counts));
+  t.diagnostic(JSON.stringify(counts));
+});

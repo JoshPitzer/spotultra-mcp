@@ -274,6 +274,15 @@ Added 2026-11-16. A person says "never ran", "no tag", "not assigned", "without 
 - The corpus rules text (group `sets`) states both meanings.
 - **Proof.** The sweep plans `absent` for one condition of every kind on every list (also inside lists of the record) and matches records without the field, with null, with an empty text and with a value; it plans `none` in both forms for every child list (174), and the refusals for a malformed `absent`.
 
+## Three request shapes a plan could not state (third round)
+
+Added 2026-11-16. Each extends a mechanism that existed; none adds a second one.
+
+- **Conditions on the list a read goal returns.** A plan could filter a list only when the list supplied an ID to a goal; 48 of 232 list operations supply none, and a list read as the goal took no condition. A read goal whose operation returns one list now takes a set answer on its own ref (`<goal>/list`): the same condition parser, the same matcher (`matching`, `selection`, `satisfies`), the same sentences and the same stops as a set. The goal step carries the conditions (`own`), the run filters what the goal read returned, and nothing is read twice. The conditions are always applied after reading. The plan offers it under `read_conditions`. 228 lists take it.
+- **One record named by a date, a number or an allowed value.** A person's "the goal that ends on 31 December" could only be a set, which goes to a confirmation for however many match. `match` now also takes the non-array members of the source's list that are date, number or allowed-value conditions, compared as those conditions compare (a day is the whole day in UTC; an allowed value is mapped through its names). More than one match stops with candidates, as `match` always has. The members come from the corpus's own list conditions, so the corpus gained no second list of them; its rules text states the comparison. 259 identity inputs gain such members.
+- **A list the person writes.** A value "for every element" had nothing to give the list its elements, so a definition could not be created from a file in a plan. The existing `each` form takes one object for each element where the list is a list of the request body whose members the person writes; the planner expands it into the members' own inputs, one value for each element, checked as each member is checked, and a file reference per element is a `files` binding. 152 lists in 133 operations are offered under `written_lists`.
+- **A write planned without its content says so** (`without_content`), from the corpus's `content` declaration: the item would be created empty.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

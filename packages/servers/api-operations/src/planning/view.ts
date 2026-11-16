@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "../shared/json.js";
+import { interleave } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanStep } from "./types.js";
 
@@ -50,6 +51,9 @@ export function planView(plan: Plan): JsonObject {
     questions: plan.questions as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
     ...(plan.optional.length ? { optional: plan.optional as unknown as JsonValue } : {}),
+    ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
+    ...(plan.written_lists.length ? { written_lists: { says: planningConfig.texts.written_lists_says, lists: plan.written_lists as unknown as JsonValue } } : {}),
+    ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
     ...conditionForms(plan.lists),
     blocked: plan.blocked as unknown as JsonValue,
   };

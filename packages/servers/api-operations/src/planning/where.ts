@@ -225,6 +225,18 @@ function fragmentsMet(tests: readonly ConditionTest[]): (value: unknown) => bool
   return (value) => typeof value === "string" && checks.every((met) => met(normalized(value)));
 }
 
+export function sameReading(compare: CompareMode, recordValue: unknown, stated: unknown): boolean {
+  const bound = boundOf(compare, stated as JsonValue);
+  const read = reading(compare, recordValue);
+  if (bound === undefined || read === undefined) return false;
+  return bound.until > bound.from ? read >= bound.from && read < bound.until : read === bound.from;
+}
+
+export function typedMatch(conditions: readonly { readonly member: string; readonly compare: CompareMode; readonly child?: unknown }[], records: string): { readonly member: string; readonly compare: CompareMode }[] {
+  const taken: readonly string[] = where.match_as;
+  return conditions.filter((condition) => condition.child === undefined && taken.includes(condition.compare) && !condition.member.slice(records.length).includes(where.array_marker)).map((condition) => ({ member: condition.member, compare: condition.compare }));
+}
+
 export function readable(compare: CompareMode, value: unknown): boolean {
   return reading(compare, value) !== undefined;
 }
