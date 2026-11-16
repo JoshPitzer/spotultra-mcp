@@ -113,10 +113,12 @@ export interface ResponseMember {
   readonly format?: string;
   readonly enum_ref?: number;
   readonly aliases?: readonly string[];
-  readonly coercion?: "canonical_base10_integer_string";
+  readonly coercion?: ScalarCoercion;
   readonly items?: ResponseDescriptor;
   readonly sensitivity?: CredentialSensitivity;
 }
+
+export type ScalarCoercion = "canonical_base10_integer_string" | "canonical_boolean_string";
 
 export interface ResponseDescriptor {
   readonly nullable?: boolean;
@@ -126,7 +128,7 @@ export interface ResponseDescriptor {
   readonly format?: string;
   readonly enum_ref?: number;
   readonly aliases?: readonly string[];
-  readonly coercion?: "canonical_base10_integer_string";
+  readonly coercion?: ScalarCoercion;
   readonly items?: ResponseDescriptor;
   readonly members?: readonly ResponseMember[];
   readonly sensitivity?: CredentialSensitivity;

@@ -73,6 +73,18 @@ The client must tell the user where the file was saved. The client is never aske
 
 `operation_form` lists the statuses that return a file under `file_downloads`.
 
+## A response read against its contract
+
+A response body is read member by member against the contract's response variant for its status. A member the contract does not declare is left out. A declared member must hold a value of its declared type, and a response that does not is refused with `response_contract_violation`, naming the member (`diagnostic.path`); nothing of the body is returned.
+
+A contract can state that the service also writes a member in another form, and the member is then read in either form and returned as its declared type:
+
+- `coercion: canonical_base10_integer_string` on an `integer`: a string holding a base-10 integer.
+- `coercion: canonical_boolean_string` on a `boolean`: a string holding one of the texts in `boolean_strings` of `config/responses/projection.json` (`true`, `false`).
+- `aliases` on any member: other names the member is read under.
+
+A string that is not one of those forms is refused like any other mismatch. The contract loader refuses a `coercion` on a member of another type.
+
 ## Operation identity
 
 An operation is identified by its corpus location `<plane-directory>/<number>`, for example `power-bi/164`. There are no other operation identifiers.

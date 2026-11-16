@@ -273,6 +273,33 @@ async function parametersReply(t, value) {
   return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
 }
 
+test("a coercion is accepted only on a member of the type it converts to, and a member is read in either form", async (t) => {
+  const withMembers = (...members) => ({ ...parameters, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members } }] }] } });
+  const reply = async (members, value) => {
+    const root = await corpus(t, withMembers(...members));
+    const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
+    t.after(() => rm(downloads, { recursive: true, force: true }));
+    const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }) });
+    t.after(() => runtime.close());
+    const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
+    if (form.code === "operation_contract_invalid") return form;
+    return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
+  };
+  const size = { name: "size", type: "integer", always_present: false, coercion: "canonical_base10_integer_string" };
+  const folder = { name: "folder", type: "boolean", always_present: false, coercion: "canonical_boolean_string" };
+  const read = await reply([size, folder], [{ size: "12", folder: "true" }, { size: 12, folder: false }, { size: "-3", folder: "false" }]);
+  assert.equal(read.code, undefined, JSON.stringify(read));
+  assert.deepEqual(read.response.data.value, [{ size: 12, folder: true }, { size: 12, folder: false }, { size: -3, folder: false }]);
+  for (const [value, path] of [[{ folder: "1" }, "folder"], [{ folder: "True" }, "folder"], [{ size: "1e3" }, "size"], [{ size: " 4" }, "size"]]) {
+    const refused = await reply([size, folder], [value]);
+    assert.equal(refused.code, "response_contract_violation", JSON.stringify(value));
+    assert.equal(refused.diagnostic.path, `response:value[0].${path}`);
+  }
+  for (const member of [{ ...size, coercion: "canonical_boolean_string" }, { ...folder, coercion: "canonical_base10_integer_string" }, { name: "label", type: "string", always_present: false, coercion: "canonical_boolean_string" }, { ...folder, coercion: "toString" }]) {
+    assert.equal((await reply([member], [])).code, "operation_contract_invalid", JSON.stringify(member));
+  }
+});
+
 test("a null optional member and a null array item are accepted and kept; a null always-present member is refused", async (t) => {
   const value = [{ name: "a", allowedValues: null }, { name: "b", allowedValues: [null, "2.0"], details: { kind: null } }, { name: "c" }];
   const accepted = await parametersReply(t, value);

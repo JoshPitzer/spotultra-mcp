@@ -1,10 +1,15 @@
 import { scalarMatches } from "../controls/discriminators.js";
-import type { DescriptorType, JsonScalar, RequestDescriptor, RequestDescriptorType, ResponseDescriptor, ScalarType } from "../model/types.js";
+import type { DescriptorType, JsonScalar, RequestDescriptor, RequestDescriptorType, ResponseDescriptor, ScalarCoercion, ScalarType } from "../model/types.js";
 import { CLOSED_KEYS, DESCRIPTOR_TYPES, KEYS, REQUEST_DESCRIPTOR_TYPES, SCALAR_TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isFiniteNumber, isJsonScalar, isNonblankString, isNonnegativeInteger, isPlainJsonArray, optionalString, readOwnDataValue, utf8Bytes } from "../validation/json.js";
 import { validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
+
+const COERCED_TYPES: Readonly<Record<ScalarCoercion, ScalarType>> = {
+  canonical_base10_integer_string: "integer",
+  canonical_boolean_string: "boolean",
+};
 
 export function validateDescriptorMetadata(obj: object): void {
   const enumRef = readOwnDataValue(obj, KEYS.enum_ref);
@@ -105,7 +110,7 @@ export function responseMetadata(
     format?: string;
     enum_ref?: number;
     aliases?: readonly string[];
-    coercion?: "canonical_base10_integer_string";
+    coercion?: ScalarCoercion;
     nullable?: boolean;
     additionalPropertiesType?: ScalarType;
   } = {};
@@ -143,10 +148,11 @@ export function responseMetadata(
   }
   const coercionRaw = readOwnDataValue(obj, KEYS.coercion);
   if (coercionRaw.present) {
-    if (coercionRaw.value !== "canonical_base10_integer_string" || readOwnDataValue(obj, KEYS.type).value !== "integer") {
+    const coercion = coercionRaw.value as ScalarCoercion;
+    if (typeof coercion !== "string" || !Object.hasOwn(COERCED_TYPES, coercion) || readOwnDataValue(obj, KEYS.type).value !== COERCED_TYPES[coercion]) {
       fail();
     }
-    metadata.coercion = "canonical_base10_integer_string";
+    metadata.coercion = coercion;
   }
   return Object.freeze(metadata);
 }

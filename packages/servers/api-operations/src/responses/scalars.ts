@@ -1,4 +1,4 @@
-import type { JsonScalar, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
+import type { JsonScalar, ResponseDescriptor, ResponseMember, ScalarCoercion, ScalarType } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation, NULL_JSON_BYTES } from "./primitives.js";
@@ -6,8 +6,30 @@ import { accountScalar, addScalarBytes, consumeWorkUnit } from "./budget.js";
 import { isPlainJsonObject } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
+import { responsesConfig } from "./config.js";
 
 const canonicalBase10Integer = pattern(shared.patterns.decimal_integer);
+const booleanStrings: Readonly<Record<string, boolean>> = responsesConfig.projection.boolean_strings;
+
+function coerced(coercion: ScalarCoercion | undefined, rawValue: unknown): unknown {
+  if (coercion === undefined || typeof rawValue !== "string") {
+    return rawValue;
+  }
+  if (coercion === "canonical_boolean_string") {
+    if (!Object.hasOwn(booleanStrings, rawValue)) {
+      throw new ContractViolation();
+    }
+    return booleanStrings[rawValue];
+  }
+  if (!canonicalBase10Integer.test(rawValue)) {
+    throw new ContractViolation();
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isSafeInteger(parsed) || String(parsed) !== rawValue) {
+    throw new ContractViolation();
+  }
+  return parsed;
+}
 
 export function projectScalarValue(type: ScalarType, value: unknown, ctx: ProjectionContext): unknown {
   if (type === "string") {
@@ -47,18 +69,7 @@ export function normalizeDescriptorScalar(
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }
-  let normalized = rawValue;
-  if (descriptor.coercion === "canonical_base10_integer_string" && typeof rawValue === "string") {
-    if (!canonicalBase10Integer.test(rawValue)) {
-      throw new ContractViolation();
-    }
-    const parsed = Number(rawValue);
-    if (!Number.isSafeInteger(parsed) || String(parsed) !== rawValue) {
-      throw new ContractViolation();
-    }
-    normalized = parsed;
-  }
-  const projected = projectScalarValue(descriptor.type as ScalarType, normalized, ctx);
+  const projected = projectScalarValue(descriptor.type as ScalarType, coerced(descriptor.coercion, rawValue), ctx);
   if (descriptor.enum_ref !== undefined) {
     const enumDocument = ctx.enums.get(descriptor.enum_ref);
     if (enumDocument === undefined || (enumDocument.closed && !enumDocument.values.some((entry) => entry === projected))) {
@@ -146,18 +157,7 @@ export function projectScalarOrNull(
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }
-  let normalized = rawValue;
-  if (member.coercion === "canonical_base10_integer_string" && typeof rawValue === "string") {
-    if (!canonicalBase10Integer.test(rawValue)) {
-      throw new ContractViolation();
-    }
-    const parsed = Number(rawValue);
-    if (!Number.isSafeInteger(parsed) || String(parsed) !== rawValue) {
-      throw new ContractViolation();
-    }
-    normalized = parsed;
-  }
-  const projected = projectScalarValue(member.type as ScalarType, normalized, ctx);
+  const projected = projectScalarValue(member.type as ScalarType, coerced(member.coercion, rawValue), ctx);
   if (member.enum_ref !== undefined) {
     const enumDocument = ctx.enums.get(member.enum_ref);
     if (enumDocument === undefined) {
