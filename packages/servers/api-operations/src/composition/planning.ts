@@ -104,6 +104,11 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       };
     },
     valueSource: (id: string) => layer.operation(id),
+    readOnPath(id: string) {
+      const written = catalog.list().find((candidate) => candidate.id === id);
+      const read = written === undefined ? undefined : catalog.list().find((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === "read" && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
+      return read === undefined ? undefined : this.operation(read.id);
+    },
     enumValues(ref: number) {
       if (!enums.has(ref)) enums.set(ref, readEnum(ref));
       return enums.get(ref)!;

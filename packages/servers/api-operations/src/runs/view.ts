@@ -198,7 +198,8 @@ function itemView(run: RunState, item: RunItem, targets: Targets): JsonObject {
   const answered = [...item.steps.entries()].flatMap(([step, result]) => {
     const response = result.result?.response;
     const headers = isObject(response) && isObject(response.headers) ? response.headers : {};
-    return ending.includes(result.outcome) && Object.keys(headers).length ? [{ step, http_status: result.http_status ?? null, headers: json(headers) }] : [];
+    const absent = isObject(response) && Array.isArray(response.headers_not_sent) ? response.headers_not_sent : [];
+    return ending.includes(result.outcome) && (Object.keys(headers).length || absent.length) ? [{ step, http_status: result.http_status ?? null, ...(Object.keys(headers).length ? { headers: json(headers) } : {}), ...(absent.length ? { headers_not_sent: json(absent) } : {}) }] : [];
   });
   return {
     ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),

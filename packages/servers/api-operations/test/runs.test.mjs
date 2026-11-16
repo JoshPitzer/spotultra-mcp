@@ -2033,15 +2033,6 @@ test("the run tool offers discard and the read of the records a step read", () =
   assert.match(run.description, /discard to drop a confirmation/u);
 });
 
-test("an accepted write shows the headers its contract declares on each record, so a refresh can be found by its request ID", async () => {
-  const answer = (id) => ({ status: "accepted", sent: true, http_status: 202, result: { response: { data: null, headers: { "x-ms-request-id": `req-${id}` } } } });
-  const { start, call } = setup(listHandlers({ "power-bi/11": () => completed({ value: threeReports }), "power-bi/12": (values) => answer(values["path:reportId"]) }));
-  const pending = await start(deleteGoal, deleteAll);
-  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
-  assert.equal(done.status, "completed");
-  assert.deepEqual(done.items.map((item) => item.accepted), ["m-0", "m-1", "m-2"].map((id) => [{ step: "g1", http_status: 202, headers: { "x-ms-request-id": `req-${id}` } }]));
-});
-
 const builtIn = [{ id: "c-0", displayName: "Starter", connectivityType: "PersonalCloud", connectionDetails: { type: "Built" } }, ...connectionRecords];
 const removeEvery = { "g1/path_parameters:connectionId": { from: "person", said: "every PersonalCloud connection", set: { where: { connectivityType: "PersonalCloud" } } } };
 

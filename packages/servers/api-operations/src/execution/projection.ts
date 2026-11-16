@@ -59,11 +59,19 @@ export function projectHeaders(contract: LoadedOperationContract, response: Life
   return result;
 }
 
+export function absentHeaders(contract: LoadedOperationContract, response: LifecycleResponse, status = response.status): readonly string[] {
+  const variant = contract.responseVariants.find((candidate) => candidate.status === status);
+  if (variant === undefined || !projection.absent_headers_named_for.includes(variant.lifecycle.kind)) return [];
+  const sent = new Set(Object.keys(response.headers).map((name) => name.toLowerCase()));
+  return (variant.headers ?? []).filter((member) => !member.name.endsWith(shared.http.response_header_wildcard_suffix) && !sent.has(member.name.toLowerCase())).map((member) => member.name);
+}
+
 export function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly wire_policy?: Readonly<Record<string, unknown>> } = {}): Readonly<Record<string, unknown>> {
   const status = options.status ?? response.status;
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) throw new OperationExecutorError(codes.response_contract_violation);
   const headers = projectHeaders(contract, response, status);
+  const absent = absentHeaders(contract, response, status);
   if (contract.method === "HEAD" || responseWirePolicy(options.wire_policy).response_body === "none") return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
   let body = response.body;
   if (variant.wireFormat === shared.xml.wire_format && variant.root) {
@@ -83,6 +91,7 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
   return {
     data: "data" in result ? result.data : null,
     ...(Object.keys(headers).length ? { headers } : {}),
+    ...(absent.length ? { headers_not_sent: absent } : {}),
     truncated: result.truncated.length > 0,
     truncated_paths: result.truncated,
     projection_outcome: result.outcome,

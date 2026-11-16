@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { corpusRoot } from "./support/corpus.mjs";
 
-const corpusRoot = process.env.SPOTULTRA_TEST_CORPUS_ROOT;
-const skip = corpusRoot === undefined ? "set SPOTULTRA_TEST_CORPUS_ROOT to a corpus release that publishes value sources" : false;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const ids = {
   abc: "aaaaaaaa-0000-4000-8000-000000000001",
@@ -39,10 +41,13 @@ function stubFetch(calls, options = {}) {
 }
 
 async function runtime(calls, options = {}) {
-  return createApiOperationsRuntime({
-    corpus_root: corpusRoot, invocation: async () => context,
+  const downloads = await mkdtemp(join(tmpdir(), "corpus-test-downloads-"));
+  const api = await createApiOperationsRuntime({
+    corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context,
     credentials: { acquire: async () => "test-token" }, fetch: stubFetch(calls, options),
   });
+  const close = api.close.bind(api);
+  return { ...api, close: async () => { await close(); await rm(downloads, { recursive: true, force: true }); } };
 }
 
 const moveGoal = { operations: ["fabric/347"], need: { said: "move every report in workspace ABC into the Archive folder" } };
@@ -53,7 +58,7 @@ const moveAnswers = {
 };
 const moveValues = { "path:workspaceId": ids.abc, "body:targetFolderId": ids.archive, "body:items": [ids.sales, ids.costs] };
 
-test("the corpus's value sources are read and shown with an operation's form", { skip }, async (t) => {
+test("the corpus's value sources are read and shown with an operation's form", async (t) => {
   const calls = [];
   const api = await runtime(calls);
   t.after(() => api.close());
@@ -64,7 +69,7 @@ test("the corpus's value sources are read and shown with an operation's form", {
   assert.equal(calls.length, 0);
 });
 
-test("a planned bulk move reads every list through the executor, then writes once after confirmation", { skip }, async (t) => {
+test("a planned bulk move reads every list through the executor, then writes once after confirmation", async (t) => {
   const calls = [];
   const api = await runtime(calls);
   t.after(() => api.close());
@@ -91,7 +96,7 @@ test("a planned bulk move reads every list through the executor, then writes onc
   assert.deepEqual(posts[0].body, { targetFolderId: ids.archive, items: [ids.sales, ids.costs] });
 });
 
-test("the operation form leaves out the superseded value-directory instructions when value sources are available", { skip }, async (t) => {
+test("the operation form leaves out the superseded value-directory instructions when value sources are available", async (t) => {
   const api = await runtime([]);
   t.after(() => api.close());
   const form = await operationHandlers.operation_form(api, { id: "fabric/347" });
@@ -101,7 +106,7 @@ test("the operation form leaves out the superseded value-directory instructions 
   assert.equal(Object.hasOwn(described.form, "instructions"), false);
 });
 
-test("a write with an uncertain outcome in a run is refused by a later run and by the single-operation path", { skip }, async (t) => {
+test("a write with an uncertain outcome in a run is refused by a later run and by the single-operation path", async (t) => {
   const calls = [];
   const api = await runtime(calls, { dropWrites: true });
   t.after(() => api.close());
@@ -122,7 +127,7 @@ test("a write with an uncertain outcome in a run is refused by a later run and b
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
 });
 
-test("a write with an uncertain outcome on the single-operation path is refused by a later compose and by a run", { skip }, async (t) => {
+test("a write with an uncertain outcome on the single-operation path is refused by a later compose and by a run", async (t) => {
   const calls = [];
   const api = await runtime(calls, { dropWrites: true });
   t.after(() => api.close());

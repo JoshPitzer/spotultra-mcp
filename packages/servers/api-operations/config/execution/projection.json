@@ -1,4 +1,11 @@
 {
-  "header_boolean": { "source": "^(?:true|false)$", "flags": "iu" },
-  "headers_only_outcome": "headers"
+  "header_boolean": {
+    "source": "^(?:true|false)$",
+    "flags": "iu"
+  },
+  "headers_only_outcome": "headers",
+  "absent_headers_named_for": [
+    "accepted_untrackable",
+    "accepted_with_reconciliation_read"
+  ]
 }

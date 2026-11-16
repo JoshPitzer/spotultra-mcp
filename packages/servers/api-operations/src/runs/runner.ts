@@ -1296,7 +1296,8 @@ class Execution {
   }
 
   private record(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
-    const note = outcome.status === "uncertain" ? texts.uncertain : outcome.status === "accepted" ? texts.accepted : undefined;
+    const reader = outcome.status === "accepted" ? this.deps.corpus.readOnPath?.(goal.operation) : undefined;
+    const note = outcome.status === "uncertain" ? texts.uncertain : outcome.status === "accepted" ? texts.accepted + (reader === undefined ? "" : interleave(texts.accepted_read_from, [reader.id, reader.name])) : undefined;
     const carried = this.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
     item.steps.set(goal.key, {
       outcome: outcome.status,

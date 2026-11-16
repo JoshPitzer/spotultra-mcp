@@ -594,5 +594,10 @@
     "; this named record is one: ",
     ". Why: ",
     " Nothing was sent."
+  ],
+  "accepted_read_from": [
+    " The operation that reads what this one starts is ",
+    " (",
+    "), on the same path."
   ]
 }
