@@ -56,7 +56,7 @@ const byResumeToken: Mode = async (parts, input, context, observation, signal) =
   requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
   await verifyLinkedDigests(ticket.linked, parts.resolver);
   const plan = { operation, policy: ticket.policy, linked: ticket.linked };
-  return continueLifecycle(parts, plan, ticket.tracking.request, ticket.variant_status, { resume: ticket.tracking }, context, observation, signal);
+  return continueLifecycle(parts, plan, ticket.tracking.request, ticket.variant_status, { resume: ticket.tracking, once: input.wait_for_completion === false }, context, observation, signal);
 };
 
 const byOperationId: Mode = async (parts, input, context, observation, signal) => {
@@ -68,7 +68,7 @@ const byOperationId: Mode = async (parts, input, context, observation, signal) =
   if (!variant) throw new OperationExecutorError(shared.codes.lro_not_declared);
   const plan = { operation, policy: responsePolicy(input, parts.input), linked: {} };
   const request = { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
-  return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId }, context, observation, signal);
+  return continueLifecycle(parts, plan, request, variant.status, { operation_id: operationId, once: input.wait_for_completion === false }, context, observation, signal);
 };
 
 function mode(input: Record<string, unknown>): Mode {

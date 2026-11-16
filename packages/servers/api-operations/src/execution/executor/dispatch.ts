@@ -13,6 +13,7 @@ import { describeStored } from "./stored.js";
 export interface Continuation {
   readonly operation_id?: string;
   readonly resume?: ReconciliationTracking;
+  readonly once?: boolean;
 }
 
 function lane(operation: ResolvedOperation): "delegated" | "application" {

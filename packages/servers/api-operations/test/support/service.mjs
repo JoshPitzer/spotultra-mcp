@@ -41,6 +41,11 @@ function bodyOf(variant, whole, page = 0) {
   return body;
 }
 
+export function answerBody(contract, status) {
+  const variant = contract.response.variants.find((candidate) => candidate.status === status);
+  return variant === undefined ? undefined : bodyOf(variant, true);
+}
+
 export function variantFor(contract, prefer = [200, 201, 204, 206, 202]) {
   const statuses = contract.response.variants.map((variant) => variant.status);
   const status = prefer.find((candidate) => statuses.includes(candidate));

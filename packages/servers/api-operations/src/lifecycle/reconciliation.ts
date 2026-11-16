@@ -93,7 +93,8 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     ...extra,
   });
   if (input.defer_polling === true) return pending(stopReasons.accepted_deferred);
-  let wait = input.resume !== undefined || definition.target !== undefined;
+  const once = input.single_poll === true;
+  let wait = !once && (input.resume !== undefined || definition.target !== undefined);
   for (;;) {
     if (polls >= input.limits.max_polls) return pending(stopReasons.max_polls);
     let time: number;
@@ -118,6 +119,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     if (!state.present) return pending(stopReasons.poll_response_invalid);
     if (expected.pendingValues.some((value) => value === state.value)) {
       delayMs = definition.target === undefined || definition.target.retryAfterHeader !== undefined ? delay(response, input.limits, retryHeader) : input.limits.default_delay_ms;
+      if (once) return pending(stopReasons.checked_once);
       wait = true;
       continue;
     }

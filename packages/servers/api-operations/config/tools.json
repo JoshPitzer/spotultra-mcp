@@ -713,7 +713,7 @@
     {
       "key": "operation_send",
       "name": "operation_send",
-      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved.",
+      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads; with wait_for_completion false it performs one. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. When the response is a file, it is saved under the user's spotultra-data/downloads folder and the result's download gives its absolute path, filename, media_type, sha256 and bytes; tell the user where the file was saved.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -743,7 +743,8 @@
             "minLength": 1
           },
           "wait_for_completion": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "false: do not wait. On a first send (a digest, or id with input) return as soon as the service has accepted the request, with no follow-up read (stop_reason accepted_deferred). With resume_token or lro_operation_id make exactly one status read now, without pausing, and return what it shows: completed with the result, failed, or in_progress (stop_reason checked_once) with what is needed to ask again. true or absent: follow the operation with its declared reads until it ends or a time or poll limit stops the wait. It changes nothing for an operation that is complete in its first response."
           },
           "select": {
             "type": "array",

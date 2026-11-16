@@ -10,6 +10,7 @@ export interface FabricLroInput extends LifecycleInput {
   readonly policy: FabricLroPolicy;
   readonly operation_id?: string;
   readonly defer_polling?: boolean;
+  readonly single_poll?: boolean;
 }
 
 function placeholderPieces(template: string, token: string): readonly [string, string] {
@@ -84,15 +85,16 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     ...extra,
   });
   if (input.defer_polling === true) return result("in_progress", stopReasons.accepted_deferred, false, false);
+  const once = input.single_poll === true;
   for (;;) {
     if (polls >= input.limits.max_polls) return result("in_progress", stopReasons.max_polls, false, false);
     let time: number;
     try { time = now(); } catch { return result("in_progress", stopReasons.time_limit, false, false); }
-    if (time < started || time - started + delayMs >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
+    if (time < started || time - started + (once ? 0 : delayMs) >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
     let url: string;
     let signal: AbortSignal;
     try {
-      await pause(delayMs, input);
+      if (!once) await pause(delayMs, input);
       active(input.signal);
       const beforeDispatch = now();
       if (beforeDispatch < started || beforeDispatch - started >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
@@ -109,6 +111,7 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     if (!state.present) return result("in_progress", stopReasons.poll_response_invalid, false, false);
     if (input.policy.pending_values.some((value) => value === state.value)) {
       delayMs = delay(response, input.limits, shared.http.headers.retry_after);
+      if (once) return result("in_progress", stopReasons.checked_once, false, false);
       continue;
     }
     const failed = input.policy.failed_values.some((value) => value === state.value);

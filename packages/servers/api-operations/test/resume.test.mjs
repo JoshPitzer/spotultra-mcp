@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
+import { answerBody, fakeService } from "./support/service.mjs";
+
+const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
+const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
+const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
+const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);
+const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined);
+const statusPath = policy.status_path_template.replace(policy.operation_id_placeholder, guid(7));
+const quick = settings.lifecycle.min_delay_ms;
+
+function longRunningService(calls, state) {
+  return async (url, init) => {
+    const target = new URL(url);
+    calls.push(`${init.method} ${target.pathname}`);
+    if (target.pathname === `${statusPath}/result`) return json(state.result);
+    if (target.pathname === statusPath) return json({ status: state.statuses.length > 1 ? state.statuses.shift() : state.statuses[0] }, 200, { "retry-after": "1" });
+    return json({ error: { code: "NotExpected" } }, 404);
+  };
+}
+
+test("a long-running operation resumed by its operation id with wait_for_completion false is read exactly once, without a pause, for every operation the corpus declares long-running", async (t) => {
+  assert.ok(followed.length >= 150, `${followed.length} long-running operations`);
+  const calls = [];
+  const state = { statuses: ["Running"], result: {} };
+  const api = await corpusRuntime(t, longRunningService(calls, state));
+  let withResult = 0;
+  for (const id of followed) {
+    const request = { id, operation_sha256: api.catalog.entry(id).contract_sha256, lro_operation_id: guid(7), wait_for_completion: false };
+    const expected = lifecycleOf(id, "fabric_core_lro").lifecycle.result_status;
+    for (const pending of policy.pending_values) {
+      state.statuses = [pending];
+      calls.length = 0;
+      const started = Date.now();
+      const reply = await operationHandlers.operation_send(api, request, signal);
+      assert.deepEqual([reply.outcome, reply.stop_reason, reply.polls_fetched, reply.follow_up_requests], ["in_progress", "checked_once", 1, 1], `${id} ${pending}: ${JSON.stringify(reply.code)}`);
+      assert.deepEqual(calls, [`GET ${statusPath}`], id);
+      assert.equal(reply.operation_id, guid(7));
+      assert.ok(reply.retry_after_ms >= quick, `${id} says when to ask again`);
+      assert.ok(Date.now() - started < quick, `${id} answered without pausing`);
+    }
+    state.statuses = policy.failed_values.slice(0, 1);
+    calls.length = 0;
+    const failed = await operationHandlers.operation_send(api, request, signal);
+    assert.deepEqual([failed.outcome, failed.stop_reason, calls.length], ["failed", "operation_failed", 1], id);
+    state.statuses = policy.succeeded_values.slice(0, 1);
+    state.result = expected === undefined ? {} : answerBody(contractOf(id), expected) ?? {};
+    calls.length = 0;
+    const started = Date.now();
+    const succeeded = await operationHandlers.operation_send(api, request, signal);
+    assert.ok(Date.now() - started < quick, `${id} fetched its result without pausing`);
+    if (expected === undefined) assert.deepEqual([succeeded.outcome, succeeded.stop_reason, calls.length], ["completed", "succeeded_no_result", 1], id);
+    else {
+      assert.deepEqual(calls, [`GET ${statusPath}`, `GET ${statusPath}/result`], id);
+      assert.notEqual(succeeded.outcome, "in_progress", id);
+      withResult += 1;
+    }
+  }
+  t.diagnostic(`${followed.length} long-running operations, ${withResult} with a result`);
+  assert.ok(withResult >= 100, `${withResult} operations return a result`);
+});
+
+test("without the flag, and with it true, a resume keeps reading until the operation ends", async (t) => {
+  const id = followed.find((candidate) => lifecycleOf(candidate, "fabric_core_lro").lifecycle.result_status === undefined);
+  for (const flag of [{}, { wait_for_completion: true }]) {
+    const calls = [];
+    const api = await corpusRuntime(t, longRunningService(calls, { statuses: ["Running", "Succeeded"], result: {} }));
+    const reply = await operationHandlers.operation_send(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, lro_operation_id: guid(7), ...flag }, signal);
+    assert.deepEqual([reply.outcome, reply.polls_fetched, calls.length], ["completed", 2, 2], JSON.stringify(flag));
+  }
+});
+
+function readOf(id) {
+  const lifecycle = lifecycleOf(id, "accepted_with_reconciliation_read").lifecycle;
+  return lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && candidate.disposition === undefined);
+}
+
+function locationFor(read, input) {
+  const contract = contractOf(`${read.plane.toLowerCase()}/${read.spotultra_id}`);
+  const bound = Object.fromEntries(read.bindings.filter((binding) => binding.to.startsWith("path:") && input[binding.from] !== undefined).map((binding) => [binding.to.slice("path:".length), input[binding.from]]));
+  return `https://${contract.host}${contract.path.replace(/\{([^}]+)\}/gu, (_whole, name) => encodeURIComponent(bound[name] ?? guid(9)))}`;
+}
+
+test("a write followed by a read of another operation: sent with wait_for_completion false it is not followed, and resumed with it false it is read exactly once, for every such write the corpus declares", async (t) => {
+  assert.ok(reconciled.length >= 10, `${reconciled.length} writes are followed by a read`);
+  const calls = [];
+  const state = {};
+  const service = fakeService();
+  const api = await corpusRuntime(t, async (url, init) => {
+    calls.push(`${init.method} ${new URL(url).pathname}`);
+    if (init.method !== "GET") return json(undefined, 202, { location: state.location, "retry-after": "1" });
+    const body = await (await service(url, init)).json();
+    setDotted(body, state.path, state.value);
+    return json(body, 200, { "retry-after": "1" });
+  });
+  const proven = [];
+  const skipped = [];
+  for (const id of reconciled) {
+    const read = readOf(id);
+    const form = await operationHandlers.operation_form(api, { id });
+    const input = {};
+    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
+    const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
+    if (read === undefined || composed.digest === undefined) { skipped.push(id); continue; }
+    Object.assign(state, { location: locationFor(read, input), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    calls.length = 0;
+    const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
+    if (sent.resume_token === undefined) { skipped.push(id); continue; }
+    assert.deepEqual([sent.outcome, sent.stop_reason, sent.follow_up_requests, calls.length], ["in_progress", "accepted_deferred", 0, 1], id);
+    calls.length = 0;
+    let started = Date.now();
+    const pending = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
+    assert.deepEqual([pending.outcome, pending.stop_reason, pending.polls_fetched, calls.length], ["in_progress", "checked_once", 1, 1], `${id}: ${JSON.stringify(pending.code)}`);
+    assert.equal(calls[0], `GET ${new URL(state.location).pathname}`);
+    assert.ok(Date.now() - started < quick, `${id} answered without pausing`);
+    assert.equal(typeof pending.resume_token, "string");
+    assert.notEqual(pending.resume_token, sent.resume_token);
+    state.value = read.completion.succeeded_values[0];
+    calls.length = 0;
+    started = Date.now();
+    const done = await operationHandlers.operation_send(api, { resume_token: pending.resume_token, wait_for_completion: false }, signal);
+    assert.equal(calls.length, 1, id);
+    assert.ok(Date.now() - started < quick, `${id} answered without pausing`);
+    assert.notEqual(done.outcome, "in_progress", `${id}: ${JSON.stringify(done.code)}`);
+    assert.equal(done.resume_token, undefined);
+    proven.push(id);
+  }
+  t.diagnostic(`read once on resume: ${proven.length} of ${reconciled.length}; not composed or not tracked: ${skipped.join(", ") || "none"}`);
+  assert.ok(proven.length >= reconciled.length - 2, `proven ${proven.length} of ${reconciled.length}; not composed or not tracked: ${skipped.join(", ")}`);
+});

@@ -41,7 +41,7 @@ export function contractStatus(operation: ResolvedOperation, observed: number): 
   return observed;
 }
 
-export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
+export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
   const status = contractStatus(operation, response.status);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
@@ -55,10 +55,10 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   if (variant.lifecycle.kind === "fabric_core_lro") {
     const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];
     if (!policy || typeof policy !== "object") throw new OperationExecutorError(codes.lifecycle_configuration_required);
-    return pollFabricOperation({ ...shared, policy: policy as unknown as FabricLroPolicy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}) });
+    return pollFabricOperation({ ...shared, policy: policy as unknown as FabricLroPolicy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
   }
   if (variant.lifecycle.kind === "accepted_with_reconciliation_read") {
-    return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
+    return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
   }
   if (variant.lifecycle.kind === "accepted_untrackable") return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
   if (variant.pagination) return followPagination(shared);

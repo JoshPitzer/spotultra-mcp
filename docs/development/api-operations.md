@@ -103,6 +103,19 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 | `operation_plan` | Compute the backward chain for a goal from the corpus's value sources: steps, where every input's value comes from, open questions and blocked inputs. Offline. |
 | `operation_run` | Run a plan with no open questions: read lists to their end, match, carry values between steps, repeat per record, and stop for answers and for confirmation before any write. Continue, answer, confirm or read held results by `run_id`. |
 
+### Waiting for an operation to end
+
+`operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. It stops when the operation ends or at `lifecycle.max_polls` or `lifecycle.max_duration_ms` (`config/execution/settings.json`), pausing between reads as the service asks. A reply that is still `in_progress` carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.
+
+`wait_for_completion: false` means do not wait, on every path:
+
+| Sent with | What happens | `stop_reason` while not ended |
+| --- | --- | --- |
+| a digest, or `id` with `input` | The reply is given as soon as the service has accepted the request. No follow-up read is made. | `accepted_deferred` |
+| `resume_token` or `lro_operation_id` | Exactly one status read is made at once, with no pause before it. The reply is what that read shows: completed (a long-running operation's result is fetched in the same call), failed, or still `in_progress` with a new `resume_token` where one is used. | `checked_once` |
+
+With the flag absent or `true`, both paths read until the operation ends or a limit stops them. The flag changes nothing for an operation that is complete in its first response. A run has no such flag: it follows each step to the limits and holds a step that has not ended.
+
 ### Limits in the tool schemas
 
 A tool's advertised input schema states the range of every bounded input, and the number comes from the configuration that owns the limit, never from the schema file. In `config/tools.json` a schema keyword whose value is `{ "$limit": "<owner>.<name>" }` (`limit_reference` and `owner_separator` in `config/server/schema.json`) is replaced by that number when the server registers its tools (`src/server/schemas.ts`); a name no owner holds stops the server from starting. The owners are `catalog` (`config/catalog/limits.json`), `projection` (`limits.projection` in `config/execution/settings.json`) and `planning` (`config/planning/limits.json`).
