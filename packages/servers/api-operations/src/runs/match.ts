@@ -1,4 +1,4 @@
-import { excludesValues, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
+import { absentOnly, excludesValues, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
 import { collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
@@ -136,8 +136,15 @@ export function satisfies(record: unknown, records: string, conditions: readonly
     if (parts === undefined) return false;
     if ((condition.alternatives?.of ?? []).some((alternative) => !decided(alternative, resolved))) return false;
     const entry = { parts, test: conditionTest(condition, resolved) };
-    if (!excludesValues(condition.alternatives?.operator)) tests.push(entry);
-    else if (allMet(record, [entry])) return false;
+    if (excludesValues(condition.alternatives?.operator)) { if (allMet(record, [entry])) return false; continue; }
+    if (condition.tests !== undefined && isArrayMember(condition.member.slice(records.length)) && entry.test(undefined)) {
+      const present = valuesAt(record, parts).filter((value) => value !== undefined && value !== null);
+      if (present.length === 0) continue;
+      if (!present.some((value) => entry.test(value) && !absentOnly(condition))) return false;
+      tests.push({ parts, test: (value) => value !== undefined && value !== null && entry.test(value) });
+      continue;
+    }
+    tests.push(entry);
   }
   return allMet(record, tests);
 }

@@ -20,7 +20,7 @@ async function send(api, id, input) {
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {
   const answers = [{ "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: "https://api.powerbi.com/v1.0/myorg/datasets/x/refreshes/eeeeeeee-0000-4000-8000-000000000009" }, { requestid: "not-declared" }];
   const api = await corpusRuntime(t, async () => json(undefined, 202, answers.shift()));
-  const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:notifyOption": "NoNotification", "body:type": "Full" });
+  const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:type": "Full" });
   assert.equal(enhanced.outcome, "accepted_untrackable");
   assert.deepEqual(enhanced.response.headers, { location: "https://api.powerbi.com/v1.0/myorg/datasets/x/refreshes/eeeeeeee-0000-4000-8000-000000000009", "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009" });
   assert.equal(enhanced.response.headers_not_sent, undefined);

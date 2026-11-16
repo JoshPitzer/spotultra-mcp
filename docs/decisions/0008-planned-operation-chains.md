@@ -185,6 +185,27 @@ Added 2026-11-16 after the case 4 to 13 tests.
 - **A value of `any_of` or `none_of` is recorded as applied after reading**, and so is the condition that holds them, with no `filter`: neither is ever sent as the list's filter.
 - **Search results are ranked.** A word found in the operation's name counts more than one found in its summary or search terms, and that more than one found only in its path or elsewhere; equal scores keep catalogue order and retired operations stay last. The weights are `weights` in `config/catalog/search.json`.
 
+## Tests across the whole corpus, and what they found
+
+Added 2026-11-16 in the second remediation round. Until then every run test used a hand-made invoker and hand-made fixtures, and the five tests over the real corpus were skipped unless an environment variable was set. A fixture can hold whatever shape a test expects, which is how a reply shape the executor never produces passed its test.
+
+- **Where the tests find the corpus.** `test/support/settings.json` names the sibling checkout of the corpus repository by a path relative to this repository, overridable by `SPOTULTRA_TEST_CORPUS_ROOT`. A missing corpus fails the tests with a sentence saying where it was looked for; nothing is skipped. This is a test setting; the product's own corpus resolution is unchanged.
+- **Sweeps** take their cases from the corpus, never from a list of tested operations:
+  - every condition of every list a set can be selected from (about 2,100, inside up to three arrays) is planned and then matched against generated records: a record holding the value is selected, one holding another value or none is not, and the opposite form (`none_of`, or `absent` for a date or number) selects the reverse;
+  - every child-list condition is planned with a condition of its child list, for lists bound by one, two and three inputs;
+  - every live operation is planned with no answers;
+  - every write is answered with generated values and run through the real executor against a generated service that answers from each operation's own contract: it must say why it cannot run or reach its confirmation, and each confirmation is then carried out;
+  - every content pair is proposed by a plan and copied by reference through the executor;
+  - child lists of each context size and lists of each paging kind are run through the executor.
+- **Defects the sweeps found**, none in a shape a tester had used, each fixed by rule:
+  1. `absent`, or a bound with `or_absent`, on a date or number inside an array did not select a record whose array was missing or empty, because "some element" can never hold for no elements. Now a record with no value in any element meets it, `absent` alone is met only then, and a bound is met by an element that has a value.
+  2. A request can need an input, or a wrapper object, whose members the corpus all marks optional: the parts of a definition update, the `artifacts` of a label assignment, the `value` of a refresh schedule (45 required inputs and the wrappers of 107 contracts). The plan asked nothing, called itself runnable, and failed when the request was composed. The form now tells the planner which inputs and wrappers the request cannot be sent without (`required_groups`), and one with nothing given becomes a question that lists, under `one_of`, the inputs able to fill it.
+  3. A value given once for every element of a list inside a list (`tables[].columns[].name`) passed the plan's check when the outer list had its elements and the inner one had none, and stopped the run. The check now looks at every level.
+  4. A record named for an input whose list is read under each record of the set was looked up once, with nothing bound for the set's record, and the read could not be composed. Such a plan is now blocked with the reason.
+  5. A content pair whose input stands under a choice (a schedule's configuration) was never proposed, because the choice was still open. Copied content now settles a choice it covers, unless the person answered the choice.
+  6. Both refresh contracts in the corpus required `notifyOption`, so an enhanced refresh could not be composed; corrected in the corpus from the spec copy's own description.
+- **What the sweeps do not prove.** The generated service answers from the contract, so it cannot show how Microsoft's service differs from its contract; that is what tenant tests are for. About 60 of 648 writes do not reach a confirmation with generated values (a required pattern, a binary body, a runtime value this server does not handle, a gap); each says why.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

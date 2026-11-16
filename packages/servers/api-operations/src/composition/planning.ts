@@ -13,6 +13,7 @@ import { planningConfig } from "../planning/config.js";
 interface FormSlot {
   readonly key?: unknown;
   readonly server_owned?: unknown;
+  readonly required?: unknown;
   readonly descriptor?: ResolvedDescriptor;
 }
 
@@ -54,7 +55,14 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       validateValue(value, descriptor, key, member, found, executorSettings.limits.requests);
       return found.map((violation) => { const stated = expected(descriptor, violation); return { code: violation.code, ...(violation.bound === undefined ? {} : { bound: violation.bound }), ...(stated === undefined ? {} : { expected: stated }) }; });
     };
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), violations });
+    const section = Object.entries(sourcesConfig.addresses.request_sections);
+    const member = (key: string): string => { const at = key.indexOf(sourcesConfig.addresses.separator); const name = section.find(([, location]) => location === key.slice(0, at))?.[0] ?? key.slice(0, at); return name + key.slice(at); };
+    const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];
+    const groups = [
+      ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: member(slot.key as string), always: true })),
+      ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: member(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === planningConfig.refs.wrapper_always })),
+    ];
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

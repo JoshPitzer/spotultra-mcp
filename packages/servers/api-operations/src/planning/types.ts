@@ -228,9 +228,15 @@ export interface ValueViolation {
   readonly expected?: string;
 }
 
+export interface RequiredGroup {
+  readonly address: string;
+  readonly always: boolean;
+}
+
 export interface PlanningForm {
   readonly slot_keys: ReadonlySet<string>;
   readonly server_keys: ReadonlySet<string>;
+  readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
 }
 

@@ -147,5 +147,18 @@
     " (",
     ")"
   ],
-  "file_says": "A text too long to pass in an answer can be taken from a file the person names: answer with {\"from\":\"person\",\"said\":\"...\",\"file\":\"<path>\"} in place of value. The file must be inside the user's spotultra-data folder (give its path inside that folder); the server reads it, encodes it as the input's contract asks, and shows it in the confirmation by path, size and SHA-256, never by its content."
+  "file_says": "A text too long to pass in an answer can be taken from a file the person names: answer with {\"from\":\"person\",\"said\":\"...\",\"file\":\"<path>\"} in place of value. The file must be inside the user's spotultra-data folder (give its path inside that folder); the server reads it, encodes it as the input's contract asks, and shows it in the confirmation by path, size and SHA-256, never by its content.",
+  "required_group_ask": [
+    "The request needs ",
+    " and nothing was given for it. Answer at least one of the inputs listed under one_of, from the person's words; each is described under optional. This question has no answer of its own."
+  ],
+  "blocked_required_group": [
+    "The request needs ",
+    ", and no input of this plan can supply it."
+  ],
+  "blocked_lookup_under_set": [
+    "The record named for ",
+    " is in a list that is read under each record of the set ",
+    " so one lookup cannot find it for all of them. Name one record where the set is, or give this record by a set as well where its input takes one, or plan each record of the set as its own run."
+  ]
 }

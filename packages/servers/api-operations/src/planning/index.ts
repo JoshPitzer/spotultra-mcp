@@ -1,7 +1,7 @@
 export { buildPlan, goalsBefore } from "./build.js";
 export { parsePlanRequest } from "./request.js";
 export { mapAllowedValue, sameName, statedIn, normalized } from "./words.js";
-export { excludesValues, fragmentSays, testReadings, testsMet, type TestReading } from "./where.js";
+export { absentOnly, excludesValues, fragmentSays, testReadings, testsMet, type TestReading } from "./where.js";
 export { planView } from "./view.js";
 export { parentReaders, type ParentReaders, type ReaderOperation } from "./readers.js";
 export { PlanRefusal } from "./types.js";

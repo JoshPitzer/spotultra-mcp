@@ -4,5 +4,7 @@
   "choice_marker": "choice:",
   "where_marker": "where:",
   "element_marker": "each:",
-  "body_section": "body"
+  "body_section": "body",
+  "required_marker": "required:",
+  "wrapper_always": "always"
 }

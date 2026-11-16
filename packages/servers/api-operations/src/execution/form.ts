@@ -21,6 +21,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
     plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,
     operation_sha256: operation.entry.contract_sha256, method: operation.contract.method, effect: operation.entry.effect,
     execution_identity: operation.contract.executionIdentity, slots,
+    required_wrappers: (operation.contract.requiredWrappers ?? []).map((wrapper) => ({ path: wrapper.path, when: wrapper.when })),
     selectable_response_paths: operation.contract.selectablePaths,
     response_variants: operation.contract.responseVariants.map((variant) => ({ status: variant.status, lifecycle: variant.lifecycle, selectable_paths: variant.selectablePaths, headers: variant.headers ?? [] })),
     file_downloads: downloadDeclarations(operation), instructions: instructions.members,

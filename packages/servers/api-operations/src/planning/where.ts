@@ -196,6 +196,10 @@ function fragmentsMet(tests: readonly ConditionTest[]): (value: unknown) => bool
   return (value) => typeof value === "string" && checks.every((met) => met(normalized(value)));
 }
 
+export function absentOnly(condition: Pick<SetCondition, "tests">): boolean {
+  return (condition.tests ?? []).some((test) => operators[test.operator]?.primitive === "absent");
+}
+
 export function testsMet(condition: SetCondition): (value: unknown) => boolean {
   const tests = condition.tests ?? [];
   if (tests.some((test) => fragmentCheck(test.operator) !== undefined)) return fragmentsMet(tests);

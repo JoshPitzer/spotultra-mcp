@@ -356,6 +356,28 @@ class Planner {
       }
       await this.member(context, member, required, { presets, choices });
     }
+    this.requiredGroups(context);
+  }
+
+  private requiredGroups(context: StepContext): void {
+    const marker = sourcesConfig.addresses.array_marker;
+    const given = (member: string): boolean => {
+      const input = this.byRef.get(ref(context.key, member));
+      return input !== undefined && input.state !== "left_out" && input.state !== "not_chosen";
+    };
+    const members = context.loaded.document.members.map((member) => member.member);
+    for (const group of context.form.required_groups ?? []) {
+      const under = members.filter((member) => isUnder(member, group.address));
+      if (this.inputs.some((input) => input.step === context.key && input.state !== "left_out" && input.state !== "not_chosen" && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
+      const at = group.address.lastIndexOf(marker);
+      const parent = at < 0 ? undefined : group.address.slice(0, at + marker.length);
+      const needed = parent === undefined ? group.always : members.some((member) => member.startsWith(parent) && given(member));
+      if (!needed) continue;
+      const key = ref(context.key, refs.required_marker + group.address);
+      const label = this.label(context, group.address);
+      if (!under.length) { this.block(key, contentKind, interleave(texts.blocked_required_group, [label])); continue; }
+      this.questions.push({ ref: key, kind: "choice", ask: interleave(texts.required_group_ask, [label]), why: this.why(context), answer_forms: { one_of: under.map((member) => ref(context.key, member)) } });
+    }
   }
 
   private content(context: StepContext, choices: ReadonlyMap<string, ChoiceStatus>, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
@@ -367,8 +389,9 @@ class Planner {
       if (slotKeyOf(entry.input, context.form.slot_keys) === undefined && slotKeysWithin(entry.input, context.form.slot_keys).length === 0) continue;
       const under = context.loaded.document.members.filter((member) => isUnder(member.member, entry.input));
       const stated = under.some((member) => Object.hasOwn(this.request.answers, ref(context.key, member.member)) || context.bound.has(member.member) || presets.has(member.member));
-      const undecided = under.some((member) => { const choice = choices.get(member.member); return choice === "not_chosen" || choice === "awaiting"; });
-      if (stated || undecided) continue;
+      const within = (context.loaded.document.choices ?? []).filter((choice) => isUnder(choice.at, entry.input) || isUnder(entry.input, choice.at)).map((choice) => ref(context.key, refs.choice_marker + choice.at));
+      if (stated || within.some((choiceRef) => Object.hasOwn(this.request.answers, choiceRef))) continue;
+      for (let index = this.questions.length - 1; index >= 0; index -= 1) if (within.includes(this.questions[index]!.ref)) this.questions.splice(index, 1);
       for (const member of under) carried.add(member.member);
       const key = ref(context.key, entry.input);
       const input = { ref: key, step: context.key, member: entry.input, kind: contentKind, required: under.some((member) => member.required) };
@@ -943,6 +966,7 @@ class Planner {
   private option(context: StepContext, member: ValueMember, required: boolean): void {
     const key = ref(context.key, member.member);
     const answer = this.answer(key);
+    if (answer === undefined && required) { this.person(context, member, required, false); return; }
     if (answer === undefined) { this.record(this.base(context, member, required, "left_out")); return; }
     if (context.consumer !== undefined) requireSaid(answer, key);
     if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -1321,15 +1345,36 @@ class Planner {
     }
   }
 
+  private levelsOf(member: string, marker: string): number {
+    return member.split(marker).length - 1;
+  }
+
+  private arrayDepth(input: PlanInput, seen = new Set<string>()): number {
+    const binding = input.binding;
+    if (binding === undefined || seen.has(input.ref)) return 0;
+    seen.add(input.ref);
+    switch (binding.kind) {
+      case "each": return 1;
+      case "set": return this.set?.ref === input.ref && this.set.fills ? 1 : 0;
+      case "value": { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
+      case "same_record": case "same_as": {
+        const anchor = this.byRef.get(binding.kind === "same_record" ? binding.anchor : binding.ref);
+        return anchor === undefined ? 0 : this.arrayDepth(anchor, seen);
+      }
+      default: return 0;
+    }
+  }
+
   private unplaceable(goals: ReadonlySet<string>): void {
     const marker = sourcesConfig.addresses.array_marker;
     for (const input of this.inputs) {
       if (!goals.has(input.step) || input.binding === undefined || input.state === "fixed") continue;
-      const at = input.member.indexOf(marker);
-      if (at < 0 || this.elements(input)) continue;
-      const list = input.member.slice(0, at + marker.length);
-      if (this.inputs.some((other) => other.step === input.step && other !== input && other.member.startsWith(list) && this.elements(other))) continue;
-      this.block(input.ref, input.kind, interleave(texts.blocked_unplaceable, [list]));
+      const levels: string[] = [];
+      for (let at = input.member.indexOf(marker); at >= 0; at = input.member.indexOf(marker, at + marker.length)) levels.push(input.member.slice(0, at + marker.length));
+      if (!levels.length) continue;
+      const depth = this.arrayDepth(input);
+      const unfilled = levels.find((list, level) => level >= depth && !this.inputs.some((other) => other.step === input.step && other !== input && other.member.startsWith(list) && this.arrayDepth(other) > level && this.levelsOf(other.member, marker) > level));
+      if (unfilled !== undefined) this.block(input.ref, input.kind, interleave(texts.blocked_unplaceable, [unfilled]));
     }
   }
 
@@ -1340,6 +1385,7 @@ class Planner {
       if (goals.has(step.key)) continue;
       const waited = goalsBefore(steps, step.key);
       if (waited.length && !this.duringRun(step, waited, goals)) this.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+      else if (step.role === "lookup" && this.inputs.some((input) => input.step === step.key && this.throughSet(input))) this.block(step.key, step.role, interleave(texts.blocked_lookup_under_set, [step.serves ?? step.key, this.set?.ref ?? ""]));
     }
     this.unplaceable(goals);
     const operations = [...this.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
