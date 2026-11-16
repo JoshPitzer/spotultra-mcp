@@ -38,6 +38,19 @@ mock.module(new URL("../dist/selection.js", import.meta.url).href, {
   },
 });
 
+mock.module(new URL("../dist/grants.js", import.meta.url).href, {
+  exports: {
+    readGrants: async (_identity, selection) => scenario.grants?.selection === selectionKey(selection) ? structuredClone(scenario.grants.resources) : {},
+    writeGrants: async (_identity, selection, resources) => {
+      scenario.grantWrites += 1;
+      scenario.grants = { selection: selectionKey(selection), resources: structuredClone(resources) };
+    },
+    removeGrants: async () => {
+      scenario.grants = undefined;
+    },
+  },
+});
+
 const { createAuthentication } = await import("../dist/authentication.js");
 
 function setup(settings) {
@@ -66,6 +79,7 @@ function setup(settings) {
     selectionReads: 0,
     selectionWrites: 0,
     selectionRemoves: 0,
+    grantWrites: 0,
     accountReads: 0,
     removals: 0,
     interactiveCalls: 0,
@@ -340,7 +354,77 @@ test("login keeps the resources that signed in and reports why a later one did n
     { resource: "fabric", ready: true },
     { resource: "powerbi", ready: true },
     { resource: "onelake", ready: false, microsoft_error: "invalid_resource", microsoft_code: "AADSTS650057" },
+    { resource: "graph", ready: true },
   ]);
+});
+
+function signingIn(settings) {
+  const current = setup(settings);
+  current.selection = undefined;
+  current.runtime.app.acquireTokenInteractive = async () => {
+    current.interactiveCalls += 1;
+    return current.result();
+  };
+  return current;
+}
+
+function withoutOptional() {
+  const resources = Object.fromEntries(Object.entries(authenticationInput().settings.resources).filter(([, resource]) => resource.optional !== true));
+  return { resources };
+}
+
+test("a login without the optional resource signs in the required ones, is complete and records nothing for it", async () => {
+  const current = signingIn(withoutOptional());
+  const authentication = createAuthentication(current.input);
+  const reply = await authentication.login();
+  assert.equal(reply.complete, true);
+  assert.deepEqual(reply.resources.map((entry) => entry.resource), ["fabric", "powerbi", "onelake"]);
+  assert.equal(current.grantWrites, 0);
+  assert.deepEqual((await authentication.status()).optional_resources, {});
+  assert.deepEqual(await authentication.optional(), {});
+});
+
+test("an optional resource that Microsoft refuses leaves the login complete and is reported as not ready", async () => {
+  const current = signingIn();
+  const optional = current.input.settings.resources.graph.scopes[0];
+  const refused = Object.assign(new Error("consent_required: AADSTS65001: The user or administrator has not consented. Trace ID: synthetic"), { errorCode: "consent_required" });
+  current.silent = (request) => {
+    if (request.scopes[0] === optional) throw refused;
+    return current.result();
+  };
+  const authentication = createAuthentication(current.input);
+  const reply = await authentication.login();
+  assert.equal(reply.complete, true);
+  assert.deepEqual(reply.resources.at(-1), { resource: "graph", ready: false, microsoft_error: "consent_required", microsoft_code: "AADSTS65001" });
+  assert.deepEqual(await authentication.optional(), {});
+});
+
+test("the scopes Microsoft grants for an optional resource are recorded at login and read back without a token request", async () => {
+  const current = signingIn();
+  const optional = current.input.settings.resources.graph.scopes[0];
+  current.silent = (request) => ({ ...current.result(), scopes: request.scopes[0] === optional ? ["User.ReadBasic.All", "openid"] : ["synthetic.scope"] });
+  const authentication = createAuthentication(current.input);
+  const reply = await authentication.login();
+  assert.equal(reply.complete, true);
+  assert.equal(current.grantWrites, 1);
+  const before = current.silentCalls.length;
+  assert.deepEqual(await authentication.optional(), { graph: ["User.ReadBasic.All", "openid"] });
+  assert.deepEqual((await authentication.status()).optional_resources, { graph: ["User.ReadBasic.All", "openid"] });
+  assert.equal(current.silentCalls.length, before);
+  assert.equal(current.interactiveCalls, 1);
+});
+
+test("a record of optional scopes made for another account is not read, and logout removes the record", async () => {
+  const current = signingIn();
+  current.silent = () => ({ ...current.result(), scopes: ["User.ReadBasic.All"] });
+  const authentication = createAuthentication(current.input);
+  await authentication.login();
+  current.grants = { ...current.grants, selection: "another-account" };
+  assert.deepEqual(await authentication.optional(), {});
+  current.grants = { selection: selectionKey(current.selection), resources: { graph: ["User.ReadBasic.All"] } };
+  assert.deepEqual(await authentication.optional(), { graph: ["User.ReadBasic.All"] });
+  await authentication.logout();
+  assert.equal(current.grants, undefined);
 });
 
 test("a consent login asks for consent once and signs the other resources in silently", async () => {

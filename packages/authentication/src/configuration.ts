@@ -25,7 +25,7 @@ export function configuredIdentity(input: AuthenticationInput): AuthenticationId
   if (isAbsolute(cache.directory) || cache.directory.split(/[\\/]/u).some((part) => part === ".." || part === "." || !part)) {
     throw new GatewayError("auth_configuration_invalid", "Authentication cache directory must be relative to the user-state root.");
   }
-  for (const value of [cache.selection_file, cache.signal_file, cache.windows_file]) {
+  for (const value of [cache.selection_file, cache.grants_file, cache.signal_file, cache.windows_file]) {
     if (!value || basename(value) !== value || value.includes("\\") || value === "." || value === "..") {
       throw new GatewayError("auth_configuration_invalid", "Authentication cache filenames must be simple filenames.");
     }
@@ -40,6 +40,7 @@ export function configuredIdentity(input: AuthenticationInput): AuthenticationId
     partition,
     directory,
     selectionPath: join(directory, cache.selection_file),
+    grantsPath: join(directory, cache.grants_file),
   };
 }
 

@@ -3,11 +3,12 @@ import type { CredentialProvider, JsonObject } from "@spotultra/gateway-core";
 export interface AuthenticationSettings {
   readonly authority_origin: string;
   readonly alternative_client_id: string;
-  readonly resources: Readonly<Record<string, { readonly scopes: readonly string[] }>>;
+  readonly resources: Readonly<Record<string, { readonly scopes: readonly string[]; readonly optional?: boolean }>>;
   readonly cache: {
     readonly service: string;
     readonly directory: string;
     readonly selection_file: string;
+    readonly grants_file: string;
     readonly signal_file: string;
     readonly windows_file: string;
     readonly metadata_max_bytes: number;
@@ -42,6 +43,7 @@ export interface Authentication extends CredentialProvider {
   status(): Promise<JsonObject>;
   logout(): Promise<JsonObject>;
   granted(resource: string): readonly string[] | undefined;
+  optional(): Promise<Readonly<Record<string, readonly string[]>>>;
 }
 
 export interface AuthenticationContext {
@@ -56,6 +58,7 @@ export interface AuthenticationIdentity {
   readonly partition: string;
   readonly directory: string;
   readonly selectionPath: string;
+  readonly grantsPath: string;
 }
 
 export interface AccountSelection {

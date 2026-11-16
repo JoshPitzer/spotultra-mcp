@@ -3,14 +3,26 @@ import { GatewayError } from "@spotultra/gateway-core";
 import type { PermissionApi } from "../instructions/permissions.js";
 import type { RuntimeSettings, SignInSettings } from "./types.js";
 
-export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSettings["sign_in_scopes"]["modes"], apis: readonly PermissionApi[]): SignInSettings {
+export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSettings["sign_in_scopes"]["modes"], apis: readonly PermissionApi[], lookup: readonly string[] = []): SignInSettings {
   const named = settings.sign_in_scopes.modes[mode];
-  if (named === undefined) return { settings: settings.authentication, consent_scopes: [] };
-  const resources: Record<string, { readonly scopes: readonly string[] }> = {};
+  const configured = settings.authentication.resources;
+  if (named === undefined) {
+    const required = Object.fromEntries(Object.entries(configured).filter(([, resource]) => resource.optional !== true));
+    return { settings: { ...settings.authentication, resources: required }, consent_scopes: [] };
+  }
+  const resources: Record<string, { readonly scopes: readonly string[]; readonly optional?: boolean }> = {};
   const consent = new Map<string, readonly string[]>();
-  for (const resource of Object.keys(settings.authentication.resources)) {
+  for (const resource of Object.keys(configured)) {
     const entry = named[resource];
-    const scopes = entry === undefined ? undefined : apis.find((api) => api.key === entry.permissions)?.scopes[settings.sign_in_scopes.consent];
+    const api = entry === undefined ? undefined : apis.find((candidate) => candidate.key === entry.permissions);
+    if (configured[resource]!.optional === true) {
+      const chosen = lookup.flatMap((kind) => api?.optional?.[kind] ?? []);
+      if (entry === undefined || api === undefined || chosen.length === 0) continue;
+      const byName = chosen.filter((scope) => api.scopes[settings.sign_in_scopes.consent].includes(scope));
+      resources[resource] = { scopes: byName.length ? byName.map((scope) => `${entry.audience}${settings.sign_in_scopes.separator}${scope}`) : configured[resource]!.scopes, optional: true };
+      continue;
+    }
+    const scopes = api?.scopes[settings.sign_in_scopes.consent];
     if (entry === undefined || scopes === undefined || scopes.length === 0) {
       throw new GatewayError("package_invalid", `Sign-in scopes are not configured for the authentication resource ${resource}.`);
     }

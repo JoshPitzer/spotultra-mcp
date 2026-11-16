@@ -38,6 +38,32 @@ export function onboardingStatus(configuration: ApplicationConfiguration, pendin
   };
 }
 
+function permissionName(configuration: ApplicationConfiguration, scope: string): string {
+  return scope.slice(scope.lastIndexOf(configuration.settings.directory_lookup.scope_separator) + 1).toLowerCase();
+}
+
+export function lookupScopes(configuration: ApplicationConfiguration, recorded: readonly string[] | undefined): readonly string[] {
+  if (configuration.sign_in.settings.resources[configuration.settings.directory_lookup.resource] === undefined) return [];
+  const chosen = new Set((configuration.authentication.directory_lookup ?? []).flatMap((kind) => configuration.lookup_kinds[kind] ?? []).map((scope) => scope.toLowerCase()));
+  return (recorded ?? []).filter((scope) => chosen.has(permissionName(configuration, scope)));
+}
+
+export function directoryLookup(configuration: ApplicationConfiguration, signIn: JsonObject): JsonObject {
+  const settings = configuration.settings.directory_lookup;
+  const program = programFor(configuration);
+  const chosen = [...configuration.authentication.directory_lookup ?? []];
+  const recorded = (signIn.optional_resources as Record<string, readonly string[]> | undefined)?.[settings.resource];
+  const held = new Set(lookupScopes(configuration, recorded).map((scope) => permissionName(configuration, scope)));
+  const kinds = Object.fromEntries(Object.entries(configuration.lookup_kinds).map(([kind, scopes]) => [kind, chosen.includes(kind) && scopes.every((scope) => held.has(scope.toLowerCase()))]));
+  const enabled = Object.keys(kinds).filter((kind) => kinds[kind]);
+  const shown = (names: readonly string[]): string => names.length ? names.join(settings.shown_separator) : settings.messages.nothing_granted;
+  const message = configuration.authentication.mode !== "own-app" ? settings.messages.mode_unsupported
+    : chosen.length === 0 ? fill(settings.messages.not_chosen, { program })
+      : enabled.length === chosen.length ? fill(settings.messages.enabled, { enabled: shown(enabled) })
+        : fill(settings.messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
+  return { enabled: enabled.length > 0, kinds, chosen, message };
+}
+
 export async function statusReport(configuration: ApplicationConfiguration, authentication: Authentication, inspector: CorpusInspector): Promise<JsonObject> {
   const location = await dataLocationState(configuration);
   const signIn = await authentication.status();
@@ -60,6 +86,7 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
     },
     data: dataStatus(configuration, location),
     corpus: await corpusStatus(configuration, inspector, programFor(configuration)),
+    directory_lookup: directoryLookup(configuration, signIn),
     authentication: signIn,
   };
 }
@@ -95,6 +122,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     downloads: data.downloads ?? null,
     corpus_root: (report.install as unknown as { readonly corpus_root: string | null }).corpus_root,
     corpus: compactCorpus(report.corpus as JsonObject),
+    directory_lookup: report.directory_lookup as JsonObject,
     program: programFor(configuration),
   };
 }

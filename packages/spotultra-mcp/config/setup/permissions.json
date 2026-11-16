@@ -52,6 +52,31 @@
         ],
         "admin": []
       }
+    },
+    {
+      "key": "graph",
+      "name": "Microsoft Graph",
+      "app_id": "00000003-0000-0000-c000-000000000000",
+      "scopes": {
+        "user": [
+          "User.ReadBasic.All"
+        ],
+        "admin": [
+          "GroupMember.Read.All",
+          "Application.Read.All"
+        ]
+      },
+      "optional": {
+        "users": [
+          "User.ReadBasic.All"
+        ],
+        "groups": [
+          "GroupMember.Read.All"
+        ],
+        "service_principals": [
+          "Application.Read.All"
+        ]
+      }
     }
   ]
 }

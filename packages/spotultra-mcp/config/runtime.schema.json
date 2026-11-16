@@ -13,6 +13,7 @@
     "endpoint_policy",
     "authentication",
     "sign_in_scopes",
+    "directory_lookup",
     "help",
     "stdio",
     "data",
@@ -370,6 +371,9 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "optional": {
+                "type": "boolean"
               }
             }
           }
@@ -381,6 +385,7 @@
             "service",
             "directory",
             "selection_file",
+            "grants_file",
             "signal_file",
             "windows_file",
             "metadata_max_bytes"
@@ -395,6 +400,10 @@
               "minLength": 1
             },
             "selection_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "grants_file": {
               "type": "string",
               "minLength": 1
             },
@@ -476,6 +485,32 @@
               "minimum": 1,
               "maximum": 9007199254740991
             }
+          }
+        }
+      }
+    },
+    "directory_lookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource", "permissions", "none", "list_separator", "shown_separator", "scope_separator", "messages"],
+      "properties": {
+        "resource": { "type": "string", "minLength": 1 },
+        "permissions": { "type": "string", "minLength": 1 },
+        "none": { "type": "string", "minLength": 1 },
+        "list_separator": { "type": "string", "minLength": 1 },
+        "shown_separator": { "type": "string", "minLength": 1 },
+        "scope_separator": { "type": "string", "minLength": 1 },
+        "messages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind_unknown", "enabled", "not_chosen", "not_granted", "nothing_granted", "mode_unsupported"],
+          "properties": {
+            "kind_unknown": { "type": "string", "minLength": 1 },
+            "enabled": { "type": "string", "minLength": 1 },
+            "not_chosen": { "type": "string", "minLength": 1 },
+            "not_granted": { "type": "string", "minLength": 1 },
+            "nothing_granted": { "type": "string", "minLength": 1 },
+            "mode_unsupported": { "type": "string", "minLength": 1 }
           }
         }
       }
@@ -869,6 +904,7 @@
             "client_id",
             "auth_mode",
             "resource",
+            "directory_lookup",
             "corpus_repository",
             "corpus_ref"
           ],
@@ -902,6 +938,10 @@
               "minLength": 1
             },
             "resource": {
+              "type": "string",
+              "minLength": 1
+            },
+            "directory_lookup": {
               "type": "string",
               "minLength": 1
             },

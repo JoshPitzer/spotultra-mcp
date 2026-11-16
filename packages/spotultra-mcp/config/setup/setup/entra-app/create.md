@@ -20,16 +20,22 @@ Only after the user's explicit yes from `setup/entra-app/ask-permission`.
    az ad app permission add --id <APP_ID> --api {storage_api} --api-permissions <storage-id>=Scope
    ```
 
+4. Only if the user chose the directory lookup, add the {graph_name} permission of each chosen kind **[N]**, with the IDs found in `setup/entra-app/check-rights` item 8, and no other:
+
+   ```sh
+   az ad app permission add --id <APP_ID> --api {graph_api} --api-permissions <id1>=Scope <id2>=Scope …
+   ```
+
    These commands print a hint to run `az ad app permission grant`. Do not run it.
 
-4. Verify **[O]**:
+5. Verify **[O]**:
 
    ```sh
    az ad app show --id <APP_ID> --query "{appId:appId, signInAudience:signInAudience, publicClientRedirectUris:publicClient.redirectUris, isFallbackPublicClient:isFallbackPublicClient, webRedirects:web.redirectUris, secrets:length(passwordCredentials), certs:length(keyCredentials), permissions:requiredResourceAccess[].{resource:resourceAppId, count:length(resourceAccess)}}" -o json
    ```
 
-   Expect `signInAudience` `AzureADMyOrg`, `publicClientRedirectUris` `["http://localhost"]`, `isFallbackPublicClient` `false`, no web redirects, `secrets` and `certs` both `0`, and two entries under `permissions`, in either order: `{fabric_api}` with `count` {fabric_user_count} (one more if the administrator permission was added) and `{storage_api}` with `count` {storage_user_count}.
+   Expect `signInAudience` `AzureADMyOrg`, `publicClientRedirectUris` `["http://localhost"]`, `isFallbackPublicClient` `false`, no web redirects, `secrets` and `certs` both `0`, and these entries under `permissions`, in any order: `{fabric_api}` with `count` {fabric_user_count} (one more if the administrator permission was added) and `{storage_api}` with `count` {storage_user_count}; and, only if the user chose the directory lookup, a third, `{graph_api}`, with `count` equal to the number of kinds chosen. An entry for `{graph_api}` when the user chose none is a mistake: tell the user.
 
-5. Tell the user the application (client) ID, that the app now exists in their tenant, and the removal command with the real ID.
+6. Tell the user the application (client) ID, that the app now exists in their tenant, and the removal command with the real ID.
 
 Next: `setup/sign-in`.

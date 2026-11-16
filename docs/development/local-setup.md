@@ -89,7 +89,7 @@ npx spotultra-mcp auth login --tenant TENANT_GUID --auth-mode microsoft-cli
 
 Both options use MSAL browser sign-in and the application's own protected cache. Neither runs Azure CLI nor reuses its session. macOS uses Keychain; the Windows adapter uses current-user DPAPI. No client secret is accepted. No token is printed or persisted in plaintext.
 
-Login acquires the configured resources separately. `--resource fabric`, `--resource powerbi` or `--resource onelake` selects one; `--consent` explicitly requests another consent interaction. Successful login saves the public configuration identifiers and selected account so new gateway processes can acquire silently.
+Login acquires the configured resources separately. `--resource fabric`, `--resource powerbi` or `--resource onelake` selects one, and `--resource graph` the optional Microsoft Graph sign-in once the directory lookup was chosen with `--directory-lookup users,groups,service_principals` (any of the three, or `none` to turn it off; own Entra app only, [0018](../decisions/0018-directory-lookup.md)); `--consent` explicitly requests another consent interaction. Successful login saves the public configuration identifiers and selected account so new gateway processes can acquire silently.
 
 ```sh
 npx spotultra-mcp status

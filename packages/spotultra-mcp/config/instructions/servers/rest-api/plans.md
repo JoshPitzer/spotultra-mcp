@@ -36,8 +36,20 @@ Establish what the user needs, in their own words. The plan carries it. Do not f
 A `set` question names each condition by its path from the record, however deep the field lies: `principal.userDetails.userPrincipalName`, `properties.sqlEndpointProperties.provisioningStatus`. Use the name exactly as the question gives it, in the form its `compare` takes.
 
 - A record that has no such field is never selected. A role assignment given to a group has no `principal.userDetails`, so a condition on the sign-in name leaves it out; that is not an error.
-- A condition marked with `gap` (`principal.servicePrincipalDetails.aadAppId`, `external:microsoft-entra`) names something no list here can look up. State it as the exact value the person gave, such as the application ID; a name is refused.
+- A condition marked with `gap` (`principal.servicePrincipalDetails.aadAppId`, `external:microsoft-entra`) names something no list here can look up. State it as the exact value the person gave, such as the application ID; a name is refused. A condition that also shows `lookup` is the exception; see "People, groups and service principals".
 - Text is compared as a whole value, ignoring case and outer spaces, as everywhere else, unless it is stated as part of a text (below).
+
+## People, groups and service principals
+
+Some operations take a principal only as its Microsoft Entra object ID (`principal.id`), and some lists can be selected by who holds a role. The operation's description says so, and names the operation that takes a user's email address where one exists, such as PowerBI 245 for a workspace role. Use that operation when the user named a user by email address and no object ID is known.
+
+Whether a name can be looked up depends on the optional directory lookup, which the user chooses at setup. `spotultra_status` reports it under `directory_lookup`, kind by kind (`users`, `groups`, `service_principals`).
+
+- The plan asks for the kind of principal first (`principal.type`). The ID is not asked until the kind is known.
+- **Lookup enabled for that kind.** The question offers `match` with the members a principal of that kind can be named by: `{"from":"person","said":"...","match":{"userPrincipalName":"kelly@example.com"}}`, or `displayName` or `mail`. Use `mail` for a guest, whose sign-in name is not the address people know. The name is sent to the directory as a filter, so only matching principals are read. Several principals with the same name stop the run and are shown as candidates; none is ever picked. An object ID the user states is still accepted, as `value`, and is used as stated without a lookup.
+- **Lookup not enabled.** The question says so. There are three ways forward, and you tell the user all three: give the object ID exactly as the user states it; use the operation that takes an email address where one exists; or enable the directory lookup in setup. A `match` is refused. Never compose, guess or search for the ID yourself.
+- **A kind with no directory list** (the entire tenant, a service principal profile): only the exact ID as the user states it.
+- **In a set.** A condition on a principal's ID that shows `lookup` takes `{"match":{...}}` when the condition named by `lookup.by` (the principal's type) is stated in the same `where` with one kind listed under `lookup.match`: `"where":{"principal.type":"User","principal.id":{"match":{"userPrincipalName":"kelly@example.com"}}}`. Without `lookup`, or without the type, state the exact ID as text.
 
 ## Part of a text
 

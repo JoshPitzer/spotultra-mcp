@@ -54,6 +54,14 @@
         "https://api.onelake.fabric.microsoft.com",
         "https://onelake.table.fabric.microsoft.com"
       ]
+    },
+    "microsoft-graph": {
+      "plane": "Graph",
+      "resource": "graph",
+      "optional": true,
+      "origins": [
+        "https://graph.microsoft.com"
+      ]
     }
   },
   "limits": {

@@ -103,6 +103,11 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const provider = policyFor(url);
     const headers = new Headers(request.headers);
     for (const name of reservedHeaders) if (headers.has(name)) throw new OperationExecutorError(codes.request_header_refused);
+    if (provider.optional === true && lane === "delegated") {
+      let enabled: readonly string[] | undefined;
+      try { enabled = await input.credentials.optional?.(provider.resource); } catch { enabled = undefined; }
+      if (enabled === undefined) throw new OperationExecutorError(codes.optional_sign_in_not_enabled, { resource: provider.resource });
+    }
     let token: string;
     try {
       if (lane === "application") {

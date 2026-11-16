@@ -37,3 +37,4 @@ export function createOperationExecutor(input: OperationExecutorInput): Operatio
 }
 
 export const executorSettings = executionConfig.settings;
+export { documentedScopes, holdsAny } from "./scopes.js";

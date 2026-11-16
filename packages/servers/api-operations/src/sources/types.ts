@@ -91,6 +91,20 @@ export interface RecordMatch {
   readonly equals: string;
 }
 
+export interface MatchFilter {
+  readonly input: string;
+  readonly between: string;
+  readonly after: string;
+  readonly escape: readonly { readonly text: string; readonly as: string }[];
+  readonly join: string;
+  readonly basis: string;
+}
+
+export interface Lookup {
+  readonly by: string;
+  readonly sources: Readonly<Record<string, IdentitySource>>;
+}
+
 export interface IdentitySource {
   readonly operation: string;
   readonly collection: string;
@@ -105,12 +119,14 @@ export interface IdentitySource {
   readonly select_by?: readonly SelectBy[];
   readonly match?: readonly RecordMatch[];
   readonly scope_limitation?: string;
+  readonly match_filter?: MatchFilter;
   readonly basis?: string;
 }
 
 export interface GapResource {
   readonly gap: string;
   readonly basis: string;
+  readonly lookup?: Lookup;
 }
 
 export interface FixedSource {
@@ -170,6 +186,7 @@ export interface ValueMember {
   readonly form?: PersonForm;
   readonly qualifies?: readonly string[];
   readonly gap?: string;
+  readonly lookup?: Lookup;
   readonly meanings?: Readonly<Record<string, string>>;
 }
 

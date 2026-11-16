@@ -138,6 +138,21 @@
     "token_form": "a token is passed exactly as a run returned it, with from set to person or run",
     "token_per_record": "a token cannot answer a condition that is looked up separately for each record; name the record with match or id",
     "token_no_list": "a token answers only a condition whose value is a record of another list",
+    "lookup_kind_first": "a name is looked up in the list of its kind, which is not stated yet. Answer first: ",
+    "lookup_no_list": [
+      "no directory list holds a ",
+      "; a name is looked up only for: ",
+      ". Give the Microsoft Entra object ID exactly as the person states it"
+    ],
+    "lookup_not_enabled": [
+      "the directory lookup is not enabled for a ",
+      ", so a name cannot be resolved. Give the Microsoft Entra object ID exactly as the person states it, use the operation that takes an email address where one exists, or enable the directory lookup in setup (spotultra_status says how)"
+    ],
+    "lookup_condition_kind": [
+      "a name is looked up in the list of its kind, so state the condition ",
+      " in the same where with one of: ",
+      ". Or give the Microsoft Entra object ID exactly as the person states it, as one text value"
+    ],
     "said_form": "said must be non-empty text within the configured length",
     "goal_form": "goal needs operations (corpus IDs in order), and need.said",
     "answers_form": "answers is an object keyed by the refs the plan returned"

@@ -251,7 +251,36 @@
         "basis": "text"
       },
       "optional": {
-        "reason": "text"
+        "reason": "text",
+        "lookup": "object:lookup"
+      }
+    },
+    "lookup": {
+      "required": {
+        "by": "pattern:request_address",
+        "sources": "map:object:identity_source"
+      }
+    },
+    "resource_lookup": {
+      "required": {
+        "by": "pattern:response_address",
+        "sources": "map:object:identity_source"
+      }
+    },
+    "match_filter": {
+      "required": {
+        "input": "pattern:request_address",
+        "between": "text",
+        "after": "text",
+        "escape": "list:object:match_filter_escape",
+        "join": "text",
+        "basis": "text"
+      }
+    },
+    "match_filter_escape": {
+      "required": {
+        "text": "text",
+        "as": "text"
       }
     },
     "identity_source": {
@@ -271,6 +300,7 @@
         "select_by": "list:object:select_by",
         "match": "list:object:record_match",
         "scope_limitation": "text",
+        "match_filter": "object:match_filter",
         "basis": "text"
       }
     },
@@ -543,6 +573,9 @@
       "required": {
         "gap": "text",
         "basis": "text"
+      },
+      "optional": {
+        "lookup": "object:resource_lookup"
       }
     },
     "condition_filter": {
@@ -640,6 +673,7 @@
         "select_by": "list:object:select_by",
         "match": "list:object:record_match",
         "scope_limitation": "text",
+        "match_filter": "object:match_filter",
         "basis": "text"
       }
     },

@@ -1027,6 +1027,27 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "app_id": "00000003-0000-0000-c000-000000000000",
+      "name": "Microsoft Graph",
+      "scopes": [
+        {
+          "value": "Application.Read.All",
+          "type": "Admin",
+          "enabled": true
+        },
+        {
+          "value": "GroupMember.Read.All",
+          "type": "Admin",
+          "enabled": true
+        },
+        {
+          "value": "User.ReadBasic.All",
+          "type": "User",
+          "enabled": true
+        }
+      ]
     }
   ]
 }

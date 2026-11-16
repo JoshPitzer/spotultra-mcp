@@ -3,7 +3,7 @@ import { digestHex } from "../shared/digest.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import {
   compareModes, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isUnder, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
-  type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type RuntimeSource, type SameRecordSource, type ValueMember,
+  type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember,
 } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { sourcesConfig } from "../sources/config.js";
@@ -19,6 +19,17 @@ const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
 
 type ChoiceStatus = "free" | "required" | "not_chosen" | "awaiting";
+
+interface Known {
+  readonly presets: ReadonlyMap<string, { readonly value: JsonValue }>;
+  readonly choices: ReadonlyMap<string, ChoiceStatus>;
+}
+
+interface Beside {
+  readonly list: ListEntry;
+  readonly offered: readonly ListCondition[];
+  readonly where: Readonly<Record<string, JsonValue>>;
+}
 
 const contentKind: ValueMember["kind"] = planningConfig.content.kind as ValueMember["kind"];
 
@@ -108,6 +119,16 @@ function refuse(entry: { readonly code: string; readonly parts: readonly string[
 
 function listLabel(source: { readonly collection: string; readonly operation: string }): string {
   return interleave(texts.list_label, [source.collection, source.operation]);
+}
+
+function filterText(filter: MatchFilter, source: IdentitySource, match: Readonly<Record<string, JsonValue>> | undefined): string | undefined {
+  const pairs = Object.entries(match ?? {});
+  if (!pairs.length || pairs.some(([, value]) => typeof value !== "string")) return undefined;
+  return pairs.map(([member, value]) => shortMember(source.records, member) + filter.between + filter.escape.reduce((text, entry) => text.split(entry.text).join(entry.as), value as string) + filter.after).join(filter.join);
+}
+
+function matchNames(source: IdentitySource): string[] {
+  return source.match_on.map((entry) => shortMember(source.records, entry));
 }
 
 class Planner {
@@ -330,7 +351,7 @@ class Planner {
         if (required) this.block(key, member.kind, texts.blocked_sensitive);
         continue;
       }
-      await this.member(context, member, required);
+      await this.member(context, member, required, { presets, choices });
     }
   }
 
@@ -361,7 +382,7 @@ class Planner {
     return carried;
   }
 
-  private async member(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
+  private async member(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
     switch (member.kind) {
       case "identity": return this.identity(context, member, required);
       case "fixed_values": return this.fixed(context, member, required);
@@ -369,7 +390,7 @@ class Planner {
       case "same_record": return this.sameRecord(context, member, required);
       case "option": return this.option(context, member, required);
       case "runtime": return this.runtimeValue(context, member, required);
-      case "gap": return this.gap(context, member, required);
+      case "gap": return this.gap(context, member, required, known);
     }
   }
 
@@ -510,7 +531,7 @@ class Planner {
       const condition = available.get(name);
       if (condition === undefined) formInvalid(setRef, reasons.where_members + [...available.keys()].join(texts.list_separator));
       const conditionRef = ref(setRef, refs.where_marker + name);
-      result.push(await this.condition(setRef, conditionRef, condition, raw, said, depth, child, false));
+      result.push(await this.condition(setRef, conditionRef, condition, raw, said, depth, child, false, { list: list!, offered, where }));
     }
     for (const excluded of result.filter((entry) => excludesValues(entry.alternatives?.operator))) {
       const array = arrayOf(list!, excluded);
@@ -520,7 +541,20 @@ class Planner {
     return result;
   }
 
-  private async condition(setRef: string, conditionRef: string, condition: ListCondition, raw: JsonValue, said: string, depth: number, child: boolean, element: boolean): Promise<SetCondition> {
+  private async lookupSource(conditionRef: string, lookup: Lookup, beside: Beside): Promise<IdentitySource> {
+    const type = beside.offered.find((entry) => entry.member === lookup.by);
+    const name = type === undefined ? shortMember(beside.list.records, lookup.by) : conditionKey(beside.list, type);
+    const kinds = Object.keys(lookup.sources).join(texts.list_separator);
+    const stated = Object.hasOwn(beside.where, name) ? beside.where[name]! : undefined;
+    const kind = type === undefined || stated === undefined || isObject(stated) || Array.isArray(stated) ? undefined : mapAllowedValue(stated, await this.allowedValues(type));
+    if (kind === undefined) formInvalid(conditionRef, interleave(reasons.lookup_condition_kind, [name, kinds]));
+    const source = Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
+    if (source === undefined) formInvalid(conditionRef, interleave(reasons.lookup_no_list, [String(kind), kinds]));
+    if (!await this.corpus.lookupEnabled(source.operation)) formInvalid(conditionRef, interleave(reasons.lookup_not_enabled, [String(kind)]));
+    return source;
+  }
+
+  private async condition(setRef: string, conditionRef: string, condition: ListCondition, raw: JsonValue, said: string, depth: number, child: boolean, element: boolean, beside: Beside): Promise<SetCondition> {
     const base = { member: condition.member, compare: condition.compare, applied: condition.applied, ref: conditionRef, ...(condition.filter === undefined ? {} : { filter: condition.filter }) };
     if (condition.child !== undefined) return this.childCondition(setRef, conditionRef, base, condition.child, raw, said, depth);
     const override = this.answer(conditionRef);
@@ -540,7 +574,7 @@ class Planner {
       if (child && excludesValues(several.operator)) formInvalid(conditionRef, reasons.where_child_excluded);
       if (perRecord(condition)) formInvalid(conditionRef, reasons.where_per_record);
       const of: SetCondition[] = [];
-      for (const [index, value] of several.values.entries()) of.push(await this.condition(setRef, ref(conditionRef, refs.element_marker + String(index)), condition, value, givenSaid, depth, child, true));
+      for (const [index, value] of several.values.entries()) of.push(await this.condition(setRef, ref(conditionRef, refs.element_marker + String(index)), condition, value, givenSaid, depth, child, true, beside));
       return { ...base, alternatives: { operator: several.operator, of } };
     }
     const fragment = fragmentOperators(condition).length ? parseFragment(given, conditionRef, condition.compare) : undefined;
@@ -564,7 +598,8 @@ class Planner {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       return { ...base, value: given };
     }
-    const resource = condition.resource;
+    const listed = condition.resource;
+    const resource = listed !== undefined && isGapResource(listed) && listed.lookup !== undefined && isObject(given) ? await this.lookupSource(conditionRef, listed.lookup, beside) : listed;
     if (resource === undefined || isGapResource(resource)) {
       const gap = resource?.gap ?? "";
       if (!gap.startsWith(words.external_gap_prefix) || typeof given !== "string") {
@@ -650,6 +685,13 @@ class Planner {
         default:
           bound.set(binding.input, { kind: "context", ref: fromRef });
       }
+    }
+    const filter = isChildList(task.source) ? undefined : task.source.match_filter;
+    if (filter !== undefined && !isChildList(task.source)) {
+      const served = this.byRef.get(task.ref)?.binding;
+      const text = filterText(filter, task.source, this.conditionMatches.get(task.ref)?.match ?? (served?.kind === "select" ? served.match : undefined));
+      if (text === undefined) this.block(task.ref, task.kind, interleave(texts.blocked_unfiltered, [listLabel(task.source)]));
+      else bound.set(filter.input, { kind: "value", value: text });
     }
     const context: StepContext = { key: task.ref, operation: found.operation, loaded: found.loaded, form: found.form, bound, consumer: task.ref, depth: task.depth + 1 };
     for (const condition of task.role === "selection" ? this.setFilters(task.ref) : []) {
@@ -738,8 +780,14 @@ class Planner {
       member: conditionKey(list, condition), compare: condition.compare,
       ...(takesOperators(condition.compare) ? { operators: [...operatorsFor(condition.compare)], or_absent: true } : several.length ? { operators: [...several] } : {}),
       ...(condition.compare === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)] } : {}),
-      ...(condition.compare === compareModes.identity && condition.resource !== undefined && isGapResource(condition.resource) ? { gap: condition.resource.gap } : {}),
+      ...(condition.compare === compareModes.identity && condition.resource !== undefined && isGapResource(condition.resource) ? { gap: condition.resource.gap, ...await this.offeredLookup(list, condition.resource.lookup) } : {}),
     };
+  }
+
+  private async offeredLookup(list: ListEntry, lookup: Lookup | undefined): Promise<JsonObject> {
+    const match: Record<string, string[]> = {};
+    for (const [kind, source] of Object.entries(lookup?.sources ?? {})) if (await this.corpus.lookupEnabled(source.operation)) match[kind] = matchNames(source);
+    return lookup === undefined || !Object.keys(match).length ? {} : { lookup: { by: shortMember(list.records, lookup.by), match, says: texts.lookup_condition_says } };
   }
 
   private async offeredConditions(list: ListEntry): Promise<JsonObject[]> {
@@ -812,7 +860,7 @@ class Planner {
     };
   }
 
-  private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean): void {
+  private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string): void {
     const key = ref(context.key, member.member);
     const answer = this.answer(key);
     if (answer !== undefined) {
@@ -831,7 +879,7 @@ class Planner {
     if (!required) { this.record(this.base(context, member, required, "left_out")); return; }
     this.record(this.base(context, member, required, "unresolved"));
     const question = member.kind === "gap"
-      ? { ...this.personQuestion(context, member), ask: interleave(texts.gap_external_ask, [this.label(context, member.member), member.gap ?? ""]) }
+      ? { ...this.personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [this.label(context, member.member), member.gap ?? ""]) }
       : this.personQuestion(context, member);
     this.personQuestions.push({ ref: key, step: context.key, question });
   }
@@ -884,9 +932,67 @@ class Planner {
     this.block(key, member.kind, interleave(texts.blocked_runtime, [source.handled_by]));
   }
 
-  private gap(context: StepContext, member: ValueMember, required: boolean): void {
+  private async lookupKind(context: StepContext, by: string, known: Known): Promise<JsonValue | undefined> {
+    const preset = known.presets.get(by);
+    if (preset !== undefined) return preset.value;
+    const bound = context.bound.get(by);
+    if (bound?.kind === "value") return bound.value;
+    const sibling = context.loaded.document.members.find((entry) => entry.member === by);
+    const given = this.request.answers[ref(context.key, by)]?.value;
+    if (sibling?.kind !== "fixed_values") return undefined;
+    const source = sibling.source as FixedSource;
+    if (source.fixed_value !== undefined) return source.fixed_value;
+    return given === undefined ? undefined : mapAllowedValue(given, await this.allowedValues(source), sibling.meanings);
+  }
+
+  private async lookup(context: StepContext, member: ValueMember, required: boolean, lookup: Lookup, known: Known): Promise<void> {
     const key = ref(context.key, member.member);
-    if ((member.gap ?? "").startsWith(words.external_gap_prefix)) { this.person(context, member, required, true); return; }
+    const given = Object.hasOwn(this.request.answers, key) ? this.request.answers[key]! : undefined;
+    const named = given?.match !== undefined;
+    if (given !== undefined && !named) { this.person(context, member, required, true); return; }
+    const by = this.label(context, lookup.by);
+    const kind = await this.lookupKind(context, lookup.by, known);
+    if (kind === undefined) {
+      if (named) formInvalid(key, reasons.lookup_kind_first + by);
+      const sibling = context.loaded.document.members.find((entry) => entry.member === lookup.by);
+      const asked = sibling?.required === true || ["awaiting", "required"].includes(known.choices.get(lookup.by) ?? "");
+      if (required && asked) { this.record(this.base(context, member, required, "awaiting_choice")); return; }
+      this.person(context, member, required, true);
+      return;
+    }
+    const source = Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
+    if (source === undefined) {
+      if (named) formInvalid(key, interleave(reasons.lookup_no_list, [String(kind), Object.keys(lookup.sources).join(texts.list_separator)]));
+      this.person(context, member, required, true);
+      return;
+    }
+    if (!await this.corpus.lookupEnabled(source.operation)) {
+      if (named) formInvalid(key, interleave(reasons.lookup_not_enabled, [String(kind)]));
+      this.person(context, member, required, true, interleave(texts.gap_lookup_off, [this.label(context, member.member), String(kind)]));
+      return;
+    }
+    if (given === undefined) {
+      if (!required) { this.record(this.base(context, member, required, "left_out")); return; }
+      this.record(this.base(context, member, required, "unresolved"));
+      this.questions.push({
+        ref: key, kind: member.kind, ask: interleave(texts.lookup_ask, [String(kind), this.label(context, member.member), listLabel(source)]), why: this.why(context),
+        answer_forms: { match: matchNames(source), value: true, ...(member.gap === undefined ? {} : { gap: member.gap }) },
+      });
+      return;
+    }
+    this.used.add(key);
+    const spec = this.selectSpec(key, given, source);
+    this.record(this.base(context, member, required, "stated", { binding: { kind: "select", ...spec }, ...this.provenance(given) }));
+    this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: "lookup" });
+  }
+
+  private async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
+    const key = ref(context.key, member.member);
+    if ((member.gap ?? "").startsWith(words.external_gap_prefix)) {
+      if (member.lookup !== undefined && !member.member.includes(sourcesConfig.addresses.array_marker)) return this.lookup(context, member, required, member.lookup, known);
+      this.person(context, member, required, true);
+      return;
+    }
     if (this.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
     this.record(this.base(context, member, required, required ? "blocked" : "left_out"));
     this.unanswerable.add(key);

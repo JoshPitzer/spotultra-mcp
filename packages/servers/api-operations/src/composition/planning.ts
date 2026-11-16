@@ -11,7 +11,7 @@ interface FormSlot {
   readonly server_owned?: unknown;
 }
 
-export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer): PlanningCorpus {
+export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
@@ -61,6 +61,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     kin,
     results,
     readers,
+    lookupEnabled,
     operation(id: string) {
       const entry = catalog.list().find((candidate) => candidate.id === id);
       return entry === undefined ? undefined : {

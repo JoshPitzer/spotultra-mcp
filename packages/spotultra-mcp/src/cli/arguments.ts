@@ -64,7 +64,7 @@ export function parseArguments(values: readonly string[], cli: CliSettings): Arg
     }
   }
   const command = help ? "help" : commandFor(positional, cli);
-  if (command !== "help" && (flags.has("consent") || strings.resource) && command !== "login") invalid(cli.messages.login_only);
+  if (command !== "help" && (flags.has("consent") || strings.resource || strings.directory_lookup) && command !== "login") invalid(cli.messages.login_only);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
   const { resource, ...configuration } = strings;

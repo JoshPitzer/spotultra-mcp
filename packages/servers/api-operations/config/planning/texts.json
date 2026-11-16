@@ -30,6 +30,22 @@
     " (",
     "). Only the exact value as the person states it can be used."
   ],
+  "gap_lookup_off": [
+    "This server cannot look up ",
+    " for a ",
+    ": the directory lookup is not enabled for that kind of principal. There are three ways forward. Give the principal's Microsoft Entra object ID exactly as the person states it. Or, for a user known by email address, use the operation that takes an email address where one exists; the operation's description names it. Or enable the directory lookup in setup; spotultra_status says how. The ID is never composed or guessed."
+  ],
+  "lookup_ask": [
+    "Which ",
+    " is meant for ",
+    "? Name it as the person did, with match on a member of ",
+    ", or give its Microsoft Entra object ID exactly as the person states it, with value. Several principals with the same name stop the run and are shown; none is ever picked."
+  ],
+  "lookup_condition_says": "The value is a Microsoft Entra object ID. Give it as text exactly as the person states it, or name the principal as {\"match\": {\"<member>\": \"<the person's words>\"}} with a member listed under match for its kind, and state the condition named by `by` in the same where with that kind. Several principals with the same name stop the run and are shown.",
+  "blocked_unfiltered": [
+    "",
+    " is a directory. It is read only for one principal named with match, and never to its end."
+  ],
   "condition_ask": [
     "The condition on ",
     " needs one of its allowed values; the person's word did not map to exactly one."

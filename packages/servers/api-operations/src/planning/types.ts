@@ -230,6 +230,7 @@ export interface PlanningCorpus {
   form(id: string): Promise<PlanningForm>;
   results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
   readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];
+  lookupEnabled(operation: string): Promise<boolean>;
 }
 
 export class PlanRefusal extends ApiOperationsError {}

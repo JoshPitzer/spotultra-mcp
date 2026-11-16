@@ -56,10 +56,18 @@ Do not ask the user whether they have the rights. Establish it with the Azure CL
 
    Expect {storage_user_count} row of type `User`.
 
+8. Look up the {graph_count} permissions of the optional directory lookup on the {graph_name} API **[N]**, so that `setup/entra-app/directory-lookup` can say which of them an administrator must approve:
+
+   ```sh
+   az ad sp show --id {graph_api} -o json --query "oauth2PermissionScopes[?contains([{graph_query}], value)].[value, id, type]"
+   ```
+
+   Expect {graph_count} rows. Microsoft publishes {graph_user_names} as type `User` and {graph_admin_names} as type `Admin`. Read the `type` this tenant returns and use that; `Admin` means a tenant administrator must approve the permission. None of them is added unless the user chooses its kind.
+
 Tell the user the result:
 
-- **Permitted** (item 2 is `true`, or item 3 lists one of the roles): continue with `setup/entra-app/ask-permission`.
+- **Permitted** (item 2 is `true`, or item 3 lists one of the roles): continue with `setup/entra-app/directory-lookup`.
 - **Not permitted**: say so and say why. Offer the two ways forward: ask a tenant administrator to register the app or grant the Application Developer role, or return to `setup/sign-in-option` and choose the Azure CLI identity. Do not attempt the creation.
 - **Could not be established** (a command failed or returned something unexpected): say exactly that and let the user decide. Do not guess.
 
-Whether the user can consent to the `User` permissions without an administrator cannot be read in advance; it shows only at first sign-in.
+Whether a permission itself needs an administrator can be read in advance: it is the `type`. Whether the tenant's consent settings let this user consent to the `User` permissions cannot; it shows only at first sign-in.

@@ -3,7 +3,7 @@ import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } fr
 import type { DataLayoutSettings } from "../data/setup.js";
 
 export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "login" | "logout" | "onboarding" | "help";
-export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource";
+export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup";
 export type FlagOption = "consent" | "stdio" | "update_corpus";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
 export type CorpusState = "ready" | "missing" | "invalid" | "git_unavailable";
@@ -138,6 +138,15 @@ export interface RuntimeSettings {
     readonly separator: string;
     readonly modes: Readonly<Partial<Record<"own-app" | "microsoft-cli", Readonly<Record<string, { readonly audience: string; readonly permissions: string }>>>>>;
   };
+  readonly directory_lookup: {
+    readonly resource: string;
+    readonly permissions: string;
+    readonly none: string;
+    readonly list_separator: string;
+    readonly shown_separator: string;
+    readonly scope_separator: string;
+    readonly messages: Readonly<Record<"kind_unknown" | "enabled" | "not_chosen" | "not_granted" | "nothing_granted" | "mode_unsupported", string>>;
+  };
   readonly help: string;
 }
 
@@ -152,6 +161,7 @@ export interface UserProfile {
     readonly mode?: "own-app" | "microsoft-cli";
     readonly tenant_id?: string;
     readonly client_id?: string;
+    readonly directory_lookup?: readonly string[];
   };
   readonly corpus_root?: string;
   readonly corpus_repository?: string;
@@ -169,6 +179,7 @@ export interface ConfigurationOptions {
   readonly tenant_id?: string;
   readonly client_id?: string;
   readonly auth_mode?: string;
+  readonly directory_lookup?: string;
 }
 
 export interface ApplicationConfiguration {
@@ -196,6 +207,8 @@ export interface ApplicationConfiguration {
     readonly mode: "own-app" | "microsoft-cli";
     readonly tenant_id?: string;
     readonly client_id?: string;
+    readonly directory_lookup?: readonly string[];
   };
   readonly sign_in: SignInSettings;
+  readonly lookup_kinds: Readonly<Record<string, readonly string[]>>;
 }

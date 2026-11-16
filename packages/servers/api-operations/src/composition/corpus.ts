@@ -1,7 +1,7 @@
 import { retiredError } from "../catalog/retired.js";
 import { createOperationCatalog, type OperationCatalog } from "../catalog/index.js";
-import { createOperationExecutor, executorSettings } from "../execution/index.js";
-import type { OperationExecutor } from "../ports/index.js";
+import { createOperationExecutor, documentedScopes, executorSettings, holdsAny } from "../execution/index.js";
+import type { OperationExecutor, ProviderPolicy } from "../ports/index.js";
 import { readCredentialBindings } from "../storage/bindings.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import type { OperationCredentialSource } from "../ports/index.js";
@@ -54,7 +54,15 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   });
   const kin = await loadKin(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), sources);
   const gaps = await loadGaps(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
-  const planning = createPlanningCorpus(catalog, executor, sources, kin);
+  const enabled = async (id: string): Promise<boolean> => {
+    const entry = catalog.list().find((candidate) => candidate.id === id);
+    const provider = entry === undefined ? undefined : executorSettings.providers[entry.provider as keyof typeof executorSettings.providers] as ProviderPolicy | undefined;
+    if (entry === undefined || provider === undefined) return false;
+    if (provider.optional !== true) return true;
+    const granted = await input.credentials.optional?.(provider.resource);
+    return granted !== undefined && holdsAny(await documentedScopes(catalog.readText, entry.contract_path), granted);
+  };
+  const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled);
   const store = createRunStore();
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => store.clear() });

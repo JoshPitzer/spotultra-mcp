@@ -6,8 +6,9 @@ import { applicationPackage, missing, optionalProfile, readJson, readText, resou
 import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "../data/setup.js";
 import { renderSequence } from "../instructions/pages.js";
-import { permissionApis, permissionValues } from "../instructions/permissions.js";
+import { lookupKinds, permissionApis, permissionValues } from "../instructions/permissions.js";
 import { signInSettings } from "./sign-in.js";
+import { fill } from "./text.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, UserProfile } from "./types.js";
 
 async function recordedDataHome(path: string, maxBytes: number): Promise<{ readonly root?: string; readonly invalid: boolean }> {
@@ -80,16 +81,23 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const shipped = validated<{ upstreams: UpstreamDefinition[] }>(upstreamValidator, await readJson(resourcePath(root, files.catalog)));
   const extra = { upstreams: profile.additional_servers ?? [] };
   validated(upstreamValidator, extra);
+  const apis = permissionApis(await readJson(resourcePath(root, files.setup_permissions)));
+  const lookupKindsOffered = lookupKinds(apis, settings.directory_lookup.permissions);
+  const lookup = settings.directory_lookup;
+  const chosenLookup = options.directory_lookup === undefined ? undefined
+    : options.directory_lookup === lookup.none ? [] : [...new Set(options.directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
+  if (chosenLookup?.some((kind) => !Object.hasOwn(lookupKindsOffered, kind))) throw new GatewayError("cli_argument_invalid", fill(lookup.messages.kind_unknown, { kinds: Object.keys(lookupKindsOffered).join(lookup.shown_separator) }));
   const authentication = {
     ...profile.authentication,
     ...(process.env[environment.tenant_id] ? { tenant_id: process.env[environment.tenant_id] } : {}),
     ...(process.env[environment.client_id] ? { client_id: process.env[environment.client_id] } : {}),
     ...(options.tenant_id ? { tenant_id: options.tenant_id } : {}),
     ...(options.client_id ? { client_id: options.client_id } : {}),
+    ...(chosenLookup === undefined ? {} : { directory_lookup: chosenLookup }),
     mode: options.auth_mode ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? settings.default_auth_mode,
   };
   validated(profileValidator, { authentication });
-  const signIn = signInSettings(settings, authentication.mode as ApplicationConfiguration["authentication"]["mode"], permissionApis(await readJson(resourcePath(root, files.setup_permissions))));
+  const signIn = signInSettings(settings, authentication.mode as ApplicationConfiguration["authentication"]["mode"], apis, authentication.directory_lookup ?? []);
   const toolSchema = await readJson(resourcePath(root, files.tool_schema));
   if (!isObject(toolSchema)) throw new GatewayError("schema_invalid", "The gateway tool schema is invalid.");
   const dataLocationPath = resolve(home, settings.storage.data_location_file);
@@ -144,6 +152,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     definitions: composeCatalog(shipped.upstreams, profile, settings),
     authentication: authentication as ApplicationConfiguration["authentication"],
     sign_in: signIn,
+    lookup_kinds: lookupKindsOffered,
     ...(profile.application_authentication === undefined ? {} : { application_authentication: profile.application_authentication }),
   };
 }

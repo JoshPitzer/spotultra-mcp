@@ -23,6 +23,7 @@
   "timeout_or_cancelled": "operation_timeout_or_cancelled",
   "application_identity_unavailable": "application_identity_unavailable",
   "delegated_identity_unavailable": "delegated_identity_unavailable",
+  "optional_sign_in_not_enabled": "directory_lookup_not_enabled",
   "endpoint_refused": "operation_endpoint_refused",
   "provider_invalid": "operation_provider_invalid",
   "catalog_invalid": "operation_catalog_invalid",

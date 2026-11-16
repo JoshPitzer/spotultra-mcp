@@ -26,11 +26,15 @@
     },
     {
       "name": "setup/entra-app",
-      "description": "Overview of the three app parts."
+      "description": "Overview of the app parts."
     },
     {
       "name": "setup/entra-app/check-rights",
       "description": "Read-only checks and permission lookups."
+    },
+    {
+      "name": "setup/entra-app/directory-lookup",
+      "description": "Optional: ask whether to look up principals by name."
     },
     {
       "name": "setup/entra-app/ask-permission",

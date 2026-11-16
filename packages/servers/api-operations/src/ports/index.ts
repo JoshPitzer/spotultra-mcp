@@ -31,12 +31,14 @@ export interface OperationCredentialSource {
   acquire(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
   acquireApplication?(resource: string, context: InvocationContext, signal?: AbortSignal): Promise<string>;
   granted?(resource: string, context: InvocationContext): Promise<readonly string[] | undefined>;
+  optional?(resource: string): Promise<readonly string[] | undefined>;
 }
 
 export interface ProviderPolicy {
   readonly plane: string;
   readonly resource: string;
   readonly origins: readonly string[];
+  readonly optional?: boolean;
   readonly lifecycle?: Readonly<Record<string, unknown>>;
 }
 

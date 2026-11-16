@@ -5,6 +5,7 @@ import { cacheProtection, configuredIdentity, requireIdentity, scopesFor } from 
 import { bounded } from "./deadline.js";
 import { MsalOperationLane } from "./operations.js";
 import { createRuntime, openBrowser, type AuthenticationRuntime } from "./runtime.js";
+import { readGrants, removeGrants, writeGrants } from "./grants.js";
 import { readSelection, removeSelection, selectionKey, writeSelection } from "./selection.js";
 import type { AccountSelection, Authentication, AuthenticationContext, AuthenticationIdentity, AuthenticationInput, LoginOptions } from "./types.js";
 
@@ -223,8 +224,18 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           ready.push({ resource, ready: false, ...failure });
         }
       }
+      const optional = (resource: string): boolean => input.settings.resources[resource]?.optional === true;
+      if (selection && resources.some(optional)) {
+        const kept = { ...await readGrants(identity, selection, input.settings.cache.metadata_max_bytes) };
+        for (const resource of resources.filter(optional)) {
+          if (granted[resource] === undefined) delete kept[resource];
+          else kept[resource] = granted[resource];
+        }
+        await writeGrants(identity, selection, kept);
+        assertActive();
+      }
       return {
-        complete: ready.every((entry) => entry.ready === true),
+        complete: ready.every((entry) => entry.ready === true || optional(String(entry.resource))),
         account_selected: true,
         mode: input.mode,
         account: { username: selection?.username ?? "", tenant_id: identity.tenantId },
@@ -248,7 +259,18 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       cache_protection: cacheProtection(),
       token_validity: "not_checked",
       ...(selection ? { account: { username: selection.username, tenant_id: selection.tenantId } } : {}),
+      optional_resources: await optionalGrants(),
     };
+  }
+
+  async function optionalGrants(): Promise<Record<string, string[]>> {
+    const identity = configuredIdentity(input);
+    const names = Object.keys(input.settings.resources).filter((resource) => input.settings.resources[resource]?.optional === true);
+    if (!identity || !names.length) return {};
+    const selection = await readSelection(identity, input.settings.cache.metadata_max_bytes);
+    if (!selection) return {};
+    const recorded = await readGrants(identity, selection, input.settings.cache.metadata_max_bytes);
+    return Object.fromEntries(names.filter((resource) => recorded[resource] !== undefined).map((resource) => [resource, [...recorded[resource]!]]));
   }
 
   async function logout(): Promise<JsonObject> {
@@ -267,6 +289,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
         if (account) await current.app.getTokenCache().removeAccount(account);
         assertActive();
         await removeSelection(identity);
+        await removeGrants(identity);
         accounts.clear();
         runtimePromise = undefined;
         return { removed: true, browser_sign_out: false };
@@ -281,5 +304,5 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
     return pinnedSelection === undefined ? undefined : grants.get(grantKey(pinnedSelection, resource));
   }
 
-  return Object.freeze({ acquire, context, login, status, logout, granted });
+  return Object.freeze({ acquire, context, login, status, logout, granted, optional: optionalGrants });
 }

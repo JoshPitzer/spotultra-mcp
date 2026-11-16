@@ -10,7 +10,7 @@ import { fill } from "../configuration/text.js";
 import { programFor } from "../instructions/pages.js";
 import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
-import { operationalStatus, statusReport } from "../onboarding/state.js";
+import { lookupScopes, operationalStatus, statusReport } from "../onboarding/state.js";
 
 export interface Application {
   readonly gateway: Gateway;
@@ -27,7 +27,8 @@ interface StartedServer {
 }
 
 export function createLocalAuthentication(configuration: ApplicationConfiguration): Authentication {
-  return createAuthentication({ home: configuration.home, ...configuration.authentication, settings: configuration.sign_in.settings, consent_scopes: configuration.sign_in.consent_scopes });
+  const { mode, tenant_id, client_id } = configuration.authentication;
+  return createAuthentication({ home: configuration.home, mode, ...(tenant_id === undefined ? {} : { tenant_id }), ...(client_id === undefined ? {} : { client_id }), settings: configuration.sign_in.settings, consent_scopes: configuration.sign_in.consent_scopes });
 }
 
 function apiError(error: unknown): never {
@@ -127,6 +128,12 @@ export async function createApplication(configuration: ApplicationConfiguration,
               const current = await invocation();
               if (current.tenant_id !== context.tenant_id || current.account_id !== context.account_id) return undefined;
               return authentication.granted(resource);
+            },
+            async optional(resource) {
+              const recorded = (await authentication.optional())[resource];
+              if (resource !== configuration.settings.directory_lookup.resource) return recorded;
+              const scopes = lookupScopes(configuration, recorded);
+              return scopes.length ? scopes : undefined;
             },
             async acquireApplication(resource, context, signal) {
               const current = await invocation(signal);
