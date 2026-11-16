@@ -314,3 +314,63 @@ test("several conditions inside one array, at any depth, and an array of single 
   assert.equal(nested.runnable, true);
   assert.equal(input(nested, "g1/body:items").binding.where.length, 3);
 });
+
+const lastUsed = "connectionRecency.lastCredentialUsedDateTime";
+
+function connectionSet(where, said = "every connection not used since January") {
+  return plan(goal(["fabric/71"], "delete every connection not used since January"), { "g1/path_parameters:connectionId": { from: "person", said, set: { where } } });
+}
+
+function tests(result) {
+  return input(result, "g1/path_parameters:connectionId").binding.where.map((condition) => [condition.member, condition.compare, condition.tests, condition.or_absent, condition.applied]);
+}
+
+test("a date condition takes a bound the person did not say literally and carries it in the binding", async () => {
+  const result = await connectionSet({ [lastUsed]: { before: "2026-01-01" } });
+  assert.equal(result.runnable, true);
+  assert.deepEqual(tests(result), [["response:value[].connectionRecency.lastCredentialUsedDateTime", "date", [{ operator: "before", operand: "2026-01-01" }], undefined, "after-reading"]]);
+  assert.equal(input(result, "g1/path_parameters:connectionId").said, "every connection not used since January");
+  const moment = await connectionSet({ [lastUsed]: { after: "2026-01-01T06:00:00+02:00" } });
+  assert.deepEqual(tests(moment)[0][2], [{ operator: "after", operand: "2026-01-01T06:00:00+02:00" }]);
+});
+
+test("a range, absent and or_absent are accepted, and a number condition takes below and above", async () => {
+  const range = await connectionSet({ [lastUsed]: { after: "2023-12-31", before: "2025-01-01" } }, "used in 2024");
+  assert.deepEqual(tests(range)[0][2], [{ operator: "after", operand: "2023-12-31" }, { operator: "before", operand: "2025-01-01" }]);
+  const never = await connectionSet({ [lastUsed]: { absent: true } }, "never used");
+  assert.deepEqual(tests(never)[0].slice(2, 4), [[{ operator: "absent", operand: true }], undefined]);
+  const either = await connectionSet({ [lastUsed]: { before: "2026-01-01", or_absent: true } });
+  assert.deepEqual(tests(either)[0].slice(2, 4), [[{ operator: "before", operand: "2026-01-01" }], true]);
+  const numbers = await connectionSet({ usageCount: { above: 2, below: 10 } }, "used between 3 and 9 times");
+  assert.deepEqual(tests(numbers), [["response:value[].usageCount", "number", [{ operator: "above", operand: 2 }, { operator: "below", operand: 10 }], undefined, "after-reading"]]);
+  assert.notEqual(either.plan_sha256, never.plan_sha256);
+});
+
+test("a date or number condition refuses a bare value, a foreign operator, two bounds on one side and an unreadable bound", async () => {
+  const refused = async (where, pattern) => assert.rejects(connectionSet(where), (error) => error.code === "answer_form_invalid" && pattern.test(error.message));
+  await refused({ [lastUsed]: "2026-01-01" }, /before, after, absent/u);
+  await refused({ [lastUsed]: { below: 3 } }, /takes only: before, after, absent/u);
+  await refused({ [lastUsed]: { contains: "2026" } }, /takes only/u);
+  await refused({ [lastUsed]: {} }, /before, after, absent/u);
+  await refused({ [lastUsed]: { before: "January" } }, /YYYY-MM-DD/u);
+  await refused({ [lastUsed]: { before: "2026-02-31T25:00:00Z" } }, /YYYY-MM-DD/u);
+  await refused({ [lastUsed]: { absent: true, or_absent: true } }, /or_absent/u);
+  await refused({ [lastUsed]: { absent: false } }, /absent/u);
+  await refused({ [lastUsed]: { before: "2026-01-01", or_absent: false } }, /or_absent/u);
+  await refused({ usageCount: { above: "3" } }, /JSON number/u);
+  await refused({ usageCount: 3 }, /below, above, absent/u);
+  await refused({ displayName: { before: "2026-01-01" } }, /one value/u);
+});
+
+test("a bound answered on the condition's own ref is read the same way, and the question lists each condition's operators", async () => {
+  const result = await plan(goal(["fabric/71"], "delete every connection not used since January"), {
+    "g1/path_parameters:connectionId": { from: "person", said: "every connection not used since January", set: { where: { [lastUsed]: { before: "2025-01-01" } } } },
+    [`g1/path_parameters:connectionId/where:${lastUsed}`]: { from: "person", said: "I mean January this year", value: { before: "2026-01-01", or_absent: true } },
+  });
+  assert.deepEqual(tests(result)[0].slice(2, 4), [[{ operator: "before", operand: "2026-01-01" }], true]);
+  const asked = await plan(goal(["fabric/71"], "delete connections"));
+  const conditions = asked.questions.find((question) => question.ref === "g1/path_parameters:connectionId").answer_forms.set.conditions;
+  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent"], or_absent: true });
+  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
+  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value" });
+});

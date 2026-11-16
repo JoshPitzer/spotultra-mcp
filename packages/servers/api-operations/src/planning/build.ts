@@ -1,6 +1,6 @@
 import { catalogConfig } from "../catalog/config.js";
 import { digestHex } from "../shared/digest.js";
-import type { JsonObject, JsonValue } from "../shared/json.js";
+import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import {
   interleave, isGapResource, isIdentitySource, isLoaded, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
   type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type RuntimeSource, type SameRecordSource, type ValueMember,
@@ -12,6 +12,7 @@ import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
   type PlanningOperation, type PlanRequest, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
+import { operatorsFor, parseTests, takesOperators } from "./where.js";
 import { mapAllowedValue, statedIn } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
@@ -458,6 +459,8 @@ class Planner {
     }
     const given = override?.value ?? raw;
     const givenSaid = override === undefined ? said : requireSaid(override, conditionRef);
+    if (takesOperators(condition.compare)) return { ...base, ...parseTests(given, conditionRef, condition.compare) };
+    if (isObject(given) && condition.compare !== "identity") formInvalid(conditionRef, reasons.where_value);
     if (condition.compare === "fixed_values") {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       const allowed = await this.allowedValues(condition);
@@ -591,7 +594,7 @@ class Planner {
   private setFilters(setRef: string): readonly SetCondition[] {
     const input = this.byRef.get(setRef);
     if (input?.binding?.kind !== "set") return [];
-    return input.binding.where.filter((condition) => condition.applied === "filter" && condition.compare !== "value" && condition.filter !== undefined && (condition.value !== undefined || condition.resource_step !== undefined));
+    return input.binding.where.filter((condition) => condition.applied === "filter" && condition.compare !== "value" && condition.tests === undefined && condition.filter !== undefined && (condition.value !== undefined || condition.resource_step !== undefined));
   }
 
   private async identityQuestion(context: StepContext, member: ValueMember, source: IdentitySource): Promise<Question> {
@@ -600,6 +603,7 @@ class Planner {
     const narrow = await Promise.all((source.select_by ?? []).map(async (entry) => ({ member: shortMember(source.records, entry.member), values: [...await this.corpus.enumValues(entry.enum_ref)] })));
     const conditions = goal && list !== undefined ? await Promise.all(list.conditions.map(async (condition) => ({
       member: shortMember(list.records, condition.member), compare: condition.compare,
+      ...(takesOperators(condition.compare) ? { operators: [...operatorsFor(condition.compare)], or_absent: true } : {}),
       ...(condition.compare === "fixed_values" ? { values: [...await this.allowedValues(condition)] } : {}),
       ...(condition.compare === "identity" && condition.resource !== undefined && isGapResource(condition.resource) ? { gap: condition.resource.gap } : {}),
     }))) : [];

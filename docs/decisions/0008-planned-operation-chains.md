@@ -29,7 +29,7 @@ Date: 2026-11-13.
 4. **Refusing to assume is structural.**
    - `goal.need` is the person's words.
    - Every answer carries `from`: `person` with `said`, `run` for a server-issued token, or `client`. `client` is accepted only for options.
-   - Names, ids, existing values, fixed-value words and values for `external:*` gaps must appear in `said` (whole text normalised to NFC, case and separators ignored).
+   - Names, ids, existing values, fixed-value words and values for `external:*` gaps must appear in `said` (whole text normalised to NFC, case and separators ignored). The bound of a date or number condition is a free value and is not checked (see "Date and number conditions").
    - Ids are accepted only when the person said them or as tokens this server issued.
    - Inputs are tied together only by an explicit `same_as`.
    - Zero or several matches stop the run with candidates by name. A single match on a list that can only be read to its first page also stops, for the person to confirm. The server never picks.
@@ -55,13 +55,25 @@ Date: 2026-11-13.
 - A handle's `runtime.source.context` binds the producer's inputs from this operation's, so the person is asked once. A state's `context` binds every input of the state read to the producer.
 - Where a producer's job result is fetched by another operation (`state.result`) that the plan does not include, the plan and the run name it under `follow_ups`. The run never fetches it unasked. When such a producer is accepted, the run hands back a token for the value the result operation needs.
 
+## Date and number conditions
+
+Amended 2026-11-15, at the architect's decision for case 4 of the planned-run gaps. The offline suite passed on the working tree (365 tests, 360 pass, 5 skipped, 0 fail); nothing was run against a tenant.
+
+- The corpus marks a list condition with `compare: "date"` or `compare: "number"`. The kind says how the member is read; the direction is in the answer. Such a condition carries no `filter` (the shape refuses one) and is applied after reading.
+- A `where` entry for such a condition is an object of operator words: `before` and `after` on a date, `below` and `above` on a number, one of them or one lower with one upper for a range; `absent: true` alone; or a bound with the modifier `or_absent: true`. A bare value, an operator of the other kind, two bounds on the same side and an unreadable bound are refused with `answer_form_invalid`, naming the operators the condition takes. An object given for a condition that takes one value is refused the same way. The same reading applies to an answer given on the condition's own ref.
+- The operator words, the compare kinds each serves, its comparison and its side of a range are data in `config/planning/where.json`, with the modifier's name and the patterns that read a date and a number. The planner and the run matcher share one reader, `src/planning/where.ts`. The set question lists `operators` and `or_absent` for each such condition, so a later operator or a condition that takes fewer forms is a change of data and of that list, not of the answer form.
+- Bounds are exclusive. A date bound is `YYYY-MM-DD` or a date-time. A date without a time is its whole day in UTC: `before` is before the day begins and `after` is after it ends. A date-time with no zone is read in UTC, in a bound and in a record. Dates are compared as instants and numbers as numbers; a number held as canonical number text is read as a number, because lists are read unprojected.
+- A record whose member is missing or `null` meets no bound, and neither does a value that cannot be read. `absent` is met only by a missing or `null` member; `or_absent` adds those records to a bound. Inside an array the array rule comes first: an empty or missing array meets no condition, `absent` included.
+- A bound is a free value and is not checked against `said`. People rarely say an ISO date, and the text check matches substrings, which is wrong for numbers (`60` is found in "600"). The client converts a relative phrase to an absolute bound when it plans; the plan digest fixes it, and the confirmation shows the set input's `said` beside its binding, which holds each condition's `tests`, with the count and names of the selected records. There is no server-side relative form.
+- A condition with `tests` is never bound to a request filter.
+
 ## Limits of the structure
 
 The server has no channel to the person. `said`, `from: "person"` and the confirmation digest are all supplied by the client model, which also received the confirmation it passes back. The server cannot tell the person's words from text the model wrote, or the person's yes from the model's. The structure does not make assuming impossible. It makes assuming an explicit false statement (a value marked as the person's, a quote, a digest passed without agreement) instead of a silent default, and it refuses every shortcut that does not require such a statement. The single-operation write path has the same property. Carrying confirmations to the person directly through MCP elicitation, on clients that support it, is being investigated and is not built.
 
 Other facts kept for the person:
 
-- Free values a person states, such as a time written as `06:00` from "6am", are not checked against `said`, because a correct value need not appear in the words. Every stated answer is shown with its `said` in each run response and in every confirmation.
+- Free values a person states, such as a time written as `06:00` from "6am" or the bound of a date or number condition written as `2026-01-01` from "since January", are not checked against `said`, because a correct value need not appear in the words. Every stated answer is shown with its `said` in each run response and in every confirmation.
 - A write whose outcome was uncertain is remembered by the operation executor, by account and the digest of the exact request, for `uncertain_ttl_ms` (24 hours) in memory. The rule is the same for both routes: a later run that composes the same request stops with `uncertain_earlier`, and `operation_compose` and `operation_send` refuse it with `write_outcome_uncertain`. Each tells the client to read the current state first.
 
 ## Alternatives

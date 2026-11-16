@@ -1,4 +1,4 @@
-import { mapAllowedValue, sameName, type SetCondition } from "../planning/index.js";
+import { mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
 import type { JsonValue } from "../shared/json.js";
 import { collectionPath, compareModes, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource } from "../sources/index.js";
@@ -74,6 +74,8 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
 }
 
 function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
+  if (condition.tests !== undefined) return testsMet(condition);
+  if (condition.compare === compareModes.date || condition.compare === compareModes.number) return () => false;
   if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
   if (condition.compare === compareModes.value) return (value) => equalValue(value, condition.value);
   const target = condition.resource_step === undefined ? condition.value : resolved.get(condition.resource_step);

@@ -1,0 +1,20 @@
+{
+  "operators": {
+    "before": { "compare": ["date"], "primitive": "less", "bound": "upper" },
+    "after": { "compare": ["date"], "primitive": "greater", "bound": "lower" },
+    "below": { "compare": ["number"], "primitive": "less", "bound": "upper" },
+    "above": { "compare": ["number"], "primitive": "greater", "bound": "lower" },
+    "absent": { "compare": ["date", "number"], "primitive": "absent" }
+  },
+  "or_absent": "or_absent",
+  "date": {
+    "day": { "source": "^\\d{4}-\\d{2}-\\d{2}$", "flags": "u" },
+    "zoned": { "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}:\\d{2})$", "flags": "u" },
+    "unzoned": { "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?$", "flags": "u" },
+    "utc_suffix": "Z",
+    "day_step": 1
+  },
+  "number": {
+    "text": { "source": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$", "flags": "u" }
+  }
+}

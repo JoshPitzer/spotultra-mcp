@@ -41,12 +41,19 @@ export interface SelectSpec {
   readonly token?: string;
 }
 
+export interface ConditionTest {
+  readonly operator: string;
+  readonly operand: JsonValue;
+}
+
 export interface SetCondition {
   readonly member: string;
   readonly compare: CompareMode;
   readonly applied: "filter" | "after-reading";
   readonly filter?: { readonly input: string; readonly with?: readonly { readonly input: string; readonly value: JsonValue }[] };
   readonly value?: JsonValue;
+  readonly tests?: readonly ConditionTest[];
+  readonly or_absent?: true;
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly resource_step?: string;
   readonly resource_operation?: string;

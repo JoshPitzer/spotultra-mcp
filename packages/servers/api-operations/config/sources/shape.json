@@ -58,7 +58,9 @@
     "compare": [
       "identity",
       "fixed_values",
-      "value"
+      "value",
+      "date",
+      "number"
     ],
     "applied": [
       "filter",
@@ -440,7 +442,9 @@
       "shapes": {
         "identity": "condition_identity",
         "fixed_values": "condition_fixed_values",
-        "value": "condition_value"
+        "value": "condition_value",
+        "date": "condition_ordered",
+        "number": "condition_ordered"
       }
     },
     "condition_identity": {
@@ -482,6 +486,17 @@
       },
       "optional": {
         "filter": "object:condition_filter",
+        "basis": "text",
+        "reason": "text"
+      }
+    },
+    "condition_ordered": {
+      "required": {
+        "member": "pattern:response_address",
+        "compare": "vocabulary:compare",
+        "applied": "vocabulary:applied"
+      },
+      "optional": {
         "basis": "text",
         "reason": "text"
       }

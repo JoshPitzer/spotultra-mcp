@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, context, fakeInvoker, items, listHandlers, otherContext, planningCorpus, workspaces } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, context, fakeInvoker, items, listHandlers, otherContext, planningCorpus, workspaces } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -683,4 +683,72 @@ test("a condition on an array of single values matches any element, and conditio
   const said = "move every item tagged Finance that bob@example.com administers";
   const pending = await start(goal(["fabric/3"], said), byCondition(said, { "admins[]": "bob@example.com", "tags[].displayName": "Finance" }));
   assert.deepEqual(pending.confirmation.set.targets.map((target) => target.id), ["a-1"]);
+});
+
+const used = (id, displayName, lastCredentialUsedDateTime, extra = {}) => ({ id, displayName, connectionRecency: { lastCredentialUsedDateTime }, ...extra });
+const dated = [
+  used("d-1", "Old", "2025-06-30T10:00:00Z", { usageCount: 1 }),
+  used("d-2", "Eve", "2025-12-31T23:59:59.999Z", { usageCount: "12" }),
+  used("d-3", "Day", "2026-01-01T00:00:00Z", { usageCount: 3 }),
+  used("d-4", "Late", "2026-01-01T23:59:59Z", { usageCount: 4.5 }),
+  used("d-5", "Next", "2026-01-02T00:00:00Z", { usageCount: null }),
+  used("d-6", "Never", null, { usageCount: 0 }),
+  { id: "d-7", displayName: "Bare" },
+  used("d-8", "Odd", "last winter", { usageCount: "many" }),
+  used("d-9", "Local", "2025-12-31T23:30:00", { usageCount: -2 }),
+  used("d-10", "Offset", "2026-01-01T01:00:00+02:00", { usageCount: 7, bindings: [{ boundDateTime: "2024-05-01T00:00:00Z" }, { boundDateTime: "2026-03-01T00:00:00Z" }] }),
+];
+
+async function chosen(where, said = "every connection not used since January") {
+  const { invoker, start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: dated }) }));
+  const pending = await start(goal(["fabric/71"], "delete every connection not used since January"), { "g1/path_parameters:connectionId": { from: "person", said, set: { where } } });
+  return { pending, invoker, names: pending.confirmation?.set.targets.map((target) => target.name) };
+}
+
+const lastUsed = "connectionRecency.lastCredentialUsedDateTime";
+
+test("a date bound selects only records before or after it, compared as instants, and never a record with no readable value", async () => {
+  const before = await chosen({ [lastUsed]: { before: "2026-01-01" } });
+  assert.equal(before.pending.status, "needs_confirmation");
+  assert.deepEqual(before.names, ["Old", "Eve", "Local", "Offset"]);
+  assert.equal(writes(before.invoker, "fabric/71").length, 0);
+  assert.deepEqual(before.invoker.sent.map((entry) => entry.id), ["fabric/70"]);
+  assert.deepEqual(before.invoker.sent[0].values, {});
+  const stated = before.pending.confirmation.stated.find((entry) => entry.ref === "g1/path_parameters:connectionId");
+  assert.equal(stated.said, "every connection not used since January");
+  assert.deepEqual(stated.binding.where[0].tests, [{ operator: "before", operand: "2026-01-01" }]);
+  assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01" } })).names, ["Next"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01T00:00:00Z" } })).names, ["Late", "Next"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01T00:00:00+02:00" } })).names, ["Old"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { after: "2025-12-30", before: "2026-01-02" } })).names, ["Eve", "Day", "Late", "Local", "Offset"]);
+});
+
+test("absent selects only records with no value and or_absent adds them to a bound", async () => {
+  assert.deepEqual((await chosen({ [lastUsed]: { absent: true } }, "never used")).names, ["Never", "Bare"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01", or_absent: true } })).names, ["Old", "Eve", "Never", "Bare", "Local", "Offset"]);
+  assert.deepEqual((await chosen({ usageCount: { absent: true } }, "no usage count")).names, ["Next", "Bare"]);
+});
+
+test("a number bound compares numbers and canonical number text, below and above", async () => {
+  assert.deepEqual((await chosen({ usageCount: { above: 3 } }, "used more than 3 times")).names, ["Eve", "Late", "Offset"]);
+  assert.deepEqual((await chosen({ usageCount: { below: 3 } }, "used fewer than 3 times")).names, ["Old", "Never", "Local"]);
+  assert.deepEqual((await chosen({ usageCount: { above: 0, below: 5 } }, "used 1 to 4 times")).names, ["Old", "Day", "Late"]);
+  assert.deepEqual((await chosen({ usageCount: { below: 0, or_absent: true } }, "negative or none")).names, ["Next", "Bare", "Local"]);
+  assert.deepEqual((await chosen({ usageCount: { above: 3 }, [lastUsed]: { before: "2026-01-01" } }, "both")).names, ["Eve", "Offset"]);
+});
+
+test("a date inside an array is met by any element, and a bound nothing meets stops with an empty set", async () => {
+  assert.deepEqual((await chosen({ "bindings[].boundDateTime": { before: "2025-01-01" } }, "bound before 2025")).names, ["Offset"]);
+  const none = await chosen({ [lastUsed]: { before: "2020-01-01" } });
+  assert.equal(none.pending.status, "stopped");
+  assert.equal(none.pending.stop.reason, "empty_set");
+  assert.equal(writes(none.invoker, "fabric/71").length, 0);
+});
+
+test("confirming a date-selected set writes only the selected records", async () => {
+  const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: dated }) }));
+  const pending = await start(goal(["fabric/71"], "delete every connection not used since July"), { "g1/path_parameters:connectionId": { from: "person", said: "every connection not used since July", set: { where: { [lastUsed]: { before: "2025-07-01" } } } } });
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["d-1"]);
 });

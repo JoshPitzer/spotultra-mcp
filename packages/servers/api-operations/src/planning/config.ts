@@ -4,6 +4,7 @@ import readers from "../../config/planning/readers.json" with { type: "json" };
 import refs from "../../config/planning/refs.json" with { type: "json" };
 import runtime from "../../config/planning/runtime.json" with { type: "json" };
 import texts from "../../config/planning/texts.json" with { type: "json" };
+import where from "../../config/planning/where.json" with { type: "json" };
 import words from "../../config/planning/words.json" with { type: "json" };
 
-export const planningConfig = { errors, limits, readers, refs, runtime, texts, words };
+export const planningConfig = { errors, limits, readers, refs, runtime, texts, where, words };

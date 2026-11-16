@@ -6,7 +6,7 @@ export type ListScope = "tenant" | "caller";
 
 export type PagingMode = "continuation" | "offset" | "none" | "first-page-only";
 
-export type CompareMode = "identity" | "fixed_values" | "value";
+export type CompareMode = "identity" | "fixed_values" | "value" | "date" | "number";
 
 export type AppliedMode = "filter" | "after-reading";
 

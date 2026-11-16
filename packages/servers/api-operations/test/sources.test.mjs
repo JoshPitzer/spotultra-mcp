@@ -112,3 +112,20 @@ test("a stated value must appear in the person's words, ignoring case, NFC form 
   assert.equal(statedIn("Sales", "move my items"), false);
   assert.equal(statedIn("", "anything"), false);
 });
+
+test("date and number conditions load, and one that carries a filter is refused for that operation only", async () => {
+  const loaded = await loadValueSources(reader({}), operations);
+  assert.equal(loaded.status, "available");
+  const compares = loaded.operation("fabric/70").document.lists[0].conditions.map((condition) => condition.compare);
+  assert.ok(compares.includes("date") && compares.includes("number"));
+  const filtered = structuredClone(documentOf("fabric/70"));
+  filtered.lists[0].conditions.find((condition) => condition.compare === "date").filter = { input: "query_parameters:since" };
+  const unknown = structuredClone(documentOf("fabric/2"));
+  unknown.lists[0].conditions[1].compare = "range";
+  const layer = await loadValueSources(reader({ documents: { "fabric/70": filtered, "fabric/2": unknown } }), operations);
+  assert.equal(layer.status, "degraded");
+  const problems = Object.fromEntries(layer.failures.map((failure) => [failure.id, failure.problem]));
+  assert.match(problems["fabric/70"], /unknown key filter/u);
+  assert.match(problems["fabric/2"], /unknown value "range"/u);
+  assert.equal(layer.operation("fabric/1").document.spotultra_id, "1");
+});

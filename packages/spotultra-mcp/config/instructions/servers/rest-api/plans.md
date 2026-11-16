@@ -24,12 +24,30 @@ Establish what the user needs, in their own words. The plan carries it. Do not f
 | `match` | One record the user named | `{"from":"person","said":"...","match":{"displayName":"ABC"}}`, using only the members the question lists. Each value must appear in `said`. Matching is whole-value equality, ignoring case. |
 | `id` | One record the user gave by ID | `{"from":"person","said":"...","id":"<the id>"}`. The ID must appear in `said`; an ID inside a URL the user gave counts. |
 | `token` | A record or handle a run returned | `{"from":"person","said":"...","token":"<token>"}` for the user's choice among candidates, or `"from":"run"` for a handle. Pass the token unchanged. |
-| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. A condition whose name contains `[]`, such as `"tags[].displayName"` or `"admins[]"`, reads a field inside a list on the record: the record is selected when an element has the value, and a record whose list is empty or missing is not. Conditions inside the same list must all be met by one element of it. A condition whose value is another record (its compare is identity) takes the record's ID as a plain string, compared with each record as stated, or its name as `{"match":{...}}`, looked up in that record's list. Goal inputs only. |
+| `set` | Every record, or every record that meets conditions | `"set":"all"` or `"set":{"where":{"type":"Report"}}`, with `where` naming only the conditions the question lists. A condition whose name contains `[]`, such as `"tags[].displayName"` or `"admins[]"`, reads a field inside a list on the record: the record is selected when an element has the value, and a record whose list is empty or missing is not. Conditions inside the same list must all be met by one element of it. A condition whose value is another record (its compare is identity) takes the record's ID as a plain string, compared with each record as stated, or its name as `{"match":{...}}`, looked up in that record's list. A condition whose compare is `date` or `number` is stated as an object, described under "Date and number conditions" below. Goal inputs only. |
 | `each` | Several named records for an input that takes a list | `"each":[{"match":{...}},{"id":"..."}]`. Only where the question offers `each`. |
 | `same_as` | The same record as another input of the plan | `"same_as":"g1/path_parameters:workspaceId"`. The target must be read from the same list; the question lists the valid targets. |
 | `value` | A free value or one of a fixed list | `"value":"ABC"`. A name or other identifying value must appear in `said`. |
 | `branch` | Which alternative of a choice | `"branch":"<name or value>"`, one of the branches the question lists. |
 | `from_record` | A value taken from each record of the set | `"from_record":{"set":"<the set's ref>","member":"displayName"}`, for an input of a step that repeats over the set. |
+
+## Date and number conditions
+
+A `set` question lists each condition with its `compare`. A condition whose `compare` is `date` or `number` also lists its `operators`, and it is stated as an object, never as a bare value:
+
+| Meaning | Form |
+| --- | --- |
+| Before or after a date | `{"before":"2026-01-01"}`, `{"after":"2025-06-30T12:00:00Z"}` |
+| Below or above a number | `{"below":10}`, `{"above":60}` |
+| A range | one lower and one upper bound together: `{"after":"2023-12-31","before":"2025-01-01"}` is "in 2024" |
+| Never set | `{"absent":true}`, alone |
+| A bound, or never set | add `"or_absent":true` to a bound: `{"before":"2026-01-01","or_absent":true}` |
+
+- Bounds are exclusive. A date without a time stands for its whole day in UTC: `before` it means before that day begins, `after` it means after that day ends. A date-time that names no zone is read in UTC.
+- A record whose field is missing or `null` meets no bound. "Not used since January" usually also means "or never used": ask the person, and add `or_absent` when they mean both.
+- A value that cannot be read as a date or a number meets no bound.
+- A bound need not appear in `said`. Convert what the person said ("since January", "older than 90 days") to an absolute date or number yourself when you plan, and tell the person the resolved bound: the confirmation shows it next to their words, with the count and names of the selected records, before anything is written.
+- There is no "equal to" for a date or a number, and these conditions are never sent as a filter to the service: the list is read to its end and the bound is applied to its records.
 
 ## Limits today
 
