@@ -97,6 +97,13 @@ export function mapAllowedValue(word: JsonValue, allowed: readonly JsonValue[], 
   return fitting.length === 1 ? fitting[0] : undefined;
 }
 
+export function statedAs(given: JsonValue, said: string, mapped: JsonValue | undefined, meanings?: ValueNames): boolean {
+  if (statedIn(given, said)) return true;
+  if (mapped === undefined) return false;
+  const names = meanings !== undefined && Object.hasOwn(meanings, String(mapped)) ? meanings[String(mapped)]! : [];
+  return [mapped, ...names].some((name) => statedIn(name, said));
+}
+
 export function namesOf(meanings: ValueNames): Record<string, string[]> {
   return Object.fromEntries(Object.entries(meanings).map(([value, names]) => [value, [...names]]));
 }

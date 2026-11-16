@@ -106,7 +106,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     if (provider.optional === true && lane === "delegated") {
       let enabled: readonly string[] | undefined;
       try { enabled = await input.credentials.optional?.(provider.resource); } catch { enabled = undefined; }
-      if (enabled === undefined) throw new OperationExecutorError(codes.optional_sign_in_not_enabled, { resource: provider.resource });
+      if (enabled === undefined) throw new OperationExecutorError(codes.optional_sign_in_not_enabled, { resource: provider.resource, reason: transport.optional_sign_in_refused });
     }
     let token: string;
     try {

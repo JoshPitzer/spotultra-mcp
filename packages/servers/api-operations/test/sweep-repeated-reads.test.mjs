@@ -62,6 +62,7 @@ test("a read with a condition on its own records, repeated over a set, reads eve
     if (none.stop?.reason === "compose_refused") { unplanned.push(`${entry.id} compose`); continue; }
     assert.deepEqual([none.status, none.stop?.reason, state.reads.length], ["stopped", "empty_set", 2], entry.id);
     assert.match(none.stop.detail, /other 0/u, `${entry.id} shows the values the parents hold`);
+    assert.doesNotMatch(JSON.stringify([none.stop.detail, none.items, none.notes ?? []]), /\bsent\b|not_sent/iu, `${entry.id}: a read that finds nothing says nothing about sending`);
     assert.deepEqual(none.items.map((item) => item.outcomes.g1), ["completed", "completed"], `${entry.id}: every parent was read`);
     for (const [matching, totals] of [[[parents[1]], [0, 1]], [[parents[0]], [1, 0]], [parents, [1, 1]]]) {
       const found = await run(matching);

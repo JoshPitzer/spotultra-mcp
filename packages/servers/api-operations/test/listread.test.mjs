@@ -65,7 +65,7 @@ test("a list Microsoft still throttles pauses the run with a readable cause, and
   const result = await start(request, created);
   assert.equal(result.status, "paused");
   assert.equal(result.stop.reason, "paused");
-  assert.equal(result.stop.detail, "Microsoft is throttling reads of fabric/91: it answered HTTP 429, code RequestBlocked: Request is blocked by the upstream service until: 11/15/2026 10:28:52 PM (UTC). 3 pages and 1 records had been read, so nothing was concluded and nothing was sent. The run is paused, not ended: continue it (operation_run with its run_id and continue: true) after the 6000 ms Microsoft asked for, and the list is read again from the start.");
+  assert.equal(result.stop.detail, "Microsoft is throttling reads of fabric/91: it answered HTTP 429, code RequestBlocked: Request is blocked by the upstream service until: 11/15/2026 10:28:52 PM (UTC). 3 pages and 1 records had been read, so nothing was concluded. The run is paused, not ended: continue it (operation_run with its run_id and continue: true) after the 6000 ms Microsoft asked for, and the list is read again from the start.");
   assert.deepEqual(result.stop.facts, { operation: "fabric/91", http_status: 429, error_code: "RequestBlocked", message: "Request is blocked by the upstream service until: 11/15/2026 10:28:52 PM (UTC)", pages_read: 3, records_read: 1, retry_after_ms: 6000, resumable: true });
   assert.deepEqual(sleeps, []);
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/92").length, 0);

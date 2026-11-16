@@ -57,6 +57,8 @@ Without `spotultra-data` (never set up, the recorded directory no longer exists,
 
 ## File downloads
 
+The body of every final answer is saved under `spotultra-data/downloads`, whatever its kind: a JSON, XML or text answer is written there before it is read against the contract, each page of a paged read as `page-<n>.json` in a folder of its own, and the result's `download` gives the path. The tool descriptions, the instructions and the status text say so. The files stay until the user removes them.
+
 An operation whose contract response variant has a binary root returns a file. The operation executor streams the body, without buffering and with no size limit, to an ordinary file at `spotultra-data/downloads/<plane-directory>/<number>/<filename>` and returns:
 
 ```json
@@ -128,6 +130,18 @@ Where the corpus lists the forms an input takes (`accepts`, for example a user's
 ### What a report says about records
 
 A condition that names a record of another list is read back with that record's name and ID (`folderId is Archive (ID …)`), also when the record was chosen from candidates. When a list read under a record fails for one record, the stop names the list, the record and its ID (`stop.facts.list`, `stop.facts.parent`).
+
+A step's `names` lists records by the confirmation's naming rule; records that have no name are counted in `no_name_count` and given in `no_name` with the field their text came from (`named_by`), as targets are.
+
+A run whose plan holds no write is worded as a read: its stop and notes never say that nothing was sent or that a step was not sent (`read_wording` in `config/runs/texts.json` pairs each phrase with its wording for a read). Its status is unchanged: a read whose condition no record meets still ends `stopped` with `empty_set`.
+
+### Values the person states
+
+A value with allowed values is taken when it stands in the person's words, and a name the corpus gives that value stands for it: with `User` named "person" and "people", the answer `User` is taken when the person said "people". Nothing else about the stated-value rule changes; plural forms and yes or no for true and false are not read.
+
+### Refusals
+
+A 401 or 403 carries the scopes Microsoft documents for the operation (`required_scopes`). The hint that a permission is missing is given only when Microsoft's error code names a permission (`permission_code` in `config/execution/service-errors.json`) or the answer gives no code; for any other code the hint says Microsoft's reason is not about permissions. A call to the Microsoft Entra directory while the optional directory lookup is not enabled is refused before anything is sent with `directory_lookup_not_enabled` and a `reason` that points to `spotultra_status`.
 
 ### Writes in stages
 

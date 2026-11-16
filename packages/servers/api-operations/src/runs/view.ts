@@ -3,7 +3,7 @@ import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { conditionForms, excludesValues, fragmentSays, normalized, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { compareModes, interleave, isArrayMember, shortMember } from "../sources/index.js";
 import { runsConfig } from "./config.js";
-import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, shownRecords, unreadableSays } from "./match.js";
+import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, recordNaming, shownRecords, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RunItem, RunState, Selection, StepResult } from "./types.js";
 
 const { errors, limits, texts } = runsConfig;
@@ -38,6 +38,28 @@ function usedMembers(run: RunState, step: PlanStep): readonly string[] {
   if (binding?.kind === "select") return Object.keys(binding.match ?? {});
   if (binding?.kind === "each") return [...new Set(binding.elements.flatMap((element) => Object.keys(element.match ?? {})))];
   return binding?.kind === "set" ? binding.where.filter((condition) => condition.compare !== compareModes.child_list).map((condition) => condition.member) : [];
+}
+
+function readOnly(run: RunState): boolean {
+  return !run.plan.steps.some((step) => step.role === "goal" && step.effect === "write");
+}
+
+function worded(run: RunState, text: string): string {
+  if (!readOnly(run)) return text;
+  let said = text;
+  for (const pair of texts.read_wording) said = said.split(pair.of_a_write).join(pair.of_a_read);
+  return said;
+}
+
+function unnamedNames(run: RunState, step: PlanStep, selection: Selection): JsonObject {
+  const source = step.source ?? step.own?.source;
+  if (source === undefined) return {};
+  const used = step.own === undefined ? usedMembers(run, step) : step.own.where.filter((condition) => condition.compare !== compareModes.child_list).map((condition) => condition.member);
+  const unnamed = selection.records.flatMap((record, index) => {
+    const naming = recordNaming(record, source, used);
+    return naming.unnamed ? [{ name: selection.names[index] ?? naming.name, named_by: shortMember(source.records, naming.member) }] : [];
+  });
+  return unnamed.length ? { no_name_count: unnamed.length, no_name: capped(unnamed), no_name_says: interleave(texts.unnamed_names, [String(unnamed.length), String(selection.records.length)]) } : {};
 }
 
 function targetsOf(run: RunState, step: PlanStep | undefined, selection: Selection | undefined): Map<unknown, JsonObject> {
@@ -225,7 +247,7 @@ function repeatedReads(run: RunState): RepeatedReads {
 }
 
 function itemView(run: RunState, item: RunItem, targets: Targets, reads?: ReadonlyMap<RunItem, JsonObject[]>): JsonObject {
-  const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined);
+  const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
   const answered = [...item.steps.entries()].flatMap(([step, result]) => {
@@ -547,7 +569,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     const child = run.childReads.get(step.key);
     return {
       step: step.key, operation: step.operation, name: step.name, role: step.role, effect: step.effect,
-      ...(selection === undefined ? {} : { records_read: selection.read.records.length, list_complete: selection.read.complete, selected: selection.records.length, names: capped(selection.names), ...cutNames(selection.names.length), ...readFacts(selection.read), ...kinView(run, selection.read, selection), ...outsideView(selection) }),
+      ...(selection === undefined ? {} : { records_read: selection.read.records.length, list_complete: selection.read.complete, selected: selection.records.length, names: capped(selection.names), ...cutNames(selection.names.length), ...unnamedNames(run, step, selection), ...readFacts(selection.read), ...kinView(run, selection.read, selection), ...outsideView(selection) }),
       ...(lookup === undefined ? {} : { records_read: lookup.records.length, list_complete: lookup.complete, ...readFacts(lookup) }),
       ...(child === undefined ? {} : { reads: child.reads, records_read: child.records_read, parents_read: child.parents_read, parents_matched: child.parents_matched }),
     };
@@ -564,9 +586,9 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(confirmation === undefined ? {} : { confirmation }),
     ...readAs(run, confirmation !== undefined),
     ...withheldView(run),
-    ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: run.stop.detail, ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
+    ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: worded(run, run.stop.detail), ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
     ...(result === undefined ? {} : { result }),
-    ...(run.notes.length ? { notes: [...new Set(run.notes)] } : {}),
+    ...(run.notes.length ? { notes: [...new Set(run.notes.map((note) => worded(run, note)))] } : {}),
     ...(run.plan.follow_ups.length ? { follow_ups: json(run.plan.follow_ups) } : {}),
   };
 }

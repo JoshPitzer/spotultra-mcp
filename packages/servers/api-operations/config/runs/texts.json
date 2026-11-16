@@ -443,6 +443,22 @@
     "Only the records of ",
     " that the signed-in account can access were read."
   ],
+  "read_wording": [
+    { "of_a_write": ", so nothing was concluded from it and nothing was sent.", "of_a_read": ", so nothing was concluded from it." },
+    { "of_a_write": ", so nothing was concluded and nothing was sent.", "of_a_read": ", so nothing was concluded." },
+    { "of_a_write": " Nothing was selected and nothing was sent.", "of_a_read": " Nothing was selected." },
+    { "of_a_write": ", so nothing was sent for it.", "of_a_read": "." },
+    { "of_a_write": ", so nothing was sent.", "of_a_read": "." },
+    { "of_a_write": " Nothing was sent;", "of_a_read": " Nothing was returned;" },
+    { "of_a_write": " Nothing was sent.", "of_a_read": "" },
+    { "of_a_write": "Not sent, because", "of_a_read": "Not read, because" },
+    { "of_a_write": "Not sent:", "of_a_read": "Not read:" }
+  ],
+  "unnamed_names": [
+    "",
+    " of the ",
+    " records listed in names have no name. Each stands there under the value of another of its fields; no_name gives each with the field in named_by. Do not present that value as the record's name."
+  ],
   "unnamed_targets": [
     "",
     " of the ",

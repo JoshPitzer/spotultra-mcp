@@ -138,12 +138,22 @@ test("a refusal names Microsoft's reason instead of a missing permission when th
   assert.deepEqual(held.granted_scopes, ["Dataset.ReadWrite.All"]);
   assert.deepEqual(held.not_granted, []);
   assert.match(held.scope_hint, /not a missing permission\. Microsoft's reason: DMTS_PowerBIDataMovementGatewayNotSupportedError\.$/u);
-  const none = scopeAdvice(details, ["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
+  const lacking = { ...details, error_code: "InsufficientScopes" };
+  const none = scopeAdvice(lacking, ["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"]);
   assert.deepEqual(none.not_granted, ["Dataset.ReadWrite.All"]);
   assert.match(none.scope_hint, /the app may lack them/u);
-  const some = scopeAdvice({ ...details, required_scopes: ["Report.ReadWrite.All", "Report.Read.All"] }, ["https://analysis.windows.net/powerbi/api/Report.ReadWrite.All"]);
+  const some = scopeAdvice({ ...lacking, required_scopes: ["Report.ReadWrite.All", "Report.Read.All"] }, ["https://analysis.windows.net/powerbi/api/Report.ReadWrite.All"]);
   assert.match(some.scope_hint, /^The signed-in account holds Report\.ReadWrite\.All but not Report\.Read\.All\./u);
-  const unknown = scopeAdvice(details, undefined);
+  const unknown = scopeAdvice(lacking, undefined);
   assert.match(unknown.scope_hint, /could not be checked/u);
+  assert.match(scopeAdvice({ http_status: 403, required_scopes: ["Dataset.ReadWrite.All"] }, []).scope_hint, /the app may lack them/u);
+  for (const code of ["FeatureNotAvailable", "DMTS_PowerBIDataMovementGatewayNotSupportedError", "CapacityNotActive", "ItemNotFound"]) {
+    for (const held of [["https://analysis.windows.net/powerbi/api/Item.ReadWrite.All"], [], undefined]) {
+      const other = scopeAdvice({ ...details, error_code: code }, held);
+      assert.match(other.scope_hint, new RegExp(`^Microsoft's reason for this refusal is ${code}, which does not name a permission`, "u"), `${code} ${JSON.stringify(held)}`);
+      assert.doesNotMatch(other.scope_hint, /may lack|consent/u);
+    }
+  }
+  for (const code of ["InsufficientScopes", "InsufficientPrivileges", "Unauthorized", "PowerBINotAuthorizedException", "AccessDenied", "Forbidden"]) assert.match(scopeAdvice({ ...details, error_code: code }, []).scope_hint, /the app may lack them/u, code);
   assert.deepEqual(scopeAdvice({ http_status: 403 }, []), {});
 });

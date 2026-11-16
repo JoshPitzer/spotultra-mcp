@@ -13,7 +13,7 @@ import {
   type OwnList, type PlanningOperation, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
 } from "./types.js";
 import { typedMatch, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
-import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedIn, type ValueNames } from "./words.js";
+import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedAs, statedIn, type ValueNames } from "./words.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -760,7 +760,7 @@ class Planner {
     if (condition.compare === "fixed_values") {
       const allowed = await this.allowedValues(condition);
       const mapped = mapAllowedValue(given, allowed, condition.meanings);
-      const stated = statedIn(given, givenSaid);
+      const stated = statedAs(given, givenSaid, mapped, condition.meanings);
       if (!stated || mapped === undefined) {
         const reason = !stated ? "not_stated" : fittingValues(given, allowed, condition.meanings).length > 1 ? "fits_several" : "fits_none";
         this.questions.push({ ref: conditionRef, kind: "condition", ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: this.clarify(name(condition), [given], givenSaid, allowed, condition.meanings, reason) });
@@ -1039,7 +1039,7 @@ class Planner {
       if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
       const items = listed ? given : [given];
       const mapped = items.map((item) => mapAllowedValue(item, allowed, member.meanings));
-      const unstated = items.filter((item) => !statedIn(item, said));
+      const unstated = items.filter((item, index) => !statedAs(item, said, mapped[index], member.meanings));
       const unmapped = items.filter((_, index) => mapped[index] === undefined);
       if (unstated.length > 0 || unmapped.length > 0) {
         const open = unstated.length > 0 ? unstated : unmapped;

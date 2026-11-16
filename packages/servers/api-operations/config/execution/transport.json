@@ -8,5 +8,6 @@
     "json_suffix": "+json",
     "xml_marker": "xml",
     "text_prefix": "text/"
-  }
+  },
+  "optional_sign_in_refused": "This operation reads the Microsoft Entra directory, and the optional directory lookup is not enabled for this sign-in, so nothing was sent. spotultra_status says under directory_lookup whether it is enabled, for which kinds of principal, and the command that enables it; it is optional and not part of an unfinished setup. Without it, a principal is given by its Microsoft Entra object ID as the person states it."
 }

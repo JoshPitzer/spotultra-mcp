@@ -5,6 +5,7 @@ import { executionConfig } from "./config.js";
 
 const settings = executionConfig.service_errors.required_scopes;
 const line = pattern(settings.line);
+const permissionCode = pattern(settings.permission_code);
 const contractDocument = shared.corpus.documents.contract;
 
 export async function documentedScopes(readText: OperationExecutorInput["catalog"]["readText"], contractPath: string): Promise<readonly string[]> {
@@ -35,12 +36,14 @@ function interleave(parts: readonly string[], values: readonly string[]): string
 export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {
   const required = details.required_scopes;
   if (!Array.isArray(required) || !required.every((scope): scope is string => typeof scope === "string")) return {};
-  if (granted === undefined) return { scope_hint: settings.hint + settings.unchecked };
+  const reason = typeof details.error_code === "string" || typeof details.error_code === "number" ? String(details.error_code) : undefined;
+  const other = reason !== undefined && !permissionCode.test(reason) ? interleave(settings.other_reason, [reason]) : undefined;
+  if (granted === undefined) return { scope_hint: other ?? settings.hint + settings.unchecked };
   const held = new Set(granted.map((scope) => scope.slice(scope.lastIndexOf(settings.scope_separator) + 1).toLowerCase()));
   const granted_scopes = required.filter((scope) => held.has(scope.toLowerCase()));
   const not_granted = required.filter((scope) => !held.has(scope.toLowerCase()));
   const code = typeof details.error_code === "string" || typeof details.error_code === "number" ? String(details.error_code) : settings.no_code;
-  const scope_hint = granted_scopes.length === 0 ? settings.hint
+  const scope_hint = other !== undefined && not_granted.length > 0 ? other : granted_scopes.length === 0 ? settings.hint
     : not_granted.length === 0 ? interleave(settings.all_granted, [code])
       : interleave(settings.some_granted, [granted_scopes.join(settings.list_separator), not_granted.join(settings.list_separator), code]);
   return { granted_scopes, not_granted, scope_hint };

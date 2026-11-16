@@ -120,3 +120,18 @@ test("a match on a single call looks at every record of a page that was read who
   t.diagnostic(`${proven} paged lists proven`);
   assert.ok(proven >= 20, `${proven} paged lists proven`);
 });
+
+test("a call that needs the directory lookup, when it is not enabled, says so, says where to see how it is enabled, and sends nothing; for every operation that reads the directory", async (t) => {
+  const calls = [];
+  const api = await corpusRuntime(t, fakeService(calls));
+  const directory = liveOperations.filter((id) => id.startsWith("microsoft-graph/") && contractOf(id).method === "GET");
+  assert.ok(directory.length >= 3, `${directory.length} operations read the directory`);
+  for (const id of directory) {
+    const { base } = await inputFor(api, id);
+    const refused = await operationHandlers.operation_call(api, base, signal);
+    assert.equal(refused.code, "directory_lookup_not_enabled", id);
+    assert.match(refused.reason, /directory lookup is not enabled.*nothing was sent.*spotultra_status.*directory_lookup.*object ID/u, id);
+    assert.equal(refused.requests_attempted, 0, id);
+  }
+  assert.equal(calls.length, 0);
+});

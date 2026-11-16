@@ -79,3 +79,36 @@ test("every choice between kinds: a kind the person did not state is never taken
   }
   assert.ok(counts.asked >= 40 && counts.taken >= 40, JSON.stringify(counts));
 });
+
+test("every name the corpus gives an allowed value stands for that value in the person's words: the value is taken when the person said one of its names, whether the answer holds the code or the name", async () => {
+  const counts = { inputs: 0, names: 0, skipped: 0 };
+  for (const id of liveOperations) {
+    for (const member of valueSourceOf(id).members) {
+      if (member.kind !== "fixed_values" || member.meanings === undefined || member.source?.fixed_value !== undefined || member.member.includes("[]")) continue;
+      const allowed = member.source.values ?? enumOf(member.source.enum_ref);
+      const ref = `g1/${member.member}`;
+      let counted = false;
+      for (const [code, names] of Object.entries(member.meanings)) {
+        const value = allowed.find((candidate) => String(candidate) === code);
+        for (const name of names) {
+          const owners = Object.entries(member.meanings).filter(([, others]) => others.some((other) => other.toLowerCase() === name.toLowerCase()));
+          if (value === undefined || owners.length !== 1 || allowed.some((candidate) => String(candidate).toLowerCase() === name.toLowerCase())) continue;
+          const said = `it is for the ${name} kind`;
+          for (const given of [value, name]) {
+            let made;
+            try { made = await plan(id, said, { [ref]: { from: "person", said, value: given } }); }
+            catch (error) { assert.ok(["answer_branch_conflict", "answer_form_invalid", "answer_ref_unknown"].includes(error.code), `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
+            const bound = made.inputs.find((input) => input.ref === ref);
+            if (bound === undefined || bound.state === "not_chosen" || bound.state === "awaiting_choice") { counts.skipped += 1; continue; }
+            assert.equal(made.questions.find((question) => question.ref === ref), undefined, `${id} ${member.member}: ${JSON.stringify(given)} with the person saying ${JSON.stringify(name)} is asked about again`);
+            assert.deepEqual([bound.state, bound.binding.value], ["stated", value], `${id} ${member.member} ${name}`);
+            counts.names += 1;
+            counted = true;
+          }
+        }
+      }
+      if (counted) counts.inputs += 1;
+    }
+  }
+  assert.ok(counts.inputs >= 20 && counts.names >= 60, JSON.stringify(counts));
+});

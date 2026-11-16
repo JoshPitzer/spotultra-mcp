@@ -77,6 +77,8 @@ test("a read goal with a condition returns only the records that meet it through
     if (typeof value === "string" && condition.compare === "value") {
       const empty = await run({ [short]: "zzyzx nothing has this" }, "which of them have zzyzx nothing has this");
       assert.deepEqual([empty.status, empty.stop?.reason], ["stopped", "empty_set"], id);
+      assert.doesNotMatch(empty.stop.detail, /\bsent\b/iu, `${id}: a read that finds nothing says nothing about sending`);
+      assert.deepEqual(empty.outcome.outcomes, { g1: "completed" }, `${id}: the list was read`);
       assert.match(empty.stop.detail, new RegExp(short.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"), id);
       counts.empty += 1;
     }

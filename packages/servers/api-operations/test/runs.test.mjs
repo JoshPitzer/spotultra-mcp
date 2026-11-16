@@ -2026,6 +2026,19 @@ test("a selected record without a name is marked with the field its text came fr
   assert.equal(targets[1].show["connectionDetails.type"], "AzureBlobs");
   assert.match(pending.confirmation.set.unnamed, /^2 of the 4 selected records have no name/u);
   assert.match(pending.confirmation.set.conditions_read_as[0], /0 of the 4 selected records have no value for it\.$/u);
+  const step = pending.steps.find((entry) => entry.step === connectionRef);
+  assert.deepEqual(step.names, ["CTU TPCDS", "https://one.example/a", "https://one.example/b", "Archive"]);
+  assert.deepEqual([step.no_name_count, step.no_name], [2, [{ name: "https://one.example/a", named_by: "connectionDetails.path" }, { name: "https://one.example/b", named_by: "connectionDetails.path" }]]);
+  assert.match(step.no_name_says, /^2 of the 4 records listed in names have no name/u);
+});
+
+test("the records a read goal lists are marked the same way when they have no name, and a list whose records all have names is not marked", async () => {
+  const { start } = setup(namedHandlers());
+  const listed = await start(goal(["fabric/70"], "list the connections"), {});
+  assert.equal(listed.status, "completed", JSON.stringify(listed.stop));
+  const named = setup(listHandlers());
+  const plain = await named.start(goal(["fabric/2"], "what is in workspace ABC"), abc);
+  for (const step of plain.steps) assert.equal(step.no_name, undefined);
 });
 
 test("every form of a set condition is read back as a sentence in the confirmation", async () => {
