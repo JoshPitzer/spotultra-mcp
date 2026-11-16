@@ -53,6 +53,7 @@ function targetsOf(run: RunState, step: PlanStep | undefined, selection: Selecti
       name, id: json(selection.identities[index] ?? null),
       ...(Object.keys(show).length ? { show } : {}),
       ...(naming.unnamed ? { no_name: true, named_by: shortMember(source.records, naming.member) } : {}),
+      ...(record !== null && typeof record === "object" && run.matched.has(record) ? { matched_in: run.matched.get(record)!.map((entry) => ({ list: entry.list, count: entry.count, records: [...entry.records] })) } : {}),
     });
   });
   return targets;
@@ -365,7 +366,7 @@ function unnamedView(targets: Targets): JsonObject {
 
 function laterView(run: RunState, confirmation: { readonly writes: readonly PendingWrite[] }, count: number): JsonObject {
   const follows = run.plan.steps.some((step) => step.role === "goal" && step.effect === "write" && !runsOnce(run, step.key));
-  return follows && confirmation.writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(texts.set_confirmed_later, [String(count)]) } : {};
+  return follows && confirmation.writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
 }
 
 function confirmationView(run: RunState, now: number, targets: Targets): JsonObject | undefined {
@@ -446,7 +447,7 @@ function readView(run: RunState, read: unknown): JsonObject {
     const child = run.childReads.get(read.step);
     const all = read.records_read === true ? child?.records ?? selection?.read.records : undefined;
     const parents = child?.parents ?? selection?.read.parents;
-    if (all !== undefined) return { run_id: run.id, step: read.step, records_read: true, total: all.length, offset, records: json(all.slice(offset, offset + limit)), ...(parents === undefined ? {} : { parents: json(parents.slice(offset, offset + limit)), parents_say: texts.parents_say }), ...foreign(run, all.slice(offset, offset + limit), offset) };
+    if (all !== undefined) return { run_id: run.id, step: read.step, records_read: true, total: all.length, offset, ...(parents === undefined ? { records: json(all.slice(offset, offset + limit)) } : { records: json(all.slice(offset, offset + limit).map((record, index) => ({ parent: parents[offset + index] ?? null, record }))), records_say: texts.parents_say }), ...foreign(run, all.slice(offset, offset + limit), offset) };
     if (selection !== undefined) return { run_id: run.id, step: read.step, total: selection.records.length, offset, records: json(selection.records.slice(offset, offset + limit)), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
     const lookup = run.lookups.get(read.step);
     if (lookup !== undefined) return { run_id: run.id, step: read.step, total: lookup.records.length, offset, list_complete: lookup.complete, records: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };

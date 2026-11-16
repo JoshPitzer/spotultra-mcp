@@ -17,6 +17,10 @@
     "What should ",
     " be? Use the person's own words."
   ],
+  "person_ask_form": [
+    " The source says of it: ",
+    ""
+  ],
   "person_per_record_ask": [
     "What should ",
     " be for each selected record? One answer covers the whole set: one value for all, or a member of each record."
@@ -117,6 +121,10 @@
   "allowed_named": ["", " (", ")"],
   "name_separator": " or ",
   "allowed_more": [", and ", " more"],
+  "goal_not_tied_content": [
+    " Its content can be copied from a read the corpus pairs with it, planned as the goal before it: ",
+    ". A read of another operation hands it nothing; where the read you planned is not one of these, use the operation that takes that read's content."
+  ],
   "absent_says": "Every condition also takes {\"<member>\": {\"absent\": true}}: the record has no value for the field (it is missing, null or an empty text). On a field inside a list of the record it means no element has a value, which includes a record whose list is empty or missing. It stands alone: never beside a value, a bound or inside any_of or none_of. Use it for 'has no', 'without', 'not assigned', 'never'. A list read for each record takes none instead, described with it.",
   "match_also_says": "match may also name these members of the record, to name one record by a date, a number or an allowed value: a date as YYYY-MM-DD (any time on that day in UTC) or a date-time, a number as a JSON number, an allowed value as the person's word for it. More than one record that fits stops the run with the candidates, as for a name; nothing is picked.",
   "written_lists_says": "A list of the request body whose elements the person writes is answered as a whole on its own ref: {\"from\":\"person\",\"said\":\"...\",\"each\":[{...},{...}]}, one object for each element, holding the members listed. A member under files takes {\"file\":\"<path>\"} in place of a text, naming a file in the folder for files to send. Answering the members one by one is still taken, each as a list with one value for each element.",

@@ -79,7 +79,7 @@ test("a plan reply stays small on the lists with the most child lists, and a que
   assert.ok(without !== undefined && without.plan.condition_forms === undefined);
 });
 
-test("the file form is offered only for free text of any length, and a record rule is stated in the question of every input that has one", async () => {
+test("the file form is offered only for free text the corpus marks as content or as encoded, and a record rule is stated in the question of every input that has one", async () => {
   let offered = 0;
   let refused = 0;
   let rules = 0;
@@ -88,12 +88,15 @@ test("the file form is offered only for free text of any length, and a record ru
     const form = await api.planning.form(id);
     for (const question of plan.questions) {
       const member = question.ref.slice(3);
-      if (question.answer_forms.file !== undefined) { offered += 1; assert.ok(member.startsWith("body:") && form.longText(member), `${id} ${member}`); }
-      else if (question.kind === "person" && member.startsWith("body:") && !form.longText(member)) refused += 1;
+      const declared_ = valueSourceOf(id);
+      const under = (entry, name) => name === entry.input || name.startsWith(`${entry.input}.`) || name.startsWith(`${entry.input}[`);
+      const marked = declared_.members.find((entry) => entry.member === member)?.encoded !== undefined || (declared_.content ?? []).some((entry) => under(entry, member) && !declared_.members.some((other) => other.encoded !== undefined && under(entry, other.member)));
+      if (question.answer_forms.file !== undefined) { offered += 1; assert.ok(member.startsWith("body:") && form.longText(member) && marked, `${id} ${member}`); }
+      else if (question.kind === "person" && member.startsWith("body:") && !marked) refused += 1;
       const declared = valueSourceOf(id).members.find((entry) => entry.member === member)?.records;
       if (declared !== undefined) { rules += 1; assert.equal(question.answer_forms.records_not_taken.reason, declared.reason, `${id} ${member}`); }
     }
   }
-  assert.ok(offered > 50 && refused > 50, `${offered} offered, ${refused} not offered`);
+  assert.ok(offered > 20 && refused > 200, `${offered} offered, ${refused} not offered`);
   assert.ok(rules >= 2, String(rules));
 });

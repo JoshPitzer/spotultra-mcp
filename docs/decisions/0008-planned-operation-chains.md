@@ -300,6 +300,15 @@ Added 2026-11-16. The rule that a value must stand in the person's words is the 
 - **The refusal names the choices.** `answer_not_stated` for an input or condition with allowed values lists the values, each with its names, in the message and under `details`, and tells the client to ask the person a plain question and answer with their word.
 - **A mapped word is echoed.** Where the person's word was mapped to another value through a name or the value's words, the condition's sentence and the confirmation's `stated` entry show both: `"SemanticModel" (from the word "dataset")`. A difference of case or spacing only is not echoed.
 
+## Lists without names, typed lists and small corrections (third round)
+
+Added 2026-11-16.
+
+- **A list that returns no value of a member says so.** A contract can declare a member the service never returns (a role-assignment list with no principal names). When no record read carries the member a record was named by, the question and the empty-set stop say the list does not return it, that the name is not wrong, and what to do; the member is no longer offered for `match` in that question. Declaring a second list with the names as an in-kind twin was not done: it would be the corpus's first in-kind file, and the key that joins the two lists has not been observed. It is on the testers' probe list.
+- **A typed item list offers the per-item lists** (corpus rule `child-list-of-kind`): 58 typed lists gain the five lists read under an item, bound to the typed record's ID.
+- **A record a one-time step creates is not proposed as the source of a read whose content a later goal copies**; the person's words decide the source. A goal that cannot take the planned read names the reads the corpus pairs with its content.
+- **Small corrections.** A read-only run with conditions reports `conditions_read_as`. Several values for an input that takes one are refused as that, not as "not stated". A child record carries its parent beside it (`{parent, record}`), not in a parallel array. A target selected through a child list shows the child records that matched (`matched_in`). The `file` form is offered only where the corpus marks the input as encoded, or as content with no encoded member; a person question quotes the source's own description where the corpus has one. A confirmation shows up to ten requests in full. "the 1 record" agrees in number. A text the corpus says is encoded is always shown by size and SHA-256, however short. An optional input is listed once, under `optional`. `operation_result` states that several `where` entries on one nested list may be met by different elements.
+
 ## Writes the service only accepts
 
 Added 2026-11-16 after the case 5 test, where a set of refreshes ended after its first record.

@@ -93,6 +93,12 @@ export interface Selection {
   readonly gone?: readonly Gone[];
 }
 
+export interface MatchedChild {
+  readonly list: string;
+  readonly count: number;
+  readonly records: readonly JsonObject[];
+}
+
 export interface Picked {
   readonly selection: Selection;
   readonly source: IdentitySource;
@@ -223,6 +229,7 @@ export interface RunState {
   readonly unreadable: Unreadable[];
   readonly conversions: Conversion[];
   readonly picked: Map<string, Picked>;
+  readonly matched: WeakMap<object, MatchedChild[]>;
   readonly childReads: Map<string, ChildReads>;
   readonly kinFailures: Map<string, KinFailure>;
   readonly origins: WeakMap<object, RecordOrigin>;

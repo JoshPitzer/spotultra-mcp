@@ -34,6 +34,7 @@ function copied(plan: Plan): JsonObject {
 }
 
 export function planView(plan: Plan): JsonObject {
+  const optional = new Set(plan.optional.map((entry) => entry.ref));
   return {
     plan_sha256: plan.plan_sha256,
     runnable: plan.runnable,
@@ -41,7 +42,7 @@ export function planView(plan: Plan): JsonObject {
     ...(plan.set === undefined ? {} : { set: { ref: plan.set.ref, ...(plan.set.fills ? { fills_list: true } : { repeats_goal: true }), ...(plan.set.outer === undefined ? {} : { read_for_each_record_of: plan.set.outer }), ...(plan.set.once === undefined ? {} : { once: [...plan.set.once] }), ...(plan.runnable && plan.steps.some((step) => step.role === "goal" && step.effect === "write" && plan.set?.once?.includes(step.key) !== true) ? { on_failure: planningConfig.texts.set_carry_on } : {}) } }),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     steps: plan.steps.map(stepView),
-    inputs: plan.inputs.filter((input) => input.binding?.kind !== "same_record").map((input) => ({
+    inputs: plan.inputs.filter((input) => input.binding?.kind !== "same_record" && !optional.has(input.ref)).map((input) => ({
       ref: input.ref, kind: input.kind, required: input.required, state: input.state,
       ...(input.binding === undefined ? {} : { binding: input.binding as unknown as JsonValue }),
       ...(input.from === undefined ? {} : { from: input.from }),

@@ -166,6 +166,7 @@ class Planner {
   private readonly given: Record<string, Answer>;
   private readonly writtenLists: WrittenList[] = [];
   private readonly goalContexts: StepContext[] = [];
+  private plannedContexts: readonly StepContext[] = [];
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {
     this.given = { ...request.answers };
@@ -237,6 +238,7 @@ class Planner {
       const key = refs.goal_prefix + String(index + 1);
       contexts.push({ key, operation: found.operation, loaded: found.loaded, form: found.form, goalIndex: index, bound: new Map(), depth: 0 });
     }
+    this.plannedContexts = contexts;
     let previous: string | undefined;
     for (const context of contexts) {
       this.addStep({ key: context.key, operation: context.operation.id, name: context.operation.name, effect: context.operation.effect, role: "goal", after: new Set(previous === undefined ? [] : [previous]) });
@@ -477,6 +479,18 @@ class Planner {
     }
   }
 
+  private feedsContent(context: StepContext): boolean {
+    if (context.goalIndex === undefined || context.operation.effect !== "read") return false;
+    return this.plannedContexts.some((later) => (later.goalIndex ?? 0) > context.goalIndex! && (later.loaded.document.content ?? []).some((entry) => entry.handed_over_by.some((handOver) => handOver.operation === context.operation.id)));
+  }
+
+  private contentReads(key: string): string {
+    const context = this.plannedContexts.find((candidate) => candidate.key === key);
+    const reads = [...new Set((context?.loaded.document.content ?? []).flatMap((entry) => entry.handed_over_by.map((handOver) => handOver.operation)))];
+    if (!reads.length) return "";
+    return interleave(texts.goal_not_tied_content, [reads.map((id) => interleave(texts.list_label, [this.corpus.operation(id)?.name ?? id, id])).join(texts.list_separator)]);
+  }
+
   private earlierProducer(context: StepContext, operations: readonly string[]): string[] {
     if (context.goalIndex === undefined) return [];
     return this.goalSteps.slice(0, context.goalIndex).filter((key) => operations.includes(this.steps.get(key)!.operation));
@@ -510,7 +524,7 @@ class Planner {
     const answer = this.answer(key);
     if (answer === undefined) {
       const usable = (source.handed_over_by ?? []).filter((entry) => (entry.unbound ?? []).length === 0);
-      const producers = this.earlierProducer(context, usable.map((entry) => entry.operation));
+      const producers = this.feedsContent(context) ? [] : this.earlierProducer(context, usable.map((entry) => entry.operation));
       if (producers.length === 1) {
         const step = producers[0]!;
         const handOver = usable.find((entry) => entry.operation === this.steps.get(step)!.operation)!;
@@ -976,6 +990,7 @@ class Planner {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       const given = answer.value;
       const listed = (source.applies_to !== undefined || answer.per_element === true) && Array.isArray(given);
+      if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
       const items = listed ? given : [given];
       if (items.some((item) => !statedIn(item, said))) allowedNotStated(key, allowed, member.meanings);
       const mapped = items.map((item) => mapAllowedValue(item, allowed, member.meanings));
@@ -1005,7 +1020,7 @@ class Planner {
   private personQuestion(context: StepContext, member: ValueMember, why?: string): Question {
     return {
       ref: ref(context.key, member.member), kind: member.kind,
-      ask: interleave(texts.person_ask, [this.label(context, member.member)]), why: why ?? this.why(context),
+      ask: interleave(texts.person_ask, [this.label(context, member.member)]) + (member.form === undefined ? "" : interleave(texts.person_ask_form, [member.form.evidence])), why: why ?? this.why(context),
       answer_forms: {
         value: true,
         ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
@@ -1018,7 +1033,8 @@ class Planner {
   }
 
   private takesFile(context: StepContext, member: ValueMember): boolean {
-    return member.kind === "person" && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && context.form.longText?.(member.member) === true;
+    const content = (context.loaded.document.content ?? []).some((entry) => isUnder(member.member, entry.input) && !context.loaded.document.members.some((other) => other.encoded !== undefined && isUnder(other.member, entry.input)));
+    return member.kind === "person" && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && context.form.longText?.(member.member) === true && (member.encoded !== undefined || content);
   }
 
   private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
@@ -1052,6 +1068,7 @@ class Planner {
         return;
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
+      if (answer.per_element !== true && (Array.isArray(answer.value) || isObject(answer.value))) this.checkValue(context, member, key, answer.value, remedy);
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
       if ((exact || member.existing !== undefined || member.accepts !== undefined) && stated.some((value) => !statedIn(value, said))) notStated(key);
       this.checkValue(context, member, key, answer.value, remedy);
@@ -1320,7 +1337,7 @@ class Planner {
       if (key === set.step || once.includes(key)) continue;
       const tied = this.tiedToSet(key, set) || this.inputs.some((input) => input.step === key && input.binding?.kind === "hand_over" && repeating.has(input.binding.step));
       const open = this.inputs.filter((input) => input.step === key && input.kind === "identity" && input.state === "unresolved");
-      if (!tied && open.length === 0) refuse(errors.goal_not_tied, [key]);
+      if (!tied && open.length === 0) throw new PlanRefusal(errors.goal_not_tied.code, interleave(errors.goal_not_tied.parts, [key]) + this.contentReads(key));
       if (!tied) {
         for (const input of open) {
           const index = this.questions.findIndex((question) => question.ref === input.ref);
@@ -1328,7 +1345,7 @@ class Planner {
           if (question === undefined) continue;
           const candidates = Array.isArray(question.answer_forms.same_as) ? question.answer_forms.same_as : [];
           const offered = this.compatible(this.identitySources.get(input.ref), set.source) ? [set.ref, ...candidates.filter((candidate) => candidate !== set.ref)] : candidates;
-          this.questions[index] = { ...question, why: question.why + texts.sentence_separator + interleave(errors.goal_not_tied.parts, [key]), answer_forms: { ...question.answer_forms, ...(offered.length ? { same_as: offered } : {}) } };
+          this.questions[index] = { ...question, why: question.why + texts.sentence_separator + interleave(errors.goal_not_tied.parts, [key]) + this.contentReads(key), answer_forms: { ...question.answer_forms, ...(offered.length ? { same_as: offered } : {}) } };
         }
       }
       repeating.add(key);

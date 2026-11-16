@@ -1,4 +1,4 @@
-import type { LocalFile } from "../../ports/index.js";
+import type { InputEncoding, LocalFile } from "../../ports/index.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex } from "../../shared/digest.js";
@@ -72,6 +72,23 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   const output: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, shown);
   return output;
+}
+
+export function encodedTexts(encodings: readonly InputEncoding[] | undefined, values: unknown): ShownFiles {
+  const shown: ShownFiles = new Map();
+  if (encodings === undefined || encodings.length === 0 || !isObject(values)) return shown;
+  const walk = (value: unknown, address: string, siblings: Readonly<Record<string, unknown>>, top: boolean): void => {
+    if (typeof value === "string") {
+      const encoding = encodings.find((entry) => entry.member === address);
+      const sibling = encoding === undefined ? undefined : siblings[top ? encoding.when.member : leaf(encoding.when.member)];
+      if (encoding !== undefined && encoding.when.values.includes(String(sibling))) shown.set(value, { bytes: Buffer.byteLength(value, textEncoding), sha256: digestHex(value) });
+      return;
+    }
+    if (Array.isArray(value)) { for (const entry of value) walk(entry, address + files.address.element, {}, false); return; }
+    if (isObject(value)) for (const [name, entry] of Object.entries(value)) walk(entry, address + files.address.member + name, value, false);
+  };
+  for (const [slot, value] of Object.entries(values)) if (slot.startsWith(BODY_PREFIX)) walk(value, slot, values, true);
+  return shown;
 }
 
 export async function fileValues(parts: ExecutorParts, operation: ResolvedOperation, given: unknown, supplied: Readonly<Record<string, unknown>>): Promise<FileValues> {

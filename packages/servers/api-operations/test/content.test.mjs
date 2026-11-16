@@ -467,6 +467,28 @@ test("a plan answer takes a file for a body input the person writes, and the con
   const unnamed = { ...request, answers: { ...request.answers, "g1/body:definition.parts[].payload": { from: "person", said: "create the notebook", file: "notebooks/big.ipynb" } } };
   await assert.rejects(operationHandlers.operation_plan(runtime, unnamed, signal), { code: "answer_not_stated" });
   const asked = await operationHandlers.operation_plan(runtime, { goal: request.goal, answers: {} }, signal);
-  assert.match(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, /in the folder for files to send, which spotultra_status shows as files_to_send/u);
+  assert.equal(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, undefined);
+  assert.deepEqual(asked.written_lists.lists.find((list) => list.ref === "g1/body:definition.parts").files, ["payload"]);
+  assert.match(asked.written_lists.says, /A member under files takes \{"file":"<path>"\} in place of a text, naming a file in the folder for files to send/u);
   assert.equal(asked.questions.find((question) => question.ref === "g1/path_parameters:workspaceId").answer_forms.file, undefined);
+});
+
+test("a text the corpus says is encoded is shown by size and SHA-256 however short it is, and a short text of another input is shown as it is", async (t) => {
+  const { runtime } = await setup(t, 30000, withSources);
+  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
+  const short = Buffer.from("tiny").toString("base64");
+  const composed = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:displayName": "Small", "body:type": "Notebook", "body:definition.parts": [{ path: "a.txt", payloadType: "InlineBase64", payload: short }], "body:cover": short } }, signal);
+  assert.equal(composed.error, undefined, JSON.stringify(composed));
+  assert.deepEqual(composed.request.body.definition.parts[0].payload, { bytes: short.length, sha256: sha256(short) });
+  assert.equal(composed.request.body.definition.parts[0].path, "a.txt");
+  assert.equal(composed.request.body.displayName, "Small");
+});
+
+test("several values given to an input that takes one are refused with that reason, not as words the person did not say", async (t) => {
+  const { runtime } = await planned(t);
+  const said = "create the notebook or report named Big in workspace B";
+  const request = { goal: { operations: ["fabric/344"], need: { said } }, answers: { "g1/body:displayName": { from: "person", said, value: ["Big", "Bigger"] } } };
+  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code !== "answer_not_stated");
+  const typed = { goal: request.goal, answers: { "g1/body:definition.parts[].payloadType": { from: "person", said: "InlineBase64 or something", value: { any_of: ["InlineBase64"] } } } };
+  await assert.rejects(operationHandlers.operation_plan(runtime, typed, signal), (error) => error.code === "answer_form_invalid" && /takes one value, not a list or an object/u.test(error.message));
 });

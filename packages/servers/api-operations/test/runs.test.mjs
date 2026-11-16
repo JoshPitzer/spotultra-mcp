@@ -158,6 +158,23 @@ test("every record a pending write acts on is among the confirmation's targets, 
   assert.deepEqual(targetOf(bySet), [["Archive", "n-4"]]);
 });
 
+test("a list that returns no value of the member a record was named by says so, does not call the name wrong, and stops offering that member", async () => {
+  const bare = [{ id: "n-1", connectionDetails: { type: "MySql", path: "a" } }, { id: "n-2", connectionDetails: { type: "Web", path: "b" } }];
+  const { start } = setup(listHandlers({ "fabric/70": () => completed({ value: bare }) }));
+  const asked = await start(goal(["fabric/71"], "delete the Archive connection"), { [connectionRef]: { from: "person", said: "delete the Archive connection", match: { displayName: "Archive" } } });
+  assert.equal(asked.stop.reason, "no_match");
+  assert.match(asked.questions[0].ask, /The list returns no displayName for any of its 2 records, so no record can be found by it there: this does not mean the name or value is wrong\./u);
+  assert.deepEqual(asked.questions[0].facts.not_returned, ["displayName"]);
+  assert.deepEqual(asked.questions[0].answer_forms.match, ["connectionDetails.path", "connectionDetails.type"]);
+  assert.equal(asked.questions[0].facts.candidates.length, 2);
+  const set = await start(goal(["fabric/71"], "delete every connection named Archive"), { [connectionRef]: { from: "person", said: "delete every connection named Archive", set: { where: { displayName: "Archive" } } } });
+  assert.equal(set.stop.reason, "empty_set");
+  assert.match(set.stop.detail, /The list returns no displayName for any of its 2 records/u);
+  const held = setup(namedHandlers());
+  const wrong = await held.start(goal(["fabric/71"], "delete the Nowhere connection"), { [connectionRef]: { from: "person", said: "delete the Nowhere connection", match: { displayName: "Nowhere" } } });
+  assert.doesNotMatch(wrong.questions[0].ask, /The list returns no/u);
+});
+
 test("several fields in one answer must all match, a value that is only part of a field matches nothing, and a name still names a record", async () => {
   const narrowed = setup(namedHandlers());
   const both = await narrowed.start(goal(["fabric/71"], "delete the AzureBlobs connection named Archive"), { [connectionRef]: { from: "person", said: "the AzureBlobs connection named Archive", match: { "connectionDetails.type": "AzureBlobs", displayName: "archive" } } });
@@ -2170,7 +2187,7 @@ test("a confirmation shows a few requests in full with each target's ID and says
   const pending = await start(deleteGoal, deleteAll);
   const write = pending.confirmation.writes[0];
   assert.deepEqual([write.requests, write.shown.length, write.shown_count], [200, runLimits.max_shown_writes, runLimits.max_shown_writes]);
-  assert.deepEqual(write.shown.map((entry) => [entry.item, entry.id]), [["Report 0", "big-0"], ["Report 1", "big-1"], ["Report 2", "big-2"]]);
+  assert.deepEqual(write.shown.map((entry) => [entry.item, entry.id]), Array.from({ length: runLimits.max_shown_writes }, (_, index) => [`Report ${index}`, `big-${index}`]));
   assert.match(write.rest, /read \{"confirmation": true\}/u);
   assert.equal(pending.confirmation.set.targets.length, runLimits.max_names);
   const page = await call({ run_id: pending.run_id, read: { confirmation: true, offset: 150, limit: 100 } });
@@ -2197,9 +2214,13 @@ test("the records a child list read are paged with the parent each was read unde
   const pending = await start(refreshGoal, failedRefresh);
   const child = pending.steps.find((step) => step.role === "child_list");
   const read = await call({ run_id: pending.run_id, read: { step: child.step, records_read: true } });
-  assert.equal(read.parents.length, read.records.length);
-  assert.deepEqual(read.parents.slice(0, 3), [{ name: "Sales", id: "d-sales" }, { name: "Sales", id: "d-sales" }, { name: "Costs", id: "d-costs" }]);
-  assert.match(read.parents_say, /parents\[i\] is the record of the outer list/u);
+  assert.equal(read.parents, undefined);
+  assert.deepEqual(read.records.slice(0, 3).map((entry) => entry.parent), [{ name: "Sales", id: "d-sales" }, { name: "Sales", id: "d-sales" }, { name: "Costs", id: "d-costs" }]);
+  assert.ok(read.records.every((entry) => typeof entry.record.status === "string"));
+  const second = await call({ run_id: pending.run_id, read: { step: child.step, records_read: true, offset: 2, limit: 1 } });
+  assert.deepEqual(second.records.map((entry) => entry.parent), [{ name: "Costs", id: "d-costs" }]);
+  assert.match(read.records_say, /Each entry holds record, as the list returned it, and parent/u);
+  assert.deepEqual(pending.confirmation.set.targets.map((target) => [target.name, target.matched_in[0].count, target.matched_in[0].records[0].status.toLowerCase()]), [["Sales", 1, "failed"], ["Margins", 1, "failed"]]);
 });
 
 const answered = (status, code) => ({ status: "failed", sent: true, http_status: status, error: { code: "api_error_response", http_status: status, error_code: code, error_message: `${code}.` } });

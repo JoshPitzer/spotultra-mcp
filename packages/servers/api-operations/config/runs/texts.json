@@ -440,6 +440,10 @@
     " of the ",
     " selected records have no name. Each is shown under the value of another of its fields, with no_name and the field in named_by; check them by what is under show."
   ],
+  "set_confirmed_later_one": [
+    "This confirmation covers only the step that runs once. The write for the ",
+    " record of the set is not part of it and nothing is sent to that record yet: it is shown and confirmed separately once this step is done."
+  ],
   "set_confirmed_later": [
     "This confirmation covers only the step that runs once. The writes for the ",
     " records of the set are not part of it and nothing is sent to those records yet: they are shown and confirmed separately once this step is done."
@@ -663,6 +667,11 @@
     " (from the word ",
     ")"
   ],
+  "member_not_returned": [
+    " The list returns no ",
+    " for any of its ",
+    " records, so no record can be found by it there: this does not mean the name or value is wrong. Name the record by another of its members or by its ID, or choose it from the candidates; where another operation lists the same records with that member, use it to find the ID."
+  ],
   "records_rest": [
     "This reply holds the first ",
     " of ",
@@ -670,7 +679,7 @@
     "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
   ],
   "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
-  "parents_say": "parents[i] is the record of the outer list under which records[i] was read.",
+  "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",
   "message_cut": " …",
   "compared_as": {
     "date": "dates",

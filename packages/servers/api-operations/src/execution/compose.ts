@@ -1,3 +1,4 @@
+import { encodedTexts } from "./executor/files.js";
 import { composeRequest, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
@@ -22,9 +23,11 @@ export function requireOperationDigest(request: Record<string, unknown>, operati
 }
 
 export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): ComposedOperationRequest {
+  const encoded = encodedTexts(input.encodings?.(operation.entry.id), values);
+  const shown = encoded.size === 0 ? shownAs : new Map([...encoded, ...shownAs ?? []]);
   return composeRequest({
     contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
-    ...(shownAs === undefined ? {} : { shown_as: shownAs }),
+    ...(shown === undefined ? {} : { shown_as: shown }),
     ...(input.bindings ? { bindings: input.bindings } : {}),
     ...(operation.entry.fixed_query ? { fixed_query: operation.entry.fixed_query } : {}),
     ...(operation.entry.wire_policy ? { wire_policy: operation.entry.wire_policy as RequestWirePolicy } : {}),

@@ -71,3 +71,45 @@ test("an optional body with a required member is left out whole when nothing is 
     assert.ok(form.slots.some((slot) => slot.required_when_body_sent === true), id);
   }
 });
+
+test("a record a one-time write creates is never proposed as the source of a read whose content a later goal copies, for every content pair whose read takes such a record", async () => {
+  let checked = 0;
+  for (const pair of pairs) {
+    const taking = valueSourceOf(pair.operation).members.filter((member) => member.kind === "identity" && (member.source?.handed_over_by ?? []).some((handOver) => (handOver.unbound ?? []).length === 0));
+    for (const member of taking.slice(0, 1)) {
+      const producer = member.source.handed_over_by.find((handOver) => (handOver.unbound ?? []).length === 0).operation;
+      if (contractOf(producer).method === "GET" || !liveOperations.includes(producer)) continue;
+      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [producer, pair.operation, pair.consumer], need: { said: "create one and copy into it" } }, answers: {} });
+      const input = plan.inputs.find((entry) => entry.ref === `g2/${member.member}`);
+      assert.notEqual(input?.state, "supplied_by_step", `${producer} -> ${pair.operation} -> ${pair.consumer}: ${member.member} is read from the record just created`);
+      assert.ok(!(plan.proposed ?? []).some((entry) => entry.ref === `g2/${member.member}`), `${pair.operation} ${member.member}`);
+      const later = plan.inputs.find((entry) => entry.ref === `g3/${member.member}` && entry.state === "supplied_by_step");
+      if (later !== undefined) assert.equal(later.binding.step, "g1", pair.consumer);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 60, String(checked));
+});
+
+test("a goal that cannot take the read planned before it says which reads the corpus pairs with its content, for every write that takes content", async () => {
+  const consumers = [...new Set(pairs.map((pair) => pair.consumer))];
+  const reads = [...new Set(pairs.map((pair) => pair.operation))];
+  let refused = 0;
+  const seen = {};
+  for (const consumer of consumers) {
+    const own = new Set(pairs.filter((pair) => pair.consumer === consumer).map((pair) => pair.operation));
+    const other = reads.find((read) => !own.has(read) && valueSourceOf(read).members.some((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined && member.many === undefined && !member.member.includes("[]")));
+    if (other === undefined) continue;
+    const setInput = valueSourceOf(other).members.filter((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined).at(-1);
+    let said;
+    try {
+      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [other, consumer], need: { said: "copy every one of them" } }, answers: { [`g1/${setInput.member}`]: { from: "person", said: "copy every one of them", set: "all" } } });
+      said = plan.questions.map((question) => question.why).find((why) => /neither acts on the selected records/u.test(why ?? ""));
+    } catch (caught) { said = caught.code === "goal_not_tied" ? caught.message : undefined; seen[caught.code] = (seen[caught.code] ?? 0) + 1; }
+    if (said === undefined) continue;
+    for (const read of own) assert.ok(said.includes(`(${read})`), `${other} -> ${consumer}: names ${read}: ${said}`);
+    assert.match(said, /Its content can be copied from a read the corpus pairs with it/u);
+    refused += 1;
+  }
+  assert.ok(refused >= 20, `${refused} of ${consumers.length}: ${JSON.stringify(seen)}`);
+});

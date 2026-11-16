@@ -79,8 +79,9 @@ test("a write planned with nothing for the input that holds its content says so,
   for (const id of content) {
     const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
     for (const entry of valueSourceOf(id).content) {
-      const under = plan.inputs.filter((input) => input.ref.startsWith(`g1/${entry.input}`));
-      if (!under.length || under.some((input) => input.state !== "left_out")) continue;
+      const refs = valueSourceOf(id).members.map((member) => `g1/${member.member}`).filter((ref) => ref.startsWith(`g1/${entry.input}`));
+      const optional = new Set((plan.optional ?? []).map((input) => input.ref));
+      if (!refs.length || plan.inputs.some((input) => refs.includes(input.ref)) || !refs.some((ref) => optional.has(ref))) continue;
       const note = (plan.without_content ?? []).find((candidate) => candidate.ref === `g1/${entry.input}`);
       assert.match(note?.says ?? "", /sent without it/u, `${id} ${entry.input}`);
       noted += 1;
