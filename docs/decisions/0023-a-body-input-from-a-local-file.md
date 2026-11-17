@@ -16,6 +16,19 @@ A body input was filled from the call's `input` or from a saved response and fro
 4. **The content is never returned.** The request shown for review, the confirmation of a run and every later reply show the text as `{file, bytes, sha256, file_bytes, file_sha256}`: the path inside the folder for files to send, the size and SHA-256 of the text as sent, and the size and SHA-256 of the file itself, which the person can compare with the file on disk. This holds for a short file as well, unlike a short text in `input`.
 5. **Everything else is unchanged.** The request-body limit applies, the composed request is bound by its digest, and a write waits for the person's agreement.
 
+## A body that is the content of a file
+
+Some operations take a file's bytes as the whole request body: the OneLake writes (`BlockBlob_Upload`, `BlockBlob_StageBlock`, `AppendBlob_AppendBlock`, `PageBlob_UploadPages`, `Path_Update` with `action=append`) and the Fabric uploads the corpus declares with `inline_binary` or `inline_multipart_file`. The same rules hold for them as for a text of a body input.
+
+- **A plan offers `file` for such an input.** The form tells the planner which inputs take a file's bytes (`fileBytes`): the contract gives the input the format `byte` or `binary`, it is not a credential, and it is not the multipart form, whose input is an object. A single call takes the file under the slot key `body:$root`.
+- **A file anywhere under a binary body is written as base64**, so the `data` field of the multipart form takes a file reference too.
+- **The review never holds the content.** The `data` of a binary body is shown as a text of any other body is: by `{file, bytes, sha256, file_bytes, file_sha256}` when it came from a file, by `{bytes, sha256}` when it was given in the call and is longer than `display_max_text_bytes`, and as it is when shorter. The multipart review carries `data` in the same form.
+- **A file is sent whole in one request and is held in memory from composition until it is sent.** Its size is bounded by `limits.requests.max_body_bytes` in `config/execution/settings.json`, or by the `max_decoded_bytes` its contract declares when that is smaller. The file reader's own `max_bytes` (`config/storage/local.json`) must not be below either.
+- **A file over its bound is refused before anything is sent** with `request_binary_limit` and one violation that names the size and the limit: `{key, path, code: constraint_violated, bound: max_decoded_bytes, actual, limit}`. In a run every write is composed before the confirmation, so one file over its bound stops the run with nothing sent.
+- **Base64 is checked by decoding and encoding again**, not by a pattern, so the check holds at any length.
+
+Not done: sending a file in several requests (create, append in pieces, flush), streaming a file from disk into the request, and a bound taken from the size Microsoft documents for each operation.
+
 ## Why it is limited to one folder
 
 It is a new way for content on the machine to reach Microsoft at a model's request. The first build read anything under `spotultra-data`, which also holds the installed corpus and the user's server definitions, and testers created folders of their own in the data root. One folder that holds nothing else makes the rule plain: what is in it may be sent, and nothing else may. A file anywhere else has to be copied there first, which is a deliberate act by the person.

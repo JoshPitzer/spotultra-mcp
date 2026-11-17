@@ -1,4 +1,5 @@
 import type { InputEncoding, LocalFile } from "../../ports/index.js";
+import { isBinaryBody } from "../../requests/index.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex } from "../../shared/digest.js";
@@ -44,7 +45,7 @@ function leaf(address: string): string {
 
 function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Place): BufferEncoding | undefined {
   const member = place.top ? (operation.contract.body?.members ?? []).find((candidate) => BODY_PREFIX + candidate.name === place.slot) : undefined;
-  if (place.top && place.slot === BODY_ROOT || member?.format !== undefined && files.base64.formats.includes(member.format)) return files.base64.encoding as BufferEncoding;
+  if (place.slot === BODY_ROOT && (place.top || isBinaryBody(operation.contract.body)) || member?.format !== undefined && files.base64.formats.includes(member.format)) return files.base64.encoding as BufferEncoding;
   const stated = parts.input.encodings?.(operation.entry.id);
   if (stated === undefined) refuse(place.slot, files.messages.encoding_unknown);
   const encoding = stated.find((entry) => entry.member === place.address);

@@ -235,7 +235,7 @@
       " To name the principal instead of giving its ID, answer with match on one of: ",
       ""
     ],
-    "file_not_allowed": "only a request-body input that holds free text of any length takes a file; this input is answered with value"
+    "file_not_allowed": "only a request-body input that holds free text of any length or a file's bytes takes a file; this input is answered with value"
   },
   "fields": {
     "goal": "goal",

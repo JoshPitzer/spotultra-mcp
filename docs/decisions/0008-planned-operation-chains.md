@@ -220,7 +220,7 @@ Added 2026-11-16. Measured over every operation of the corpus, not over the test
 - **Records read under a parent say which**: a page of `records_read` for a child-list step, or for the inner list of a set inside a set, carries `parents`, one entry (name and ID) for each record.
 - **A stop question's sentence is for the person.** It names the list by the label the plan uses and holds no step reference and no instruction to the client; those are under `facts` (`for_client`, `read`).
 - **The sentence about a failed read carries the first line of the service's message**, cut at `max_message_length`; the whole message stays in `facts.message`.
-- **The `file` form is offered only for an input that holds free text of any length**: a string with no format, pattern, length limit or allowed values, which the form now tells the planner (`longText`). A name or an ID no longer offers it.
+- **The `file` form is offered only for an input that holds free text of any length**: a string with no format, pattern, length limit or allowed values, which the form now tells the planner (`longText`). A name or an ID no longer offers it. It is also offered for an input whose contract takes a file's bytes ([0023](0023-a-body-input-from-a-local-file.md), "A body that is the content of a file").
 - **The refusal of a name for a principal uses the same text as the question**, with the ways forward for that kind.
 - **An identity question whose input has a record rule states it** (`records_not_taken`: the rule, the reason from the corpus, and what a set and a named record do).
 

@@ -277,6 +277,7 @@ export interface PlanningForm {
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   longText?(member: string): boolean;
+  fileBytes?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;
   readonly accepted_only?: boolean;
   readonly selectable?: readonly string[];

@@ -19,7 +19,8 @@
     "max_items": "max_items",
     "max_value_bytes": "max_value_bytes",
     "max_values_bytes": "max_values_bytes",
-    "max_value_nodes": "max_value_nodes"
+    "max_value_nodes": "max_value_nodes",
+    "max_decoded_bytes": "max_decoded_bytes"
   },
   "aggregate_key": "values"
 }

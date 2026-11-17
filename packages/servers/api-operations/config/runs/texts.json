@@ -640,7 +640,8 @@
     "max_items": "the greatest number of elements",
     "max_value_bytes": "the greatest size",
     "max_values_bytes": "the greatest total size",
-    "max_value_nodes": "the greatest number of parts"
+    "max_value_nodes": "the greatest number of parts",
+    "max_decoded_bytes": "the greatest size"
   },
   "exclusion_scope_all": "every record",
   "exclusion_scope_others": [

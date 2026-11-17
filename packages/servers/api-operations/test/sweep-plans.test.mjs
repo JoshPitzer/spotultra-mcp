@@ -79,10 +79,11 @@ test("a plan reply stays small on the lists with the most child lists, and a que
   assert.ok(without !== undefined && without.plan.condition_forms === undefined);
 });
 
-test("the file form is offered only for free text the corpus marks as content or as encoded, and a record rule is stated in the question of every input that has one", async () => {
+test("the file form is offered only for free text the corpus marks as content or as encoded and for an input whose contract takes a file's bytes, and a record rule is stated in the question of every input that has one", async (t) => {
   let offered = 0;
   let refused = 0;
   let rules = 0;
+  const bytes = [];
   for (const id of liveOperations) {
     const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
     const form = await api.planning.form(id);
@@ -91,13 +92,15 @@ test("the file form is offered only for free text the corpus marks as content or
       const declared_ = valueSourceOf(id);
       const under = (entry, name) => name === entry.input || name.startsWith(`${entry.input}.`) || name.startsWith(`${entry.input}[`);
       const marked = declared_.members.find((entry) => entry.member === member)?.encoded !== undefined || (declared_.content ?? []).some((entry) => under(entry, member) && !declared_.members.some((other) => other.encoded !== undefined && under(entry, other.member)));
-      if (question.answer_forms.file !== undefined) { offered += 1; assert.ok(member.startsWith("body:") && form.longText(member) && marked, `${id} ${member}`); }
+      if (question.answer_forms.file !== undefined) { offered += 1; if (form.fileBytes(member)) bytes.push(`${id} ${member}`); assert.ok(member.startsWith("body:") && (form.fileBytes(member) || form.longText(member) && marked), `${id} ${member}`); }
       else if (question.kind === "person" && member.startsWith("body:") && !marked) refused += 1;
       const declared = valueSourceOf(id).members.find((entry) => entry.member === member)?.records;
       if (declared !== undefined) { rules += 1; assert.equal(question.answer_forms.records_not_taken.reason, declared.reason, `${id} ${member}`); }
     }
   }
   assert.ok(offered > 20 && refused > 200, `${offered} offered, ${refused} not offered`);
+  t.diagnostic(`${bytes.length} inputs take a file's bytes: ${bytes.join(", ")}`);
+  assert.ok(bytes.length >= 8, `${bytes.length}`);
   assert.ok(rules >= 2, String(rules));
 });
 

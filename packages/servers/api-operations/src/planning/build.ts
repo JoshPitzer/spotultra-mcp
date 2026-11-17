@@ -1084,7 +1084,7 @@ class Planner {
 
   private takesFile(context: StepContext, member: ValueMember): boolean {
     const content = (context.loaded.document.content ?? []).some((entry) => isUnder(member.member, entry.input) && !context.loaded.document.members.some((other) => other.encoded !== undefined && isUnder(other.member, entry.input)));
-    return member.kind === "person" && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && context.form.longText?.(member.member) === true && (member.encoded !== undefined || content);
+    return member.kind === "person" && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && (context.form.fileBytes?.(member.member) === true || context.form.longText?.(member.member) === true && (member.encoded !== undefined || content));
   }
 
   private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {

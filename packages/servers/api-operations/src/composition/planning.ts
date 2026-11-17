@@ -1,4 +1,5 @@
 import type { OperationCatalog } from "../catalog/index.js";
+import { executionConfig } from "../execution/config.js";
 import { executorSettings } from "../execution/index.js";
 import { parentReaders, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { pattern } from "../shared/pattern.js";
@@ -14,6 +15,7 @@ import { planningConfig } from "../planning/config.js";
 const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: pattern(entry.holds), lossless: pattern(entry.lossless) }));
 
 const accepts: readonly string[] = planningConfig.formats.accepted_only.lifecycles;
+const byteFormats: readonly string[] = executionConfig.files.base64.formats;
 const placeholderSegment = pattern(planningConfig.formats.location.placeholder);
 const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: segmentFlags, captured, segment_parts: segmentParts, escape_with: escapeWith } = planningConfig.formats.location;
 const escaped = pattern(planningConfig.formats.location.escaped);
@@ -78,6 +80,11 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
       return descriptor !== undefined && descriptor.type === planningConfig.content.long_text.type && descriptor.permitted_values === undefined && planningConfig.content.long_text.without.every((bound) => bounds?.[bound] === undefined);
     };
+    const fileBytes = (name: string): boolean => {
+      const key = slotKeyOf(name, open);
+      const descriptor = key === undefined ? undefined : described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name));
+      return descriptor?.format !== undefined && byteFormats.includes(descriptor.format) && descriptor.credential_input === undefined && descriptor.input_transport === undefined;
+    };
     const fit = (name: string, value: JsonValue): Fitted => {
       const key = slotKeyOf(name, open);
       const descriptor = key === undefined ? undefined : described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name));
@@ -110,7 +117,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       return key === undefined ? undefined : standFor(described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name)));
     };
     const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fit, accepted_only, selectable, standIn, credential });
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fileBytes, fit, accepted_only, selectable, standIn, credential });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

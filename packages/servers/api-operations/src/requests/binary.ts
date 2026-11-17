@@ -1,5 +1,6 @@
 import type { LoadedOperationContract, RequestBodySection } from "../contracts/index.js";
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
+import { ADDRESS_ROOT, BODY_ROOT } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { randomHex } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
@@ -9,9 +10,9 @@ import { RequestCompositionError, type RequestLimits, type RequestWirePolicy } f
 
 const { base64, multipart: framing, preview_kinds: previewKinds } = requestsConfig.binary;
 const errors = requestsConfig.errors;
+const { codes, bounds } = requestsConfig.violations;
 const binaryFormat = shared.formats.names.binary;
 const base64Encoding = shared.text.base64 as BufferEncoding;
-const base64Text = pattern(base64.pattern);
 const filenameText = pattern(shared.patterns.safe_filename);
 const inputFields = framing.input_fields;
 const requiredInputFields = Object.values(inputFields);
@@ -26,19 +27,20 @@ export function isBinaryBody(body: RequestBodySection | null | undefined): boole
   return Boolean(body?.inlineBinary || body?.inlineMultipartFile || body?.root.type === "binary" || body?.root.format === binaryFormat);
 }
 
-export function isBase64Text(value: string): boolean {
-  return value.length % base64.quantum_chars === 0 && base64Text.test(value);
+export function isCanonicalBase64(value: string): boolean {
+  return Buffer.from(value, base64Encoding).toString(base64Encoding) === value;
 }
 
-export function isCanonicalBase64(value: string): boolean {
-  return isBase64Text(value) && Buffer.from(value, base64Encoding).toString(base64Encoding) === value;
+function overLimit(actual: number, limit: number): RequestCompositionError {
+  return new RequestCompositionError(errors.binary_limit, [{ key: BODY_ROOT, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_decoded_bytes, actual, limit }]);
 }
 
 export function decodeBase64(value: unknown, maximum: number): Uint8Array {
-  if (typeof value !== "string" || !isBase64Text(value)) throw new RequestCompositionError(errors.binary_invalid);
-  if (value.length > Math.ceil(maximum / base64.quantum_bytes) * base64.quantum_chars) throw new RequestCompositionError(errors.binary_limit);
+  if (typeof value !== "string") throw new RequestCompositionError(errors.binary_invalid);
+  if (value.length > Math.ceil(maximum / base64.quantum_bytes) * base64.quantum_chars) throw overLimit(Buffer.byteLength(value, base64Encoding), maximum);
   const decoded = Buffer.from(value, base64Encoding);
-  if (decoded.length > maximum || decoded.toString(base64Encoding) !== value) throw new RequestCompositionError(errors.binary_invalid);
+  if (decoded.toString(base64Encoding) !== value) throw new RequestCompositionError(errors.binary_invalid);
+  if (decoded.length > maximum) throw overLimit(decoded.length, maximum);
   return Uint8Array.from(decoded);
 }
 
@@ -67,13 +69,14 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
     const filename = readOwnDataValue(supplied, inputFields.filename).value;
     const policyMatch = typeof filename === "string" && filenameText.test(filename) && (multipart.filenamePolicy.allowedExactNames.includes(filename) || multipart.filenamePolicy.allowedSuffixes.some((suffix) => filename.length > suffix.length && filename.endsWith(suffix)));
     if (!policyMatch || readOwnDataValue(supplied, inputFields.content_type).value !== multipart.contentType || readOwnDataValue(supplied, inputFields.encoding).value !== multipart.inputEncoding) throw new RequestCompositionError(errors.multipart_invalid);
-    const bytes = decodeBase64(readOwnDataValue(supplied, inputFields.data).value, multipart.maxDecodedBytes);
+    const data = readOwnDataValue(supplied, inputFields.data).value;
+    const bytes = decodeBase64(data, multipart.maxDecodedBytes);
     const boundary = framing.boundary_prefix + randomHex(framing.boundary_random_bytes);
     const body = multipartBody(boundary, multipart.partName, filename, multipart.contentType, bytes);
     if (body.length > (limits.max_body_bytes ?? limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
     return {
       body, content_type: multipartContentType(boundary),
-      preview: { kind: previewKinds.multipart_file, part_name: multipart.partName, filename, content_type: multipart.contentType, encoding: multipart.inputEncoding, decoded_bytes: bytes.length },
+      preview: { kind: previewKinds.multipart_file, part_name: multipart.partName, filename, content_type: multipart.contentType, encoding: multipart.inputEncoding, data, decoded_bytes: bytes.length },
     };
   }
   const maximum = policy?.binary_max_bytes ?? limits.max_body_bytes;
