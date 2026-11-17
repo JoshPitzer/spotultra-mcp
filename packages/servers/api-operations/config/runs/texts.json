@@ -20,6 +20,8 @@
     " pages and ",
     " records were read, so nothing was concluded from it and nothing was sent."
   ],
+  "no_files": "No file was found: the folder named holds no files, so nothing was sent.",
+  "files_unavailable": "The files named could not be found in the folder for files to send.",
   "empty_set": [
     "No records of ",
     " satisfy the stated conditions, so nothing was sent.",

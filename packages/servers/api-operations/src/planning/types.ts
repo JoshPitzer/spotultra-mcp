@@ -1,4 +1,5 @@
 import { ApiOperationsError } from "../shared/errors.js";
+import type { FileSet } from "../ports/index.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import type { CompareMode, ContentCarry, IdentitySource, JobState, KinLayer, ListEntry, LoadedValueSource, Paging, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
 
@@ -16,7 +17,7 @@ export interface Answer {
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly id?: string;
   readonly token?: string;
-  readonly set?: "all" | { readonly where: Readonly<Record<string, JsonValue>> };
+  readonly set?: "all" | { readonly where: Readonly<Record<string, JsonValue>> } | FileSet;
   readonly each?: readonly Answer[];
   readonly elements?: readonly Readonly<Record<string, JsonValue>>[];
   readonly same_as?: string;
@@ -84,7 +85,7 @@ export interface ChildCondition {
 export type Binding =
   | { readonly kind: "value"; readonly value: JsonValue }
   | ({ readonly kind: "select" } & SelectSpec)
-  | { readonly kind: "set"; readonly step: string; readonly where: readonly SetCondition[] }
+  | { readonly kind: "set"; readonly step: string; readonly where: readonly SetCondition[]; readonly files?: FileSet }
   | { readonly kind: "each"; readonly elements: readonly SelectSpec[] }
   | { readonly kind: "same_as"; readonly ref: string }
   | { readonly kind: "from_record"; readonly set: string; readonly member: string }

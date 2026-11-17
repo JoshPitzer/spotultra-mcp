@@ -22,5 +22,9 @@
   "file_not_a_file": {
     "code": "file_reference_invalid",
     "message": "The path names a folder or another kind of entry, not a file."
+  },
+  "folder_missing": {
+    "code": "file_reference_invalid",
+    "message": "The folder does not exist in the folder for files to send, or is not a folder. Give its path inside that folder; spotultra_status shows the folder under files_to_send."
   }
 }

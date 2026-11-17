@@ -439,6 +439,19 @@ function laterView(run: RunState, confirmation: { readonly writes: readonly Pend
   return follows && confirmation.writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
 }
 
+function shownFiles(value: unknown, found: JsonObject[]): void {
+  if (Array.isArray(value)) { for (const entry of value) shownFiles(entry, found); return; }
+  if (!isObject(value)) return;
+  if (typeof value.file === "string" && typeof value.file_sha256 === "string") { found.push({ file: value.file, bytes: json(value.file_bytes), sha256: value.file_sha256 }); return; }
+  for (const entry of Object.values(value)) shownFiles(entry, found);
+}
+
+function filesOf(writes: readonly PendingWrite[]): JsonObject {
+  const files: JsonObject[] = [];
+  for (const write of writes) shownFiles(write.composed.display.body, files);
+  return files.length ? { files } : {};
+}
+
 function confirmationView(run: RunState, now: number, targets: Targets): JsonObject | undefined {
   const confirmation = run.confirmation;
   if (confirmation === undefined) return undefined;
@@ -452,6 +465,7 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
       step: key, operation: step?.operation ?? "", name: step?.name ?? "", requests: list.length,
       ...(after === undefined ? {} : { condition: interleave(texts.conditional, [after]) }),
       shown: list.slice(0, limits.max_shown_writes).map((write) => writeRequest(write, pendingItem(run, write))),
+      ...filesOf(list),
       ...(list.length > limits.max_shown_writes ? { shown_count: limits.max_shown_writes, rest: texts.writes_rest } : {}),
       ...(list.some((write) => write.accepted_only === true) ? { starts_work: texts.starts_work } : {}),
     };

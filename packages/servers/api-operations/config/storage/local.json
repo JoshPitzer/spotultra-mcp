@@ -1,5 +1,6 @@
 {
   "chunk_bytes": 65536,
   "max_path_length": 4096,
-  "shown_separator": "/"
+  "shown_separator": "/",
+  "order_step": 1
 }

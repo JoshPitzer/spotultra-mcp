@@ -68,7 +68,7 @@ interface PlannedSet {
   readonly ref: string;
   readonly step: string;
   readonly fills: boolean;
-  readonly source: IdentitySource;
+  readonly source?: IdentitySource;
   readonly list?: ListEntry;
 }
 
@@ -577,7 +577,8 @@ class Planner {
     if (answer.set !== undefined) {
       requireSaid(answer, key);
       if (context.goalIndex === undefined) refuse(errors.set_not_goal, [key]);
-      if (this.set !== undefined && this.outer !== undefined) refuse(errors.second_set, [key]);
+      if (this.set !== undefined && (this.outer !== undefined || this.set.source === undefined)) refuse(errors.second_set, [key]);
+      if (answer.set !== "all" && !("where" in answer.set)) formInvalid(key, reasons.set_not_allowed);
       if (member.many?.fill === "named") formInvalid(key, reasons.named_only);
       const list = await this.listOf(source);
       this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: "selection" });
@@ -651,7 +652,7 @@ class Planner {
     const answer = this.answer(key);
     if (answer === undefined) { this.readConditions.push({ ref: key, step: context.key, conditions_in: listed, says: texts.read_conditions_says }); return; }
     const said = requireSaid(answer, key);
-    if (answer.set === undefined || answer.from !== "person") formInvalid(key, reasons.own_list_form);
+    if (answer.set === undefined || answer.from !== "person" || answer.set !== "all" && !("where" in answer.set)) formInvalid(key, reasons.own_list_form);
     const stated = answer.set === "all" ? [] : await this.conditions(key, list.conditions, list, answer.set.where, said, context.depth, false, context.key);
     const where = stated.map(({ filter: _filter, ...condition }) => ({ ...condition, applied: words.applied_after_reading as SetCondition["applied"] }));
     this.steps.get(context.key)!.own = { source, list, where };
@@ -1074,6 +1075,7 @@ class Planner {
         value: true,
         ...(context.form.credential?.(member.member) === true ? { credential_binding_name_only: true } : {}),
         ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
+        ...(this.takesFileSet(context, member) ? { set_of_files: texts.file_set_says } : {}),
         ...(member.form === undefined ? {} : { form: { ...member.form } }),
         ...(member.existing === undefined ? {} : { existing: member.existing }),
         ...(member.accepts === undefined ? {} : { accepts: member.accepts.map((entry) => ({ ...entry })) }),
@@ -1085,6 +1087,10 @@ class Planner {
   private takesFile(context: StepContext, member: ValueMember): boolean {
     const content = (context.loaded.document.content ?? []).some((entry) => isUnder(member.member, entry.input) && !context.loaded.document.members.some((other) => other.encoded !== undefined && isUnder(other.member, entry.input)));
     return member.kind === "person" && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && (context.form.fileBytes?.(member.member) === true || context.form.longText?.(member.member) === true && (member.encoded !== undefined || content));
+  }
+
+  private takesFileSet(context: StepContext, member: ValueMember): boolean {
+    return context.goalIndex !== undefined && !member.member.includes(sourcesConfig.addresses.array_marker) && this.takesFile(context, member);
   }
 
   private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
@@ -1113,6 +1119,15 @@ class Planner {
       if (answer.from_record !== undefined) {
         this.fromRecord.push({ ref: key, step: context.key, set: answer.from_record.set, member: answer.from_record.member });
         this.record(this.base(context, member, required, "from_record", { binding: { kind: "from_record", set: answer.from_record.set, member: answer.from_record.member }, ...this.provenance(answer) }));
+        return;
+      }
+      if (answer.set !== undefined) {
+        const named = answer.set;
+        if (named === "all" || "where" in named || exact || !this.takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
+        if (this.set !== undefined) refuse(errors.second_set, [key]);
+        if (("folder" in named ? [named.folder] : named.files).some((path) => !statedIn(path, said))) notStated(key);
+        this.set = { ref: key, step: context.key, fills: false };
+        this.record(this.base(context, member, required, "set", { binding: { kind: "set", step: key, where: [], files: named }, ...this.provenance(answer) }));
         return;
       }
       if (answer.files !== undefined) {
@@ -1354,7 +1369,7 @@ class Planner {
   }
 
   private readBy(inner: PlannedSet, outer: PlannedSet): boolean {
-    return inner.step === outer.step && (inner.source.context ?? []).some((entry) => {
+    return inner.step === outer.step && (inner.source?.context ?? []).some((entry) => {
       const bound = this.byRef.get(ref(inner.ref, entry.input))?.binding;
       return bound?.kind === "context" && bound.ref === outer.ref;
     });
@@ -1369,6 +1384,7 @@ class Planner {
     const outer = inner === first ? second : first;
     if (inner.fills || outer.fills) throw new PlanRefusal(errors.nested_fill.code, errors.nested_fill.message);
     const binding = this.byRef.get(inner.ref)?.binding;
+    if (inner.source === undefined || outer.source === undefined) refuse(errors.second_set, [second.ref]);
     const perRecord = binding?.kind === "set" ? binding.where.find((condition) => resourceSteps(condition).length > 0 || condition.child !== undefined) : undefined;
     if (perRecord !== undefined) refuse(errors.nested_condition, [perRecord.ref]);
     this.set = inner;
@@ -1376,7 +1392,12 @@ class Planner {
   }
 
   private recordMembers(set: PlannedSet): string[] {
+    if (set.source === undefined) return [...planningConfig.content.file_set.members];
     return [...new Set([...set.source.match_on, ...(set.source.name === null ? [] : [set.source.name]), ...(set.list?.show ?? [])])];
+  }
+
+  private shortOf(set: PlannedSet, member: string): string {
+    return set.source === undefined ? member : shortMember(set.source.records, member);
   }
 
   private finishSet(): void {
@@ -1405,7 +1426,7 @@ class Planner {
           const question = this.questions[index];
           if (question === undefined) continue;
           const candidates = Array.isArray(question.answer_forms.same_as) ? question.answer_forms.same_as : [];
-          const offered = this.compatible(this.identitySources.get(input.ref), set.source) ? [set.ref, ...candidates.filter((candidate) => candidate !== set.ref)] : candidates;
+          const offered = set.source !== undefined && this.compatible(this.identitySources.get(input.ref), set.source) ? [set.ref, ...candidates.filter((candidate) => candidate !== set.ref)] : candidates;
           this.questions[index] = { ...question, why: question.why + texts.sentence_separator + interleave(errors.goal_not_tied.parts, [key]) + this.contentReads(key), answer_forms: { ...question.answer_forms, ...(offered.length ? { same_as: offered } : {}) } };
         }
       }
@@ -1446,9 +1467,9 @@ class Planner {
       const set = this.outer?.ref === entry.set ? this.outer : this.set;
       const step = this.steps.get(entry.step);
       const members = set === undefined ? [] : this.recordMembers(set);
-      const full = set === undefined ? undefined : members.find((candidate) => shortMember(set.source.records, candidate) === entry.member);
+      const full = set === undefined ? undefined : members.find((candidate) => this.shortOf(set, candidate) === entry.member);
       if (set === undefined || entry.set !== set.ref || step?.repeat !== this.set?.ref || full === undefined) {
-        formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => shortMember(set.source.records, candidate)))].join(texts.list_separator)));
+        formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => this.shortOf(set, candidate)))].join(texts.list_separator)));
       }
       const input = this.byRef.get(entry.ref)!;
       this.replace({ ...input, binding: { kind: "from_record", set: entry.set, member: full } });
@@ -1472,7 +1493,7 @@ class Planner {
   private withRecordForm(stepKey: string, question: Question): Question {
     const set = this.set;
     if (set === undefined || this.steps.get(stepKey)?.repeat !== set.ref) return question;
-    const form = (target: PlannedSet): JsonObject => ({ set: target.ref, members: [...new Set(this.recordMembers(target).map((entry) => shortMember(target.source.records, entry)))] });
+    const form = (target: PlannedSet): JsonObject => ({ set: target.ref, members: [...new Set(this.recordMembers(target).map((entry) => this.shortOf(target, entry)))] });
     return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, from_record: { ...form(set), ...(this.outer === undefined ? {} : { outer: form(this.outer) }) } } };
   }
 

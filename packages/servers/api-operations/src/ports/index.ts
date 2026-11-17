@@ -86,8 +86,11 @@ export interface LocalFile {
   readonly bytes: number;
 }
 
+export type FileSet = { readonly folder: string } | { readonly files: readonly string[] };
+
 export interface OperationFileReader {
   find(reference: string): Promise<LocalFile>;
+  list(folder: string): Promise<readonly LocalFile[]>;
   chunks(location: string): AsyncIterable<Uint8Array>;
 }
 
@@ -191,6 +194,7 @@ export interface OperationInvoker {
   resume(continuation: InvocationContinuation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
   uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
   release(composed: ComposedInvocation): void;
+  files(named: FileSet): Promise<readonly LocalFile[]>;
 }
 
 export interface OperationExecutor {

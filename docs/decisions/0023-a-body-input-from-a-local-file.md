@@ -43,6 +43,18 @@ No size is documented, and none is applied, for `Path_Update` with `action=appen
 
 Not done: sending one file in several requests (staged blocks with a block list, or several appends and a flush, for a file over the size one request takes); a body the service wants an ETag written into cannot hold a file.
 
+## A set of files
+
+Several files are sent in one run the way several records are: as the plan's set ([0008](0008-planned-operation-chains.md)), with one item for each file. Nothing else was added beside the set.
+
+- **The answer.** An input of a goal operation that takes a file, and is not inside a list, takes `set` with `{folder}` or `{files: [...]}` (the question offers `set_of_files`). The person must have named the folder or each file. A plan has one such set and no other set beside it.
+- **The records.** The run asks the file reader for the files: `list` walks the folder and the folders under it (regular files only; a link is not followed), `find` takes each named file. The same checks apply as for one file. Each file is a record `{path, name, folder, bytes}`, in the order of its path; its identity and its name are its path.
+- **The other inputs.** An input of the same operation takes a member of each record with `from_record`, as for a set of records, so the place a file is written to comes from its own path. Nothing joins a member with other text: a prefix cannot be put before a path.
+- **The run.** One item for each file, each composed before the confirmation, so every file is read once for its SHA-256 and a file over a documented size stops the run before anything is sent. The confirmation lists every file under `files` as `{file, bytes, sha256}`, beside the first requests shown in full. Sending, refusals, the second digest that carries on past failures, uncertain outcomes, pauses and `max_set_size` are those of every set.
+- **Stops.** A named file that is missing, or a folder that is missing or outside the folder for files to send, stops the run with `files_unavailable`; a folder without files stops a writing run with `empty_set`.
+
+Not done: a set of files for a text inside a list (a definition part), a second set beside it, and the create, append and flush of the Data Lake calls as one set, because the corpus gives `position` as a value from the run.
+
 ## Why it is limited to one folder
 
 It is a new way for content on the machine to reach Microsoft at a model's request. The first build read anything under `spotultra-data`, which also holds the installed corpus and the user's server definitions, and testers created folders of their own in the data root. One folder that holds nothing else makes the rule plain: what is in it may be sent, and nothing else may. A file anywhere else has to be copied there first, which is a deliberate act by the person.

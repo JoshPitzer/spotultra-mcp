@@ -2,7 +2,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
 import { absentOnly, buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
-import type { ComposedInvocation, InvocationContext, InvocationOutcome, OperationInvoker, ReadStop } from "../ports/index.js";
+import type { ComposedInvocation, FileSet, InvocationContext, InvocationOutcome, LocalFile, OperationInvoker, ReadStop } from "../ports/index.js";
 import { digestHex } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
@@ -26,7 +26,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
@@ -200,6 +200,8 @@ class Execution {
           if (!(error instanceof Waiting)) throw error;
         }
       }
+      const named = this.fileSet();
+      if (named !== undefined && !this.run.selections.has(this.plan.set!.ref)) this.run.selections.set(this.plan.set!.ref, await this.fileSelection(named));
       if (this.run.items === undefined) this.run.items = await this.buildItems();
       await this.walk();
     } catch (error) {
@@ -493,6 +495,7 @@ class Execution {
       case "each": return item?.batch_for === input.ref ? item.batch?.identities : this.run.selections.get(input.ref)?.identities;
       case "set": {
         if (item === undefined) return undefined;
+        if (binding.files !== undefined) return typeof item.identity === "string" ? new FileReference(item.identity) : undefined;
         if (binding.step === this.plan.set?.outer) return item.outer?.identity;
         return this.plan.set?.fills ? item.batch?.identities : item.identity;
       }
@@ -506,6 +509,7 @@ class Execution {
         return this.run.selections.get(binding.ref)?.identities[0];
       }
       case "from_record": {
+        if (this.fileSet() !== undefined && binding.set === this.plan.set?.ref) return isObject(item?.record) ? item.record[binding.member] as Resolved : undefined;
         const set = this.step(binding.set);
         const record = binding.set === this.plan.set?.outer ? item?.outer?.record : item?.record;
         return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source.records, binding.member, input.ref);
@@ -1198,9 +1202,35 @@ class Execution {
     return this.batches(entry!.input.ref, entry!.selection, entry!.size);
   }
 
+  private fileSet(): FileSet | undefined {
+    const set = this.plan.set;
+    const binding = set === undefined ? undefined : this.input(set.ref)?.binding;
+    return binding?.kind === "set" ? binding.files : undefined;
+  }
+
+  private async fileSelection(named: FileSet): Promise<Selection> {
+    const separator = shared.paths.separator;
+    let found: readonly LocalFile[];
+    try { found = await this.deps.invoker.files(named); }
+    catch (error) { throw new RunStop("files_unavailable", error instanceof ApiOperationsError ? error.message : texts.files_unavailable); }
+    const paths = [...new Set(found.map((file) => file.path))];
+    if (paths.length === 0 && this.goals().some((goal) => goal.effect === "write")) throw new RunStop("empty_set", texts.no_files);
+    const records = paths.map((path) => {
+      const at = path.lastIndexOf(separator);
+      return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes: found.find((file) => file.path === path)!.bytes };
+    });
+    return { records, identities: paths, names: paths, read: { records, complete: true, first_page_only: false, pages: 0 } };
+  }
+
   private async buildItems(): Promise<RunItem[]> {
     const set = this.plan.set;
     if (set === undefined) return this.namedItems();
+    if (this.fileSet() !== undefined) {
+      const files = this.run.selections.get(set.ref);
+      if (files === undefined) return [{ index: 0, name: "", steps: new Map() }];
+      if (files.records.length > limits.max_set_size && this.goals().some((goal) => goal.effect === "write")) throw new RunStop("set_too_large", interleave(texts.set_too_large, [String(files.records.length), String(limits.max_set_size)]));
+      return files.records.map((record, index) => ({ index, name: files.names[index] ?? "", record, identity: files.identities[index]!, steps: new Map() }));
+    }
     const owners = set.outer === undefined ? undefined : await this.nestedSelection(set.ref, set.outer);
     const selection = this.run.selections.get(set.ref);
     const step = this.step(set.ref);

@@ -49,6 +49,8 @@ function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
       if (nested) formInvalid(ref, errors.reasons.set_not_allowed);
       if (raw === "all") answer.set = "all";
       else if (isObject(raw) && isObject(raw.where) && Object.keys(raw).length === 1) answer.set = { where: raw.where };
+      else if (isObject(raw) && typeof raw.folder === "string" && Object.keys(raw).length === 1) answer.set = { folder: raw.folder };
+      else if (isObject(raw) && Array.isArray(raw.files) && raw.files.length > 0 && raw.files.every((path) => typeof path === "string" && path.length > 0) && Object.keys(raw).length === 1) answer.set = { files: raw.files as string[] };
       else formInvalid(ref, errors.reasons.set_not_allowed);
       break;
     case "each":

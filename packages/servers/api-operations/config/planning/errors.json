@@ -136,6 +136,7 @@
     "where_child_excluded": "none_of is not taken inside a child-list condition: it could mean a record of that list without the value, or no record of that list with it, and those select different records. State the values to include with any_of, or plan it another way",
     "where_array_excluded": "none_of on a field inside a list of the record means no element of that list has the value; it cannot stand beside another condition on the same list, because one element meeting both and no element having the value select different records. State one of them: ",
     "set_not_allowed": "this input cannot take a set",
+    "file_set_not_allowed": "a set of files is given as {\"folder\": \"<folder>\"} or {\"files\": [\"<path>\", ...]}, for an input of a goal operation that takes a file and is not inside a list",
     "each_not_allowed": "only an input that takes many identities accepts each, with one answer for each record; a list the person writes takes each with one object for each element",
     "elements_not_list": "each with one object for each element is taken only by a list of the request body whose members the person writes. Such lists of this operation: ",
     "elements_members": "an element of this list may hold only these members: ",

@@ -163,6 +163,9 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     uncertain(composed: ComposedInvocation, context: InvocationContext): boolean {
       return composed.effect === "write" && parts.uncertain.has(context, composed.sha256);
     },
+    files(named) {
+      return "folder" in named ? parts.input.files.list(named.folder) : Promise.all(named.files.map((path) => parts.input.files.find(path)));
+    },
     release(composed: ComposedInvocation): void {
       const ticket = tickets.get(composed);
       if (ticket !== undefined) clearTicket(ticket);
