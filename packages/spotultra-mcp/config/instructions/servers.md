@@ -10,12 +10,13 @@ Every server is reached through `spotultra_gateway` by its `server_id`. Choose b
 | Events, logs or telemetry held in an Eventhouse database, with KQL | `microsoft/eventhouse`, `microsoft/eventhouse-item` | `servers/data-engines/eventhouse` |
 | Something about one particular Activator, Operations Agent, Data Agent or Ontology | one server per item | `servers/item-servers` |
 | How a product works or how to do something, from Microsoft's public documentation | `microsoft/learn` | `servers/learn` |
-| Anything a tool search on the servers above does not find, through the REST operations in this installation's catalog | `spotultra/api-operations` | `servers/rest-api` |
+| Work the fitting Microsoft tools do not cover in full, including sets and repeated work that may fit a REST bulk operation or plan | `spotultra/api-operations` | `servers/rest-api` |
 
-When two rows seem to fit, prefer the more specific server: a query or a model change goes to its own server, not to Fabric Core. Microsoft's servers come first: when one of them has a tool for the job, use it, even if the REST catalog holds an operation for the same thing. The REST route is the fallback for what a live tool search on the fitting Microsoft server does not find, or when no row fits; search it before telling the user something cannot be done.
+When two Microsoft rows seem to fit, prefer the more specific server. Use a live tool search and prefer a Microsoft tool when it covers the full request. For a set or repeated work, finding a tool for one item leaves the route open. Check for applicable Microsoft bulk tools and Spotultra REST bulk operations or plans before building a client-side loop. Choose an existing route whose semantics, limits, scope and review process fit the whole request. Search REST when no Microsoft row fits or when the fitting tools leave part of the request uncovered.
 
 Rules that apply to all of them:
 
 - A server whose entry lists `workspaceId` and `itemId` under `required_context` serves exactly one item. See `calling/item-context` for how to obtain and send them.
 - Do not call two servers to compare results, and do not switch servers after a refusal without the user's direction.
+- Follow `calling/writes` for approval. If a write's outcome is uncertain, check the current state before doing anything further. Never replay the write blindly.
 - The user's own access decides what each server returns. The gateway adds no permissions.

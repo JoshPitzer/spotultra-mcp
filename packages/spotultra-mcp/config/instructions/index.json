@@ -2,7 +2,7 @@
   "topics": [
     {
       "name": "servers",
-      "description": "Which server fits what the user wants. Load first when the server is not yet known."
+      "description": "Which server fits the full request, including sets and repeated work. Load first when the route is not yet known."
     },
     {
       "name": "servers/fabric-core",
@@ -100,7 +100,7 @@
     },
     {
       "name": "servers/rest-api",
-      "description": "Spotultra's own server over the Fabric, Power BI and OneLake REST operations in this installation's catalog. The fallback: search it only when the fitting Microsoft server has no tool for what the user wants.",
+      "description": "Spotultra's server for the installed Fabric, Power BI and OneLake REST catalog. Load when Microsoft tools do not cover the full request, including to check REST bulk and planning options before looping over single-item calls.",
       "related": [
         "calling/writes",
         "troubleshooting/downloads"

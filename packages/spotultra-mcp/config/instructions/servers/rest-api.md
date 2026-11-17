@@ -1,4 +1,4 @@
-`spotultra/api-operations` looks up and runs Fabric, Power BI and OneLake REST API operations. It is the fallback: come here only when a live tool search on the fitting Microsoft server found no tool for the job. The catalog can also hold operations that a Microsoft server already offers as a tool; use the Microsoft tool for those.
+`spotultra/api-operations` looks up and runs Fabric, Power BI and OneLake REST API operations. Prefer an appropriate Microsoft tool when a live search finds one that covers the full request. For a set or repeated work, check applicable Microsoft bulk tools and search here for REST bulk operations or plans before building a client-side loop around a single-item tool. Compare what each route reads or changes, the targets and inputs it can cover, its limits, and how the full request is reviewed and its outcome verified. Use the route that fits the whole request and follow `calling/writes` for approval. The refusal and uncertain-write rules in `servers` apply to every route.
 
 What it can do depends on the operations corpus installed on this machine, which can differ between installations. Never assume an operation exists: search for it. If the search finds nothing, tell the user this installation's catalog does not include it.
 
@@ -17,6 +17,6 @@ A required member of an optional request body is asked for only when a body is s
 
 A call that is only accepted (`outcome: accepted_untrackable`) has no completion to wait for. Its reply shows the headers the operation declares, such as a request ID, when the service sends them; read the outcome through the operation that lists it.
 
-When an input must be looked up first (something the user names rather than an ID, or every record that meets a condition), or the outcome takes more than one operation, plan it rather than chaining calls yourself: load `servers/rest-api/plans`.
+When the request needs lookups, applies to a set, or takes more than one operation, load `servers/rest-api/plans` to check whether the planner can cover the workflow before chaining calls yourself.
 
 A failed operation returns its outcome, the HTTP status and, when Microsoft's response body gives them, `error_code` and `error_message`. Some failures, a 401 from the Power BI API among them, come with no body, so no reason is available.
