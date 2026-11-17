@@ -20,6 +20,13 @@ export function requireBoundedByteCap(obj: object, key: string, ceiling: number)
   return value;
 }
 
+function statedByteCount(obj: object, key: string): { readonly maxDecodedBytes?: number } {
+  const { present, value } = readOwnDataValue(obj, key);
+  if (!present) return {};
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) fail();
+  return { maxDecodedBytes: value };
+}
+
 export function loadInlineBinary(
   raw: unknown,
   root: RequestDescriptor,
@@ -40,7 +47,7 @@ export function loadInlineBinary(
   return Object.freeze({
     contentType: OCTET_STREAM as "application/octet-stream",
     inputEncoding: BASE64 as "base64",
-    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxInlineDecodedBytes),
+    ...statedByteCount(raw, KEYS.max_decoded_bytes),
   });
 }
 
@@ -88,7 +95,7 @@ export function loadInlineMultipartFile(
     partName: PART_NAME as "file",
     contentType: OCTET_STREAM as "application/octet-stream",
     inputEncoding: BASE64 as "base64",
-    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxInlineDecodedBytes),
+    ...statedByteCount(raw, KEYS.max_decoded_bytes),
     filenamePolicy: Object.freeze({
       allowedExactNames: readNames(KEYS.allowed_exact_names, false),
       allowedSuffixes: readNames(KEYS.allowed_suffixes, true),

@@ -51,8 +51,8 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
     else if (safeInput(contract.body.root)) {
       const inline = contract.body.inlineBinary;
       const multipart = contract.body.inlineMultipartFile;
-      const transport = inline ? { input_encoding: inline.inputEncoding, content_type: inline.contentType, max_decoded_bytes: inline.maxDecodedBytes }
-        : multipart ? { input_transport: requestsConfig.binary.multipart_input_transport, part_name: multipart.partName, input_encoding: multipart.inputEncoding, content_type: multipart.contentType, max_decoded_bytes: multipart.maxDecodedBytes, filename_policy: { allowed_exact_names: multipart.filenamePolicy.allowedExactNames, allowed_suffixes: multipart.filenamePolicy.allowedSuffixes } }
+      const transport = inline ? { input_encoding: inline.inputEncoding, content_type: inline.contentType, ...(inline.maxDecodedBytes === undefined ? {} : { max_decoded_bytes: inline.maxDecodedBytes }) }
+        : multipart ? { input_transport: requestsConfig.binary.multipart_input_transport, part_name: multipart.partName, input_encoding: multipart.inputEncoding, content_type: multipart.contentType, ...(multipart.maxDecodedBytes === undefined ? {} : { max_decoded_bytes: multipart.maxDecodedBytes }), filename_policy: { allowed_exact_names: multipart.filenamePolicy.allowedExactNames, allowed_suffixes: multipart.filenamePolicy.allowedSuffixes } }
         : wirePolicy?.binary_encoding ? { input_encoding: wirePolicy.binary_encoding, ...(wirePolicy.media_type ? { content_type: wirePolicy.media_type } : {}), ...(wirePolicy.binary_max_bytes === undefined ? {} : { max_decoded_bytes: wirePolicy.binary_max_bytes }) } : {};
       slots.push({ key: BODY_ROOT, location: "body", name: ADDRESS_ROOT, required: contract.body.required, descriptor: { ...descriptor(contract.body.root, enums), ...transport } });
     }

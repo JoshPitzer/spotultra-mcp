@@ -48,7 +48,6 @@ export interface OperationExecutorLimits {
   readonly request_timeout_ms: number;
   readonly response_max_bytes: number;
   readonly request_max_bytes: number;
-  readonly file_max_bytes: number;
   readonly result_max_bytes: number;
   readonly ticket_ttl_ms: number;
   readonly result_ttl_ms: number;

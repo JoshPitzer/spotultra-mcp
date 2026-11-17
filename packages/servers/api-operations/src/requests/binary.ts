@@ -57,6 +57,11 @@ export function multipartContentType(boundary: string): string {
   return shared.http.media_types.multipart_form + framing.boundary_parameter + boundary;
 }
 
+function givenInCall(stated: number | undefined, limits: RequestLimits): number {
+  const held = limits.max_body_bytes ?? limits.max_values_bytes;
+  return stated === undefined ? held : Math.min(stated, held);
+}
+
 function sentBytes(data: unknown, decoded: number, shownAs: ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined): number {
   const shown = typeof data === "string" ? shownAs?.get(data)?.file_bytes : undefined;
   return typeof shown === "number" ? shown : decoded;
@@ -65,7 +70,7 @@ function sentBytes(data: unknown, decoded: number, shownAs: ReadonlyMap<string, 
 export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, limits: RequestLimits, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): BinaryRequest {
   const inline = contract.body?.inlineBinary;
   if (inline) {
-    const bytes = decodeBase64(supplied, inline.maxDecodedBytes);
+    const bytes = decodeBase64(supplied, givenInCall(inline.maxDecodedBytes, limits));
     return { body: bytes, content_type: inline.contentType, preview: { kind: previewKinds.binary, encoding: inline.inputEncoding, data: supplied } };
   }
   const multipart = contract.body?.inlineMultipartFile;
@@ -75,7 +80,7 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
     const policyMatch = typeof filename === "string" && filenameText.test(filename) && (multipart.filenamePolicy.allowedExactNames.includes(filename) || multipart.filenamePolicy.allowedSuffixes.some((suffix) => filename.length > suffix.length && filename.endsWith(suffix)));
     if (!policyMatch || readOwnDataValue(supplied, inputFields.content_type).value !== multipart.contentType || readOwnDataValue(supplied, inputFields.encoding).value !== multipart.inputEncoding) throw new RequestCompositionError(errors.multipart_invalid);
     const data = readOwnDataValue(supplied, inputFields.data).value;
-    const bytes = decodeBase64(data, multipart.maxDecodedBytes);
+    const bytes = decodeBase64(data, givenInCall(multipart.maxDecodedBytes, limits));
     const boundary = framing.boundary_prefix + randomHex(framing.boundary_random_bytes);
     const body = multipartBody(boundary, multipart.partName, filename, multipart.contentType, bytes);
     if (body.length > (limits.max_body_bytes ?? limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);

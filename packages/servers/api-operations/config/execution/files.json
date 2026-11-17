@@ -14,7 +14,7 @@
     "slot_twice": "This input is given more than once, in input, from_result or from_file. Give it once.",
     "not_text": "The file is not valid UTF-8 text, and this input takes text as it is. Only an input whose contract asks for base64 content takes other bytes.",
     "encoding_unknown": "This input takes text, and whether a file's bytes must be written in another encoding for it is stated by the corpus's value sources, which are unavailable for this operation. Give the content in input, already in the form the operation asks for.",
-    "too_large": "The file is larger than this operation takes in one request.",
+    "too_large": "The file is larger than Microsoft documents for one request of this operation.",
     "unreadable": "The file could not be read.",
     "not_sent": "A file given for this input has no place in the request the operation sends.",
     "changed": "A file changed after it was shown for review, so the request was not completed. Compose the request again."

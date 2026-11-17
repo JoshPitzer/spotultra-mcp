@@ -77,14 +77,14 @@ export interface RequestBodySection {
   readonly inlineBinary?: {
     readonly contentType: "application/octet-stream";
     readonly inputEncoding: "base64";
-    readonly maxDecodedBytes: number;
+    readonly maxDecodedBytes?: number;
   };
 
   readonly inlineMultipartFile?: {
     readonly partName: "file";
     readonly contentType: "application/octet-stream";
     readonly inputEncoding: "base64";
-    readonly maxDecodedBytes: number;
+    readonly maxDecodedBytes?: number;
     readonly filenamePolicy: {
       readonly allowedExactNames: readonly string[];
       readonly allowedSuffixes: readonly string[];

@@ -19,6 +19,7 @@ const content = (size, seed) => Buffer.from(Uint8Array.from({ length: size }, (_
 const root = "body:$root";
 const streamedWhole = 16 * 1048576;
 const ordinary = 2899302;
+const unbounded = 6 * 1048576 + 1;
 
 async function folder(t) {
   const base = await mkdtemp(join(tmpdir(), "sweep-file-bodies-"));
@@ -48,7 +49,7 @@ async function wholeBodyOperations(api) {
     if (contractOf(id).body?.root?.format !== "binary") continue;
     const form = await operationHandlers.operation_form(api, { id });
     const slot = form.slots.find((candidate) => candidate.key === root && candidate.server_owned !== true);
-    if (slot !== undefined) found.push({ id, form, slot, limit: slot.descriptor.max_decoded_bytes ?? limits.file_max_bytes });
+    if (slot !== undefined) found.push({ id, form, slot, limit: slot.descriptor.max_decoded_bytes });
   }
   return found;
 }
@@ -65,21 +66,22 @@ function referenceFor(slot, file) {
 }
 
 function sizesFor(limit) {
-  const within = [0, 1, 1000, limits.result_max_bytes, limits.requests.max_body_bytes - 1, limits.requests.max_body_bytes, limits.requests.max_body_bytes + 1, ordinary].filter((size) => size <= limit);
+  const sizes = [0, 1, 1000, limits.result_max_bytes, limits.requests.max_body_bytes - 1, limits.requests.max_body_bytes, limits.requests.max_body_bytes + 1, ordinary];
+  if (limit === undefined) return [...sizes, unbounded];
+  const within = sizes.filter((size) => size <= limit);
   return [...new Set(limit <= streamedWhole ? [...within, limit - 1, limit] : within)];
 }
 
-test("every operation whose request body is the content of a file streams the file from disk at every size up to the size Microsoft documents for it, shows it for review by path, size and SHA-256 and never by content, sends exactly its bytes with their length, and refuses a larger file with its size and the limit before reading it", async (t) => {
+test("every operation whose request body is the content of a file streams the file from disk at every size up to the size Microsoft documents for it, and at any size where Microsoft documents none; it shows the file for review by path, size and SHA-256 and never by content, sends exactly its bytes with their length, and refuses a file over a documented size with its size and the limit before reading it", async (t) => {
   const files = await folder(t);
   const calls = [];
   const target = {};
   const api = await corpusRuntime(t, accepting(calls, target), { files_root: files });
   const operations = await wholeBodyOperations(api);
-  const tally = { operations: operations.length, documented_by_microsoft: 0, bounded_by_contract: 0, no_documented_size: 0, accepted: 0, past_the_general_body_limit: 0, refused: 0 };
+  const tally = { operations: operations.length, documented_by_microsoft: 0, no_documented_size: 0, accepted: 0, past_the_general_body_limit: 0, refused: 0 };
   assert.ok(operations.length >= 9, `${operations.length} operations`);
   for (const { id, form, slot, limit } of operations) {
-    const contract = contractOf(id).body.inline_binary ?? contractOf(id).body.inline_multipart_file;
-    if (contract !== undefined) tally.bounded_by_contract += 1; else if (slot.descriptor.max_decoded_bytes !== undefined) tally.documented_by_microsoft += 1; else tally.no_documented_size += 1;
+    if (limit === undefined) tally.no_documented_size += 1; else tally.documented_by_microsoft += 1;
     for (const size of sizesFor(limit)) {
       const name = `${id.replace("/", "-")}-${size}.whl`;
       const bytes = content(size, size);
@@ -105,6 +107,7 @@ test("every operation whose request body is the content of a file streams the fi
       if (size > limits.requests.max_body_bytes) tally.past_the_general_body_limit += 1;
       await rm(join(files, name));
     }
+    if (limit === undefined) continue;
     const past = `${id.replace("/", "-")}-past.whl`;
     await writeFile(join(files, past), "");
     await truncate(join(files, past), limit + 1);
@@ -117,7 +120,7 @@ test("every operation whose request body is the content of a file streams the fi
     await rm(join(files, past));
   }
   t.diagnostic(JSON.stringify(tally));
-  assert.ok(tally.documented_by_microsoft >= 4 && tally.bounded_by_contract >= 4 && tally.no_documented_size >= 1 && tally.past_the_general_body_limit >= 14, JSON.stringify(tally));
+  assert.ok(tally.documented_by_microsoft >= 7 && tally.no_documented_size >= 2 && tally.refused === tally.documented_by_microsoft && tally.past_the_general_body_limit >= 14, JSON.stringify(tally));
 });
 
 test("a file that changed after it was shown for review is not sent: a changed size stops the request before it starts, changed content of the same size leaves the request incomplete", async (t) => {
@@ -152,6 +155,25 @@ test("a file that changed after it was shown for review is not sent: a changed s
   assert.equal(calls.length, 0);
 });
 
+test("where no size is documented the service decides: its refusal of a file for size is reported with its status, code and message", async (t) => {
+  const files = await folder(t);
+  const api = await corpusRuntime(t, async (url, init) => {
+    if (init.method === "GET") return fakeService()(url, init);
+    return new Response(JSON.stringify({ error: { code: "RequestBodyTooLarge", message: "The request body is too large and exceeds the maximum permissible limit." } }), { status: 413, headers: { "content-type": "application/json" } });
+  }, { files_root: files });
+  await writeFile(join(files, "big.whl"), content(unbounded, 4));
+  let refused = 0;
+  for (const { id, form, slot, limit } of await wholeBodyOperations(api)) {
+    if (limit !== undefined) continue;
+    const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: given(form), from_file: { [root]: referenceFor(slot, "big.whl") } }, signal);
+    assert.equal(composed.error, undefined, `${id}: ${JSON.stringify(composed.error)}`);
+    const sent = await operationHandlers.operation_send(api, { digest: composed.digest }, signal);
+    assert.deepEqual([sent.error?.code, sent.http_status, sent.error_code, sent.error_message], ["api_error_response", 413, "RequestBodyTooLarge", "The request body is too large and exceeds the maximum permissible limit."], `${id}: ${JSON.stringify(sent)}`);
+    refused += 1;
+  }
+  assert.ok(refused >= 2, `${refused}`);
+});
+
 test("content given in the call for such a body is shown whole only when short, and by size and SHA-256 above the configured length; it is bounded by the request-body limit, with its size and the limit named", async (t) => {
   const files = await folder(t);
   const calls = [];
@@ -162,7 +184,7 @@ test("content given in the call for such a body is shown whole only when short, 
     const compose = (data) => operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: { ...given(form), [root]: data } }, signal);
     assert.equal((await compose(short)).request?.body.data, short, id);
     assert.deepEqual((await compose(long)).request?.body.data, { bytes: long.length, sha256: sha256(long) }, id);
-    const bound = Math.min(contractOf(id).body.inline_binary?.max_decoded_bytes ?? limits.requests.max_body_bytes, limits.requests.max_body_bytes);
+    const bound = Math.min(slot.descriptor.max_decoded_bytes ?? limits.requests.max_body_bytes, limits.requests.max_body_bytes);
     const over = await compose(content(bound + 1, 9).toString("base64"));
     assert.equal(over.error?.code, "request_binary_limit", id);
     assert.deepEqual(over.violations, [{ key: root, path: "$root", code: "constraint_violated", bound: "max_decoded_bytes", actual: bound + 1, limit: bound }], id);
@@ -171,18 +193,15 @@ test("content given in the call for such a body is shown whole only when short, 
   assert.equal(calls.length, 0);
 });
 
-test("a file for an input the corpus says a sibling encodes is streamed into the request as base64 at every size up to the largest file sent, past the limits on a value given in the call, and a larger one is refused with its size and the limit", async (t) => {
+test("a file for an input the corpus says a sibling encodes is streamed into the request as base64 at any size, past the limits on a value given in the call; no size of Spotultra's own refuses it", async (t) => {
   const files = await folder(t);
   const sent = [];
   const api = await corpusRuntime(t, async (url, init) => {
     if (init.method !== "GET") { sent.push({ text: await new Response(init.body).text(), streamed: init.body instanceof ReadableStream, length: new Headers(init.headers).get("content-length") }); return fakeService()(url, { ...init, body: undefined }); }
     return fakeService()(url, init);
   }, { files_root: files });
-  const limit = limits.file_max_bytes;
-  const sizes = [0, 1, 2, 1000, limits.result_max_bytes, limits.requests.max_value_bytes, ordinary, limit];
+  const sizes = [0, 1, 2, 1000, limits.result_max_bytes, limits.requests.max_value_bytes, ordinary, unbounded];
   for (const [index, size] of sizes.entries()) await writeFile(join(files, `part-${index}.bin`), content(size, index));
-  await writeFile(join(files, "past.bin"), "");
-  await truncate(join(files, "past.bin"), limit + 1);
   let proven = 0;
   for (const id of liveOperations) {
     const member = valueSourceOf(id).members.find((entry) => entry.encoded !== undefined && entry.member.split("[].").length === 2);
@@ -211,9 +230,6 @@ test("a file for an input the corpus says a sibling encodes is streamed into the
       assert.ok(wire.streamed && wire.length === String(Buffer.byteLength(wire.text)) && wire.length === composed.request.headers["Content-Length"], `${id} ${size}`);
       assert.equal(list.split(".").reduce((value, key) => value?.[key], JSON.parse(wire.text))[0][leaf], encoded, `${id} ${size}`);
     }
-    const refused = await compose("past.bin");
-    assert.equal(refused.error?.code, "file_too_large", `${id}: ${JSON.stringify(refused.error)}`);
-    assert.deepEqual([refused.file, refused.bytes, refused.limit], ["past.bin", limit + 1, limit], id);
     proven += 1;
     if (proven === 3) break;
   }

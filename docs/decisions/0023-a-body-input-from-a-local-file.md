@@ -30,15 +30,18 @@ A file given by reference is never read whole into memory. This holds for every 
 
 ### The largest file
 
-A file's size is known from the file system, so a file over its bound is refused before it is read, with `file_too_large` and `{slot, file, bytes, limit}`. In a run every write is composed before the confirmation, so one such file stops the run with nothing sent. The bound is, in this order:
+Spotultra sets no size of its own on a file it streams. Where Microsoft documents a size for the request, that size governs; where it documents none, the service decides, and its refusal is returned as any service error is, with the HTTP status and Microsoft's code and message.
 
-1. the `max_decoded_bytes` the operation's contract declares (the four Fabric uploads: 16,384 bytes);
-2. `binary_max_bytes` in `config/wire-policies.json`: the largest request content Microsoft documents for the operation on the page named first in its evidence. 5,000 MiB for Put Blob, 4,000 MiB for Put Block, 100 MiB for Append Block, 4 MiB for a Put Page update;
-3. otherwise `limits.file_max_bytes` in `config/execution/settings.json` (4 MiB). This applies where Microsoft documents no size: `Path_Update` with `action=append`, and a text of a JSON or XML body.
+A documented size is checked against the file system's size before the file is read: a file over it is refused with `file_too_large` and `{slot, file, bytes, limit}`. In a run every write is composed before the confirmation, so one such file stops the run with nothing sent. The documented size is, in this order:
 
-`limits.requests.max_body_bytes` and `limits.request_max_bytes` bound only what is held in memory: content given in the call, and the parts of a body around a file. Content given in the call for a binary body over its bound is refused with `request_binary_limit` and a violation that names the size and the limit. Base64 given in the call is checked by decoding and encoding again, not by a pattern, so the check holds at any length.
+1. the `max_decoded_bytes` the operation's contract declares, which the corpus takes from Microsoft's spec: 2 MB for the Airflow job file, 100 MB for the two custom-library uploads, none for the import of external libraries;
+2. `binary_max_bytes` in `config/wire-policies.json`: the largest request content Microsoft documents for the operation on the page named first in its evidence. 5,000 MiB for Put Blob, 4,000 MiB for Put Block, 100 MiB for Append Block, 4 MiB for a Put Page update.
 
-Not done: sending one file in several requests (staged blocks with a block list, or several appends and a flush, for a file over the size one request takes); a larger bound than 16,384 bytes for the Fabric uploads, which is the corpus's statement; a body the service wants an ETag written into cannot hold a file.
+No size is documented, and none is applied, for `Path_Update` with `action=append`, for the import of external libraries, and for a text of a JSON or XML body.
+
+`limits.requests.max_body_bytes` and `limits.request_max_bytes` bound only what is held in memory: content given in the call, and the parts of a body around a file. Content given in the call for a binary body over the smaller of that limit and the documented size is refused with `request_binary_limit` and a violation that names the size and the limit. Base64 given in the call is checked by decoding and encoding again, not by a pattern, so the check holds at any length.
+
+Not done: sending one file in several requests (staged blocks with a block list, or several appends and a flush, for a file over the size one request takes); a body the service wants an ETag written into cannot hold a file.
 
 ## Why it is limited to one folder
 

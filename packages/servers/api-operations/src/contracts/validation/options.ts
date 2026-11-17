@@ -5,7 +5,6 @@ export interface ContractLimits {
   readonly maxDepth: number;
   readonly maxNodes: number;
   readonly maxArrayLength: number;
-  readonly maxInlineDecodedBytes: number;
   readonly maxCredentialDecodedBytes: number;
   readonly maxPrivateArtifactBytes: number;
   readonly maxPrivateFileNames: number;

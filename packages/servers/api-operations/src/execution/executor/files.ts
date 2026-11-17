@@ -66,11 +66,10 @@ function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferE
   return body?.wireFormat === shared.xml.wire_format ? files.written.xml_text : files.written.json_text;
 }
 
-function largest(parts: ExecutorParts, operation: ResolvedOperation, place: Place): number {
+function largest(operation: ResolvedOperation, place: Place): number | undefined {
   const body = operation.contract.body;
-  const general = parts.input.limits.file_max_bytes;
-  if (place.slot !== BODY_ROOT || !isBinaryBody(body)) return general;
-  return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes ?? (operation.entry.wire_policy as RequestWirePolicy | undefined)?.binary_max_bytes ?? general;
+  if (place.slot !== BODY_ROOT || !isBinaryBody(body)) return undefined;
+  return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes ?? (operation.entry.wire_policy as RequestWirePolicy | undefined)?.binary_max_bytes;
 }
 
 async function held(parts: ExecutorParts, slot: string, file: LocalFile, written: string): Promise<{ readonly file: BodyFile; readonly shown: Readonly<Record<string, unknown>> }> {
@@ -97,8 +96,8 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   if (path !== undefined) {
     const file = await parts.input.files.find(path).catch((error: unknown) => refuse(place.slot, error instanceof ApiOperationsError ? error.message : files.messages.form));
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));
-    const limit = largest(parts, operation, place);
-    if (file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
+    const limit = largest(operation, place);
+    if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
     const content = await held(parts, place.slot, file, written);
     const token = randomHex(files.token_bytes);
     found.shown.set(token, content.shown);
