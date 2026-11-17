@@ -66,7 +66,7 @@ User-added Microsoft upstream records must pass the same HTTPS origin, route, an
 
 ## Credentials and runtime state
 
-Everything the product keeps on the user's machine apart from the state home lives in one user-chosen directory named `spotultra-data`. There is no default location. `setup --data-home <path>` (or `SPOTULTRA_DATA_HOME`) creates it inside `<path>` (or uses `<path>` when it is already named `spotultra-data`) and records its real path in `<state-home>/data-location.json`; an unreadable record means not configured; launches resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. "Not configured" is a normal state: the gateway and structured-data operations run without it.
+Everything the product keeps on the user's machine apart from the state home lives in one user-chosen directory named `spotultra-data`. There is no default location. `setup --data-home <path>` (or `SPOTULTRA_DATA_HOME`) creates it inside `<path>` (or uses `<path>` when it is already named `spotultra-data`) and records its real path in `<state-home>/data-location.json`. Launches resolve `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. `spotultra_status` and `spotultra_instructions` are available during setup. Every `spotultra_gateway` request requires a ready data directory and returns `data_folder_required` when the configured location is unavailable.
 
 ```text
 spotultra-data/
@@ -77,6 +77,8 @@ spotultra-data/
 ```
 
 Composition passes `api-operations` its `user_root` (`user/servers/api-operations`), `downloads_root` (`downloads`) and `files_root` (`files`, named by `data.files_directory` in `runtime.json` and created by setup) only when `spotultra-data` is configured and present. A file reference in a request is resolved inside `files_root` only; the corpus, the user folder, the downloads and the data folder itself are refused ([0023](../decisions/0023-a-body-input-from-a-local-file.md)). The status tool reports the folder as `files_to_send`, the name every shipped text uses. `api-operations` knows only whether it received a downloads root; it does not assume a transport. No response data is written anywhere else. The state home holds `profile.json`, `data-location.json` and the authentication metadata under `auth/`. See [API operations](../development/api-operations.md) and [decision 0006](../decisions/0006-user-data-directory-and-downloads.md).
+
+Plans are computed on demand from goal, answers, and corpus value sources. Once a run starts, its plan and progress live in a bounded, account-scoped store in the authored server process. Restarting the server clears the store. Saved operation responses stay in `downloads/`.
 
 Future Azure container hosting must read the corpus and read/write user/runtime content from Azure Storage through matching storage semantics. PostgreSQL is excluded. Local container disk is not planned as authoritative hosted state. Hosted owner namespaces must derive from verified caller authority.
 

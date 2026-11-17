@@ -1,6 +1,6 @@
 # Supplemental operation wire policies
 
-`packages/servers/api-operations/config/wire-policies.json` owns wire details absent from, or contradicted by, the preserved schema-3 contracts. Each entry uses the canonical provider/ID and pins the original contract's raw SHA-256. The original reference files remain unchanged. Runtime composition attaches the reviewed policy to the corresponding catalog entry; request and response modules interpret that data without operation-specific branches.
+`packages/servers/api-operations/config/wire-policies.json` supplies wire details for the preserved schema-3 contracts. Runtime composition attaches each policy by canonical provider and operation ID. `source_contract_sha256` records the SHA-256 of the source contract used as evidence for the policy. The resolver checks the current contract against the catalog snapshot's digest. Policy attachment uses the operation ID even when the installed contract has a different source hash.
 
 The supplemental file covers four XML request bodies, six XML response declarations, seven binary request bodies, fifty-nine hierarchical path parameters, and four array-valued query parameters. Overlap produces sixty-six operation entries. These are wire-policy entries, not the operation inventory or an execution allowlist.
 

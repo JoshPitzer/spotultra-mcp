@@ -8,7 +8,7 @@ The root manifest names the application, core, and upstream adapter workspaces, 
 | `@spotultra/gateway-core` | Transport-independent contracts, discovery, and routing. |
 | `@spotultra/upstream-mcp` | Streamable HTTP clients and connection lifecycle for authored and Microsoft upstreams. |
 | `@spotultra/authentication` | Protected local authentication implementing the core credential interface. |
-| `@spotultra/server-api-operations` | Selected contract-driven REST reads, static DAGs and local definition/run repositories. |
+| `@spotultra/server-api-operations` | Corpus-driven REST discovery and execution, on-demand planning from corpus value sources, and bounded in-memory run state. |
 | Additional `servers/<server>/` workspaces | Complete authored MCP servers owning their capabilities. |
 
 Authored capability code belongs in a server workspace, with deliberate supporting libraries only when their responsibilities are identified. The gateway and generic upstream adapter must not absorb per-server administrative logic. The initial namespace is `api-operations`; future capabilities follow the same server naming and data layout.

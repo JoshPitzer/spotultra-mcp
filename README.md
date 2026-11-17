@@ -12,7 +12,9 @@ Development starts on macOS, with Windows support later. Third-party MCP server 
 
 ## First-pass implementation
 
-The application exposes three tools: `spotultra_status`, which says whether the MCP is operational and what to do if it is not; `spotultra_instructions`, which returns guidance on the upstream servers in small layers; and the progressive broker `spotultra_gateway`, with `search`, `describe`, and `call` modes. It ships 15 tested endpoint-context definitions, uses live upstream schemas, and requires the described schema digest before a call. The authored `spotultra/api-operations` server exposes seven `operation_*` tools over the configured reference corpus. Initial server discovery works offline; no Microsoft upstream connection or sign-in is required at startup.
+The application exposes three tools. `spotultra_status` reports readiness and any setup steps. `spotultra_instructions` provides guidance on the upstream servers. `spotultra_gateway` searches, describes, and calls upstream tools. The gateway ships 15 Microsoft endpoint definitions and checks the described tool schema digest before each call. With `spotultra-data` ready, initial server discovery works offline and needs no Microsoft sign-in.
+
+The authored `spotultra/api-operations` server exposes ten `operation_*` tools through the gateway. It computes plans from the configured corpus when requested. Starting a run recomputes the plan from the same goal and answers, checks its digest, and keeps the account's run state in memory until it expires, is evicted, or the server restarts. See [API operations and planned chains](docs/development/api-operations.md#tools).
 
 Explicit browser sign-in uses MSAL and an OS-protected token cache. A user-owned public-client app is the recommended mode; Microsoft's Azure CLI client identity is an explicitly selected alternative. The application never reuses an `az login` session or falls back to plaintext token storage.
 

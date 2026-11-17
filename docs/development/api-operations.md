@@ -49,11 +49,11 @@ npm run build
 npx spotultra-mcp setup --data-home <path>
 ```
 
-The user chooses where the `spotultra-data` directory lives; there is no default location. Setup takes the location from `--data-home` or, when the flag is absent, `SPOTULTRA_DATA_HOME`; without either it fails with `data_home_required`. It creates `spotultra-data` inside `<path>` (or uses `<path>` itself when its last segment is already `spotultra-data`), creates whichever of `user/servers/api-operations` and `downloads/` is missing, leaves existing folders and files unchanged, and records the resolved real path (symbolic links followed) in `data-location.json` in the state home. Later launches use it without being told again. A launch resolves the location from `--data-home`, then `SPOTULTRA_DATA_HOME`, then the recorded value. Running setup again with another path replaces the recorded value and provisions the new directory; the old one is neither moved nor deleted. `npx spotultra-mcp status` shows the current location. See [local setup](local-setup.md#data-directory).
+The user chooses where the `spotultra-data` directory lives. Setup takes the location from `--data-home` or `SPOTULTRA_DATA_HOME` and returns `data_home_required` when neither is set. It creates `spotultra-data` inside `<path>` or uses `<path>` itself when it is already named `spotultra-data`. Setup creates any missing `user/servers/api-operations`, `downloads/`, and `files/` directories and records the resolved real path in `data-location.json` in the state home. A launch resolves the location from `--data-home`, then `SPOTULTRA_DATA_HOME`, then the saved value. Running setup with another path provisions the new directory, updates the record, and leaves the old directory in place. `npx spotultra-mcp status` shows the current location. See [local setup](local-setup.md#data-directory).
 
 `user/servers/api-operations` may hold `credential-bindings.json`, which maps credential binding names to environment variables.
 
-Without `spotultra-data` (never set up, the recorded directory no longer exists, the directory named by `--data-home` or `SPOTULTRA_DATA_HOME` does not exist, or `data-location.json` cannot be read) the gateway and every structured-data operation still work; only file downloads are refused.
+Every `spotultra_gateway` request, including offline server discovery, requires a ready `spotultra-data` directory. When the location is missing or unconfigured, the gateway returns `data_folder_required`. `spotultra_status` reports the current state and the setup step to take.
 
 ## File downloads
 
@@ -93,17 +93,22 @@ An operation is identified by its corpus location `<plane-directory>/<number>`, 
 
 ## Tools
 
+The authored server registers ten tools. Discover, describe, and call them through `spotultra_gateway`.
+
 | Tool | Purpose |
 | --- | --- |
-| `operation_search` | Search the corpus by text, provider, domain, area, method, path template or effect. Offline. A query asking for something the corpus declares Microsoft does not offer returns `capability_gaps` first ([0016](../decisions/0016-capability-gaps.md)). |
+| `operation_search` | Search the corpus by text, provider, domain, area, method, path template or effect. Offline. |
 | `operation_hierarchy` | Browse provider, domain and area categories with counts. Offline. |
 | `operation_describe` | Summary, contract, documents, identity requirements and `operation_sha256`. Offline. |
 | `operation_form` | Input slots, fixed and application-owned fields, enums, wire policies, response choices and file-download statuses. Offline. |
 | `operation_compose` | Build an exact request from slot-keyed input and return an account-bound, single-use digest for review. Sends nothing. |
 | `operation_send` | Send a composed request once by its digest; a read may instead be sent with `id`, `operation_sha256` and `input`. Also follows a `resume_token` or `lro_operation_id` with declared follow-up reads. |
 | `operation_call` | Execute one read directly. Writes are refused with `compose_required`. |
-| `operation_plan` | Compute the backward chain for a goal from the corpus's value sources: steps, where every input's value comes from, open questions and blocked inputs. Offline. |
-| `operation_run` | Run a plan with no open questions: read lists to their end, match, carry values between steps, repeat per record, and stop for answers and for confirmation before any write. Continue, answer, confirm or read held results by `run_id`. |
+| `operation_result` | Read a saved response by its account-scoped `result` handle. Select fields, filter, search, or page through held records locally. |
+| `operation_plan` | Compute a plan from the goal, answers, and corpus value sources. Return its steps, input bindings, questions, blocked inputs, and `plan_sha256`. Offline. |
+| `operation_run` | Recompute and start a runnable plan using its goal, answers, and `plan_sha256`. Use `run_id` to answer questions, confirm or discard pending writes, continue, or read held results. |
+
+The current role of `capability-gaps.json` is corpus validation and status reporting. `spotultra_status` reports the file's state, and `operation_search` includes `capability_gaps_unavailable` if validation fails. [Decision 0016](../decisions/0016-capability-gaps.md) records the earlier design for using gap records in search and planning.
 
 ### Choosing the members to return
 
@@ -195,7 +200,7 @@ A corpus publishes, per operation, `operation-contract/operation-contract-value-
 
 Answers carry `from`. An answer `from: "person"` must include `said`; `from: "client"` is accepted only for options; `from: "run"` is for tokens a run issued. Names, ids, existing values, fixed-value words and `external:*` gap values must appear in `said`; the bound of a date or number condition is a free value and need not. An identity is answered with `match` (member-value pairs on the members the question offers: the source's `match_on`, which holds the name and every other text member one record can be named by, nested ones by their dotted name, and its `select_by` members, offered as `narrow_by`), `id`, `token`, `set` (`"all"` or `{ where }` on the list's conditions; a `where` entry is one value; for a condition whose `compare` is `identity`, `fixed_values` or `value` also `{"any_of": [...]}` (equals one of the values) or `{"none_of": [...]}` (equals none of them, a record without the member included; inside an array, no element has any of them), each value resolved under its own ref `<condition ref>/each:<index>` and never sent as a filter; for a text condition (`compare` `value`, no `basis`) also `{"starts_with": "..."}`, `{"ends_with": "..."}` or `{"contains": "..."}`, one key, compared after the same normalization as a whole value, the fragment required to stand alone in `said`, and also taken as an entry of `any_of` or `none_of`; for a condition whose `compare` is `date` or `number` an object of operators: `before`/`after` or `below`/`above`, one or one of each for a range, `absent: true` alone, or a bound with `or_absent: true`; for a condition whose `compare` is `child_list`, named by the child list's operation ID, `{ where }` with conditions of that list, met when at least one record of the list read for the record meets them), `each` (several named elements), or `same_as` another input. A value from the record being processed is `from_record`. A branch of a choice is `branch`.
 
-`operation_run` starts with the plan's `plan_sha256` and the same goal and answers, and refuses if the recomputed plan differs or is not runnable. Then:
+Each `operation_plan` call computes a plan and returns it to the client. The server retains a plan only as part of a run. To start execution, submit the same `goal` and `answers` with `plan_sha256` to `operation_run`. The runner recomputes the plan and requires a matching digest and a runnable plan before it creates a `run_id` and begins execution.
 
 - Reads run on their own, under the limits in `config/runs/limits.json`: `read_limits` bound each list read, and `max_list_reads` bounds how many lists one call reads. Reaching the second pauses the run (`read_budget`); `continue` goes on without reading any list again.
 - A child-list condition reads the child list once for each record that met the record's own conditions, and pauses on the call's time budget between those reads.
@@ -210,7 +215,7 @@ Answers carry `from`. An answer `from: "person"` must include `said`; `from: "cl
 - Sets run one record or one request at a time; the run continues only on `completed`, and every write is sent once.
 - Goal operations that run once before a set (`set.once` in the plan) are sent once and their results held apart from the records (`RunState.once`); every later request reads a handed-over value from there. A lookup that waits on such an operation, or on an earlier goal in a plan without a set, is resolved when the goal it serves is reached ([0020](../decisions/0020-one-time-steps-and-lookups-after-a-write.md)). The run view shows `once` (each one-time step's outcome and the value it handed on) and, once a write has been sent and the run waits, `between_stages`.
 - `{ run_id, continue: true }` resumes a pause, or renews a confirmation that has expired by composing the unsent writes again; `{ run_id, answers }` changes answers before any write has been sent, and after one takes only a candidate token for the question the run is stopped on, without planning again; and `{ run_id, read: { step | items | confirmation, offset, limit } }` pages through held records and results.
-- Runs and tokens are held in memory, bound to the signed-in account, and expire.
+- The server keeps the run's plan, progress, and candidate tokens in memory, scoped to the signed-in tenant and account. Run entries expire after one hour without access, and the bounded store can evict them sooner. Restarting the server clears this state. Saved response files remain in `spotultra-data/downloads`.
 - Where a producer's result is fetched by an operation the plan does not include (`state.result`), the plan and the run list it under `follow_ups`; the run does not fetch it.
 
 ## In-kind lists
