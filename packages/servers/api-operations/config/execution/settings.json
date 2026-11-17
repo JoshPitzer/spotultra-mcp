@@ -70,6 +70,7 @@
     "request_timeout_ms": 30000,
     "response_max_bytes": 67108864,
     "request_max_bytes": 1048576,
+    "file_max_bytes": 4194304,
     "result_max_bytes": 262144,
     "ticket_ttl_ms": 900000,
     "result_ttl_ms": 3600000,

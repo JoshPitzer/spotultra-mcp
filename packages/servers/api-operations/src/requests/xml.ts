@@ -17,7 +17,7 @@ function name(value: string): string {
   return value;
 }
 
-function escaped(value: string): string {
+export function escaped(value: string): string {
   if (forbiddenCharacters.test(value)) throw new RequestCompositionError(errors.xml_invalid);
   return Object.entries(entities).reduce((text, [name, raw]) => text.replaceAll(raw, markup.entity_open + name + markup.entity_close), value);
 }

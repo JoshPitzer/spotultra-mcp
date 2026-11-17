@@ -1,0 +1,87 @@
+import { escapedXml, type BodyFile, type ComposedOperationRequest } from "../requests/index.js";
+import { shared } from "../shared/config.js";
+import { executionConfig } from "./config.js";
+import { OperationExecutorError } from "./errors.js";
+
+const codes = executionConfig.codes;
+const files = executionConfig.files;
+const written = files.written;
+const textEncoding = shared.text.encoding as BufferEncoding;
+const base64 = files.base64.encoding as BufferEncoding;
+const empty = new Uint8Array();
+
+export interface WrittenPiece {
+  readonly text: Uint8Array;
+  readonly wire: Uint8Array;
+}
+
+export interface ContentWriter {
+  push(chunk: Uint8Array): WrittenPiece;
+  end(): WrittenPiece;
+}
+
+function same(bytes: Uint8Array): WrittenPiece {
+  return { text: bytes, wire: bytes };
+}
+
+function base64Writer(): ContentWriter {
+  let carry: Buffer = Buffer.alloc(0);
+  return {
+    push(chunk) {
+      const all = Buffer.concat([carry, chunk]);
+      const whole = all.length - all.length % files.base64.group_bytes;
+      carry = all.subarray(whole);
+      return same(Buffer.from(all.subarray(0, whole).toString(base64)));
+    },
+    end: () => same(Buffer.from(carry.toString(base64))),
+  };
+}
+
+function textWriter(escape: (text: string) => string): ContentWriter {
+  const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true });
+  const piece = (text: string): WrittenPiece => ({ text: Buffer.from(text, textEncoding), wire: Buffer.from(escape(text), textEncoding) });
+  return { push: (chunk) => piece(decoder.decode(chunk, { stream: true })), end: () => piece(decoder.decode()) };
+}
+
+function jsonText(text: string): string {
+  const quoted = JSON.stringify(text);
+  return quoted.slice(files.json_quote.length, quoted.length - files.json_quote.length);
+}
+
+export function contentWriter(as: string): ContentWriter {
+  if (as === written.bytes) return { push: same, end: () => same(empty) };
+  if (as === written.base64) return base64Writer();
+  if (as === written.xml_text) return textWriter(escapedXml);
+  return textWriter(jsonText);
+}
+
+export function isStreamed(body: ComposedOperationRequest["body"]): body is Exclude<ComposedOperationRequest["body"], string | Uint8Array | undefined> {
+  return typeof body === "object" && !(body instanceof Uint8Array);
+}
+
+export function withFiles(request: ComposedOperationRequest, held: ReadonlyMap<string, BodyFile> | undefined): ComposedOperationRequest {
+  if (held === undefined || held.size === 0) return request;
+  const body = request.body;
+  if (body === undefined || isStreamed(body)) throw new OperationExecutorError(codes.file_reference_invalid, { message: files.messages.not_sent });
+  const whole = typeof body === "string" ? Buffer.from(body, textEncoding) : Buffer.from(body);
+  const places = [...held].map(([token, file]) => {
+    const mark = typeof body === "string" ? Buffer.from(token, textEncoding) : Buffer.from(token, base64);
+    const at = whole.indexOf(mark);
+    if (at < 0 || whole.indexOf(mark, at + mark.length) >= 0) throw new OperationExecutorError(codes.file_reference_invalid, { message: files.messages.not_sent });
+    return { at, end: at + mark.length, file };
+  }).sort((left, right) => left.at - right.at);
+  const parts: (Uint8Array | BodyFile)[] = [];
+  let from = 0;
+  for (const place of places) {
+    if (place.at > from) parts.push(whole.subarray(from, place.at));
+    parts.push(place.file);
+    from = place.end;
+  }
+  if (from < whole.length) parts.push(whole.subarray(from));
+  const bytes = parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : part.wire_bytes), 0);
+  const length = { [shared.http.outgoing_headers.content_length]: String(bytes) };
+  return {
+    ...request, headers: Object.freeze({ ...request.headers, ...length }), body: { parts, bytes },
+    display: { ...request.display, headers: Object.freeze({ ...request.display.headers, ...length }) },
+  };
+}

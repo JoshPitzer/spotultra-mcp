@@ -48,6 +48,7 @@ export interface OperationExecutorLimits {
   readonly request_timeout_ms: number;
   readonly response_max_bytes: number;
   readonly request_max_bytes: number;
+  readonly file_max_bytes: number;
   readonly result_max_bytes: number;
   readonly ticket_ttl_ms: number;
   readonly result_ttl_ms: number;
@@ -82,12 +83,13 @@ export interface OperationDownloadWriter {
 
 export interface LocalFile {
   readonly path: string;
-  readonly bytes: Uint8Array;
-  readonly sha256: string;
+  readonly location: string;
+  readonly bytes: number;
 }
 
 export interface OperationFileReader {
-  read(reference: string): Promise<LocalFile>;
+  find(reference: string): Promise<LocalFile>;
+  chunks(location: string): AsyncIterable<Uint8Array>;
 }
 
 export interface InputEncoding {

@@ -22,9 +22,5 @@
   "file_not_a_file": {
     "code": "file_reference_invalid",
     "message": "The path names a folder or another kind of entry, not a file."
-  },
-  "file_too_large": {
-    "code": "file_reference_invalid",
-    "message": "The file is larger than this server reads into a request body."
   }
 }

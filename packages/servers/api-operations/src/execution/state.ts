@@ -32,5 +32,7 @@ export interface StoredTicket {
 }
 
 export function clearTicket(ticket: ComposedTicket): void {
-  if (ticket.request.body instanceof Uint8Array) ticket.request.body.fill(0);
+  const body = ticket.request.body;
+  if (body instanceof Uint8Array) body.fill(0);
+  else if (typeof body === "object") for (const part of body.parts) if (part instanceof Uint8Array) part.fill(0);
 }

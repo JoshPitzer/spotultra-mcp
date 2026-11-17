@@ -57,7 +57,12 @@ export function multipartContentType(boundary: string): string {
   return shared.http.media_types.multipart_form + framing.boundary_parameter + boundary;
 }
 
-export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, limits: RequestLimits): BinaryRequest {
+function sentBytes(data: unknown, decoded: number, shownAs: ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined): number {
+  const shown = typeof data === "string" ? shownAs?.get(data)?.file_bytes : undefined;
+  return typeof shown === "number" ? shown : decoded;
+}
+
+export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, limits: RequestLimits, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): BinaryRequest {
   const inline = contract.body?.inlineBinary;
   if (inline) {
     const bytes = decodeBase64(supplied, inline.maxDecodedBytes);
@@ -76,11 +81,11 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
     if (body.length > (limits.max_body_bytes ?? limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
     return {
       body, content_type: multipartContentType(boundary),
-      preview: { kind: previewKinds.multipart_file, part_name: multipart.partName, filename, content_type: multipart.contentType, encoding: multipart.inputEncoding, data, decoded_bytes: bytes.length },
+      preview: { kind: previewKinds.multipart_file, part_name: multipart.partName, filename, content_type: multipart.contentType, encoding: multipart.inputEncoding, data, decoded_bytes: sentBytes(data, bytes.length, shownAs) },
     };
   }
   const maximum = policy?.binary_max_bytes ?? limits.max_body_bytes;
   if (policy?.binary_encoding !== "base64" || maximum === undefined || !policy.media_type) throw new RequestCompositionError(errors.binary_policy_required);
   const bytes = decodeBase64(supplied, Math.min(maximum, limits.max_body_bytes ?? maximum));
-  return { body: bytes, content_type: policy.media_type, preview: { kind: previewKinds.binary, encoding: policy.binary_encoding, data: supplied, decoded_bytes: bytes.length } };
+  return { body: bytes, content_type: policy.media_type, preview: { kind: previewKinds.binary, encoding: policy.binary_encoding, data: supplied, decoded_bytes: sentBytes(supplied, bytes.length, shownAs) } };
 }

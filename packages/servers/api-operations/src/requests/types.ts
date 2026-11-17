@@ -95,11 +95,24 @@ export interface ComposeRequestInput {
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
 }
 
+export interface BodyFile {
+  readonly location: string;
+  readonly bytes: number;
+  readonly sha256: string;
+  readonly written: string;
+  readonly wire_bytes: number;
+}
+
+export interface StreamedBody {
+  readonly parts: readonly (Uint8Array | BodyFile)[];
+  readonly bytes: number;
+}
+
 export interface ComposedOperationRequest {
   readonly method: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
-  readonly body?: string | Uint8Array;
+  readonly body?: string | Uint8Array | StreamedBody;
   readonly display: {
     readonly method: string;
     readonly url: string;

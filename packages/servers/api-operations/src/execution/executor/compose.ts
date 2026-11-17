@@ -16,7 +16,7 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
     const referenced = references === undefined ? {} : await referencedValues(parts, references, given, context);
     const identity = operationIdentity(input, parts.input);
     const local = fromFile === undefined ? undefined : await fileValues(parts, await parts.resolver.load(identity.provider, identity.id), fromFile, { ...given, ...referenced });
-    const ticket = await composeOperation(parts.input, parts.resolver, references === undefined && local === undefined ? input : { ...input, values: { ...given, ...referenced, ...local?.values } }, undefined, local?.shown);
+    const ticket = await composeOperation(parts.input, parts.resolver, references === undefined && local === undefined ? input : { ...input, values: { ...given, ...referenced, ...local?.values } }, undefined, local?.shown, local?.held);
     if (ticket.operation.entry.effect === "write" && parts.uncertain.has(context, requestDigest(ticket.request.display))) {
       clearTicket(ticket);
       refuseUncertain();

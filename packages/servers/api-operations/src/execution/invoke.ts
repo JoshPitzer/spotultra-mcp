@@ -124,7 +124,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     async compose(target: InvocationTarget): Promise<ComposeAttempt> {
       try {
         const local = target.from_file === undefined ? undefined : await fileValues(parts, await parts.resolver.load(target.plane, target.id), target.from_file, target.values);
-        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: local === undefined ? target.values : { ...target.values, ...local.values } }, undefined, local?.shown);
+        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: local === undefined ? target.values : { ...target.values, ...local.values } }, undefined, local?.shown, local?.held);
         const display = ticket.request.display as unknown as Readonly<Record<string, unknown>>;
         const composed: ComposedInvocation = Object.freeze({ plane: target.plane, id: target.id, effect: ticket.operation.entry.effect, display, sha256: requestDigest(display) });
         tickets.set(composed, ticket);

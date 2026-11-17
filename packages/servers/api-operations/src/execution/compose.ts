@@ -1,9 +1,10 @@
 import { encodedTexts } from "./executor/files.js";
-import { composeRequest, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
+import { composeRequest, type BodyFile, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
+import { withFiles } from "./content.js";
 import { linkedDigests } from "./links.js";
 import { object, OperationExecutorError } from "./errors.js";
 import { responsePolicy, selectedPaths } from "./projection.js";
@@ -34,7 +35,7 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
   });
 }
 
-export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): Promise<ComposedTicket> {
+export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, held?: ReadonlyMap<string, BodyFile>): Promise<ComposedTicket> {
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
@@ -42,7 +43,7 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   const stated = responsePolicy(request, input);
   const policy = { ...stated, select: selectedPaths(operation.contract, stated.select) };
   admit?.(operation);
-  const composed = composeResolved(input, operation, request.values, shownAs);
+  const composed = withFiles(composeResolved(input, operation, request.values, shownAs), held);
   const linked = await linkedDigests(operation, resolver);
   return { operation, request: composed, policy, linked };
 }

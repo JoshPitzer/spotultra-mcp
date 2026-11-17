@@ -189,6 +189,7 @@
     "onelake/15": {
       "source_contract_sha256": "cf36b019669f618dde386f6a2f78135b9dbc9dbda7f75ba45d51252bccbd3c47",
       "binary_encoding": "base64",
+      "binary_max_bytes": 5242880000,
       "media_type": "application/octet-stream",
       "evidence": [
         "https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob",
@@ -228,6 +229,7 @@
     "onelake/19": {
       "source_contract_sha256": "4b0e57b221819de9b5b05894317ae616e06573a3901913ad36ca385bc0310468",
       "binary_encoding": "base64",
+      "binary_max_bytes": 4194304000,
       "media_type": "application/octet-stream",
       "evidence": [
         "https://learn.microsoft.com/en-us/rest/api/storageservices/put-block",
@@ -249,6 +251,7 @@
     "onelake/21": {
       "source_contract_sha256": "587bfcd013d6446b49733372d79e74640d90ead686425da62996f7dd34604c67",
       "binary_encoding": "base64",
+      "binary_max_bytes": 104857600,
       "media_type": "application/octet-stream",
       "evidence": [
         "https://learn.microsoft.com/en-us/rest/api/storageservices/append-block",
@@ -390,6 +393,7 @@
     "onelake/36": {
       "source_contract_sha256": "9443695942e9311c854d7327249ae2cba0ebda589443f4e64f97eedde42113b5",
       "binary_encoding": "base64",
+      "binary_max_bytes": 4194304,
       "media_type": "application/octet-stream",
       "evidence": [
         "https://learn.microsoft.com/en-us/rest/api/storageservices/put-page",
@@ -730,7 +734,7 @@
   },
   "policy_notes": {
     "binary_encoding": "Base64 is the MCP JSON input representation; Microsoft receives decoded bytes, not Base64 text.",
-    "binary_limits": "Runtime request limits bound decoded bytes when an operation policy supplies no tighter bound. Zero is an exact empty-entity constraint, not a missing limit.",
+    "binary_limits": "binary_max_bytes is the largest request content Microsoft documents for the operation on the evidence page named first: 5,000 MiB for Put Blob, 4,000 MiB for Put Block, 100 MiB for Append Block and 4 MiB for a Put Page update, each for the service version the corpus pins. It bounds a file sent by reference, which is streamed from disk. Content given in the call is also bounded by the runtime request limits. Where Microsoft documents no size (Path Update with action=append) the policy states none. Zero is an exact empty-entity constraint, not a missing limit.",
     "xml_arrays": "A mapping at a descriptor path means the property is a wrapper container and its value names repeated child elements. An absent mapping means array elements repeat the descriptor property name directly.",
     "source_integrity": "Every policy is pinned to the raw preserved source contract SHA-256. The overlay does not replace or rewrite the source contract.",
     "evidence_scope": "Microsoft Storage references define the wire grammar; OneLake parity and access documentation establish compatibility and endpoint applicability. No live Microsoft call is certified by this evidence.",

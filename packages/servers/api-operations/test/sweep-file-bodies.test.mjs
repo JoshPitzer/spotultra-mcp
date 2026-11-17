@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -12,10 +12,13 @@ import { contractOf, liveOperations, sample, valueSourceOf } from "./support/gen
 import { fakeService } from "./support/service.mjs";
 
 const settings = JSON.parse(readFileSync(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
+const limits = settings.limits;
 const local = JSON.parse(readFileSync(new URL("../config/storage/local.json", import.meta.url), "utf8"));
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const content = (size, seed) => Buffer.from(Uint8Array.from({ length: size }, (_, index) => (index * 31 + seed) % 251));
 const root = "body:$root";
+const streamedWhole = 16 * 1048576;
+const ordinary = 2899302;
 
 async function folder(t) {
   const base = await mkdtemp(join(tmpdir(), "sweep-file-bodies-"));
@@ -28,7 +31,11 @@ async function folder(t) {
 function accepting(calls, target) {
   return async (url, init) => {
     if (init.method === "GET" || target.id === undefined) return fakeService()(url, init);
-    calls.push({ id: target.id, body: init.body === undefined ? undefined : Buffer.from(init.body) });
+    const streamed = init.body instanceof ReadableStream;
+    const pieces = [];
+    if (streamed) for await (const piece of init.body) pieces.push(Buffer.from(piece));
+    const body = streamed ? Buffer.concat(pieces) : init.body === undefined ? undefined : Buffer.from(await new Response(init.body).arrayBuffer());
+    calls.push({ id: target.id, body, streamed, largest_piece: Math.max(0, ...pieces.map((piece) => piece.length)), length: new Headers(init.headers).get("content-length") });
     const variant = contractOf(target.id).response.variants[0];
     const headers = Object.fromEntries((variant.headers?.members ?? []).filter((member) => member.always_present === true).map((member) => [member.name, member.format === "byte" ? "AAAAAAAAAAA=" : "x"]));
     return new Response(null, { status: variant.status, headers });
@@ -41,7 +48,7 @@ async function wholeBodyOperations(api) {
     if (contractOf(id).body?.root?.format !== "binary") continue;
     const form = await operationHandlers.operation_form(api, { id });
     const slot = form.slots.find((candidate) => candidate.key === root && candidate.server_owned !== true);
-    if (slot !== undefined) found.push({ id, form, slot });
+    if (slot !== undefined) found.push({ id, form, slot, limit: slot.descriptor.max_decoded_bytes ?? limits.file_max_bytes });
   }
   return found;
 }
@@ -57,81 +64,125 @@ function referenceFor(slot, file) {
   return { filename: file, content_type: slot.descriptor.content_type, encoding: slot.descriptor.input_encoding, data: { file } };
 }
 
-test("every operation whose request body is the content of a file takes the file by reference at every size up to its limit, shows it for review by path, size and SHA-256 and never by content, sends exactly its bytes, and refuses a larger file with its size and the limit before anything is sent", async (t) => {
+function sizesFor(limit) {
+  const within = [0, 1, 1000, limits.result_max_bytes, limits.requests.max_body_bytes - 1, limits.requests.max_body_bytes, limits.requests.max_body_bytes + 1, ordinary].filter((size) => size <= limit);
+  return [...new Set(limit <= streamedWhole ? [...within, limit - 1, limit] : within)];
+}
+
+test("every operation whose request body is the content of a file streams the file from disk at every size up to the size Microsoft documents for it, shows it for review by path, size and SHA-256 and never by content, sends exactly its bytes with their length, and refuses a larger file with its size and the limit before reading it", async (t) => {
   const files = await folder(t);
   const calls = [];
   const target = {};
   const api = await corpusRuntime(t, accepting(calls, target), { files_root: files });
   const operations = await wholeBodyOperations(api);
-  const tally = { operations: operations.length, raw: 0, bounded_by_contract: 0, accepted: 0, refused: 0 };
+  const tally = { operations: operations.length, documented_by_microsoft: 0, bounded_by_contract: 0, no_documented_size: 0, accepted: 0, past_the_general_body_limit: 0, refused: 0 };
   assert.ok(operations.length >= 9, `${operations.length} operations`);
-  for (const { id, form, slot } of operations) {
-    const limit = slot.descriptor.max_decoded_bytes ?? settings.limits.requests.max_body_bytes;
-    if (slot.descriptor.max_decoded_bytes === undefined) tally.raw += 1; else tally.bounded_by_contract += 1;
-    assert.ok(limit <= local.max_bytes - 1, `${id}: the file reader reads past the limit`);
-    const sizes = [...new Set([0, 1, 1000, Math.min(limit, settings.limits.result_max_bytes), limit - 1, limit, limit + 1, local.max_bytes])];
-    for (const size of sizes) {
+  for (const { id, form, slot, limit } of operations) {
+    const contract = contractOf(id).body.inline_binary ?? contractOf(id).body.inline_multipart_file;
+    if (contract !== undefined) tally.bounded_by_contract += 1; else if (slot.descriptor.max_decoded_bytes !== undefined) tally.documented_by_microsoft += 1; else tally.no_documented_size += 1;
+    for (const size of sizesFor(limit)) {
       const name = `${id.replace("/", "-")}-${size}.whl`;
       const bytes = content(size, size);
       await writeFile(join(files, name), bytes);
       const before = calls.length;
       const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: given(form), from_file: { [root]: referenceFor(slot, name) } }, signal);
-      if (size > limit) {
-        assert.equal(composed.error?.code, "request_binary_limit", `${id} ${size}`);
-        assert.deepEqual(composed.violations, [{ key: root, path: "$root", code: "constraint_violated", bound: "max_decoded_bytes", actual: size, limit }], `${id} ${size}`);
-        assert.equal(calls.length, before, `${id} ${size}`);
-        tally.refused += 1;
-        continue;
-      }
       assert.equal(composed.error, undefined, `${id} ${size}: ${JSON.stringify(composed.violations ?? composed.error)}`);
-      const encoded = bytes.toString("base64");
-      assert.deepEqual(composed.request.body.data, { file: name, bytes: encoded.length, sha256: sha256(encoded), file_bytes: size, file_sha256: sha256(bytes) }, `${id} ${size}`);
-      if (composed.request.body.decoded_bytes !== undefined) assert.equal(composed.request.body.decoded_bytes, size, `${id} ${size}`);
-      if (size >= 1000) assert.ok(!JSON.stringify(composed).includes(encoded.slice(0, 200)), `${id} ${size}: the review holds the content`);
+      assert.deepEqual(composed.request.body.data, { file: name, bytes: size, sha256: sha256(bytes), file_bytes: size, file_sha256: sha256(bytes) }, `${id} ${size}`);
+      assert.equal(composed.request.body.decoded_bytes ?? size, size, `${id} ${size}`);
+      if (size >= 1000) assert.ok(!JSON.stringify(composed).includes(bytes.toString("base64").slice(0, 200)), `${id} ${size}: the review holds the content`);
       target.id = id;
       const sent = await operationHandlers.operation_send(api, { digest: composed.digest }, signal);
       assert.equal(sent.outcome, "completed", `${id} ${size}: ${JSON.stringify(sent)}`);
       assert.equal(calls.length, before + 1, `${id} ${size}`);
       const wire = calls.at(-1);
+      assert.ok(wire.streamed, `${id} ${size}: the body was not streamed`);
+      assert.ok(wire.largest_piece <= local.chunk_bytes, `${id} ${size}: a piece of ${wire.largest_piece} bytes was held`);
+      assert.equal(wire.length, String(wire.body.length), `${id} ${size}`);
+      assert.equal(composed.request.headers["Content-Length"], wire.length, `${id} ${size}`);
       if (slot.descriptor.input_transport === undefined) assert.ok(wire.body.equals(bytes), `${id} ${size}: the bytes sent are not the file's`);
       else assert.ok(wire.body.includes(Buffer.concat([Buffer.from("\r\n\r\n"), bytes, Buffer.from("\r\n--")])), `${id} ${size}: the part sent is not the file's bytes`);
       tally.accepted += 1;
+      if (size > limits.requests.max_body_bytes) tally.past_the_general_body_limit += 1;
+      await rm(join(files, name));
     }
     const past = `${id.replace("/", "-")}-past.whl`;
-    await writeFile(join(files, past), content(local.max_bytes + 1, 7));
-    const unread = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: given(form), from_file: { [root]: referenceFor(slot, past) } }, signal);
-    assert.equal(unread.error?.code, "file_reference_invalid", id);
+    await writeFile(join(files, past), "");
+    await truncate(join(files, past), limit + 1);
+    const before = calls.length;
+    const refused = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: given(form), from_file: { [root]: referenceFor(slot, past) } }, signal);
+    assert.equal(refused.error?.code, "file_too_large", `${id}: ${JSON.stringify(refused.error)}`);
+    assert.deepEqual([refused.slot, refused.file, refused.bytes, refused.limit], [root, past, limit + 1, limit], id);
+    assert.equal(calls.length, before, id);
+    tally.refused += 1;
     await rm(join(files, past));
   }
   t.diagnostic(JSON.stringify(tally));
-  assert.ok(tally.raw >= 5 && tally.bounded_by_contract >= 4, JSON.stringify(tally));
+  assert.ok(tally.documented_by_microsoft >= 4 && tally.bounded_by_contract >= 4 && tally.no_documented_size >= 1 && tally.past_the_general_body_limit >= 14, JSON.stringify(tally));
 });
 
-test("content given in the call for such a body is shown whole only when short, and by size and SHA-256 above the configured length", async (t) => {
+test("a file that changed after it was shown for review is not sent: a changed size stops the request before it starts, changed content of the same size leaves the request incomplete", async (t) => {
   const files = await folder(t);
   const calls = [];
   const target = {};
-  const api = await corpusRuntime(t, accepting(calls, target), { files_root: files });
+  const received = [];
+  const api = await corpusRuntime(t, async (url, init) => {
+    if (init.method === "GET" || target.id === undefined) return fakeService()(url, init);
+    try { received.push(Buffer.from(await new Response(init.body).arrayBuffer()).length); }
+    catch (error) { received.push("incomplete"); throw error; }
+    return accepting(calls, target)(url, { ...init, body: undefined });
+  }, { files_root: files });
+  for (const { id, form, slot } of await wholeBodyOperations(api)) {
+    const name = `${id.replace("/", "-")}.whl`;
+    const compose = async () => {
+      await writeFile(join(files, name), content(3000, 1));
+      return operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: given(form), from_file: { [root]: referenceFor(slot, name) } }, signal);
+    };
+    target.id = id;
+    const grown = await compose();
+    await appendFile(join(files, name), "more");
+    const first = await operationHandlers.operation_send(api, { digest: grown.digest }, signal);
+    assert.deepEqual([first.error?.code, first.requests_attempted], ["file_changed", 0], `${id}: ${JSON.stringify(first)}`);
+    const rewritten = await compose();
+    await writeFile(join(files, name), content(3000, 2));
+    const second = await operationHandlers.operation_send(api, { digest: rewritten.digest }, signal);
+    assert.equal(second.error?.code, "file_changed", `${id}: ${JSON.stringify(second)}`);
+    assert.equal(received.at(-1), "incomplete", id);
+    assert.match(JSON.stringify(second), /changed after it was shown for review/u);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("content given in the call for such a body is shown whole only when short, and by size and SHA-256 above the configured length; it is bounded by the request-body limit, with its size and the limit named", async (t) => {
+  const files = await folder(t);
+  const calls = [];
+  const api = await corpusRuntime(t, accepting(calls, {}), { files_root: files });
   for (const { id, form, slot } of (await wholeBodyOperations(api)).filter((entry) => entry.slot.descriptor.input_transport === undefined)) {
     const short = content(12, 3).toString("base64");
-    const long = content(settings.limits.requests.display_max_text_bytes, 5).toString("base64");
-    const shown = async (data) => (await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: { ...given(form), [root]: data } }, signal)).request?.body.data;
-    assert.equal(await shown(short), short, id);
-    assert.deepEqual(await shown(long), { bytes: long.length, sha256: sha256(long) }, id);
+    const long = content(limits.requests.display_max_text_bytes, 5).toString("base64");
+    const compose = (data) => operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input: { ...given(form), [root]: data } }, signal);
+    assert.equal((await compose(short)).request?.body.data, short, id);
+    assert.deepEqual((await compose(long)).request?.body.data, { bytes: long.length, sha256: sha256(long) }, id);
+    const bound = Math.min(contractOf(id).body.inline_binary?.max_decoded_bytes ?? limits.requests.max_body_bytes, limits.requests.max_body_bytes);
+    const over = await compose(content(bound + 1, 9).toString("base64"));
+    assert.equal(over.error?.code, "request_binary_limit", id);
+    assert.deepEqual(over.violations, [{ key: root, path: "$root", code: "constraint_violated", bound: "max_decoded_bytes", actual: bound + 1, limit: bound }], id);
     assert.equal(slot.descriptor.input_encoding, "base64", id);
   }
   assert.equal(calls.length, 0);
 });
 
-test("a file for an input the corpus says a sibling encodes is sent as base64 at every size its input takes, and a larger one is refused with its size and the limit", async (t) => {
+test("a file for an input the corpus says a sibling encodes is streamed into the request as base64 at every size up to the largest file sent, past the limits on a value given in the call, and a larger one is refused with its size and the limit", async (t) => {
   const files = await folder(t);
-  const calls = [];
   const sent = [];
-  const api = await corpusRuntime(t, async (url, init) => { if (init.method !== "GET" && typeof init.body === "string") sent.push(init.body); return fakeService(calls)(url, init); }, { files_root: files });
-  const limit = settings.limits.requests.max_value_bytes;
-  const fits = Math.floor((limit - 4096) / 4) * 3;
-  const sizes = [0, 1000, settings.limits.result_max_bytes, fits, limit, local.max_bytes];
+  const api = await corpusRuntime(t, async (url, init) => {
+    if (init.method !== "GET") { sent.push({ text: await new Response(init.body).text(), streamed: init.body instanceof ReadableStream, length: new Headers(init.headers).get("content-length") }); return fakeService()(url, { ...init, body: undefined }); }
+    return fakeService()(url, init);
+  }, { files_root: files });
+  const limit = limits.file_max_bytes;
+  const sizes = [0, 1, 2, 1000, limits.result_max_bytes, limits.requests.max_value_bytes, ordinary, limit];
   for (const [index, size] of sizes.entries()) await writeFile(join(files, `part-${index}.bin`), content(size, index));
+  await writeFile(join(files, "past.bin"), "");
+  await truncate(join(files, "past.bin"), limit + 1);
   let proven = 0;
   for (const id of liveOperations) {
     const member = valueSourceOf(id).members.find((entry) => entry.encoded !== undefined && entry.member.split("[].").length === 2);
@@ -144,26 +195,25 @@ test("a file for an input the corpus says a sibling encodes is sent as base64 at
     for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.name !== top && !slot.name.startsWith(`${top}.`)) input[slot.key] = sample(slot.descriptor, slot.name);
     const slot = form.slots.find((candidate) => candidate.location === "body" && candidate.name === list);
     const compose = (file) => operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input, from_file: { [slot.key]: [{ path: "part.bin", [sibling]: member.encoded.when.values[0], [leaf]: { file } }] } }, signal);
-    const first = await compose("part-1.bin");
+    const first = await compose("part-3.bin");
     if (first.error !== undefined) continue;
     for (const [index, size] of sizes.entries()) {
       const bytes = content(size, index);
       const encoded = bytes.toString("base64");
-      const composed = index === 1 ? first : await compose(`part-${index}.bin`);
-      if (size > fits) {
-        assert.equal(composed.error?.code, "compose_refused", `${id} ${size}`);
-        const violation = composed.violations.find((entry) => entry.bound === "max_value_bytes");
-        assert.ok(violation !== undefined && violation.limit === limit && violation.actual > limit, `${id} ${size}: ${JSON.stringify(composed.violations)}`);
-        continue;
-      }
+      const composed = index === 3 ? first : await compose(`part-${index}.bin`);
       assert.equal(composed.error, undefined, `${id} ${size}: ${JSON.stringify(composed.violations ?? composed.error)}`);
       const shown = list.split(".").reduce((value, key) => value?.[key], composed.request.body)[0][leaf];
       assert.deepEqual(shown, { file: `part-${index}.bin`, bytes: encoded.length, sha256: sha256(encoded), file_bytes: size, file_sha256: sha256(bytes) }, `${id} ${size}`);
       const before = sent.length;
       await operationHandlers.operation_send(api, { digest: composed.digest }, signal);
       assert.equal(sent.length, before + 1, `${id} ${size}`);
-      assert.equal(list.split(".").reduce((value, key) => value?.[key], JSON.parse(sent.at(-1)))[0][leaf], encoded, `${id} ${size}`);
+      const wire = sent.at(-1);
+      assert.ok(wire.streamed && wire.length === String(Buffer.byteLength(wire.text)) && wire.length === composed.request.headers["Content-Length"], `${id} ${size}`);
+      assert.equal(list.split(".").reduce((value, key) => value?.[key], JSON.parse(wire.text))[0][leaf], encoded, `${id} ${size}`);
     }
+    const refused = await compose("past.bin");
+    assert.equal(refused.error?.code, "file_too_large", `${id}: ${JSON.stringify(refused.error)}`);
+    assert.deepEqual([refused.file, refused.bytes, refused.limit], ["past.bin", limit + 1, limit], id);
     proven += 1;
     if (proven === 3) break;
   }
@@ -175,11 +225,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   const calls = [];
   const target = {};
   const api = await corpusRuntime(t, accepting(calls, target), { files_root: files });
-  const limit = settings.limits.requests.max_body_bytes;
-  const sizes = { "empty.csv": 0, "small.csv": 1000, "middle.csv": settings.limits.result_max_bytes, "full.csv": limit, "large.csv": limit + 1 };
-  for (const [name, size] of Object.entries(sizes)) await writeFile(join(files, name), content(size, size));
   const whole = await wholeBodyOperations(api);
-  const raw = whole.filter((entry) => entry.slot.descriptor.max_decoded_bytes === undefined);
   const direct = whole.filter((entry) => entry.slot.descriptor.input_transport === undefined);
   let planned = 0;
   for (const { id } of direct) {
@@ -189,10 +235,14 @@ test("a plan takes a file for a body that is the content of a file; a run over s
     planned += 1;
   }
   assert.ok(planned === direct.length && planned >= 8, `${planned} of ${direct.length}`);
-  const id = raw[0].id;
+  const { id, limit } = direct.find((entry) => contractOf(entry.id).body.inline_binary === undefined && entry.slot.descriptor.max_decoded_bytes !== undefined);
   target.id = id;
+  const sizes = { "empty.csv": 0, "small.csv": 1000, "middle.csv": limits.result_max_bytes, "old.csv": limits.requests.max_body_bytes + 1, "ordinary.csv": ordinary };
+  for (const [name, size] of Object.entries(sizes)) await writeFile(join(files, name), content(size, size));
+  await writeFile(join(files, "large.csv"), "");
+  await truncate(join(files, "large.csv"), limit + 1);
   const plan = async (names) => answered(api, names.map(() => id), { set: false, preset: Object.fromEntries(names.map((name, index) => [`g${index + 1}/${root}`, { from: "person", said: `upload ${names.join(", ")}`, file: name }])) });
-  const within = ["empty.csv", "small.csv", "middle.csv", "full.csv"];
+  const within = Object.keys(sizes);
   const made = await plan(within);
   assert.equal(made.refusal, undefined, made.refusal?.message);
   assert.ok(made.plan.runnable, JSON.stringify(made.plan.questions));
@@ -200,16 +250,16 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
   assert.equal(calls.length, 0);
   const shown = waiting.confirmation.writes.map((write) => write.shown[0].body.data);
-  assert.deepEqual(shown, within.map((name) => { const bytes = content(sizes[name], sizes[name]); const encoded = bytes.toString("base64"); return { file: name, bytes: encoded.length, sha256: sha256(encoded), file_bytes: bytes.length, file_sha256: sha256(bytes) }; }));
+  assert.deepEqual(shown, within.map((name) => { const bytes = content(sizes[name], sizes[name]); return { file: name, bytes: bytes.length, sha256: sha256(bytes), file_bytes: bytes.length, file_sha256: sha256(bytes) }; }));
   const done = await operationHandlers.operation_run(api, { run_id: waiting.run_id, confirm: waiting.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
-  assert.deepEqual(calls.map((call) => sha256(call.body)), within.map((name) => sha256(content(sizes[name], sizes[name]))));
+  assert.deepEqual(calls.map((call) => [call.streamed, sha256(call.body)]), within.map((name) => [true, sha256(content(sizes[name], sizes[name]))]));
   calls.length = 0;
   const over = await plan(["small.csv", "large.csv", "empty.csv"]);
   assert.ok(over.plan.runnable, JSON.stringify(over.plan.questions));
   const stopped = await operationHandlers.operation_run(api, { plan_sha256: over.plan.plan_sha256, goal: over.goal, answers: over.answers }, signal);
   assert.equal(stopped.status, "stopped", JSON.stringify(stopped.confirmation));
   assert.equal(stopped.stop.reason, "compose_refused");
-  assert.deepEqual(stopped.stop.facts.error.violations, [{ key: root, path: "$root", code: "constraint_violated", bound: "max_decoded_bytes", actual: limit + 1, limit }]);
+  assert.deepEqual([stopped.stop.facts.error.code, stopped.stop.facts.error.file, stopped.stop.facts.error.bytes, stopped.stop.facts.error.limit], ["file_too_large", "large.csv", limit + 1, limit]);
   assert.equal(calls.length, 0);
 });

@@ -1,9 +1,12 @@
 import type { LifecycleRequest, LifecycleResponse } from "../lifecycle/index.js";
 import type { OperationExecutorInput, ProviderPolicy } from "../ports/index.js";
+import type { StreamedBody } from "../requests/index.js";
 import { shared } from "../shared/config.js";
+import { runningDigest } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
+import { contentWriter, isStreamed } from "./content.js";
 import { active, OperationExecutorError } from "./errors.js";
 import { errorStatus } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
@@ -89,6 +92,69 @@ async function readBody(response: Response, maximum: number, deadline: AbortSign
   return Buffer.concat(chunks, length);
 }
 
+interface Sending {
+  changed: boolean;
+}
+
+function changed(sending: Sending): never {
+  sending.changed = true;
+  throw new OperationExecutorError(codes.file_changed, { message: executionConfig.files.messages.changed });
+}
+
+async function* fileBody(input: OperationExecutorInput, body: StreamedBody, sending: Sending, touch: () => void): AsyncGenerator<Uint8Array> {
+  for (const part of body.parts) {
+    if (part instanceof Uint8Array) { touch(); yield part; continue; }
+    const digest = runningDigest();
+    const writing = contentWriter(part.written);
+    let read = 0;
+    let last: Uint8Array | undefined;
+    try {
+      for await (const chunk of input.files.chunks(part.location)) {
+        read += chunk.byteLength;
+        if (read > part.bytes) changed(sending);
+        digest.update(chunk);
+        if (last?.byteLength) { touch(); yield last; }
+        last = writing.push(chunk).wire;
+      }
+      last = Buffer.concat([last ?? new Uint8Array(), writing.end().wire]);
+    } catch { changed(sending); }
+    if (read !== part.bytes || digest.hex() !== part.sha256) changed(sending);
+    touch();
+    if (last.byteLength) yield last;
+  }
+}
+
+function streamOf(source: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await source.next();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    async cancel() { await source.return(undefined); },
+  }, { highWaterMark: 0 });
+}
+
+async function unchanged(input: OperationExecutorInput, body: StreamedBody): Promise<void> {
+  for (const part of body.parts) {
+    if (part instanceof Uint8Array) continue;
+    const found = await input.files.find(part.location).catch(() => undefined);
+    if (found?.bytes !== part.bytes) throw new OperationExecutorError(codes.file_changed, { message: executionConfig.files.messages.changed });
+  }
+}
+
+function idle(milliseconds: number): { readonly signal: AbortSignal; touch(): void } {
+  const control = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const touch = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => control.abort(), milliseconds);
+    timer.unref();
+  };
+  touch();
+  return { signal: control.signal, touch };
+}
+
 export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
@@ -125,8 +191,14 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
     if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);
-    if (request.body !== undefined && Buffer.byteLength(request.body) > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
-    const timeout = AbortSignal.timeout(input.limits.request_timeout_ms);
+    const body = request.body;
+    const streamed = isStreamed(body) ? body : undefined;
+    const memory = streamed === undefined ? body === undefined ? 0 : Buffer.byteLength(body as string | Uint8Array) : streamed.parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : 0), 0);
+    if (memory > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
+    if (streamed !== undefined) await unchanged(input, streamed);
+    const waiting = streamed === undefined ? undefined : idle(input.limits.request_timeout_ms);
+    const sending: Sending = { changed: false };
+    const timeout = waiting?.signal ?? AbortSignal.timeout(input.limits.request_timeout_ms);
     const bounds = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const control = new AbortController();
     const stop = () => control.abort(bounds.reason);
@@ -135,8 +207,13 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     let response: Response;
     observation.attempted += 1;
     try {
-      response = await fetcher(url, { method: request.method, headers, redirect, signal: deadline, ...(request.body === undefined ? {} : { body: typeof request.body === "string" ? request.body : Buffer.from(request.body) }) });
-    } catch { throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== "GET" && request.method !== "HEAD" }); }
+      const content = streamed !== undefined && waiting !== undefined ? { body: streamOf(fileBody(input, streamed, sending, waiting.touch)), duplex: transport.stream_duplex }
+        : body === undefined ? {} : { body: typeof body === "string" ? body : Buffer.from(body as Uint8Array) };
+      response = await fetcher(url, { method: request.method, headers, redirect, signal: deadline, ...content } as RequestInit);
+      waiting?.touch();
+    } catch {
+      if (sending.changed) throw new OperationExecutorError(codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
+      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== "GET" && request.method !== "HEAD" }); }
     observation.last_status = response.status;
     if (request.method !== "GET" && request.method !== "HEAD" && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     const resultHeaders: Record<string, string> = {};

@@ -80,7 +80,7 @@ async function setup(t, largest = 30000, extend = async () => {}) {
     corpus_root: root, downloads_root: downloads, files_root: data, invocation: async () => ({ tenant_id: tenant, account_id: state.account }), credentials: { acquire: async () => "test-token" },
     fetch: async (url, init) => {
       if (new URL(String(url)).pathname.endsWith("/getDefinition")) return new Response(JSON.stringify({ definition: state.definition }), { status: 200, headers: { "content-type": "application/json" } });
-      state.sent.push({ url: String(url), body: JSON.parse(typeof init.body === "string" ? init.body : Buffer.from(init.body).toString("utf8")) });
+      state.sent.push({ url: String(url), body: JSON.parse(await new Response(init.body).text()) });
       return new Response(JSON.stringify({ id: "new-item" }), { status: 201, headers: { "content-type": "application/json" } });
     },
   });
@@ -357,6 +357,21 @@ test("a body input is filled from a file in the folder for files to send, encode
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), [encoded]);
   const absolute = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: join(data, "notebooks/big.ipynb") } } }, signal);
   assert.deepEqual(absolute.request.body.displayName, { file: "notebooks/big.ipynb", bytes: Buffer.byteLength(notebook), sha256: sha256(notebook), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) });
+});
+
+test("a text file is streamed into the request as text, escaped as the request needs, whatever characters it holds and wherever a piece of it ends", async (t) => {
+  const { runtime, state, data } = await setup(t, 30000, withSources);
+  const sha = runtime.catalog.entry("fabric/344").contract_sha256;
+  const line = "é \"quoted\" \\ back\tslash 𝄞 \u0001 end\r\n";
+  for (const text of ["", line, "x" + line.repeat(9000), line.repeat(70000)]) {
+    await write(data, "long.txt", text);
+    const composed = await operationHandlers.operation_compose(runtime, { id: "fabric/344", operation_sha256: sha, input: { "path:workspaceId": workspaceB, "body:type": "Notebook" }, from_file: { "body:displayName": { file: "long.txt" } } }, signal);
+    assert.equal(composed.error, undefined, JSON.stringify(composed.error));
+    assert.deepEqual(composed.request.body.displayName, { file: "long.txt", bytes: Buffer.byteLength(text), sha256: sha256(text), file_bytes: Buffer.byteLength(text), file_sha256: sha256(text) });
+    await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+    assert.equal(state.sent.at(-1).body.displayName, text);
+    assert.equal(composed.request.headers["Content-Length"], String(Buffer.byteLength(JSON.stringify(state.sent.at(-1).body))));
+  }
 });
 
 test("a file is written as base64 wherever the corpus says a sibling states it: a top-level input, an element of another array, and as text when the sibling says nothing", async (t) => {
