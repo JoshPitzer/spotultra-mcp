@@ -1,5 +1,11 @@
 # Repository instructions
 
+## Product goal
+
+The user should be able to specify the desired outcome or inventory once and get a verified result, with **Spotultra handling as much of the repeated work as the service allows**.
+
+Use supported bulk operations where they fit. Have Spotultra handle repeated lookups, per-item requests, batching, continuation, and result verification within the workflow, with the user involved for decisions and approvals that require their input.
+
 ## Scope
 
 - Work only within the user's explicitly authorized scope.

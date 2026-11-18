@@ -2,7 +2,7 @@ import type { LoadedOperationContract, RequestBodySection } from "../contracts/i
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, BODY_ROOT } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
-import { randomHex } from "../shared/digest.js";
+import { digestHex, randomHex } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
@@ -67,7 +67,7 @@ function sentBytes(data: unknown, decoded: number, shownAs: ReadonlyMap<string, 
   return typeof shown === "number" ? shown : decoded;
 }
 
-export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, limits: RequestLimits, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): BinaryRequest {
+export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, limits: RequestLimits, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): BinaryRequest {
   const inline = contract.body?.inlineBinary;
   if (inline) {
     const bytes = decodeBase64(supplied, givenInCall(inline.maxDecodedBytes, limits));
@@ -81,7 +81,8 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
     if (!policyMatch || readOwnDataValue(supplied, inputFields.content_type).value !== multipart.contentType || readOwnDataValue(supplied, inputFields.encoding).value !== multipart.inputEncoding) throw new RequestCompositionError(errors.multipart_invalid);
     const data = readOwnDataValue(supplied, inputFields.data).value;
     const bytes = decodeBase64(data, givenInCall(multipart.maxDecodedBytes, limits));
-    const boundary = framing.boundary_prefix + randomHex(framing.boundary_random_bytes);
+    const suffix = reviewKey === undefined ? randomHex(framing.boundary_random_bytes) : digestHex(reviewKey, framing.boundary_random_bytes);
+    const boundary = framing.boundary_prefix + suffix;
     const body = multipartBody(boundary, multipart.partName, filename, multipart.contentType, bytes);
     if (body.length > (limits.max_body_bytes ?? limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
     return {

@@ -30,7 +30,7 @@ function base64Writer(): ContentWriter {
     push(chunk) {
       const all = Buffer.concat([carry, chunk]);
       const whole = all.length - all.length % files.base64.group_bytes;
-      carry = all.subarray(whole);
+      carry = Buffer.from(all.subarray(whole));
       return same(Buffer.from(all.subarray(0, whole).toString(base64)));
     },
     end: () => same(Buffer.from(carry.toString(base64))),

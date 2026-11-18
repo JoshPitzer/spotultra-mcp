@@ -1,5 +1,6 @@
 {
   "key": "file",
+  "authentication_block_bytes": 65536,
   "base64": {
     "encoding": "base64",
     "formats": [

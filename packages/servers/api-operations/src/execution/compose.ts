@@ -23,19 +23,20 @@ export function requireOperationDigest(request: Record<string, unknown>, operati
   if (request.operation_sha256 !== undefined && request.operation_sha256 !== operation.entry.contract_sha256) throw new OperationExecutorError(codes.contract_changed);
 }
 
-export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>): ComposedOperationRequest {
+export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): ComposedOperationRequest {
   const encoded = encodedTexts(input.encodings?.(operation.entry.id), values);
   const shown = encoded.size === 0 ? shownAs : new Map([...encoded, ...shownAs ?? []]);
   return composeRequest({
     contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
     ...(shown === undefined ? {} : { shown_as: shown }),
+    ...(reviewKey === undefined ? {} : { review_key: reviewKey }),
     ...(input.bindings ? { bindings: input.bindings } : {}),
     ...(operation.entry.fixed_query ? { fixed_query: operation.entry.fixed_query } : {}),
     ...(operation.entry.wire_policy ? { wire_policy: operation.entry.wire_policy as RequestWirePolicy } : {}),
   });
 }
 
-export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, held?: ReadonlyMap<string, BodyFile>): Promise<ComposedTicket> {
+export async function composeOperation(input: OperationExecutorInput, resolver: OperationResolver, request: Record<string, unknown>, admit?: (operation: ResolvedOperation) => void, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, held?: ReadonlyMap<string, BodyFile>, reviewKey?: string): Promise<ComposedTicket> {
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
@@ -43,7 +44,7 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   const stated = responsePolicy(request, input);
   const policy = { ...stated, select: selectedPaths(operation.contract, stated.select) };
   admit?.(operation);
-  const composed = withFiles(composeResolved(input, operation, request.values, shownAs), held);
+  const composed = withFiles(composeResolved(input, operation, request.values, shownAs, reviewKey), held);
   const linked = await linkedDigests(operation, resolver);
   return { operation, request: composed, policy, linked };
 }

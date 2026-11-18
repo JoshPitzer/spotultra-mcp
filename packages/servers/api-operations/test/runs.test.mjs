@@ -23,6 +23,33 @@ function setup(handlers, now) {
   return { invoker, runner, start, call, sleeps };
 }
 
+async function continuePaused(call, initial, phase) {
+  let view = initial;
+  for (let count = 0; view.status === "paused" && count < 12; count += 1) {
+    if (phase !== undefined) phase(view);
+    view = await call({ run_id: initial.run_id, continue: true });
+    assert.equal(view.run_id, initial.run_id);
+  }
+  assert.notEqual(view.status, "paused", JSON.stringify(view.stop));
+  return view;
+}
+
+async function recordPages(call, run_id, key, total, selector = key) {
+  let offset = 0;
+  const rows = [];
+  do {
+    const page = await call({ run_id, read: { [selector]: true, offset, limit: 100 } });
+    assert.deepEqual([page.run_id, page.offset, page.total], [run_id, offset, total]);
+    assert.ok(page[key].length > 0);
+    assert.ok(Buffer.byteLength(JSON.stringify(page[key])) <= runLimits.record_batch.manifest_page_bytes);
+    rows.push(...page[key]);
+    offset = page.next_offset;
+    if (offset != null) assert.equal(offset, rows.length);
+  } while (offset != null);
+  assert.equal(rows.length, total);
+  return rows;
+}
+
 function goal(operations, need) {
   return { operations, need: { said: need } };
 }
@@ -277,18 +304,29 @@ test("records a write cannot take are left out and shown by name in the confirma
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body["body:items"], ["it-1", "it-2", "it-4"]);
 });
 
-test("an empty set and a set above the ceiling stop before anything is written", async () => {
+test("an empty set stops and a large array selection completes in bounded requests", async () => {
   const empty = setup(listHandlers({ "fabric/3": () => completed(null) }));
   const none = await empty.start(goal(["fabric/3"], "move every lakehouse"), { ...move, "g1/body:items": { from: "person", said: "every lakehouse", set: { where: { type: "lakehouse" } } } });
   assert.equal(none.status, "stopped");
   assert.equal(none.stop.reason, "empty_set");
   assert.equal(writes(empty.invoker, "fabric/3").length, 0);
-  const many = Array.from({ length: 201 }, (_, index) => ({ id: `it-${index}`, displayName: `Item ${index}`, type: "Report" }));
+  const many = Array.from({ length: runLimits.record_batch.work_items + 17 }, (_, index) => ({ id: `it-${index}`, displayName: `Item ${index}`, type: "Report" }));
   const large = setup(listHandlers({ "fabric/2": () => completed({ value: many }), "fabric/3": () => completed(null) }));
-  const big = await large.start(goal(["fabric/3"], "move every report"), move);
-  assert.equal(big.status, "stopped");
-  assert.equal(big.stop.reason, "set_too_large");
-  assert.equal(writes(large.invoker, "fabric/3").length, 0);
+  const first = await large.start(goal(["fabric/3"], "move every report"), move);
+  assert.deepEqual([first.status, first.record_set.phase, first.confirmation, writes(large.invoker, "fabric/3").length], ["paused", "review", undefined, 0]);
+  const pending = await continuePaused(large.call, first);
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(pending.confirmation.set.count, many.length);
+  assert.deepEqual(writes(large.invoker, "fabric/3"), []);
+  const requests = await recordPages(large.call, pending.run_id, "writes", Math.ceil(many.length / 2), "confirmation");
+  const targets = await recordPages(large.call, pending.run_id, "targets", many.length);
+  assert.deepEqual(targets.map((target) => [target.id, target.request_item]), many.map((item, index) => [item.id, Math.floor(index / 2)]));
+  assert.deepEqual(requests.flatMap((write) => write.body["body:items"]), many.map((item) => item.id));
+  const sent = await large.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual([sent.status, sent.record_set.phase], ["paused", "send"]);
+  const done = await continuePaused(large.call, sent);
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(large.invoker, "fabric/3").map((entry) => entry.values), requests.map((request) => request.body));
 });
 
 test("a condition on another resource is resolved by name before the set is selected", async () => {
@@ -1124,17 +1162,53 @@ test("an outer record with no inner match contributes nothing, and no match unde
   assert.deepEqual(assignmentReads(none.invoker), []);
 });
 
-test("the records of every outer record together are held to the ceiling one run writes to, and an inner read that fails names its outer record", async () => {
+test("nested selection and writes resume across many parents in one run, and a failed inner read names its parent", async () => {
   const said = "remove every viewer from every workspace";
-  const crowd = Array.from({ length: Math.ceil((runLimits.max_set_size + 1) / 2) }, (_, index) => ({ id: `ra-${index}`, role: "Viewer", principal: { type: "User" } }));
-  const large = setup(roleHandlers({ "fabric/1": () => completed({ value: workspaces.slice(0, 2) }), "fabric/75": (values) => completed({ value: crowd.map((entry) => ({ ...entry, id: `${values["path:workspaceId"]}-${entry.id}` })) }) }));
-  const big = await large.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
-  assert.equal(big.status, "stopped");
-  assert.equal(big.stop.reason, "set_too_large");
+  const parents = Array.from({ length: runLimits.record_batch.work_items + 7 }, (_, index) => ({
+    ...workspaces[0], id: `parent-${index}`, displayName: `Workspace ${index}`,
+  }));
+  const assignmentsOf = (parent) => Array.from({ length: 2 }, (_, index) => ({
+    id: `${parent}-ra-${index}`, role: "Viewer", principal: { type: "User" },
+  }));
+  const large = setup(roleHandlers({
+    "fabric/1": () => completed({ value: parents }),
+    "fabric/75": (values) => completed({ value: assignmentsOf(values["path:workspaceId"]) }),
+  }));
+  const first = await large.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
+  assert.equal(first.status, "paused");
+  assert.equal(first.record_set, undefined);
+  assert.equal(assignmentReads(large.invoker).length, runLimits.record_batch.work_items);
   assert.deepEqual(deleted(large.invoker), []);
-  const denied = setup(roleHandlers({ "fabric/75": (values) => values["path:workspaceId"] === "ws-xyz" ? { status: "failed", sent: true, http_status: 403, error: { error_code: "InsufficientPrivileges" } } : completed({ value: roleAssignments[values["path:workspaceId"]] }) }));
-  const refused = await denied.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
+  const pending = await continuePaused(large.call, first, (view) => {
+    assert.equal(view.confirmation, undefined);
+    assert.deepEqual(deleted(large.invoker), []);
+  });
+  assert.equal(pending.status, "needs_confirmation");
+  const expected = parents.flatMap(({ id }) => assignmentsOf(id).map((record) => [id, record.id]));
+  assert.equal(pending.confirmation.set.count, expected.length);
+  assert.equal(assignmentReads(large.invoker).length, parents.length);
+  const targets = await recordPages(large.call, pending.run_id, "targets", expected.length);
+  const requests = await recordPages(large.call, pending.run_id, "writes", expected.length, "confirmation");
+  assert.deepEqual(targets.map(({ id, parent, request_item }) => [parent.id, id, request_item]), expected.map(([parent, id], index) => [parent, id, index]));
+  assert.deepEqual(requests.map(({ body, parent, request_item }) => [body["path:workspaceId"], body["path:workspaceRoleAssignmentId"], parent.id, request_item]),
+    expected.map(([parent, id], index) => [parent, id, parent, index]));
+  const sent = await large.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual([sent.status, sent.record_set.phase, sent.record_set.items_in_phase], ["paused", "send", runLimits.record_batch.work_items]);
+  const done = await continuePaused(large.call, sent);
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deleted(large.invoker), expected);
+  const denied = setup(roleHandlers({
+    "fabric/1": () => completed({ value: [...parents, workspaces[1]] }),
+    "fabric/75": (values) => values["path:workspaceId"] === "ws-xyz"
+      ? { status: "failed", sent: true, http_status: 403, error: { error_code: "InsufficientPrivileges" } }
+      : completed({ value: assignmentsOf(values["path:workspaceId"]) }),
+  }));
+  const selecting = await denied.start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { role: "viewer" }) });
+  assert.equal(selecting.status, "paused");
+  assert.equal(selecting.confirmation, undefined);
+  const refused = await continuePaused(denied.call, selecting);
   assert.equal(refused.status, "stopped");
+  assert.equal(refused.confirmation, undefined);
   assert.equal(refused.stop.reason, "failed");
   assert.match(refused.stop.detail, /^While reading \/v1\/workspaces\/\{workspaceId\}\/roleAssignments for the record of \/v1\/workspaces named XYZ: Reading fabric\/75 failed: HTTP 403, code InsufficientPrivileges\./u);
   assert.deepEqual(deleted(denied.invoker), []);
@@ -1583,7 +1657,7 @@ test("the run stops at the limit of refused records in a row, sends nothing furt
   assert.deepEqual(done.not_completed.map((entry) => entry.state), [...Array(limit).fill("failed"), ...Array(manyReports.length - limit - 1).fill("not_sent")]);
   assert.match(done.not_completed.at(-1).notes[0], new RegExp(`^Not sent: the run stopped after ${limit} records in a row did not complete\\. Call the run with continue`, "u"));
   assert.doesNotMatch(done.not_completed.at(-1).notes[0], /an earlier step/u);
-  assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, manyReports.length);
+  assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, manyReports.length + limit + 1);
   assert.equal(deletedReports(invoker).length, limit + 1);
 });
 
@@ -1655,7 +1729,7 @@ test("when a record takes several operations, a refused step skips the rest for 
   assert.deepEqual(done.items.map((item) => [item.item, item.outcomes.g1, item.outcomes.g2]), [["Sales", "completed", "completed"], ["Costs", "failed", "not_sent"], ["Margins", "completed", "completed"]]);
   assert.deepEqual(done.counts, { records: { completed: 2, failed: 1 }, steps: { g1: { completed: 2, failed: 1 }, g2: { completed: 2, not_sent: 1 } } });
   assert.deepEqual(done.not_completed[0].notes, ["Not sent, because an earlier step for this record did not complete."]);
-  assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, 3);
+  assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, 3 + 2);
 });
 
 test("after a pause a passed-over record is not composed, confirmed or sent again", async () => {
@@ -1680,7 +1754,7 @@ test("after a pause a passed-over record is not composed, confirmed or sent agai
   assert.equal(done.status, "failed");
   assert.equal(done.stop.reason, "records_failed");
   assert.equal(done.confirmation, undefined);
-  assert.equal(invoker.composed.length, composedBefore);
+  assert.deepEqual(invoker.composed.slice(composedBefore).map((entry) => [entry.id, entry.values["path:reportId"]]), manyReports.slice(2).map(({ id }) => ["power-bi/12", id]));
   assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
 });
 
@@ -1967,7 +2041,7 @@ test("a later step that needs an accepted step to have finished is not sent for 
   assert.deepEqual(done.counts.records, { not_sent: 2, completed: 1 });
   assert.deepEqual(done.not_completed.map((entry) => [entry.item, entry.state]), [["Sales", "not_sent"], ["Margins", "not_sent"]]);
   assert.ok(done.not_completed[0].notes.some((note) => /only accepted by the service/u.test(note)));
-  assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, 3);
+  assert.equal(invoker.released.filter((id) => id === "power-bi/12").length, 3 + 1);
 });
 
 test("an uncertain outcome between accepted writes still stops the run", async () => {
@@ -2327,4 +2401,138 @@ test("when every value of a date or number field is in a form that cannot be com
   const number = await pick({ usageCount: { above: 3 } }, "used more than 3 times");
   assert.equal(number.view.stop.reason, "values_unreadable");
   assert.match(number.view.stop.detail, /are not numbers this server can compare: all 2 records that have one hold a value like "many"/u);
+});
+
+test("a skip-failures streak spans a send pause and the remaining records need fresh approval", async () => {
+  const boundary = runLimits.record_batch.work_items;
+  const limit = runLimits.skip_failures.max_consecutive;
+  const records = Array.from({ length: boundary + limit + 5 }, (_, index) => ({ id: `m-${index}`, name: `Report ${index}` }));
+  const failing = records.slice(boundary - 1, boundary - 1 + limit).map(({ id }) => id);
+  const { invoker, start, call } = setup(deleteHandlers(failing, records));
+  const pending = await continuePaused(call, await start(deleteGoal, deleteAll));
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(pending.confirmation.writes[0].requests, records.length);
+  const digest = pending.confirmation.skip_failures.digest;
+  const paused = await call({ run_id: pending.run_id, confirm: digest });
+  assert.deepEqual([paused.status, paused.record_set.phase, paused.record_set.items_in_phase], ["paused", "send", boundary]);
+  assert.deepEqual(deletedReports(invoker), records.slice(0, boundary).map(({ id }) => id));
+  const stopped = await call({ run_id: pending.run_id, continue: true });
+  const attempted = boundary - 1 + limit;
+  assert.deepEqual([stopped.status, stopped.stop.reason], ["failed", "failure_limit"]);
+  assert.deepEqual(deletedReports(invoker), records.slice(0, attempted).map(({ id }) => id));
+  assert.deepEqual(stopped.counts.records, { completed: boundary - 1, failed: limit, not_sent: records.length - attempted });
+  await assert.rejects(call({ run_id: pending.run_id, confirm: digest }), { code: "confirmation_mismatch" });
+
+  const renewed = await continuePaused(call, await call({ run_id: pending.run_id, continue: true }));
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.notEqual(renewed.confirmation.digest, digest);
+  const reviewed = await recordPages(call, pending.run_id, "writes", records.length - attempted, "confirmation");
+  assert.deepEqual(reviewed.map(({ id }) => id), records.slice(attempted).map(({ id }) => id));
+  assert.equal(deletedReports(invoker).length, attempted);
+  const done = await continuePaused(call, await call({ run_id: pending.run_id, confirm: renewed.confirmation.digest }));
+  assert.deepEqual([done.status, done.stop.reason], ["failed", "records_failed"]);
+  assert.deepEqual(done.counts.records, { completed: records.length - limit, failed: limit });
+  assert.deepEqual(deletedReports(invoker), records.map(({ id }) => id));
+});
+
+test("a large once-only stage grants no dependent sends before the complete second review is approved", async () => {
+  const records = Array.from({ length: runLimits.record_batch.work_items + 13 }, (_, index) => ({ id: `it-${index}`, displayName: `Report ${index}`, type: "Report" }));
+  const { invoker, start, call } = setup(archiveHandlers({ "fabric/2": () => completed({ value: records }) }));
+  const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
+  const run_id = first.run_id;
+  assert.equal(first.status, "needs_confirmation");
+  assert.deepEqual(first.confirmation.writes.map(({ step, requests }) => [step, requests]), [["g1", 1]]);
+  const firstPage = await recordPages(call, run_id, "writes", 1, "confirmation");
+  assert.equal(firstPage[0].body["body:displayName"], "Archive");
+  assert.deepEqual(writes(invoker, "fabric/6"), []);
+  const reviewing = await call({ run_id, confirm: first.confirmation.digest });
+  assert.deepEqual([reviewing.status, reviewing.record_set.phase, reviewing.confirmation], ["paused", "review", undefined]);
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.deepEqual(writes(invoker, "fabric/3"), []);
+  await assert.rejects(call({ run_id, confirm: first.confirmation.digest }), { code: "confirmation_mismatch" });
+  const second = await continuePaused(call, reviewing);
+  assert.equal(second.status, "needs_confirmation");
+  assert.notEqual(second.confirmation.digest, first.confirmation.digest);
+  assert.equal(second.confirmation.set.count, records.length);
+  const reviewed = await recordPages(call, run_id, "writes", Math.ceil(records.length / 2), "confirmation");
+  assert.deepEqual(reviewed.flatMap(({ body }) => body["body:items"]), records.map(({ id }) => id));
+  assert.ok(reviewed.every(({ step, body }) => step === "g2" && body["path:workspaceId"] === "ws-abc" && body["body:targetFolderId"] === "f-new"));
+  assert.deepEqual(writes(invoker, "fabric/3"), []);
+  await assert.rejects(call({ run_id, confirm: first.confirmation.digest }), { code: "confirmation_mismatch" });
+  const sent = await call({ run_id, confirm: second.confirmation.digest });
+  assert.equal(sent.status, "paused");
+  assert.equal(sent.record_set.phase, "send");
+  const done = await continuePaused(call, sent);
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.deepEqual(writes(invoker, "fabric/3").map(({ values }) => values), reviewed.map(({ body }) => body));
+});
+
+test("late dependent composition failure after an earlier stage never grants approval for the dependent writes", async () => {
+  const records = Array.from({ length: runLimits.record_batch.work_items + 9 }, (_, index) => ({ id: `it-${index}`, displayName: `Report ${index}`, type: "Report" }));
+  const { invoker, start, call } = setup(archiveHandlers({
+    "fabric/2": () => completed({ value: records }),
+    refuseCompose: (id, values) => id === "fabric/3" && values["body:items"].includes(records.at(-1).id),
+  }));
+  const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
+  const reviewing = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(reviewing.status, "paused");
+  assert.deepEqual(writes(invoker, "fabric/3"), []);
+  const stopped = await continuePaused(call, reviewing);
+  assert.deepEqual([stopped.status, stopped.stop.reason, stopped.stop.facts.operation, stopped.confirmation], ["stopped", "compose_refused", "fabric/3", undefined]);
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.deepEqual(writes(invoker, "fabric/3"), []);
+  await assert.rejects(call({ run_id: first.run_id, confirm: first.confirmation.digest }), { code: "confirmation_mismatch" });
+});
+
+test("a retained stage digest cannot dispatch a request that changes on revalidation", async () => {
+  const records = Array.from({ length: runLimits.record_batch.work_items + 9 }, (_, index) => ({ id: `a-${index}`, name: `Report ${index}` }));
+  const { invoker, start, call } = setup(deleteHandlers([], records));
+  const pending = await continuePaused(call, await start(deleteGoal, deleteAll));
+  assert.equal(pending.status, "needs_confirmation");
+  const compose = invoker.compose;
+  invoker.compose = (target) => compose(target.plane === "power-bi" && target.id === "12" && target.values["path:reportId"] === records[0].id
+    ? { ...target, values: { ...target.values, "path:reportId": "changed" } }
+    : target);
+  const stopped = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.deepEqual([stopped.status, stopped.stop.reason, stopped.stop.facts.record], ["stopped", "compose_refused", records[0].name]);
+  assert.deepEqual(deletedReports(invoker), []);
+  await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
+});
+
+test("an ambiguous replacement selection invalidates pending approval and a withdrawn selection sends nothing", async () => {
+  const records = Array.from({ length: runLimits.record_batch.work_items + 9 }, (_, index) => ({ id: `it-${index}`, displayName: `Report ${index}`, type: "Report" }));
+  const { invoker, start, call } = setup(listHandlers({ "fabric/2": () => completed({ value: records }), "fabric/3": () => completed(null) }));
+  const pending = await continuePaused(call, await start(goal(["fabric/3"], "move every report"), move));
+  assert.equal(pending.status, "needs_confirmation");
+  const run_id = pending.run_id;
+  await assert.rejects(call({ run_id, answers: { "g1/body:items": { from: "person", said: "choose some", set: {} } } }));
+  assert.deepEqual(writes(invoker, "fabric/3"), []);
+  const ambiguous = await call({ run_id, answers: { "g1/path_parameters:workspaceId": { from: "person", said: "workspace dup", match: { displayName: "dup" } } } });
+  assert.deepEqual([ambiguous.status, ambiguous.confirmation], ["needs_answer", undefined]);
+  await assert.rejects(call({ run_id, confirm: pending.confirmation.digest }), { code: "confirmation_mismatch" });
+  const withdrawn = await call({ run_id, answers: {
+    ...abc,
+    "g1/body:items": { from: "person", said: "only lakehouses", set: { where: { type: "lakehouse" } } },
+  } });
+  assert.deepEqual([withdrawn.status, withdrawn.stop.reason, withdrawn.confirmation], ["stopped", "empty_set", undefined]);
+  assert.deepEqual(writes(invoker, "fabric/3"), []);
+});
+
+test("an uncertain record attempt after a send boundary cannot replay", async () => {
+  const boundary = runLimits.record_batch.work_items;
+  const records = Array.from({ length: boundary + 5 }, (_, index) => ({ id: `u-${index}`, name: `Report ${index}` }));
+  const uncertain = { status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } };
+  const { invoker, start, call } = setup(deleteHandlers([records[boundary].id], records, uncertain));
+  const pending = await continuePaused(call, await start(deleteGoal, deleteAll));
+  const sent = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
+  assert.deepEqual([sent.status, sent.record_set.phase], ["paused", "send"]);
+  const stopped = await call({ run_id: pending.run_id, continue: true });
+  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", "uncertain"]);
+  assert.deepEqual(stopped.counts.records, { completed: boundary, uncertain: 1, not_sent: 4 });
+  await assert.rejects(call({ run_id: pending.run_id, continue: true }), { code: "run_not_waiting" });
+  await assert.rejects(call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }), { code: "confirmation_mismatch" });
+  const another = await continuePaused(call, await start(deleteGoal, deleteAll));
+  assert.deepEqual([another.status, another.stop.reason], ["stopped", "uncertain_earlier"]);
+  assert.deepEqual(deletedReports(invoker), records.slice(0, boundary + 1).map(({ id }) => id));
 });

@@ -92,6 +92,7 @@ export interface ComposeRequestInput {
   readonly base_url?: string;
   readonly fixed_query?: Readonly<Record<string, JsonScalar>>;
   readonly wire_policy?: RequestWirePolicy;
+  readonly review_key?: string;
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
 }
 
@@ -101,6 +102,7 @@ export interface BodyFile {
   readonly sha256: string;
   readonly written: string;
   readonly wire_bytes: number;
+  readonly block_sha256?: readonly string[];
 }
 
 export interface StreamedBody {

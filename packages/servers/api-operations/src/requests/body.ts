@@ -40,7 +40,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const root = readOwnDataValue(values, BODY_ROOT);
   if (isBinaryBody(bodyContract)) {
     if (!root.present && !bodyContract.required) return { preview: null };
-    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.limits, input.shown_as);
+    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.limits, input.shown_as, input.review_key);
     return { wire: encoded.body, preview: shortened(encoded.preview, input.limits.display_max_text_bytes, input.shown_as), content_type: encoded.content_type };
   }
   const preview = Object.create(null) as Record<string, unknown>;

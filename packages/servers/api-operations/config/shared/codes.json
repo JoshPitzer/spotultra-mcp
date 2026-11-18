@@ -1,4 +1,5 @@
 {
+  "file_changed": "file_changed",
   "input_invalid": "api_input_invalid",
   "operation_not_found": "operation_not_found",
   "linked_contract_changed": "linked_contract_changed",

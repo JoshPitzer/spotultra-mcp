@@ -1,4 +1,4 @@
-import type { InputEncoding, LocalFile } from "../../ports/index.js";
+import type { InputEncoding, InvocationTarget, LocalFile } from "../../ports/index.js";
 import { isBinaryBody, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
@@ -6,7 +6,7 @@ import { digestHex, randomHex, runningDigest } from "../../shared/digest.js";
 import { ApiOperationsError } from "../../shared/errors.js";
 import { isObject } from "../../shared/json.js";
 import { executionConfig } from "../config.js";
-import { contentWriter, type WrittenPiece } from "../content.js";
+import { contentWriter, type ContentWriter, type WrittenPiece } from "../content.js";
 import { OperationExecutorError } from "../errors.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ExecutorParts } from "./parts.js";
@@ -72,42 +72,142 @@ function largest(operation: ResolvedOperation, place: Place): number | undefined
   return body?.inlineBinary?.maxDecodedBytes ?? body?.inlineMultipartFile?.maxDecodedBytes ?? (operation.entry.wire_policy as RequestWirePolicy | undefined)?.binary_max_bytes;
 }
 
-async function held(parts: ExecutorParts, slot: string, file: LocalFile, written: string): Promise<{ readonly file: BodyFile; readonly shown: Readonly<Record<string, unknown>> }> {
-  const whole = runningDigest();
-  const content = runningDigest();
-  const writing = contentWriter(written);
-  let read = 0;
-  let text = 0;
-  let wire = 0;
-  const take = (piece: WrittenPiece): void => { content.update(piece.text); text += piece.text.byteLength; wire += piece.wire.byteLength; };
-  try {
-    for await (const chunk of parts.input.files.chunks(file.location)) { whole.update(chunk); read += chunk.byteLength; take(writing.push(chunk)); }
-    take(writing.end());
-  } catch (error) { refuse(slot, error instanceof TypeError ? files.messages.not_text : files.messages.unreadable); }
-  const sha256 = whole.hex();
-  return {
-    file: { location: file.location, bytes: read, sha256, written, wire_bytes: wire },
-    shown: { file: file.path, bytes: text, sha256: content.hex(), file_bytes: read, file_sha256: sha256 },
-  };
+interface HeldFile {
+  readonly file: BodyFile;
+  readonly shown: Readonly<Record<string, unknown>>;
 }
 
-async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues): Promise<unknown> {
+interface BlockProgress {
+  hash: ReturnType<typeof runningDigest>;
+  readonly digests: string[];
+}
+
+interface FileProgress {
+  readonly source: LocalFile;
+  readonly whole: ReturnType<typeof runningDigest>;
+  readonly content: ReturnType<typeof runningDigest>;
+  readonly writing: ContentWriter;
+  readonly blocks?: BlockProgress;
+  read: number;
+  text: number;
+  wire: number;
+  ready?: HeldFile;
+}
+
+export type FilePreparation = Map<string, FileProgress>;
+
+interface FileReview {
+  readonly request: NonNullable<InvocationTarget["review"]>;
+  readonly preparation: FilePreparation;
+}
+
+function changed(): never {
+  throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+}
+
+function sameFile(left: LocalFile, right: LocalFile): boolean {
+  return left.location === right.location && left.path === right.path && left.bytes === right.bytes && left.revision === right.revision;
+}
+
+function checkBudget(review: FileReview | undefined): void {
+  if (review === undefined) return;
+  review.request.signal.throwIfAborted();
+  if (!review.request.withinBudget()) throw new OperationExecutorError(codes.timeout_or_cancelled);
+}
+
+function take(progress: FileProgress, piece: WrittenPiece): void {
+  progress.content.update(piece.text);
+  progress.text += piece.text.byteLength;
+  progress.wire += piece.wire.byteLength;
+}
+
+function addBytes(progress: FileProgress, bytes: Uint8Array): void {
+  take(progress, progress.writing.push(bytes));
+  progress.whole.update(bytes);
+  progress.read += bytes.byteLength;
+  if (progress.blocks === undefined) return;
+  progress.blocks.hash.update(bytes);
+  if (progress.read % files.authentication_block_bytes === 0) {
+    progress.blocks.digests.push(progress.blocks.hash.hex());
+    progress.blocks.hash = runningDigest();
+  }
+}
+
+async function held(parts: ExecutorParts, slot: string, reference: string, file: LocalFile, written: string, review?: FileReview): Promise<HeldFile> {
+  const key = JSON.stringify([slot, reference, written]);
+  let progress = review?.preparation.get(key);
+  if (progress === undefined) {
+    progress = {
+      source: file, whole: runningDigest(), content: runningDigest(), writing: contentWriter(written), read: 0, text: 0, wire: 0,
+      ...(review?.request.authenticateBlocks === true ? { blocks: { hash: runningDigest(), digests: [] } } : {}),
+    };
+    review?.preparation.set(key, progress);
+  }
+  if (!sameFile(progress.source, file)) changed();
+  checkBudget(review);
+  if (progress.ready !== undefined) return progress.ready;
+  const signal = review?.request.signal;
+  try {
+    for await (const chunk of parts.input.files.chunks(file.location, signal, review === undefined ? undefined : progress.read, review === undefined ? undefined : file.revision)) {
+      if (review === undefined) { addBytes(progress, chunk); continue; }
+      if (progress.read + chunk.byteLength > file.bytes) changed();
+      for (let offset = 0; offset < chunk.byteLength;) {
+        checkBudget(review);
+        const room = files.authentication_block_bytes - progress.read % files.authentication_block_bytes;
+        const end = Math.min(offset + room, chunk.byteLength);
+        addBytes(progress, chunk.subarray(offset, end));
+        offset = end;
+      }
+      checkBudget(review);
+    }
+    if (review !== undefined) {
+      const found = await parts.input.files.find(reference).catch(() => changed());
+      if (!sameFile(file, found) || progress.read !== file.bytes) changed();
+    }
+    take(progress, progress.writing.end());
+  } catch (error) {
+    if (error instanceof OperationExecutorError || signal?.aborted) throw error;
+    if (error instanceof ApiOperationsError && error.code === shared.codes.file_changed) changed();
+    refuse(slot, error instanceof TypeError ? files.messages.not_text : files.messages.unreadable);
+  }
+  const blocks = progress.blocks;
+  if (blocks !== undefined && progress.read % files.authentication_block_bytes !== 0) blocks.digests.push(blocks.hash.hex());
+  const sha256 = progress.whole.hex();
+  progress.ready = {
+    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(blocks === undefined ? {} : { block_sha256: blocks.digests }) },
+    shown: { file: file.path, bytes: progress.text, sha256: progress.content.hex(), file_bytes: progress.read, file_sha256: sha256 },
+  };
+  return progress.ready;
+}
+
+async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues, review?: FileReview): Promise<unknown> {
   const path = reference(value);
   if (path !== undefined) {
-    const file = await parts.input.files.find(path).catch((error: unknown) => refuse(place.slot, error instanceof ApiOperationsError ? error.message : files.messages.form));
+    const expected = review?.request.expectedFile;
+    const file = await parts.input.files.find(path).catch((error: unknown) => {
+      if (path === expected?.path) throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+      return refuse(place.slot, error instanceof ApiOperationsError ? error.message : files.messages.form);
+    });
+    if (expected !== undefined && path === expected.path && (file.location !== expected.location || file.path !== expected.path || file.bytes !== expected.bytes)) {
+      throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
+    }
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));
     const limit = largest(operation, place);
     if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
-    const content = await held(parts, place.slot, file, written);
+    const content = await held(parts, place.slot, path, file, written, review);
     const token = randomHex(files.token_bytes);
     found.shown.set(token, content.shown);
     found.held.set(token, content.file);
     return token;
   }
-  if (Array.isArray(value)) return Promise.all(value.map((entry) => filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found)));
+  if (Array.isArray(value)) {
+    const entries: unknown[] = [];
+    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review));
+    return entries;
+  }
   if (!isObject(value)) return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found);
+  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review);
   return output;
 }
 
@@ -128,14 +228,14 @@ export function encodedTexts(encodings: readonly InputEncoding[] | undefined, va
   return shown;
 }
 
-export async function fileValues(parts: ExecutorParts, operation: ResolvedOperation, given: unknown, supplied: Readonly<Record<string, unknown>>): Promise<FileValues> {
+export async function fileValues(parts: ExecutorParts, operation: ResolvedOperation, given: unknown, supplied: Readonly<Record<string, unknown>>, review?: FileReview): Promise<FileValues> {
   if (!isObject(given)) throw new OperationExecutorError(codes.file_reference_invalid, { message: files.messages.form });
   const found: FileValues = { values: {}, shown: new Map(), held: new Map() };
   for (const [slot, value] of Object.entries(given)) {
     if (!slot.startsWith(BODY_PREFIX)) refuse(slot, files.messages.not_body);
     if (Object.hasOwn(supplied, slot)) refuse(slot, files.messages.slot_twice);
     const before = found.held.size;
-    found.values[slot] = await filled(parts, operation, value, { slot, address: slot, siblings: { ...supplied, ...given }, top: true }, found);
+    found.values[slot] = await filled(parts, operation, value, { slot, address: slot, siblings: { ...supplied, ...given }, top: true }, found, review);
     if (found.held.size === before) refuse(slot, files.messages.form);
   }
   return found;

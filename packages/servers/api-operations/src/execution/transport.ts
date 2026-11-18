@@ -2,7 +2,7 @@ import type { LifecycleRequest, LifecycleResponse } from "../lifecycle/index.js"
 import type { OperationExecutorInput, ProviderPolicy } from "../ports/index.js";
 import type { StreamedBody } from "../requests/index.js";
 import { shared } from "../shared/config.js";
-import { runningDigest } from "../shared/digest.js";
+import { digestHex, runningDigest } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
@@ -94,33 +94,64 @@ async function readBody(response: Response, maximum: number, deadline: AbortSign
 
 interface Sending {
   changed: boolean;
+  bytes: number;
 }
 
 function changed(sending: Sending): never {
   sending.changed = true;
-  throw new OperationExecutorError(codes.file_changed, { message: executionConfig.files.messages.changed });
+  throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
 }
 
-async function* fileBody(input: OperationExecutorInput, body: StreamedBody, sending: Sending, touch: () => void): AsyncGenerator<Uint8Array> {
+async function* verifiedBlocks(chunks: AsyncIterable<Uint8Array>, size: number, hashes: readonly string[], sending: Sending): AsyncGenerator<Uint8Array> {
+  const blockSize = executionConfig.files.authentication_block_bytes;
+  let block = Buffer.alloc(Math.min(blockSize, size));
+  let filled = 0;
+  let remaining = size;
+  let index = 0;
+  for await (const chunk of chunks) {
+    if (chunk.byteLength > remaining) changed(sending);
+    remaining -= chunk.byteLength;
+    for (let offset = 0; offset < chunk.byteLength;) {
+      const length = Math.min(block.byteLength - filled, chunk.byteLength - offset);
+      block.set(chunk.subarray(offset, offset + length), filled);
+      offset += length;
+      filled += length;
+      if (filled !== block.byteLength) continue;
+      if (digestHex(block) !== hashes[index]) changed(sending);
+      index += 1;
+      const unread = size - index * blockSize;
+      if (unread <= 0) continue;
+      yield block;
+      block = Buffer.alloc(Math.min(blockSize, unread));
+      filled = 0;
+    }
+  }
+  if (remaining !== 0 || index !== hashes.length) changed(sending);
+  if (block.byteLength) yield block;
+}
+
+async function* fileBody(input: OperationExecutorInput, body: StreamedBody, sending: Sending, touch: () => void, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   for (const part of body.parts) {
-    if (part instanceof Uint8Array) { touch(); yield part; continue; }
+    if (part instanceof Uint8Array) { touch(); sending.bytes += part.byteLength; yield part; continue; }
     const digest = runningDigest();
     const writing = contentWriter(part.written);
     let read = 0;
     let last: Uint8Array | undefined;
     try {
-      for await (const chunk of input.files.chunks(part.location)) {
+      const chunks = input.files.chunks(part.location, signal);
+      const source = part.block_sha256 === undefined ? chunks : verifiedBlocks(chunks, part.bytes, part.block_sha256, sending);
+      for await (const chunk of source) {
         read += chunk.byteLength;
         if (read > part.bytes) changed(sending);
         digest.update(chunk);
-        if (last?.byteLength) { touch(); yield last; }
+        if (last?.byteLength) { touch(); sending.bytes += last.byteLength; yield last; }
         last = writing.push(chunk).wire;
       }
       last = Buffer.concat([last ?? new Uint8Array(), writing.end().wire]);
-    } catch { changed(sending); }
+    } catch (error) { if (signal.aborted) throw error; changed(sending); }
     if (read !== part.bytes || digest.hex() !== part.sha256) changed(sending);
     touch();
-    if (last.byteLength) yield last;
+    if (last.byteLength) { sending.bytes += last.byteLength; yield last; }
   }
 }
 
@@ -139,7 +170,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   for (const part of body.parts) {
     if (part instanceof Uint8Array) continue;
     const found = await input.files.find(part.location).catch(() => undefined);
-    if (found?.bytes !== part.bytes) throw new OperationExecutorError(codes.file_changed, { message: executionConfig.files.messages.changed });
+    if (found === undefined || found.bytes !== part.bytes || found.location !== part.location) throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
   }
 }
 
@@ -197,23 +228,30 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     if (memory > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
     if (streamed !== undefined) await unchanged(input, streamed);
     const waiting = streamed === undefined ? undefined : idle(input.limits.request_timeout_ms);
-    const sending: Sending = { changed: false };
+    const sending: Sending = { changed: false, bytes: 0 };
     const timeout = waiting?.signal ?? AbortSignal.timeout(input.limits.request_timeout_ms);
     const bounds = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    active(bounds);
     const control = new AbortController();
     const stop = () => control.abort(bounds.reason);
     bounds.onabort = stop;
     const deadline = control.signal;
+    const source = streamed !== undefined && waiting !== undefined ? fileBody(input, streamed, sending, waiting.touch, deadline) : undefined;
     let response: Response;
     observation.attempted += 1;
     try {
-      const content = streamed !== undefined && waiting !== undefined ? { body: streamOf(fileBody(input, streamed, sending, waiting.touch)), duplex: transport.stream_duplex }
+      const content = source !== undefined ? { body: streamOf(source), duplex: transport.stream_duplex }
         : body === undefined ? {} : { body: typeof body === "string" ? body : Buffer.from(body as Uint8Array) };
       response = await fetcher(url, { method: request.method, headers, redirect, signal: deadline, ...content } as RequestInit);
       waiting?.touch();
     } catch {
-      if (sending.changed) throw new OperationExecutorError(codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
-      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== "GET" && request.method !== "HEAD" }); }
+      if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
+      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== "GET" && request.method !== "HEAD" });
+    } finally { await source?.return(undefined).catch(() => undefined); }
+    if (streamed !== undefined && (sending.changed || !errorStatus(response.status) && sending.bytes !== streamed.bytes)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new OperationExecutorError(sending.changed ? shared.codes.file_changed : codes.api_unavailable, { request_attempted: true, outcome_uncertain: true, ...(sending.changed ? { message: executionConfig.files.messages.changed } : {}) });
+    }
     observation.last_status = response.status;
     if (request.method !== "GET" && request.method !== "HEAD" && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     const resultHeaders: Record<string, string> = {};

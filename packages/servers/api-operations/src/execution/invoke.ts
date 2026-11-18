@@ -1,9 +1,11 @@
+import { digestHex } from "../shared/digest.js";
+import { isStreamed } from "./content.js";
 import { statedWait, type LifecycleResult, type ReconciliationTracking } from "../lifecycle/index.js";
 import type { ComposeAttempt, ComposedInvocation, DownloadedFile, InvocationContext, InvocationContinuation, InvocationOutcome, InvocationStatus, InvocationTarget, InvokeOptions, OperationExecutorInput, OperationInvoker, ReadStop } from "../ports/index.js";
 import { RequestCompositionError } from "../requests/index.js";
 import { shared } from "../shared/config.js";
 import { composeOperation, requireOperationDigest } from "./compose.js";
-import { fileValues } from "./executor/files.js";
+import { fileValues, type FilePreparation } from "./executor/files.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
@@ -62,8 +64,17 @@ function projected(project: Record<string, unknown>, local: ExecutorParts, ticke
   return { ...stated, select: selectedPaths(ticket.operation.contract, stated.select, { lenient: true }) };
 }
 
+function reviewDigest(ticket: ComposedTicket, displayDigest: string): string {
+  const { body, headers, method, url } = ticket.request;
+  const content = isStreamed(body)
+    ? body.parts.map((part) => part instanceof Uint8Array ? digestHex(part) : [part.location, part.bytes, part.sha256, part.written, part.wire_bytes])
+    : body === undefined ? null : digestHex(body);
+  return digestHex(JSON.stringify([ticket.operation.entry.contract_sha256, Object.entries(ticket.linked).sort(), method, url, headers, content, displayDigest]));
+}
+
 export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   const tickets = new WeakMap<ComposedInvocation, ComposedTicket>();
+  const preparations = new WeakMap<object, FilePreparation>();
   function withLimits(options: InvokeOptions): ExecutorParts {
     if (options.read_limits === undefined) return parts;
     return { ...parts, input: { ...parts.input, lifecycle: { ...parts.input.lifecycle, ...options.read_limits } } };
@@ -123,10 +134,21 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   const invoker: OperationInvoker = {
     async compose(target: InvocationTarget): Promise<ComposeAttempt> {
       try {
-        const local = target.from_file === undefined ? undefined : await fileValues(parts, await parts.resolver.load(target.plane, target.id), target.from_file, target.values);
-        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: local === undefined ? target.values : { ...target.values, ...local.values } }, undefined, local?.shown, local?.held);
+        const request = target.review;
+        let preparation = request === undefined ? undefined : preparations.get(request.state);
+        if (request !== undefined && preparation === undefined) {
+          preparation = new Map();
+          preparations.set(request.state, preparation);
+        }
+        const review = request === undefined ? undefined : { request, preparation: preparation! };
+        const local = target.from_file === undefined ? undefined : await fileValues(parts, await parts.resolver.load(target.plane, target.id), target.from_file, target.values, review);
+        const ticket = await composeOperation(parts.input, parts.resolver, { plane: target.plane, id: target.id, values: local === undefined ? target.values : { ...target.values, ...local.values } }, undefined, local?.shown, local?.held, request?.key);
         const display = ticket.request.display as unknown as Readonly<Record<string, unknown>>;
-        const composed: ComposedInvocation = Object.freeze({ plane: target.plane, id: target.id, effect: ticket.operation.entry.effect, display, sha256: requestDigest(display) });
+        const sha256 = requestDigest(display);
+        const composed: ComposedInvocation = Object.freeze({
+          plane: target.plane, id: target.id, effect: ticket.operation.entry.effect, display, sha256,
+          ...(request === undefined ? {} : { review_sha256: reviewDigest(ticket, sha256) }),
+        });
         tickets.set(composed, ticket);
         return { composed };
       } catch (error) {
@@ -163,8 +185,9 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     uncertain(composed: ComposedInvocation, context: InvocationContext): boolean {
       return composed.effect === "write" && parts.uncertain.has(context, composed.sha256);
     },
-    files(named) {
-      return "folder" in named ? parts.input.files.list(named.folder) : Promise.all(named.files.map((path) => parts.input.files.find(path)));
+    async *files(named) {
+      if ("folder" in named) { yield* parts.input.files.list(named.folder); return; }
+      for (const path of named.files) yield await parts.input.files.find(path);
     },
     release(composed: ComposedInvocation): void {
       const ticket = tickets.get(composed);

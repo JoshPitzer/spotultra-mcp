@@ -84,14 +84,15 @@ export interface LocalFile {
   readonly path: string;
   readonly location: string;
   readonly bytes: number;
+  readonly revision: string;
 }
 
 export type FileSet = { readonly folder: string } | { readonly files: readonly string[] };
 
 export interface OperationFileReader {
   find(reference: string): Promise<LocalFile>;
-  list(folder: string): Promise<readonly LocalFile[]>;
-  chunks(location: string): AsyncIterable<Uint8Array>;
+  list(folder: string): AsyncIterable<LocalFile | undefined>;
+  chunks(location: string, signal?: AbortSignal, start?: number, revision?: string): AsyncIterable<Uint8Array>;
 }
 
 export interface InputEncoding {
@@ -140,6 +141,14 @@ export interface InvocationTarget {
   readonly id: string;
   readonly values: Readonly<Record<string, unknown>>;
   readonly from_file?: Readonly<Record<string, unknown>>;
+  readonly review?: {
+    readonly key: string;
+    readonly state: object;
+    readonly signal: AbortSignal;
+    readonly withinBudget: () => boolean;
+    readonly authenticateBlocks: boolean;
+    readonly expectedFile?: LocalFile;
+  };
 }
 
 export interface ComposedInvocation {
@@ -148,6 +157,7 @@ export interface ComposedInvocation {
   readonly effect: "read" | "write";
   readonly display: Readonly<Record<string, unknown>>;
   readonly sha256: string;
+  readonly review_sha256?: string;
 }
 
 export type ComposeAttempt = { readonly composed: ComposedInvocation } | { readonly error: Readonly<Record<string, unknown>> };
@@ -194,7 +204,7 @@ export interface OperationInvoker {
   resume(continuation: InvocationContinuation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
   uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
   release(composed: ComposedInvocation): void;
-  files(named: FileSet): Promise<readonly LocalFile[]>;
+  files(named: FileSet): AsyncGenerator<LocalFile | undefined>;
 }
 
 export interface OperationExecutor {

@@ -100,12 +100,15 @@ export function shownRecords(list: ListEntry | undefined, source: IdentitySource
   const peers = new Map<string, unknown[]>();
   records.forEach((record, index) => {
     const key = sameKey(names[index] ?? "");
-    peers.set(key, [...peers.get(key) ?? [], record]);
+    const group = peers.get(key) ?? [];
+    group.push(record);
+    peers.set(key, group);
   });
+  const differences = new Map<string, readonly string[]>();
+  for (const [key, group] of peers) if (group.length > 1) differences.set(key, differing(source, telling, group));
   return records.map((record, index) => {
-    const same = peers.get(sameKey(names[index] ?? "")) ?? [];
     const naming = recordNaming(record, source, used);
-    const members = [...new Set([...(list?.show ?? []), ...used, ...(same.length > 1 ? differing(source, telling, same) : []), ...(naming.unnamed ? source.match_on : [])])]
+    const members = [...new Set([...(list?.show ?? []), ...used, ...(differences.get(sameKey(names[index] ?? "")) ?? []), ...(naming.unnamed ? source.match_on : [])])]
       .filter((member) => member !== source.identity && member !== naming.member);
     return { show: recordShow(record, source.records, members), naming };
   });

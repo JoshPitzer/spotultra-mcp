@@ -3,7 +3,7 @@ import { ownerKey } from "../execution/tickets.js";
 import { executionConfig } from "../execution/config.js";
 import { absentOnly, buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { ComposedInvocation, FileSet, InvocationContext, InvocationOutcome, LocalFile, OperationInvoker, ReadStop } from "../ports/index.js";
-import { digestHex } from "../shared/digest.js";
+import { digestHex, runningDigest } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
@@ -13,10 +13,10 @@ import type { UnlistedProbe } from "../planning/index.js";
 import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
-import type { RunStore } from "./store.js";
-import type { Excluded, KinFailure, KinReport, ListRead, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordOrigin, RecordToken, Returned, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import { type RunStore } from "./store.js";
+import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, RecordToken, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
-import { runView } from "./view.js";
+import { filesIn, runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
 import { shared } from "../shared/config.js";
 
@@ -26,7 +26,7 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "set_too_large" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
@@ -75,6 +75,23 @@ function refuse(entry: { readonly code: string; readonly message: string }): nev
 function canonical(value: unknown): string {
   const sort = (item: unknown): unknown => Array.isArray(item) ? item.map(sort) : isObject(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort(item[key])])) : item;
   return JSON.stringify(sort(value));
+}
+
+function clearStage(stage: ReviewedStage): void {
+  delete stage.preparing;
+  stage.reviewed = [];
+  stage.approved.clear();
+  stage.requestCounts.clear();
+  stage.digest = "";
+  stage.cursor = 0;
+  stage.phase = "review";
+}
+
+function clearFileStage(files: FileRun): void {
+  clearStage(files);
+  files.fileSample.length = 0;
+  files.fileSampleBytes = 0;
+  files.batchEnd = 0;
 }
 
 function accepted(record: unknown, records: string, requirement: RecordRequirement, taken: boolean): boolean {
@@ -176,7 +193,7 @@ class Execution {
 
   async advance(): Promise<void> {
     this.run.questions = [];
-    if (this.run.items === undefined) { this.run.childReads.clear(); this.run.gone.length = 0; this.run.unreadable.length = 0; }
+    if (this.run.items === undefined && this.run.nestedSelection === undefined && this.run.childMatches === undefined) { this.run.childReads.clear(); this.run.gone.length = 0; this.run.unreadable.length = 0; }
     delete this.run.stop;
     for (const input of this.plan.inputs) {
       if (input.binding?.kind === "same_record" && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
@@ -201,23 +218,59 @@ class Execution {
         }
       }
       const named = this.fileSet();
-      if (named !== undefined && !this.run.selections.has(this.plan.set!.ref)) this.run.selections.set(this.plan.set!.ref, await this.fileSelection(named));
+      if (named !== undefined) { await this.walkFiles(named); return; }
       if (this.run.items === undefined) this.run.items = await this.buildItems();
-      await this.walk();
+      if (this.goals().some((goal) => goal.effect === "write") && (this.plan.set !== undefined || this.run.items.some((item) => item.batch !== undefined))) {
+        await this.walkRecords(this.run.items);
+      } else await this.walk();
     } catch (error) {
       if (error instanceof RunStop) {
         this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
         if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = "needs_answer"; }
         else this.run.status = pausing.includes(error.reason) ? "paused" : "stopped";
+        if (this.run.status === "stopped" && this.run.fileRun !== undefined) {
+          clearFileStage(this.run.fileRun);
+          delete this.run.fileRun.inventory;
+          this.release(texts.not_sent);
+        }
+        if (this.run.status === "stopped" && this.run.recordRun !== undefined) {
+          clearStage(this.run.recordRun);
+          this.release(texts.not_sent);
+        }
+        if (this.run.status === "stopped") {
+          delete this.run.nestedSelection;
+          delete this.run.childMatches;
+          delete this.run.recordConditions;
+          delete this.run.offsetReads;
+        }
         return;
       }
       throw error;
     }
   }
 
-  private async compose(operation: string, values: Readonly<Record<string, unknown>>, record = ""): Promise<ComposedInvocation> {
+  private async compose(operation: string, values: Readonly<Record<string, unknown>>, record = "", reviewKey?: string, expectedFile?: LocalFile): Promise<ComposedInvocation> {
     const entry = this.deps.corpus.operation(operation)!;
-    const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files.key) });
+    const stage = reviewKey === undefined ? undefined : this.run.fileRun ?? this.run.recordRun;
+    const withinBudget = (): boolean => !this.signal.aborted && this.now() <= this.deadline;
+    const current = stage?.preparing;
+    if (stage !== undefined) {
+      this.workBudget();
+      if (current?.key !== reviewKey) stage.preparing = { key: reviewKey!, state: {} };
+    }
+    const attempt = await this.deps.invoker.compose({
+      plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files.key),
+      ...(stage === undefined ? {} : { review: {
+        key: reviewKey!, state: stage.preparing!.state, signal: this.signal, withinBudget,
+        authenticateBlocks: stage.phase === "send",
+        ...(expectedFile === undefined ? {} : { expectedFile }),
+      } }),
+    });
+    if (stage !== undefined && !withinBudget()) {
+      if ("composed" in attempt) this.deps.invoker.release(attempt.composed);
+      throw new RunStop("paused", texts.budget_pause);
+    }
+    if (stage !== undefined) delete stage.preparing;
     if ("error" in attempt) throw new RunStop("compose_refused", interleave(texts.compose_refused, [operation, record.length ? interleave(texts.compose_for_record, [record]) : "", this.violationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
     return attempt.composed;
   }
@@ -413,37 +466,44 @@ class Execution {
     if (cached !== undefined) return cached;
     if (this.listReads >= limits.max_list_reads) throw new RunStop("read_budget", interleave(texts.read_budget, [String(this.listReads)]), undefined, undefined, { lists_read: this.listReads, limit: limits.max_list_reads, resumable: true });
     this.listReads += 1;
-    const all: unknown[] = [];
+    let all: unknown[] = [];
     let complete = true;
     let pages = 0;
     let status: number | undefined;
     let stop: ReadStop | undefined;
     if (paging.by === "offset" && paging.top !== undefined && paging.skip !== undefined) {
       const size = paging.page_size ?? limits.offset_page_size;
-      let skip = 0;
+      const saved = this.tracksRecordSelection() ? this.run.offsetReads ??= new Map() : undefined;
+      const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
+      saved?.set(key, progress);
       for (;;) {
-        const outcome = await this.read(operation, { ...values, ...assemble([{ member: paging.top, value: size }, { member: paging.skip, value: skip }], await this.slots(operation)) }, false);
-        if (outcome.status === "throttled") throw this.throttlePause(operation, outcome, records, pages, all.length);
+        if (saved !== undefined) this.workBudget();
+        const outcome = await this.read(operation, { ...values, ...assemble([{ member: paging.top, value: size }, { member: paging.skip, value: progress.skip }], await this.slots(operation)) }, false);
+        if (outcome.status === "throttled") throw this.throttlePause(operation, outcome, records, progress.pages, progress.records.length);
         if (outcome.status !== "completed") throw this.failure(operation, outcome);
-        status = outcome.http_status;
+        if (outcome.http_status !== undefined) progress.status = outcome.http_status;
         const page = recordsOf(outcome.body, records) ?? [];
-        all.push(...page);
-        pages += 1;
+        for (const record of page) progress.records.push(record);
+        progress.pages += 1;
         if (page.length < size) break;
-        skip += page.length;
-        if (pages >= limits.read_limits.max_pages || all.length >= limits.read_limits.max_items) {
+        progress.skip += page.length;
+        if (progress.pages >= limits.read_limits.max_pages || progress.records.length >= limits.read_limits.max_items) {
           complete = false;
-          stop = { reason: pages >= limits.read_limits.max_pages ? limits.stop_max_pages : limits.stop_max_items, pages, throttled: false };
+          stop = { reason: progress.pages >= limits.read_limits.max_pages ? limits.stop_max_pages : limits.stop_max_items, pages: progress.pages, throttled: false };
           break;
         }
       }
+      all = progress.records;
+      pages = progress.pages;
+      status = progress.status;
+      saved?.delete(key);
     } else {
       const outcome = await this.read(operation, values, false);
       (outcome.throttle_waits ?? []).forEach((wait, index) => this.run.notes.push(interleave(texts.throttled_page_wait, [operation, String(wait.page), String(index + 1), String(wait.wait_ms)])));
       if (outcome.status === "throttled" || outcome.status === "in_progress" && outcome.read_stop?.throttled === true) throw this.throttlePause(operation, outcome, records);
       if (outcome.status !== "completed" && outcome.status !== "in_progress") throw this.failure(operation, outcome);
       status = outcome.http_status;
-      all.push(...recordsOf(outcome.body, records) ?? []);
+      for (const record of recordsOf(outcome.body, records) ?? []) all.push(record);
       complete = outcome.status === "completed" && outcome.complete !== false && paging.by !== "first-page-only";
       pages = outcome.pages ?? outcome.read_stop?.pages ?? 1;
       if (!complete && outcome.read_stop !== undefined) stop = outcome.read_stop;
@@ -628,7 +688,7 @@ class Execution {
     return value;
   }
 
-  private async rehearse(goals: readonly PlanStep[], items: readonly RunItem[], pending: readonly PendingWrite[]): Promise<void> {
+  private async rehearse(goals: readonly PlanStep[], items: readonly RunItem[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {
     for (const item of items) {
       const first = goals.find((goal) => pending.some((write) => write.step === goal.key && write.item === item.index));
       if (first === undefined || item.withheld !== undefined) continue;
@@ -650,7 +710,7 @@ class Execution {
         const stood = new Set([...this.stoodIn].flatMap((member) => [slotKeyOf(member, slots) ?? member, ...slotKeysWithin(member, slots).map((inner) => inner.key)]));
         const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
         if (violations.length > 0 && own.length === 0) continue;
-        for (const write of pending) this.deps.invoker.release(write.composed);
+        for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
         for (const write of pending) (write.item === this.run.once?.index && this.runsOnce(write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item))?.steps.delete(write.step);
         throw new RunStop("compose_refused", interleave(texts.later_write_refused, [goal.operation, first.operation, item.name.length ? interleave(texts.compose_for_record, [item.name]) : "", this.violationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
       }
@@ -926,14 +986,19 @@ class Execution {
     return new RunStop("member_not_returned", interleave(texts.condition_member_not_returned, [collection, names.join(texts.list_separator), String(read)]) + rest, undefined, undefined, { list: collection, members_not_returned: names, records_read: read });
   }
 
+  private tracksRecordSelection(): boolean {
+    return this.plan.set !== undefined && this.fileSet() === undefined && this.goals().some((goal) => goal.effect === "write");
+  }
+
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {
     return this.selection(step, source, read, await this.matching(step, source, read), source.scope === "caller");
   }
 
-  private async matching(step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[]): Promise<Matching> {
+  private async matching(step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[], scope?: number): Promise<Matching> {
     const setInput = this.input(step.key);
     const stated: readonly SetCondition[] = given ?? (setInput?.binding?.kind === "set" ? setInput.binding.where : []);
     const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
+    const keyOf = (condition: SetCondition): string => canonical([step.key, scope ?? null, condition.ref]);
     if (!read.complete) throw this.incomplete(source.collection, read);
     const resolved = new Map<string, JsonValue>();
     for (const condition of where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
@@ -955,22 +1020,27 @@ class Execution {
       const perRecord = new Map<unknown, Map<string, JsonValue>>();
       const unread = new Set<SetCondition>();
       for (const condition of pending) {
-        const targets = await this.perRecordTargets(source, records, condition);
+        const targets = await this.perRecordTargets(source, records, condition, keyOf(condition));
         if (targets === undefined) { unread.add(condition); continue; }
         records = records.filter((record) => targets.has(record));
         for (const [record, target] of targets) perRecord.set(record, new Map([...(perRecord.get(record) ?? resolved), [condition.resource_step!, target]]));
       }
       records = records.filter((record) => satisfies(record, source.records, where.filter((entry) => !unread.has(entry)), perRecord.get(record) ?? resolved));
     }
+    for (const condition of stated) if (condition.compare === compareModes.child_list) records = await this.childMatches(source, records, condition, keyOf(condition));
     this.unreadable(read.records, source.records, where);
-    for (const condition of stated) if (condition.compare === compareModes.child_list) records = await this.childMatches(source, records, condition);
+    for (const condition of stated) {
+      this.run.childMatches?.delete(keyOf(condition));
+      this.run.recordConditions?.delete(keyOf(condition));
+    }
     const member = setInput === undefined ? undefined : this.memberDocument(setInput);
     const selectedBy = where.map((condition) => condition.member);
     const excluded: Excluded[] = [];
     const rules = member?.records;
     for (const [taken, requirement] of [...(rules?.requires ?? []).map((entry) => [true, entry] as const), ...(rules?.excludes ?? []).map((entry) => [false, entry] as const)]) {
       const keep = records.filter((record) => accepted(record, source.records, requirement, taken));
-      const dropped = records.filter((record) => !keep.includes(record));
+      const kept = new Set(keep);
+      const dropped = records.filter((record) => !kept.has(record));
       if (dropped.length) excluded.push({ member: shortMember(source.records, requirement.member), values: requirement.values, names: dropped.map((record) => recordName(record, source, selectedBy)), taken, reason: rules!.reason });
       records = keep;
     }
@@ -1042,12 +1112,18 @@ class Execution {
     const outerSource = this.step(outer)?.source;
     const selected = this.run.selections.get(outer);
     if (step === undefined || source === undefined || outerSource === undefined || selected === undefined) return undefined;
-    const owners: OuterRecord[] = [];
-    const reads: ListRead[] = [];
-    const readFor: OuterRecord[] = [];
-    const found = { records: [] as unknown[], where: [] as readonly SetCondition[], undecided: [] as string[] };
-    for (const [index, record] of selected.records.entries()) {
-      if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+    const progress: NestedSelectionProgress = this.run.nestedSelection ??= {
+      cursor: 0, owners: [], reads: [], readFor: [], found: { records: [], where: [], undecided: [], excluded: [] },
+    };
+    const { owners, reads, readFor, found } = progress;
+    let work = 0;
+    const bounded = this.tracksRecordSelection();
+    for (; progress.cursor < selected.records.length; progress.cursor += 1) {
+      this.workBudget();
+      if (bounded && work >= limits.record_batch.work_items) throw new RunStop("paused", texts.record_batch_pause);
+      work += 1;
+      const index = progress.cursor;
+      const record = selected.records[index];
       const owner: OuterRecord = { record, identity: selected.identities[index]!, name: selected.names[index] ?? "" };
       let read: ListRead;
       try { read = await this.lookup(step, source, { index, name: owner.name, outer: owner, steps: new Map() }); }
@@ -1056,16 +1132,26 @@ class Execution {
         if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source.collection, outerSource.collection, owner.name]) + error.detail, undefined, error.outcome, error.facts);
         throw error;
       }
-      const matched = await this.matching(step, source, read);
+      const matched = await this.matching(step, source, read, undefined, index);
       reads.push(read);
       readFor.push(owner);
       found.where = matched.where;
-      found.undecided.push(...matched.undecided);
+      for (const name of matched.undecided) found.undecided.push(name);
+      for (const excluded of matched.excluded ?? []) found.excluded.push(excluded);
       for (const match of matched.records) { found.records.push(match); owners.push(owner); }
     }
     const kin = reads.flatMap((read) => read.in_kind ?? []);
     const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: readFor[index]!.name, id: readFor[index]!.identity }))) };
-    this.run.selections.set(inner, this.selection(step, source, all, found, source.scope === "caller" || outerSource.scope === "caller"));
+    const excluded = new Map<string, Excluded & { names: string[] }>();
+    for (const entry of found.excluded) {
+      const key = canonical([entry.member, entry.values, entry.taken, entry.reason]);
+      const group = excluded.get(key) ?? { ...entry, names: [] };
+      for (const name of entry.names) group.names.push(name);
+      excluded.set(key, group);
+    }
+    const { excluded: _excluded, ...matched } = found;
+    this.run.selections.set(inner, this.selection(step, source, all, { ...matched, ...(excluded.size ? { excluded: [...excluded.values()] } : {}) }, source.scope === "caller" || outerSource.scope === "caller"));
+    delete this.run.nestedSelection;
     return owners;
   }
 
@@ -1107,17 +1193,20 @@ class Execution {
     return { entries, values: assemble(entries, await this.slots(step.operation)) };
   }
 
-  private async childMatches(source: IdentitySource, records: readonly unknown[], condition: SetCondition): Promise<unknown[]> {
+  private async childMatches(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string): Promise<unknown[]> {
     const child = condition.child;
     const step = child === undefined ? undefined : this.step(child.step);
     const list = step?.list;
     if (child === undefined || step === undefined || list === undefined || list.records !== child.records) throw new RunStop("child_list_unreadable", interleave(texts.child_list_unreadable, [condition.ref]));
     const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
-    const kept: unknown[] = [];
-    const seen: unknown[] = [];
-    const parents: Parent[] = [];
-    for (const record of records) {
-      if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+    const saved = this.tracksRecordSelection() ? this.run.childMatches ??= new Map() : undefined;
+    const progress: ChildMatchProgress = saved?.get(key) ?? { cursor: 0, kept: [], seen: [], parents: [] };
+    saved?.set(key, progress);
+    const { kept, seen, parents } = progress;
+    if (progress.reported === true) return kept;
+    for (; progress.cursor < records.length; progress.cursor += 1) {
+      this.workBudget();
+      const record = records[progress.cursor];
       const { entries, values } = await this.recordValues(step, source, record);
       let read: ListRead;
       try { read = await this.readList(step.operation, list.records, list.paging, values, entries); }
@@ -1131,8 +1220,11 @@ class Execution {
         throw error;
       }
       this.unreadable(read.records, list.records, child.where);
-      seen.push(...read.records);
-      parents.push(...read.records.map(() => ({ name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null })));
+      const parent = { name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null };
+      for (const result of read.records) {
+        seen.push(result);
+        parents.push(parent);
+      }
       const meeting = child.none === true ? [] : read.records.filter((candidate) => satisfies(candidate, list.records, child.where, new Map()));
       const met = child.none === true ? read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map())) : meeting.length > 0;
       if (meeting.length > 0 && record !== null && typeof record === "object") {
@@ -1146,17 +1238,22 @@ class Execution {
     const before = this.run.childReads.get(step.key);
     this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
     if (lacking.length) throw this.notReturned(collection, list.records, lacking, seen.length);
+    progress.reported = true;
     return kept;
   }
 
-  private async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition): Promise<Map<unknown, JsonValue> | undefined> {
+  private async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string): Promise<Map<unknown, JsonValue> | undefined> {
     const step = this.step(condition.resource_step!);
     const resource = step?.source;
     if (step === undefined || resource === undefined) return undefined;
-    const targets = new Map<unknown, JsonValue>();
-    for (const record of records) {
+    const saved = this.tracksRecordSelection() ? this.run.recordConditions ??= new Map() : undefined;
+    const progress: RecordConditionProgress = saved?.get(key) ?? { cursor: 0, targets: new Map() };
+    saved?.set(key, progress);
+    const { targets } = progress;
+    for (; progress.cursor < records.length; progress.cursor += 1) {
+      this.workBudget();
+      const record = records[progress.cursor];
       if (memberValues(record, source.records, condition.member).every((value) => value === undefined || value === null)) continue;
-      if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
       const { entries, values } = await this.recordValues(step, source, record);
       const read = this.unique(await this.readList(step.operation, resource.records, resource.paging, values, entries), resource);
       const spec = step.condition_match ?? {};
@@ -1171,11 +1268,11 @@ class Execution {
     return targets;
   }
 
-  private batches(fills: string, selection: Selection, size: number): RunItem[] {
+  private batches(fills: string, selection: Selection, size: number, indices?: readonly number[]): RunItem[] {
     const items: RunItem[] = [];
     for (let start = 0, index = 0; start < selection.records.length; start += size, index += 1) {
       const names = selection.names.slice(start, start + size);
-      items.push({ index, name: names.join(texts.list_separator), batch: { records: selection.records.slice(start, start + size), identities: selection.identities.slice(start, start + size), names }, batch_for: fills, steps: new Map() });
+      items.push({ index, name: names.slice(0, limits.max_names).join(texts.list_separator), batch: { records: selection.records.slice(start, start + size), identities: selection.identities.slice(start, start + size), names, ...(indices === undefined ? {} : { indices: indices.slice(start, start + size) }) }, batch_for: fills, steps: new Map() });
     }
     return items;
   }
@@ -1198,7 +1295,6 @@ class Execution {
     if (over.length === 0) return single;
     if (over.length > 1) throw new RunStop("element_limit", interleave(texts.element_limit, [String(over[0]!.size), over.map((entry) => entry.input.member).join(texts.list_separator), String(over.reduce((count, entry) => count + entry.selection.records.length, 0))]));
     const [entry] = over;
-    if (goal.effect === "write" && entry!.selection.records.length > limits.max_set_size) throw new RunStop("set_too_large", interleave(texts.set_too_large, [String(entry!.selection.records.length), String(limits.max_set_size)]));
     return this.batches(entry!.input.ref, entry!.selection, entry!.size);
   }
 
@@ -1208,29 +1304,306 @@ class Execution {
     return binding?.kind === "set" ? binding.files : undefined;
   }
 
-  private async fileSelection(named: FileSet): Promise<Selection> {
-    const separator = shared.paths.separator;
-    let found: readonly LocalFile[];
-    try { found = await this.deps.invoker.files(named); }
-    catch (error) { throw new RunStop("files_unavailable", error instanceof ApiOperationsError ? error.message : texts.files_unavailable); }
-    const paths = [...new Set(found.map((file) => file.path))];
+  private workBudget(): void {
+    if (this.signal.aborted || this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+  }
+
+  private async inventoryFiles(files: FileRun, named: FileSet): Promise<void> {
+    const inventory = files.inventory!;
+    for (let seen = 0; ; seen += 1) {
+      if (seen >= limits.file_batch.inventory_entries) throw new RunStop("paused", texts.file_inventory_pause);
+      this.workBudget();
+      const next = await inventory.scan.next().catch((error: unknown) => {
+        throw new RunStop("files_unavailable", error instanceof ApiOperationsError ? error.message : texts.files_unavailable);
+      });
+      if (next.done) break;
+      if (next.value !== undefined && !inventory.found.has(next.value.path)) inventory.found.set(next.value.path, next.value);
+    }
+    delete files.inventory;
+    const paths = [...inventory.found.keys()];
+    if ("folder" in named) paths.sort();
     if (paths.length === 0 && this.goals().some((goal) => goal.effect === "write")) throw new RunStop("empty_set", texts.no_files);
+    const separator = shared.paths.separator;
     const records = paths.map((path) => {
       const at = path.lastIndexOf(separator);
-      return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes: found.find((file) => file.path === path)!.bytes };
+      return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes: inventory.found.get(path)!.bytes };
     });
-    return { records, identities: paths, names: paths, read: { records, complete: true, first_page_only: false, pages: 0 } };
+    const read = { records, complete: true, first_page_only: false, pages: 0 };
+    this.run.selections.set(this.plan.set!.ref, { records, identities: paths, names: paths, read });
+    files.totalBytes = records.reduce((total, record) => total + record.bytes, 0);
+    this.run.items = records.map((record, index) => ({ index, name: record.path, record, identity: record.path, localFile: inventory.found.get(record.path)!, steps: new Map() }));
+    files.phase = "review";
+  }
+
+  private batchEnd(items: readonly RunItem[], start: number, goals: readonly PlanStep[]): number {
+    const { work_bytes, file_overhead_bytes } = limits.file_batch;
+    const steps = Math.max(1, goals.filter((goal) => !this.runsOnce(goal.key)).length);
+    let work = 0;
+    let end = start;
+    while (end < items.length) {
+      const item = items[end]!;
+      const bytes = (item.localFile!.bytes + Buffer.byteLength(item.name) + file_overhead_bytes) * steps;
+      if (end > start && work + bytes > work_bytes) break;
+      work += bytes;
+      end += 1;
+    }
+    return end;
+  }
+
+  private async walkFiles(named: FileSet): Promise<void> {
+    const files: FileRun = this.run.fileRun ??= {
+      phase: "inventory", inventory: { scan: this.deps.invoker.files(named), found: new Map() },
+      cursor: 0, batchEnd: 0, onceDone: false, nextWriteAt: 0, digest: "", totalBytes: 0,
+      reviewed: [], approved: new Map(), requestCounts: new Map(), fileSample: [], fileSampleBytes: 0,
+    };
+    if (files.phase === "inventory") await this.inventoryFiles(files, named);
+    const items = this.run.items!;
+    const goals = this.goals();
+    const once = this.plan.set?.once?.length && items.length ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
+    this.run.status = "paused";
+    this.nextWriteAt = files.nextWriteAt;
+    try {
+      if (once !== undefined && !files.onceDone) {
+        this.workBudget();
+        const stalled = await this.walkRange(goals, [once], once, files);
+        if (stalled === undefined) return;
+        if (files.phase === "review" && files.reviewed.length) { this.confirmReviewed(files); return; }
+        if (files.phase === "send") this.assertStageConsumed(files, once, goals, true);
+        if (stalled || goals.some((goal) => this.runsOnce(goal.key) && !this.settled(this.held(once, goal.key)))) {
+          if (files.phase === "send") { clearFileStage(files); throw new RunStop("paused", texts.budget_pause); }
+          this.finishWalk(goals, items, true);
+          return;
+        }
+        clearFileStage(files);
+        files.onceDone = true;
+      }
+      if (files.cursor < items.length) {
+        if (files.batchEnd <= files.cursor) files.batchEnd = this.batchEnd(items, files.cursor, goals);
+        while (files.cursor < files.batchEnd) {
+          this.workBudget();
+          const item = items[files.cursor]!;
+          const stalled = await this.walkRange(goals, [item], once, files);
+          if (stalled === undefined) return;
+          if (files.phase === "send") {
+            this.assertStageConsumed(files, item, goals, false);
+            if (!stalled) this.compactFileResult(item);
+          }
+          files.cursor += 1;
+        }
+        if (files.cursor < items.length) throw new RunStop("paused", texts.file_batch_pause);
+      }
+      if (files.phase === "review") {
+        if (files.reviewed.length) { this.confirmReviewed(files); return; }
+        this.finishWalk(goals, items, true);
+        return;
+      }
+      if (files.approved.size) throw new RunStop("compose_refused", executionConfig.files.messages.changed);
+      if (items.every((item) => goals.every((goal) => this.settled(this.held(item, goal.key))) || this.failedRecord(item))) {
+        this.finishWalk(goals, items, false);
+        files.approved.clear();
+        return;
+      }
+      clearFileStage(files);
+      throw new RunStop("paused", texts.budget_pause);
+    } finally {
+      files.nextWriteAt = this.nextWriteAt;
+      this.clearStoppedFileStage(files);
+    }
+  }
+
+  private recordOriginProof(record: unknown): unknown {
+    const origin = this.origin(record);
+    const outside = record !== null && typeof record === "object" ? this.run.unlisted.get(record) : undefined;
+    return [origin === undefined ? null : [origin.group, origin.operation, origin.key, origin.writes], outside ?? null];
+  }
+
+  private recordTargetProof(item: RunItem): string {
+    return digestHex(canonical([
+      item.name, item.identity ?? null, item.outer?.identity ?? null, this.recordOriginProof(item.outer?.record),
+      item.batch?.identities ?? [], (item.batch?.records ?? [item.record]).map((record) => this.recordOriginProof(record)),
+      item.withheld ?? null,
+    ]));
+  }
+
+  private requestTargetProof(step: string, item: RunItem): string {
+    const proof = runningDigest();
+    proof.update(Buffer.from(this.recordTargetProof(item)));
+    for (const input of this.plan.inputs) {
+      if (input.step !== step) continue;
+      const ref = input.binding?.kind === "context" ? input.binding.ref : input.ref;
+      for (const record of this.anchorRecords(ref, item)?.records ?? []) proof.update(Buffer.from(canonical([ref, this.recordOriginProof(record)])));
+    }
+    return proof.hex();
+  }
+
+  private recordProofs(): string {
+    const proof = runningDigest();
+    for (const [key, selection] of this.run.selections) {
+      proof.update(Buffer.from(canonical([key, selection.read.complete])));
+      for (const report of selection.read.in_kind ?? []) proof.update(Buffer.from(canonical(report)));
+      for (const outside of selection.outside_list ?? []) proof.update(Buffer.from(canonical(outside)));
+    }
+    for (const key of this.run.kinFailures.keys()) proof.update(Buffer.from(canonical(key)));
+    return proof.hex();
+  }
+
+  private recordStage(items: readonly RunItem[]): RecordRun {
+    const evidence = runningDigest();
+    const targetItems = new Map<number, RunItem>();
+    let offset = 0;
+    for (const item of items) {
+      evidence.update(Buffer.from(this.recordTargetProof(item)));
+      if (item.batch === undefined) targetItems.set(item.index, item);
+      else for (const index of item.batch.indices ?? item.batch.records.map((_, at) => offset + at)) targetItems.set(index, item);
+      offset += item.batch?.records.length ?? 1;
+    }
+    for (const entry of this.run.withheld) evidence.update(Buffer.from(canonical(entry)));
+    return { phase: "review", cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), requestCounts: new Map(), digest: "", evidence: evidence.hex(), targetItems, changedItems: new Set() };
+  }
+
+  private async walkRecords(items: readonly RunItem[]): Promise<void> {
+    const stage = this.run.recordRun ??= this.recordStage(items);
+    const goals = this.goals();
+    const once = this.plan.set?.once?.length && items.some((item) => item.withheld === undefined) ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
+    this.run.status = "paused";
+    this.nextWriteAt = stage.nextWriteAt;
+    let work = 0;
+    try {
+      for (;;) {
+        const onceStage = once !== undefined && !stage.onceDone;
+        const current = onceStage ? [once!] : items;
+        while (stage.cursor < current.length) {
+          this.workBudget();
+          const item = current[stage.cursor]!;
+          const cost = item.batch?.records.length ?? 1;
+          if (work > 0 && work + cost > limits.record_batch.work_items) throw new RunStop("paused", texts.record_batch_pause);
+          try {
+            if (await this.walkRange(goals, [item], once, stage) === undefined) return;
+            if (stage.phase === "send") {
+              this.assertStageConsumed(stage, item, goals, onceStage);
+              if (!onceStage && (this.failedRecord(item) || goals.every((goal) => this.settled(this.held(item, goal.key))))) {
+                for (const result of item.steps.values()) {
+                  delete result.body;
+                  delete result.headers;
+                }
+              }
+            }
+          } finally { if (!onceStage) stage.changedItems.add(item); }
+          work += cost;
+          stage.cursor += 1;
+        }
+        this.ownSelections(goals, onceStage ? current : once === undefined ? items : [once, ...items]);
+        if (stage.phase === "review" && stage.reviewed.length) { this.confirmReviewed(stage); return; }
+        if (onceStage) {
+          const complete = goals.every((goal) => !this.runsOnce(goal.key) || this.settled(this.held(once, goal.key)));
+          if (complete || stage.phase === "send") {
+            clearStage(stage);
+            stage.onceDone = complete;
+            continue;
+          }
+        } else if (stage.phase === "send" && items.some((item) => item.withheld === undefined && !this.failedRecord(item) && goals.some((goal) => !this.settled(this.held(item, goal.key))))) {
+          clearStage(stage);
+          continue;
+        }
+        this.finishWalk(goals, items, true);
+        stage.approved.clear();
+        return;
+      }
+    } finally {
+      stage.nextWriteAt = this.nextWriteAt;
+      this.clearStoppedStage(stage);
+    }
+  }
+
+  private clearStoppedStage(stage: RecordRun): void {
+    if ((this.run.status === "failed" || this.run.status === "stopped") && this.run.stop?.reason !== "failure_limit") clearStage(stage);
+  }
+
+  private clearStoppedFileStage(files: FileRun): void {
+    if ((this.run.status === "failed" || this.run.status === "stopped") && this.run.stop?.reason !== "failure_limit") clearFileStage(files);
+  }
+
+  private assertStageConsumed(files: ReviewedStage, item: RunItem, goals: readonly PlanStep[], once: boolean): void {
+    for (const goal of goals) {
+      if (this.runsOnce(goal.key) === once && files.approved.has(goal.key + refSeparator + String(item.index))) throw this.changedReview(goal.key, item);
+    }
+  }
+
+  private compactFileResult(item: RunItem): void {
+    for (const result of item.steps.values()) {
+      delete result.body;
+      delete result.headers;
+      delete result.records;
+      if (result.result !== undefined && Buffer.byteLength(JSON.stringify(result.result)) > limits.file_batch.result_bytes) result.result = { result_omitted: true };
+      if (result.error !== undefined && Buffer.byteLength(JSON.stringify(result.error)) > limits.file_batch.result_bytes) {
+        const { code, error_code, message, detail } = result.error;
+        result.error = { code, error_code, ...(typeof message === "string" ? { message: firstLine(message) } : {}), ...(typeof detail === "string" ? { detail: firstLine(detail) } : {}) };
+      }
+    }
+  }
+
+  private confirmReviewed(stage: ReviewedStage): void {
+    const expires = this.now() + limits.confirmation_ttl_ms;
+    const bound = [this.run.id, this.run.owner, this.plan.plan_sha256, stage.digest, stage.reviewed.length, expires, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
+    const eligible = this.run.recordRun === undefined ? this.run.items?.length ?? 0 : this.run.items?.filter((item) => item.withheld === undefined).length ?? 0;
+    const canSkip = this.run.on_failure === undefined && eligible > 1 && stage.reviewed.some((write) => !this.runsOnce(write.step));
+    const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
+    this.run.confirmation = {
+      digest: this.run.on_failure === undefined ? digestHex(JSON.stringify(bound)) : passing,
+      expires, writes: [], reviewed: stage.reviewed,
+      ...(canSkip ? { skip_digest: passing } : {}),
+    };
+    this.run.status = "needs_confirmation";
+  }
+
+  private reviewWrite(write: PendingWrite, item: RunItem, records: boolean): ReviewedWrite {
+    const display = write.composed.display;
+    const files = filesIn(display.body);
+    if (!records && write.composed.review_sha256 === undefined) throw this.changedFile(write.step, item);
+    if (!records && write.step === this.plan.set?.step && !files.some((file) => file.file === item.identity && file.bytes === (item.record as { readonly bytes: number }).bytes)) {
+      throw this.changedFile(write.step, item);
+    }
+    const { method, url, headers, body } = display;
+    const preview = { ...(body === undefined ? {} : { body }), ...(isObject(headers) && Object.keys(headers).length ? { headers } : {}) };
+    const request = {
+      method: method as JsonValue, url: url as JsonValue,
+      ...(Buffer.byteLength(JSON.stringify(preview)) <= (records ? limits.record_batch.review_preview_bytes : limits.file_batch.review_preview_bytes) ? preview as JsonObject : { preview_omitted: true }),
+    };
+    return {
+      step: write.step, item: write.item, sha256: write.composed.sha256, review_sha256: write.composed.review_sha256 ?? write.composed.sha256,
+      request, files, ...(records ? { targetProof: this.requestTargetProof(write.step, item) } : {}), ...(write.after === undefined ? {} : { after: write.after }), ...(write.accepted_only === undefined ? {} : { accepted_only: write.accepted_only }),
+    };
+  }
+
+  private addReview(stage: ReviewedStage, key: string, write: ReviewedWrite): void {
+    stage.reviewed.push(write);
+    stage.approved.set(key, write);
+    stage.requestCounts.set(write.step, (stage.requestCounts.get(write.step) ?? 0) + 1);
+    stage.digest = digestHex(JSON.stringify([stage.digest, key, write.review_sha256, write.after ?? null, ...(write.targetProof === undefined ? [] : [write.targetProof])]));
+    const files = this.run.fileRun;
+    if (files === undefined) return;
+    const max = limits.file_batch.confirmation_files_bytes;
+    for (const file of write.files) {
+      if (files.fileSampleBytes >= max) break;
+      files.fileSampleBytes += Buffer.byteLength(JSON.stringify(file)) + 1;
+      if (files.fileSampleBytes < max) files.fileSample.push({ step: write.step, file });
+    }
+  }
+
+  private changedReview(step: string, item: RunItem): RunStop {
+    if (this.run.recordRun === undefined) return this.changedFile(step, item);
+    return new RunStop("compose_refused", texts.record_review_changed, undefined, undefined, { operation: this.step(step)?.operation ?? "", record: item.name });
+  }
+
+  private changedFile(step: string, item: RunItem): RunStop {
+    const operation = this.step(step)?.operation ?? "";
+    const message = executionConfig.files.messages.changed;
+    return new RunStop("compose_refused", message, undefined, undefined, { operation, record: item.name, error: { code: shared.codes.file_changed, message } });
   }
 
   private async buildItems(): Promise<RunItem[]> {
     const set = this.plan.set;
     if (set === undefined) return this.namedItems();
-    if (this.fileSet() !== undefined) {
-      const files = this.run.selections.get(set.ref);
-      if (files === undefined) return [{ index: 0, name: "", steps: new Map() }];
-      if (files.records.length > limits.max_set_size && this.goals().some((goal) => goal.effect === "write")) throw new RunStop("set_too_large", interleave(texts.set_too_large, [String(files.records.length), String(limits.max_set_size)]));
-      return files.records.map((record, index) => ({ index, name: files.names[index] ?? "", record, identity: files.identities[index]!, steps: new Map() }));
-    }
     const owners = set.outer === undefined ? undefined : await this.nestedSelection(set.ref, set.outer);
     const selection = this.run.selections.get(set.ref);
     const step = this.step(set.ref);
@@ -1241,8 +1614,6 @@ class Execution {
       const refused = origin === undefined ? undefined : writers.find((goal) => !origin.writes.includes(goal.operation));
       return origin === undefined || refused === undefined ? undefined : { found_through: origin.operation, reason: interleave(texts.withheld, [origin.operation, refused.operation]) };
     });
-    const sent = reasons.filter((entry) => entry === undefined).length;
-    if (writers.length && sent > limits.max_set_size) throw new RunStop("set_too_large", interleave(texts.set_too_large, [String(sent), String(limits.max_set_size)]));
     this.run.withheld = reasons.flatMap((entry, index): Withheld[] => entry === undefined ? [] : [{ name: selection.names[index] ?? "", id: selection.identities[index] ?? null, ...entry }]);
     if (!set.fills) {
       return selection.records.map((record, index) => {
@@ -1258,7 +1629,7 @@ class Execution {
     const size = member?.many?.max_items === undefined ? selection.records.length : member.many.max_items - shared;
     const kept = selection.records.map((_, index) => index).filter((index) => reasons[index] === undefined);
     const sendable: Selection = kept.length === selection.records.length ? selection : { ...selection, records: kept.map((index) => selection.records[index]), identities: kept.map((index) => selection.identities[index]!), names: kept.map((index) => selection.names[index] ?? "") };
-    return this.batches(set.ref, sendable, size);
+    return this.batches(set.ref, sendable, size, kept);
   }
 
   private targetOrigin(goal: PlanStep, item: RunItem): RecordOrigin | undefined {
@@ -1315,13 +1686,26 @@ class Execution {
     return this.plan.steps.filter((step) => step.role === "goal");
   }
 
+  private reviewKey(key: string): string {
+    return JSON.stringify([this.run.id, key]);
+  }
+
   private async walk(): Promise<void> {
     const goals = this.goals();
     const items = this.run.items!;
+    const once = this.plan.set?.once?.length && items.some((item) => item.withheld === undefined) ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
+    const stalled = await this.walkRange(goals, once === undefined ? items : [once, ...items], once);
+    if (stalled === undefined) return;
+    this.ownSelections(goals, once === undefined ? items : [once, ...items]);
+    this.finishWalk(goals, items, stalled);
+  }
+
+  private async walkRange(goals: readonly PlanStep[], items: readonly RunItem[], once: RunItem | undefined, stage?: ReviewedStage): Promise<boolean | undefined> {
     const pending: PendingWrite[] = [];
     let stalled = false;
-    const once = this.plan.set?.once?.length && items.some((item) => item.withheld === undefined) ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
-    for (const item of once === undefined ? items : [once, ...items]) {
+    const records = this.run.recordRun !== undefined;
+
+    for (const item of items) {
       let held = false;
       for (const [position, goal] of goals.entries()) {
         if (this.runsOnce(goal.key) !== (item === once)) continue;
@@ -1332,6 +1716,8 @@ class Execution {
         }
         const current = item.steps.get(goal.key);
         if (current?.outcome === "completed" || current?.outcome === "accepted") continue;
+        const key = goal.key + refSeparator + String(item.index);
+        if (stage?.phase === "review" && stage.approved.has(key)) continue;
         if (this.passed(current)) break;
         const earlier = goals.slice(0, position).map((step) => this.held(item, step.key));
         if (earlier.some((result) => result !== undefined && ending.includes(result.outcome)) && !this.tracked(goal)) { this.endRecord(item, texts.after_accepted); break; }
@@ -1340,10 +1726,15 @@ class Execution {
         if (current?.outcome === "in_progress" && current.continuation !== undefined) {
           const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
           this.record(item, goal, outcome);
-          if (outcome.continuation === undefined && goal.effect === "read") this.deps.invoker.release(current.continuation.composed);
+          if (outcome.continuation === undefined && (goal.effect === "read" || stage !== undefined)) this.deps.invoker.release(current.continuation.composed);
           if (this.ends(goal, outcome)) continue;
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
+        }
+        if (records && goal.effect === "write" && stage?.phase === "send" && !stage.approved.has(key)) {
+          if (current?.outcome === "awaiting_confirmation") throw this.changedReview(goal.key, item);
+          stalled = true;
+          break;
         }
         if (!await this.lookedUp(goal, item)) { stalled = true; break; }
         let entries: MemberValue[];
@@ -1368,7 +1759,7 @@ class Execution {
           }
           const whole = read?.records.length;
           if (read !== undefined && goal.own !== undefined && goal.own.where.length > 0) {
-            const matched = await this.matching(goal, goal.own.source, read, goal.own.where);
+            const matched = await this.matching(goal, goal.own.source, read, goal.own.where, item.index);
             const gathered = this.run.ownReads.get(goal.key) ?? new Map<number, OwnRead>();
             gathered.set(item.index, { parent: { name: item.name, id: item.identity ?? null }, read, records: matched.records, undecided: matched.undecided, ...(matched.excluded === undefined ? {} : { excluded: matched.excluded }) });
             this.run.ownReads.set(goal.key, gathered);
@@ -1386,15 +1777,48 @@ class Execution {
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
-        const key = goal.key + refSeparator + String(item.index);
         const confirmed = this.run.confirmed.get(key);
-        if (confirmed !== undefined) {
+        const approved = stage?.phase === "send" ? stage.approved.get(key) : undefined;
+        if (stage?.phase === "send" && approved === undefined) {
+          if (current?.outcome === "awaiting_confirmation") throw this.changedReview(goal.key, item);
+          stalled = true;
+          break;
+        }
+        if (confirmed !== undefined || approved !== undefined) {
           if (conditional !== undefined) { stalled = true; break; }
+          if (records) {
+            this.unlistedTarget(goal, item);
+            if (this.targetOrigin(goal, item) !== undefined) throw this.changedReview(goal.key, item);
+          }
           await this.throttle();
-          const outcome = await this.deps.invoker.send(confirmed.composed, this.context, this.signal, { project: this.run.projection });
+          const composed = confirmed?.composed ?? await this.compose(goal.operation, values, item.name, this.reviewKey(key), item.localFile);
+          if (approved !== undefined) {
+            if ((records ? composed.review_sha256 ?? composed.sha256 : composed.review_sha256) !== approved.review_sha256 || composed.sha256 !== approved.sha256 || records && this.requestTargetProof(goal.key, item) !== approved.targetProof) {
+              this.deps.invoker.release(composed);
+              throw this.changedReview(goal.key, item);
+            }
+            if (this.deps.invoker.uncertain(composed, this.context)) {
+              this.deps.invoker.release(composed);
+              throw new RunStop("uncertain_earlier", uncertainMessage);
+            }
+            if (this.signal.aborted) {
+              this.deps.invoker.release(composed);
+              throw new RunStop("paused", texts.budget_pause);
+            }
+          }
+          if (approved !== undefined) {
+            stage!.approved.delete(key);
+            this.run.sent = true;
+          }
+          let outcome: InvocationOutcome;
+          try { outcome = await this.deps.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
+          catch (error) {
+            if (approved === undefined) throw error;
+            outcome = { status: "uncertain", sent: true, error: { detail: texts.uncertain } };
+          }
           this.run.sent = true;
           this.run.confirmed.delete(key);
-          this.deps.invoker.release(confirmed.composed);
+          if (stage === undefined || outcome.continuation === undefined) this.deps.invoker.release(composed);
           if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + Math.min(outcome.retry_after_ms, limits.throttle_max_wait_ms);
           this.record(item, goal, outcome);
           if (outcome.status === "accepted" && this.trackedBy(goal) !== undefined || this.ends(goal, outcome)) continue;
@@ -1409,18 +1833,42 @@ class Execution {
           item.steps.set(goal.key, { outcome: "withheld", note: reason });
           throw new RunStop("in_kind_only", reason);
         }
-        const composed = await this.compose(goal.operation, values, item.name);
+        const composed = await this.compose(goal.operation, values, item.name, stage === undefined ? undefined : this.reviewKey(key), item.localFile);
         if (this.deps.invoker.uncertain(composed, this.context)) {
           this.deps.invoker.release(composed);
           throw new RunStop("uncertain_earlier", uncertainMessage);
         }
-        pending.push({ step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }), ...(this.forms.get(goal.operation)?.accepted_only === true && this.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) });
+        const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }), ...(this.forms.get(goal.operation)?.accepted_only === true && this.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
+        if (stage === undefined) pending.push(write);
+        else {
+          try {
+            const reviewed = this.reviewWrite(write, item, records);
+            this.addReview(stage, key, reviewed);
+
+          } finally { this.deps.invoker.release(composed); }
+        }
         item.steps.set(goal.key, { outcome: "awaiting_confirmation" });
       }
-      if (this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
+      if (stage === undefined && this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
     }
-    this.ownSelections(goals, once === undefined ? items : [once, ...items]);
-    if (pending.length) { await this.rehearse(goals, once === undefined ? items : [once, ...items], pending); this.confirm(pending); return; }
+    if (records && stage?.phase === "review") {
+      const item = items[0]!;
+      const rehearsals = goals.flatMap((goal) => {
+        const write = this.runsOnce(goal.key) === (item === once) ? stage.approved.get(goal.key + refSeparator + String(item.index)) : undefined;
+        return write === undefined ? [] : [write];
+      });
+      if (rehearsals.length) await this.rehearse(goals, items, rehearsals);
+    }
+    if (pending.length) {
+      this.ownSelections(goals, items);
+      await this.rehearse(goals, items, pending);
+      this.confirm(pending);
+      return;
+    }
+    return stalled;
+  }
+
+  private finishWalk(goals: readonly PlanStep[], items: readonly RunItem[], stalled: boolean): void {
     const active = items.filter((item) => item.withheld === undefined);
     if (this.run.withheld.length && active.length === 0) {
       this.run.status = "stopped";
@@ -1534,9 +1982,13 @@ class Execution {
   private async throttle(): Promise<void> {
     const wait = this.nextWriteAt - this.now();
     if (wait <= 0) return;
-    this.run.notes.push(interleave(texts.throttled_pause, [String(wait)]));
+    if (this.run.fileRun === undefined && this.run.recordRun === undefined || this.run.notes.length < limits.max_names) this.run.notes.push(interleave(texts.throttled_pause, [String(wait)]));
     if (this.now() + wait > this.deadline) throw new RunStop("paused", interleave(texts.throttled_pause, [String(wait)]));
-    await this.sleep(wait, this.signal);
+    try { await this.sleep(wait, this.signal); }
+    catch (error) {
+      if ((this.run.fileRun !== undefined || this.run.recordRun !== undefined) && this.signal.aborted) throw new RunStop("paused", texts.budget_pause);
+      throw error;
+    }
   }
 
   private record(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
@@ -1609,6 +2061,10 @@ class Execution {
 
   private endRecord(item: RunItem, note: string): void {
     this.release(note, item);
+    const stage = this.run.fileRun ?? this.run.recordRun;
+    if (stage?.phase === "send") {
+      for (const goal of this.goals()) if (this.runsOnce(goal.key) === (item === this.run.once)) stage.approved.delete(goal.key + refSeparator + String(item.index));
+    }
     for (const later of this.goals()) if (!this.runsOnce(later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: "not_sent", note });
   }
 
@@ -1691,6 +2147,8 @@ export function createRunner(deps: RunnerDependencies): Runner {
       run.selections.set(entry.step, chosen(entry.token));
       run.chosen.push(entry.pick);
     }
+    if (run.fileRun?.phase === "review") clearFileStage(run.fileRun);
+    if (run.recordRun?.phase === "review") clearStage(run.recordRun);
   }
 
   async function advance(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
@@ -1746,16 +2204,31 @@ export function createRunner(deps: RunnerDependencies): Runner {
           return advance(run, context, signal);
         }
         const merged: Record<string, unknown> = { ...run.request.answers as unknown as Record<string, unknown>, ...request.answers };
-        const computed = await plan({ goal: run.request.goal as unknown as JsonValue, answers: merged as JsonObject });
+        run.busy = true;
+        const computed = await plan({ goal: run.request.goal as unknown as JsonValue, answers: merged as JsonObject }).finally(() => { run.busy = false; });
+        for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
+          for (const result of item.steps.values()) if (result.continuation !== undefined) deps.invoker.release(result.continuation.composed);
+        }
         run.request = computed.request;
         run.plan = computed.plan;
         run.selections = new Map();
         run.withheld = [];
         delete run.items;
         delete run.once;
+        for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
         delete run.confirmation;
         delete run.on_failure;
+        for (const write of run.confirmed.values()) deps.invoker.release(write.composed);
         run.confirmed.clear();
+        delete run.fileRun;
+        delete run.recordRun;
+        delete run.nestedSelection;
+        delete run.childMatches;
+        delete run.recordConditions;
+        delete run.offsetReads;
+        delete run.discarded;
+        delete run.failure_base;
+        delete run.stop;
         if (!computed.plan.runnable) {
           run.status = "needs_answer";
           run.questions = [...computed.plan.questions];
@@ -1770,7 +2243,9 @@ export function createRunner(deps: RunnerDependencies): Runner {
         delete run.confirmation;
         for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = texts.discarded_note; }
         run.status = "stopped";
-        run.discarded = confirmation.writes.length;
+        run.discarded = confirmation.reviewed?.length ?? confirmation.writes.length;
+        if (run.fileRun !== undefined) clearFileStage(run.fileRun);
+        if (run.recordRun !== undefined) clearStage(run.recordRun);
         run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
         return runView(run, deps, now());
       }
@@ -1779,6 +2254,16 @@ export function createRunner(deps: RunnerDependencies): Runner {
         const passing = confirmation?.skip_digest !== undefined && confirmation.skip_digest === request.confirm;
         if (run.status !== "needs_confirmation" || confirmation === undefined || !passing && confirmation.digest !== request.confirm || confirmation.expires <= now()) refuse(errors.confirm_mismatch);
         if (passing) run.on_failure = "skip";
+        if (confirmation.reviewed !== undefined) {
+          const stage = (run.fileRun ?? run.recordRun)!;
+          stage.phase = "send";
+          stage.cursor = 0;
+          stage.reviewed = [];
+          if (run.fileRun !== undefined) {
+            run.fileRun.batchEnd = 0;
+            run.fileRun.fileSample.length = 0;
+          }
+        }
         for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
         delete run.confirmation;
         return advance(run, context, signal);
@@ -1786,13 +2271,21 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (run.status === "needs_confirmation" && run.confirmation !== undefined && run.confirmation.expires <= now()) {
         for (const write of run.confirmation.writes) deps.invoker.release(write.composed);
         delete run.confirmation;
+        if (run.fileRun !== undefined) clearFileStage(run.fileRun);
+        if (run.recordRun !== undefined) clearStage(run.recordRun);
         return advance(run, context, signal);
       }
       if (run.stop?.reason === "failure_limit") {
         const unsent = [...run.items ?? []].filter((item) => [...item.steps.values()].some((result) => result.outcome === "not_sent" && result.note === limitNote));
-        if (unsent.length === 0) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
+        if (unsent.length === 0 && !(run.fileRun ?? run.recordRun)?.approved.size) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
         for (const item of unsent) for (const [key, result] of item.steps) if (result.outcome === "not_sent" && result.note === limitNote) item.steps.delete(key);
-        run.failure_base = Math.min(...unsent.map((item) => item.index));
+        if (run.fileRun !== undefined) {
+          run.failure_base = run.fileRun.cursor + 1;
+          clearFileStage(run.fileRun);
+        } else if (run.recordRun !== undefined) {
+          run.failure_base = run.recordRun.cursor + 1;
+          clearStage(run.recordRun);
+        } else run.failure_base = Math.min(...unsent.map((item) => item.index));
         return advance(run, context, signal);
       }
       if (run.status !== "paused") throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));

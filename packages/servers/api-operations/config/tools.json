@@ -255,6 +255,38 @@
                           "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment the person stated as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "folder"
+                      ],
+                      "properties": {
+                        "folder": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A folder the person named in the staging area for files to send, including its subfolders. Available where the question offers set_of_files."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "files"
+                      ],
+                      "properties": {
+                        "files": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": "Files the person named in the staging area for files to send. Available where the question offers set_of_files."
+                        }
+                      }
                     }
                   ]
                 },
@@ -309,7 +341,7 @@
     {
       "key": "operation_run",
       "name": "operation_run",
-      "description": "Carry out a plan from operation_plan once it has no questions: start it with the plan's plan_sha256 and the same goal and answers. Plans are not stored: the server plans again from the goal and answers and starts only when the result matches plan_sha256, so sending them again is expected. The server reads every list it needs, matches what the person named, passes values from step to step and repeats steps for each selected record; you see the plan's progress, any question it stops on, and the result, not the intermediate data. It stops and asks when a name matches no record or several, and it never picks for the person. Before any write it stops with a confirmation listing exactly what will be written, to which targets by name and, for a set, how many and which; show that to the person and pass the confirmation's digest only after they agree. Writes are sent once and never resent; for a set they run one record at a time and the run stops at the first one that does not complete; a write the service only accepts, with nothing that reports when it finishes, is reported as accepted and the run goes on. When the person said in their own words to carry on past records that fail, pass the confirmation's skip_failures digest instead: a record the service refuses is then passed over and reported, an uncertain outcome still stops the run, and so do several refused records in a row. A set's result gives counts and not_completed, naming every record that is not done with the service's reason. A set that no record meets stops a plan that writes before anything is sent (empty_set); in a plan that only reads, nothing found is the answer: the run ends completed with a total of 0 and a note of what the list holds for the field the condition was on. When a later write needs what an earlier one returns (create a folder, then move every report into it), the run stops for a second confirmation after the first write; between_stages says what has been sent, what has not, and how to go on, and what the first write created stays if the rest fails or is never confirmed. Continue a run with its run_id: answers for a question it stopped on (the person's choice, as a candidate token; the only answer accepted once a write has been sent), confirm, continue after a pause, for a new confirmation when one has expired, or after a stop at failure_limit for a confirmation of the records not yet sent (no other stopped or failed run can be continued), discard to drop a confirmation the person does not agree to (nothing in it is sent), or read to page through held records and results. When a question carries answer_forms.clarify, the user's words did not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply in said. Never choose the value yourself, and never put your own words in said.",
+      "description": "Carry out a plan from operation_plan once it has no questions: start it with the plan's plan_sha256 and the same goal and answers. Plans are not stored: the server plans again from the goal and answers and starts only when the result matches plan_sha256, so sending them again is expected. The server reads every list it needs, matches what the person named, passes values from step to step and repeats steps for each selected record; you see the plan's progress, any question it stops on, and the result, not the intermediate data. It stops and asks when a name matches no record or several, and it never picks for the person. Before any write it stops with a confirmation listing exactly what will be written, to which targets by name and, for a set, how many and which; show that to the person and pass the confirmation's digest only after they agree. Writes are sent once and never resent; for a set they run one record at a time and the run stops at the first one that does not complete; a write the service only accepts, with nothing that reports when it finishes, is reported as accepted and the run goes on. When the person said in their own words to carry on past records that fail, pass the confirmation's skip_failures digest instead: a record the service refuses is then passed over and reported, an uncertain outcome still stops the run, and so do several refused records in a row. A set's result gives counts and not_completed, with details available through read. Record and file sets are checked, reviewed, and sent in batches under one run_id. Continue when paused. Page through the full confirmation with read {confirmation: true} and next_offset before asking the person to approve the stage. Use read {targets: true} for a record set’s selected targets and read {evidence: true} for in-kind and outside-list proof. A set that no record meets stops a plan that writes before anything is sent (empty_set); in a plan that only reads, nothing found is the answer: the run ends completed with a total of 0 and a note of what the list holds for the field the condition was on. When a later write needs what an earlier one returns (create a folder, then move every report into it), the run stops for a second confirmation after the first write; between_stages says what has been sent, what has not, and how to go on, and what the first write created stays if the rest fails or is never confirmed. Continue a run with its run_id: answers for a question it stopped on (the person's choice, as a candidate token; the only answer accepted once a write has been sent), confirm, continue after a pause, for a new confirmation when one has expired, or after a stop at failure_limit for a confirmation of the records not yet sent (no other stopped or failed run can be continued), discard to drop a confirmation the person does not agree to (nothing in it is sent), or read to page through held records and results. When a question carries answer_forms.clarify, the user's words did not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply in said. Never choose the value yourself, and never put your own words in said.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -411,6 +443,38 @@
                           "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment the person stated as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "folder"
+                      ],
+                      "properties": {
+                        "folder": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A folder the person named in the staging area for files to send, including its subfolders. Available where the question offers set_of_files."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "files"
+                      ],
+                      "properties": {
+                        "files": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": "Files the person named in the staging area for files to send. Available where the question offers set_of_files."
+                        }
+                      }
                     }
                   ]
                 },
@@ -502,8 +566,17 @@
               "not_completed": {
                 "const": true
               },
+              "evidence": {
+                "const": true,
+                "description": "Page through in-kind reports and outside-list proof for a record-set run."
+              },
+              "targets": {
+                "const": true,
+                "description": "Page through a record-set run's selected targets, including parent scope, withholding, and the request item each target belongs to."
+              },
               "confirmation": {
-                "const": true
+                "const": true,
+                "description": "Page through the pending confirmation's requests, including reviewed file paths, sizes, SHA-256 digests, and targets for a file set."
               },
               "offset": {
                 "type": "integer",

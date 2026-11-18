@@ -1,5 +1,5 @@
-import type { Plan, PlanRequest, Question } from "../planning/index.js";
-import type { ComposedInvocation, InvocationContinuation, InvocationStatus, ReadStop } from "../ports/index.js";
+import type { Plan, PlanRequest, Question, SetCondition } from "../planning/index.js";
+import type { ComposedInvocation, InvocationContinuation, InvocationStatus, LocalFile, ReadStop } from "../ports/index.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import type { IdentitySource, ListEntry } from "../sources/index.js";
 
@@ -190,10 +190,11 @@ export interface OuterRecord {
 export interface RunItem {
   readonly index: number;
   readonly name: string;
+  readonly localFile?: LocalFile;
   readonly record?: unknown;
   readonly identity?: JsonValue;
   readonly outer?: OuterRecord;
-  readonly batch?: { readonly records: readonly unknown[]; readonly identities: readonly JsonValue[]; readonly names: readonly string[] };
+  readonly batch?: { readonly records: readonly unknown[]; readonly identities: readonly JsonValue[]; readonly names: readonly string[]; readonly indices?: readonly number[] };
   readonly batch_for?: string;
   readonly withheld?: string;
   readonly steps: Map<string, StepResult>;
@@ -207,10 +208,78 @@ export interface PendingWrite {
   readonly accepted_only?: true;
 }
 
+export interface ReviewedWrite {
+  readonly step: string;
+  readonly item: number;
+  readonly sha256: string;
+  readonly review_sha256: string;
+  readonly request: JsonObject;
+  readonly targetProof?: string;
+  readonly files: readonly JsonObject[];
+  readonly after?: string;
+  readonly accepted_only?: true;
+}
+
+export interface ReviewedStage {
+  phase: "inventory" | "review" | "send";
+  cursor: number;
+  onceDone: boolean;
+  preparing?: { readonly key: string; readonly state: object };
+  digest: string;
+  nextWriteAt: number;
+  reviewed: ReviewedWrite[];
+  readonly requestCounts: Map<string, number>;
+  readonly approved: Map<string, ReviewedWrite>;
+}
+
+export interface FileRun extends ReviewedStage {
+  inventory?: { readonly scan: AsyncGenerator<LocalFile | undefined>; readonly found: Map<string, LocalFile> };
+  batchEnd: number;
+  totalBytes: number;
+  readonly fileSample: { step: string; file: JsonObject }[];
+  fileSampleBytes: number;
+}
+
+export interface RecordRun extends ReviewedStage {
+  phase: "review" | "send";
+  readonly targetItems: ReadonlyMap<number, RunItem>;
+  readonly changedItems: Set<RunItem>;
+  readonly evidence: string;
+}
+
+export interface NestedSelectionProgress {
+  cursor: number;
+  readonly owners: OuterRecord[];
+  readonly reads: ListRead[];
+  readonly readFor: OuterRecord[];
+  readonly found: { records: unknown[]; where: readonly SetCondition[]; undecided: string[]; excluded: Excluded[] };
+}
+
+export interface ChildMatchProgress {
+  cursor: number;
+  readonly kept: unknown[];
+  readonly seen: unknown[];
+  readonly parents: Parent[];
+  reported?: true;
+}
+
+export interface RecordConditionProgress {
+  cursor: number;
+  readonly targets: Map<unknown, JsonValue>;
+}
+
+export interface OffsetReadProgress {
+  readonly records: unknown[];
+  skip: number;
+  pages: number;
+  status?: number;
+}
+
 export interface Confirmation {
   readonly digest: string;
   readonly expires: number;
   readonly writes: readonly PendingWrite[];
+  readonly reviewed?: readonly ReviewedWrite[];
   readonly skip_digest?: string;
 }
 
@@ -245,6 +314,12 @@ export interface RunState {
   readonly unlisted: WeakMap<object, OutsideList>;
   withheld: Withheld[];
   items?: RunItem[];
+  fileRun?: FileRun;
+  recordRun?: RecordRun;
+  nestedSelection?: NestedSelectionProgress;
+  childMatches?: Map<string, ChildMatchProgress>;
+  recordConditions?: Map<string, RecordConditionProgress>;
+  offsetReads?: Map<string, OffsetReadProgress>;
   once?: RunItem;
   chosen: Chosen[];
   confirmed: Map<string, PendingWrite>;

@@ -27,11 +27,8 @@
     " satisfy the stated conditions, so nothing was sent.",
     ""
   ],
-  "set_too_large": [
-    "The selection holds ",
-    " records, more than the ",
-    " one run writes to. Nothing was sent; narrow the conditions or split the request."
-  ],
+  "record_batch_pause": "Paused at a record batch boundary. Continue this run to process the next batch. No earlier writes are resent.",
+  "record_review_changed": "The request or its target evidence changed after review. The request was not sent.",
   "requires_excluded": [
     "Records left out because the operation accepts only records whose ",
     " is one of ",
@@ -99,6 +96,8 @@
     "), so the condition on it could not be checked for that record: ",
     " If the list does not apply to that kind of record, state the condition only for records it applies to, or leave it out."
   ],
+  "file_inventory_pause": "Paused while checking the staged selection. Continue this run to scan more entries.",
+  "file_batch_pause": "Paused at a file batch boundary. Continue this run to process the next batch. No earlier writes are resent.",
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
   "not_sent_limit": [
@@ -731,6 +730,7 @@
     "}, or run again with max_items. Do not conclude that a record is missing from the ones shown here."
   ],
   "repeated_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record the list was read for.",
+  "file_review_rest": "Read all reviewed requests with read {\"confirmation\": true} and follow next_offset to finish reviewing this stage before confirming.",
   "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
   "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",
   "message_cut": " …",

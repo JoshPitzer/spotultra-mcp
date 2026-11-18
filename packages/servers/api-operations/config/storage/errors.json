@@ -15,6 +15,7 @@
     "code": "file_reference_invalid",
     "message": "The file does not exist in the folder for files to send, or cannot be read. Give its path inside that folder, relative to it or absolute; spotultra_status shows the folder under files_to_send."
   },
+  "file_changed": "The staged file changed while it was being opened.",
   "file_outside": {
     "code": "file_reference_invalid",
     "message": "The file is outside the folder for files to send, or reaches outside it through a link or a parent folder. Only files inside that one folder are read, and nothing else under spotultra-data (not the installed corpus, the user folder or the downloads); spotultra_status shows the folder under files_to_send. Copy the file into it first."

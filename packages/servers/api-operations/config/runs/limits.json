@@ -17,7 +17,20 @@
   "offset_page_size": 1000,
   "throttle_max_retries": 3,
   "throttle_max_wait_ms": 30000,
-  "max_set_size": 200,
+  "record_batch": {
+    "work_items": 256,
+    "review_preview_bytes": 8192,
+    "manifest_page_bytes": 65536
+  },
+  "file_batch": {
+    "inventory_entries": 4096,
+    "work_bytes": 33554432,
+    "file_overhead_bytes": 131072,
+    "result_bytes": 8192,
+    "review_preview_bytes": 8192,
+    "confirmation_files_bytes": 16384,
+    "manifest_page_bytes": 65536
+  },
   "max_list_reads": 500,
   "in_kind_max_reads": 50,
   "max_values_seen": 20,
