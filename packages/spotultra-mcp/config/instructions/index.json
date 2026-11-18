@@ -114,6 +114,57 @@
       ]
     },
     {
+      "name": "servers/rest-api/plans/answers",
+      "description": "Every answer form in detail. Load when a question's `answer_forms` is unclear, or the plan has `optional`, `proposed`, `one_of`, `clarify` or `written_lists`."
+    },
+    {
+      "name": "servers/rest-api/plans/principals",
+      "description": "People, groups and service principals. Load on a question about `principal.type` or `principal.id`, a `lookup`, or when the directory lookup is not enabled.",
+      "related": [
+        "servers/fabric-core"
+      ]
+    },
+    {
+      "name": "servers/rest-api/plans/sets",
+      "description": "Sets and their conditions. Load when a question's `answer_forms` has `set`, or the plan offers `read_conditions`."
+    },
+    {
+      "name": "servers/rest-api/plans/sets/values",
+      "description": "Several values, exclusions and part of a text. Load when a condition lists `any_of`, `none_of`, `starts_with`, `ends_with` or `contains`."
+    },
+    {
+      "name": "servers/rest-api/plans/sets/dates-and-missing",
+      "description": "Date and number bounds and missing values. Load when a condition lists `before`, `after`, `below` or `above`, or the user said \"has no\", \"without\" or \"never\"."
+    },
+    {
+      "name": "servers/rest-api/plans/sets/child-lists",
+      "description": "Conditions on a list read for each record, including `none`. Load when a condition's `compare` is `child_list`."
+    },
+    {
+      "name": "servers/rest-api/plans/sets/nested",
+      "description": "A set inside a set. Load when two inputs take `set`, or the plan shows `read_for_each_record_of`."
+    },
+    {
+      "name": "servers/rest-api/plans/copy-content",
+      "description": "Content copied from an earlier operation. Load when `proposed` has an entry with `content`."
+    },
+    {
+      "name": "servers/rest-api/plans/files",
+      "description": "A value or request body taken from a file, and sets of files. Load when `answer_forms` has `file` or `set_of_files`, or an input is `body:$root`."
+    },
+    {
+      "name": "servers/rest-api/plans/stages",
+      "description": "Runs that confirm twice. Load when the plan's set has `once`, a lookup has `after`, or a run carries `between_stages`."
+    },
+    {
+      "name": "servers/rest-api/plans/run",
+      "description": "Starting a run, stop questions and candidates, reading a confirmation, `discard`. Load before starting `operation_run`."
+    },
+    {
+      "name": "servers/rest-api/plans/run/outcomes",
+      "description": "`skip_failures`, `failure_limit`, `accepted`, `not_completed`, paging, and paused, stopped or failed runs. Load for a set write, or when a run did not complete."
+    },
+    {
       "name": "servers/rest-api/corpus-updates",
       "description": "Keeping this installation's operations corpus current: when to check its repository for a newer commit, how to apply an update, and what to tell the user. Load when spotultra_status says a corpus check is due or an update was found, or when the user asks whether the operations are current."
     },

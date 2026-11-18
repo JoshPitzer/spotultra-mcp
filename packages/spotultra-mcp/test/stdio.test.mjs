@@ -132,6 +132,29 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   const index = JSON.parse(await readFile(new URL("../config/instructions/index.json", import.meta.url), "utf8"));
   const listed = (await client.listTools()).tools.find((tool) => tool.name === settings.tools.instructions.name);
   assert.deepEqual(listed.inputSchema.properties.topic.enum, index.topics.map((entry) => entry.name));
+  const configured = settings.tools.instructions.input_schema.properties.topics;
+  assert.deepEqual(listed.inputSchema.properties.topics, configured);
+  assert.equal(listed.inputSchema.properties.topics.type, "array");
+  assert.equal(listed.inputSchema.properties.topics.items.enum, undefined);
+  const pages = async (args) => client.callTool({ name: settings.tools.instructions.name, arguments: args });
+  const writes = (await pages({ topic: "calling/writes" })).content[0].text;
+  const several = await pages({ topics: ["servers/power-bi/authoring", "servers/power-bi"] });
+  assert.notEqual(several.isError, true);
+  assert.equal(several.content.length, 1);
+  assert.equal(several.content[0].text, `${leaf}\n${branch}`);
+  assert.equal((await pages({ topic: "calling/writes", topics: ["servers/power-bi", "calling/writes", "servers/power-bi"] })).content[0].text, `${writes}\n${branch}`);
+  assert.equal((await pages({ topics: ["calling/writes"] })).content[0].text, writes);
+  const unknownMessage = (topic) => settings.tools.instructions.unknown_topic.replaceAll("{topic}", topic);
+  const topLevel = index.topics.map((entry) => entry.name).filter((name) => !name.includes("/"));
+  const mixed = await pages({ topics: ["servers/power-bi", "lakehouse-create", "setup"] });
+  assert.equal(mixed.isError, true);
+  assert.deepEqual(JSON.parse(mixed.content[0].text), { error: { code: "instruction_topic_unknown", message: unknownMessage("lakehouse-create"), details: { topics: topLevel, unknown: ["lakehouse-create", "setup"] } } });
+  const single = await pages({ topics: ["lakehouse-create"] });
+  assert.equal(single.isError, true);
+  assert.deepEqual(JSON.parse(single.content[0].text), { error: { code: "instruction_topic_unknown", message: unknownMessage("lakehouse-create"), details: { topics: topLevel } } });
+  const crowded = await pages({ topics: Array.from({ length: configured.maxItems + 1 }, () => "calling/writes") });
+  assert.equal(crowded.isError, true);
+  assert.equal(crowded.content[0].text, `Input validation error: Invalid arguments for tool ${settings.tools.instructions.name}: data/topics must NOT have more than ${configured.maxItems} items`);
 });
 
 test("the status tool reports a restart when setup changed after the server started", async (t) => {

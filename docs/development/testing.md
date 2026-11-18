@@ -15,6 +15,8 @@ The test script compiles and bundles first, then uses Node 26's built-in runner.
 
 On 2026-11-13, after the onboarding command, status entry and instructions notice were added, the application, authentication, gateway and upstream suites passed 147 tests with zero failures, cancellations or skips. After login was changed to report the failing resource and keep the resources that signed in, the same suites passed 149 tests. After `spotultra_status` and `spotultra_instructions` were added and the startup instructions made fixed, they passed 150 tests. This run used temporary directories and local listeners only.
 
+`packages/spotultra-mcp/test/stdio.test.mjs` also covers `topics` on `spotultra_instructions`: several pages in one call equal the single-topic pages joined by a blank line, `topic` comes first and a repeated name appears once, an unknown name in `topics` refuses the whole call with `instruction_topic_unknown` (with `details.unknown` when several topics were asked) while an unknown `topic` is refused by input validation as before, the advertised schema has `maxItems` and no enum on the items, and the SDK refuses more than `maxItems` names.
+
 Since [0005](../decisions/0005-corpus-driven-api-operations.md) the `api-operations` package had no tests. On 2026-11-13, with the planned chains of [0008](../decisions/0008-planned-operation-chains.md), it gained 62, under `packages/servers/api-operations/test/`:
 
 | File | Coverage |

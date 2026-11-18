@@ -1,7 +1,7 @@
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { GatewayError, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { renderPage } from "../instructions/pages.js";
+import { renderPages } from "../instructions/pages.js";
 
 export interface ServerServices {
   readonly instructions?: string;
@@ -18,7 +18,7 @@ export function errorResult(error: unknown): JsonObject {
 function topicSchema(configuration: ApplicationConfiguration): JsonObject {
   const schema = structuredClone(configuration.settings.tools.instructions.input_schema);
   const properties = schema.properties;
-  if (!isObject(properties) || !isObject(properties.topic)) throw new GatewayError("configuration_invalid", "The instructions tool schema must declare a topic property.");
+  if (!isObject(properties) || !isObject(properties.topic) || !isObject(properties.topics)) throw new GatewayError("configuration_invalid", "The instructions tool schema must declare topic and topics properties.");
   properties.topic.enum = configuration.instructions.topics.map((page) => page.name);
   return schema;
 }
@@ -57,11 +57,11 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
   const pages = settings.tools.instructions;
   server.registerTool(pages.name, {
     description: pages.description,
-    inputSchema: fromJsonSchema<{ topic?: string }>(topicSchema(configuration)),
+    inputSchema: fromJsonSchema<{ topic?: string; topics?: string[] }>(topicSchema(configuration)),
     annotations: pages.annotations,
   }, async (request) => {
     try {
-      return { content: [{ type: "text", text: renderPage(configuration, request.topic) }] };
+      return { content: [{ type: "text", text: renderPages(configuration, [...new Set([...(request.topic === undefined ? [] : [request.topic]), ...(request.topics ?? [])])]) }] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };
     }

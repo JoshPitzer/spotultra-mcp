@@ -5,14 +5,14 @@ Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Pow
 Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Microsoft Learn documentation server (sent no sign-in), and a catalog of Fabric, Power BI and OneLake REST operations. It has three tools:
 
 - `spotultra_status`: is the MCP operational, and if not, what to do. Call it first in a session.
-- `spotultra_instructions`: this guidance on the servers behind the gateway. No `topic` returns this page; a `topic` returns that one page.
+- `spotultra_instructions`: this guidance on the servers behind the gateway. No `topic` returns this page; `topic` returns one page, `topics` several in one call.
 - `spotultra_gateway`: finds and calls the tools of those servers.
 
 ## How to use this guidance
 
-- `topic` accepts only the names in the tool's own list of allowed values; every page also lists its next topics. A product, operation, workspace or item name is never a topic.
-- Load only what the request needs, and keep what you loaded for the rest of the session.
-- A page ends with its next topics, the related topics worth loading with it, and the way back up. The deepest pages cover one server.
+- Topic names are only the tool's allowed values for `topic`; a product, operation, workspace or item name is never a topic.
+- Load only what the request needs, all at once when you can, and keep it for the session.
+- A page ends with its next topics, the related topics worth loading with it, and the way back up. The deepest pages cover one server or one part of a guide.
 
 ## For any request
 

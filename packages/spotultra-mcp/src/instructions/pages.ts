@@ -17,11 +17,16 @@ export function programFor(configuration: ApplicationConfiguration): string {
   return `${configuration.settings.onboarding.server.command} ${configuration.entry_path}`;
 }
 
+function unknownTopic(configuration: ApplicationConfiguration, topic: string, unknown?: readonly string[]): GatewayError {
+  const topics = childrenOf(configuration.instructions, undefined).map((candidate) => candidate.name);
+  return new GatewayError("instruction_topic_unknown", fill(configuration.settings.tools.instructions.unknown_topic, { topic }), unknown === undefined ? { topics } : { topics, unknown: [...unknown] });
+}
+
 export function renderPage(configuration: ApplicationConfiguration, topic?: string): string {
   const set = configuration.instructions;
   const labels = configuration.settings.tools.instructions;
   const page = topic === undefined ? undefined : set.topics.find((candidate) => candidate.name === topic);
-  if (topic !== undefined && page === undefined) throw new GatewayError("instruction_topic_unknown", fill(labels.unknown_topic, { topic }), { topics: childrenOf(set, undefined).map((candidate) => candidate.name) });
+  if (topic !== undefined && page === undefined) throw unknownTopic(configuration, topic);
   const values = { program: programFor(configuration) };
   const parts = page === undefined ? [fill(set.content, values).trim()] : [`# ${page.name}`, fill(page.content, values).trim()];
   const children = childrenOf(set, topic);
@@ -33,6 +38,14 @@ export function renderPage(configuration: ApplicationConfiguration, topic?: stri
     parts.push(`${labels.parent_label} ${parent === undefined ? labels.first_page_label : `\`${parent}\``}`);
   }
   return `${parts.join("\n\n")}\n`;
+}
+
+export function renderPages(configuration: ApplicationConfiguration, topics: readonly string[]): string {
+  if (topics.length <= 1) return renderPage(configuration, topics[0]);
+  const unknown = topics.filter((topic) => !configuration.instructions.topics.some((page) => page.name === topic));
+  const [first] = unknown;
+  if (first !== undefined) throw unknownTopic(configuration, first, unknown);
+  return topics.map((topic) => renderPage(configuration, topic)).join("\n");
 }
 
 export function renderSequence(set: InstructionSet, values: Readonly<Record<string, string>>): string {
