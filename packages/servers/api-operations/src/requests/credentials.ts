@@ -9,6 +9,12 @@ import { RequestCompositionError, type SensitiveInputBindings } from "./types.js
 const errors = requestsConfig.errors;
 const controlCharacters = pattern(shared.patterns.control_characters);
 const bindingName = pattern(requestsConfig.credentials.binding_name);
+const literal = requestsConfig.credentials.literal;
+const secretMember = pattern(literal.secret_member);
+const entryLists: ReadonlySet<string> = new Set(literal.entry_lists);
+const entryLabels: ReadonlySet<string> = new Set(literal.entry_labels);
+const insignificant: ReadonlySet<string> = new Set(literal.json.whitespace);
+const textEncoding = shared.text.encoding as BufferEncoding;
 
 export interface ResolvedCredential {
   readonly path: string;
@@ -48,6 +54,50 @@ function pathValues(values: object, path: string): readonly unknown[] {
   return [];
 }
 
+function empty(value: unknown): boolean {
+  return value === null || value === "" || Array.isArray(value) && value.length === 0 || isPlainJsonObject(value) && dataKeys(value).length === 0;
+}
+
+function compact(text: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (const character of text) {
+    if (inString) {
+      out += character;
+      if (escaped) escaped = false;
+      else if (character === literal.json.escape) escaped = true;
+      else if (character === literal.json.quote) inString = false;
+    } else if (!insignificant.has(character)) {
+      if (character === literal.json.quote) inString = true;
+      out += character;
+    }
+  }
+  return out;
+}
+
+function secretFreeEntry(entry: unknown): boolean {
+  if (!isPlainJsonObject(entry)) return false;
+  return dataKeys(entry).every((key) => {
+    const value = readOwnDataValue(entry, key).value;
+    if (key === literal.entry_label) return typeof value === "string" && entryLabels.has(value);
+    if (key === literal.entry_value) return empty(value);
+    return false;
+  });
+}
+
+export function secretFreeCredential(value: unknown, maxBytes: number): boolean {
+  if (typeof value !== "string" || Buffer.byteLength(value, textEncoding) > maxBytes) return false;
+  let parsed: unknown;
+  try { parsed = JSON.parse(value); } catch { return false; }
+  if (!isPlainJsonObject(parsed) || JSON.stringify(parsed) !== compact(value)) return false;
+  return dataKeys(parsed).every((key) => {
+    const member = readOwnDataValue(parsed, key).value;
+    if (entryLists.has(key)) return member === null || member === "" || Array.isArray(member) && member.every(secretFreeEntry);
+    return secretMember.test(key) && empty(member);
+  });
+}
+
 export function validateCredentialInputs(contract: LoadedOperationContract, values: Record<string, unknown>): void {
   const unsupported = contract.unsupportedCredentialInputs ?? [];
   if (unsupported.some((entry) => entry.required || pathValues(values, entry.path).length > 0)) throw new RequestCompositionError(errors.sensitive_input_unsupported);
@@ -69,6 +119,7 @@ export function resolveCredentials(contract: LoadedOperationContract, values: Re
     const found = readOwnDataValue(values, address(LOCATIONS.body, member.name));
     if (!found.present && !member.required) continue;
     const name = found.value;
+    if (found.present && !(typeof name === "string" && bindingName.test(name)) && secretFreeCredential(name, member.credentialInput.maxDecodedBytes)) continue;
     const bytes = typeof name === "string" && bindingName.test(name) ? bindings?.resolve(name) : null;
     if (!bytes?.length || bytes.length > member.credentialInput.maxDecodedBytes) throw new RequestCompositionError(errors.credential_binding_unavailable);
     resolved.push({ path: member.name, bytes: Uint8Array.from(bytes), binding: name as string });

@@ -19,7 +19,7 @@
   ],
   "credential_ask": [
     "",
-    " is a credential. Spotultra MCP never takes a credential in an answer, never shows one and never encrypts one, so do not ask the person for it and do not pass it. It can be sent only from a credential binding the person has set up on their own machine, which holds the value already in the form the service takes; the answer is then the binding's name. For a gateway connection or data source that form is the credentials encrypted with the gateway's public key, which this MCP cannot produce. Unless the person says they have such a binding, tell them this cannot be done here and that the connection or data source is made in the Fabric or Power BI portal; once it exists it can be used by name."
+    " is a credential. Spotultra MCP never takes a credential in an answer, never shows one and never encrypts one, so do not ask the person for it and do not pass it. A password, key, token, secret or credentialData value in it can be sent only from a credential binding the person has set up on their own machine, which holds the value already in the form the service takes; the answer is then the binding's name. A value that carries none of them, such as {\"credentialData\":[]} for single sign-on, is given as it is. For a gateway connection or data source that form is the credentials encrypted with the gateway's public key, which this MCP cannot produce. Unless the person says they have such a binding, tell them this cannot be done here and that the connection or data source is made in the Fabric or Power BI portal; once it exists it can be used by name."
   ],
   "person_ask_form": [
     " The source says of it: ",
