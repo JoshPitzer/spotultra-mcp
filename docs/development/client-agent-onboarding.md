@@ -40,7 +40,7 @@ The pages live in [config/instructions/](../../packages/spotultra-mcp/config/ins
 
 | Layer | Example | Holds |
 | --- | --- | --- |
-| First page | no topic | The three tools, how to use the guidance, and the three steps for any request. Kept short. |
+| First page | no topic | The three tools, how to use the guidance, and the steps for any request. Kept short. |
 | Topic | `servers`, `calling`, `troubleshooting` | `servers` maps what the user wants to a `server_id` and a topic. |
 | Subtopic | `servers/power-bi`, `servers/data-engines`, `servers/item-servers`, `calling/writes` | A group of related servers and how to choose among them, or one part of calling. |
 | Leaf | `servers/power-bi/query`, `servers/data-engines/eventhouse`, `servers/item-servers/activator` | One server: observed tools, requirements, order of use, pitfalls. |

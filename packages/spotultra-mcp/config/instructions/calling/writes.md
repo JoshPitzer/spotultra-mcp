@@ -8,6 +8,6 @@ Many tools can change or delete the user's Microsoft resources. Before a call th
 
 Deleting a workspace, an item or a rule cannot be undone here. Starting an Activator rule or an Operations Agent can send messages or take actions outside Fabric.
 
-A planned REST run (`servers/rest-api/plans`) stops with its own confirmation of exactly what it will write. Show that confirmation as the request in step 2, and confirm it only after the user's yes.
+A planned REST run (`servers/rest-api/plans`) stops with its own confirmation of exactly what it will write. Show that confirmation as the request in step 2, and confirm it only after the user has seen it and agreed; a request or work order does not stand in for that yes.
 
 Your MCP client sees one gateway tool, so its own per-tool approval settings cannot tell a read from a write. That judgement is yours.

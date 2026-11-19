@@ -112,7 +112,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   assert.equal(report.data_state, "not_set_up");
   assert.equal(report.sign_in_option, undefined);
   const first = (await client.callTool({ name: settings.tools.instructions.name, arguments: {} })).content[0].text;
-  assert.ok(first.length < 2500);
+  assert.ok(first.length < 3100);
   assert.match(first, /- `servers`: /u);
   assert.match(first, /- `calling`: /u);
   assert.ok(!first.includes("servers/power-bi"));
