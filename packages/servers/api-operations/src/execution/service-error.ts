@@ -69,7 +69,11 @@ export function attachedServiceError(response: LifecycleResponse, limits: Operat
   return serviceError(response, limits.json_max_depth, settings.attached_text_max_bytes);
 }
 
+export function refusedServiceError(response: LifecycleResponse, limits: OperationExecutorLimits): Readonly<Record<string, unknown>> {
+  return serviceError(response, limits.json_max_depth, limits.result_max_bytes);
+}
+
 export function unmatchedResponse(response: LifecycleResponse, limits: OperationExecutorLimits): OperationExecutorError {
   if (!errorStatus(response.status)) return new OperationExecutorError(codes.response_contract_violation, { actual_http_status: response.status });
-  return new OperationExecutorError(codes.api_error_response, serviceError(response, limits.json_max_depth, limits.result_max_bytes));
+  return new OperationExecutorError(codes.api_error_response, refusedServiceError(response, limits));
 }

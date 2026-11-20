@@ -125,7 +125,7 @@ test("control 2: the token reaches only the wire, inside the declared field, and
   assert.deepEqual(again.request, composed.request);
 });
 
-test("control 2: a reply that repeats the token is scrubbed, and an error never carries Microsoft's text", async (t) => {
+test("control 2: a reply that repeats the token is scrubbed, and an error carries Microsoft's text without the token", async (t) => {
   const { compose, send, state } = await setup(t, accepted);
   const exported = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
   assert.equal(exported.error, undefined, JSON.stringify(exported));
@@ -137,8 +137,15 @@ test("control 2: a reply that repeats the token is scrubbed, and an error never 
   const refused = await send(failed.digest);
   assert.equal(refused.error.code, "sql_token_service_refused");
   assert.equal(refused.http_status, 400);
-  assert.equal(JSON.stringify(refused).includes("MICROSOFT-OWN-TEXT"), false);
+  assert.equal(refused.request_attempted, true);
+  assert.equal(refused.error_message, `MICROSOFT-OWN-TEXT ${sqlTokenSend.withheld}`);
   assert.equal(leaks(refused), false);
+  state.reply = () => new Response(new Uint8Array([0xff, 0xfe, 0xfd]), { status: 400, headers: { "content-type": "application/json" } });
+  const binary = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
+  const opaque = await send(binary.digest);
+  assert.equal(opaque.error.code, "sql_token_service_refused");
+  assert.equal(opaque.http_status, 400);
+  assert.equal(opaque.error_text, undefined);
   state.reply = () => new Response(`plain ${SQL}`, { status: 200, headers: { "content-type": "text/plain" } });
   const odd = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
   const unreadable = await send(odd.digest);
@@ -367,23 +374,26 @@ test("item 2: a paginated export identity must give username with the fill, a Po
   assert.equal(sent.length, 0);
 });
 
-test("item 2: a filled failure names Microsoft's error code only when it is one of the listed token-free codes", async (t) => {
+test("item 2: a filled failure returns Microsoft's code, message and body with every copy of the token withheld", async (t) => {
   const { compose, send, state } = await setup(t, accepted);
-  const listed = sqlTokenSend.service_codes[0];
-  state.reply = () => json({ error: { code: listed, message: `MICROSOFT-OWN-TEXT ${SQL}` } }, 400);
-  const first = await compose("power-bi/127", update(marker));
-  const known = await send(first.digest);
-  assert.equal(known.error.code, "sql_token_service_refused");
-  assert.equal(known.error_code, listed);
-  assert.equal(JSON.stringify(known).includes("MICROSOFT-OWN-TEXT"), false);
-  for (const code of [`Bad ${SQL}`, "SomeOtherCode", { nested: SQL }]) {
-    state.reply = () => json({ error: { code, message: "MICROSOFT-OWN-TEXT" } }, 400);
+  for (const code of ["InvalidRequest", "SomeOtherCode", `Bad ${SQL}`]) {
+    state.reply = () => json({ error: { code, message: `MICROSOFT-OWN-TEXT ${SQL}` } }, 400, { "x-ms-error-code": SQL });
     const composed = await compose("power-bi/127", update(marker));
     const refused = await send(composed.digest);
-    assert.equal(refused.error_code, undefined, JSON.stringify(code));
+    assert.equal(refused.error.code, "sql_token_service_refused");
+    assert.equal(refused.error.message, sqlTokenSend.messages.service_refused);
+    assert.equal(refused.http_status, 400);
+    assert.equal(refused.request_attempted, true);
+    assert.equal(refused.error_code, code.split(SQL).join(sqlTokenSend.withheld));
+    assert.equal(refused.error_message, `MICROSOFT-OWN-TEXT ${sqlTokenSend.withheld}`);
+    assert.equal(refused.error_text.includes("MICROSOFT-OWN-TEXT"), true);
     assert.equal(leaks(refused), false);
-    assert.equal(JSON.stringify(refused).includes("MICROSOFT-OWN-TEXT"), false);
   }
+  state.reply = () => new Response(null, { status: 400, headers: { "x-ms-error-code": `Header ${SQL}` } });
+  const empty = await compose("power-bi/127", update(marker));
+  const headerOnly = await send(empty.digest);
+  assert.equal(headerOnly.error_code, `Header ${sqlTokenSend.withheld}`);
+  assert.equal(leaks(headerOnly), false);
 });
 
 test("item 2: a successful reply that holds the token is scrubbed before anything reads it", async (t) => {
