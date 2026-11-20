@@ -4,7 +4,7 @@ Make a single call when you already hold every input the operation needs. Plan i
 
 ## Before planning
 
-Establish what the user needs, in their own words. The plan carries it. Do not fill gaps with assumptions. A name, a value, a choice or a scope the user did not state is a question for the user, not a default.
+Establish what the user needs, in their own words. The plan carries it. Do not fill gaps with assumptions. A name, a value or a choice the user did not state is a question for the user, not a default.
 
 ## Planning
 

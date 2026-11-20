@@ -22,4 +22,8 @@ Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Mic
 4. A server bound to one item needs that item's IDs (`calling/item-context`). A call that creates, changes or deletes needs the user's yes first. A request or work order that already authorizes those writes is that yes, except for a planned run's confirmation, which the user must see and agree to (`calling/writes`).
 5. A write that Microsoft rejected, or a job that failed, did not take effect: fix the cause and send the corrected request. Only when an outcome is unclear, check the current state first.
 
+## Connections and workspaces
+
+Connections, gateway data sources and their credentials are managed outside workspaces, not inside them. When a report, model or other workspace item needs a connection to run, treat that connection as part of the item. Work authorized in a workspace covers creating, binding and setting credentials on the connections its items need. Decide by which item the connection is for, not by where it is stored. If a connection is also used by items outside the authorized work, change it only with the user's yes.
+
 Tool names on these pages were observed in November 2026. The live result of a gateway search or describe is always the authority; never call a tool name you have not seen in a live result this session.
