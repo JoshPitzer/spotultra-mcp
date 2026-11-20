@@ -54,6 +54,17 @@
       }
     },
     {
+      "key": "sql",
+      "name": "Azure SQL Database",
+      "app_id": "022907d3-0f1b-48f7-badc-1ba6abab6d66",
+      "scopes": {
+        "user": [
+          "user_impersonation"
+        ],
+        "admin": []
+      }
+    },
+    {
       "key": "graph",
       "name": "Microsoft Graph",
       "app_id": "00000003-0000-0000-c000-000000000000",

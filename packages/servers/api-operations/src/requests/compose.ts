@@ -6,6 +6,7 @@ import { requestsConfig } from "./config.js";
 import { scalarText } from "./json.js";
 import { resolveRequestSlots } from "./slots.js";
 import { RequestCompositionError, type ComposeRequestInput, type ComposedOperationRequest } from "./types.js";
+import { placeholderCount, placeholderRefused, withSqlTokenSets } from "./sql-token.js";
 import { requestValues } from "./values.js";
 
 const { path: pathText, query: queryText, headers: headerText } = requestsConfig.wire;
@@ -23,7 +24,7 @@ function isDotSegment(text: string): boolean {
 
 export function composeRequest(input: ComposeRequestInput): ComposedOperationRequest {
   const slots = resolveRequestSlots(input.contract, input.enums, input.raw, input.wire_policy, input.fixed_query);
-  const values = requestValues(input, slots);
+  const values = requestValues({ ...input, values: withSqlTokenSets(input.contract, input.values) }, slots);
   let path = input.contract.path;
   const query: [string, string][] = [];
   const headers = Object.create(null) as Record<string, string>;
@@ -62,6 +63,7 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
     if (existing.length && (existing.length !== entries.length || existing.some((value, index) => value !== entries[index]))) throw new RequestCompositionError(errors.query_invalid);
     if (!existing.length) for (const value of entries) url.searchParams.append(key, value);
   }
+  if (placeholderCount(url.href) > 0 || Object.values(headers).some((value) => placeholderCount(value) > 0)) placeholderRefused();
   const body = composeBody(input, slots, values);
   if (body.content_type) {
     const existingName = Object.keys(headers).find((key) => key.toLowerCase() === shared.http.headers.content_type);
@@ -73,7 +75,8 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
   return {
     method: input.contract.method, url: url.href, headers: Object.freeze(headers),
     ...(body.wire === undefined ? {} : { body: body.wire }),
-    display: { method: input.contract.method, url: url.href, headers: Object.freeze({ ...headers }), body: body.preview },
+    display: { method: input.contract.method, url: url.href, headers: Object.freeze(body.sql_token === undefined ? { ...headers } : Object.fromEntries(Object.entries(headers).filter(([name]) => name !== outgoingHeaders.content_length))), body: body.preview },
     bound_values: Object.freeze(values), slots,
+    ...(body.sql_token === undefined ? {} : { sql_token: body.sql_token }),
   };
 }

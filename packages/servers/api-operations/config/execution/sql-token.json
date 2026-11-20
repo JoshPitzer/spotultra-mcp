@@ -1,0 +1,22 @@
+{
+  "resource": "sql",
+  "token": {
+    "source": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+    "flags": "u"
+  },
+  "withheld": "[withheld by Spotultra MCP]",
+  "messages": {
+    "identity_refused": "The signed-in user's Azure SQL token is filled only into a request made as the signed-in user, not as the application.",
+    "unavailable": "Spotultra MCP could not get the signed-in user's Azure SQL token from its sign-in. Check the sign-in status: the sql resource must be signed in.",
+    "too_large": "The signed-in user's Azure SQL token is larger than this input takes, so the request was not sent.",
+    "service_refused": "Microsoft refused the request that carried the signed-in user's Azure SQL token. Its own error text is not shown, because it could repeat the token: only the HTTP status, and Microsoft's error code when it is one of the fixed codes Spotultra MCP lists as holding no token, are.",
+    "response_refused": "Microsoft answered the request that carried the signed-in user's Azure SQL token in a form Spotultra MCP cannot check for the token, so the answer is not shown."
+  },
+  "service_codes": [
+    "BadRequest",
+    "DM_GWPipeline_Gateway_DataSourceAccessError",
+    "DM_GWPipeline_Gateway_InvalidConnectionCredentials",
+    "InvalidRequest",
+    "PowerBIEntityNotFound"
+  ]
+}

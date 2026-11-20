@@ -1,0 +1,9 @@
+{
+  "marker": "spotultra:sql-token",
+  "placeholder": "spotultra-sql-token-placeholder",
+  "says": "This input takes the signed-in user's Azure SQL access token. Spotultra MCP fills it in itself when the request is sent, from its own sign-in: give exactly the marker value here to ask for that, and never a token or any other value. The token is never shown to you, saved or returned, and the request preview shows only that it will be filled.",
+  "preview": { "sql_token": "filled by Spotultra MCP with the signed-in user's Azure SQL access token when the request is sent", "redacted": true },
+  "refused": "the signed-in user's Azure SQL token can be filled into this input only when the input holds exactly the marker value, and the other settings the operation declares for it hold",
+  "refused_message": ["The value given for ", " cannot be sent: ", "."],
+  "placeholder_refused": "a value given for this request holds the text Spotultra MCP uses to mark where the signed-in user's Azure SQL token goes"
+}

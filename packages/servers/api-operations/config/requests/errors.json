@@ -23,5 +23,7 @@
   "xml_policy_invalid": "request_xml_policy_invalid",
   "xml_invalid": "request_xml_invalid",
   "sensitive_input_unsupported": "sensitive_input_unsupported",
-  "credential_binding_unavailable": "credential_binding_unavailable"
+  "credential_binding_unavailable": "credential_binding_unavailable",
+  "credential_refused": "credential_refused",
+  "sql_token_refused": "sql_token_refused"
 }

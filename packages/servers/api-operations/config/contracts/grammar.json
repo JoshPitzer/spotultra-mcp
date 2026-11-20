@@ -219,7 +219,19 @@
     ],
     "credential_input": [
       "mode",
-      "max_decoded_bytes"
+      "max_decoded_bytes",
+      "sql_token"
+    ],
+    "sql_token": [
+      "encoding",
+      "template",
+      "sets",
+      "absent",
+      "present"
+    ],
+    "sql_token_set": [
+      "member",
+      "value"
     ],
     "concurrency": [
       "kind",
@@ -365,5 +377,6 @@
     "literal",
     "structural"
   ],
-  "multipart_part_name": "file"
+  "multipart_part_name": "file",
+  "sql_token_template_token": "{sql_token}"
 }

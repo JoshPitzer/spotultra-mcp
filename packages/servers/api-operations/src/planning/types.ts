@@ -142,6 +142,7 @@ export interface OptionalInput {
   readonly match?: readonly string[];
   readonly values?: readonly JsonValue[];
   readonly meanings?: Readonly<Record<string, readonly string[]>>;
+  readonly instruction?: string;
 }
 
 export interface PlanKin {
@@ -257,6 +258,7 @@ export interface ValueViolation {
   readonly code: string;
   readonly bound?: string;
   readonly expected?: string;
+  readonly withheld?: boolean;
 }
 
 export interface Fitted {
@@ -283,7 +285,10 @@ export interface PlanningForm {
   readonly accepted_only?: boolean;
   readonly selectable?: readonly string[];
   standIn?(member: string): JsonValue | undefined;
-  credential?(member: string): boolean;
+  credential?(member: string): string | undefined;
+  credentialInstruction?(member: string): string | undefined;
+  sqlToken?(member: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined;
+  instruction?(member: string): string | undefined;
 }
 
 export interface PlanningCorpus {

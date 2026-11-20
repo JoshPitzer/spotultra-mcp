@@ -7,7 +7,8 @@ import { requestsConfig } from "./config.js";
 import { resolveCredentials, validateCredentialInputs } from "./credentials.js";
 import { validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
 import { place } from "./json.js";
-import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
+import { placeholderCount, placeholderRefused, planSqlToken } from "./sql-token.js";
+import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation, type SqlTokenRequest } from "./types.js";
 import { serializeXml } from "./xml.js";
 
 const errors = requestsConfig.errors;
@@ -17,6 +18,7 @@ export interface RequestBody {
   readonly wire?: string | Uint8Array;
   readonly preview: unknown;
   readonly content_type?: string;
+  readonly sql_token?: SqlTokenRequest;
 }
 
 type ShownAs = ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined;
@@ -45,7 +47,8 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   }
   const preview = Object.create(null) as Record<string, unknown>;
   const wire = Object.create(null) as Record<string, unknown>;
-  const credentials = new Map(resolveCredentials(input.contract, values, input.bindings).map((entry) => [entry.path, entry]));
+  const token = planSqlToken(input.contract, values, slots, input.limits);
+  const credentials = new Map(resolveCredentials(input.contract, values, input.bindings, token.filled).map((entry) => [entry.path, entry]));
   let present = false;
   let rootBody: unknown;
   for (const slot of slots) {
@@ -55,8 +58,8 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
     present = true;
     if (slot.name === ADDRESS_ROOT) { rootBody = found.value; continue; }
     const credential = credentials.get(slot.name);
-    const displayValue = credential ? { binding: credential.binding, redacted: true, decoded_bytes: credential.bytes.length } : found.value;
-    const wireValue = credential ? new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(credential.bytes) : found.value;
+    const displayValue = token.preview.has(slot.key) ? token.preview.get(slot.key) : credential ? { binding: credential.binding, redacted: true, decoded_bytes: credential.bytes.length } : found.value;
+    const wireValue = token.wire.has(slot.key) ? token.wire.get(slot.key) : credential ? new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(credential.bytes) : found.value;
     if (!place(preview, slot.name, JSON.parse(JSON.stringify(displayValue)) as unknown) || !place(wire, slot.name, JSON.parse(JSON.stringify(wireValue)) as unknown)) throw new RequestCompositionError(errors.body_invalid);
   }
   if (!present && !bodyContract.required) return { preview: null };
@@ -71,6 +74,10 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   if (bodyContract.root.type === "object" && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
+  if (token.fills.length > 0 && xml || placeholderCount(text) !== token.fills.length) placeholderRefused();
   if (Buffer.byteLength(text, textEncoding) > (input.limits.max_body_bytes ?? input.limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
-  return { wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json) };
+  return {
+    wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
+    ...(token.fills.length === 0 ? {} : { sql_token: { fills: token.fills } }),
+  };
 }

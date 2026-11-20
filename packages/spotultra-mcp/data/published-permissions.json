@@ -1029,6 +1029,18 @@
       ]
     },
     {
+      "app_id": "022907d3-0f1b-48f7-badc-1ba6abab6d66",
+      "name": "Azure SQL Database",
+      "read_on": "2026-11-19",
+      "scopes": [
+        {
+          "value": "user_impersonation",
+          "type": "User",
+          "enabled": true
+        }
+      ]
+    },
+    {
       "app_id": "00000003-0000-0000-c000-000000000000",
       "name": "Microsoft Graph",
       "scopes": [

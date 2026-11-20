@@ -18,7 +18,7 @@ export interface ResolvedDescriptor extends Omit<RequestDescriptor, "enum_ref" |
   readonly values_closed?: boolean;
   readonly items?: ResolvedDescriptor;
   readonly members?: readonly ResolvedMember[];
-  readonly credential_input?: { readonly mode: "opaque_binding"; readonly max_decoded_bytes: number };
+  readonly credential_input?: { readonly mode: "opaque_binding" | "sql_token"; readonly max_decoded_bytes: number; readonly accepts?: string; readonly instruction?: string; readonly sql_token?: { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonScalar }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } };
 }
 
 export interface ResolvedMember extends ResolvedDescriptor {
@@ -58,12 +58,14 @@ export interface RequestViolation {
 export class RequestCompositionError extends Error {
   readonly code: string;
   readonly violations: readonly RequestViolation[];
+  readonly reason?: string;
 
-  constructor(code: string, violations: readonly RequestViolation[] = []) {
+  constructor(code: string, violations: readonly RequestViolation[] = [], reason?: string) {
     super(code);
     this.name = RequestCompositionError.name;
     this.code = code;
     this.violations = Object.freeze([...violations]);
+    if (reason !== undefined) this.reason = reason;
   }
 }
 
@@ -123,4 +125,14 @@ export interface ComposedOperationRequest {
   };
   readonly bound_values: Readonly<Record<string, unknown>>;
   readonly slots: readonly RequestSlot[];
+  readonly sql_token?: SqlTokenRequest;
+}
+
+export interface SqlTokenFill {
+  readonly overhead: number;
+  readonly limit: number;
+}
+
+export interface SqlTokenRequest {
+  readonly fills: readonly SqlTokenFill[];
 }

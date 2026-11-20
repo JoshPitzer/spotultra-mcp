@@ -1,4 +1,4 @@
-import { isObject, type JsonValue } from "../shared/json.js";
+import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
 import { interleave } from "../sources/index.js";
 import { planningConfig } from "./config.js";
 import { PlanRefusal, type Answer, type Goal, type PlanRequest, type Provenance } from "./types.js";
@@ -13,8 +13,8 @@ function invalid(field: string, detail: string): never {
   throw new PlanRefusal(errors.request_invalid.code, interleave(errors.request_invalid.parts, [field, detail]));
 }
 
-export function formInvalid(ref: string, reason: string): never {
-  throw new PlanRefusal(errors.form_invalid.code, interleave(errors.form_invalid.parts, [ref, reason]));
+export function formInvalid(ref: string, reason: string, details?: JsonObject): never {
+  throw new PlanRefusal(errors.form_invalid.code, interleave(errors.form_invalid.parts, [ref, reason]), details);
 }
 
 function said(value: unknown, ref: string): string | undefined {

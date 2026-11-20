@@ -51,14 +51,36 @@ export interface RequestDescriptor {
   readonly members?: readonly RequestMember[];
 }
 
+export interface SqlTokenSet {
+  readonly member: string;
+  readonly value: JsonScalar;
+}
+
+export interface SqlTokenDeclaration {
+  readonly encoding: "token" | "json_text";
+  readonly template?: unknown;
+  readonly sets: readonly SqlTokenSet[];
+  readonly absent: readonly string[];
+  readonly present: readonly string[];
+}
+
+export interface SqlTokenField {
+  readonly slot: string;
+  readonly within?: string;
+  readonly mode: "opaque_binding" | "sql_token";
+  readonly maxDecodedBytes: number;
+  readonly declaration: SqlTokenDeclaration;
+}
+
 export interface RequestMember extends RequestDescriptor {
   readonly name: string;
   readonly required: boolean;
   readonly recursive?: true;
 
   readonly credentialInput?: {
-    readonly mode: "opaque_binding";
+    readonly mode: "opaque_binding" | "sql_token";
     readonly maxDecodedBytes: number;
+    readonly sqlToken?: SqlTokenDeclaration;
   };
 }
 
@@ -291,6 +313,7 @@ export interface LoadedOperationContract {
   readonly concurrency?: EtagConcurrencyPolicy | null;
   readonly selectablePaths: readonly string[];
   readonly unsupportedCredentialInputs?: readonly UnsupportedCredentialInput[];
+  readonly sqlTokenFields?: readonly SqlTokenField[];
   readonly conditionalCredentialInputPaths?: readonly string[];
   readonly credentialMaterialWithheld?: readonly string[];
 }

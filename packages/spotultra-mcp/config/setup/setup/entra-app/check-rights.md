@@ -56,7 +56,15 @@ Do not ask the user whether they have the rights. Establish it with the Azure CL
 
    Expect {storage_user_count} row of type `User`.
 
-8. Look up the {graph_count} permissions of the optional directory lookup on the {graph_name} API **[N]**, so that `setup/entra-app/directory-lookup` can say which of them an administrator must approve:
+8. Look up the delegated permission on the {sql_name} API **[O]**. A Fabric warehouse or SQL analytics endpoint accepts only a token for Azure SQL Database (`https://database.windows.net`), so the app needs this one permission to connect to one as the signed-in user; without it the SQL part of the sign-in is refused.
+
+   ```sh
+   az ad sp show --id {sql_api} -o json --query "oauth2PermissionScopes[?contains([{sql_user_query}], value)].[value, id, type]"
+   ```
+
+   Expect {sql_user_count} row of type `User`.
+
+9. Look up the {graph_count} permissions of the optional directory lookup on the {graph_name} API **[N]**, so that `setup/entra-app/directory-lookup` can say which of them an administrator must approve:
 
    ```sh
    az ad sp show --id {graph_api} -o json --query "oauth2PermissionScopes[?contains([{graph_query}], value)].[value, id, type]"

@@ -1,4 +1,4 @@
-import type { DiscriminatorDefinition, EtagConcurrencyPolicy, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseVariant, UnsupportedCredentialInput } from "../model/types.js";
+import type { DiscriminatorDefinition, EtagConcurrencyPolicy, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
 import { BODY_PREFIX, BODY_ROOT, LOCATIONS, RESPONSE_PREFIX, RESPONSE_ROOT, address, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
 import { fail } from "../validation/errors.js";
 
@@ -30,7 +30,7 @@ export function collectRequestCredentialDescriptor(
   const sensitivity = descriptor.sensitivity;
   const credentialAlways = inheritedAlways || sensitivity?.when === "always";
 
-  const opaqueBinding = (descriptor as RequestMember).credentialInput?.mode === "opaque_binding";
+  const opaqueBinding = (descriptor as RequestMember).credentialInput !== undefined;
   if (!inheritedAlways && sensitivity?.when === "always") {
     if (!opaqueBinding) {
       unsupported.push(Object.freeze({ path, required, supported: false as const }));
@@ -168,4 +168,53 @@ export function validateCredentialControls(
       fail();
     }
   }
+}
+
+function declaredTokens(descriptor: RequestDescriptor): number {
+  const own = (descriptor as RequestMember).credentialInput?.sqlToken === undefined ? 0 : 1;
+  const items = descriptor.items === undefined ? 0 : declaredTokens(descriptor.items);
+  return own + items + (descriptor.members ?? []).reduce((total, member) => total + declaredTokens(member), 0);
+}
+
+function scalarFits(member: RequestMember | undefined, value: SqlTokenSet["value"]): boolean {
+  if (member === undefined || member.credentialInput !== undefined) return false;
+  if (member.type === "boolean") return typeof value === "boolean";
+  if (member.type === "string") return typeof value === "string";
+  if (member.type === "integer") return typeof value === "number" && Number.isSafeInteger(value);
+  if (member.type === "number") return typeof value === "number";
+  return false;
+}
+
+function sqlTokenField(slot: string, within: string | undefined, member: RequestMember, siblings: readonly RequestMember[]): SqlTokenField {
+  const declaration = member.credentialInput!.sqlToken!;
+  const named = new Map(siblings.map((sibling) => [sibling.name, sibling]));
+  for (const set of declaration.sets) if (set.member === member.name || !scalarFits(named.get(set.member), set.value)) fail();
+  for (const name of declaration.absent) if (name === member.name || !named.has(name) || declaration.sets.some((set) => set.member === name)) fail();
+  for (const name of declaration.present) if (name === member.name || !named.has(name) || named.get(name)!.credentialInput !== undefined || declaration.sets.some((set) => set.member === name) || declaration.absent.includes(name)) fail();
+  return Object.freeze({ slot, ...(within === undefined ? {} : { within }), mode: member.credentialInput!.mode, maxDecodedBytes: member.credentialInput!.maxDecodedBytes, declaration });
+}
+
+export function compileSqlTokenFields(
+  pathParameters: RequestSection | null,
+  queryParameters: RequestSection | null,
+  headerParameters: RequestSection | null,
+  body: RequestBodySection | null,
+): readonly SqlTokenField[] {
+  const outside = [pathParameters, queryParameters, headerParameters].reduce((total, section) => total + (section?.members ?? []).reduce((sum, member) => sum + declaredTokens(member), 0), 0);
+  if (outside > 0) fail();
+  if (body === null) return Object.freeze([]);
+  const members = body.members ?? body.root.members ?? [];
+  const declared = declaredTokens(body.root) + (body.members === undefined ? 0 : body.members.reduce((total, member) => total + declaredTokens(member), 0));
+  const fields: SqlTokenField[] = [];
+  for (const member of members) {
+    if (member.credentialInput?.sqlToken !== undefined) fields.push(sqlTokenField(member.name, undefined, member, members));
+    const items = member.type === "array" && member.items?.type === "object" ? member.items.members ?? [] : [];
+    for (const item of items) if (item.credentialInput?.sqlToken !== undefined) fields.push(sqlTokenField(member.name, item.name, item, items));
+  }
+  if (fields.length !== declared) fail();
+  return Object.freeze(fields);
+}
+
+export function sqlTokenPaths(fields: readonly SqlTokenField[]): readonly string[] {
+  return fields.map((field) => address(LOCATIONS.body, field.within === undefined ? field.slot : memberPath(arrayItems(field.slot), field.within)));
 }

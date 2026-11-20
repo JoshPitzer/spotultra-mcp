@@ -15,7 +15,7 @@ function errorCode(error: unknown): string {
 
 function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
   if (error instanceof OperationExecutorError) return error.details;
-  if (error instanceof RequestCompositionError) return { violations: error.violations };
+  if (error instanceof RequestCompositionError) return { violations: error.violations, ...(error.reason === undefined ? {} : { message: error.reason }) };
   return {};
 }
 

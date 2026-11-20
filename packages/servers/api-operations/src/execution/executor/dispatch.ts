@@ -24,12 +24,13 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const operation = ticket.operation;
   const dispatch = createOperationTransport(parts.input, context, lane(operation), observation);
   const values = ticket.request.bound_values;
-  const request = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+  const prepared = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+  const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
   const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
   const pager = createPager(parts, ticket, signal);
-  const result = await operationLifecycle(parts.input, parts.resolver, operation, request, response, values, dispatch, { defer, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
+  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
   const stored = await store(parts, ticket, result, signal, pager.files);
   return describeStored(parts, result, stored, await finish(parts, ticket, contractStatus(operation, response.status), result, context, signal, stored), context);
 }

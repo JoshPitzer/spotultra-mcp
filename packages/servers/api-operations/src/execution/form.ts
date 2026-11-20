@@ -1,20 +1,54 @@
 import { shared } from "../shared/config.js";
+import { LOCATION_SEPARATOR, MEMBER_SEPARATOR } from "../shared/addresses.js";
+import { sourcesConfig } from "../sources/config.js";
 import { executionConfig } from "./config.js";
-import { resolveRequestSlots, type RequestWirePolicy } from "../requests/index.js";
+import { resolveRequestSlots, type RequestWirePolicy, type ResolvedDescriptor } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import type { ResolvedOperation } from "./resolve.js";
 import { downloadDeclarations } from "./download-policy.js";
 import { object, OperationExecutorError } from "./errors.js";
+
+const sections = Object.entries(sourcesConfig.addresses.request_sections);
+
+function directoryMember(key: string): string {
+  const at = key.indexOf(LOCATION_SEPARATOR);
+  const section = sections.find(([, location]) => location === key.slice(0, at))?.[0] ?? key.slice(0, at);
+  return section + sourcesConfig.addresses.separator + key.slice(at + LOCATION_SEPARATOR.length);
+}
+
+function directoryInstructions(members: readonly unknown[]): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  for (const record of members) if (object(record) && typeof record.member === "string" && typeof record.instruction === "string") found.set(record.member, record.instruction);
+  return found;
+}
+
+function holdsCredential(descriptor: ResolvedDescriptor | undefined): boolean {
+  if (descriptor === undefined) return false;
+  return descriptor.credential_input !== undefined || holdsCredential(descriptor.items) || (descriptor.members ?? []).some(holdsCredential);
+}
+
+function enclosing(location: string, name: string): string | undefined {
+  const at = name.lastIndexOf(MEMBER_SEPARATOR);
+  return at < 1 ? undefined : location + LOCATION_SEPARATOR + name.slice(0, at);
+}
 
 export async function operationForm(input: OperationExecutorInput, operation: ResolvedOperation): Promise<Readonly<Record<string, unknown>>> {
   const path = [operation.entry.id, shared.corpus.documents.value_directory].join(shared.paths.separator);
   const instructions: unknown = JSON.parse(await input.catalog.readText(path, input.limits.value_directory_max_bytes));
   if (!object(instructions) || instructions.plane !== operation.entry.plane || instructions.spotultra_id !== operation.entry.reference_id || !Array.isArray(instructions.members)) throw new OperationExecutorError(executionConfig.codes.value_directory_invalid);
   const fixed = operation.entry.fixed_query ?? {};
-  const slots = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument, operation.entry.wire_policy as RequestWirePolicy | undefined).map((slot) => {
+  const said = directoryInstructions(instructions.members);
+  const resolved = resolveRequestSlots(operation.contract, operation.enums, operation.contract.sourceDocument, operation.entry.wire_policy as RequestWirePolicy | undefined);
+  const credentialObjects = new Set(resolved.flatMap((slot) => slot.descriptor.credential_input === undefined ? [] : [enclosing(slot.location, slot.name)].filter((key): key is string => key !== undefined)));
+  const slots = resolved.map((slot) => {
     const fixedValue = slot.location === "query" && Object.hasOwn(fixed, slot.name) ? fixed[slot.name] : undefined;
     const whenSent = slot.location === "body" && slot.required && operation.contract.body?.required !== true;
-    const shown = whenSent ? { ...slot, required: false, required_when_body_sent: true } : slot;
+    const instruction = slot.descriptor.credential_input === undefined ? undefined : said.get(directoryMember(slot.key));
+    const scope = enclosing(slot.location, slot.name);
+    const nested = slot.descriptor.credential_input === undefined && holdsCredential(slot.descriptor);
+    const sibling = slot.descriptor.credential_input === undefined && (nested || scope !== undefined && credentialObjects.has(scope)) ? said.get(directoryMember(slot.key)) : undefined;
+    const described = instruction !== undefined ? { ...slot, descriptor: { ...slot.descriptor, credential_input: { ...slot.descriptor.credential_input!, instruction } } } : sibling !== undefined ? { ...slot, instruction: sibling } : slot;
+    const shown = whenSent ? { ...described, required: false, required_when_body_sent: true } : described;
     return fixedValue === undefined ? shown : { ...shown, server_owned: true, descriptor: { ...slot.descriptor, fixedValue } };
   });
   return {

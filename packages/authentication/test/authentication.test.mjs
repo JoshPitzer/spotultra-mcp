@@ -354,6 +354,7 @@ test("login keeps the resources that signed in and reports why a later one did n
     { resource: "fabric", ready: true },
     { resource: "powerbi", ready: true },
     { resource: "onelake", ready: false, microsoft_error: "invalid_resource", microsoft_code: "AADSTS650057" },
+    { resource: "sql", ready: true },
     { resource: "graph", ready: true },
   ]);
 });
@@ -378,7 +379,7 @@ test("a login without the optional resource signs in the required ones, is compl
   const authentication = createAuthentication(current.input);
   const reply = await authentication.login();
   assert.equal(reply.complete, true);
-  assert.deepEqual(reply.resources.map((entry) => entry.resource), ["fabric", "powerbi", "onelake"]);
+  assert.deepEqual(reply.resources.map((entry) => entry.resource), ["fabric", "powerbi", "onelake", "sql"]);
   assert.equal(current.grantWrites, 0);
   assert.deepEqual((await authentication.status()).optional_resources, {});
   assert.deepEqual(await authentication.optional(), {});

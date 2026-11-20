@@ -8,8 +8,9 @@ import projection from "../../config/execution/projection.json" with { type: "js
 import results from "../../config/execution/results.json" with { type: "json" };
 import serviceErrors from "../../config/execution/service-errors.json" with { type: "json" };
 import settings from "../../config/execution/settings.json" with { type: "json" };
+import sqlToken from "../../config/execution/sql-token.json" with { type: "json" };
 import tickets from "../../config/execution/tickets.json" with { type: "json" };
 import transport from "../../config/execution/transport.json" with { type: "json" };
 import xml from "../../config/execution/xml.json" with { type: "json" };
 
-export const executionConfig = { files, addresses, codes, downloads, invoke, projection, references, results, service_errors: serviceErrors, settings, tickets, transport, xml };
+export const executionConfig = { files, addresses, codes, downloads, invoke, projection, references, results, service_errors: serviceErrors, settings, sql_token: sqlToken, tickets, transport, xml };

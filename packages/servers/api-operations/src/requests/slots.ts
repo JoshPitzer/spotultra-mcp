@@ -4,11 +4,21 @@ import { requestsConfig } from "./config.js";
 import { RequestCompositionError, type RequestEnum, type RequestSlot, type RequestWirePolicy, type ResolvedDescriptor, type ResolvedMember } from "./types.js";
 
 function safeInput(descriptor: RequestDescriptor): boolean {
-  if ((descriptor as RequestMember).credentialInput?.mode === "opaque_binding") return true;
+  if ((descriptor as RequestMember).credentialInput !== undefined) return true;
   if (descriptor.sensitivity?.when === "always") return false;
   if (descriptor.type === "array" && descriptor.items !== undefined) return safeInput(descriptor.items);
   if (descriptor.type === "object" && descriptor.members?.length) return descriptor.members.some(safeInput);
   return true;
+}
+
+function credentialInput(member: RequestMember): Pick<ResolvedDescriptor, "credential_input"> {
+  if (member.credentialInput === undefined) return {};
+  const { mode, maxDecodedBytes, sqlToken } = member.credentialInput;
+  return { credential_input: {
+    mode, max_decoded_bytes: maxDecodedBytes,
+    ...(mode === "opaque_binding" ? { accepts: requestsConfig.credentials.accepts } : {}),
+    ...(sqlToken === undefined ? {} : { sql_token: { marker: requestsConfig.sql_token.marker, says: requestsConfig.sql_token.says, ...(sqlToken.sets.length === 0 ? {} : { sets: sqlToken.sets.map((set) => ({ ...set })) }), ...(sqlToken.absent.length === 0 ? {} : { absent: [...sqlToken.absent] }), ...(sqlToken.present.length === 0 ? {} : { present: [...sqlToken.present] }) } }),
+  } };
 }
 
 function descriptor(source: RequestDescriptor, enums: ReadonlyMap<number, RequestEnum>): ResolvedDescriptor {
@@ -19,7 +29,7 @@ function descriptor(source: RequestDescriptor, enums: ReadonlyMap<number, Reques
     ...(members === undefined ? {} : { members: members.filter(safeInput).map((member): ResolvedMember => ({
       ...descriptor(member, enums), name: member.name, required: member.required,
       ...(member.recursive === true ? { recursive: true } : {}),
-      ...(member.credentialInput === undefined ? {} : { credential_input: { mode: member.credentialInput.mode, max_decoded_bytes: member.credentialInput.maxDecodedBytes } }),
+      ...credentialInput(member),
     })) }),
   };
   if (enumRef === undefined) return resolved;
@@ -37,7 +47,7 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
         key: address(location, member.name), location, name: member.name, required: member.required,
         descriptor: {
           ...descriptor(member, enums),
-          ...(member.credentialInput === undefined ? {} : { credential_input: { mode: member.credentialInput.mode, max_decoded_bytes: member.credentialInput.maxDecodedBytes } }),
+          ...credentialInput(member),
         },
         ...(member.fixedValue === undefined ? {} : { server_owned: true }),
       });

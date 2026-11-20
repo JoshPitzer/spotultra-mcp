@@ -42,5 +42,10 @@
   "ticket_settings_invalid": "ticket_settings_invalid",
   "ticket_store_closed": "ticket_store_closed",
   "ticket_clock_invalid": "ticket_clock_invalid",
-  "write_outcome_uncertain": "write_outcome_uncertain"
+  "write_outcome_uncertain": "write_outcome_uncertain",
+  "sql_token_identity_refused": "sql_token_identity_refused",
+  "sql_token_unavailable": "sql_token_unavailable",
+  "sql_token_too_large": "sql_token_too_large",
+  "sql_token_service_refused": "sql_token_service_refused",
+  "sql_token_response_refused": "sql_token_response_refused"
 }

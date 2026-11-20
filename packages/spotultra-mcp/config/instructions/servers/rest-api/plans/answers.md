@@ -22,6 +22,7 @@ Every answer has `from` and exactly one form. `from` is `person` (with `said`), 
 Two more parts of a plan:
 
 - A question of kind `choice` whose `answer_forms` holds `one_of` means the request cannot be sent without one of the listed inputs (the parts of a definition, the entries of a schedule) and nothing was given for any. It is not answered itself: answer one or more of the refs it lists, from the user's words.
+- An input that takes the signed-in user's Azure SQL access token carries `sql_token` with a `marker`: on the form under the input's `credential_input` (inside an array's elements, on that element member), and in the plan's question as `answer_forms.sql_token`. When the operation needs the token, for whatever reason it was chosen, give exactly that marker as the value, `{"from":"person","said":"...","value":"<marker>"}`, or in the element of the array that should carry it. Spotultra fills in the token when the request is sent, sets the other values the operation declares with it, and refuses a request that states other values for them. Never give a token or any other value there: it is refused. The preview, plan, confirmation and reply show only that the token will be or was filled.
 - `copied_from_record` groups inputs whose values are copied from the record selected for another input (`record_of` and the refs). They are not in `inputs` and are never asked for.
 
 Two more lists come back when they apply:

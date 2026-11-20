@@ -47,6 +47,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     for (const map of meanings) for (const [value, list] of Object.entries(map ?? {})) for (const name of list) named.set(value + shared.paths.separator + name, { name, value });
   }
   names = [...named.values()];
+  const bindings = input.user_root === undefined ? undefined : await readCredentialBindings(input.user_root);
   const executor = createOperationExecutor({
     ...executorSettings,
     catalog: {
@@ -65,7 +66,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
       const loaded = sources.operation(id);
       return isLoaded(loaded) ? loaded.document.members.flatMap((member) => member.encoded === undefined ? [] : [{ member: member.member, ...member.encoded }]) : undefined;
     },
-    ...(input.user_root === undefined ? {} : { bindings: await readCredentialBindings(input.user_root) }),
+    ...(bindings === undefined ? {} : { bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });
   const kin = await loadKin(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), sources);
@@ -78,7 +79,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     const granted = await input.credentials.optional?.(provider.resource);
     return granted !== undefined && holdsAny(await documentedScopes(catalog.readText, entry.contract_path), granted);
   };
-  const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled);
+  const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
   const store = createRunStore();
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => store.clear() });

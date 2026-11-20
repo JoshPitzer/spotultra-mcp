@@ -164,7 +164,7 @@ class Planner {
   private readonly unfiltered = new Map<string, string[]>();
   private kinUsed = false;
   private readonly lists = new Map<string, JsonObject>();
-  private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: ValueNames }>();
+  private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: ValueNames; readonly instruction?: string }>();
 
   private readonly given: Record<string, Answer>;
   private readonly writtenLists: WrittenList[] = [];
@@ -173,6 +173,47 @@ class Planner {
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {
     this.given = { ...request.answers };
+  }
+
+  private sqlTokenSiblings(context: StepContext): void {
+    for (const member of context.loaded.document.members) {
+      const fill = context.form.sqlToken?.(member.member);
+      if (fill === undefined) continue;
+      const key = ref(context.key, member.member);
+      const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
+      if (given === undefined) continue;
+      const marker = sourcesConfig.addresses.array_marker + sourcesConfig.addresses.member_separator;
+      const at = member.member.lastIndexOf(marker);
+      const scope = at < 0 ? member.member.slice(0, member.member.indexOf(sourcesConfig.addresses.separator) + sourcesConfig.addresses.separator.length) : member.member.slice(0, at + marker.length);
+      const filled = (given.per_element === true && Array.isArray(given.value) ? given.value : [given.value]).map((value) => value === fill.marker);
+      const siblingAt = (name: string, index: number): boolean => {
+        const sibling = Object.hasOwn(this.given, ref(context.key, scope + name)) ? this.given[ref(context.key, scope + name)]! : undefined;
+        if (sibling === undefined) return false;
+        const values = sibling.per_element === true && Array.isArray(sibling.value) ? sibling.value : [sibling.value];
+        return values[index] !== undefined && values[index] !== null;
+      };
+      filled.forEach((isFilled, index) => {
+        if (!isFilled) return;
+        for (const name of fill.absent ?? []) if (siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_absent, [name]), { violations: [{ ref: ref(context.key, scope + name), code: errors.sql_token_condition_code }] });
+        for (const name of fill.present ?? []) if (!siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_present, [name]), { violations: [{ ref: ref(context.key, scope + name), code: errors.sql_token_condition_code }] });
+      });
+    }
+  }
+
+  private sqlTokenSets(context: StepContext, presets: Map<string, { value: JsonValue; answer?: Answer }>): void {
+    for (const member of context.loaded.document.members) {
+      const fill = context.form.sqlToken?.(member.member);
+      const address = requestAddress(member.member);
+      if (fill?.sets === undefined || address === undefined || member.member.includes(sourcesConfig.addresses.array_marker)) continue;
+      const key = ref(context.key, member.member);
+      if (!Object.hasOwn(this.given, key) || this.given[key]!.value !== fill.marker) continue;
+      for (const set of fill.sets) {
+        const target = address.section + sourcesConfig.addresses.separator + set.member;
+        const stated = Object.hasOwn(this.given, ref(context.key, target)) ? this.given[ref(context.key, target)] : undefined;
+        if (stated !== undefined && stated.value !== set.value) formInvalid(ref(context.key, target), interleave(reasons.sql_token_condition, [String(set.value)]), { violations: [{ ref: ref(context.key, target), code: errors.sql_token_condition_code }] });
+        if (stated === undefined) presets.set(target, { value: set.value });
+      }
+    }
   }
 
   private answer(key: string): Answer | undefined {
@@ -353,6 +394,8 @@ class Planner {
     const choices = this.choiceStatus(context, presets);
     const supplier = context.consumer !== undefined;
     const carried = this.content(context, choices, presets);
+    this.sqlTokenSets(context, presets);
+    this.sqlTokenSiblings(context);
     for (const member of context.loaded.document.members) {
       if (carried.has(member.member)) continue;
       const key = ref(context.key, member.member);
@@ -414,10 +457,10 @@ class Planner {
       const said = requireSaid(answer, key);
       if (answer.elements === undefined || answer.from !== "person") formInvalid(key, reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
       const names = members.map((member) => short(list, member));
-      const top = new Set(names.map((name) => name.split(refs.member_separator)[0]!));
+      const top = new Set([...names, ...names.map((name) => name.split(refs.member_separator)[0]!)]);
       for (const element of answer.elements) if (!Object.keys(element).every((name) => top.has(name))) formInvalid(key, reasons.elements_members + names.join(texts.list_separator));
       for (const member of members) {
-        const values = answer.elements.map((element) => readPath(element, short(list, member).split(refs.member_separator)) as JsonValue | undefined);
+        const values = answer.elements.map((element) => (Object.hasOwn(element, short(list, member)) ? element[short(list, member)] : readPath(element, short(list, member).split(refs.member_separator))) as JsonValue | undefined);
         if (values.every((value) => value === undefined)) continue;
         const paths = values.map((value) => isObject(value) && Object.keys(value).length === 1 && typeof value[refs.file_key] === "string" ? value[refs.file_key] as string : undefined);
         const leaf = ref(context.key, member.member);
@@ -1027,10 +1070,11 @@ class Planner {
       return;
     }
     const allowed = await this.allowedValues(source);
+    const instruction = context.form.instruction?.(member.member);
     const question = (): Question => ({
       ref: key, kind: "fixed_values", ask: interleave(texts.fixed_ask, [this.label(context, member.member)]),
       why: this.why(context),
-      answer_forms: { values: [...allowed], ...(member.meanings === undefined ? {} : { meanings: namesOf(member.meanings) }), ...(source.applies_to === undefined ? {} : { each_element: true }) },
+      answer_forms: { values: [...allowed], ...(member.meanings === undefined ? {} : { meanings: namesOf(member.meanings) }), ...(source.applies_to === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) },
     });
     if (answer !== undefined) {
       const said = requireSaid(answer, key);
@@ -1046,7 +1090,7 @@ class Planner {
         const open = unstated.length > 0 ? unstated : unmapped;
         const reason = unstated.length > 0 ? "not_stated" : open.some((item) => fittingValues(item, allowed, member.meanings).length > 1) ? "fits_several" : "fits_none";
         this.record(this.base(context, member, required, "unresolved", this.provenance(answer)));
-        this.questions.push({ ...question(), why: this.why(context), answer_forms: { ...this.clarify(this.label(context, member.member), open, said, allowed, member.meanings, reason), ...(source.applies_to === undefined ? {} : { each_element: true }) } });
+        this.questions.push({ ...question(), why: this.why(context), answer_forms: { ...this.clarify(this.label(context, member.member), open, said, allowed, member.meanings, reason), ...(source.applies_to === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       const value = listed ? mapped as JsonValue[] : mapped[0]!;
@@ -1059,7 +1103,7 @@ class Planner {
       return;
     }
     if (!required) {
-      this.fixedOptions.set(key, { values: allowed, ...(member.meanings === undefined ? {} : { meanings: member.meanings }) });
+      this.fixedOptions.set(key, { values: allowed, ...(member.meanings === undefined ? {} : { meanings: member.meanings }), ...(instruction === undefined ? {} : { instruction }) });
       this.record(this.base(context, member, required, "left_out"));
       return;
     }
@@ -1068,12 +1112,16 @@ class Planner {
   }
 
   private personQuestion(context: StepContext, member: ValueMember, why?: string): Question {
+    const credential = context.form.credential?.(member.member);
+    const instruction = credential === undefined ? undefined : context.form.credentialInstruction?.(member.member);
     return {
       ref: ref(context.key, member.member), kind: member.kind,
-      ask: context.form.credential?.(member.member) === true ? interleave(texts.credential_ask, [this.label(context, member.member)]) : interleave(texts.person_ask, [this.label(context, member.member)]) + (member.form === undefined ? "" : interleave(texts.person_ask_form, [member.form.evidence])), why: why ?? this.why(context),
+      ask: credential !== undefined ? interleave(texts.credential_ask, [this.label(context, member.member)]) : interleave(texts.person_ask, [this.label(context, member.member)]) + (member.form === undefined ? "" : interleave(texts.person_ask_form, [member.form.evidence])), why: why ?? this.why(context),
       answer_forms: {
         value: true,
-        ...(context.form.credential?.(member.member) === true ? { credential_binding_name_only: true } : {}),
+        ...(credential === undefined ? {} : { credential }),
+        ...(instruction === undefined ? {} : { credential_instruction: instruction }),
+        ...(context.form.sqlToken?.(member.member) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member.member)!.marker, says: context.form.sqlToken(member.member)!.says } }),
         ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
         ...(this.takesFileSet(context, member) ? { set_of_files: texts.file_set_says } : {}),
         ...(member.form === undefined ? {} : { form: { ...member.form } }),
@@ -1098,7 +1146,10 @@ class Planner {
     if (!violations.length) return;
     const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
     const sentences = violations.map((violation) => interleave(says[violation.bound ?? violation.code] ?? says.other!, [violation.expected ?? violation.bound ?? violation.code]));
-    formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), sentences.join(texts.list_separator)]) + remedy);
+    const stated = sentences.join(texts.list_separator);
+    const credential = context.form.credential?.(member.member) !== undefined;
+    if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy);
+    formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy, { violations: violations.map((violation) => ({ ref: key, code: violation.code })) });
   }
 
   private checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
@@ -1628,7 +1679,7 @@ class Planner {
     const optional = this.inputs.filter((input) => input.state === "left_out" && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       const fixed = this.fixedOptions.get(input.ref);
-      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }) }) };
+      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) };
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === "hand_over");
     return Object.freeze({

@@ -1,6 +1,6 @@
 # Spotultra MCP: start here
 
-Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles credentials, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema.
+Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles the user's passwords, keys or tokens, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema.
 
 Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Microsoft Learn documentation server (sent no sign-in), and a catalog of Fabric, Power BI and OneLake REST operations. It has three tools:
 

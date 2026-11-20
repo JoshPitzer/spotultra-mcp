@@ -1,6 +1,6 @@
 import { shared } from "../../shared/config.js";
 import { loadConcurrency } from "../controls/concurrency.js";
-import { compileRequestCredentialPaths, validateCredentialControls } from "../controls/credentials.js";
+import { compileRequestCredentialPaths, compileSqlTokenFields, sqlTokenPaths, validateCredentialControls } from "../controls/credentials.js";
 import { loadDiscriminators, loadRequiredWrappers, validateSchema3RequestControls } from "../controls/discriminators.js";
 import { validateSchema3RequestIdentity } from "../controls/identity.js";
 import { loadRequestBodySection } from "../descriptors/body.js";
@@ -153,6 +153,8 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     body,
   );
 
+  const sqlTokenFields = compileSqlTokenFields(pathParameters, queryParameters, headerParameters, body);
+
   let requestDiscriminators: readonly DiscriminatorDefinition[] = Object.freeze([]);
   let requiredWrappers: readonly RequiredWrapper[] = Object.freeze([]);
   if (bodyRaw.present && isPlainJsonObject(bodyRaw.value)) {
@@ -197,6 +199,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     [
       ...requestCredentialPaths.unsupported.map((entry) => entry.path),
       ...requestCredentialPaths.conditional,
+      ...sqlTokenPaths(sqlTokenFields),
     ],
     responseVariants,
     requestDiscriminators,
@@ -224,6 +227,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     concurrency,
     selectablePaths,
     ...(requestCredentialPaths.unsupported.length === 0 ? {} : { unsupportedCredentialInputs: requestCredentialPaths.unsupported }),
+    ...(sqlTokenFields.length === 0 ? {} : { sqlTokenFields }),
     ...(requestCredentialPaths.conditional.length === 0 ? {} : { conditionalCredentialInputPaths: requestCredentialPaths.conditional }),
     ...(credentialMaterialWithheld.length === 0 ? {} : { credentialMaterialWithheld }),
   });

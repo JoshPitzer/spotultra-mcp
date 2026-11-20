@@ -3,6 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
+import credentialsConfig from "../config/requests/credentials.json" with { type: "json" };
 
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
@@ -118,7 +119,8 @@ test("every credential input is asked for in words that say it is never given in
       if (question === undefined) continue;
       assert.match(question.ask, /is a credential\. Spotultra MCP never takes a credential in an answer.*made in the Fabric or Power BI portal/u, `${id} ${member.member}`);
       assert.equal(question.answer_forms.file, undefined, `${id} ${member.member}`);
-      assert.equal(question.answer_forms.credential_binding_name_only, true);
+      assert.equal(question.answer_forms.credential, credentialsConfig.accepts, `${id} ${member.member}`);
+      assert.equal(question.answer_forms.credential_binding_name_only, undefined);
       asked += 1;
     }
   }

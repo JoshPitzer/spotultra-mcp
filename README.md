@@ -1,6 +1,6 @@
 # Spotultra MCP
 
-Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles credentials, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema.
+Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles the user's passwords, keys or tokens, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema. Where an operation's input takes the signed-in user's Azure SQL access token, Spotultra fills that token in itself when the request is sent: the agent only asks for it with the marker the operation's form names, and never sees, sends or receives the token.
 
 It is a TypeScript application on Node.js: an MCP gateway that a user registers once in their MCP client.
 

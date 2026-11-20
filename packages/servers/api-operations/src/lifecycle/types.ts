@@ -1,11 +1,12 @@
 import type { LoadedOperationContract, ReconciliationCompletion, ResponseVariant } from "../contracts/index.js";
-import type { StreamedBody } from "../requests/index.js";
+import type { SqlTokenRequest, StreamedBody } from "../requests/index.js";
 
 export interface LifecycleRequest {
   readonly method: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body?: string | Uint8Array | StreamedBody;
+  readonly sql_token?: SqlTokenRequest;
 }
 
 export interface LifecycleResponse {

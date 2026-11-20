@@ -230,8 +230,36 @@
       "other": [
         "the input's contract refuses it (",
         ")"
+      ],
+      "credential_refused": [
+        "",
+        ""
+      ],
+      "sql_token_placeholder": [
+        "",
+        ""
       ]
     },
+    "sql_token_condition": [
+      "this input is sent as ",
+      " with the signed-in user's Azure SQL token the answer for the token field asks for, so another value cannot be given"
+    ],
+    "sql_token_absent": [
+      "the signed-in user's Azure SQL token is filled into this element only when ",
+      " is left out of it"
+    ],
+    "sql_token_present": [
+      "the signed-in user's Azure SQL token is filled into this element only when ",
+      " is given in it"
+    ],
+    "credential_contract": [
+      "the value given cannot be sent for this credential input: ",
+      "."
+    ],
+    "value_withheld": [
+      "the value given cannot be sent for this input: ",
+      "."
+    ],
     "lookup_name_with_match": [
       " To name the principal instead of giving its ID, answer with match on one of: ",
       ""
@@ -243,5 +271,6 @@
     "operations": "goal.operations",
     "need": "goal.need.said",
     "answers": "answers"
-  }
+  },
+  "sql_token_condition_code": "sql_token_condition"
 }

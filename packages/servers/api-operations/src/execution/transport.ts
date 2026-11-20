@@ -1,6 +1,7 @@
-import type { LifecycleRequest, LifecycleResponse } from "../lifecycle/index.js";
+import { readPath, type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
 import type { OperationExecutorInput, ProviderPolicy } from "../ports/index.js";
 import type { StreamedBody } from "../requests/index.js";
+import { requestsConfig } from "../requests/config.js";
 import { shared } from "../shared/config.js";
 import { digestHex, runningDigest } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
@@ -19,6 +20,41 @@ const lineBreak = pattern(shared.patterns.line_break);
 const contentLength = pattern(transport.content_length);
 const reservedHeaders = [http.headers.authorization, ...transport.reserved_request_headers];
 const redirect = transport.redirect as RequestRedirect;
+const sqlToken = executionConfig.sql_token;
+const sqlTokenPattern = pattern(sqlToken.token);
+const placeholder = requestsConfig.sql_token.placeholder;
+
+function refuseToken(code: string, message: string, details: Readonly<Record<string, unknown>> = {}): never {
+  throw new OperationExecutorError(code, { ...details, message });
+}
+
+function scrubbed(text: string, token: string): string {
+  return text.split(token).join(sqlToken.withheld);
+}
+
+async function serviceCode(response: Response, maximum: number, deadline: AbortSignal): Promise<string | undefined> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(await readBody(response, maximum, deadline))); } catch { return undefined; }
+  const stated = executionConfig.service_errors.code_paths.map((path) => readPath(parsed, path).value);
+  return sqlToken.service_codes.find((code) => stated.some((value) => value === code));
+}
+
+async function filledResponse(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, token: string, maximum: number, deadline: AbortSignal): Promise<TransportResponse> {
+  const clean = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, scrubbed(value, token)]));
+  if (errorStatus(response.status)) {
+    const code = await serviceCode(response, maximum, deadline);
+    refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { http_status: response.status, request_attempted: true, ...(code === undefined ? {} : { error_code: code }) });
+  }
+  const bytes = await readBody(response, maximum, deadline);
+  if (!bytes.byteLength) return { status: response.status, headers: clean, body: null, media_type: mediaType };
+  let text: string;
+  try { text = scrubbed(new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(bytes), token); }
+  catch { refuseToken(codes.sql_token_response_refused, sqlToken.messages.response_refused, { http_status: response.status, request_attempted: true }); }
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); }
+  catch { refuseToken(codes.sql_token_response_refused, sqlToken.messages.response_refused, { http_status: response.status, request_attempted: true }); }
+  return { status: response.status, headers: clean, body: parsed, raw_text: text, media_type: mediaType };
+}
 
 export interface TransportResponse extends LifecycleResponse {
   readonly media_type: string;
@@ -219,10 +255,22 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       if (held === undefined) delete observation.granted;
       else observation.granted = held;
     }
+    const fill = request.sql_token;
+    let filledToken: string | undefined;
+    let body = request.body;
+    if (fill !== undefined) {
+      if (lane !== "delegated") refuseToken(codes.sql_token_identity_refused, sqlToken.messages.identity_refused);
+      if (typeof body !== "string" || body.split(placeholder).length - 1 !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
+      try { filledToken = await input.credentials.acquire(sqlToken.resource, context, signal); } catch { filledToken = undefined; }
+      if (typeof filledToken !== "string" || !sqlTokenPattern.test(filledToken)) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
+      const size = Buffer.byteLength(filledToken);
+      if (fill.fills.some((entry) => entry.overhead + size > entry.limit)) refuseToken(codes.sql_token_too_large, sqlToken.messages.too_large);
+      body = (body as string).split(placeholder).join(filledToken);
+      headers.set(http.headers.content_length, String(Buffer.byteLength(body)));
+    }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
     if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);
-    const body = request.body;
     const streamed = isStreamed(body) ? body : undefined;
     const memory = streamed === undefined ? body === undefined ? 0 : Buffer.byteLength(body as string | Uint8Array) : streamed.parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : 0), 0);
     if (memory > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
@@ -257,6 +305,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const resultHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
     const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");
+    if (fill !== undefined && filledToken !== undefined) return filledResponse(response, resultHeaders, mediaType, filledToken, input.limits.response_max_bytes, deadline);
     const failed = errorStatus(response.status);
     if (request.method === http.methods.head || overlay.no_entity === true && !failed) {
       await response.body?.cancel().catch(() => undefined);

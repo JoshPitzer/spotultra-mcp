@@ -30,7 +30,7 @@ function lane(ticket: ComposedTicket): "delegated" | "application" {
 function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
   const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : codes.executor_failure;
   if (error instanceof OperationExecutorError) return { code, ...error.details };
-  if (error instanceof RequestCompositionError) return { code, violations: error.violations };
+  if (error instanceof RequestCompositionError) return { code, violations: error.violations, ...(error.reason === undefined ? {} : { message: error.reason }) };
   return { code };
 }
 
@@ -160,12 +160,13 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const operation = ticket.operation;
         const dispatch = createOperationTransport(local.input, context, lane(ticket), observation);
         const values = ticket.request.bound_values;
-        const request = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+        const prepared = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+        const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
         const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
         const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
         const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
-        const result = await operationLifecycle(local.input, local.resolver, operation, request, response, values, dispatch, { page: pager.page, ...(signal ? { signal } : {}) });
+        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page: pager.page, ...(signal ? { signal } : {}) });
         return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files);
       });
     },

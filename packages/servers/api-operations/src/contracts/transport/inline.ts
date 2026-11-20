@@ -1,4 +1,4 @@
-import type { CredentialSensitivity, RequestBodySection, RequestDescriptor, RequestDescriptorType, RequestMember } from "../model/types.js";
+import type { CredentialSensitivity, JsonScalar, RequestBodySection, RequestDescriptor, RequestDescriptorType, RequestMember, SqlTokenDeclaration, SqlTokenSet } from "../model/types.js";
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
 import { contractsConfig } from "../config.js";
@@ -103,6 +103,57 @@ export function loadInlineMultipartFile(
   });
 }
 
+function names(raw: object, key: string): readonly string[] {
+  const { present, value } = readOwnDataValue(raw, key);
+  if (!present) return Object.freeze([]);
+  if (!isPlainJsonArray(value, bounds().maxArrayLength) || value.length === 0 || value.some((entry) => typeof entry !== "string" || entry.length === 0)) fail();
+  if (new Set(value).size !== value.length) fail();
+  return Object.freeze([...value as string[]]);
+}
+
+function sets(raw: object): readonly SqlTokenSet[] {
+  const { present, value } = readOwnDataValue(raw, KEYS.sets);
+  if (!present) return Object.freeze([]);
+  if (!isPlainJsonArray(value, bounds().maxArrayLength) || value.length === 0) fail();
+  const loaded = value.map((entry): SqlTokenSet => {
+    if (!isPlainJsonObject(entry)) fail();
+    requireClosedKeys(entry, CLOSED_KEYS.sql_token_set);
+    const member = requireString(entry, KEYS.member);
+    const found = readOwnDataValue(entry, KEYS.value);
+    const scalar = found.value;
+    if (!member || !found.present || !(scalar === null || typeof scalar === "string" || typeof scalar === "boolean" || typeof scalar === "number" && Number.isFinite(scalar))) fail();
+    return Object.freeze({ member, value: scalar as JsonScalar });
+  });
+  if (new Set(loaded.map((entry) => entry.member)).size !== loaded.length) fail();
+  return Object.freeze(loaded);
+}
+
+function templateTokens(value: unknown): number {
+  if (value === contractsConfig.grammar.sql_token_template_token) return 1;
+  if (Array.isArray(value)) return value.reduce((total: number, entry) => total + templateTokens(entry), 0);
+  if (isPlainJsonObject(value)) return Object.values(value).reduce((total: number, entry) => total + templateTokens(entry), 0);
+  return 0;
+}
+
+function loadSqlToken(raw: unknown): SqlTokenDeclaration {
+  if (!isPlainJsonObject(raw)) {fail();}
+  requireClosedKeys(raw, CLOSED_KEYS.sql_token);
+  const encoding = requireString(raw, KEYS.encoding);
+  const template = readOwnDataValue(raw, KEYS.template);
+  if (encoding === "json_text") {
+    if (!template.present || !isPlainJsonObject(template.value) || templateTokens(template.value) !== 1) fail();
+  } else if (encoding !== "token" || template.present) {
+    fail();
+  }
+  return Object.freeze({
+    encoding: encoding as SqlTokenDeclaration["encoding"],
+    ...(template.present ? { template: JSON.parse(JSON.stringify(template.value)) as unknown } : {}),
+    sets: sets(raw),
+    absent: names(raw, KEYS.absent),
+    present: names(raw, KEYS.present),
+  });
+}
+
 export function loadCredentialInput(
   raw: unknown,
   type: RequestDescriptorType,
@@ -111,15 +162,20 @@ export function loadCredentialInput(
 ): NonNullable<RequestMember["credentialInput"]> {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.credential_input);
+  const mode = requireString(raw, KEYS.mode);
+  const declared = readOwnDataValue(raw, KEYS.sql_token);
   if (
-    !required || sensitivity?.when !== "always" ||
-    !SCALAR_TYPES.has(type) ||
-    requireString(raw, KEYS.mode) !== "opaque_binding"
+    sensitivity?.when !== "always" || !SCALAR_TYPES.has(type) ||
+    mode === "opaque_binding" && !required ||
+    mode === "sql_token" && (!declared.present || type !== "string") ||
+    mode !== "opaque_binding" && mode !== "sql_token"
   ) {
     fail();
   }
+  if (declared.present && type !== "string") fail();
   return Object.freeze({
-    mode: "opaque_binding" as const,
+    mode: mode as NonNullable<RequestMember["credentialInput"]>["mode"],
     maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxCredentialDecodedBytes),
+    ...(declared.present ? { sqlToken: loadSqlToken(declared.value) } : {}),
   });
 }

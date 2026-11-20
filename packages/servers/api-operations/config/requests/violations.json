@@ -5,7 +5,10 @@
     "constraint_violated": "constraint_violated",
     "missing_required": "missing_required",
     "unknown_member": "unknown_member",
-    "malformed_value": "malformed_value"
+    "malformed_value": "malformed_value",
+    "credential_refused": "credential_refused",
+    "sql_token_condition": "sql_token_condition",
+    "sql_token_placeholder": "sql_token_placeholder"
   },
   "bounds": {
     "not_values": "not_values",
