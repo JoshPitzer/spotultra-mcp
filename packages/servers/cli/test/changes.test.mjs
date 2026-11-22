@@ -118,11 +118,12 @@ test("a new run is refused with run_in_progress while a step of the current run 
   assert.equal((await settle(first, args)).status, "completed");
 });
 
-test("refresh_model records the newest refresh before the start, picks this run's refresh by its request id, and files its status", async (t) => {
+test("refresh_model reads the model, and for a model reported refreshable records the newest refresh before the start, picks this run's refresh by its request id, and files its status", async (t) => {
   let started = false;
   const entry = (id, status, requestId) => ({ id, status, requestId, refreshType: "ViaApi", startTime: "2026-01-01T10:00:00Z" });
   const fake = tenant({
     "fabric/113": group,
+    "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "Sales model", isRefreshable: true })),
     "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: started ? [entry(6, "Completed", "req-9"), entry(5, "Completed", "old")] : [entry(5, "Completed", "old")] })),
     "power-bi/184": () => { started = true; return json(undefined, 202, { "x-ms-request-id": "req-9" }); },
   });
@@ -136,10 +137,36 @@ test("refresh_model records the newest refresh before the start, picks this run'
   assert.equal(done.handle.request_id, "req-9");
   const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "6.json"));
   assert.deepEqual(run.answer, { status: "Completed", id: 6, requestId: "req-9", error: null });
+  assert.equal(fake.of("power-bi/164").length, 1);
+  assert.equal(fake.of("power-bi/184").length, 1);
 });
 
+for (const personal of [false, true]) {
+  test(`refresh_model sends no refresh, files no run and completes with NotRefreshable for a model reported not refreshable, in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+    const reading = personal ? "power-bi/93" : "power-bi/164";
+    const fake = tenant({
+      "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: personal ? "My workspace" : "Sales", type: personal ? "Personal" : "Workspace" })),
+      [reading]: () => json(bodyOf(reading, 200, { id: model, name: "Sales model", isRefreshable: false })),
+      "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })),
+      "power-bi/110": () => json(bodyOf("power-bi/110", 200, { value: [] })),
+      "power-bi/184": () => json(undefined, 202, { "x-ms-request-id": "req-9" }),
+      "power-bi/111": () => json(undefined, 202, { "x-ms-request-id": "req-9" }),
+    });
+    const { call, settle, data } = await server(t, fake);
+    const subject = project();
+    const args = { subject, workspace, item: model };
+    const done = await settle(await call("refresh_model", args), args);
+    assert.equal(done.status, "completed", JSON.stringify(done));
+    assert.deepEqual(done.values, { status: "NotRefreshable" });
+    assert.deepEqual(done.files, []);
+    assert.equal(done.handle.last_refresh_id, undefined);
+    assert.deepEqual(fake.calls.map((made) => made.id), ["fabric/113", reading]);
+    await assert.rejects(readdir(join(projectAnswers(data, subject), model, "refresh")), { code: "ENOENT" });
+  });
+}
+
 test("a refresh start answered 429 is the daily refresh limit", async (t) => {
-  const fake = tenant({ "fabric/113": group, "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })), "power-bi/184": () => json({ error: { code: "TooManyRequests" } }, 429) });
+  const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })), "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })), "power-bi/184": () => json({ error: { code: "TooManyRequests" } }, 429) });
   const { call, settle } = await server(t, fake);
   const args = { subject: project(), workspace, item: model };
   const done = await settle(await call("refresh_model", args), args);
@@ -203,7 +230,56 @@ test("configure_refresh_schedule refuses a time that is not on the hour or half 
   const done = await settle(await call("configure_refresh_schedule", args), args);
   assert.equal(done.status, "completed", JSON.stringify(done));
   assert.deepEqual(fake.of("power-bi/182")[0].body.value, schedule);
-  assert.deepEqual(done.handle.schedule, schedule);
+  assert.deepEqual(done.handle.sent_schedule, schedule);
+});
+
+const schedules = {
+  refresh: { workspace: ["power-bi/182", "power-bi/181"], personal: ["power-bi/109", "power-bi/108"], sent: { days: ["Monday", "Friday"], times: ["07:30"], enabled: true, localTimeZoneId: "UTC", notifyOption: "NoNotification" } },
+  directquery: { workspace: ["power-bi/176", "power-bi/175"], personal: ["power-bi/103", "power-bi/102"], sent: { days: ["Monday", "Friday"], times: ["07:30"], localTimeZoneId: "UTC" } },
+};
+
+for (const [type, given] of [["refresh", "refresh"], ["refresh", undefined], ["directquery", "directquery"]]) {
+  for (const personal of [false, true]) {
+    test(`configure_refresh_schedule with ${given === undefined ? "no schedule" : `schedule ${given}`} sets and reads back the ${type} schedule in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+      const [setting, reading] = schedules[type][personal ? "personal" : "workspace"];
+      const others = Object.values(schedules).flatMap((entry) => [...entry.workspace, ...entry.personal]).filter((id) => id !== setting && id !== reading);
+      const answered = schedules[type].sent;
+      const fake = tenant({
+        "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: personal ? "My workspace" : "Sales", type: personal ? "Personal" : "Workspace" })),
+        [setting]: () => json(undefined, 200),
+        [reading]: () => json(bodyOf(reading, 200, answered)),
+        ...Object.fromEntries(others.map((id) => [id, () => json({ error: { code: "InvalidRequest", message: "not this schedule" } }, 400)])),
+      });
+      const { call, settle, data } = await server(t, fake);
+      const subject = project();
+      const args = { subject, workspace, item: model, time: "07:30", timezone: "UTC", days: ["Monday", "Friday"], ...(given === undefined ? {} : { schedule: given }) };
+      const done = await settle(await call("configure_refresh_schedule", args), args);
+      assert.equal(done.status, "completed", JSON.stringify(done));
+      assert.deepEqual(fake.of(setting).map((made) => made.body.value), [schedules[type].sent]);
+      assert.equal(fake.of(reading).length, 1);
+      assert.deepEqual(fake.calls.filter((made) => others.includes(made.id)), []);
+      assert.deepEqual(done.handle.sent_schedule, schedules[type].sent);
+      assert.equal(done.handle.schedule, given);
+      assert.deepEqual((await readJson(join(projectAnswers(data, subject), model, "refresh", "schedule.json"))).answer, answered);
+    });
+  }
+}
+
+test("a DirectQuery schedule change whose work was interrupted is settled from the DirectQuery schedule, and nothing is sent", async (t) => {
+  const sent = schedules.directquery.sent;
+  for (const [answered, expected] of [[sent, "completed"], [{ ...sent, times: ["08:00"] }, "failed"]]) {
+    const fake = tenant({ "fabric/113": group, "power-bi/175": () => json(bodyOf("power-bi/175", 200, answered)), "power-bi/176": () => json(undefined, 200), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "configure_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model, timezone: "UTC", days: ["Monday", "Friday"], time: "07:30", schedule: "directquery", sent_schedule: sent }, status_tool: "schedule_status", wait_seconds: 10 } } });
+    const { call } = await server(t, fake, data);
+    const settled = await call("schedule_status", { subject, run_id: "run-1", step: 1 });
+    assert.equal(settled.status, expected, JSON.stringify(settled));
+    if (expected === "failed") assert.equal(settled.error.code, errors.change_not_made.code);
+    assert.equal(fake.of("power-bi/175").length, 1);
+    assert.equal(fake.of("power-bi/176").length, 0);
+    assert.equal(fake.of("power-bi/181").length, 0);
+  }
 });
 
 test("bind_connections binds in order and stops at the first that fails, listing the bindings made", async (t) => {

@@ -1,7 +1,7 @@
 import { isObject, pattern, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { body, read, withCall, write } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues } from "../operations/table.js";
+import { operationFor, scheduleRoles, slotValues, type Columns, type ConfiguredOperation } from "../operations/table.js";
 import { errors, refuse } from "../shared/errors.js";
 import { completed, failed, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { fileFailure, fileItem, isPersonal, readFor, target } from "./common.js";
@@ -28,21 +28,31 @@ export function scheduleOf(args: JsonObject): Schedule {
   return { time: given, timezone, days: [...new Set(days as string[])] };
 }
 
-function sent(schedule: Schedule): JsonObject {
+export function scheduleRolesOf(args: JsonObject): { readonly read: Columns; readonly write: Columns } {
+  const type = args[names.schedule] ?? settings.default_schedule;
+  const roles = typeof type === "string" ? scheduleRoles(type) : undefined;
+  if (roles === undefined) refuse(errors.input_invalid, names.schedule);
+  return roles;
+}
+
+function sent(schedule: Schedule, operation: ConfiguredOperation): JsonObject {
   const members = settings.members;
-  return { [members.days]: [...schedule.days], [members.times]: [schedule.time], [members.enabled]: operationsConfig.schedule_body.enabled, [members.timezone]: schedule.timezone, [members.notify]: operationsConfig.schedule_body.notify };
+  const taken = Object.entries(members).filter(([slot]) => Object.hasOwn(operation.slots, slot)).map(([, member]) => member);
+  const all = { [members.days]: [...schedule.days], [members.times]: [schedule.time], [members.enabled]: operationsConfig.schedule_body.enabled, [members.timezone]: schedule.timezone, [members.notify]: operationsConfig.schedule_body.notify };
+  return Object.fromEntries(Object.entries(all).filter(([member]) => taken.includes(member)));
 }
 
 export async function configureSchedule(step: StepContext): Promise<Final> {
   const on = target(step);
   const schedule = scheduleOf(step.args);
+  const roles = scheduleRolesOf(step.args);
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
-    await step.record({ schedule: sent(schedule) });
-    const operation = operationFor(operations.set_schedule, personal);
+    const operation = operationFor(roles.write, personal);
+    await step.record({ sent_schedule: sent(schedule, operation) });
     const answer = await write(call, operation, slotValues(operation, { ...on, days: [...schedule.days], times: [schedule.time], enabled: operationsConfig.schedule_body.enabled, timezone: schedule.timezone, notify: operationsConfig.schedule_body.notify }));
     if (!answer.ok) return endOf(answer);
-    const readBack = operationFor(operations.read_schedule, personal);
+    const readBack = operationFor(roles.read, personal);
     const current = await read(call, readBack, slotValues(readBack, on));
     if (!current.ok) return fileFailure(step, on, places.schedule, current);
     await fileItem(step, on, places.schedule, { answer: await body(current) });
@@ -56,14 +66,15 @@ function same(left: JsonValue | undefined, right: unknown): boolean {
 
 export async function settleSchedule(step: StepContext, ends: Ends): Promise<Final> {
   const on = target(step);
-  const asked = step.handle().schedule;
+  const asked = step.handle().sent_schedule;
   if (!isObject(asked)) return failed(ends.not_made);
+  const roles = scheduleRolesOf(step.args);
   return withCall(step.environment, undefined, async (call) => {
-    const current = await readFor(call, operations.read_schedule, on);
+    const current = await readFor(call, roles.read, on);
     if (!current.ok) return uncertain(ends.unknown);
     const value = await body(current);
     const members = settings.members;
-    const compared = [members.days, members.times, members.enabled, members.timezone];
+    const compared = [members.days, members.times, members.enabled, members.timezone].filter((member) => Object.hasOwn(asked, member));
     if (!isObject(value) || !compared.every((member) => same(asked[member], value[member]))) return failed(ends.not_made);
     await fileItem(step, on, places.schedule, { answer: value });
     return completed();

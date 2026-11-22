@@ -8,6 +8,7 @@ import { failureOf } from "../operations/call.js";
 import { fileFailure, fileItem, guidArgument, readFor, target } from "./common.js";
 import { operationsConfig } from "../operations/config.js";
 import { toolsConfig } from "./config.js";
+import { scheduleRolesOf } from "./schedule.js";
 
 export async function readWorkspace(step: StepContext): Promise<Final> {
   const workspace = guidArgument(step, operationsConfig.arguments.workspace);
@@ -42,11 +43,12 @@ export async function readConnections(step: StepContext): Promise<Final> {
   });
 }
 
-function itemRead(columns: Columns, place: readonly string[], listed: boolean, extra: () => Readonly<Record<string, unknown>> = () => ({})): (step: StepContext) => Promise<Final> {
+function itemRead(columns: (step: StepContext) => Columns, place: readonly string[], listed: boolean, extra: () => Readonly<Record<string, unknown>> = () => ({})): (step: StepContext) => Promise<Final> {
   return async (step) => {
     const on = target(step);
+    const chosen = columns(step);
     return withCall(step.environment, undefined, async (call) => {
-      const answer = await readFor(call, columns, on, extra() as JsonObject);
+      const answer = await readFor(call, chosen, on, extra() as JsonObject);
       if (!answer.ok) return fileFailure(step, on, place, answer);
       await fileItem(step, on, place, { answer: listed ? await list(answer) : await body(answer) });
       return completed();
@@ -58,8 +60,7 @@ export async function readDataSources(step: StepContext): Promise<Final> {
   const on = target(step);
   return withCall(step.environment, undefined, async (call) => {
     const sources = await readFor(call, operations.data_sources, on);
-    if (!sources.ok) return fileFailure(step, on, places.data_sources, sources);
-    await fileItem(step, on, places.data_sources, { answer: await list(sources) });
+    await fileItem(step, on, places.data_sources, sources.ok ? { answer: await list(sources) } : { error: failureOf(sources).message });
     const operation = operationFor(operations.item_connections, false);
     const connections = await read(call, operation, slotValues(operation, on));
     if (!connections.ok) return fileFailure(step, on, places.item_connections, connections);
@@ -67,7 +68,7 @@ export async function readDataSources(step: StepContext): Promise<Final> {
     return completed();
   });
 }
-export const readRefreshHistory = itemRead(operations.refresh_history, places.history, true, () => ({ top: toolsConfig.refresh.history_top }));
-export const readRefreshSchedule = itemRead(operations.read_schedule, places.schedule, false);
-export const readModel = itemRead(operations.read_model, places.model, false);
-export const readReport = itemRead(operations.read_report, places.report, false);
+export const readRefreshHistory = itemRead(() => operations.refresh_history, places.history, true, () => ({ top: toolsConfig.refresh.history_top }));
+export const readRefreshSchedule = itemRead((step) => scheduleRolesOf(step.args).read, places.schedule, false);
+export const readModel = itemRead(() => operations.read_model, places.model, false);
+export const readReport = itemRead(() => operations.read_report, places.report, false);

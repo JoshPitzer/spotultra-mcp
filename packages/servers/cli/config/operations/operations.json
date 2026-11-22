@@ -272,6 +272,50 @@
         }
       }
     },
+    "read_directquery_schedule": {
+      "workspace": {
+        "id": "power-bi/175",
+        "name": "Datasets_GetDirectQueryRefreshScheduleInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/directQueryRefreshSchedule",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/102",
+        "name": "Datasets_GetDirectQueryRefreshSchedule",
+        "path": "/v1.0/myorg/datasets/{datasetId}/directQueryRefreshSchedule",
+        "slots": {
+          "item": "path:datasetId"
+        }
+      }
+    },
+    "set_directquery_schedule": {
+      "workspace": {
+        "id": "power-bi/176",
+        "name": "Datasets_UpdateDirectQueryRefreshScheduleInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/directQueryRefreshSchedule",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId",
+          "days": "body:value.days",
+          "times": "body:value.times",
+          "timezone": "body:value.localTimeZoneId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/103",
+        "name": "Datasets_UpdateDirectQueryRefreshSchedule",
+        "path": "/v1.0/myorg/datasets/{datasetId}/directQueryRefreshSchedule",
+        "slots": {
+          "item": "path:datasetId",
+          "days": "body:value.days",
+          "times": "body:value.times",
+          "timezone": "body:value.localTimeZoneId"
+        }
+      }
+    },
     "read_report": {
       "workspace": {
         "id": "power-bi/201",
@@ -325,6 +369,16 @@
       "update": "update_report"
     }
   },
+  "schedules": {
+    "refresh": {
+      "read": "read_schedule",
+      "write": "set_schedule"
+    },
+    "directquery": {
+      "read": "read_directquery_schedule",
+      "write": "set_directquery_schedule"
+    }
+  },
   "report_type": "Report",
   "part": {
     "path": "path",
@@ -369,7 +423,8 @@
     "type": "type",
     "time": "time",
     "timezone": "timezone",
-    "days": "days"
+    "days": "days",
+    "schedule": "schedule"
   },
   "report_url_member": "webUrl",
   "item_id_member": "id",

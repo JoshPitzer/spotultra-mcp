@@ -11,5 +11,10 @@
   "completed_status": "Completed",
   "status_member": "status",
   "id_member": "id",
-  "request_id_member": "requestId"
+  "request_id_member": "requestId",
+  "not_refreshable": {
+    "member": "isRefreshable",
+    "value": false,
+    "status": "NotRefreshable"
+  }
 }

@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { isObject, type JsonObject } from "@spotultra/server-core";
 import { itemFolder, jsonFile, places } from "../layout/paths.js";
-import { lifecycleDelay, list, read, withCall, write, type Call } from "../operations/call.js";
+import { body, lifecycleDelay, list, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
@@ -64,10 +64,19 @@ function headerOf(headers: unknown): string | null {
   return found ?? null;
 }
 
+async function refreshable(call: Call, on: Target, personal: boolean): Promise<boolean> {
+  const operation = operationFor(operations.read_model, personal);
+  const answer = await read(call, operation, slotValues(operation, on));
+  if (!answer.ok) failure(answer);
+  const model = await body(answer);
+  return !(isObject(model) && model[settings.not_refreshable.member] === settings.not_refreshable.value);
+}
+
 export async function refreshModel(step: StepContext): Promise<Final> {
   const on = target(step);
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
+    if (!await refreshable(call, on, personal)) return completed({ status: settings.not_refreshable.status });
     const latest = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.latest_top }));
     if (!latest.ok) failure(latest);
     const newest = (await list(latest)).find(isObject);

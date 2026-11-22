@@ -111,6 +111,7 @@ test("a refresh start with an unread reply that the history does not show yet is
   const after = [];
   const fake = tenant({
     "fabric/113": group,
+    "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })),
     "power-bi/183": async () => {
       if (!started) return json(bodyOf("power-bi/183", 200, { value: [refresh(5, "Completed", "old")] }));
       after.push(after.length);
@@ -229,6 +230,7 @@ test("a refresh start with an unread reply is checked in the history, and a refr
   let checks = 0;
   const fake = tenant({
     "fabric/113": group,
+    "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })),
     "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: started ? [refresh(6, checks++ === 0 ? "Unknown" : "Completed", "req-9"), refresh(5, "Completed", "old")] : [refresh(5, "Completed", "old")] })),
     "power-bi/184": () => { started = true; return appliedUnread("power-bi/184"); },
   });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, context, errors, guid, json, project, projectAnswers, readJson, server, tenant, tools } from "./support/harness.mjs";
+import { bodyOf, context, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -86,6 +86,7 @@ test("the first call of a run repeated with its start token starts nothing and g
   const fresh = await call("read_model", { ...args, start_token: "token-2" });
   assert.notEqual(fresh.run_id, first.run_id);
   assert.equal(fresh.status, "running");
+  assert.equal((await settle(fresh, args)).status, "completed");
 });
 
 test("a failed read files the error in place of the answer and maps a missing item to item_not_found", async (t) => {
@@ -167,4 +168,83 @@ test("read_data_sources files the error in connections.json when the item's conn
   const filed = await readJson(join(root, "connections.json"));
   assert.equal(typeof filed.error, "string");
   assert.equal(filed.answer, undefined);
+});
+
+for (const personal of [false, true]) {
+  test(`read_data_sources files the data sources' failure in list.json and still reads and files the item's connections, completed, in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+    const listing = personal ? "power-bi/101" : "power-bi/174";
+    const fake = tenant({ "fabric/113": () => json(group(personal)), [listing]: () => json({ error: { code: "InvalidRequest", message: "cannot list these data sources" } }, 400), "fabric/353": () => json(itemConnections()) });
+    const { call, settle, data } = await server(t, fake);
+    const subject = project();
+    const args = { subject, workspace, item: model };
+    const done = await settle(await call("read_data_sources", args), args);
+    assert.equal(done.status, "completed", JSON.stringify(done));
+    assert.equal(done.error, undefined);
+    const root = join(projectAnswers(data, subject), model, "data-sources");
+    const sources = await readJson(join(root, "list.json"));
+    assert.equal(sources.run_id, done.run_id);
+    assert.equal(typeof sources.error, "string");
+    assert.equal(sources.answer, undefined);
+    const connections = await readJson(join(root, "connections.json"));
+    assert.equal(connections.run_id, done.run_id);
+    assert.deepEqual(connections.answer.map((entry) => entry.id), [guid(31), guid(32), guid(40)]);
+    assert.equal(fake.of(listing).length, 1);
+    assert.equal(fake.of("fabric/353").length, 1);
+    assert.equal(done.files.length, 2);
+  });
+}
+
+test("read_data_sources fails when the item's connections cannot be read after the data sources failed, with both errors filed", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/174": () => json({ error: { code: "InvalidRequest", message: "cannot list these data sources" } }, 400), "fabric/353": () => json({ errorCode: "ItemNotFound", message: "not here" }, 404) });
+  const { call, settle, data } = await server(t, fake);
+  const subject = project();
+  const args = { subject, workspace, item: model };
+  const done = await settle(await call("read_data_sources", args), args);
+  assert.equal(done.status, "failed");
+  assert.equal(done.error.code, errors.item_not_found.code);
+  const root = join(projectAnswers(data, subject), model, "data-sources");
+  for (const file of ["list.json", "connections.json"]) {
+    const filed = await readJson(join(root, file));
+    assert.equal(typeof filed.error, "string");
+    assert.equal(filed.answer, undefined);
+  }
+});
+
+const scheduleReads = { refresh: { workspace: "power-bi/181", personal: "power-bi/108" }, directquery: { workspace: "power-bi/175", personal: "power-bi/102" } };
+
+for (const [type, given] of [["refresh", "refresh"], ["refresh", undefined], ["directquery", "directquery"]]) {
+  for (const personal of [false, true]) {
+    test(`read_refresh_schedule with ${given === undefined ? "no schedule" : `schedule ${given}`} reads and files the ${type} schedule in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+      const reading = scheduleReads[type][personal ? "personal" : "workspace"];
+      const others = Object.values(scheduleReads).flatMap((entry) => Object.values(entry)).filter((id) => id !== reading);
+      const answered = { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" };
+      const fake = tenant({
+        "fabric/113": () => json(group(personal)),
+        [reading]: () => json(bodyOf(reading, 200, answered)),
+        ...Object.fromEntries(others.map((id) => [id, () => json({ error: { code: "InvalidRequest", message: "not this schedule" } }, 400)])),
+      });
+      const { call, settle, data } = await server(t, fake);
+      const subject = project();
+      const args = { subject, workspace, item: model, ...(given === undefined ? {} : { schedule: given }) };
+      const done = await settle(await call("read_refresh_schedule", args), args);
+      assert.equal(done.status, "completed", JSON.stringify(done));
+      const root = projectAnswers(data, subject);
+      assert.deepEqual(done.files, [join(root, "run", "001", "refresh", "schedule.json")]);
+      assert.deepEqual((await readJson(join(root, model, "refresh", "schedule.json"))).answer, answered);
+      assert.equal(fake.of(reading).length, 1);
+      assert.deepEqual(fake.calls.filter((made) => others.includes(made.id)), []);
+    });
+  }
+}
+
+test("a read_refresh_schedule step whose read was interrupted is read again from the schedule the step names", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/175": () => json(bodyOf("power-bi/175", 200, { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" })), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model, schedule: "directquery" }, status_tool: "read_status", wait_seconds: 10 } } });
+  const { call, settle } = await server(t, fake, data);
+  const done = await settle(await call("read_status", { subject, run_id: "run-1", step: 1 }), { subject });
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.equal(fake.of("power-bi/175").length, 1);
+  assert.equal(fake.of("power-bi/181").length, 0);
 });

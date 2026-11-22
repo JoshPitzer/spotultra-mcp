@@ -3,6 +3,7 @@ import { errors, refuse } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
 
 export type DeployType = keyof typeof operationsConfig.deploy_types;
+export type ScheduleType = keyof typeof operationsConfig.schedules;
 
 export interface ConfiguredOperation {
   readonly id: string;
@@ -51,6 +52,12 @@ export function deployRoles(type: string): { readonly create: Columns; readonly 
   if (!Object.hasOwn(operationsConfig.deploy_types, type)) return undefined;
   const roles = operationsConfig.deploy_types[type as DeployType];
   return { create: operations[roles.create as keyof typeof operations], update: operations[roles.update as keyof typeof operations] };
+}
+
+export function scheduleRoles(type: string): { readonly read: Columns; readonly write: Columns } | undefined {
+  if (!Object.hasOwn(operationsConfig.schedules, type)) return undefined;
+  const roles = operationsConfig.schedules[type as ScheduleType];
+  return { read: operations[roles.read as keyof typeof operations], write: operations[roles.write as keyof typeof operations] };
 }
 
 export function slotValues(operation: ConfiguredOperation, given: Readonly<Record<string, unknown>>): Record<string, unknown> {
