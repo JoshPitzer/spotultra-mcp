@@ -18,11 +18,17 @@ export function requestDigest(display: unknown): string {
 }
 
 export function uncertainOutcome(write: boolean, observation: TransportObservation, details: Readonly<Record<string, unknown>>): boolean {
-  if (!write || observation.attempted === 0) return false;
+  if (!write || observation.attempted === 0 || observation.successful_write_response) return false;
   if (details.outcome_uncertain === true) return true;
   const status = details.http_status;
   if (status === settings.throttled_status) return false;
-  return observation.successful_write_response || typeof status !== "number" || status >= settings.server_error_minimum;
+  return typeof status !== "number" || status >= settings.server_error_minimum;
+}
+
+export function appliedWrite(observation: TransportObservation, details: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  if (!observation.successful_write_response) return {};
+  const status = typeof details.http_status === "number" ? details.http_status : observation.last_status;
+  return { ...(status === undefined ? {} : { http_status: status }), message: settings.applied_message };
 }
 
 export function refuseUncertain(): never {

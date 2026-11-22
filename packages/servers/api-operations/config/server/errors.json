@@ -2,7 +2,7 @@
   "unavailable": { "code": "api_operations_unavailable", "message": "The API operations server could not complete the request." },
   "field_missing": { "message": "A required tool input field is missing." },
   "result_invalid": { "code": "operation_result_invalid", "message": "The operation executor returned invalid data." },
-  "refused": { "code": "operation_refused", "message": "The operation could not complete. Inspect its completion and request-attempt evidence before taking further action." },
+  "refused": { "code": "operation_refused", "message": "The operation could not complete; code says why. requests_attempted is the number of requests sent to Microsoft, and 0 means nothing was sent. successful_write_response true means Microsoft applied the write; outcome_uncertain true means a write may have taken effect. In either case read the current state and do not send the write again." },
   "schema_changed": { "code": "operation_schema_changed", "message": "The operation contract changed. Describe it again before executing." },
   "schema_limit_unknown": { "code": "api_tools_invalid", "message": "A configured API tool schema names a limit that no configuration owns." },
   "tools_unmatched": { "code": "api_tools_invalid", "message": "The configured API tools and the server's tool handlers do not match." },

@@ -4,6 +4,7 @@ import { executionConfig } from "../config.js";
 import { finiteJson, OperationExecutorError } from "../errors.js";
 import type { TransportObservation } from "../transport.js";
 import { scopeAdvice } from "../scopes.js";
+import { appliedWrite } from "../uncertain.js";
 import type { ExecutorParts } from "./parts.js";
 
 export type ExecutorStep = (observation: TransportObservation) => Promise<Readonly<Record<string, unknown>>>;
@@ -34,7 +35,7 @@ export async function run(parts: ExecutorParts, request: unknown, step: Executor
   } catch (error) {
     code = errorCode(error);
     const details = errorDetails(error);
-    text = JSON.stringify({ ...details, ...scopeAdvice(details, observation.granted), code, requests_attempted: observation.attempted, successful_write_response: observation.successful_write_response });
+    text = JSON.stringify({ ...details, ...scopeAdvice(details, observation.granted), ...appliedWrite(observation, details), code, requests_attempted: observation.attempted, successful_write_response: observation.successful_write_response });
   } finally {
     await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
   }

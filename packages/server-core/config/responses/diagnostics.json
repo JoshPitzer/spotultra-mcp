@@ -9,6 +9,11 @@
     "expected": "at_least_one_contract_declared_path",
     "actual": "zero"
   },
+  "status_undeclared": {
+    "constraint": "declared_response_status",
+    "expected": "operation_contract",
+    "actual": "undeclared"
+  },
   "shape_mismatch": {
     "constraint": "declared_response_shape",
     "expected": "operation_contract",

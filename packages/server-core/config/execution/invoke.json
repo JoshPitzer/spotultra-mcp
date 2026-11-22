@@ -3,5 +3,6 @@
   "server_error_minimum": 500,
   "uncertain_ttl_ms": 86400000,
   "max_uncertain": 10000,
-  "uncertain_message": "An earlier write of exactly this request had an uncertain outcome for this account, so it is not composed or sent again. Read the current state of the target before doing anything further."
+  "uncertain_message": "An earlier write of exactly this request had an uncertain outcome for this account, so it is not composed or sent again. Read the current state of the target before doing anything further.",
+  "applied_message": "Microsoft answered this write with a success status (http_status), so the write was applied; a 202 means it was accepted and is under way. What failed came after that answer (see code). Read the current state of the target, and do not send this write again."
 }

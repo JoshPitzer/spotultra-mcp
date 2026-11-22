@@ -1,6 +1,6 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
 import type { ProjectedCandidate, ProjectionContext, ProjectionMatchMetadata, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
-import { BudgetExhausted, ContractViolation, credentialWithheld, deepFreeze, jsonShape, refused, validProjectionLimits } from "./primitives.js";
+import { BudgetExhausted, credentialWithheld, deepFreeze, refused, shapeDiagnostic, statusDiagnostic, validProjectionLimits } from "./primitives.js";
 import { NORMALIZED_MATCHES } from "./match-normalization.js";
 import { hasLoaderProvenance, utf8Bytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
@@ -34,7 +34,7 @@ export function projectOperationResponse(
 
   const variant = contract.responseVariants.find((candidate) => candidate.status === runtime.status);
   if (variant === undefined) {
-    return refused("response_contract_violation");
+    return refused("response_contract_violation", statusDiagnostic(runtime.status));
   }
   const activeRoot = variant.root;
   const activePaths = variant.selectablePaths;
@@ -57,8 +57,8 @@ export function projectOperationResponse(
       if (matched.kind === "result") {return deepFreeze({ outcome: "no_content" as const, data: null, truncated: [] as const, match: matched.metadata });}
       rawResponse = matched.rawResponse;
       matchMetadataResult = matched.metadata;
-    } catch {
-      return refused("response_contract_violation");
+    } catch (error) {
+      return refused("response_contract_violation", shapeDiagnostic(error, rawResponse));
     }
   }
 
@@ -67,7 +67,7 @@ export function projectOperationResponse(
       return refused("invalid_projection_request");
     }
     if (rawResponse !== null && rawResponse !== undefined) {
-      return refused("response_contract_violation");
+      return deepFreeze({ outcome: "body_set_aside" as const, data: null, truncated: [] as const });
     }
     return deepFreeze({ outcome: "no_content" as const, data: null, truncated: [] as const });
   }
@@ -133,17 +133,7 @@ export function projectOperationResponse(
       if (error instanceof BudgetExhausted) {
         return "over_budget";
       }
-      return refused("response_contract_violation", {
-        ...(error instanceof ContractViolation && error.path !== undefined ? { path: error.path } : {}),
-        ...(error instanceof ContractViolation
-          && error.declaredPath !== undefined
-          && error.declaredPath !== error.path
-          ? { declared_path: error.declaredPath }
-          : {}),
-        constraint: diagnostics.shape_mismatch.constraint,
-        expected: diagnostics.shape_mismatch.expected,
-        actual: error instanceof ContractViolation ? diagnostics.shape_mismatch.actual : jsonShape(rawResponse),
-      });
+      return refused("response_contract_violation", shapeDiagnostic(error, rawResponse));
     }
 
     if (activePaths.length === 0 && withheldPaths.length > 0) {

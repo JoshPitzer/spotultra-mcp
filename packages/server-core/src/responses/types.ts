@@ -30,6 +30,7 @@ export type ProjectionResult =
       readonly truncated: readonly [];
     }
   | { readonly outcome: "no_content"; readonly data: null; readonly truncated: readonly []; readonly match?: ProjectionMatchMetadata }
+  | { readonly outcome: "body_set_aside"; readonly data: null; readonly truncated: readonly [] }
   | {
       readonly outcome: "refused";
       readonly code: ProjectionRefusalCode;

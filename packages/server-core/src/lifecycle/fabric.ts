@@ -110,7 +110,7 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     const resultVariant = input.contract.responseVariants.find((variant) => variant.status === expected);
     const schemaStatus = (observed: number): number => input.policy.result_status_aliases[String(observed)] === expected ? expected : observed;
     const download = (observed: number): boolean => schemaStatus(observed) === expected && isBinaryRoot(resultVariant?.root);
-    const final = (observed: number): boolean => schemaStatus(observed) === expected && resultVariant !== undefined && resultVariant.root !== null;
+    const final = (observed: number): boolean => schemaStatus(observed) === expected && resultVariant !== undefined && (resultVariant.root !== null || resultVariant.lifecycle.kind === "terminal");
     try {
       active(input.signal);
       const url = operationUrl(input, id, true);

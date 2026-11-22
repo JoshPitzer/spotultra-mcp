@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import { digestHex } from "../shared/digest.js";
 import { isStreamed } from "./content.js";
 import { statedWait, type LifecycleResult, type ReconciliationTracking } from "../lifecycle/index.js";
@@ -16,7 +17,7 @@ import { clearTicket, type ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
 import { responseOverlay } from "./wire.js";
 import { verifyLinkedDigests } from "./links.js";
-import { requestDigest, uncertainOutcome } from "./uncertain.js";
+import { appliedWrite, requestDigest, uncertainOutcome } from "./uncertain.js";
 import { scopeAdvice } from "./scopes.js";
 import { attachedServiceError } from "./service-error.js";
 
@@ -81,12 +82,13 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   }
   function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext): InvocationOutcome {
     const raw = errorDetails(error);
-    const details = { ...raw, ...scopeAdvice(raw, observation.granted) };
+    const details = { ...raw, ...scopeAdvice(raw, observation.granted), ...appliedWrite(observation, raw) };
     const write = ticket.operation.entry.effect === "write";
     const sent = observation.attempted > 0;
     const httpStatus = typeof details.http_status === "number" ? details.http_status : undefined;
     let status: InvocationStatus;
     if (!sent) status = "refused";
+    else if (observation.successful_write_response) status = httpStatus === contractsConfig.bounds.accepted_status ? "accepted" : "completed";
     else if (uncertainOutcome(write, observation, details)) status = "uncertain";
     else if (httpStatus === settings.throttled_status) status = "throttled";
     else status = "failed";
@@ -157,7 +159,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     send(composed, context, signal, options) {
       return attempt(composed, context, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
-        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation);
+        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation, operation.entry.effect === "write");
         const values = ticket.request.bound_values;
         const prepared = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
         const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
@@ -172,7 +174,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     resume(continuation, context, signal, options) {
       return attempt(continuation.composed, context, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
-        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation);
+        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation, false);
         const tracking = continuation.tracking as ReconciliationTracking | undefined;
         const request = tracking?.request ?? { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
         const response = { status: continuation.status, headers: {}, body: null };

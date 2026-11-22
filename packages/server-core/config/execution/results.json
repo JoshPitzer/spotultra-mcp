@@ -1,7 +1,11 @@
 {
   "more": "This reply holds {returned} of {total} items. Call operation_result with this result handle to read the rest (offset, max_items), choose fields (select), or find items (where, search).",
+  "undeclared_body": "The operation contract declares no response body for HTTP {status}, but the service sent one ({media_type}, {bytes} bytes). It was set aside unread, as members the contract does not declare are, and saved as the file in download. The outcome is not affected.",
   "placeholders": {
     "returned": "{returned}",
-    "total": "{total}"
+    "total": "{total}",
+    "status": "{status}",
+    "media_type": "{media_type}",
+    "bytes": "{bytes}"
   }
 }

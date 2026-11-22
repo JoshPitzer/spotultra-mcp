@@ -1,4 +1,5 @@
 import { header, readPath, type LifecycleResponse } from "../lifecycle/index.js";
+import { statusDiagnostic } from "../responses/index.js";
 import type { OperationExecutorLimits } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { executionConfig } from "./config.js";
@@ -74,6 +75,6 @@ export function refusedServiceError(response: LifecycleResponse, limits: Operati
 }
 
 export function unmatchedResponse(response: LifecycleResponse, limits: OperationExecutorLimits): OperationExecutorError {
-  if (!errorStatus(response.status)) return new OperationExecutorError(codes.response_contract_violation, { actual_http_status: response.status });
+  if (!errorStatus(response.status)) return new OperationExecutorError(codes.response_contract_violation, { actual_http_status: response.status, diagnostic: statusDiagnostic(response.status) });
   return new OperationExecutorError(codes.api_error_response, refusedServiceError(response, limits));
 }

@@ -8,13 +8,14 @@ import { shared } from "../../shared/config.js";
 import { executionConfig } from "../config.js";
 import { dispositionFilename } from "../disposition.js";
 import { watchBody } from "../download.js";
-import { OperationExecutorError } from "../errors.js";
+import { active, OperationExecutorError } from "../errors.js";
 import { contractStatus } from "../lifecycle.js";
-import { isBinaryResponse, projectResponse } from "../projection.js";
+import { declaresNoBody, isBinaryResponse, projectResponse } from "../projection.js";
 import { attachedServiceError, errorFields } from "../service-error.js";
 import type { ExecutorParts, SendPlan } from "./parts.js";
 
 const codes = executionConfig.codes;
+const results = executionConfig.results;
 const textFiles = executionConfig.downloads.text_files;
 const { page_filename: pageFilename, page_placeholder: pagePlaceholder, unreadable } = executionConfig.downloads;
 
@@ -102,12 +103,56 @@ export interface StoredResponse {
   readonly target?: ResponseTarget;
   readonly file?: DownloadedFile;
   readonly pages?: readonly DownloadedFile[];
+  readonly set_aside?: DownloadedFile;
   readonly body: unknown;
+}
+
+async function received(response: LifecycleResponse, body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | undefined> {
+  const reader = body.getReader();
+  const watch = AbortSignal.any(signal ? [signal] : []);
+  watch.onabort = () => { void reader.cancel(watch.reason).catch(() => undefined); };
+  try {
+    for (;;) {
+      active(watch);
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try { chunk = await reader.read(); }
+      catch { throw new OperationExecutorError(codes.download_incomplete, { http_status: response.status }); }
+      active(watch);
+      if (chunk.done) return undefined;
+      if (chunk.value.byteLength === 0) continue;
+      const opening = chunk.value;
+      return new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(opening); },
+        async pull(controller) {
+          const next = await reader.read();
+          if (next.done) controller.close();
+          else controller.enqueue(next.value);
+        },
+        cancel: (reason) => reader.cancel(reason),
+      }, { highWaterMark: 0 });
+    }
+  } finally { watch.onabort = null; }
+}
+
+function held(response: LifecycleResponse): ReadableStream<Uint8Array> | undefined {
+  const body = response.body;
+  if (body === null || body === undefined) return undefined;
+  const raw = "raw_text" in response && typeof response.raw_text === "string" ? response.raw_text : body;
+  const bytes = raw instanceof Uint8Array ? raw : Buffer.from(typeof raw === "string" ? raw : JSON.stringify(raw), shared.text.encoding as BufferEncoding);
+  return new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
+}
+
+async function setAside(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, response: LifecycleResponse, pages: readonly DownloadedFile[], signal?: AbortSignal): Promise<StoredResponse> {
+  const body = response.body instanceof ReadableStream ? await received(response, response.body, signal) : held(response);
+  if (body === undefined) return { target, pages, body: null };
+  const file = await save(parts, plan, target, { ...response, body }, signal);
+  return { target, pages, set_aside: file, body: await inline(parts, file) };
 }
 
 export async function store(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<StoredResponse> {
   const target = await responseTarget(parts, plan, result);
   if (!target) return { body: result.response.body };
+  if (declaresNoBody(target.contract, target.status)) return setAside(parts, plan, target, result.response, pages, signal);
   const binary = isBinaryResponse(target.contract, target.status);
   if (!binary && !(result.response.body instanceof ReadableStream)) return { target, pages, body: result.response.body };
   const file = await save(parts, plan, target, result.response, signal);
@@ -117,19 +162,30 @@ export async function store(parts: ExecutorParts, plan: SendPlan, result: Lifecy
   return { target, file, body };
 }
 
+function undeclaredBody(target: ResponseTarget, file: DownloadedFile): Readonly<Record<string, unknown>> {
+  const { placeholders } = results;
+  const note = results.undeclared_body.replace(placeholders.status, String(target.status)).replace(placeholders.media_type, file.media_type).replace(placeholders.bytes, String(file.bytes));
+  return { note, media_type: file.media_type, bytes: file.bytes, download: file };
+}
+
+function savedDocument(stored: StoredResponse): Readonly<Record<string, unknown>> {
+  const { target, file, pages = [], set_aside: aside } = stored;
+  const first = pages[0];
+  const paged = first === undefined ? {} : { download: { path: dirname(first.path), files: pages.map((page) => page.filename), media_type: first.media_type, bytes: pages.reduce((total, page) => total + page.bytes, 0) } };
+  return { ...(file === undefined ? paged : { download: file }), ...(aside === undefined || target === undefined ? {} : { undeclared_body: undeclaredBody(target, aside) }) };
+}
+
 async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, stored: StoredResponse): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
-  const { target, file, pages = [], body } = stored;
+  const { target, file, body, set_aside: aside } = stored;
   if (!target) return { document: {}, truncated: false };
   if (file !== undefined && body === undefined) return { document: { download: file }, truncated: false };
   const wirePolicy = plan.operation.entry.wire_policy;
-  const response = projectResponse(parts.input, target.contract, { ...result.response, body }, target.enums, plan.policy, {
+  const response = projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
     status: target.status,
     ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
     ...(wirePolicy ? { wire_policy: wirePolicy } : {}),
   });
-  const first = pages[0];
-  const paged = first === undefined ? {} : { download: { path: dirname(first.path), files: pages.map((page) => page.filename), media_type: first.media_type, bytes: pages.reduce((total, page) => total + page.bytes, 0) } };
-  return { document: { response, ...(file === undefined ? paged : { download: file }) }, truncated: response.truncated === true };
+  return { document: { response, ...savedDocument(stored) }, truncated: response.truncated === true };
 }
 
 function failedRequest(parts: ExecutorParts, failure: FailedRequest): Readonly<Record<string, unknown>> {
@@ -145,16 +201,25 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
   return Object.keys(fields).length ? { operation_error: fields } : {};
 }
 
+function outcomeOf(plan: SendPlan, result: LifecycleResult): Readonly<Record<string, unknown>> {
+  const { response, contract: _contract, tracking: _tracking, failed_page: _failedPage, failed_poll: _failedPoll, ...lifecycle } = result;
+  const entry = plan.operation.entry;
+  return { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status, ...lifecycle };
+}
+
+export function evidence(plan: SendPlan, result: LifecycleResult, stored?: StoredResponse): Readonly<Record<string, unknown>> {
+  return { ...outcomeOf(plan, result), ...(stored === undefined ? {} : savedDocument(stored)) };
+}
+
 export async function finish(parts: ExecutorParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, signal?: AbortSignal, stored?: StoredResponse): Promise<Readonly<Record<string, unknown>>> {
-  const { response, contract: _contract, tracking, failed_page: _failedPage, failed_poll: _failedPoll, ...lifecycle } = result;
+  const tracking = result.tracking;
   const entry = plan.operation.entry;
   const resume = tracking
     ? { resume_token: parts.resumes.issue({ provider: entry.provider, id: entry.reference_id, source_digest: entry.contract_sha256, variant_status: status, tracking, policy: plan.policy, linked: plan.linked }, context) }
     : {};
   const projected = await responseDocument(parts, plan, result, stored ?? await store(parts, plan, result, signal));
   return {
-    plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status,
-    ...lifecycle, ...resume, ...failureDocument(parts, result), ...projected.document,
-    truncated: lifecycle.truncated === true || projected.truncated,
+    ...outcomeOf(plan, result), ...resume, ...failureDocument(parts, result), ...projected.document,
+    truncated: result.truncated === true || projected.truncated,
   };
 }

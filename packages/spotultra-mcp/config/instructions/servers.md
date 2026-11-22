@@ -19,5 +19,5 @@ Rules that apply to all of them:
 
 - A server whose entry lists `workspaceId` and `itemId` under `required_context` serves exactly one item. See `calling/item-context` for how to obtain and send them.
 - Do not call two servers to compare results. Do not switch servers to get around a permission or policy refusal. When a route fails for a technical reason (a protocol error, an unsupported format, a missing operation), use another route that does the same work.
-- Follow `calling/writes` for approval. If a write's outcome is uncertain, check the current state before sending it again. A write that Microsoft rejected, or a job that ran and failed, did not take effect: correct the request and send the corrected one.
+- Follow `calling/writes` for approval. If a write's outcome is uncertain, check the current state before sending it again. A write that Microsoft rejected, or a job that ran and failed, did not take effect: correct the request and send the corrected one. A reply with `successful_write_response: true` was not rejected: Microsoft applied the write, so read the state and do not send it again.
 - The user's own access decides what each server returns. The gateway adds no permissions.

@@ -5,6 +5,7 @@ import { ARRAY_SUFFIX, BODY_PREFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX, arrayItem
 import { shared } from "../../shared/config.js";
 import { isObject } from "../../shared/json.js";
 import { pattern } from "../../shared/pattern.js";
+import { statusDiagnostic } from "../../responses/index.js";
 import { itemsOf, matchingItems, responseCollection, searchablePaths, withItems, type ItemCondition, type ResponseCollection } from "../collection.js";
 import { requireOperationDigest } from "../compose.js";
 import { executionConfig } from "../config.js";
@@ -77,7 +78,7 @@ async function saved(parts: ExecutorParts, handle: unknown, context: InvocationC
   const operation = await parts.resolver.load(ticket.provider, ticket.id);
   requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === ticket.status);
-  if (variant === undefined) throw new OperationExecutorError(codes.response_contract_violation);
+  if (variant === undefined) throw new OperationExecutorError(codes.response_contract_violation, { diagnostic: statusDiagnostic(ticket.status) });
   return { ticket, operation, variant };
 }
 

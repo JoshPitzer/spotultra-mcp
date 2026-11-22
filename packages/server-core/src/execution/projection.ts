@@ -1,5 +1,5 @@
 import { isBinaryRoot, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
-import { normalizeResponseMatch, projectOperationResponse } from "../responses/index.js";
+import { normalizeResponseMatch, projectOperationResponse, statusDiagnostic } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
@@ -84,7 +84,7 @@ export function absentHeaders(contract: LoadedOperationContract, response: Lifec
 export function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly wire_policy?: Readonly<Record<string, unknown>> } = {}): Readonly<Record<string, unknown>> {
   const status = options.status ?? response.status;
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
-  if (!variant) throw new OperationExecutorError(codes.response_contract_violation);
+  if (!variant) throw new OperationExecutorError(codes.response_contract_violation, { diagnostic: statusDiagnostic(status) });
   const headers = projectHeaders(contract, response, status);
   const absent = absentHeaders(contract, response, status);
   if (contract.method === "HEAD" || responseWirePolicy(options.wire_policy).response_body === "none") return { data: null, headers, truncated: false, projection_outcome: projection.headers_only_outcome };
@@ -121,5 +121,10 @@ export function isBinaryResponse(contract: LoadedOperationContract, status: numb
 
 export function isFinalResponse(contract: LoadedOperationContract, status: number): boolean {
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
-  return variant !== undefined && variant.root !== null && variant.lifecycle.kind === "terminal";
+  if (variant === undefined) return false;
+  return variant.lifecycle.kind === "terminal" || variant.root === null && variant.lifecycle.kind === "accepted_untrackable";
+}
+
+export function declaresNoBody(contract: LoadedOperationContract, status: number): boolean {
+  return contract.responseVariants.find((variant) => variant.status === status)?.root === null;
 }

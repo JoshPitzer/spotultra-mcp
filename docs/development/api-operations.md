@@ -59,7 +59,7 @@ Every `spotultra_gateway` request, including offline server discovery, requires 
 
 ## File downloads
 
-The body of every final answer is saved under `spotultra-data/downloads`, whatever its kind: a JSON, XML or text answer is written there before it is read against the contract, each page of a paged read as `page-<n>.json` in a folder of its own, and the result's `download` gives the path. The tool descriptions, the instructions and the status text say so. The files stay until the user removes them.
+The body of every final answer is saved under `spotultra-data/downloads`, whatever its kind: a JSON, XML or text answer is written there before it is read against the contract, each page of a paged read as `page-<n>.json` in a folder of its own, and the result's `download` gives the path. A body that comes for a status whose contract variant declares none is saved the same way, and its file is given under `undeclared_body` (see below). The tool descriptions, the instructions and the status text say so. The files stay until the user removes them.
 
 An operation whose contract response variant has a binary root returns a file. The operation executor streams the body, without buffering and with no size limit, to an ordinary file at `spotultra-data/downloads/<plane-directory>/<number>/<filename>` and returns:
 
@@ -79,7 +79,9 @@ The client must tell the user where the file was saved. The client is never aske
 
 ## A response read against its contract
 
-A response body is read member by member against the contract's response variant for its status. A member the contract does not declare is left out. A declared member must hold a value of its declared type, and a response that does not is refused with `response_contract_violation`, naming the member (`diagnostic.path`); nothing of the body is returned.
+A response body is read member by member against the contract's response variant for its status. A member the contract does not declare is left out. A declared member must hold a value of its declared type, and a response that does not is refused with `response_contract_violation`, naming the member (`diagnostic.path`); nothing of the body is returned. Every `response_contract_violation` carries a `diagnostic`: a status the contract does not declare has `constraint` `declared_response_status`, `path` `response` and the status as `observed`.
+
+A variant that declares no body treats a body the service sends as it treats an undeclared member: the body is set aside and the call completes. This holds wherever the reply is read from such a variant: a terminal answer, a long-running operation's result, and an accepted answer that cannot be followed. A terminal or `accepted_untrackable` answer is streamed to its file, so any media type is kept; a 202 whose reconciliation read cannot be followed was read in memory, and a body there that is not JSON or XML is still reported as `api_response_invalid`, as an applied write (below). The body is saved under `spotultra-data/downloads/<plane-directory>/<number>/` like any other answer (named by `Content-Disposition`, else `response.json`, `response.xml` or `response.txt` by media type, else `response.bin`), and an empty body saves nothing. The reply's `response.projection_outcome` is `body_set_aside`, `response.data` is `null`, and `undeclared_body` holds `note` (that the contract declares no body for that status and one came, with its media type and size; `undeclared_body` of `server-core`'s `config/execution/results.json`), `media_type`, `bytes` and the saved file as `download`. No `result` handle is issued for it. A planned run gets the saved body as before when it is JSON.
 
 A contract can state that the service also writes a member in another form, and the member is then read in either form and returned as its declared type:
 
@@ -88,6 +90,10 @@ A contract can state that the service also writes a member in another form, and 
 - `aliases` on any member: other names the member is read under.
 
 A string that is not one of those forms is refused like any other mismatch. The contract loader refuses a `coercion` on a member of another type.
+
+### A write Microsoft answered with a success status
+
+`successful_write_response` is `true` only when a write operation's own request got a 2xx answer; a read sent with `POST` never sets it. Whatever fails after that answer (a body that breaks the contract, a body that cannot be read or saved, a status the contract does not declare, a cancellation while saving) does not make the write uncertain. The reply keeps the error `code` and adds `http_status`, the lifecycle outcome when one was reached (`outcome`, `complete`, `stop_reason` and the rest), the `diagnostic`, the saved body as `download`, and as `message` `applied_message` of `server-core`'s `config/execution/invoke.json`: the write was applied, a 202 means accepted and under way, read the current state and do not send it again. No uncertain-write record is kept for it, so the same request can be composed again; the reply tells the client not to send it. A planned run counts such a write as `completed` (as `accepted` for a 202), with the error kept on its step. When the error message is otherwise empty, the API operations server fills it with `refused` of its `config/server/errors.json`, which names `requests_attempted`, `successful_write_response` and `outcome_uncertain`.
 
 ## Operation identity
 
@@ -252,7 +258,7 @@ A corpus may publish `in-kind-lists.json` beside `index.json` ([0011](../decisio
 4. Reads: `operation_call`, or `operation_send` with `id`, `operation_sha256` and `input`.
 5. Writes: `operation_compose`, review the composed request, then `operation_send` with the returned digest. A write cannot be sent without composing first.
 
-`operation_sha256` identifies the corpus operation; the gateway's `schema_sha256` identifies the MCP tool definition. They are separate checks. Requests are never replayed automatically; inspect accepted, partial and uncertain outcomes before continuing. A write whose outcome was uncertain is remembered for the account for 24 hours (in memory): composing or sending exactly the same request again is refused with `write_outcome_uncertain` for that period, telling the client to read the current state first; planned runs follow the same rule.
+`operation_sha256` identifies the corpus operation; the gateway's `schema_sha256` identifies the MCP tool definition. They are separate checks. Requests are never replayed automatically; inspect accepted, partial and uncertain outcomes before continuing. A write whose outcome was uncertain is remembered for the account for 24 hours (in memory): composing or sending exactly the same request again is refused with `write_outcome_uncertain` for that period, telling the client to read the current state first; planned runs follow the same rule. A write is uncertain only when its outcome is unknown: the request may have reached Microsoft and no answer came (a dropped connection, a file changed while it was sent, a 5xx). A write Microsoft answered with a 2xx is applied, not uncertain, whatever failed afterwards.
 
 Execution uses the explicitly selected Microsoft account. Operations whose contract requires application identity need confidential application credentials in the same tenant. The server never opens a browser.
 

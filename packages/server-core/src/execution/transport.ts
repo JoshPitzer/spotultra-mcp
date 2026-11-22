@@ -213,7 +213,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   }
 }
 
-export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation) {
+export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation, write: boolean) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
     const matches = Object.values(input.providers).filter((provider) => provider.origins.includes(url.origin));
@@ -301,7 +301,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       throw new OperationExecutorError(sending.changed ? shared.codes.file_changed : codes.api_unavailable, { request_attempted: true, outcome_uncertain: true, ...(sending.changed ? { message: executionConfig.files.messages.changed } : {}) });
     }
     observation.last_status = response.status;
-    if (request.method !== "GET" && request.method !== "HEAD" && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
+    if (write && request.method !== "GET" && request.method !== "HEAD" && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     const resultHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
     const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");
