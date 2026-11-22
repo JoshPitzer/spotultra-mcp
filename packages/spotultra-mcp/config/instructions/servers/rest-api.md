@@ -26,9 +26,19 @@ A connection that uses the user's own sign-in (OAuth2) is not made with the crea
 1. Read the item's data sources for each one's gateway ID and data source ID.
 2. With the user's yes, take the item over if they do not own it.
 3. Update the data source's credentials as its form describes: the caller-identity setting, which sends no credential, or, where the credential input offers the fill marker, the signed-in user's token, which Spotultra fills in itself.
-4. Read the data source back to confirm.
+4. Read the data source back. A read shows the credential type but not the caller-identity setting: for that setting, a refresh of the item that succeeds is what shows it took effect.
 
 Microsoft documents that OAuth credentials set this way last one hour; tell the user when a refresh depends on a stored token.
+
+A connection's or data source's other settings follow Microsoft's documented practice:
+
+- Privacy level: the level that matches how sensitive the source's data is, which only the user knows. Ask the user how sensitive the data is and who may see it, then set the matching level:
+  - `Private` for sensitive or confidential data
+  - `Organizational` for data visible to a trusted group, the usual level for internal sources
+  - `Public` for data anyone may see
+  - `None` only in a controlled development environment
+- Encrypted connection: encrypted wherever the source supports it. If the service answers that it cannot make an encrypted connection, tell the user and ask before sending the connection unencrypted.
+- Encryption algorithm: as the operation's own description states; for a cloud data source, `None`.
 
 When neither applies, never ask for the secret. Tell the user to create the connection in the Power BI service (Manage connections and gateways) and name it; then find it among the tenant's connections and store it as the work's connection.
 
