@@ -19,8 +19,7 @@ async function sourceFiles(directory) {
 }
 
 for (const [name, allowed] of Object.entries(policy.packages)) {
-  const leaf = name.split("/").at(-1);
-  const directory = policy.folders?.[name] ?? (name.startsWith("@spotultra/server-") ? `servers/${leaf.slice("server-".length)}` : name === "spotultra-mcp" ? name : leaf);
+  const directory = policy.folders[name];
   const path = resolve(root, "packages", directory);
   const manifest = JSON.parse(await readFile(join(path, "package.json"), "utf8"));
   if (manifest.name !== name) failures.push(`${directory}: package identity does not match the boundary policy`);

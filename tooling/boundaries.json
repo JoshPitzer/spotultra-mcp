@@ -23,7 +23,13 @@
     ]
   },
   "folders": {
-    "@spotultra/server-core": "server-core"
+    "spotultra-mcp": "spotultra-mcp",
+    "@spotultra/gateway-core": "gateway-core",
+    "@spotultra/upstream-mcp": "upstream-mcp",
+    "@spotultra/authentication": "authentication",
+    "@spotultra/server-api-operations": "servers/api-operations",
+    "@spotultra/server-core": "server-core",
+    "@spotultra/server-cli": "servers/cli"
   },
   "sourceExtensions": [
     ".ts",

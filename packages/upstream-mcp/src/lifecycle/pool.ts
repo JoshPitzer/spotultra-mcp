@@ -1,7 +1,7 @@
 import { Agent } from "undici";
 import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
-import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer } from "../transports/streamable-http/fetch.js";
+import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer, type UpstreamTransportSettings } from "../transports/streamable-http/fetch.js";
 import { abortable, deadlineSignal, upstreamError } from "./abort.js";
 
 export interface UpstreamProviderInput {
@@ -9,7 +9,7 @@ export interface UpstreamProviderInput {
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
   readonly limits: UpstreamLimits;
-  readonly no_time_limit: number;
+  readonly transport: UpstreamTransportSettings;
   readonly allowed_origins: readonly string[];
   readonly allowed_loopback_hosts: readonly string[];
 }
@@ -46,7 +46,7 @@ export class ConnectionPool {
     if (!Object.values(input.limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
       throw new GatewayError("upstream_limits_invalid", "Upstream limits must be positive safe integers.");
     }
-    this.dispatcher = new Agent({ headersTimeout: input.no_time_limit, bodyTimeout: input.no_time_limit });
+    this.dispatcher = new Agent({ headersTimeout: input.transport.no_time_limit, bodyTimeout: input.transport.no_time_limit });
     this.allowedOrigins = new Set(input.allowed_origins);
     this.allowedLoopbackHosts = new Set(input.allowed_loopback_hosts);
   }
@@ -121,6 +121,7 @@ export class ConnectionPool {
         credentials: this.input.credentials,
         ...(this.input.authorize_private_request === undefined ? {} : { authorize_private_request: this.input.authorize_private_request }),
         limits: this.input.limits,
+        transport: this.input.transport,
         dispatcher: this.dispatcher,
         lifetime: entry.lifetime.signal,
       }),

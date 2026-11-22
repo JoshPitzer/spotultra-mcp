@@ -88,7 +88,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   for (const { package: selected, metadata } of hosted.values()) {
     const sharesDownloads = Object.values(selected.takes.roots).includes(composition.shared_downloads_root);
-    definitions.push({ ...metadata, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: "shipped", kind: "spotultra", endpoint: unboundEndpoint, resource: null, context: [] });
+    definitions.push({ ...metadata, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [] });
   }
   let stopped = false;
   let closing: Promise<void> | undefined;
@@ -193,7 +193,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
     identity: configuration.identity,
     credentials: authentication,
     limits: configuration.settings.upstream_limits,
-    no_time_limit: configuration.settings.upstream_transport.no_time_limit,
+    transport: configuration.settings.upstream_transport,
     allowed_origins: [...new Set([...Object.values(configuration.settings.endpoint_policy.resources).flat(), ...configuration.settings.endpoint_policy.public_origins])],
     allowed_loopback_hosts: configuration.settings.endpoint_policy.private_hosts,
     async authorize_private_request(target) {
@@ -225,7 +225,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
         delete entry.started;
         delete entry.initializing;
       }
-      const rejected = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
+      const rejected = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === composition.failed_outcome);
       if (rejected.length) throw new AggregateError(rejected.map((failure) => failure.reason), failures.close_incomplete.message);
     },
   };

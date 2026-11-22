@@ -72,7 +72,21 @@
     "summary_chars": 240
   },
   "upstream_transport": {
-    "no_time_limit": 0
+    "no_time_limit": 0,
+    "private_kind": "spotultra",
+    "authorization_header": "authorization",
+    "removed_headers": ["proxy-authorization", "cookie"],
+    "authorization_prefix": "Bearer ",
+    "private_token": { "max_chars": 4096, "pattern": "^[A-Za-z0-9._~+\\/-]+=*$", "flags": "u" },
+    "request": { "redirect": "error", "credentials": "omit" },
+    "errors": {
+      "credential_binding_refused": { "code": "upstream_credential_binding_refused", "message": "Microsoft access tokens must not be forwarded to a private authored-server endpoint." },
+      "private_auth_required": { "code": "upstream_private_auth_required", "message": "Private authored-server authentication has not been configured." },
+      "private_cancelled": { "code": "upstream_cancelled", "message": "The private upstream request was cancelled or exceeded its time limit." },
+      "private_auth_unavailable": { "code": "upstream_private_auth_unavailable", "message": "Private authored-server authentication could not be established." },
+      "private_auth_invalid": { "code": "upstream_private_auth_invalid", "message": "Private authored-server authentication returned an invalid credential." },
+      "response_endpoint_refused": { "code": "upstream_endpoint_refused", "message": "The upstream response came from another endpoint." }
+    }
   },
   "upstream_limits": {
     "connect_timeout_ms": 30000,
@@ -331,6 +345,7 @@
   },
   "cli_install": {
     "scaffold_file": "scaffold.json",
+    "catalog_state": "ready",
     "encoding": "utf8",
     "messages": {
       "installed": "The Spotultra CLI is installed: its catalog is {catalog}. Its tools are on spotultra/cli, behind spotultra_gateway.",
@@ -354,6 +369,8 @@
       "close_incomplete": { "message": "Application resources did not close completely." },
       "takes_invalid": { "code": "authored_server_unavailable", "message": "An authored server asks for a folder or a credential that composition does not provide." }
     },
+    "source": "shipped",
+    "failed_outcome": "rejected",
     "shared_downloads_root": "downloads",
     "endpoint": "http://{hostname}:{port}{path}",
     "unbound_port": "0",

@@ -110,7 +110,16 @@ export interface RuntimeSettings {
     readonly server: { readonly name: string; readonly command: string };
   };
   readonly cli: CliSettings;
-  readonly upstream_transport: { readonly no_time_limit: number };
+  readonly upstream_transport: {
+    readonly no_time_limit: number;
+    readonly private_kind: UpstreamDefinition["kind"];
+    readonly authorization_header: string;
+    readonly removed_headers: readonly string[];
+    readonly authorization_prefix: string;
+    readonly private_token: { readonly max_chars: number; readonly pattern: string; readonly flags: string };
+    readonly request: { readonly redirect: RequestRedirect; readonly credentials: RequestCredentials };
+    readonly errors: Readonly<Record<"credential_binding_refused" | "private_auth_required" | "private_cancelled" | "private_auth_unavailable" | "private_auth_invalid" | "response_endpoint_refused", { readonly code: string; readonly message: string }>>;
+  };
   readonly authored_host: {
     readonly hostname: string;
     readonly path: string;
@@ -121,6 +130,7 @@ export interface RuntimeSettings {
   };
   readonly cli_install: {
     readonly scaffold_file: string;
+    readonly catalog_state: DataState;
     readonly encoding: string;
     readonly messages: { readonly installed: string; readonly not_installed: string };
   };
@@ -129,6 +139,8 @@ export interface RuntimeSettings {
       readonly start_failed_host: { readonly code: string; readonly message: string; readonly cause: string };
       readonly close_incomplete: { readonly message: string };
     };
+    readonly source: NonNullable<UpstreamDefinition["source"]>;
+    readonly failed_outcome: PromiseRejectedResult["status"];
     readonly shared_downloads_root: string;
     readonly endpoint: string;
     readonly unbound_port: string;
