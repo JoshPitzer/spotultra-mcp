@@ -66,6 +66,80 @@ test("a binding with an unread reply whose check does not find every binding is 
   assert.equal(fake.of("fabric/585").length, 2);
 });
 
+test("a binding with an unread reply that the check cannot see yet is uncertain, never change_not_made, when every binding was sent", async (t) => {
+  let sent = 0;
+  const fake = tenant({ "fabric/585": () => sent++ === 0 ? json(undefined, 200) : appliedUnread("fabric/585"), "fabric/353": listed(1) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await bindRequest(data, subject, 1, [1, 2]);
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: model, step: 1 };
+  const done = await settle(await call("bind_connections", args), args);
+  assert.equal(done.status, "uncertain", JSON.stringify(done));
+  assert.equal(done.error.code, errors.work_interrupted.code);
+  unreadEnd(done, "fabric/585");
+  assert.deepEqual(done.values.bound, [binding(1)]);
+  assert.equal(done.handle.sent, 2);
+  assert.equal(fake.of("fabric/585").length, 2);
+});
+
+test("the interruption path is unchanged: a refresh the history does not show and a binding the connections do not list are change_not_made", async (t) => {
+  const fake = tenant({ "fabric/113": group, "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [refresh(5, "Completed", "old")] })), "fabric/353": listed(1) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await bindRequest(data, subject, 2, [1, 2]);
+  const running = (tool, status_tool, handle) => ({ tool, status: "running", files: [], values: {}, handle: { workspace, item: model, ...handle }, status_tool, wait_seconds: 10 });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: running("refresh_model", "refresh_status", { last_refresh_id: 5 }), 2: running("bind_connections", "bind_status", { sent: 2 }) } });
+  const { call } = await server(t, fake, data);
+  const refreshed = await call("refresh_status", { subject, run_id: "run-1", step: 1 });
+  const bound = await call("bind_status", { subject, run_id: "run-1", step: 2 });
+  for (const done of [refreshed, bound]) {
+    assert.equal(done.status, "failed", JSON.stringify(done));
+    assert.equal(done.error.code, errors.change_not_made.code);
+    assert.ok(done.error.message.startsWith(errors.checked.interrupted), done.error.message);
+    assert.equal(done.unread_reply, undefined);
+  }
+  assert.deepEqual(bound.values.bound, [binding(1)]);
+  assert.equal(fake.of("power-bi/184").length, 0);
+  assert.equal(fake.of("fabric/585").length, 0);
+});
+
+test("a refresh start with an unread reply that the history does not show yet is looked for as a refresh under way, running with its status tool, until it appears", async (t) => {
+  let started = false;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const after = [];
+  const fake = tenant({
+    "fabric/113": group,
+    "power-bi/183": async () => {
+      if (!started) return json(bodyOf("power-bi/183", 200, { value: [refresh(5, "Completed", "old")] }));
+      after.push(after.length);
+      if (after.length === 1) return json(bodyOf("power-bi/183", 200, { value: [refresh(5, "Completed", "old")] }));
+      await gate;
+      return json(bodyOf("power-bi/183", 200, { value: [refresh(6, "Completed", "req-9"), refresh(5, "Completed", "old")] }));
+    },
+    "power-bi/184": () => { started = true; return appliedUnread("power-bi/184"); },
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: model };
+  const first = await call("refresh_model", args);
+  while (after.length < 2) await new Promise((resolve) => setTimeout(resolve, 50));
+  const waiting = await call("refresh_status", { subject, run_id: first.run_id, step: first.step });
+  assert.equal(waiting.status, "running", JSON.stringify(waiting));
+  assert.deepEqual([waiting.status_tool, waiting.wait_seconds], ["refresh_status", 10]);
+  assert.deepEqual(waiting.unread_reply, unreadReply("power-bi/184"));
+  release();
+  const done = await settle(waiting, args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.equal(done.error, undefined);
+  unreadEnd(done, "power-bi/184");
+  assert.deepEqual(done.values, { status: "Completed" });
+  assert.deepEqual(done.files, [join(projectAnswers(data, subject), "run", "001", "refresh", "runs", "6.json")]);
+  assert.equal(fake.of("power-bi/184").length, 1);
+});
+
 test("a delete with an unread reply is completed when the check finds the model gone, and change_not_made when the model is still there", async (t) => {
   for (const [answer, expected] of [[() => json({ error: { code: "PowerBIEntityNotFound", message: "gone" } }, 404), "completed"], [() => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })), "failed"]]) {
     const fake = tenant({ "fabric/113": group, "power-bi/163": () => appliedUnread("power-bi/163"), "power-bi/164": answer });

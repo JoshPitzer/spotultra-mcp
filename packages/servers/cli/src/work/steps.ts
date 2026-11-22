@@ -40,6 +40,7 @@ export interface Resume {
 export interface Ends {
   readonly not_made: StepError;
   readonly unknown: StepError;
+  unseen(values: JsonObject, wait?: Resume): Final | Resume;
 }
 
 export type Settle = (context: StepContext, ends: Ends) => Promise<Final | Resume>;
@@ -89,8 +90,8 @@ export function completed(values: JsonObject = {}): Final {
   return { status: statuses.completed, values };
 }
 
-export function uncertain(error: StepError): Final {
-  return { status: statuses.uncertain, error };
+export function uncertain(error: StepError, values: JsonObject = {}): Final {
+  return { status: statuses.uncertain, error, values };
 }
 
 function errorOf(error: unknown): StepError {
@@ -155,8 +156,10 @@ async function settleEntry(step: StepContext, final: Final): Promise<void> {
   }));
 }
 
-function endsOf(reason: string): Ends {
-  return { not_made: stepError(errors.change_not_made, reason), unknown: stepError(errors.work_interrupted, reason) };
+function endsOf(reason: string, accepted: boolean): Ends {
+  const notMade = stepError(errors.change_not_made, reason);
+  const unknown = stepError(errors.work_interrupted, reason);
+  return { not_made: notMade, unknown, unseen: (values, wait) => accepted ? wait ?? uncertain(unknown, values) : failed(notMade, values) };
 }
 
 async function check(step: StepContext, settle: Settle | undefined, ends: Ends): Promise<Final | Resume> {
@@ -169,7 +172,7 @@ async function finalFrom(step: StepContext, work: Work, settle: Settle | undefin
   catch (error) {
     if (!(error instanceof ReplyUnread)) return finalOf(error);
     await amend(step, (entry) => ({ ...entry, unread_reply: error.reply }));
-    const found = await check(step, settle, endsOf(errors.checked.reply_unread));
+    const found = await check(step, settle, endsOf(errors.checked.reply_unread, true));
     return "resume" in found ? finalFrom(step, found.resume, settle) : found;
   }
 }
@@ -242,7 +245,7 @@ export async function status(environment: Environment, request: JsonObject, repo
     return replyOf(found.run_id, step, entry);
   }
   await environment.registry.add(subject, step, async () => {
-    const final = await check(interrupted, work.settle, endsOf(errors.checked.interrupted));
+    const final = await check(interrupted, work.settle, endsOf(errors.checked.interrupted, false));
     if ("resume" in final) void launch(interrupted, final.resume, work.settle);
     else await settleEntry(interrupted, final);
   });

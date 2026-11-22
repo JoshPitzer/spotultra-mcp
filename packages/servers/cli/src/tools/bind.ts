@@ -5,7 +5,7 @@ import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse } from "../shared/errors.js";
 import { readRequest } from "../work/answers.js";
-import { completed, failed, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
+import { completed, failed, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { fileItem, target, type Target } from "./common.js";
 import { endOf } from "./ends.js";
 
@@ -38,6 +38,7 @@ export async function bindConnections(step: StepContext): Promise<Final> {
     const operation = operationFor(operations.bind_connection, false);
     const made: Binding[] = [];
     for (const binding of bindings) {
+      await step.record({ sent: made.length + 1 });
       const answer = await write(call, operation, slotValues(operation, { ...on, ...binding }));
       if (!answer.ok) {
         await fileBindings(step, on, made);
@@ -50,16 +51,20 @@ export async function bindConnections(step: StepContext): Promise<Final> {
   });
 }
 
-export async function settleBind(step: StepContext, ends: Ends): Promise<Final> {
+export async function settleBind(step: StepContext, ends: Ends): Promise<Final | Resume> {
   const on = target(step);
   const bindings = await requested(step);
-  return withCall(step.environment, undefined, async (call) => {
+  const sent = step.handle().sent;
+  const unsent = typeof sent === "number" ? sent : 0;
+  return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
     const operation = operationFor(operations.item_connections, false);
     const answer = await read(call, operation, slotValues(operation, on));
     if (!answer.ok) return uncertain(ends.unknown);
     const there = new Set((await list(answer)).map((entry) => isObject(entry) ? String(entry[operationsConfig.connection_id_member]).toLowerCase() : ""));
     const bound = bindings.filter((binding) => there.has(binding.connection_id.toLowerCase()));
-    if (bound.length !== bindings.length) return failed(ends.not_made, { bound: shown(bound) });
+    const values = { bound: shown(bound) };
+    if (bindings.some((binding, index) => index >= unsent && !bound.includes(binding))) return failed(ends.not_made, values);
+    if (bound.length !== bindings.length) return ends.unseen(values);
     await fileBindings(step, on, bound);
     return completed({ bound: shown(bound) });
   });

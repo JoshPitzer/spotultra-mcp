@@ -91,10 +91,11 @@ export async function settleRefresh(step: StepContext, ends: Ends): Promise<Fina
     const personal = await isPersonal(call, on.workspace);
     const answer = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.history_top }));
     if (!answer.ok) return uncertain(ends.unknown);
+    const wait: Resume = { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => waitRefresh(resumed, again, on, personal, handle.request_id, handle.last_refresh_id)) };
     const own = ownRefresh(await list(answer), handle.request_id, handle.last_refresh_id);
-    if (own === undefined) return failed(ends.not_made);
+    if (own === undefined) return ends.unseen({}, wait);
     await fileRun(step, on, own);
     if (ended(own)) return completed({ status: own[settings.status_member] as string });
-    return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => waitRefresh(resumed, again, on, personal, handle.request_id, handle.last_refresh_id)) };
+    return wait;
   });
 }
