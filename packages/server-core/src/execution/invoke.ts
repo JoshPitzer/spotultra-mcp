@@ -11,7 +11,7 @@ import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ExecutorParts, SendPlan } from "./executor/parts.js";
 import { createPager, finish, store } from "./executor/result.js";
-import { contractStatus, operationLifecycle, preconditionRequest } from "./lifecycle.js";
+import { contractStatus, operationLifecycle, preconditionRequest, type AppliedPrecondition } from "./lifecycle.js";
 import { isBinaryResponse, isFinalResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
 import { clearTicket, type ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
@@ -96,8 +96,8 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     if (status === "uncertain") parts.uncertain.mark(context, requestDigest(ticket.request.display));
     return { status, sent, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), error: details, ...(wait === undefined ? {} : { retry_after_ms: wait }) };
   }
-  async function complete(local: ExecutorParts, ticket: ComposedTicket, composed: ComposedInvocation, status: number, result: LifecycleResult, context: InvocationContext, options: InvokeOptions, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<InvocationOutcome> {
-    const plan: SendPlan = { operation: ticket.operation, policy: options.project === undefined ? ticket.policy : { ...ticket.policy, ...projected(options.project, local, ticket) }, linked: ticket.linked };
+  async function complete(local: ExecutorParts, ticket: ComposedTicket, composed: ComposedInvocation, status: number, result: LifecycleResult, context: InvocationContext, options: InvokeOptions, signal?: AbortSignal, pages: readonly DownloadedFile[] = [], precondition?: AppliedPrecondition): Promise<InvocationOutcome> {
+    const plan: SendPlan = { operation: ticket.operation, policy: options.project === undefined ? ticket.policy : { ...ticket.policy, ...projected(options.project, local, ticket) }, linked: ticket.linked, ...(precondition === undefined ? {} : { precondition }) };
     const binary = isBinaryResponse(ticket.operation.contract, status);
     const stored = await store(local, plan, result, signal, pages);
     const body = stored.body;
@@ -161,14 +161,14 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const operation = ticket.operation;
         const dispatch = createOperationTransport(local.input, context, lane(ticket), observation, operation.entry.effect === "write");
         const values = ticket.request.bound_values;
-        const prepared = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+        const { request: prepared, precondition } = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
         const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
         const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
         const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
         const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
         const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page: pager.page, ...(signal ? { signal } : {}) });
-        return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files);
+        return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files, precondition);
       });
     },
     resume(continuation, context, signal, options) {

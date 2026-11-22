@@ -1,4 +1,5 @@
 import type { OperationExecutorInput } from "../../ports/index.js";
+import type { AppliedPrecondition } from "../lifecycle.js";
 import { executionConfig } from "../config.js";
 import { object, OperationExecutorError } from "../errors.js";
 import type { ResponsePolicy } from "../projection.js";
@@ -20,6 +21,7 @@ export interface SendPlan {
   readonly operation: ResolvedOperation;
   readonly policy: ResponsePolicy;
   readonly linked: Readonly<Record<string, string>>;
+  readonly precondition?: AppliedPrecondition;
 }
 
 export function requestRecord(request: unknown): Record<string, unknown> {

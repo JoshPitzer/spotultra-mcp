@@ -7,5 +7,11 @@
     "status": "{status}",
     "media_type": "{media_type}",
     "bytes": "{bytes}"
+  },
+  "precondition": {
+    "member": "precondition",
+    "etag": "etag",
+    "plane": "plane",
+    "id": "id"
   }
 }

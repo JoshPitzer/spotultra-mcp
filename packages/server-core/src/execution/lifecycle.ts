@@ -27,11 +27,24 @@ export function linkedServices(input: OperationExecutorInput, resolver: Operatio
   return { resolve, compose };
 }
 
-export async function preconditionRequest(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, linked: Readonly<Record<string, string>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<LifecycleRequest> {
+export interface AppliedPrecondition {
+  readonly etag: string;
+  readonly plane: string;
+  readonly id: string;
+}
+
+export interface PreparedRequest {
+  readonly request: LifecycleRequest;
+  readonly precondition?: AppliedPrecondition;
+}
+
+export async function preconditionRequest(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, values: Readonly<Record<string, unknown>>, linked: Readonly<Record<string, string>>, dispatch: LifecycleDispatch, signal?: AbortSignal): Promise<PreparedRequest> {
   const reference = operation.contract.concurrency?.read;
   const expected = reference ? linked[operationKey(resolver.providerForPlane(reference.plane), reference.spotultraId)] : undefined;
   const result = await applyConcurrency({ contract: operation.contract, request, values, dispatch, limits: input.lifecycle, ...linkedServices(input, resolver), ...(signal ? { signal } : {}), ...(expected ? { expected_read_digest: expected } : {}) });
-  return result.request;
+  const applied = result.applied;
+  if (applied === undefined) return { request: result.request };
+  return { request: result.request, precondition: { etag: applied.etag, plane: resolver.providerForPlane(applied.plane), id: applied.spotultraId } };
 }
 
 export function contractStatus(operation: ResolvedOperation, observed: number): number {

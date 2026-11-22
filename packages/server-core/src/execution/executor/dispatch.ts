@@ -38,14 +38,15 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const operation = ticket.operation;
   const dispatch = createOperationTransport(parts.input, context, lane(operation), observation, operation.entry.effect === "write");
   const values = ticket.request.bound_values;
-  const prepared = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
+  const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
   const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
   const pager = createPager(parts, ticket, signal);
   const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
-  return report(parts, ticket, contractStatus(operation, response.status), result, context, observation, false, signal, pager.files);
+  const plan: SendPlan = precondition === undefined ? ticket : { ...ticket, precondition };
+  return report(parts, plan, contractStatus(operation, response.status), result, context, observation, false, signal, pager.files);
 }
 
 export async function continueLifecycle(parts: ExecutorParts, plan: SendPlan, request: LifecycleRequest, status: number, continuation: Continuation, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {

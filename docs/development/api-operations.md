@@ -164,6 +164,18 @@ A plan whose later write takes a value an earlier write returns is sent in stage
 
 A question for an input that takes several records offers `each`. Each element holds `match`, `id` or `token`, and takes `from` and `said` from the answer when it has none. One record named with `match`, `id` or `token` for a plain list input is that list's single element.
 
+### Server-managed write preconditions
+
+A write whose contract declares `concurrency` (kind `etag`) gets its precondition from the server, never from the caller. The compose review shows the declaration as `server_managed_concurrency`. Just before the write is sent, `operation_send` (and a run's step) composes the read the declaration names (`read.plane`, `read.spotultra_id`, with `read.bindings` taking the write's own inputs), sends it, and takes the ETag from the response header or body member the declaration names. That value is set on the write exactly as received, quotes and a weak `W/` prefix included, in the header or body member `apply` names (`If-Match` in the corpus) (`server-core`'s `src/lifecycle/concurrency.ts`). The read can be of one member of a collection, of the collection the write replaces in bulk, or of the same path as the write.
+
+Nothing is written when:
+
+- the read is not answered by a terminal 2xx variant its contract declares (`precondition_read_refused`). This includes a 404, so a create-or-update cannot create through a precondition: no contract can declare a not-found variant yet;
+- the response has no ETag at the named place, or one over the token bound (`etag_unavailable`);
+- the caller set the header itself (`etag_override_refused`).
+
+The `operation_send` reply records the precondition it applied beside `plane`, `id` and `http_status`; a run carries it in a step's `result` document when it builds one. Its `precondition` member holds the `etag` sent and the `plane` and `id` of the read it came from (the member names are `precondition` in `server-core`'s `config/execution/results.json`). A write without a declaration has no such member.
+
 ### Waiting for an operation to end
 
 `operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. It stops when the operation ends, pausing between reads as the service asks; no time or count of polls ends the wait ([0027](../decisions/0027-time-limits-removed.md)), and the caller's cancellation still does. A later page that Microsoft throttles is waited for as long as it asks and read again, however many times. A reply that is still `in_progress` (with `wait_for_completion: false`, or after a single check) carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.

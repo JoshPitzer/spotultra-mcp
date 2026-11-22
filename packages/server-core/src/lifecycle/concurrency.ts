@@ -7,10 +7,17 @@ import { linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors } = lifecycleConfig;
 
+export interface AppliedEtag {
+  readonly etag: string;
+  readonly plane: string;
+  readonly spotultraId: string;
+}
+
 export interface ConcurrencyResult {
   readonly request: LifecycleRequest;
   readonly requests: number;
   readonly read_contract_digest?: string;
+  readonly applied?: AppliedEtag;
 }
 
 export async function applyConcurrency(input: ConcurrencyInput): Promise<ConcurrencyResult> {
@@ -39,5 +46,6 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
     if (!isObject(body) || !setPath(body, policy.apply.name, etag)) throw new LifecycleError(errors.etag_body_invalid);
     next = withBody(input.request, JSON.stringify(body));
   }
-  return { request: next, requests: 1, ...(operation.digest === undefined ? {} : { read_contract_digest: operation.digest }) };
+  const applied = { etag, plane: operation.contract.plane, spotultraId: operation.contract.spotultraId };
+  return { request: next, requests: 1, applied, ...(operation.digest === undefined ? {} : { read_contract_digest: operation.digest }) };
 }
