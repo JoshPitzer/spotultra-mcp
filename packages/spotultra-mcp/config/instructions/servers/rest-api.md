@@ -17,6 +17,21 @@ A required member of an optional request body is asked for only when a body is s
 
 A call that is only accepted (`outcome: accepted_untrackable`) has no completion to wait for. Its reply shows the headers the operation declares, such as a request ID, when the service sends them; read the outcome through the operation that lists it.
 
+## Connections
+
+A connection whose credential needs nothing secret typed is created here: one with no secret in its form, or one that names a secret already stored by reference. List the connection types the tenant supports, choose with the user the type that matches the source and one of its credential types, and create the connection from that form. Never type a password, key or token into any input; a secret input is refused.
+
+A connection that uses the user's own sign-in (OAuth2) is not made with the create-connection operation: Microsoft documents no OAuth2 credentials for it, and the service refuses one. Set it on the data source the item already has:
+
+1. Read the item's data sources for each one's gateway ID and data source ID.
+2. With the user's yes, take the item over if they do not own it.
+3. Update the data source's credentials as its form describes: the caller-identity setting, which sends no credential, or, where the credential input offers the fill marker, the signed-in user's token, which Spotultra fills in itself.
+4. Read the data source back to confirm.
+
+Microsoft documents that OAuth credentials set this way last one hour; tell the user when a refresh depends on a stored token.
+
+When neither applies, never ask for the secret. Tell the user to create the connection in the Power BI service (Manage connections and gateways) and name it; then find it among the tenant's connections and store it as the work's connection.
+
 When the request needs lookups, applies to a set, or takes more than one operation, load `servers/rest-api/plans` to check whether the planner can cover the workflow before chaining calls yourself.
 
 A failed operation returns its outcome, the HTTP status and, when Microsoft's response body gives them, `error_code` and `error_message`. Some failures, a 401 from the Power BI API among them, come with no body, so no reason is available.

@@ -1,6 +1,6 @@
 # The SQL token fill
 
-Status: implemented at the owner's direction; built, static checks and corpus checks pass, offline tests written but not run, not tried against Microsoft. Credential bindings still resolve at composition (step 9 below is not built).
+Status: implemented at the owner's direction; built, static checks and corpus checks pass, offline tests pass in the full suite, verified live on 2026-11-20 (see "Live use"). Credential bindings still resolve at composition (step 9 below is not built).
 
 Date: 2026-11-19.
 
@@ -48,6 +48,10 @@ Read from the direct-API test session's written results (Fabric SQL database, Ev
 ## First live test (2026-11-19)
 
 The fill failed everywhere because the composed `Content-Length` (of the placeholder body) was sent with the filled body. On this machine's Node, `fetch` negotiates HTTP/2 with a server that offers it; it then sent the stale `content-length` header and the whole body in the request's own DATA frames, so the rest of the body, holding the rest of the token, went only to the server Spotultra connected to, inside that one stream; HTTP/2 framing does not let it become another request. Microsoft read 170 bytes and answered 400. Over HTTP/1.1 the same `fetch` writes nothing and the request waits until its timeout. Fixed in the transport; a test now checks the bytes a local server receives against the declared length for both encodings.
+
+## Live use (2026-11-20)
+
+Through Spotultra MCP, in the development tenant: a paginated report on a new Fabric warehouse could not be exported, because the cloud connection Power BI created for it had no credentials (`Discover_DMTS_Error_General`, credentials `NotSpecified`). `power-bi/127` (`Gateways_UpdateDatasource`) set OAuth2 with single sign-on on that connection, with the signed-in user's Azure SQL token filled in by the server behind the placeholder, and a read-back showed OAuth2 with single sign-on on. The `power-bi/207` export with the filled identity then succeeded (created 2026-11-20T14:31:31Z, status `Succeeded`, a PDF downloaded). The record is the troubleshooting workspace's run 03, `_work/Export record.md` ("Decisions and recovered errors"), with the composed request in that run's session log and the read-back in its evidence. Only a warehouse was tried this way; the other sources rest on the live results above.
 
 ## Consequences
 

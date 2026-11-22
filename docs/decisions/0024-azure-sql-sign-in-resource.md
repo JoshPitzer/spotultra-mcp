@@ -1,6 +1,6 @@
 # An Azure SQL Database sign-in resource
 
-Status: implemented at the owner's direction; built, offline tests not run, no sign-in to the new resource made.
+Status: implemented at the owner's direction; built, offline tests pass in the full suite; the `sql` resource was signed in to and its token used live on 2026-11-20 through the SQL token fill ([0025](0025-sql-token-fill.md), "Live use").
 
 Date: 2026-11-19.
 

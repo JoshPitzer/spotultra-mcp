@@ -12,7 +12,7 @@ Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Mic
 
 - Topic names are only the tool's allowed values for `topic`; a product, operation, workspace or item name is never a topic.
 - Load only what the request needs, all at once when you can, and keep it for the session.
-- A page ends with its next topics, the related topics worth loading with it, and the way back up. The deepest pages cover one server or one part of a guide.
+- A page ends with its next topics, the related topics worth loading with it, and the way back up.
 
 ## For any request
 
@@ -24,6 +24,8 @@ Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Mic
 
 ## Connections and workspaces
 
-Connections, gateway data sources and their credentials are managed outside workspaces, not inside them. When a report, model or other workspace item needs a connection to run, treat that connection as part of the item. Work authorized in a workspace covers creating, binding and setting credentials on the connections its items need. Decide by which item the connection is for, not by where it is stored. If a connection is also used by items outside the authorized work, change it only with the user's yes.
+Connections, gateway data sources and their credentials live outside workspaces. A connection an item needs to run is part of that item: authorized work covers creating, binding and setting credentials on it. Decide by the item it serves, not where it is kept; change one used outside the work only with the user's yes.
 
-Tool names on these pages were observed in November 2026. The live result of a gateway search or describe is always the authority; never call a tool name you have not seen in a live result this session.
+Never type or ask for a password, key or token. Create a connection here only when its credential needs no secret; one on the user's own sign-in (OAuth2) is set on the item's data source (`servers/rest-api`). Otherwise the user creates it in the Power BI service; you store it as the work's connection.
+
+The live result of a gateway search or describe is always the authority; never call a tool name you have not seen in a live result this session.
