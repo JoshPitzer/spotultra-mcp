@@ -1,8 +1,10 @@
-export type { Plane, OperationMethod, ScalarType, ScalarCoercion, DescriptorType, ResponseDescriptorType, RequestDescriptorType, JsonScalar, ExecutionIdentity, CredentialSensitivity, UnsupportedCredentialInput, RequestDescriptor, RequestMember, RequestSection, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ResponseLocationTarget, ReconciliationRead, ReconciliationReadCandidate, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorMemberType, DiscriminatorDefinition, RequiredWrapper, ResponseVariant, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenDeclaration, SqlTokenField, SqlTokenSet } from './model/types.js';
+export type { Plane, OperationMethod, ScalarType, ScalarCoercion, DescriptorType, ResponseDescriptorType, RequestDescriptorType, JsonScalar, ExecutionIdentity, CredentialSensitivity, UnsupportedCredentialInput, RequestDescriptor, RequestMember, RequestSection, RequestBodySection, ResponseMember, ResponseDescriptor, LifecycleKind, OperationIdentityReference, SlotBinding, ReconciliationCompletion, ResponseLocationTarget, ReconciliationRead, ReconciliationReadCandidate, ResponseLifecycle, PaginationDeclaration, DiscriminatorBranch, DiscriminatorMemberType, DiscriminatorDefinition, DiscriminatorScope, RequiredWrapper, ResponseVariant, EtagConcurrencyPolicy, LoadedOperationContract, SqlTokenDeclaration, SqlTokenField, SqlTokenSet } from './model/types.js';
 export type { OperationContractErrorCode } from './validation/errors.js';
 export { OperationContractError } from './validation/errors.js';
 export { isNonblankString, isPlainJsonObject, isPlainJsonArray, readOwnDataValue, readResponseMemberValue, utf8Bytes } from './validation/json.js';
 export { requestDescriptorAt, responseDescriptorAt } from './controls/paths.js';
+export { contextRead, discriminatorApplies, enclosingPaths, membersOutsideScope } from './controls/scopes.js';
+export type { ScopeLookup, ScopeRead } from './controls/scopes.js';
 export { isBinaryRoot, isScalarLeaf } from './response/paths.js';
 export { SCALAR_TYPES } from './schema/vocabulary.js';
 export type { ResponseMemberLookup } from './validation/json.js';

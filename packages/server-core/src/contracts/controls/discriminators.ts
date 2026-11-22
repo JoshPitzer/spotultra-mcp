@@ -1,7 +1,7 @@
 import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves, responseDescriptorAt } from "./paths.js";
-import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, JsonScalar, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
+import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
 import { contractsConfig } from "../config.js";
-import { MEMBER_SEPARATOR, arrayItems, memberPath } from "../../shared/addresses.js";
+import { MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES } from "../schema/vocabulary.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
@@ -10,6 +10,31 @@ import { isJsonScalar, isNonblankString, isPlainJsonArray, isPlainJsonObject, re
 import { bounds } from "../validation/options.js";
 
 const MINIMUM_BRANCHES = contractsConfig.bounds.minimum_branches;
+
+function contextEncloses(outer: string, inner: string): boolean {
+  return outer.length === 0 || outer === inner || inner.startsWith(memberPrefix(outer));
+}
+
+function loadScope(value: unknown, path: string, earlier: readonly DiscriminatorDefinition[]): DiscriminatorScope {
+  if (!isPlainJsonObject(value)) {
+    fail();
+  }
+  requireClosedKeys(value, CLOSED_KEYS.discriminator_scope);
+  const enclosingPath = requireSafeControlPath(requireString(value, KEYS.path));
+  const valuesRaw = readOwnDataValue(value, KEYS.values);
+  if (!valuesRaw.present || !isPlainJsonArray(valuesRaw.value, bounds().maxDiscriminatorBranches) || valuesRaw.value.length === 0 || !valuesRaw.value.every(isJsonScalar)) {
+    fail();
+  }
+  const values = valuesRaw.value as JsonScalar[];
+  if (new Set(values.map((entry) => JSON.stringify(entry))).size !== values.length) {
+    fail();
+  }
+  const enclosing = earlier.find((definition) => definition.path === enclosingPath);
+  if (enclosing === undefined || !contextEncloses(arrayContext(enclosingPath), arrayContext(path)) || values.some((entry) => !enclosing.branches.some((branch) => branch.value === entry))) {
+    fail(CHECKS.discriminator_scope_unresolved, path);
+  }
+  return Object.freeze({ path: enclosingPath, values: Object.freeze([...values]) });
+}
 
 export function loadDiscriminators(
   value: unknown,
@@ -35,6 +60,8 @@ export function loadDiscriminators(
     if ((ownership === "derived" && !response) !== derivedRaw.present || (response && derivedRaw.present) || (ownership === "person_owned" && derivedRaw.present)) {
       fail();
     }
+    const scopeRaw = readOwnDataValue(raw, KEYS.scope);
+    const scope = scopeRaw.present ? loadScope(scopeRaw.value, path, result) : undefined;
     const branchesRaw = readOwnDataValue(raw, KEYS.branches);
     const minimumBranches = ownership === "derived" && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
     if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, bounds().maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
@@ -112,6 +139,7 @@ export function loadDiscriminators(
       path,
       ownership: ownership as "person_owned" | "derived",
       ...(derivedRaw.present ? { derivedValue: derivedRaw.value as JsonScalar } : {}),
+      ...(scope === undefined ? {} : { scope }),
       branches: Object.freeze(branches),
     }));
   }

@@ -172,6 +172,205 @@ test("a discriminator is required only when its parent object is present or requ
   assert.ok((await compose(always, { "body:displayName": "Sales" })).violations.some((violation) => violation.path === "payload.reference.kind" && violation.code === "missing_required"));
 });
 
+function writeContract(operation, body) {
+  return {
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation, method: "POST", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+    body: { required: true, root: { type: "object" }, additional_properties_allowed: false, ...body },
+    response: { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
+  };
+}
+
+const text = (name, required = false) => ({ name, type: "string", required });
+const credential = (name) => `credentialDetails.credentials.${name}`;
+const cloud = ["ShareableCloud", "VirtualNetworkGateway"];
+
+function scopedCredentials(scope = { path: "connectivityType", values: cloud }) {
+  return writeContract("Connections_Create", {
+    members: [
+      text("connectivityType", true), text("gatewayId"), text(credential("credentialType")),
+      { name: credential("values"), type: "array", required: false, items: { type: "object", members: [text("gatewayId", true), text("encryptedCredentials", true)] } },
+      ...["username", "password", "key", "tenantId", "servicePrincipalClientId"].map((name) => text(credential(name))),
+    ],
+    discriminators: [
+      { path: "connectivityType", ownership: "person_owned", branches: [
+        { value: "OnPremisesGateway", members: ["gatewayId", credential("credentialType"), credential("values")], required: ["gatewayId", credential("credentialType"), credential("values")] },
+        { value: "ShareableCloud", members: [credential("credentialType")], required: [credential("credentialType")] },
+        { value: "VirtualNetworkGateway", members: ["gatewayId", credential("credentialType")], required: ["gatewayId", credential("credentialType")] },
+      ] },
+      { path: credential("credentialType"), ownership: "person_owned", scope, branches: [
+        { value: "Basic", members: [credential("username"), credential("password")], required: [credential("username")] },
+        { value: "Key", members: [credential("key")], required: [credential("key")] },
+        { value: "ServicePrincipal", members: [credential("tenantId"), credential("servicePrincipalClientId")], required: [credential("tenantId"), credential("servicePrincipalClientId")] },
+        { value: "Anonymous", members: [], required: [] },
+      ] },
+    ],
+  });
+}
+
+function composer(runtime) {
+  return async (values) => {
+    const reply = JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+    return reply.violations === undefined ? reply : [...new Set(reply.violations.map((violation) => `${violation.code} ${violation.path}`))].sort();
+  };
+}
+
+test("a discriminator scoped to branches of another applies only under them, and under the others that branch's own members govern", async (t) => {
+  const compose = composer(await runtimeFor(t, await corpus(t, scopedCredentials())));
+  const given = (connectivityType, credentialType, members = {}) => ({ "body:connectivityType": connectivityType, [`body:${credential("credentialType")}`]: credentialType, ...Object.fromEntries(Object.entries(members).map(([name, value]) => [name === "gatewayId" ? `body:${name}` : `body:${credential(name)}`, value])) });
+  const values = [{ gatewayId: "g-1", encryptedCredentials: "e-1" }];
+  assert.deepEqual((await compose(given("ShareableCloud", "Basic", { username: "u-1" }))).request.body, { connectivityType: "ShareableCloud", credentialDetails: { credentials: { credentialType: "Basic", username: "u-1" } } });
+  assert.deepEqual(await compose(given("ShareableCloud", "Basic")), [`missing_required ${credential("username")}`]);
+  assert.deepEqual(await compose(given("ShareableCloud", "Basic", { username: "u-1", key: "k-1" })), [`unknown_member ${credential("key")}`]);
+  assert.deepEqual(await compose(given("VirtualNetworkGateway", "ServicePrincipal", { gatewayId: "g-1", tenantId: "t-1" })), [`missing_required ${credential("servicePrincipalClientId")}`]);
+  assert.deepEqual((await compose(given("ShareableCloud", "Anonymous"))).request.body, { connectivityType: "ShareableCloud", credentialDetails: { credentials: { credentialType: "Anonymous" } } });
+  assert.deepEqual(await compose(given("ShareableCloud", "Basic", { username: "u-1", values })), [`unknown_member ${credential("values")}`]);
+  assert.deepEqual(await compose(given("ShareableCloud", "Windows")), [`value_not_permitted ${credential("credentialType")}`]);
+  assert.deepEqual((await compose(given("OnPremisesGateway", "Basic", { gatewayId: "g-1", values }))).request.body, { connectivityType: "OnPremisesGateway", gatewayId: "g-1", credentialDetails: { credentials: { credentialType: "Basic", values } } });
+  assert.deepEqual((await compose(given("OnPremisesGateway", "Windows", { gatewayId: "g-1", values }))).request.body.credentialDetails.credentials.credentialType, "Windows");
+  assert.deepEqual(await compose(given("OnPremisesGateway", "Basic", { gatewayId: "g-1", values, username: "u-1", password: "p-1" })), [`unknown_member ${credential("password")}`, `unknown_member ${credential("username")}`]);
+  assert.deepEqual(await compose(given("OnPremisesGateway", "Key", { gatewayId: "g-1" })), [`missing_required ${credential("values")}`]);
+});
+
+function schedule() {
+  const occurrence = (name) => `configuration.occurrence.${name}`;
+  return writeContract("Schedules_Create", {
+    members: [
+      { name: "enabled", type: "boolean", required: true },
+      { name: "configuration", type: "object", required: true, members: [
+        text("type", true), text("startDateTime", true),
+        { name: "interval", type: "integer", required: false },
+        { name: "times", type: "array", required: false, items: { type: "string" } },
+        { name: "occurrence", type: "object", required: false, members: [text("occurrenceType", true), { name: "dayOfMonth", type: "integer", required: false }, text("weekIndex"), text("weekday")] },
+      ] },
+    ],
+    discriminators: [
+      { path: "configuration.type", ownership: "person_owned", branches: [
+        { value: "Cron", members: ["configuration.interval"], required: ["configuration.interval"] },
+        { value: "Daily", members: ["configuration.times"], required: ["configuration.times"] },
+        { value: "Monthly", members: ["configuration.times", "configuration.occurrence"], required: ["configuration.times", "configuration.occurrence"] },
+      ] },
+      { path: occurrence("occurrenceType"), ownership: "person_owned", scope: { path: "configuration.type", values: ["Monthly"] }, branches: [
+        { value: "DayOfMonth", members: [occurrence("dayOfMonth")], required: [occurrence("dayOfMonth")] },
+        { value: "OrdinalWeekday", members: [occurrence("weekIndex"), occurrence("weekday")], required: [occurrence("weekIndex"), occurrence("weekday")] },
+      ] },
+    ],
+  });
+}
+
+test("a discriminator inside an object member applies only under the branch of the enclosing one its scope names", async (t) => {
+  const compose = composer(await runtimeFor(t, await corpus(t, schedule())));
+  const configured = (type, more) => ({ "body:enabled": true, "body:configuration": { type, startDateTime: "2026-12-01T08:00:00Z", times: ["08:00"], ...more } });
+  assert.deepEqual((await compose(configured("Monthly", { occurrence: { occurrenceType: "DayOfMonth", dayOfMonth: 5 } }))).request.body.configuration.occurrence, { occurrenceType: "DayOfMonth", dayOfMonth: 5 });
+  assert.deepEqual(await compose(configured("Monthly", { occurrence: { occurrenceType: "DayOfMonth" } })), ["missing_required configuration.occurrence.dayOfMonth"]);
+  assert.deepEqual((await compose(configured("Monthly", { occurrence: { occurrenceType: "OrdinalWeekday", weekIndex: "First", weekday: "Monday" } }))).request.body.configuration.occurrence, { occurrenceType: "OrdinalWeekday", weekIndex: "First", weekday: "Monday" });
+  assert.deepEqual(await compose(configured("Monthly", { occurrence: { occurrenceType: "OrdinalWeekday", weekIndex: "First", weekday: "Monday", dayOfMonth: 5 } })), ["unknown_member configuration.occurrence.dayOfMonth"]);
+  assert.deepEqual(await compose(configured("Monthly", {})), ["missing_required configuration.occurrence"]);
+  assert.deepEqual((await compose(configured("Daily", {}))).request.body.configuration.type, "Daily");
+  assert.deepEqual(await compose(configured("Daily", { occurrence: { occurrenceType: "DayOfMonth" } })), ["unknown_member configuration.occurrence"]);
+  assert.deepEqual(await compose(configured("Daily", { occurrence: { occurrenceType: "DayOfMonth", dayOfMonth: 5 } })), ["unknown_member configuration.occurrence", "unknown_member configuration.occurrence.dayOfMonth"]);
+});
+
+function pipeline(discriminators) {
+  return writeContract("Pipelines_Create", {
+    members: [
+      text("mode", true),
+      { name: "rules", type: "array", required: false, items: { type: "object", members: [
+        text("kind"), text("expression"),
+        { name: "target", type: "object", required: false, members: [text("targetType", true), text("table"), text("folder")] },
+        { name: "steps", type: "array", required: false, items: { type: "object", members: [text("action", true), text("table")] } },
+      ] } },
+    ],
+    discriminators: discriminators ?? [
+      { path: "mode", ownership: "person_owned", branches: [{ value: "Rules", members: ["rules"], required: ["rules"] }, { value: "Manual", members: ["rules"], required: [] }, { value: "None", members: [], required: [] }] },
+      { path: "rules[].kind", ownership: "person_owned", scope: { path: "mode", values: ["Rules"] }, branches: [
+        { value: "Copy", members: ["rules[].target.targetType"], required: ["rules[].target.targetType"] },
+        { value: "Filter", members: ["rules[].expression", "rules[].target.targetType"], required: ["rules[].expression"] },
+      ] },
+      { path: "rules[].target.targetType", ownership: "person_owned", scope: { path: "rules[].kind", values: ["Copy"] }, branches: [
+        { value: "Table", members: ["rules[].target.table"], required: ["rules[].target.table"] },
+        { value: "Folder", members: ["rules[].target.folder"], required: ["rules[].target.folder"] },
+      ] },
+      { path: "rules[].steps[].action", ownership: "person_owned", scope: { path: "rules[].kind", values: ["Copy"] }, branches: [
+        { value: "Write", members: ["rules[].steps[].table"], required: ["rules[].steps[].table"] },
+        { value: "Skip", members: [], required: [] },
+      ] },
+    ],
+  });
+}
+
+test("a scoped discriminator in array elements reads its enclosing value in the same or an enclosing element, through a chain of scopes", async (t) => {
+  const compose = composer(await runtimeFor(t, await corpus(t, pipeline())));
+  const given = (mode, ...elements) => ({ "body:mode": mode, "body:rules": elements });
+  const accepted = [{ kind: "Copy", target: { targetType: "Table", table: "t-1" } }, { kind: "Filter", expression: "x > 1", target: { targetType: "Table" } }];
+  assert.deepEqual((await compose(given("Rules", ...accepted))).request.body.rules, accepted);
+  assert.deepEqual(await compose(given("Rules", { kind: "Copy", target: { targetType: "Table" } })), ["missing_required rules[].target.table"]);
+  assert.deepEqual(await compose(given("Rules", { kind: "Copy", target: { targetType: "Folder", folder: "f-1", table: "t-1" } })), ["unknown_member rules[].target.table"]);
+  assert.deepEqual(await compose(given("Rules", { kind: "Filter", expression: "x > 1", target: { targetType: "Table", table: "t-1" } })), ["unknown_member rules[].target.table"]);
+  assert.deepEqual(await compose(given("Rules", { kind: "Copy" })), ["missing_required rules[].target.targetType"]);
+  const stepped = [{ kind: "Copy", target: { targetType: "Folder", folder: "f-1" }, steps: [{ action: "Write", table: "t-1" }, { action: "Skip" }] }, { kind: "Filter", expression: "x > 1", steps: [{ action: "Write" }] }];
+  assert.deepEqual((await compose(given("Rules", ...stepped))).request.body.rules, stepped);
+  assert.deepEqual(await compose(given("Rules", { kind: "Copy", target: { targetType: "Folder", folder: "f-1" }, steps: [{ action: "Skip" }, { action: "Write" }] })), ["missing_required rules[].steps[].table"]);
+  assert.deepEqual(await compose(given("Rules", { kind: "Filter", expression: "x > 1", steps: [{ action: "Write", table: "t-1" }] })), ["unknown_member rules[].steps[].table"]);
+  const manual = [{ kind: "Copy", target: { targetType: "Table" } }, { kind: "Unlisted", target: { targetType: "Other", table: "t-1" } }];
+  assert.deepEqual((await compose(given("Manual", ...manual))).request.body.rules, manual);
+  assert.deepEqual((await compose({ "body:mode": "None" })).request.body, { mode: "None" });
+  assert.deepEqual(await compose(given("None", { kind: "Copy", target: { targetType: "Table", table: "t-1" } })), ["unknown_member rules"]);
+});
+
+test("a discriminator scope must name an earlier discriminator at the same or an enclosing array level, and values it has branches for", async (t) => {
+  const refused = async (document) => JSON.parse((await (await runtimeFor(t, await corpus(t, document))).executor.form({ plane: "fabric", id: "70" })).text);
+  const unscoped = scopedCredentials();
+  const [enclosing, nested] = unscoped.body.discriminators;
+  const later = { ...unscoped, body: { ...unscoped.body, discriminators: [{ ...enclosing, scope: { path: nested.path, values: ["Basic"] } }, { ...nested, scope: undefined }] } };
+  const kinds = pipeline().body.discriminators;
+  const deeper = pipeline([{ ...kinds[1], scope: undefined }, { ...kinds[0], scope: { path: "rules[].kind", values: ["Copy"] } }]);
+  for (const document of [later, scopedCredentials({ path: "connectivityType", values: ["ShareableCloud", "Elsewhere"] }), scopedCredentials({ path: "gatewayId", values: ["ShareableCloud"] }), deeper]) {
+    const reply = await refused(document);
+    assert.equal(reply.code, "operation_contract_invalid");
+    assert.equal(reply.reason, checks.discriminator_scope_unresolved);
+  }
+  assert.equal((await refused(later)).path, "connectivityType");
+  assert.equal((await refused(deeper)).path, "mode");
+  for (const scope of [{ path: "connectivityType", values: [] }, { path: "connectivityType", values: ["ShareableCloud", "ShareableCloud"] }, { path: "connectivityType", values: cloud, when: "always" }, { path: "connectivityType" }, ["connectivityType"]]) {
+    assert.equal((await refused(scopedCredentials(scope))).code, "operation_contract_invalid", JSON.stringify(scope));
+  }
+});
+
+function scopedRead(t, data) {
+  const document = {
+    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Connections_Get", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
+    response: { variants: [{
+      status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" },
+      members: [
+        { name: "id", type: "string", always_present: true },
+        { name: "connectivityType", type: "string", always_present: true },
+        { name: "credentialDetails.credentialType", type: "string", always_present: false },
+        { name: "credentialDetails.username", type: "string", always_present: false },
+      ],
+      discriminators: [
+        { path: "connectivityType", ownership: "derived", branches: [
+          { value: "OnPremisesGateway", members: ["credentialDetails.credentialType"], required: [] },
+          { value: "ShareableCloud", members: ["credentialDetails.credentialType"], required: [] },
+        ] },
+        { path: "credentialDetails.credentialType", ownership: "derived", scope: { path: "connectivityType", values: ["ShareableCloud"] }, branches: [
+          { value: "Basic", members: ["credentialDetails.username"], required: ["credentialDetails.username"] },
+          { value: "Anonymous", members: [], required: [] },
+        ] },
+      ],
+    }] },
+  };
+  return bodyReply(t, document, () => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } }));
+}
+
+test("a scoped response discriminator is checked only under the enclosing branches its scope names", async (t) => {
+  const read = (connectivityType, credentialDetails) => scopedRead(t, { id: "c-1", connectivityType, credentialDetails });
+  assert.deepEqual((await read("ShareableCloud", { credentialType: "Basic", username: "u-1" })).response.data, { id: "c-1", connectivityType: "ShareableCloud", credentialDetails: { credentialType: "Basic", username: "u-1" } });
+  assert.equal((await read("ShareableCloud", { credentialType: "Basic" })).code, "response_contract_violation");
+  assert.equal((await read("ShareableCloud", { credentialType: "Anonymous", username: "u-1" })).code, "response_contract_violation");
+  assert.deepEqual((await read("OnPremisesGateway", { credentialType: "Basic" })).response.data, { id: "c-1", connectivityType: "OnPremisesGateway", credentialDetails: { credentialType: "Basic" } });
+  assert.equal((await read("OnPremisesGateway", { credentialType: "Basic", username: "u-1" })).code, "response_contract_violation");
+});
+
 const paged = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_List", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, pagination: { collection_path: "value", continuation_uri_path: "continuationUri", continuation_token_path: "continuationToken", token_query_parameter: "continuationToken" }, members: [

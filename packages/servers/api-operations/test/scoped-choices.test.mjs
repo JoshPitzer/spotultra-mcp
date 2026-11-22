@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { createApiOperationsRuntime } from "../dist/src/index.js";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { sourcesConfig } from "@spotultra/server-core";
+
+const shape = sourcesConfig.shape;
+const tenant = "11111111-2222-4333-8444-555555555555";
+const signal = new AbortController().signal;
+const lines = ["rule"];
+const rules = {
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
+};
+const text = (name, required = false) => ({ name, type: "string", required });
+const member = (name, required = false) => ({ member: `body:${name}`, required, kind: "person", basis: "rule:test" });
+const fixed = (name, values, required = false) => ({ member: `body:${name}`, required, kind: "fixed_values", source: { values }, basis: "rule:test" });
+const at = (paths) => paths.map((path) => `body:${path}`);
+const choiceOf = (where, discriminator, branches) => ({
+  at: `body:${where}`, choose: "exactly_one", applies: "always", selected_by: { member: `body:${discriminator.path}`, ownership: discriminator.ownership },
+  branches: discriminator.branches.map((branch) => ({ value: branch.value, members: at(branch.members), required: at(branch.required) })), basis: "contract:discriminators",
+});
+const created = { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] };
+const contract = (id, operation, path, body) => ({
+  document: "operation-contract", plane: "Fabric", spotultra_id: id, operation, method: "POST", path, host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
+  body: { required: true, root: { type: "object" }, additional_properties_allowed: false, ...body }, response: created,
+});
+
+const credential = (name) => `credentialDetails.credentials.${name}`;
+const connectivity = {
+  path: "connectivityType", ownership: "person_owned", branches: [
+    { value: "OnPremisesGateway", members: ["gatewayId", credential("credentialType"), credential("values")], required: ["gatewayId", credential("credentialType"), credential("values")] },
+    { value: "ShareableCloud", members: [credential("credentialType")], required: [credential("credentialType")] },
+    { value: "VirtualNetworkGateway", members: ["gatewayId", credential("credentialType")], required: ["gatewayId", credential("credentialType")] },
+  ],
+};
+const credentialType = {
+  path: credential("credentialType"), ownership: "person_owned", scope: { path: "connectivityType", values: ["ShareableCloud", "VirtualNetworkGateway"] }, branches: [
+    { value: "Basic", members: [credential("username"), credential("password")], required: [credential("username")] },
+    { value: "Key", members: [credential("key")], required: [credential("key")] },
+    { value: "ServicePrincipal", members: [credential("tenantId"), credential("servicePrincipalClientId")], required: [credential("tenantId"), credential("servicePrincipalClientId")] },
+    { value: "Anonymous", members: [], required: [] },
+  ],
+};
+const secrets = ["username", "password", "key", "tenantId", "servicePrincipalClientId"];
+
+const occurrence = (name) => `configuration.occurrence.${name}`;
+const scheduleType = {
+  path: "configuration.type", ownership: "person_owned", branches: [
+    { value: "Cron", members: ["configuration.interval"], required: ["configuration.interval"] },
+    { value: "Daily", members: [], required: [] },
+    { value: "Monthly", members: [occurrence("occurrenceType")], required: [occurrence("occurrenceType")] },
+  ],
+};
+const occurrenceType = {
+  path: occurrence("occurrenceType"), ownership: "person_owned", scope: { path: "configuration.type", values: ["Monthly"] }, branches: [
+    { value: "DayOfMonth", members: [occurrence("dayOfMonth")], required: [occurrence("dayOfMonth")] },
+    { value: "OrdinalWeekday", members: [occurrence("weekIndex"), occurrence("weekday")], required: [occurrence("weekIndex"), occurrence("weekday")] },
+  ],
+};
+const occurrenceMembers = ["dayOfMonth", "weekIndex", "weekday"];
+
+const operations = {
+  "fabric/71": {
+    contract: contract("71", "Connections_Create", "/v1/connections", {
+      members: [
+        text("connectivityType", true), text("gatewayId"), text(credential("credentialType")),
+        { name: credential("values"), type: "array", required: false, items: { type: "object", members: [text("gatewayId", true), text("encryptedCredentials", true)] } },
+        ...secrets.map((name) => text(credential(name))),
+      ],
+      discriminators: [connectivity, credentialType],
+    }),
+    source: {
+      choices: [choiceOf("connectivityType", connectivity), choiceOf("credentialDetails.credentials", credentialType)],
+      members: [
+        fixed("connectivityType", connectivity.branches.map((branch) => branch.value), true), member("gatewayId"),
+        fixed(credential("credentialType"), credentialType.branches.map((branch) => branch.value)), member(credential("values")),
+        ...secrets.map((name) => member(credential(name))),
+      ],
+    },
+  },
+  "fabric/72": {
+    contract: contract("72", "Schedules_Create", "/v1/schedules", {
+      members: [
+        { name: "configuration", type: "object", required: true, members: [
+          text("type", true), text("startDateTime", true), { name: "interval", type: "integer", required: false },
+          { name: "occurrence", type: "object", required: false, members: [text("occurrenceType", true), { name: "dayOfMonth", type: "integer", required: false }, text("weekIndex"), text("weekday")] },
+        ] },
+      ],
+      discriminators: [scheduleType, occurrenceType],
+    }),
+    source: {
+      choices: [choiceOf("configuration", scheduleType), choiceOf("configuration.occurrence", occurrenceType)],
+      members: [
+        fixed("configuration.type", scheduleType.branches.map((branch) => branch.value), true), member("configuration.startDateTime", true), member("configuration.interval"),
+        fixed(occurrence("occurrenceType"), occurrenceType.branches.map((branch) => branch.value)), ...occurrenceMembers.map((name) => member(occurrence(name))),
+      ],
+    },
+  },
+};
+
+async function write(root, path, content) {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
+}
+
+async function setup(t) {
+  const root = await mkdtemp(join(tmpdir(), "scoped-corpus-"));
+  const downloads = await mkdtemp(join(tmpdir(), "scoped-downloads-"));
+  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(downloads, { recursive: true, force: true })]));
+  const ids = { fabric: {} };
+  for (const [key, operation] of Object.entries(operations)) {
+    const id = key.split("/")[1];
+    const document = operation.contract;
+    ids.fabric[id] = { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" };
+    await write(root, `${key}/operation-contract/operation-contract.json`, document);
+    await write(root, `${key}/operation-contract/operation-contract-value-source.json`, { document: shape.documents.operation, plane: document.plane, spotultra_id: id, rules: "value-source-rules.json", ...operation.source });
+    await write(root, `${key}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: document.plane, spotultra_id: id, members: [] });
+    await write(root, `${key}/what-it-does.md`, `---\ncapability: things/${document.operation.toLowerCase()}\npath: ${document.path}\n---\n\n## What it does\n\n${document.operation}.\n`);
+    await write(root, `${key}/search-terms.md`, `## Search terms\n\n1. ${document.operation}\n`);
+  }
+  await write(root, "index.json", { ids });
+  await write(root, "routing-index.json", { entries: [] });
+  await write(root, "value-source-rules.json", rules);
+  const sent = [];
+  const runtime = await createApiOperationsRuntime({
+    corpus_root: root, downloads_root: downloads, invocation: async () => ({ tenant_id: tenant, account_id: "tester" }),
+    credentials: { acquire: async () => "test-token" },
+    fetch: async (_address, init) => {
+      sent.push(JSON.parse(typeof init.body === "string" ? init.body : Buffer.from(init.body).toString("utf8")));
+      return new Response(JSON.stringify({ id: "c-1" }), { status: 201, headers: { "content-type": "application/json" } });
+    },
+  });
+  t.after(() => runtime.close());
+  return { sent, plan: (request) => operationHandlers.operation_plan(runtime, request, signal), run: (request) => operationHandlers.operation_run(runtime, request, signal) };
+}
+
+const said = "create a ShareableCloud, VirtualNetworkGateway or OnPremisesGateway connection with Basic, Key, ServicePrincipal or Anonymous credentials; a Cron, Daily or Monthly schedule on DayOfMonth or OrdinalWeekday";
+const goal = (operation, values) => ({ goal: { operations: [operation], need: { said } }, answers: Object.fromEntries(Object.entries(values).map(([name, value]) => [`g1/body:${name}`, { from: "person", said, value }])) });
+const asked = (made) => made.questions.map((entry) => entry.ref).sort();
+const states = (made, names) => Object.fromEntries(names.map((name) => [name, made.inputs.find((entry) => entry.ref === `g1/body:${name}`)?.state]));
+const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
+const gateway = { gatewayId: "g-1", [credential("values")]: [{ gatewayId: "g-1", encryptedCredentials: "e-1" }] };
+
+test("under a cloud branch a scoped choice asks for its selected type's members and no other type's", async (t) => {
+  const { plan, run, sent } = await setup(t);
+  const basic = await plan(goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic" }));
+  assert.deepEqual(asked(basic), [`g1/body:${credential("username")}`]);
+  assert.deepEqual(states(basic, [credential("key"), credential("tenantId"), credential("servicePrincipalClientId"), credential("values")]), { [credential("key")]: "not_chosen", [credential("tenantId")]: "not_chosen", [credential("servicePrincipalClientId")]: "not_chosen", [credential("values")]: "not_chosen" });
+  const principal = await plan(goal("fabric/71", { connectivityType: "VirtualNetworkGateway", gatewayId: "g-1", [credential("credentialType")]: "ServicePrincipal" }));
+  assert.deepEqual(asked(principal), [`g1/body:${credential("servicePrincipalClientId")}`, `g1/body:${credential("tenantId")}`]);
+  assert.equal(states(principal, [credential("username")])[credential("username")], "not_chosen");
+  assert.deepEqual(asked(await plan(goal("fabric/71", { connectivityType: "ShareableCloud" }))), ["g1/choice:body:credentialDetails.credentials"]);
+  const request = goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", [credential("password")]: "p-1" });
+  const made = await plan(request);
+  assert.equal(made.runnable, true, JSON.stringify(made.blocked));
+  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
+  assert.equal((await run({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "completed");
+  assert.deepEqual(sent, [{ connectivityType: "ShareableCloud", credentialDetails: { credentials: { credentialType: "Basic", username: "u-1", password: "p-1" } } }]);
+});
+
+test("under the on-premises branch the same type asks for none of the scoped choice's members, and the branch's own members are asked", async (t) => {
+  const { plan, run, sent } = await setup(t);
+  const missing = await plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", gatewayId: "g-1", [credential("credentialType")]: "Basic" }));
+  assert.deepEqual(asked(missing), [`g1/body:${credential("values")}`]);
+  assert.deepEqual(states(missing, secrets.map(credential)), Object.fromEntries(secrets.map((name) => [credential(name), "not_chosen"])));
+  const request = goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", ...gateway });
+  const made = await plan(request);
+  assert.deepEqual([made.questions, made.runnable], [[], true]);
+  const pending = await run({ plan_sha256: made.plan_sha256, ...request });
+  assert.equal((await run({ run_id: pending.run_id, confirm: pending.confirmation.digest })).status, "completed");
+  assert.deepEqual(sent, [{ connectivityType: "OnPremisesGateway", gatewayId: "g-1", credentialDetails: { credentials: { credentialType: "Basic", values: gateway[credential("values")] } } }]);
+  assert.equal((await refusal(plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", ...gateway })))).code, "answer_branch_conflict");
+  const choice = goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", ...gateway });
+  choice.answers["g1/choice:body:credentialDetails.credentials"] = { from: "person", said, branch: "Basic" };
+  assert.equal((await refusal(plan(choice))).code, "answer_ref_unknown");
+});
+
+test("a scoped choice waits while the enclosing discriminator is not chosen", async (t) => {
+  const { plan } = await setup(t);
+  const waiting = await plan(goal("fabric/71", { [credential("credentialType")]: "Basic" }));
+  assert.deepEqual(asked(waiting), ["g1/choice:body:connectivityType"]);
+  assert.deepEqual(states(waiting, [credential("username"), credential("password")]), { [credential("username")]: "awaiting_choice", [credential("password")]: "awaiting_choice" });
+  const branch = goal("fabric/71", { [credential("credentialType")]: "Key" });
+  branch.answers["g1/choice:body:connectivityType"] = { from: "person", said, branch: "ShareableCloud" };
+  assert.deepEqual(asked(await plan(branch)), [`g1/body:${credential("key")}`]);
+});
+
+test("a schedule's occurrence choice applies only under the Monthly type", async (t) => {
+  const { plan } = await setup(t);
+  const start = { "configuration.startDateTime": "2026-12-01T08:00:00Z" };
+  const day = await plan(goal("fabric/72", { ...start, "configuration.type": "Monthly", [occurrence("occurrenceType")]: "DayOfMonth" }));
+  assert.deepEqual(asked(day), [`g1/body:${occurrence("dayOfMonth")}`]);
+  assert.deepEqual(states(day, [occurrence("weekIndex"), occurrence("weekday")]), { [occurrence("weekIndex")]: "not_chosen", [occurrence("weekday")]: "not_chosen" });
+  const weekday = await plan(goal("fabric/72", { ...start, "configuration.type": "Monthly", [occurrence("occurrenceType")]: "OrdinalWeekday" }));
+  assert.deepEqual(asked(weekday), [`g1/body:${occurrence("weekIndex")}`, `g1/body:${occurrence("weekday")}`]);
+  assert.deepEqual(asked(await plan(goal("fabric/72", { ...start, "configuration.type": "Monthly" }))), ["g1/choice:body:configuration.occurrence"]);
+  const daily = await plan(goal("fabric/72", { ...start, "configuration.type": "Daily" }));
+  assert.deepEqual([daily.questions, daily.runnable], [[], true]);
+  assert.deepEqual(states(daily, [occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)]), Object.fromEntries([occurrence("occurrenceType"), ...occurrenceMembers.map(occurrence)].map((name) => [name, "not_chosen"])));
+  assert.deepEqual(asked(await plan(goal("fabric/72", { ...start, "configuration.type": "Cron" }))), ["g1/body:configuration.interval"]);
+  const waiting = await plan(goal("fabric/72", start));
+  assert.deepEqual(asked(waiting), ["g1/choice:body:configuration"]);
+  assert.equal(states(waiting, [occurrence("dayOfMonth")])[occurrence("dayOfMonth")], "awaiting_choice");
+});

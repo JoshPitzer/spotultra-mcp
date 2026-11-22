@@ -246,10 +246,16 @@ export interface DiscriminatorMemberType {
   readonly format?: string;
 }
 
+export interface DiscriminatorScope {
+  readonly path: string;
+  readonly values: readonly JsonScalar[];
+}
+
 export interface DiscriminatorDefinition {
   readonly path: string;
   readonly ownership: "person_owned" | "derived";
   readonly derivedValue?: JsonScalar;
+  readonly scope?: DiscriminatorScope;
   readonly branches: readonly DiscriminatorBranch[];
 }
 

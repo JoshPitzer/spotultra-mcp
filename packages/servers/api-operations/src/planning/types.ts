@@ -271,6 +271,11 @@ export interface RequiredGroup {
   readonly always: boolean;
 }
 
+export type ChoiceScope =
+  | { readonly state: "applies" }
+  | { readonly state: "undecided" }
+  | { readonly state: "outside"; readonly outside: readonly string[] };
+
 export interface PlanningForm {
   readonly slot_keys: ReadonlySet<string>;
   readonly server_keys: ReadonlySet<string>;
@@ -286,6 +291,8 @@ export interface PlanningForm {
   credentialInstruction?(member: string): string | undefined;
   sqlToken?(member: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined;
   instruction?(member: string): string | undefined;
+  scopeDepth?(member: string): number;
+  scope?(member: string, read: (member: string) => JsonValue | undefined): ChoiceScope | undefined;
 }
 
 export interface PlanningCorpus {

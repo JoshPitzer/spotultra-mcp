@@ -308,13 +308,23 @@ class Planner {
       if (current === "not_chosen" || current === "awaiting" && value !== "not_chosen") return;
       status.set(member, value);
     };
-    for (const choice of context.loaded.document.choices ?? []) {
+    const known = (member: string): JsonValue | undefined => {
+      const preset = presets.get(member);
+      if (preset !== undefined) return preset.value;
+      const bound = context.bound.get(member);
+      return bound === undefined ? this.given[ref(context.key, member)]?.value : bound.kind === "value" ? bound.value : undefined;
+    };
+    const depth = (choice: Choice): number => typeof choice.selected_by === "object" ? context.form.scopeDepth?.(choice.selected_by.member) ?? 0 : 0;
+    for (const choice of [...context.loaded.document.choices ?? []].sort((left, right) => depth(left) - depth(right))) {
       const choiceRef = ref(context.key, refs.choice_marker + choice.at);
       const all = choice.branches.flatMap((branch) => branch.members);
+      const discriminator = typeof choice.selected_by === "object" ? choice.selected_by : undefined;
+      const scoped = discriminator === undefined ? undefined : context.form.scope?.(discriminator.member, known);
+      if (scoped?.state === "outside") { for (const member of scoped.outside) mark(member, "not_chosen"); continue; }
       const given = this.answer(choiceRef);
+      if (scoped?.state === "undecided") { for (const member of all) mark(member, "awaiting"); continue; }
       const elsewhere = given !== undefined && this.branchIndex(choice, given.branch ?? null) < 0 && (context.loaded.document.choices ?? []).some((other) => other !== choice && other.at === choice.at && this.branchIndex(other, given.branch ?? null) >= 0);
       const branchAnswer = elsewhere ? undefined : given;
-      const discriminator = typeof choice.selected_by === "object" ? choice.selected_by : undefined;
       const discriminatorAnswered = discriminator !== undefined && answered(discriminator.member);
       const active = choice.applies === "always" || branchAnswer !== undefined || discriminatorAnswered || all.some(answered);
       if (!active) { this.dormantChoices.add(ref(context.key, choice.at)); for (const member of all) mark(member, "not_chosen"); continue; }

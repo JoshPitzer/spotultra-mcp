@@ -7,7 +7,7 @@ export { retiredError } from "./catalog/retired.js";
 export { createCatalogSearch } from "./catalog/search.js";
 export { contractsConfig } from "./contracts/config.js";
 export { requestDescriptorAt, requiredWrapperResolves } from "./contracts/controls/paths.js";
-export { loadOperationContractJson } from "./contracts/index.js";
+export { discriminatorApplies, enclosingPaths, loadOperationContractJson, membersOutsideScope, type DiscriminatorDefinition, type ScopeLookup } from "./contracts/index.js";
 export { executionConfig } from "./execution/config.js";
 export { createOperationExecutor, documentedScopes, executorSettings, holdsAny } from "./execution/index.js";
 export { scopeAdvice } from "./execution/scopes.js";

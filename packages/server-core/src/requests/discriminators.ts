@@ -1,5 +1,5 @@
-import { isPlainJsonObject, type DiscriminatorBranch, type DiscriminatorDefinition, type LoadedOperationContract, readOwnDataValue, requestDescriptorAt } from "../contracts/index.js";
-import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart } from "../shared/addresses.js";
+import { contextRead, discriminatorApplies, isPlainJsonObject, membersOutsideScope, type DiscriminatorBranch, type DiscriminatorDefinition, type LoadedOperationContract, readOwnDataValue, requestDescriptorAt, type ScopeRead } from "../contracts/index.js";
+import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, memberPath } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { dotted, place } from "./json.js";
 import type { RequestEnum, RequestViolation } from "./types.js";
@@ -7,20 +7,50 @@ import { formatHolds } from "./validation.js";
 
 const { codes, bounds } = requestsConfig.violations;
 
-function containers(body: unknown, path: string): readonly Record<string, unknown>[] {
-  let level: unknown[] = [body];
+interface Context {
+  readonly container: Record<string, unknown>;
+  readonly elements: ReadonlyMap<string, unknown>;
+}
+
+function contexts(body: unknown, path: string): readonly Context[] {
+  let level: { readonly value: unknown; readonly elements: ReadonlyMap<string, unknown> }[] = [{ value: body, elements: new Map() }];
+  let reached: string | undefined;
   for (const part of path.split(MEMBER_SEPARATOR).slice(0, -1)) {
     const { array, name } = arrayPart(part);
-    const next: unknown[] = [];
-    for (const container of level) {
-      const found = dotted(container, name);
+    const at: string = reached === undefined ? part : memberPath(reached, part);
+    reached = at;
+    const next: typeof level = [];
+    for (const entry of level) {
+      const found = dotted(entry.value, name);
       if (!found.present) continue;
-      if (array && Array.isArray(found.value)) next.push(...found.value);
-      else if (!array) next.push(found.value);
+      if (array && Array.isArray(found.value)) next.push(...found.value.map((element: unknown) => ({ value: element, elements: new Map(entry.elements).set(at, element) })));
+      else if (!array) next.push({ value: found.value, elements: entry.elements });
     }
     level = next;
   }
-  return level.filter(isPlainJsonObject);
+  return level.flatMap((entry) => isPlainJsonObject(entry.value) ? [{ container: entry.value, elements: entry.elements }] : []);
+}
+
+function containers(body: unknown, path: string): readonly Record<string, unknown>[] {
+  return contexts(body, path).map((entry) => entry.container);
+}
+
+function slotRead(values: Readonly<Record<string, unknown>>): ScopeRead {
+  return (path) => {
+    const exact = readOwnDataValue(values, address(LOCATIONS.body, path));
+    if (exact.present) return exact;
+    for (let end = path.lastIndexOf(MEMBER_SEPARATOR); end > 0; end = path.lastIndexOf(MEMBER_SEPARATOR, end - 1)) {
+      const slot = readOwnDataValue(values, address(LOCATIONS.body, path.slice(0, end)));
+      if (slot.present) return dotted(slot.value, path.slice(end + MEMBER_SEPARATOR.length));
+    }
+    return exact;
+  };
+}
+
+function outsideScope(contract: LoadedOperationContract, definition: DiscriminatorDefinition, scoped: ScopeRead, read: ScopeRead, violations: RequestViolation[]): void {
+  for (const member of membersOutsideScope(contract.requestDiscriminators ?? [], definition, scoped)) {
+    if (read(member).present) violations.push({ key: address(LOCATIONS.body, member), path: member, code: codes.unknown_member });
+  }
 }
 
 function unlistedPermitted(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, definition: DiscriminatorDefinition, selected: unknown): boolean {
@@ -80,11 +110,15 @@ function discriminatorRequired(contract: LoadedOperationContract, definition: Di
 }
 
 export function deriveDirectDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, values: Record<string, unknown>, known: ReadonlySet<string>, supplied: ReadonlySet<string>, violations: RequestViolation[]): void {
-  for (const definition of contract.requestDiscriminators ?? []) {
+  const definitions = contract.requestDiscriminators ?? [];
+  const scoped = slotRead(values);
+  const read: ScopeRead = (path) => readOwnDataValue(values, address(LOCATIONS.body, path));
+  for (const definition of definitions) {
     const key = address(LOCATIONS.body, definition.path);
     if (!known.has(key)) continue;
+    if (definition.ownership === "derived" && supplied.has(key)) violations.push({ key, path: definition.path, code: codes.unknown_member });
+    if (!discriminatorApplies(definitions, definition, scoped)) { outsideScope(contract, definition, scoped, read, violations); continue; }
     if (definition.ownership === "derived") {
-      if (supplied.has(key)) violations.push({ key, path: definition.path, code: codes.unknown_member });
       if (!parentPresent(definition.path, values)) continue;
       values[key] = definition.derivedValue;
     }
@@ -93,30 +127,34 @@ export function deriveDirectDiscriminators(contract: LoadedOperationContract, en
       if (parentPresent(definition.path, values) || discriminatorRequired(contract, definition)) violations.push({ key, path: definition.path, code: codes.missing_required });
       continue;
     }
-    branchValues(contract, enums, definition, found.value, (path) => readOwnDataValue(values, address(LOCATIONS.body, path)), violations);
+    branchValues(contract, enums, definition, found.value, read, violations);
   }
 }
 
 export function validateNestedDiscriminators(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, body: unknown, known: ReadonlySet<string>, violations: RequestViolation[]): void {
-  for (const definition of contract.requestDiscriminators ?? []) {
+  const definitions = contract.requestDiscriminators ?? [];
+  for (const definition of definitions) {
     const key = address(LOCATIONS.body, definition.path);
     if (known.has(key)) continue;
     const leaf = definition.path.split(MEMBER_SEPARATOR).at(-1)!;
     const parentPath = definition.path.includes(MEMBER_SEPARATOR) ? definition.path.slice(0, definition.path.lastIndexOf(MEMBER_SEPARATOR)) : "";
-    const foundContainers = containers(body, definition.path);
-    if (!foundContainers.length) {
-      if (discriminatorRequired(contract, definition)) violations.push({ key, path: definition.path, code: codes.missing_required });
+    const found = contexts(body, definition.path);
+    if (!found.length) {
+      if (discriminatorRequired(contract, definition) && discriminatorApplies(definitions, definition, (path) => dotted(body, path))) violations.push({ key, path: definition.path, code: codes.missing_required });
       continue;
     }
-    for (const container of foundContainers) {
+    for (const { container, elements } of found) {
+      const read: ScopeRead = (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? dotted(container, path.slice(parentPath.length + MEMBER_SEPARATOR.length)) : dotted(body, path);
+      const scoped = contextRead(body, elements, dotted);
       let selected = readOwnDataValue(container, leaf);
+      if (definition.ownership === "derived" && selected.present) { violations.push({ key, path: definition.path, code: codes.unknown_member }); continue; }
+      if (!discriminatorApplies(definitions, definition, scoped)) { outsideScope(contract, definition, scoped, read, violations); continue; }
       if (definition.ownership === "derived") {
-        if (selected.present) { violations.push({ key, path: definition.path, code: codes.unknown_member }); continue; }
         place(container, leaf, definition.derivedValue);
         selected = { present: true, value: definition.derivedValue };
       }
       if (!selected.present) { violations.push({ key, path: definition.path, code: codes.missing_required }); continue; }
-      branchValues(contract, enums, definition, selected.value, (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? dotted(container, path.slice(parentPath.length + MEMBER_SEPARATOR.length)) : dotted(body, path), violations);
+      branchValues(contract, enums, definition, selected.value, read, violations);
     }
   }
 }

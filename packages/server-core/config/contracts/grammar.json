@@ -257,7 +257,12 @@
       "path",
       "ownership",
       "derived_value",
+      "scope",
       "branches"
+    ],
+    "discriminator_scope": [
+      "path",
+      "values"
     ],
     "response_branch": [
       "value",

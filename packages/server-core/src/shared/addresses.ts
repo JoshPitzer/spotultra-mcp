@@ -51,6 +51,11 @@ export function stripArraySuffix(segment: string): string {
   return segment.endsWith(ARRAY_SUFFIX) ? segment.slice(0, segment.length - ARRAY_SUFFIX.length) : segment;
 }
 
+export function arrayContext(path: string): string {
+  const end = path.lastIndexOf(ARRAY_SUFFIX);
+  return path.slice(0, end < 0 ? 0 : end + ARRAY_SUFFIX.length);
+}
+
 export function arrayPart(part: string): { array: boolean; name: string } {
   return { array: part.endsWith(ARRAY_SUFFIX), name: stripArraySuffix(part) };
 }

@@ -2,15 +2,16 @@ import type { DiscriminatorDefinition, JsonScalar, ResponseDescriptor, ResponseM
 import type { ProjectionContext, ProjectionLimits } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./primitives.js";
-import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
+import { contextRead, discriminatorApplies, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readOwnDataValue, readResponseMemberValue, type ScopeLookup } from "../contracts/index.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { LEADING_MEMBER_SEPARATOR } from "./address.js";
 import { readCandidateWithNullableContainer } from "./members.js";
 
-export type DiscriminatorContext =
-  | { readonly state: "active"; readonly container: object; readonly value: unknown }
-  | { readonly state: "inactive_optional"; readonly container: object }
-  | { readonly state: "inactive_nullable"; readonly container: object };
+export type DiscriminatorContext = { readonly container: object; readonly elements: ReadonlyMap<string, object> } & (
+  | { readonly state: "active"; readonly value: unknown }
+  | { readonly state: "inactive_optional" }
+  | { readonly state: "inactive_nullable" }
+);
 
 export function memberLeafContainer(container: object, memberName: string): object {
   if (readOwnDataValue(container, memberName).present || !memberName.includes(MEMBER_SEPARATOR)) {
@@ -71,13 +72,14 @@ export function discriminatorContexts(
   limits: ProjectionLimits,
 ): readonly DiscriminatorContext[] {
   const arraySegments = path.split(ARRAY_SUFFIX);
-  let values: unknown[] = [rawResponse];
+  let values: { readonly value: unknown; readonly elements: ReadonlyMap<string, object> }[] = [{ value: rawResponse, elements: new Map() }];
   let traversalPrefix = "";
   for (let index = 0; index < arraySegments.length - 1; index += 1) {
     const name = (arraySegments[index] as string).replace(LEADING_MEMBER_SEPARATOR, "");
     const memberPath = traversalPrefix.length === 0 ? name : `${traversalPrefix}${MEMBER_SEPARATOR}${name}`;
-    const next: unknown[] = [];
-    for (const value of values) {
+    const context = `${memberPath}${ARRAY_SUFFIX}`;
+    const next: typeof values = [];
+    for (const { value, elements } of values) {
       if (!isPlainJsonObject(value)) {throw new ContractViolation();}
       const found = readCandidateWithNullableContainer(
         value,
@@ -91,16 +93,16 @@ export function discriminatorContexts(
       if (!isPlainJsonArray(found.value, limits.workUnits)) {throw new ContractViolation();}
       for (const entry of found.value) {
         if (!isPlainJsonObject(entry)) {throw new ContractViolation();}
-        next.push(entry);
+        next.push({ value: entry, elements: new Map(elements).set(context, entry) });
       }
     }
     values = next;
-    traversalPrefix = `${memberPath}${ARRAY_SUFFIX}`;
+    traversalPrefix = context;
   }
   const leaf = (arraySegments.at(-1) as string).replace(LEADING_MEMBER_SEPARATOR, "");
   if (leaf.length === 0) {throw new ContractViolation();}
   const leafPath = traversalPrefix.length === 0 ? leaf : `${traversalPrefix}${MEMBER_SEPARATOR}${leaf}`;
-  return values.map((value) => {
+  return values.map(({ value, elements }) => {
     if (!isPlainJsonObject(value)) {throw new ContractViolation();}
     const found = readCandidateWithNullableContainer(
       value,
@@ -111,14 +113,19 @@ export function discriminatorContexts(
     );
     if (found.kind === "container_mismatch") {throw new ContractViolation();}
     if (found.kind === "inactive_nullable") {
-      return { state: "inactive_nullable" as const, container: value };
+      return { state: "inactive_nullable" as const, container: value, elements };
     }
     if (found.kind === "absent" || found.value === null) {
       if (descriptor.alwaysPresent !== false) {throw new ContractViolation();}
-      return { state: "inactive_optional" as const, container: value };
+      return { state: "inactive_optional" as const, container: value, elements };
     }
-    return { state: "active" as const, container: value, value: found.value };
+    return { state: "active" as const, container: value, elements, value: found.value };
   });
+}
+
+function responseLookup(container: unknown, path: string): ScopeLookup {
+  const found = readResponseMemberValue(container, path);
+  return found.kind === "present" ? { present: true, value: found.value } : { present: false, value: undefined };
 }
 
 export function branchMemberValue(rawResponse: unknown, context: DiscriminatorContext, discriminatorPath: string, memberPath: string): ReturnType<typeof readResponseMemberValue> {
@@ -154,6 +161,15 @@ export function validateResponseDiscriminators(
     const branchMembers = new Set(definition.branches.flatMap((branch) => branch.members));
     for (const context of discriminatorContexts(rawResponse, definition.path, descriptor, nullableContainers, limits)) {
       if (context.state === "inactive_nullable") {
+        continue;
+      }
+      const scoped = contextRead(rawResponse, context.elements, responseLookup);
+      if (!discriminatorApplies(definitions, definition, scoped)) {
+        for (const member of membersOutsideScope(definitions, definition, scoped)) {
+          if (branchMemberValue(rawResponse, context, definition.path, member).kind !== "absent") {
+            throw new ContractViolation();
+          }
+        }
         continue;
       }
       if (context.state === "inactive_optional") {
