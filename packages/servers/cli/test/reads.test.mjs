@@ -122,3 +122,49 @@ test("read_connections reads every page whatever the number of connections, with
   assert.equal(filed.answer.length, 310);
   assert.equal(fake.of("fabric/15").length, 3);
 });
+
+const sourcesOf = (id) => bodyOf(id, 200, { value: [
+  { datasourceType: "Sql", connectionDetails: { server: "s.database.windows.net", database: "db" }, datasourceId: guid(31), gatewayId: guid(39) },
+  { datasourceType: "Extension", connectionDetails: { path: "acct.snowflakecomputing.com;WH", kind: "Snowflake" }, datasourceId: guid(32), gatewayId: guid(39) },
+  { datasourceType: "Web", connectionDetails: { url: "https://example.com/items.json" }, datasourceId: guid(33), gatewayId: guid(39) },
+] });
+const itemConnections = () => bodyOf("fabric/353", 200, { value: [
+  { id: guid(31), connectivityType: "PersonalCloud", connectionDetails: { type: "SQL", path: "s.database.windows.net;db" } },
+  { id: guid(32), connectivityType: "PersonalCloud", connectionDetails: { type: "Snowflake", path: "acct.snowflakecomputing.com;WH" } },
+  { id: guid(40), displayName: "Items", connectivityType: "ShareableCloud", connectionDetails: { type: "Web", path: "https://example.com/items.json" } },
+] });
+
+for (const personal of [false, true]) {
+  test(`read_data_sources files the data sources and the item's connections, each data source's type and path as a bind takes them, in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+    const listing = personal ? "power-bi/101" : "power-bi/174";
+    const fake = tenant({ "fabric/113": () => json(group(personal)), [listing]: () => json(sourcesOf(listing)), "fabric/353": () => json(itemConnections()) });
+    const { call, settle, data } = await server(t, fake);
+    const subject = project();
+    const args = { subject, workspace, item: model };
+    const done = await settle(await call("read_data_sources", args), args);
+    assert.equal(done.status, "completed", JSON.stringify(done));
+    const root = join(projectAnswers(data, subject), model, "data-sources");
+    const sources = await readJson(join(root, "list.json"));
+    assert.deepEqual(sources.answer.map((entry) => entry.datasourceType), ["Sql", "Extension", "Web"]);
+    const connections = await readJson(join(root, "connections.json"));
+    assert.equal(connections.run_id, done.run_id);
+    assert.deepEqual(connections.answer.map((entry) => [entry.connectionDetails.type, entry.connectionDetails.path]), [["SQL", "s.database.windows.net;db"], ["Snowflake", "acct.snowflakecomputing.com;WH"], ["Web", "https://example.com/items.json"]]);
+    assert.deepEqual(fake.of("fabric/353").map((made) => made.path), [`/v1/workspaces/${workspace}/items/${model}/connections`]);
+    assert.equal(fake.of(personal ? "power-bi/174" : "power-bi/101").length, 0);
+    assert.equal(done.files.length, 2);
+  });
+}
+
+test("read_data_sources files the error in connections.json when the item's connections cannot be read, and keeps the data sources it read", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/174": () => json(sourcesOf("power-bi/174")), "fabric/353": () => json({ errorCode: "ItemNotFound", message: "not here" }, 404) });
+  const { call, settle, data } = await server(t, fake);
+  const subject = project();
+  const args = { subject, workspace, item: model };
+  const done = await settle(await call("read_data_sources", args), args);
+  assert.equal(done.status, "failed");
+  const root = join(projectAnswers(data, subject), model, "data-sources");
+  assert.equal((await readJson(join(root, "list.json"))).answer.length, 3);
+  const filed = await readJson(join(root, "connections.json"));
+  assert.equal(typeof filed.error, "string");
+  assert.equal(filed.answer, undefined);
+});

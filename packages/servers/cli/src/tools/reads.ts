@@ -54,7 +54,19 @@ function itemRead(columns: Columns, place: readonly string[], listed: boolean, e
   };
 }
 
-export const readDataSources = itemRead(operations.data_sources, places.data_sources, true);
+export async function readDataSources(step: StepContext): Promise<Final> {
+  const on = target(step);
+  return withCall(step.environment, undefined, async (call) => {
+    const sources = await readFor(call, operations.data_sources, on);
+    if (!sources.ok) return fileFailure(step, on, places.data_sources, sources);
+    await fileItem(step, on, places.data_sources, { answer: await list(sources) });
+    const operation = operationFor(operations.item_connections, false);
+    const connections = await read(call, operation, slotValues(operation, on));
+    if (!connections.ok) return fileFailure(step, on, places.item_connections, connections);
+    await fileItem(step, on, places.item_connections, { answer: await list(connections) });
+    return completed();
+  });
+}
 export const readRefreshHistory = itemRead(operations.refresh_history, places.history, true, () => ({ top: toolsConfig.refresh.history_top }));
 export const readRefreshSchedule = itemRead(operations.read_schedule, places.schedule, false);
 export const readModel = itemRead(operations.read_model, places.model, false);

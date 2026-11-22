@@ -87,6 +87,10 @@
       "data-sources",
       "list.json"
     ],
+    "item_connections": [
+      "data-sources",
+      "connections.json"
+    ],
     "bindings": [
       "data-sources",
       "bindings.json"
