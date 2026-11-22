@@ -1,4 +1,4 @@
-import { credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestsConfig, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 
@@ -91,7 +91,8 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     const entry = catalog.entry(id);
     const reply = await executor.form({ plane: entry.provider, id: entry.reference_id });
     const document: unknown = JSON.parse(reply.text);
-    const discriminators = reply.outcome === "refused" ? [] : loadOperationContractJson(await catalog.readText(entry.contract_path, shared.limits.contract_max_bytes), executorSettings.contract).requestDiscriminators ?? [];
+    const contract = reply.outcome === "refused" ? undefined : loadOperationContractJson(await catalog.readText(entry.contract_path, shared.limits.contract_max_bytes), executorSettings.contract);
+    const discriminators = contract?.requestDiscriminators ?? [];
     const slots = isObject(document) && Array.isArray(document.slots) ? document.slots as readonly FormSlot[] : [];
     const keys = (owned: boolean) => new Set(slots.filter((slot) => typeof slot.key === "string" && (slot.server_owned === true) === owned).map((slot) => slot.key as string));
     const open = keys(false);
@@ -181,8 +182,12 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const key = slotKeyOf(name, open);
       return key === undefined ? undefined : standFor(described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name)));
     };
+    const secret = (name: string, value: JsonValue): boolean => {
+      const at = requestAddress(name);
+      return contract !== undefined && at !== undefined && secretGiven(contract, { [at.location + sourcesConfig.addresses.separator + at.path]: value }) !== undefined;
+    };
     const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, sqlToken, ...choiceScopes(discriminators) });
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, sqlToken, ...choiceScopes(discriminators) });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

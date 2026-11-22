@@ -31,7 +31,7 @@ function lane(ticket: ComposedTicket): "delegated" | "application" {
 function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
   const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : codes.executor_failure;
   if (error instanceof OperationExecutorError) return { code, ...error.details };
-  if (error instanceof RequestCompositionError) return { code, violations: error.violations, ...(error.reason === undefined ? {} : { message: error.reason }) };
+  if (error instanceof RequestCompositionError) return { code, violations: error.violations, ...(error.reason === undefined ? {} : { message: error.reason }), ...error.details };
   return { code };
 }
 

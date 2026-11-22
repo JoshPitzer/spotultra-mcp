@@ -7,6 +7,7 @@
     "unknown_member": "unknown_member",
     "malformed_value": "malformed_value",
     "credential_refused": "credential_refused",
+    "secret_refused": "secret_refused",
     "sql_token_condition": "sql_token_condition",
     "sql_token_placeholder": "sql_token_placeholder"
   },

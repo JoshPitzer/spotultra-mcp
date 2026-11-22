@@ -1,4 +1,4 @@
-import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, requestsConfig, secretGuidance, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
@@ -403,8 +403,9 @@ class Planner {
     this.sqlTokenSets(context, presets);
     this.sqlTokenSiblings(context);
     for (const member of context.loaded.document.members) {
-      if (carried.has(member.member)) continue;
       const key = ref(context.key, member.member);
+      if (Object.hasOwn(this.given, key)) this.secretAnswer(context.form, member.member, key, this.given[key]!);
+      if (carried.has(member.member)) continue;
       const choice = choices.get(member.member) ?? "free";
       const required = member.required || choice === "required";
       const bound = context.bound.get(member.member);
@@ -1145,6 +1146,11 @@ class Planner {
 
   private takesFileSet(context: StepContext, member: ValueMember): boolean {
     return context.goalIndex !== undefined && !member.member.includes(sourcesConfig.addresses.array_marker) && this.takesFile(context, member);
+  }
+
+  private secretAnswer(form: PlanningForm, member: string, key: string, answer: Answer): void {
+    if (form.secret?.(member, answer.value ?? null) !== true) return;
+    formInvalid(key, requestsConfig.secrets.refused, { violations: [{ ref: key, code: requestsConfig.violations.codes.secret_refused }], ...secretGuidance() });
   }
 
   private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {

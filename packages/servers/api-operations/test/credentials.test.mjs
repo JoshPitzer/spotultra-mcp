@@ -249,7 +249,8 @@ test("a credential member without a binding mode is still refused whatever its c
   assert.equal(without.code, undefined, JSON.stringify(without));
   for (const token of ["abc", sso]) {
     const composed = await compose({ ...base, "body:creationPayload.invitationToken": token });
-    assert.equal(composed.code, "compose_refused", JSON.stringify(composed));
+    assert.equal(composed.code, "sensitive_input_unsupported", JSON.stringify(composed));
+    assert.deepEqual(composed.violations.map((violation) => violation.code), ["secret_refused"]);
     assert.equal(composed.request, undefined);
   }
   assert.equal(calls.length, 0);

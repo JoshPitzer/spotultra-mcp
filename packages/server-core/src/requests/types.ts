@@ -59,13 +59,15 @@ export class RequestCompositionError extends Error {
   readonly code: string;
   readonly violations: readonly RequestViolation[];
   readonly reason?: string;
+  readonly details?: Readonly<Record<string, unknown>>;
 
-  constructor(code: string, violations: readonly RequestViolation[] = [], reason?: string) {
+  constructor(code: string, violations: readonly RequestViolation[] = [], reason?: string, details?: Readonly<Record<string, unknown>>) {
     super(code);
     this.name = RequestCompositionError.name;
     this.code = code;
     this.violations = Object.freeze([...violations]);
     if (reason !== undefined) this.reason = reason;
+    if (details !== undefined) this.details = details;
   }
 }
 

@@ -1,12 +1,14 @@
 import { isPlainJsonObject, type LoadedOperationContract, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
+import type { JsonObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
-import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, indexPrefix } from "../shared/addresses.js";
+import { ARRAY_SUFFIX, LOCATIONS, LOCATION_SEPARATOR, MEMBER_SEPARATOR, address, arrayPart, indexPrefix } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
-import { RequestCompositionError, type SensitiveInputBindings } from "./types.js";
+import { RequestCompositionError, type RequestViolation, type SensitiveInputBindings } from "./types.js";
 
 const errors = requestsConfig.errors;
+const secrets = requestsConfig.secrets;
 const controlCharacters = pattern(shared.patterns.control_characters);
 const bindingName = pattern(requestsConfig.credentials.binding_name);
 const literal = requestsConfig.credentials.literal;
@@ -111,6 +113,33 @@ export function validateCredentialInputs(contract: LoadedOperationContract, valu
       } catch { throw new RequestCompositionError(errors.sensitive_input_unsupported); }
     }
   }
+}
+
+function uriCarriesSecret(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const uri = new URL(value);
+    return [uri.username, uri.password, uri.search].some((part) => part.length > 0);
+  } catch { return false; }
+}
+
+export function secretGiven(contract: LoadedOperationContract, values: object): RequestViolation | undefined {
+  const withheld = (contract.unsupportedCredentialInputs ?? []).map((entry) => entry.path).filter((path) => pathValues(values, path).length > 0);
+  const conditional = (contract.conditionalCredentialInputPaths ?? []).filter((path) => pathValues(values, path).flat().some(uriCarriesSecret));
+  const key = [...withheld, ...conditional][0];
+  return key === undefined ? undefined : { key, path: key.slice(key.indexOf(LOCATION_SEPARATOR) + LOCATION_SEPARATOR.length), code: requestsConfig.violations.codes.secret_refused };
+}
+
+export function secretGuidance(): JsonObject {
+  const { guidance, reply } = secrets;
+  return { [reply.guidance]: { [reply.instruction]: guidance.instruction.join(guidance.address), [reply.address]: guidance.address } };
+}
+
+export function refuseSecrets(contract: LoadedOperationContract, values: object): void {
+  const found = secretGiven(contract, values);
+  if (found === undefined) return;
+  const [before, between, after] = secrets.refused_message;
+  throw new RequestCompositionError(errors.sensitive_input_unsupported, [found], [before, found.key, between, secrets.refused, after].join(""), secretGuidance());
 }
 
 function literalCredential(value: unknown, maxBytes: number): boolean {

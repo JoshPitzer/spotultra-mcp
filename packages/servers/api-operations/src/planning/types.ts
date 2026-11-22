@@ -286,6 +286,7 @@ export interface PlanningForm {
   readonly server_keys: ReadonlySet<string>;
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
+  secret?(member: string, value: JsonValue): boolean;
   longText?(member: string): boolean;
   fileBytes?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;
