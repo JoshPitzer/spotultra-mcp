@@ -12,6 +12,9 @@
     "member": "precondition",
     "etag": "etag",
     "plane": "plane",
-    "id": "id"
+    "id": "id",
+    "applied": "applied",
+    "http_status": "http_status",
+    "error_code": "error_code"
   }
 }

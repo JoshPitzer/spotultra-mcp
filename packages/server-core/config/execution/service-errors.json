@@ -16,6 +16,16 @@
   "code_headers": [
     "x-ms-error-code"
   ],
+  "detail_codes": [
+    {
+      "list": "moreDetails",
+      "code": "errorCode"
+    },
+    {
+      "list": "error.details",
+      "code": "code"
+    }
+  ],
   "attached_text_max_bytes": 2048,
   "code_max_bytes": 256,
   "message_max_bytes": 1024,

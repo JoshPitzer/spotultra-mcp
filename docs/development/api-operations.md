@@ -170,11 +170,13 @@ A write whose contract declares `concurrency` (kind `etag`) gets its preconditio
 
 Nothing is written when:
 
-- the read is not answered by a terminal 2xx variant its contract declares (`precondition_read_refused`). This includes a 404, so a create-or-update cannot create through a precondition: no contract can declare a not-found variant yet;
+- the read is not answered by a terminal 2xx variant its contract declares, nor by an absent variant (`precondition_read_refused`). A 404 that carries none of the absent variant's codes, or comes with no body, refuses;
 - the response has no ETag at the named place, or one over the token bound (`etag_unavailable`);
 - the caller set the header itself (`etag_override_refused`).
 
-The `operation_send` reply records the precondition it applied beside `plane`, `id` and `http_status`; a run carries it in a step's `result` document when it builds one. Its `precondition` member holds the `etag` sent and the `plane` and `id` of the read it came from (the member names are `precondition` in `server-core`'s `config/execution/results.json`). A write without a declaration has no such member.
+A read whose resource may not exist yet (the read before a create-or-update) can declare a variant `{"status": 404, "lifecycle": {"kind": "absent", "error_codes": [...]}}` ([0031](../decisions/0031-absent-read-in-a-write-precondition.md)). When the read answers that status and one of the listed codes is among the codes the error body carries (the top-level code and the codes of `moreDetails` or `error.details`, `code_paths` and `detail_codes` in `server-core`'s `config/execution/service-errors.json`), the write is sent without `If-Match`. A code that several kinds of absence share (Fabric's `EntityNotFound` for a missing role and a missing item) matches all of them, so the contract lists the codes that name the resource the write creates. The absent variant is used only here: a plain call of the read answered by it is still `api_error_response`, and `describe` does not list it.
+
+The `operation_send` reply records the precondition beside `plane`, `id` and `http_status`; a run carries it in a step's `result` document when it builds one. Its `precondition` member holds `applied: true`, the `etag` sent and the `plane` and `id` of the read it came from, or, when the read found nothing, `applied: false`, the read's `http_status`, the listed `error_code` it carried and the read's `plane` and `id` (the member names are `precondition` in `server-core`'s `config/execution/results.json`). A write without a declaration has no such member.
 
 ### Waiting for an operation to end
 

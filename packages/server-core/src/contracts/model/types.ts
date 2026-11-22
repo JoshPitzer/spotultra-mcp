@@ -286,6 +286,11 @@ export interface ResponseVariant {
   };
 }
 
+export interface AbsentResponse {
+  readonly status: number;
+  readonly errorCodes: readonly string[];
+}
+
 export interface EtagConcurrencyPolicy {
   readonly kind: "etag";
   readonly read: OperationIdentityReference & {
@@ -314,6 +319,7 @@ export interface LoadedOperationContract {
   readonly headerParameters?: RequestSection | null;
   readonly body?: RequestBodySection | null;
   readonly responseVariants: readonly ResponseVariant[];
+  readonly absentResponses?: readonly AbsentResponse[];
   readonly requestDiscriminators?: readonly DiscriminatorDefinition[];
   readonly requiredWrappers?: readonly RequiredWrapper[];
   readonly concurrency?: EtagConcurrencyPolicy | null;

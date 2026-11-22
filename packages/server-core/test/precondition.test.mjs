@@ -108,7 +108,7 @@ for (const shape of shapes) {
     const { operation, prepare } = setup(shape, header(shape), answered({ [shape.read.header]: "\"abc==\"" }));
     const { precondition } = await prepare();
     const reply = evidence({ operation, policy: {}, linked: {}, precondition }, { response: { status: 200, headers: {}, body: null }, complete: true, outcome: "completed" });
-    assert.deepEqual(reply[names.member], { [names.etag]: "\"abc==\"", [names.plane]: "fabric", [names.id]: shape.read.id });
+    assert.deepEqual(reply[names.member], { [names.applied]: true, [names.etag]: "\"abc==\"", [names.plane]: "fabric", [names.id]: shape.read.id });
     assert.equal(reply.id, shape.write.id);
   });
 }

@@ -34,6 +34,10 @@
       "wire_format",
       "media_type"
     ],
+    "absent_variant": [
+      "status",
+      "lifecycle"
+    ],
     "result_collection": [
       "collection_path"
     ],
@@ -347,6 +351,10 @@
       "name",
       "type",
       "required"
+    ],
+    "lifecycle_absent": [
+      "kind",
+      "error_codes"
     ]
   },
   "scalar_types": [
@@ -383,5 +391,11 @@
     "structural"
   ],
   "multipart_part_name": "file",
-  "sql_token_template_token": "{sql_token}"
+  "sql_token_template_token": "{sql_token}",
+  "absent_lifecycle": {
+    "kind": "absent",
+    "statuses": [
+      404
+    ]
+  }
 }

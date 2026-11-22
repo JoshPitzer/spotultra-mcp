@@ -109,7 +109,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
   if (!responseRaw.present || !isPlainJsonObject(responseRaw.value)) {
     fail();
   }
-  const responseVariants = loadResponseVariants(responseRaw.value, plane, method, explicitRead);
+  const { variants: responseVariants, absent: absentResponses } = loadResponseVariants(responseRaw.value, plane, method, explicitRead);
   if (explicitRead) {
     const paginated = responseVariants.filter((variant) => variant.pagination !== undefined);
     const targets = new Set(paginated.map((variant) => {
@@ -222,6 +222,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     headerParameters,
     body,
     responseVariants,
+    ...(absentResponses.length === 0 ? {} : { absentResponses }),
     requestDiscriminators,
     requiredWrappers,
     concurrency,

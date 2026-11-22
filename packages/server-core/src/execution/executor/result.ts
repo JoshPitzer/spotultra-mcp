@@ -211,7 +211,9 @@ function preconditionOf(plan: SendPlan): Readonly<Record<string, unknown>> {
   const applied = plan.precondition;
   if (applied === undefined) return {};
   const names = results.precondition;
-  return { [names.member]: { [names.etag]: applied.etag, [names.plane]: applied.plane, [names.id]: applied.id } };
+  const read = { [names.plane]: applied.plane, [names.id]: applied.id };
+  if (!applied.applied) return { [names.member]: { [names.applied]: false, [names.http_status]: applied.http_status, [names.error_code]: applied.error_code, ...read } };
+  return { [names.member]: { [names.applied]: true, [names.etag]: applied.etag, ...read } };
 }
 
 export function evidence(plan: SendPlan, result: LifecycleResult, stored?: StoredResponse): Readonly<Record<string, unknown>> {

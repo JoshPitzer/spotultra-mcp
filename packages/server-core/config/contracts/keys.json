@@ -29,6 +29,7 @@
   "effect": "effect",
   "encoding": "encoding",
   "enum_ref": "enum_ref",
+  "error_codes": "error_codes",
   "etag": "etag",
   "exclusive_maximum": "exclusive_maximum",
   "exclusive_minimum": "exclusive_minimum",

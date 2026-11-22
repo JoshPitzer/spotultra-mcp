@@ -34,10 +34,24 @@ function bounded(value: string | number, maxBytes: number): { readonly text: str
   return { text: new TextDecoder(shared.text.decoder_label).decode(encoded.subarray(0, maxBytes)), truncated: true };
 }
 
-export function errorFields(response: LifecycleResponse, maxDepth: number): Readonly<Record<string, unknown>> {
+export function serviceErrorCodes(response: LifecycleResponse, maxDepth: number): readonly string[] {
   const body = document(response.body, maxDepth);
-  const code = first(body, settings.code_paths) ?? settings.code_headers.map((name) => header(response, name)).find((value) => value);
-  const message = first(body, settings.message_paths);
+  const carried = settings.code_paths.map((path) => readPath(body, path).value);
+  for (const detail of settings.detail_codes) {
+    const list = readPath(body, detail.list).value;
+    if (Array.isArray(list)) for (const entry of list) carried.push(readPath(entry, detail.code).value);
+  }
+  carried.push(...settings.code_headers.map((name) => header(response, name)));
+  return [...new Set(carried.filter((code): code is string => typeof code === "string" && code.length > 0))];
+}
+
+export function serviceErrorCode(response: LifecycleResponse, maxDepth: number): string | number | undefined {
+  return first(document(response.body, maxDepth), settings.code_paths) ?? settings.code_headers.map((name) => header(response, name)).find((value) => value);
+}
+
+export function errorFields(response: LifecycleResponse, maxDepth: number): Readonly<Record<string, unknown>> {
+  const code = serviceErrorCode(response, maxDepth);
+  const message = first(document(response.body, maxDepth), settings.message_paths);
   const shortCode = code === undefined ? undefined : bounded(code, settings.code_max_bytes);
   const shortMessage = message === undefined ? undefined : bounded(message, settings.message_max_bytes);
   return {

@@ -1,7 +1,7 @@
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
-import type { ConcurrencyInput, LifecycleRequest } from "./types.js";
+import type { ConcurrencyInput, LifecycleRequest, LifecycleResponse } from "./types.js";
 import { active, boundedText, header, LifecycleError, readPath, setPath, withBody } from "./support.js";
 import { linkedValues, requireLinkedRead } from "./bindings.js";
 
@@ -13,11 +13,27 @@ export interface AppliedEtag {
   readonly spotultraId: string;
 }
 
+export interface AbsentRead {
+  readonly status: number;
+  readonly errorCode: string;
+  readonly plane: string;
+  readonly spotultraId: string;
+}
+
 export interface ConcurrencyResult {
   readonly request: LifecycleRequest;
   readonly requests: number;
   readonly read_contract_digest?: string;
   readonly applied?: AppliedEtag;
+  readonly absent?: AbsentRead;
+}
+
+function absentRead(input: ConcurrencyInput, contract: ConcurrencyInput["contract"], response: LifecycleResponse): AbsentRead | undefined {
+  const declared = contract.absentResponses?.find((candidate) => candidate.status === response.status);
+  if (declared === undefined) return undefined;
+  const code = input.error_codes(response).find((carried) => declared.errorCodes.includes(carried));
+  if (code === undefined) return undefined;
+  return { status: response.status, errorCode: code, plane: contract.plane, spotultraId: contract.spotultraId };
 }
 
 export async function applyConcurrency(input: ConcurrencyInput): Promise<ConcurrencyResult> {
@@ -32,6 +48,9 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
   active(input.signal);
   const response = await input.dispatch(request, input.signal);
   active(input.signal);
+  const digest = operation.digest === undefined ? {} : { read_contract_digest: operation.digest };
+  const absent = absentRead(input, operation.contract, response);
+  if (absent !== undefined) return { request: input.request, requests: 1, absent, ...digest };
   if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === "terminal")) throw new LifecycleError(errors.precondition_read_refused);
   const etag = policy.read.etag.source === "header" ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;
   if (!boundedText(etag, input.limits.max_continuation_token_bytes)) throw new LifecycleError(errors.etag_unavailable);
@@ -47,5 +66,5 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
     next = withBody(input.request, JSON.stringify(body));
   }
   const applied = { etag, plane: operation.contract.plane, spotultraId: operation.contract.spotultraId };
-  return { request: next, requests: 1, applied, ...(operation.digest === undefined ? {} : { read_contract_digest: operation.digest }) };
+  return { request: next, requests: 1, applied, ...digest };
 }

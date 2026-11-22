@@ -6,7 +6,7 @@ import { loadDescriptorNode, loadMemberArray, readBinaryFormat } from "../descri
 import { loadSensitivity } from "../descriptors/sensitivity.js";
 import { loadLifecycle } from "../lifecycle/loader.js";
 import { loadPagination } from "../lifecycle/pagination.js";
-import type { DiscriminatorDefinition, OperationMethod, PaginationDeclaration, Plane, ResponseDescriptor, ResponseVariant } from "../model/types.js";
+import type { AbsentResponse, DiscriminatorDefinition, OperationMethod, PaginationDeclaration, Plane, ResponseDescriptor, ResponseVariant } from "../model/types.js";
 import { compileResponsePaths } from "./paths.js";
 import { contractsConfig } from "../config.js";
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address } from "../../shared/addresses.js";
@@ -16,7 +16,8 @@ import { loadResponseHeaders, loadWireFormat } from "../transport/wire.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
-import { isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { isNonblankString, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
+import { shared } from "../../shared/config.js";
 import { validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
@@ -162,7 +163,43 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
   });
 }
 
-export function loadResponseVariants(obj: object, plane: Plane, method: OperationMethod, explicitRead: boolean): readonly ResponseVariant[] {
+const ABSENT = contractsConfig.grammar.absent_lifecycle;
+
+export interface LoadedResponses {
+  readonly variants: readonly ResponseVariant[];
+  readonly absent: readonly AbsentResponse[];
+}
+
+function declaresAbsent(obj: object): boolean {
+  const lifecycleRaw = readOwnDataValue(obj, KEYS.lifecycle);
+  return lifecycleRaw.present && isPlainJsonObject(lifecycleRaw.value) && readOwnDataValue(lifecycleRaw.value, KEYS.kind).value === ABSENT.kind;
+}
+
+function loadAbsentResponse(obj: object, method: OperationMethod): AbsentResponse {
+  requireClosedKeys(obj, CLOSED_KEYS.absent_variant);
+  const status = readOwnDataValue(obj, KEYS.status).value;
+  if (method !== shared.http.methods.get || typeof status !== "number" || !ABSENT.statuses.includes(status)) {
+    fail();
+  }
+  const lifecycle = readOwnDataValue(obj, KEYS.lifecycle).value as object;
+  requireClosedKeys(lifecycle, CLOSED_KEYS.lifecycle_absent);
+  const codesRaw = readOwnDataValue(lifecycle, KEYS.error_codes);
+  if (!codesRaw.present || !isPlainJsonArray(codesRaw.value, bounds().maxArrayLength) || codesRaw.value.length === 0) {
+    fail();
+  }
+  const errorCodes = codesRaw.value.map((code) => {
+    if (!isNonblankString(code)) {
+      fail();
+    }
+    return code;
+  });
+  if (new Set(errorCodes).size !== errorCodes.length) {
+    fail();
+  }
+  return Object.freeze({ status, errorCodes: Object.freeze(errorCodes) });
+}
+
+export function loadResponseVariants(obj: object, plane: Plane, method: OperationMethod, explicitRead: boolean): LoadedResponses {
   requireClosedKeys(obj, CLOSED_KEYS.response_container);
   const variantsRaw = readOwnDataValue(obj, KEYS.variants);
   if (!variantsRaw.present || !isPlainJsonArray(variantsRaw.value, bounds().maxVariants) || variantsRaw.value.length === 0) {
@@ -170,17 +207,22 @@ export function loadResponseVariants(obj: object, plane: Plane, method: Operatio
   }
   const budget: NodeBudget = { count: 0 };
   const variants: ResponseVariant[] = [];
+  const absent: AbsentResponse[] = [];
   const statuses = new Set<number>();
   for (const raw of variantsRaw.value) {
     if (!isPlainJsonObject(raw)) {
       fail();
     }
-    const variant = loadResponseVariant(raw, budget, plane, method, explicitRead);
+    const variant = declaresAbsent(raw) ? loadAbsentResponse(raw, method) : loadResponseVariant(raw, budget, plane, method, explicitRead);
     if (statuses.has(variant.status)) {
       fail();
     }
     statuses.add(variant.status);
-    variants.push(variant);
+    if ("errorCodes" in variant) absent.push(variant);
+    else variants.push(variant);
+  }
+  if (variants.length === 0) {
+    fail();
   }
   for (const variant of variants) {
     if (variant.lifecycle.kind === "fabric_core_lro" && variant.lifecycle.resultStatus !== undefined) {
@@ -191,5 +233,5 @@ export function loadResponseVariants(obj: object, plane: Plane, method: Operatio
       }
     }
   }
-  return Object.freeze(variants);
+  return Object.freeze({ variants: Object.freeze(variants), absent: Object.freeze(absent) });
 }

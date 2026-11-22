@@ -128,4 +128,5 @@ export interface ConcurrencyInput extends LifecycleServices {
   readonly values: Readonly<Record<string, unknown>>;
   readonly resolve: LinkedResolver;
   readonly compose: LinkedComposer;
+  readonly error_codes: (response: LifecycleResponse) => readonly string[];
 }
