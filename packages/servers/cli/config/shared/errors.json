@@ -15,8 +15,12 @@
   "run_in_progress": { "code": "run_in_progress", "message": "A step of this subject's current run is still under way in this server, so a new run is not started. Wait for it with its status tool, or carry on the run by passing its run_id and the next unused step." },
   "step_already_done": { "code": "step_already_done", "message": "This step was already asked for in this run, and nothing was sent again. Learn how it stands with its status tool." },
   "step_not_started": { "code": "step_not_started", "message": "No step with this number was started by the tool this status tool reports on." },
-  "change_not_made": { "code": "change_not_made", "message": "The work on this step was interrupted, and the tenant shows that the change was not made." },
-  "work_interrupted": { "code": "work_interrupted", "message": "The work on this step was interrupted, and the tenant could not say whether the change was made. It was not sent again." },
+  "change_not_made": { "code": "change_not_made", "message": ["", ", and the tenant shows that the change was not made."] },
+  "work_interrupted": { "code": "work_interrupted", "message": ["", ", and the tenant could not say whether the change was made. It was not sent again."] },
+  "checked": {
+    "interrupted": "The work on this step was interrupted",
+    "reply_unread": "The tenant answered the change with a success status, but its reply could not be read (see unread_reply)"
+  },
   "item_not_found": { "code": "item_not_found", "message": "The tenant answers that the item does not exist." },
   "operation_failed": { "code": "operation_failed", "message": "The tenant did not complete the request." },
   "uncertain": { "code": "outcome_uncertain", "message": "The change was sent and no answer came back, so it may or may not have been made. It was not sent again." },

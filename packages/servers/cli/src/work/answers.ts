@@ -8,12 +8,16 @@ import { requireSubject, type StepContext } from "./steps.js";
 
 export type Answer = { readonly answer: unknown } | { readonly error: string };
 
+function listFile(step: StepContext, path: string): void {
+  if (!step.files.includes(path)) step.files.push(path);
+}
+
 export async function fileAnswer(step: StepContext, inStep: readonly string[], place: readonly string[], answer: Answer, seconds?: number): Promise<void> {
   const text = JSON.stringify({ run_id: step.run_id, ...answer, ...(seconds === undefined ? {} : { seconds }) }, null, layoutConfig.indent);
   const downloads = step.environment.downloads;
-  if (step.subject !== undefined) step.files.push(await downloads.write([...stepFolder(step.subject, step.step), ...inStep], text));
+  if (step.subject !== undefined) listFile(step, await downloads.write([...stepFolder(step.subject, step.step), ...inStep], text));
   const placed = await downloads.write(place, text);
-  if (step.subject === undefined) step.files.push(placed);
+  if (step.subject === undefined) listFile(step, placed);
 }
 
 export async function readRequest(step: StepContext): Promise<JsonObject> {

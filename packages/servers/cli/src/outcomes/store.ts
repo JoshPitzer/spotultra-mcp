@@ -13,6 +13,7 @@ export interface Entry {
   readonly status_tool?: string;
   readonly wait_seconds?: number;
   readonly error?: StepError;
+  readonly unread_reply?: JsonObject;
 }
 
 export interface Outcome {

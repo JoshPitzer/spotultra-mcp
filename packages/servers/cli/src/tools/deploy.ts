@@ -8,7 +8,7 @@ import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, deployRoles, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
 import { readRequest, textOf } from "../work/answers.js";
-import { completed, failed, requireSubject, uncertain, type Final, type Resume, type StepContext } from "../work/steps.js";
+import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { fileItem, guidArgument, readFor } from "./common.js";
 import { endOf } from "./ends.js";
 import { lroPolicy } from "../operations/call.js";
@@ -81,15 +81,15 @@ export async function deployItem(step: StepContext): Promise<Final> {
   });
 }
 
-export async function settleDeploy(step: StepContext): Promise<Final | Resume> {
+export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final | Resume> {
   const deploy = deployOf(step);
   const operationId = step.handle().operation_id;
-  if (typeof operationId !== "string") return uncertain(stepError(errors.work_interrupted));
+  if (typeof operationId !== "string") return uncertain(ends.unknown);
   const policy = lroPolicy();
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
     const stateOperation = operationFor(operations.operation_state, false);
     const state = await read(call, stateOperation, slotValues(stateOperation, { operation: operationId }));
-    if (!state.ok) return uncertain(stepError(errors.work_interrupted));
+    if (!state.ok) return uncertain(ends.unknown);
     const value = await body(state);
     const current = isObject(value) ? value[policy.state_path] : undefined;
     if (policy.pending_values.some((pending) => pending === current)) {
@@ -101,11 +101,11 @@ export async function settleDeploy(step: StepContext): Promise<Final | Resume> {
       const failure = stepError(errors.operation_failed);
       return failed({ code: failure.code, message: typeof message === "string" ? message : failure.message });
     }
-    if (!policy.succeeded_values.some((success) => success === current)) return uncertain(stepError(errors.work_interrupted));
+    if (!policy.succeeded_values.some((success) => success === current)) return uncertain(ends.unknown);
     if (deploy.item !== undefined) return deployed(step, call, deploy, undefined);
     const resultOperation = operationFor(operations.operation_result, false);
     const result = await read(call, resultOperation, slotValues(resultOperation, { operation: operationId }));
-    if (!result.ok) return uncertain(stepError(errors.work_interrupted));
+    if (!result.ok) return uncertain(ends.unknown);
     return deployed(step, call, deploy, await body(result));
   });
 }

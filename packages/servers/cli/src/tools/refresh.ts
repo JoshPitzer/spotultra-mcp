@@ -6,7 +6,7 @@ import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { fileAnswer } from "../work/answers.js";
-import { completed, failed, requireSubject, uncertain, type Final, type Resume, type StepContext } from "../work/steps.js";
+import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { failure, isPersonal, target, type Target } from "./common.js";
 import { toolsConfig } from "./config.js";
 import { endOf } from "./ends.js";
@@ -83,16 +83,16 @@ export async function refreshModel(step: StepContext): Promise<Final> {
   });
 }
 
-export async function settleRefresh(step: StepContext): Promise<Final | Resume> {
+export async function settleRefresh(step: StepContext, ends: Ends): Promise<Final | Resume> {
   const handle = step.handle();
-  if (handle.last_refresh_id === undefined) return failed(stepError(errors.change_not_made));
+  if (handle.last_refresh_id === undefined) return failed(ends.not_made);
   const on = target(step);
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
     const personal = await isPersonal(call, on.workspace);
     const answer = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.history_top }));
-    if (!answer.ok) return uncertain(stepError(errors.work_interrupted));
+    if (!answer.ok) return uncertain(ends.unknown);
     const own = ownRefresh(await list(answer), handle.request_id, handle.last_refresh_id);
-    if (own === undefined) return failed(stepError(errors.change_not_made));
+    if (own === undefined) return failed(ends.not_made);
     await fileRun(step, on, own);
     if (ended(own)) return completed({ status: own[settings.status_member] as string });
     return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => waitRefresh(resumed, again, on, personal, handle.request_id, handle.last_refresh_id)) };

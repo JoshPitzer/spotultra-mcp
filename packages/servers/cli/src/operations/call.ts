@@ -32,6 +32,12 @@ export interface Reply {
   readonly document: JsonObject;
 }
 
+export class ReplyUnread extends Error {
+  constructor(readonly reply: JsonObject) {
+    super();
+  }
+}
+
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
   const raw = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
   const { max_pages: _pages, max_items: _items, ...uncounted } = executorSettings.lifecycle;
@@ -63,8 +69,14 @@ function parsed(text: string): JsonObject {
   } catch { return {}; }
 }
 
+function unread(document: JsonObject): JsonObject {
+  const { code, http_status: status, diagnostic } = document;
+  return { ...(code === undefined ? {} : { code }), ...(status === undefined ? {} : { http_status: status }), ...(isObject(diagnostic) ? { diagnostic } : {}) };
+}
+
 function reply(outcome: string, text: string): Reply {
   const document = parsed(text);
+  if (outcome !== outcomes.succeeded && document.successful_write_response === true) throw new ReplyUnread(unread(document));
   const lifecycle = document.outcome;
   return {
     ok: outcome === outcomes.succeeded && lifecycle !== outcomes.failed && lifecycle !== outcomes.in_progress,

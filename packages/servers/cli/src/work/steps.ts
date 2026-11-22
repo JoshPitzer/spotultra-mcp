@@ -1,6 +1,6 @@
 import { ApiOperationsError, isObject, randomHex, type JsonObject } from "@spotultra/server-core";
 import { parseSubject, runFolder, type Subject } from "../layout/paths.js";
-import type { CallEnvironment } from "../operations/call.js";
+import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
 import { outcomesConfig } from "../outcomes/config.js";
 import { readOutcome, writeOutcome, type Entry, type Outcome, type SubjectLocks } from "../outcomes/store.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
@@ -37,7 +37,12 @@ export interface Resume {
   readonly resume: Work;
 }
 
-export type Settle = (context: StepContext) => Promise<Final | Resume>;
+export interface Ends {
+  readonly not_made: StepError;
+  readonly unknown: StepError;
+}
+
+export type Settle = (context: StepContext, ends: Ends) => Promise<Final | Resume>;
 
 export interface ToolWork {
   readonly work: Work;
@@ -108,6 +113,7 @@ export function replyOf(runId: string, step: number, entry: Omit<Entry, "tool">)
     handle: entry.handle,
     ...(entry.status_tool === undefined ? {} : { status_tool: entry.status_tool, wait_seconds: entry.wait_seconds ?? outcomesConfig.wait_seconds }),
     ...(entry.error === undefined ? {} : { error: entry.error }),
+    ...(entry.unread_reply === undefined ? {} : { unread_reply: entry.unread_reply }),
   };
 }
 
@@ -115,43 +121,62 @@ function refusal(runId: string | undefined, step: number, error: StepError): Jso
   return { ...(runId === undefined ? {} : { run_id: runId }), step, status: statuses.failed, files: [], values: {}, handle: {}, error };
 }
 
-function context(environment: Environment, subject: Subject | undefined, runId: string, step: number, tool: string, args: JsonObject, handle: JsonObject): StepContext {
-  let current = handle;
-  const files: string[] = [];
-  return {
-    environment, subject, run_id: runId, step, tool, args, files,
-    handle: () => current,
-    async record(update) {
-      current = { ...current, ...update };
-      if (subject === undefined) return;
-      const recorded = current;
-      await environment.locks.hold(subject, async () => {
-        const outcome = await readOutcome(environment.downloads, subject);
-        const entry = outcome?.steps[String(step)];
-        if (outcome === undefined || outcome.run_id !== runId || entry === undefined || entry.tool !== tool) return;
-        await writeOutcome(environment.downloads, subject, { ...outcome, steps: { ...outcome.steps, [String(step)]: { ...entry, handle: recorded } } });
-      });
-    },
-  };
-}
-
-async function settleEntry(step: StepContext, final: Final): Promise<void> {
+async function amend(step: StepContext, change: (entry: Entry) => Entry): Promise<void> {
   const subject = step.subject;
   if (subject === undefined) return;
   await step.environment.locks.hold(subject, async () => {
     const outcome = await readOutcome(step.environment.downloads, subject);
     const entry = outcome?.steps[String(step.step)];
     if (outcome === undefined || outcome.run_id !== step.run_id || entry === undefined || entry.tool !== step.tool) return;
-    const settled: Entry = { tool: step.tool, status: final.status, files: [...step.files], values: final.values ?? {}, handle: step.handle(), ...(final.error === undefined ? {} : { error: final.error }) };
-    await writeOutcome(step.environment.downloads, subject, { ...outcome, steps: { ...outcome.steps, [String(step.step)]: settled } });
+    await writeOutcome(step.environment.downloads, subject, { ...outcome, steps: { ...outcome.steps, [String(step.step)]: change(entry) } });
   });
 }
 
-function launch(step: StepContext, work: Work): Promise<void> {
+function context(environment: Environment, subject: Subject | undefined, runId: string, step: number, tool: string, args: JsonObject, handle: JsonObject): StepContext {
+  let current = handle;
+  const files: string[] = [];
+  const made: StepContext = {
+    environment, subject, run_id: runId, step, tool, args, files,
+    handle: () => current,
+    async record(update) {
+      current = { ...current, ...update };
+      const recorded = current;
+      await amend(made, (entry) => ({ ...entry, handle: recorded }));
+    },
+  };
+  return made;
+}
+
+async function settleEntry(step: StepContext, final: Final): Promise<void> {
+  await amend(step, (entry) => ({
+    tool: step.tool, status: final.status, files: [...step.files], values: final.values ?? {}, handle: step.handle(),
+    ...(final.error === undefined ? {} : { error: final.error }),
+    ...(entry.unread_reply === undefined ? {} : { unread_reply: entry.unread_reply }),
+  }));
+}
+
+function endsOf(reason: string): Ends {
+  return { not_made: stepError(errors.change_not_made, reason), unknown: stepError(errors.work_interrupted, reason) };
+}
+
+async function check(step: StepContext, settle: Settle | undefined, ends: Ends): Promise<Final | Resume> {
+  try { return settle === undefined ? uncertain(ends.unknown) : await settle(step, ends); }
+  catch { return uncertain(ends.unknown); }
+}
+
+async function finalFrom(step: StepContext, work: Work, settle: Settle | undefined): Promise<Final> {
+  try { return await work(step); }
+  catch (error) {
+    if (!(error instanceof ReplyUnread)) return finalOf(error);
+    await amend(step, (entry) => ({ ...entry, unread_reply: error.reply }));
+    const found = await check(step, settle, endsOf(errors.checked.reply_unread));
+    return "resume" in found ? finalFrom(step, found.resume, settle) : found;
+  }
+}
+
+function launch(step: StepContext, work: Work, settle?: Settle): Promise<void> {
   return step.environment.registry.add(step.subject!, step.step, async () => {
-    let final: Final;
-    try { final = await work(step); } catch (error) { final = finalOf(error); }
-    await settleEntry(step, final);
+    await settleEntry(step, await finalFrom(step, work, settle));
   });
 }
 
@@ -190,7 +215,7 @@ export async function begin(environment: Environment, tool: ToolDefinition, requ
     if (outcome.steps[String(step)] !== undefined) return refusal(outcome.run_id, step, stepError(errors.step_already_done));
     const entry: Entry = { tool: tool.key, status: statuses.running, files: [], values: {}, handle: handle(args), status_tool: tool.status_tool!, wait_seconds: outcomesConfig.wait_seconds };
     await writeOutcome(environment.downloads, subject, { ...outcome, steps: { ...outcome.steps, [String(step)]: entry } });
-    void launch(context(environment, subject, outcome.run_id, step, tool.key, args, entry.handle), work.work);
+    void launch(context(environment, subject, outcome.run_id, step, tool.key, args, entry.handle), work.work, work.settle);
     return replyOf(outcome.run_id, step, entry);
   });
 }
@@ -217,10 +242,8 @@ export async function status(environment: Environment, request: JsonObject, repo
     return replyOf(found.run_id, step, entry);
   }
   await environment.registry.add(subject, step, async () => {
-    let final: Final | Resume;
-    try { final = work.settle === undefined ? uncertain(stepError(errors.work_interrupted)) : await work.settle(interrupted); }
-    catch { final = uncertain(stepError(errors.work_interrupted)); }
-    if ("resume" in final) void launch(interrupted, final.resume);
+    const final = await check(interrupted, work.settle, endsOf(errors.checked.interrupted));
+    if ("resume" in final) void launch(interrupted, final.resume, work.settle);
     else await settleEntry(interrupted, final);
   });
   return environment.locks.hold(subject, async () => {

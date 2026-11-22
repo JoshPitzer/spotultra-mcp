@@ -3,9 +3,9 @@ import { isGuid, places } from "../layout/paths.js";
 import { list, read, withCall, write } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues } from "../operations/table.js";
-import { errors, refuse, stepError } from "../shared/errors.js";
+import { errors, refuse } from "../shared/errors.js";
 import { readRequest } from "../work/answers.js";
-import { completed, failed, uncertain, type Final, type StepContext } from "../work/steps.js";
+import { completed, failed, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { fileItem, target, type Target } from "./common.js";
 import { endOf } from "./ends.js";
 
@@ -50,16 +50,16 @@ export async function bindConnections(step: StepContext): Promise<Final> {
   });
 }
 
-export async function settleBind(step: StepContext): Promise<Final> {
+export async function settleBind(step: StepContext, ends: Ends): Promise<Final> {
   const on = target(step);
   const bindings = await requested(step);
   return withCall(step.environment, undefined, async (call) => {
     const operation = operationFor(operations.item_connections, false);
     const answer = await read(call, operation, slotValues(operation, on));
-    if (!answer.ok) return uncertain(stepError(errors.work_interrupted));
+    if (!answer.ok) return uncertain(ends.unknown);
     const there = new Set((await list(answer)).map((entry) => isObject(entry) ? String(entry[operationsConfig.connection_id_member]).toLowerCase() : ""));
     const bound = bindings.filter((binding) => there.has(binding.connection_id.toLowerCase()));
-    if (bound.length !== bindings.length) return failed(stepError(errors.change_not_made), { bound: shown(bound) });
+    if (bound.length !== bindings.length) return failed(ends.not_made, { bound: shown(bound) });
     await fileBindings(step, on, bound);
     return completed({ bound: shown(bound) });
   });

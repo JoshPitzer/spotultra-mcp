@@ -31,6 +31,10 @@ export function appliedWrite(observation: TransportObservation, details: Readonl
   return { ...(status === undefined ? {} : { http_status: status }), message: settings.applied_message };
 }
 
+export function followedWrite(observation: TransportObservation, write: boolean): void {
+  if (write) observation.successful_write_response = true;
+}
+
 export function refuseUncertain(): never {
   throw new OperationExecutorError(executionConfig.codes.write_outcome_uncertain, { message: settings.uncertain_message });
 }

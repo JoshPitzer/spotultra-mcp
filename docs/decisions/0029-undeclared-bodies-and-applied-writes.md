@@ -30,10 +30,12 @@ A write that Microsoft accepted with a 2xx was reported to the client as a failu
    - includes the `diagnostic` and the saved body as `download`;
    - takes as its `message` the text `applied_message` (`config/execution/invoke.json`): the write was applied, a 202 means accepted and under way, what failed came after that answer, so read the current state and do not send the write again.
 
+   The same holds when a later call follows a write's accepted long-running operation (`lro_operation_id` or a `resume_token`): when the result read after it cannot be projected, stored or saved, the reply is that of an applied write, with the result's status, the outcome, the `diagnostic` and the saved result.
+
    The API operations server's generic message (`refused` in its `config/server/errors.json`), used when an error carries no message, now explains `requests_attempted`, `successful_write_response` and `outcome_uncertain`.
 4. **The uncertainty record is kept only where the outcome is unknown**: a request that may have reached Microsoft and got no answer (a dropped connection, a file changed while it was sent), or a 5xx. A write Microsoft answered with a 2xx is applied, not uncertain, so no record is kept. The same request can be composed again, and the reply tells the client not to send it.
-5. **`successful_write_response` is `true` only for a write operation's own request.** The transport is told whether the operation is a write, so a read sent with `POST` never sets it.
-6. **Planned runs follow the same rule.** The invoker counts a write that got a 2xx and then failed as `completed`, or as `accepted` for a 202 (the accepted status owned by `config/contracts/bounds.json`). The error and the applied text are kept on the step, and the write is never `uncertain`. A later step that needs a value from an unreadable body stops as before when the value is missing.
+5. **`successful_write_response` is `true` only for a write operation's own request**, or for a later call that follows a write's accepted long-running operation and cannot build its reply from what it read (`followedWrite` in `execution/uncertain.ts`). The transport is told whether the operation is a write, so a read sent with `POST`, and the long-running operation of a read, never set it.
+6. **Planned runs follow the same rule.** The invoker counts a write that got a 2xx and then failed as `completed`, or as `accepted` for a 202 (the accepted status owned by `config/contracts/bounds.json`). The error and the applied text are kept on the step, and the write is never `uncertain`. A later step that needs a value from an unreadable body stops as before when the value is missing. A write the invoker resumes after its long-running operation was accepted is counted the same way when its result cannot be read.
 7. **Guidance.** `calling/writes` says that a reply with `successful_write_response: true` means Microsoft applied the write, even when the reply also carries an error: read the state, and do not send it again. `servers` adds after its rejected-write sentence that such a reply was not rejected. The descriptions of `operation_send` and `operation_call` name `undeclared_body`, and that of `operation_send` also explains `successful_write_response`.
 
 The changes are in `server-core`:
@@ -41,8 +43,8 @@ The changes are in `server-core`:
 - `responses/project.ts` and `responses/primitives.ts`: `statusDiagnostic`, `shapeDiagnostic`.
 - `execution/projection.ts`: `isFinalResponse`, `declaresNoBody`.
 - `execution/executor/result.ts`: the body set aside, `evidence`.
-- `execution/executor/dispatch.ts`: the reply after an applied write.
-- `execution/uncertain.ts`: `uncertainOutcome`, `appliedWrite`.
+- `execution/executor/dispatch.ts`: the reply after an applied write, and after a followed accepted write.
+- `execution/uncertain.ts`: `uncertainOutcome`, `appliedWrite`, `followedWrite`.
 - `execution/transport.ts`, `execution/invoke.ts`, `execution/executor/outcome.ts` and `lifecycle/fabric.ts`.
 
 ## Alternatives considered
@@ -56,6 +58,6 @@ The changes are in `server-core`:
 
 - A 202 whose reconciliation read cannot be followed was read in memory. A body there that is not JSON or XML is still refused while it is read, as `api_response_invalid`, and is reported as an applied write rather than set aside.
 - `index.md`, the first instruction page, was not changed. `packages/spotultra-mcp/test/stdio.test.mjs` requires it to stay under 3631 characters, and it is 3630, so the clause is in `servers` and `calling/writes`, which a client loads before any call and any write.
-- The CLI server's code is unchanged. A CLI write whose answer breaks its contract still ends its step as failed, with the applied text as its message. A CLI write whose body is now set aside completes.
+- A CLI write whose body is now set aside completes. A CLI change whose answer, or whose long-running operation's result, cannot be read is settled by the tool's check in the tenant ([0030](0030-cli-change-with-an-unread-reply.md)); at first it ended its step as failed, with the applied text as its message.
 - A read whose answer breaks its contract is reported as before, now with its diagnostic. Only an applied write gains the status, outcome and saved body in its error.
-- `undeclared-bodies.test.mjs` covers this offline, with synthetic contracts and a stubbed `fetch`. It has not been run against a tenant.
+- `undeclared-bodies.test.mjs` covers this offline, with synthetic contracts and a stubbed `fetch`, including a long-running write followed by its operation id and one the invoker resumes, each with a result that breaks its contract. It has not been run against a tenant.

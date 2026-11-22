@@ -17,7 +17,7 @@ import { clearTicket, type ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
 import { responseOverlay } from "./wire.js";
 import { verifyLinkedDigests } from "./links.js";
-import { appliedWrite, requestDigest, uncertainOutcome } from "./uncertain.js";
+import { appliedWrite, followedWrite, requestDigest, uncertainOutcome } from "./uncertain.js";
 import { scopeAdvice } from "./scopes.js";
 import { attachedServiceError } from "./service-error.js";
 
@@ -181,7 +181,11 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const result = await operationLifecycle(local.input, local.resolver, operation, request, response, {}, dispatch, {
           ...(signal ? { signal } : {}), ...(continuation.operation_id === undefined ? {} : { operation_id: continuation.operation_id }), ...(tracking === undefined ? {} : { resume: tracking }),
         });
-        return complete(local, ticket, continuation.composed, continuation.status, result, context, options, signal);
+        try { return await complete(local, ticket, continuation.composed, continuation.status, result, context, options, signal); }
+        catch (error) {
+          followedWrite(observation, operation.entry.effect === "write");
+          throw error;
+        }
       });
     },
     uncertain(composed: ComposedInvocation, context: InvocationContext): boolean {

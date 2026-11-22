@@ -253,3 +253,67 @@ test("a status the contract does not declare is a contract violation with its di
   assert.deepEqual(sent.diagnostic, { path: "response", constraint: "declared_response_status", expected: "operation_contract", actual: "undeclared", observed: 204 });
   assert.equal((await compose(api, create)).error, undefined);
 });
+
+const followedId = "0b2c1f3e-1111-4222-8333-444455556666";
+const longRunning = {
+  id: "fabric/73", input: { "body:displayName": "Sales" },
+  contract: {
+    document: "operation-contract", plane: "Fabric", spotultra_id: "73", operation: "Things_CreateLong", method: "POST", path: "/v1/things", host, execution_identity: "either",
+    body: { required: true, root: { type: "object" }, additional_properties_allowed: false, members: [{ name: "displayName", type: "string", required: true }] },
+    response: { variants: [{ status: 202, lifecycle: { kind: "fabric_core_lro", result_status: 200 } }, declared(200)] },
+  },
+};
+
+function longRunningService(result, states = ["Succeeded"]) {
+  return (url) => {
+    const path = new URL(url).pathname;
+    if (path === `/v1/operations/${followedId}/result`) return new Response(JSON.stringify(result), { status: 200, headers: { "content-type": "application/json" } });
+    if (path === `/v1/operations/${followedId}`) {
+      const state = states.length > 1 ? states.shift() : states[0];
+      return state === undefined ? new Response(null, { status: 500 }) : new Response(JSON.stringify({ status: state }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(null, { status: 202, headers: { location: `https://${host}/v1/operations/${followedId}`, "x-ms-operation-id": followedId, "retry-after": "1" } });
+  };
+}
+
+test("a long-running write followed by its operation id whose result breaks its contract is reported as applied, with the status, the outcome, the diagnostic and the saved result", async (t) => {
+  for (const [result, broken] of [[{ id: 5 }, true], [{ id: "t-1" }, false]]) {
+    const { api, calls } = await runtime(t, [longRunning.contract], longRunningService(result));
+    const composed = await compose(api, longRunning);
+    const accepted = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
+    assert.equal(accepted.error, undefined, JSON.stringify(accepted));
+    assert.deepEqual([accepted.outcome, accepted.operation_id], ["in_progress", followedId]);
+    const followed = await operationHandlers.operation_send(api, { id: longRunning.id, operation_sha256: api.catalog.entry(longRunning.id).contract_sha256, lro_operation_id: followedId }, signal);
+    assert.equal(followed.outcome, "completed", JSON.stringify(followed));
+    if (broken) {
+      assert.equal(followed.error.code, "response_contract_violation");
+      assert.equal(followed.error.message, applied);
+      assert.equal(followed.successful_write_response, true);
+      assert.equal(followed.http_status, 200);
+      assert.equal(followed.operation_id, followedId);
+      assert.deepEqual([followed.diagnostic.path, followed.diagnostic.constraint], ["response:id", "declared_response_shape"]);
+      assert.equal(await readFile(followed.download.path, "utf8"), JSON.stringify(result));
+    } else {
+      assert.equal(followed.error, undefined, JSON.stringify(followed));
+      assert.deepEqual(followed.response.data, result);
+    }
+    assert.deepEqual(calls.map((call) => call.method), ["POST", "GET", "GET"]);
+    assert.equal((await compose(api, longRunning)).error, undefined);
+  }
+});
+
+test("the planned path's invoker counts a long-running write it resumes as completed when the result breaks its contract", async (t) => {
+  const { api, calls } = await runtime(t, [longRunning.contract], longRunningService({ id: 5 }, [undefined, "Succeeded"]));
+  const invoker = api.executor.invoker;
+  const composed = (await invoker.compose({ plane: "fabric", id: "73", values: longRunning.input })).composed;
+  const started = await invoker.send(composed, context, signal, {});
+  assert.equal(started.status, "in_progress", JSON.stringify(started));
+  assert.equal(started.continuation.operation_id, followedId);
+  const resumed = await invoker.resume(started.continuation, context, signal, { project: {} });
+  assert.equal(resumed.status, "completed", JSON.stringify(resumed));
+  assert.equal(resumed.http_status, 200);
+  assert.equal(resumed.error.code, "response_contract_violation");
+  assert.equal(resumed.error.message, applied);
+  assert.equal(invoker.uncertain(composed, context), false);
+  assert.deepEqual(calls.map((call) => call.method), ["POST", "GET", "GET", "GET"]);
+});

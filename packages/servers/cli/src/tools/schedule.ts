@@ -2,8 +2,8 @@ import { isObject, pattern, type JsonObject, type JsonValue } from "@spotultra/s
 import { body, read, withCall, write } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues } from "../operations/table.js";
-import { errors, refuse, stepError } from "../shared/errors.js";
-import { completed, failed, uncertain, type Final, type StepContext } from "../work/steps.js";
+import { errors, refuse } from "../shared/errors.js";
+import { completed, failed, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { fileFailure, fileItem, isPersonal, readFor, target } from "./common.js";
 import { toolsConfig } from "./config.js";
 import { endOf } from "./ends.js";
@@ -54,17 +54,17 @@ function same(left: JsonValue | undefined, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-export async function settleSchedule(step: StepContext): Promise<Final> {
+export async function settleSchedule(step: StepContext, ends: Ends): Promise<Final> {
   const on = target(step);
   const asked = step.handle().schedule;
-  if (!isObject(asked)) return failed(stepError(errors.change_not_made));
+  if (!isObject(asked)) return failed(ends.not_made);
   return withCall(step.environment, undefined, async (call) => {
     const current = await readFor(call, operations.read_schedule, on);
-    if (!current.ok) return uncertain(stepError(errors.work_interrupted));
+    if (!current.ok) return uncertain(ends.unknown);
     const value = await body(current);
     const members = settings.members;
     const compared = [members.days, members.times, members.enabled, members.timezone];
-    if (!isObject(value) || !compared.every((member) => same(asked[member], value[member]))) return failed(stepError(errors.change_not_made));
+    if (!isObject(value) || !compared.every((member) => same(asked[member], value[member]))) return failed(ends.not_made);
     await fileItem(step, on, places.schedule, { answer: value });
     return completed();
   });

@@ -6,6 +6,7 @@ import { isBinaryResponse, isFinalResponse } from "../projection.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
+import { followedWrite } from "../uncertain.js";
 import { responseOverlay } from "../wire.js";
 import type { ExecutorParts, SendPlan } from "./parts.js";
 import { createPager, evidence, finish, store, type StoredResponse } from "./result.js";
@@ -21,12 +22,13 @@ function lane(operation: ResolvedOperation): "delegated" | "application" {
   return operation.contract.executionIdentity === "application_only" ? "application" : "delegated";
 }
 
-async function report(parts: ExecutorParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<Readonly<Record<string, unknown>>> {
+async function report(parts: ExecutorParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, observation: TransportObservation, accepted: boolean, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<Readonly<Record<string, unknown>>> {
   let stored: StoredResponse | undefined;
   try {
     stored = await store(parts, plan, result, signal, pages);
     return await describeStored(parts, result, stored, await finish(parts, plan, status, result, context, signal, stored), context);
   } catch (error) {
+    followedWrite(observation, accepted);
     if (!observation.successful_write_response || !(error instanceof OperationExecutorError)) throw error;
     throw new OperationExecutorError(error.code, { ...evidence(plan, result, stored), ...error.details });
   }
@@ -43,12 +45,12 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
   const pager = createPager(parts, ticket, signal);
   const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
-  return report(parts, ticket, contractStatus(operation, response.status), result, context, observation, signal, pager.files);
+  return report(parts, ticket, contractStatus(operation, response.status), result, context, observation, false, signal, pager.files);
 }
 
 export async function continueLifecycle(parts: ExecutorParts, plan: SendPlan, request: LifecycleRequest, status: number, continuation: Continuation, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
   const dispatch = createOperationTransport(parts.input, context, lane(plan.operation), observation, false);
   const response = { status, headers: {}, body: null };
   const result = await operationLifecycle(parts.input, parts.resolver, plan.operation, request, response, {}, dispatch, { ...continuation, ...(signal ? { signal } : {}) });
-  return report(parts, plan, status, result, context, observation, signal);
+  return report(parts, plan, status, result, context, observation, plan.operation.entry.effect === "write", signal);
 }
