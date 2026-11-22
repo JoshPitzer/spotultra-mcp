@@ -1,5 +1,6 @@
 import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
+import { scopeDisagreement } from "./scopes.js";
 import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
 import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
@@ -252,6 +253,8 @@ class Planner {
     if (operation.retired !== undefined) throw new PlanRefusal(catalogConfig.retired.code, operation.retired, { operation: id });
     if (!isLoaded(entry)) return entry?.problem ?? id;
     const form = await this.corpus.form(id);
+    const disagreement = scopeDisagreement(entry.document.choices ?? [], form);
+    if (disagreement !== undefined) return disagreement;
     this.operations.set(id, { id, contract_sha256: operation.contract_sha256, value_source_sha256: entry.sha256 });
     return { operation, loaded: entry, form };
   }

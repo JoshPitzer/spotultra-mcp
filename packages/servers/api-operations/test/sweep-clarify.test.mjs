@@ -7,6 +7,15 @@ import { enumOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
 const api = await sharedRuntime();
 const plan = (id, said, answers) => operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said } }, answers });
 const drop = (text) => text.slice(0, 2) + text.slice(3);
+const inScope = (choices, choice) => {
+  const answers = {};
+  for (let scope = choice.scope; scope !== undefined;) {
+    const { member, values: [value] } = scope;
+    answers[`g1/${member}`] = { from: "person", said: `it is ${value}`, value };
+    scope = choices.find((other) => typeof other.selected_by === "object" && other.selected_by.member === member)?.scope;
+  }
+  return answers;
+};
 
 test("every input with allowed values: the code the person states is taken; a value they did not state is never taken and the plan asks with one shared form; a near word lists the value as likely without choosing it", async () => {
   const counts = { inputs: 0, code: 0, paraphrase: 0, near: 0, skipped: 0 };
@@ -62,8 +71,9 @@ test("every choice between kinds: a kind the person did not state is never taken
       const kind = branch.name ?? branch.value;
       const ref = `g1/choice:${choice.at}`;
       counts.choices += 1;
+      const enclosing = inScope(valueSourceOf(id).choices, choice);
       let vague;
-      try { vague = await plan(id, "whichever is usual", { [ref]: { from: "person", said: "whichever is usual", branch: kind } }); }
+      try { vague = await plan(id, "whichever is usual", { ...enclosing, [ref]: { from: "person", said: "whichever is usual", branch: kind } }); }
       catch (error) { assert.ok(["answer_ref_unknown", "answer_branch_conflict", "answer_form_invalid"].includes(error.code), `${id} ${choice.at}: ${error.code} ${error.message}`); continue; }
       const question = vague.questions.find((entry) => entry.ref === ref && entry.answer_forms.clarify !== undefined);
       assert.notEqual(question, undefined, `${id} ${choice.at}: a kind the person did not state is asked about`);
@@ -72,7 +82,7 @@ test("every choice between kinds: a kind the person did not state is never taken
       shared ??= question.answer_forms.clarify.says;
       assert.equal(question.answer_forms.clarify.says, shared);
       counts.asked += 1;
-      const stated = await plan(id, `the ${kind} kind`, { [ref]: { from: "person", said: `the ${kind} kind`, branch: kind } });
+      const stated = await plan(id, `the ${kind} kind`, { ...enclosing, [ref]: { from: "person", said: `the ${kind} kind`, branch: kind } });
       assert.equal(stated.questions.find((entry) => entry.ref === ref && entry.answer_forms.clarify !== undefined), undefined, `${id} ${choice.at}: a stated kind is not asked about again`);
       counts.taken += 1;
     }

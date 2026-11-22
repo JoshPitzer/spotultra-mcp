@@ -2,10 +2,11 @@ import type { JsonObject, JsonValue } from "../shared/json.js";
 import { sourcesConfig } from "./config.js";
 import { isLoaded, type ValueSourceLayer } from "./types.js";
 
-export function valueSourceView(layer: ValueSourceLayer, id: string): JsonObject {
+export function valueSourceView(layer: ValueSourceLayer, id: string, problem?: string): JsonObject {
   if (layer.status === "unavailable") return { status: "unavailable", code: layer.code ?? sourcesConfig.errors.unavailable.code, reason: layer.reason ?? "" };
   const entry = layer.operation(id);
   if (!isLoaded(entry)) return { status: "unavailable", code: sourcesConfig.errors.operation.code, reason: entry?.problem ?? "" };
+  if (problem !== undefined) return { status: "unavailable", code: sourcesConfig.errors.operation.code, reason: problem };
   const { members, lists, choices } = entry.document;
   return {
     status: "available",

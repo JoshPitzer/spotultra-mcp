@@ -1,6 +1,6 @@
 # Discriminators scoped to a branch of another
 
-Status: implemented with offline tests.
+Status: implemented with offline tests. The sentence of decision 6 that the value-source documents are unchanged is amended on 2026-11-22 by "The value source states the scope" below: a value-source choice states the same scope, and a choice whose scope disagrees with its contract's makes that operation's value source unavailable.
 
 Date: 2026-11-21.
 
@@ -49,3 +49,26 @@ The shared evaluation is in `server-core`'s `contracts/controls/scopes.ts` (`dis
 - An MCP without this grammar refuses a contract that carries `scope`, so it is installed before the corpus uses it.
 - The planning form loads the operation's contract beside the executor's form to read its discriminators; nothing of it is added to the form the client sees.
 - A plan answers one choice for the whole request: a scoped discriminator whose enclosing one is in array elements is decided only when the enclosing member holds one value, not a value per element; otherwise its members stay `awaiting_choice`.
+
+## The value source states the scope
+
+Amended 2026-11-22, agreed with the corpus, which publishes the same shape. Offline tests only; nothing was run against a tenant.
+
+A value-source `choice` was published without its scope while the contract scoped its discriminator, and `operation_form` publishes `value_sources.choices` from the file, so a client reading the form could apply the `credentialType` branches of `fabric/16` under `OnPremisesGateway`. Decision 6 kept the scope out of the value sources; this amends that sentence.
+
+1. **A value-source choice may carry `scope`**: `{ "member": "body:connectivityType", "values": ["ShareableCloud", "StreamingVirtualNetworkGateway", "VirtualNetworkGateway"] }`. `member` is the selector of the enclosing choice, in the address form of `selected_by.member`; `values` are that selector's values under which the choice applies. It is optional and closed (`choice_scope` in `server-core`'s `config/sources/shape.json`): `member` is a request address, and `values` is a non-empty list of distinct strings that are not blank. The shape language gains a `distinct` list (at least one entry, none repeated; `empty_list` and `repeated_entry` in `config/sources/errors.json`) and the `non_blank` pattern. A malformed scope makes the file's shape invalid: as for any shape failure, the layer is degraded and only that operation's value source is unavailable, with the violation and its JSON path.
+2. **The contract stays the owner, and the value source must agree with it.** The planner still decides from the contract's scope, as in decision 6. For every choice of the file, the contract's request discriminator at the choice's `selected_by.member` has a scope exactly when the choice has one, the choice's `member` is that scope's `path` addressed in the body (`body:` and the path, `[]` kept), and the two lists hold the same values. A choice whose selector is not a scoped discriminator of the contract, a presence choice included, agrees only without a scope.
+3. **A disagreement is handled as an unusable value-source file.** The operation's value source is unavailable, with a reason that names the choice and both scopes (`scope_disagrees` in `api-operations`' `config/planning/errors.json`). `operation_plan` and `operation_run` refuse a goal operation with `value_source_unavailable` ("The goal operation … cannot be planned: …") and block an input the operation would supply (`blocked_source`), as for a missing or malformed file. `operation_form` and `operation_describe` return `value_sources: { status: "unavailable", code: "value_source_unavailable", reason }` and keep the value-directory `instructions`.
+4. **The form shows it.** Where the file and the contract agree, `value_sources.choices` carries each choice's `scope` as the file states it, beside its `applies`.
+
+### Alternatives considered
+
+- **The planner reads the scope from the value source.** Not taken: the contract is checked by the loader against its own discriminators and governs requests and responses; the value source restates it for clients, and the check keeps the two equal.
+- **Following the contract silently where they disagree.** Not taken: the form would show a client a scope the plan does not follow.
+- **Checking when the layer loads.** Not taken: the layer is loaded without reading any contract. The check runs where the contract's discriminators are already read, when the operation's planning form is built for a plan, a run or the form.
+
+### Consequences
+
+- The layer's `status`, its `failures`, `spotultra_status` and the corpus check and update validation count shape failures only; a disagreement shows when the operation is planned or its form is read.
+- A corpus whose contracts scope a discriminator and whose value sources do not state it leaves those operations unplannable, and an MCP without this shape refuses a file that carries `scope` as an unknown key; the corpus publishes its scopes together with this build.
+- With the corpus's `applies: "when-present"` on the scoped choices, a scoped choice under a branch in its scope stays unopened until its selector or one of its members is given: the selector is asked as the plain value the enclosing branch requires, and the choice's members are `not_chosen` until then.

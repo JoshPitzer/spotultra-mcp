@@ -88,6 +88,18 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       if (!Array.isArray(value)) { out.add(text.wrong_type, [type, path]); return; }
       value.forEach((item, index) => checkType(item, rest, element(path, index), out));
       return;
+    case "distinct": {
+      if (!Array.isArray(value)) { out.add(text.wrong_type, [type, path]); return; }
+      if (value.length === 0) out.add(text.empty_list, [path]);
+      const seen = new Set<string>();
+      value.forEach((item, index) => {
+        checkType(item, rest, element(path, index), out);
+        const key = JSON.stringify(item) ?? String(item);
+        if (seen.has(key)) out.add(text.repeated_entry, [key, element(path, index)]);
+        seen.add(key);
+      });
+      return;
+    }
     case "vocabulary":
       if (typeof value !== "string" || !vocabulary(rest).includes(value)) out.add(text.unknown_value, [JSON.stringify(value) ?? String(value), path]);
       return;

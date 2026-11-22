@@ -271,6 +271,11 @@ export interface RequiredGroup {
   readonly always: boolean;
 }
 
+export interface DeclaredScope {
+  readonly member: string;
+  readonly values: readonly JsonValue[];
+}
+
 export type ChoiceScope =
   | { readonly state: "applies" }
   | { readonly state: "undecided" }
@@ -293,6 +298,7 @@ export interface PlanningForm {
   instruction?(member: string): string | undefined;
   scopeDepth?(member: string): number;
   scope?(member: string, read: (member: string) => JsonValue | undefined): ChoiceScope | undefined;
+  declaredScope?(member: string): DeclaredScope | undefined;
 }
 
 export interface PlanningCorpus {

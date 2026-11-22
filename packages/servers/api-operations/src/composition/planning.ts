@@ -1,5 +1,5 @@
 import { credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestsConfig, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
-import { mapAllowedValue, parentReaders, type ChoiceScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
+import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 
 const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: pattern(entry.holds), lossless: pattern(entry.lossless) }));
@@ -64,9 +64,10 @@ function bodyAddress(path: string): string {
   return planningConfig.refs.body_section + sourcesConfig.addresses.separator + path;
 }
 
-function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<PlanningForm, "scopeDepth" | "scope"> {
+function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<PlanningForm, "scopeDepth" | "scope" | "declaredScope"> {
   const scoped = (member: string): DiscriminatorDefinition | undefined => definitions.find((definition) => definition.scope !== undefined && bodyAddress(definition.path) === member);
   const scopeDepth = (member: string): number => { const definition = scoped(member); return definition === undefined ? 0 : enclosingPaths(definitions, definition).length; };
+  const declaredScope = (member: string): DeclaredScope | undefined => { const scope = scoped(member)?.scope; return scope === undefined ? undefined : { member: bodyAddress(scope.path), values: scope.values }; };
   const scope = (member: string, read: (member: string) => JsonValue | undefined): ChoiceScope | undefined => {
     const definition = scoped(member);
     if (definition === undefined) return undefined;
@@ -80,7 +81,7 @@ function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<Pla
     if (enclosingPaths(definitions, definition).some((path) => !known(path).present)) return { state: "undecided" };
     return { state: "outside", outside: membersOutsideScope(definitions, definition, known).map(bodyAddress) };
   };
-  return { scopeDepth, scope };
+  return { scopeDepth, scope, declaredScope };
 }
 
 export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {

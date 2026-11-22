@@ -112,6 +112,20 @@
     "code": "plan_too_large",
     "message": "The plan exceeds the configured number of steps or nesting depth."
   },
+  "scope_disagrees": {
+    "parts": [
+      "The value-source choice at ",
+      " and the operation's contract state different scopes for it. Value source: ",
+      ". Contract: ",
+      "."
+    ],
+    "scope": [
+      "",
+      " is one of ",
+      ""
+    ],
+    "none": "no scope"
+  },
   "reasons": {
     "identity_forms": "an identity is answered with match, id, token, set, each or same_as",
     "match_members": "match may name only these members: ",

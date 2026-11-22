@@ -39,6 +39,8 @@
     "no_shape": ["no known shape matches at "],
     "exactly_one": ["exactly one of ", " is required at "],
     "keys_differ": ["the keys differ from the known vocabulary ", " at "],
+    "empty_list": ["an empty list where at least one entry is required at "],
+    "repeated_entry": ["repeated entry ", " at "],
     "separator": "; ",
     "list_separator": ", ",
     "path_root": "$",

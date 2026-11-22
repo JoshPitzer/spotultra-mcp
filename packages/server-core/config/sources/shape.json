@@ -33,6 +33,10 @@
     "operation_ref": {
       "source": "^[a-z0-9][a-z0-9-]*/[0-9]+$",
       "flags": "u"
+    },
+    "non_blank": {
+      "source": "\\S",
+      "flags": "u"
     }
   },
   "vocabularies": {
@@ -640,7 +644,14 @@
         "basis": "text"
       },
       "optional": {
-        "reason": "text"
+        "reason": "text",
+        "scope": "object:choice_scope"
+      }
+    },
+    "choice_scope": {
+      "required": {
+        "member": "pattern:request_address",
+        "values": "distinct:pattern:non_blank"
       }
     },
     "discriminator": {

@@ -22,7 +22,7 @@ export type AcceptsFrom = "person" | "gap";
 
 export type ChoiceApplies = "always" | "when-present";
 
-export type ShapeTypeName = "text" | "boolean" | "integer" | "json" | "scalar" | "pattern" | "list" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
+export type ShapeTypeName = "text" | "boolean" | "integer" | "json" | "scalar" | "pattern" | "list" | "distinct" | "object" | "vocabulary" | "one_of" | "keys_of" | "nullable" | "map";
 
 export interface Paging {
   readonly by: PagingMode;
@@ -270,6 +270,11 @@ export interface ChoiceBranch {
   readonly required: readonly string[];
 }
 
+export interface ChoiceScopeRule {
+  readonly member: string;
+  readonly values: readonly string[];
+}
+
 export interface Choice {
   readonly at: string;
   readonly choose: ChoiceRule;
@@ -278,6 +283,7 @@ export interface Choice {
   readonly branches: readonly ChoiceBranch[];
   readonly basis: string;
   readonly reason?: string;
+  readonly scope?: ChoiceScopeRule;
 }
 
 export interface ValueSourceDocument {
