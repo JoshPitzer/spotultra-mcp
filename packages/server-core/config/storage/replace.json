@@ -2,5 +2,7 @@
   "temporary_prefix": ".",
   "temporary_suffix": ".partial",
   "temporary_bytes": 8,
-  "open_flag": "wx"
+  "open_flag": "wx",
+  "append_flag": "a",
+  "encoding": "utf8"
 }

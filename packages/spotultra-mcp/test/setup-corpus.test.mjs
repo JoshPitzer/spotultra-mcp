@@ -50,7 +50,7 @@ test("a plain setup creates spotultra-data, creates _operations in it and instal
   assert.equal(reply.corpus.path, join(data, corpus));
   assert.equal(reply.corpus.commit, git(repo, "rev-parse", "HEAD"));
   assert.match(reply.corpus.message, /Restart the MCP client/u);
-  assert.deepEqual((await readdir(data)).sort(), [corpus, settings.data.catalog_directory, settings.data.downloads_directory, settings.data.files_directory, settings.data.user_directory].sort());
+  assert.deepEqual((await readdir(data)).sort(), [corpus, settings.data.catalog_directory, settings.data.downloads_directory, settings.data.files_directory, settings.data.runs_directory, settings.data.user_directory].sort());
   assert.deepEqual((await readdir(join(data, corpus))).filter((name) => name !== ".git").sort(), contentOnly);
   assert.equal(git(join(data, corpus), "config", "--get", "remote.origin.url"), shippedRepository);
   const status = await run(["status", ...state], env, directory);
@@ -133,7 +133,7 @@ test("when the shipped default cannot be reached, setup still creates spotultra-
   assert.equal(reply.corpus.error.code, "corpus_retrieve_failed");
   assert.ok(reply.corpus.error.message.includes(shippedRepository), reply.corpus.error.message);
   assert.ok(reply.corpus.error.message.includes(`setup --data-home ${data}`), reply.corpus.error.message);
-  assert.deepEqual((await readdir(data)).sort(), [settings.data.catalog_directory, settings.data.downloads_directory, settings.data.files_directory, settings.data.user_directory].sort());
+  assert.deepEqual((await readdir(data)).sort(), [settings.data.catalog_directory, settings.data.downloads_directory, settings.data.files_directory, settings.data.runs_directory, settings.data.user_directory].sort());
   assert.ok(await exists(join(directory, "state", settings.storage.data_location_file)));
   const status = await run(["status", ...state], env, directory);
   assert.equal(status.reply.data.state, "ready");

@@ -19,6 +19,7 @@ export interface AuthoredServerRoots {
   readonly downloads_root?: string;
   readonly files_root?: string;
   readonly catalog_root?: string;
+  readonly runs_root?: string;
 }
 
 export interface AuthoredServerInput extends AuthoredServerRoots {
@@ -27,7 +28,7 @@ export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
 }
 
-const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, catalog_root: true };
+const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, catalog_root: true, runs_root: true };
 
 export interface StartedAuthoredServer {
   createServer(): McpServer;

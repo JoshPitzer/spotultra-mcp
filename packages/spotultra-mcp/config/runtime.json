@@ -278,6 +278,7 @@
     "files_directory": "files",
     "corpus_directory": "_operations",
     "catalog_directory": "catalog",
+    "runs_directory": "runs",
     "tenant_file": "tenant.json",
     "tenant_key": "tenant_id"
   },

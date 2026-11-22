@@ -151,7 +151,7 @@ test("a working run never expires and is never dropped for a new one; with every
 });
 
 test("a run whose plan does not repeat the goal for each record works inside the call, never replies running, and status gives its view", async () => {
-  const { corpus, call } = setup();
+  const { corpus, call } = setup({ now: () => 0 });
   const one = { operations: ["power-bi/12"], need: { said: "delete the report Report 1 in workspace ABC" } };
   const answers = { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { from: "person", said: "the report Report 1", match: { name: "Report 1" } } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: one, answers }));

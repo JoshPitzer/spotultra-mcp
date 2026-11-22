@@ -1,4 +1,4 @@
-import { mkdir, open, readdir, rename, rm, unlink } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { shared } from "../shared/config.js";
 import { randomHex } from "../shared/digest.js";
@@ -16,6 +16,9 @@ export interface ReplacingWriter {
   clear(folder: readonly string[]): Promise<void>;
   remove(folder: readonly string[]): Promise<void>;
   make(folder: readonly string[]): Promise<string>;
+  append(location: readonly string[], content: string): Promise<string>;
+  read(location: readonly string[]): Promise<string | undefined>;
+  list(folder: readonly string[]): Promise<readonly string[]>;
 }
 
 function located(root: string, location: readonly string[]): string {
@@ -62,6 +65,24 @@ export function createReplacingWriter(root: string): ReplacingWriter {
       const directory = located(root, folder);
       await mkdir(directory, { recursive: true });
       return directory;
+    },
+    async append(location: readonly string[], content: string): Promise<string> {
+      const target = located(root, location);
+      await mkdir(dirname(target), { recursive: true });
+      const handle = await open(target, replace.append_flag);
+      try {
+        await handle.appendFile(content, replace.encoding as BufferEncoding);
+        await handle.datasync();
+      } finally { await handle.close(); }
+      return target;
+    },
+    async read(location: readonly string[]): Promise<string | undefined> {
+      try { return await readFile(located(root, location), replace.encoding as BufferEncoding); }
+      catch (error) { if (missing(error)) return undefined; throw error; }
+    },
+    async list(folder: readonly string[]): Promise<readonly string[]> {
+      try { return (await readdir(located(root, folder))).filter((name) => !name.startsWith(replace.temporary_prefix)).sort(); }
+      catch (error) { if (missing(error)) return []; throw error; }
     },
   });
 }

@@ -4,7 +4,8 @@
     "roots": {
       "user_root": "user",
       "downloads_root": "downloads",
-      "files_root": "files"
+      "files_root": "files",
+      "runs_root": "runs"
     },
     "credentials": [
       "acquire",

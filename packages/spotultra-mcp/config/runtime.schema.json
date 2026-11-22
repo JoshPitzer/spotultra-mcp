@@ -871,6 +871,7 @@
         "files_directory",
         "corpus_directory",
         "catalog_directory",
+        "runs_directory",
         "tenant_file",
         "tenant_key"
       ],
@@ -900,6 +901,10 @@
           "pattern": "^[_a-z][a-z0-9._-]*$"
         },
         "catalog_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "runs_directory": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         },

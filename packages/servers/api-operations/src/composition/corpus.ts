@@ -8,6 +8,7 @@ export interface CorpusCompositionInput {
   readonly user_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly runs_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
 }

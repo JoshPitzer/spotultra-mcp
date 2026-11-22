@@ -9,6 +9,7 @@ export interface ApiOperationsRuntimeInput {
   readonly user_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;

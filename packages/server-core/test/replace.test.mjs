@@ -37,3 +37,19 @@ test("clear removes the files directly in a folder and keeps its folders; remove
   const made = await writer.make(["x", "y"]);
   assert.deepEqual(await readdir(made), []);
 });
+
+test("append adds to the end of a file and creates it with its folders, read gives a file's text or nothing, and list gives a folder's names in order without temporary files", async (t) => {
+  const writer = createReplacingWriter(await root(t));
+  const path = await writer.append(["r", "log.jsonl"], "a\n");
+  await writer.append(["r", "log.jsonl"], "b\n");
+  assert.equal(await readFile(path, "utf8"), "a\nb\n");
+  assert.equal(await writer.read(["r", "log.jsonl"]), "a\nb\n");
+  assert.equal(await writer.read(["r", "none.json"]), undefined);
+  await writer.write(["r", "2.json"], "2");
+  await writer.write(["r", "1.json"], "1");
+  await writeFile(join(writer.root, "r", ".x.partial"), "");
+  assert.deepEqual(await writer.list(["r"]), ["1.json", "2.json", "log.jsonl"]);
+  assert.deepEqual(await writer.list(["missing"]), []);
+  await assert.rejects(writer.append(["..", "x"], "x"), { code: "answer_location_invalid" });
+  await assert.rejects(writer.read(["a/b"]), { code: "answer_location_invalid" });
+});
