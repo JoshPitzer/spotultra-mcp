@@ -1,4 +1,4 @@
-import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, requestsConfig, secretGuidance, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
@@ -155,6 +155,8 @@ class Planner {
   private readonly proposals: ProposedBinding[] = [];
   private readonly dormantChoices = new Set<string>();
   private readonly unanswerable = new Set<string>();
+  private readonly secrets = new Map<string, string>();
+  private readonly secretChoices = new Map<string, readonly string[]>();
   private readonly unfiltered = new Map<string, string[]>();
   private kinUsed = false;
   private readonly lists = new Map<string, JsonObject>();
@@ -393,8 +395,38 @@ class Planner {
     return choice.branches.map((branch) => String(branch.name ?? branch.value)).join(texts.list_separator);
   }
 
+  private secretInputs(context: StepContext): void {
+    const found = context.loaded.document.members.flatMap((member) => {
+      const when = context.form.secretInput?.(member.member);
+      return when === undefined ? [] : [{ member: member.member, key: ref(context.key, member.member), when }];
+    });
+    for (const entry of found) this.secrets.set(entry.key, entry.when);
+    for (const choice of context.loaded.document.choices ?? []) {
+      const opened = found.filter((entry) => choice.branches.some((branch) => branch.members.some((member) => isUnder(entry.member, member)))).map((entry) => entry.key);
+      if (!opened.length) continue;
+      const asked = [ref(context.key, refs.choice_marker + choice.at), ...(typeof choice.selected_by === "object" ? [ref(context.key, choice.selected_by.member)] : [])];
+      for (const key of asked) this.secretChoices.set(key, [...new Set([...this.secretChoices.get(key) ?? [], ...opened])]);
+    }
+  }
+
+  private secretNotice(key: string): JsonObject {
+    const opened = this.secretChoices.get(key) ?? [];
+    const concerned = [...this.secrets].filter(([secret]) => isUnder(secret, key) || opened.includes(secret)).map(([secret, when]) => ({ key: secret, when }));
+    return secretInputsNotice(concerned, requestsConfig.secrets.reply.ref);
+  }
+
+  private withSecretNotice<T extends { readonly ref: string }>(entry: T): T {
+    return { ...entry, ...this.secretNotice(entry.ref) };
+  }
+
+  private questionWithSecretNotice(question: Question): Question {
+    const { ref: key, kind, ask, why, ...rest } = question;
+    return { ref: key, kind, ask, why, ...this.secretNotice(key), ...rest };
+  }
+
   private async members(context: StepContext): Promise<void> {
     if (context.depth > limits.max_depth) throw new PlanRefusal(errors.plan_too_large.code, errors.plan_too_large.message);
+    this.secretInputs(context);
     if (context.goalIndex !== undefined) { this.goalContexts.push(context); this.elementLists(context); }
     const presets = new Map<string, { value: JsonValue; answer?: Answer }>();
     const choices = this.choiceStatus(context, presets);
@@ -1691,12 +1723,13 @@ class Planner {
     const optional = this.inputs.filter((input) => input.state === "left_out" && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       const fixed = this.fixedOptions.get(input.ref);
-      return { ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) };
+      return this.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === "hand_over");
     return Object.freeze({
-      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(this.referencedLists()), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze([...this.writtenLists]), without_content: Object.freeze(this.withoutContent()),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze([...this.questions]), blocked: Object.freeze([...this.blocked]),
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(this.referencedLists()), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze(this.writtenLists.map((entry) => this.withSecretNotice(entry))), without_content: Object.freeze(this.withoutContent()),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.questionWithSecretNotice(question))), blocked: Object.freeze(this.blocked.map((entry) => this.withSecretNotice(entry))),
+      secret_inputs: Object.freeze([...this.secrets].map(([key, when]) => ({ key, when }))),
       ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }), ...(this.once.length ? { once: this.once } : {}) } }),
       follow_ups: this.followUps(),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,

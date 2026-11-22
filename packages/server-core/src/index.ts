@@ -16,7 +16,7 @@ export { heldBody } from "./execution/transport.js";
 export { lifecycleConfig } from "./lifecycle/config.js";
 export type * from "./ports/index.js";
 export { requestsConfig } from "./requests/config.js";
-export { credentialAccepted, holdsPlaceholder, secretGiven, secretGuidance, validateValue, type RequestViolation, type ResolvedDescriptor, type SensitiveInputBindings } from "./requests/index.js";
+export { credentialAccepted, holdsPlaceholder, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, validateValue, type RequestViolation, type SecretInput, type ResolvedDescriptor, type SensitiveInputBindings } from "./requests/index.js";
 export { responsesConfig } from "./responses/config.js";
 export { allMet, valuesAt, type PathTest } from "./shared/addresses.js";
 export { shared } from "./shared/config.js";

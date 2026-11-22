@@ -1,4 +1,4 @@
-import { ApiOperationsError, type CompareMode, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, type CompareMode, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
 export type Provenance = "person" | "client" | "run";
 
@@ -225,6 +225,7 @@ export interface Plan {
   readonly inputs: readonly PlanInput[];
   readonly questions: readonly Question[];
   readonly blocked: readonly Blocked[];
+  readonly secret_inputs: readonly SecretInput[];
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
   readonly lists: Readonly<Record<string, JsonObject>>;
@@ -287,6 +288,7 @@ export interface PlanningForm {
   readonly required_groups?: readonly RequiredGroup[];
   violations?(member: string, value: JsonValue): readonly ValueViolation[];
   secret?(member: string, value: JsonValue): boolean;
+  secretInput?(member: string): string | undefined;
   longText?(member: string): boolean;
   fileBytes?(member: string): boolean;
   fit?(member: string, value: JsonValue): Fitted;

@@ -1,4 +1,4 @@
-import { interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanStep } from "./types.js";
 
@@ -38,6 +38,7 @@ export function planView(plan: Plan): JsonObject {
     plan_sha256: plan.plan_sha256,
     runnable: plan.runnable,
     goal: plan.goal as unknown as JsonValue,
+    ...secretInputsNotice(plan.secret_inputs, requestsConfig.secrets.reply.ref),
     ...(plan.set === undefined ? {} : { set: { ref: plan.set.ref, ...(plan.set.fills ? { fills_list: true } : { repeats_goal: true }), ...(plan.set.outer === undefined ? {} : { read_for_each_record_of: plan.set.outer }), ...(plan.set.once === undefined ? {} : { once: [...plan.set.once] }), ...(plan.runnable && plan.steps.some((step) => step.role === "goal" && step.effect === "write" && plan.set?.once?.includes(step.key) !== true) ? { on_failure: planningConfig.texts.set_carry_on } : {}) } }),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     steps: plan.steps.map(stepView),

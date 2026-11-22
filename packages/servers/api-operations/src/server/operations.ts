@@ -1,4 +1,4 @@
-import { ApiOperationsError, isLoaded, isObject, retiredError, shared, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
+import { ApiOperationsError, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -50,8 +50,10 @@ function executorReply(reply: CapabilityExecution): JsonObject {
 async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply: JsonObject): Promise<JsonObject> {
   if (isObject(reply.error)) return reply;
   const loaded = runtime.sources.operation(id);
+  const form = isLoaded(loaded) ? await runtime.planning.form(id) : undefined;
   const choices = isLoaded(loaded) ? loaded.document.choices ?? [] : [];
-  const view = valueSourceView(runtime.sources, id, choices.length ? scopeDisagreement(choices, await runtime.planning.form(id)) : undefined);
+  const mark = (member: string): JsonObject => { const when = form?.secretInput?.(member); return when === undefined ? {} : secretInputMark(when); };
+  const view = valueSourceView(runtime.sources, id, choices.length && form !== undefined ? scopeDisagreement(choices, form) : undefined, mark);
   if (view.status !== "available") return { ...reply, value_sources: view };
   const { instructions: _superseded, ...current } = reply;
   return { ...current, value_sources: view };
@@ -77,7 +79,8 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     const selected = entry(runtime, request);
     if (selected.retired !== undefined) return runtime.catalog.describe(selected.id);
     const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.executor.form(operation(runtime, request))]);
-    return { ...description, operation_sha256: selected.contract_sha256, form: await withValueSources(runtime, selected.id, executorReply(form)) };
+    const { [requestsConfig.secrets.reply.secret_inputs]: secrets, ...shown } = await withValueSources(runtime, selected.id, executorReply(form));
+    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, operation_sha256: selected.contract_sha256, form: shown };
   },
   async operation_plan(runtime, request) {
     return planView(await buildPlan(runtime.planning, parsePlanRequest(request)));

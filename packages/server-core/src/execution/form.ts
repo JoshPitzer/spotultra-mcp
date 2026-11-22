@@ -2,7 +2,7 @@ import { shared } from "../shared/config.js";
 import { LOCATION_SEPARATOR, MEMBER_SEPARATOR } from "../shared/addresses.js";
 import { sourcesConfig } from "../sources/config.js";
 import { executionConfig } from "./config.js";
-import { resolveRequestSlots, type RequestWirePolicy, type ResolvedDescriptor } from "../requests/index.js";
+import { resolveRequestSlots, secretInputs, secretInputsNotice, type RequestWirePolicy, type ResolvedDescriptor } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import type { ResolvedOperation } from "./resolve.js";
 import { downloadDeclarations } from "./download-policy.js";
@@ -54,7 +54,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
   return {
     plane: operation.entry.provider, id: operation.entry.reference_id, operation: operation.contract.operation,
     operation_sha256: operation.entry.contract_sha256, method: operation.contract.method, effect: operation.entry.effect,
-    execution_identity: operation.contract.executionIdentity, slots,
+    execution_identity: operation.contract.executionIdentity, ...secretInputsNotice(secretInputs(operation.contract)), slots,
     required_wrappers: (operation.contract.requiredWrappers ?? []).map((wrapper) => ({ path: wrapper.path, when: wrapper.when })),
     selectable_response_paths: operation.contract.selectablePaths,
     response_variants: operation.contract.responseVariants.map((variant) => ({ status: variant.status, lifecycle: variant.lifecycle, selectable_paths: variant.selectablePaths, headers: variant.headers ?? [] })),

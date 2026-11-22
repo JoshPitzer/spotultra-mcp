@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executorSettings, loadOperationContractJson, requestsConfig } from "../dist/src/index.js";
+import { executorSettings, loadOperationContractJson, requestsConfig, secretInputMark, secretInputs, secretInputsNotice } from "../dist/src/index.js";
 import { composeRequest } from "../dist/src/requests/index.js";
 
 const secrets = requestsConfig.secrets;
@@ -84,4 +84,32 @@ test("a source address refused for another reason keeps its refusal, without the
     assert.deepEqual(error.violations, [], source);
     assert.equal(error.details, undefined, source);
   }
+});
+
+test("the inputs that take a secret are listed by key in every location and depth, each with its condition, and the notice carries the configured instruction and address", () => {
+  const listed = secretInputs(contract);
+  assert.deepEqual(listed, [
+    { key: "body:entries[].token", when: secrets.inputs.when.always },
+    { key: "body:options.passphrase", when: secrets.inputs.when.always },
+    { key: "query:signature", when: secrets.inputs.when.always },
+    { key: "body:source", when: secrets.inputs.when.address },
+  ]);
+  const notice = secretInputsNotice(listed)[secrets.reply.secret_inputs];
+  assert.deepEqual(notice[secrets.reply.members], listed.map((entry) => ({ [secrets.reply.key]: entry.key, [secrets.reply.when]: entry.when })));
+  assert.equal(notice[secrets.reply.address], secrets.guidance.address);
+  assert.ok(notice[secrets.reply.instruction].split("\n").includes(secrets.guidance.address));
+  assert.match(notice[secrets.reply.instruction], /in plaintext/u);
+  const byRef = secretInputsNotice([{ key: "g1/query_parameters:signature", when: secrets.inputs.when.always }], secrets.reply.ref)[secrets.reply.secret_inputs];
+  assert.deepEqual(byRef[secrets.reply.members], [{ [secrets.reply.ref]: "g1/query_parameters:signature", [secrets.reply.when]: secrets.inputs.when.always }]);
+  assert.deepEqual(secretInputMark(secrets.inputs.when.address), { [secrets.reply.secret_input]: { [secrets.reply.when]: secrets.inputs.when.address, [secrets.reply.says]: secrets.inputs.marked.join(secrets.reply.secret_inputs) } });
+});
+
+test("a contract with no input that takes a secret gives no notice at all", () => {
+  const plain = loadOperationContractJson(JSON.stringify({
+    document: "operation-contract", plane: "Fabric", spotultra_id: "71", operation: "Things_Rename", method: "POST", path: "/v1/things/rename", host: "api.fabric.microsoft.com", execution_identity: "either",
+    body: { required: true, root: { type: "object" }, additional_properties_allowed: false, members: [{ name: "name", type: "string", required: true }] },
+    response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
+  }), executorSettings.contract);
+  assert.deepEqual(secretInputs(plain), []);
+  assert.deepEqual(secretInputsNotice(secretInputs(plain)), {});
 });

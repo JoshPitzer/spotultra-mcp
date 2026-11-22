@@ -135,6 +135,31 @@ export function secretGuidance(): JsonObject {
   return { [reply.guidance]: { [reply.instruction]: guidance.instruction.join(guidance.address), [reply.address]: guidance.address } };
 }
 
+export interface SecretInput {
+  readonly key: string;
+  readonly when: string;
+}
+
+export function secretInputs(contract: LoadedOperationContract): readonly SecretInput[] {
+  const { when } = secrets.inputs;
+  return [
+    ...(contract.unsupportedCredentialInputs ?? []).map((entry) => ({ key: entry.path, when: when.always })),
+    ...(contract.conditionalCredentialInputPaths ?? []).map((key) => ({ key, when: when.address })),
+  ];
+}
+
+export function secretInputsNotice(entries: readonly SecretInput[], named: string = secrets.reply.key): JsonObject {
+  if (!entries.length) return {};
+  const { inputs, guidance, reply } = secrets;
+  const members = entries.map((entry) => ({ [named]: entry.key, [reply.when]: entry.when }));
+  return { [reply.secret_inputs]: { [reply.members]: members, [reply.instruction]: inputs.instruction.join(guidance.address), [reply.address]: guidance.address } };
+}
+
+export function secretInputMark(when: string): JsonObject {
+  const { inputs, reply } = secrets;
+  return { [reply.secret_input]: { [reply.when]: when, [reply.says]: inputs.marked.join(reply.secret_inputs) } };
+}
+
 export function refuseSecrets(contract: LoadedOperationContract, values: object): void {
   const found = secretGiven(contract, values);
   if (found === undefined) return;

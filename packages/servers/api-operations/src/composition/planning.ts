@@ -1,4 +1,4 @@
-import { credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 
@@ -186,8 +186,13 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const at = requestAddress(name);
       return contract !== undefined && at !== undefined && secretGiven(contract, { [at.location + sourcesConfig.addresses.separator + at.path]: value }) !== undefined;
     };
+    const secrets = contract === undefined ? [] : secretInputs(contract);
+    const secretInput = (name: string): string | undefined => {
+      const at = requestAddress(name);
+      return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
+    };
     const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, sqlToken, ...choiceScopes(discriminators) });
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, secretInput, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, sqlToken, ...choiceScopes(discriminators) });
   }
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);

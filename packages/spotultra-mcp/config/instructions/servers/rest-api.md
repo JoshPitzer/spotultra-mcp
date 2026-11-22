@@ -19,7 +19,14 @@ A call that is only accepted (`outcome: accepted_untrackable`) has no completion
 
 ## Connections
 
-A connection whose credential needs nothing secret typed is created here: one with no secret in its form, or one that names a secret already stored by reference. List the connection types the tenant supports, choose with the user the type that matches the source and one of its credential types, and create the connection from that form. Never type a password, key or token into any input; a secret input is refused.
+Never ask the user for a connection's secret in plaintext, in the conversation or in any other way, since the user enters it in the Power BI service; a secret is any of:
+
+- a password
+- a key
+- a token
+- any other secret
+
+A connection whose credential needs nothing secret typed is created here: one with no secret in its form, or one that names a secret already stored by reference. List the connection types the tenant supports, choose with the user the type that matches the source and one of its credential types, and create the connection from that form. Never type such a secret into any input; a secret input is refused.
 
 A connection that uses the user's own sign-in (OAuth2) is not made with the create-connection operation: Microsoft documents no OAuth2 credentials for it, and the service refuses one. Set it on the data source the item already has:
 
@@ -40,7 +47,7 @@ A connection's or data source's other settings follow Microsoft's documented pra
 - Encrypted connection: encrypted wherever the source supports it. If the service answers that it cannot make an encrypted connection, tell the user and ask before sending the connection unencrypted.
 - Encryption algorithm: as the operation's own description states; for a cloud data source, `None`.
 
-When neither applies, never ask for the secret. Tell the user to create the connection in the Power BI service (Manage connections and gateways) and name it; then find it among the tenant's connections and store it as the work's connection.
+When neither applies, tell the user to create the connection in the Power BI service (Manage connections and gateways) and name it; then find it among the tenant's connections and store it as the work's connection.
 
 When the request needs lookups, applies to a set, or takes more than one operation, load `servers/rest-api/plans` to check whether the planner can cover the workflow before chaining calls yourself.
 

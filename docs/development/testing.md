@@ -88,6 +88,16 @@ For secrets given as values ([0032](../decisions/0032-secrets-refused-with-guida
 
 The existing `credentials.test.mjs` check on `fabric/393` now expects `sensitive_input_unsupported` with `secret_refused` instead of `compose_refused`. On 2026-11-22 `npm test` passed 851 tests with zero failures, cancellations or skips.
 
+For the inputs whose secret is named up front (0032, amended 2026-11-22), `packages/server-core/test/secrets.test.mjs` adds two tests on the synthetic contracts. One lists the query parameter, the object member, the array-element member and the address member by key, each with its condition, and checks the notice's instruction, the configured address on its own line and the view's mark. The other finds no notice for a contract without such an input. `packages/servers/api-operations/test/secret-inputs.test.mjs` adds eight tests:
+- `operation_form` for `fabric/16` (scoped nested members), `fabric/20`, `fabric/393` (a top-level member) and `power-bi/195` (an address), with `secret_inputs` before `slots`, the keys, the conditions, the instruction and the address;
+- the instruction's plaintext rule and its kinds of secret, one per line;
+- `operation_describe` for the same operations, with the notice first and not repeated in the embedded form;
+- the `value_sources` view marking exactly those members, in both replies, and otherwise equal to the corpus's members;
+- `power-bi/127`, whose credential input takes a binding, and `fabric/15`, with nothing new in the form, describe or the view;
+- the plan for `fabric/16` under `ShareableCloud`, with the notice by ref after `goal` and on the `credentialType` question only, before its `answer_forms`;
+- the plan for `power-bi/195`, with the address condition at the top and on its `optional` entry, and plans for `fabric/15` and `power-bi/127` with none;
+- a synthetic operation with a required secret member and a required address member: the form's notice, the `blocked_sensitive` entry carrying the notice, the address question carrying it, another question without it, and the view's marks.
+
 The full suite, run with `SPOTULTRA_TEST_CORPUS_ROOT` set to a corpus root (the folder that contains `index.json`) whose value sources are at schema 2.7, passed 251 tests with zero failures, cancellations or skips. Without that variable the five `corpus.test.mjs` tests skip and the other 246 pass. No test clones a real corpus repository or writes to a user's `spotultra-data`. No Microsoft call was made; the tests use synthetic data, a fake invoker or a stubbed `fetch`. Acceptance testing against the tenant is done separately and is not part of `npm test`.
 
 ## API/data result before 0005
