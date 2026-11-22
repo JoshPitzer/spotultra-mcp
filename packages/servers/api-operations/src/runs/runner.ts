@@ -5,12 +5,13 @@ import type { UnlistedProbe } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import { type RunStore } from "./store.js";
+import type { RunDisk, RunRecord } from "./disk.js";
 import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, RecordToken, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { filesIn, runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
 
-const { errors, limits, texts } = runsConfig;
+const { disk, errors, limits, texts } = runsConfig;
 const { addresses } = sourcesConfig;
 const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
@@ -42,6 +43,8 @@ class RunStop extends Error {
 }
 
 class Cancelled {}
+
+class Closing {}
 
 class Waiting {
   constructor(readonly step: string) {}
@@ -112,6 +115,7 @@ export interface RunnerDependencies {
   readonly store: RunStore;
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+  readonly disk?: RunDisk;
 }
 
 export interface Runner {
@@ -127,6 +131,7 @@ async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise
 
 class Execution {
   private nextWriteAt = 0;
+  private readonly writing: Promise<void>[] = [];
   private rehearsing = false;
   private unrehearsed = false;
   private readonly stoodIn = new Set<string>();
@@ -138,6 +143,26 @@ class Execution {
 
   private get plan(): Plan {
     return this.run.plan;
+  }
+
+  private issue(value: RecordToken): string {
+    const key = this.deps.store.token(value, this.owner());
+    this.run.tokens.set(key, value);
+    if (this.deps.disk !== undefined) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
+    return key;
+  }
+
+  private async written(): Promise<void> {
+    const pending = this.writing.splice(0);
+    await Promise.all(pending);
+  }
+
+  private async settle(item: RunItem, goal: PlanStep): Promise<void> {
+    await this.written();
+    const result = item.steps.get(goal.key);
+    if (this.deps.disk === undefined || result === undefined) return;
+    const { continuation: _continuation, ...kept } = result;
+    await this.deps.disk.progress(this.run.id, { event: disk.events.settled, item: item.index, ...(item === this.run.once ? { once: true } : {}), step: goal.key, result: kept });
   }
 
   private interrupted(): RunStop {
@@ -496,6 +521,7 @@ class Execution {
     }
     const result: ListRead = { records: all, complete, first_page_only: paging.by === "first-page-only", pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }) };
     this.run.reads.set(key, result);
+    await this.deps.disk?.read(this.run.id, { key, read: result });
     return result;
   }
 
@@ -925,7 +951,7 @@ class Execution {
     const shows = shownRecords(step.list, source, shown, shown.map((record) => recordName(record, source)), used);
     const unlisted = offered.length > limits.max_candidates || candidates.length === 0 && !everything && read.records.length > 0;
     const listed = shown.map((record, index) => ({
-      token: this.deps.store.token({ kind: "record", operation: step.operation, value: memberValue(record, source.records, source.identity) as JsonValue, record, name: recordName(record, source) }, this.owner()),
+      token: this.issue({ kind: "record", operation: step.operation, value: memberValue(record, source.records, source.identity) as JsonValue, record, name: recordName(record, source) }),
       name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null,
       ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
       ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source.records, shows[index]!.naming.member) } : {}),
@@ -1690,6 +1716,7 @@ class Execution {
         if (current?.outcome === "in_progress" && current.continuation !== undefined) {
           const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
           this.record(item, goal, outcome);
+          await this.settle(item, goal);
           if (outcome.continuation === undefined && (goal.effect === "read" || stage !== undefined)) this.deps.invoker.release(current.continuation.composed);
           if (this.ends(goal, outcome)) continue;
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
@@ -1718,7 +1745,10 @@ class Execution {
           let read: ListRead | undefined;
           try { read = list === undefined ? undefined : await this.readList(goal.operation, list.records, list.paging, values, entries); }
           catch (error) {
-            if (error instanceof RunStop && error.outcome !== undefined) this.record(item, goal, error.outcome);
+            if (error instanceof RunStop && error.outcome !== undefined) {
+              this.record(item, goal, error.outcome);
+              await this.settle(item, goal);
+            }
             throw error;
           }
           const whole = read?.records.length;
@@ -1738,6 +1768,7 @@ class Execution {
           const outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined);
           this.record(item, goal, outcome);
           if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; }
+          await this.settle(item, goal);
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
         }
@@ -1775,6 +1806,8 @@ class Execution {
             this.run.sent = true;
           }
           let outcome: InvocationOutcome;
+          await this.written();
+          await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, item: item.index, ...(item === this.run.once ? { once: true } : {}), step: goal.key, sha256: composed.sha256 });
           try { outcome = await this.deps.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
           catch (error) {
             if (approved === undefined) throw error;
@@ -1785,6 +1818,7 @@ class Execution {
           if (stage === undefined || outcome.continuation === undefined) this.deps.invoker.release(composed);
           if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + outcome.retry_after_ms;
           this.record(item, goal, outcome);
+          await this.settle(item, goal);
           if (outcome.status === "accepted" && this.trackedBy(goal) !== undefined || this.ends(goal, outcome)) continue;
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
@@ -1993,7 +2027,7 @@ class Execution {
       if (input.binding?.kind !== "hand_over" || input.binding.step !== goal.key) continue;
       try {
         const value = this.extract(input, goal.key, input.binding.returns, result);
-        tokens[input.ref] = this.deps.store.token({ kind: "handle", operation: goal.operation, value: value as JsonValue, name: String(value) }, this.owner());
+        tokens[input.ref] = this.issue({ kind: "handle", operation: goal.operation, value: value as JsonValue, name: String(value) });
       } catch { continue; }
     }
     for (const followUp of this.plan.follow_ups) {
@@ -2005,7 +2039,7 @@ class Execution {
         const value = section === addresses.response_section ? readPath(result.body, path.split(addresses.member_separator))
           : section === addresses.header_section ? this.locationValue(result.headers?.[path.toLowerCase()], followUp.result_operation, binding.input) : undefined;
         if (value === undefined || value === null) continue;
-        tokens[followUp.result_operation + refSeparator + binding.input] = this.deps.store.token({ kind: "handle", operation: goal.operation, value: value as JsonValue, name: String(value) }, this.owner());
+        tokens[followUp.result_operation + refSeparator + binding.input] = this.issue({ kind: "handle", operation: goal.operation, value: value as JsonValue, name: String(value) });
       }
     }
     if (Object.keys(tokens).length) result.handle_tokens = tokens;
@@ -2111,14 +2145,34 @@ export function createRunner(deps: RunnerDependencies): Runner {
     if (run.recordRun?.phase === "review") clearStage(run.recordRun);
   }
 
+  function snapshot(run: RunState): RunRecord {
+    const shown = runView(run, deps, now());
+    return {
+      run_id: run.id, owner: run.owner, ...(run.start_token === undefined ? {} : { start_token: run.start_token }),
+      goal: run.request.goal as unknown as JsonValue, answers: run.request.answers as unknown as JsonValue, projection: run.projection as JsonObject,
+      plan_sha256: run.plan.plan_sha256, status: run.busy && repeatsPerRecord(run.plan) ? running : run.status, written_at: now(),
+      ...(run.stopped_at === undefined ? {} : { stopped_at: run.stopped_at }),
+      ...(run.stop === undefined ? {} : { stop: run.stop as unknown as JsonObject }),
+      ...(shown.questions === undefined ? {} : { questions: shown.questions }),
+      ...(shown.result === undefined ? {} : { result: shown.result }),
+    };
+  }
+  async function persist(run: RunState): Promise<void> {
+    await deps.disk?.record(run.id, () => snapshot(run));
+  }
+  function stopped(run: RunState): void {
+    run.busy = false;
+    run.stopped_at = now();
+    deps.store.stopped(run.id);
+  }
   async function advance(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
     if (run.busy) refuse(errors.run_busy);
     run.busy = true;
-    try { await new Execution(deps, run, context, signal, now, sleep).advance(); }
-    finally {
-      run.busy = false;
-      deps.store.stopped(run.id);
-    }
+    try {
+      await persist(run);
+      await new Execution(deps, run, context, signal, now, sleep).advance();
+    } finally { stopped(run); }
+    await persist(run);
     return runView(run, deps, now());
   }
   const working = new WorkRegistry();
@@ -2143,8 +2197,8 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (!signal.aborted) failedWork(run, error);
       } finally {
         if (signal.reason instanceof Cancelled && run.status === "stopped") run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
-        run.busy = false;
-        deps.store.stopped(run.id);
+        stopped(run);
+        if (!(signal.reason instanceof Closing)) await persist(run);
       }
     });
   }
@@ -2152,6 +2206,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     if (!repeatsPerRecord(run.plan)) return advance(run, context, signal);
     if (run.busy) refuse(errors.run_busy);
     begin(run, context);
+    await persist(run);
     return view(run);
   }
   async function cancel(run: RunState): Promise<JsonObject> {
@@ -2194,7 +2249,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (earlier !== undefined) return view(earlier);
         const run = deps.store.create(owner, (id) => ({
           id, owner, ...(startToken === undefined ? {} : { start_token: startToken }), request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
+          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false, tokens: new Map(),
         }));
         return proceed(run, context, signal);
       }
@@ -2241,6 +2296,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (!computed.plan.runnable) {
           run.status = "needs_answer";
           run.questions = [...computed.plan.questions];
+          await persist(run);
           return runView(run, deps, now());
         }
         return proceed(run, context, signal);
@@ -2256,6 +2312,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (run.fileRun !== undefined) clearFileStage(run.fileRun);
         if (run.recordRun !== undefined) clearStage(run.recordRun);
         run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
+        await persist(run);
         return runView(run, deps, now());
       }
       if (request.confirm !== undefined) {
@@ -2301,7 +2358,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       return proceed(run, context, signal);
     },
     idle: () => working.idle(),
-    close: () => working.abortAll(),
+    close: () => working.abortAll(new Closing()),
   });
 }
 

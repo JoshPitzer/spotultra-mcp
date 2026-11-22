@@ -22,6 +22,16 @@ The owner decided on 2026-11-21 that a run of many operations is carried by the 
 8. **`start_token`.** A start may carry `start_token`. A start whose token equals that of a run the same account holds starts nothing and replies with that run's view. The tool's description tells the client to pass a new random token with every start and to repeat a start that ended with no reply with the same token.
 9. **Keeping a run that works.** `run_ttl_ms` is counted from the moment a run's work last stopped, not from its last use, and a run that is working never expires. When room is needed for a new run, a working run is never the one dropped; if every held run is working, the start is refused with `runs_full`. Record tokens keep their own expiry.
 
+## A run's progress on disk
+
+The owner decided on 2026-11-21 that a run's progress is written to disk, so that a long run survives the end of the process and is carried on afterwards. It applies to every run, carried outside the call or not.
+
+10. **Where.** Each run has a folder, `spotultra-data/runs/api-operations/<run id>/`. `runs` is `data.runs_directory` in the application's `runtime.json`; setup creates `runs/`, and composition passes `api-operations` `runs/api-operations` as its `runs_root`. Only `api-operations` writes there, through `server-core`'s replacing writer, one run's writes in order.
+11. **What.** `run.json`: the run's id, account, `start_token`, goal, answers, `select`/`max_items`/`max_bytes`, plan digest, status, the time its work last stopped and the time the record was written, and its stop, questions or result; replaced in one move whenever its status can change. `reads/<nnn>.json`: one finished list read, written once, numbered in the order the reads finish. `tokens.json`: the record tokens the run gave out and what each refers to, replaced when one is added. `progress.jsonl`: `sending` with the item, the step and the composed request's digest, on disk before the write is sent; `settled` with the step's result.
+12. **What is never written.** No access token, no credential, no content of a write (a write is its digest; a step's continuation is left out), and no confirmation waiting for the person.
+13. **How long.** A run's folder is removed when the run expires or is dropped from the store. At start, the folders of runs whose time has passed are removed: the hour counts from `stopped_at`, or from when the record was last written for a run recorded `running`. Closing the server leaves a working run recorded `running`.
+14. **Not built yet.** Reading a run back from its folder after a restart, and counting the runs on disk in `max_runs`. They wait on the owner's answer to what a run is rebuilt from (question 4); the owner has answered that writes confirmed but not yet sent when the process ended are confirmed by the person again (question 3).
+
 ## Provisional, until the owner decides
 
 - An error the work does not expect (from the executor, the corpus or sign-in) makes the run `failed`, with the error's code as `stop.reason` and its message in `stop.detail` (`work_failed`). The alternative before the owner is `paused`, so that `continue` takes the run up again.

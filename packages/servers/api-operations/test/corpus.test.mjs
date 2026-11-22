@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -46,6 +46,7 @@ async function runtime(calls, options = {}) {
   const api = await createApiOperationsRuntime({
     corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context,
     credentials: { acquire: async () => "test-token" }, fetch: stubFetch(calls, options),
+    ...(options.runs_root === undefined ? {} : { runs_root: options.runs_root }),
   });
   const close = api.close.bind(api);
   return { ...api, close: async () => { await close(); await rm(downloads, { recursive: true, force: true }); } };
@@ -148,4 +149,35 @@ test("a write with an uncertain outcome on the single-operation path is refused 
   assert.equal(run.status, "stopped");
   assert.equal(run.stop.reason, "uncertain_earlier");
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+});
+
+test("a run's folder holds its record, its reads and its progress, and no access token and no content of a write", async (t) => {
+  const calls = [];
+  const runs = await mkdtemp(join(tmpdir(), "corpus-test-runs-"));
+  t.after(() => rm(runs, { recursive: true, force: true }));
+  const api = await runtime(calls, { runs_root: runs });
+  t.after(() => api.close());
+  const signal = new AbortController().signal;
+  const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
+  const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const folder = join(runs, done.run_id);
+  const record = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
+  assert.deepEqual([record.run_id, record.status, record.plan_sha256, record.goal.need.said], [done.run_id, "completed", plan.plan_sha256, moveGoal.need.said]);
+  assert.ok((await readdir(join(folder, "reads"))).length > 0);
+  const lines = (await readFile(join(folder, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  const sending = lines.findIndex((line) => line.event === "sending");
+  assert.ok(sending >= 0);
+  assert.match(lines[sending].sha256, /^[a-f0-9]{64}$/u);
+  assert.equal(lines[sending + 1].event, "settled");
+  assert.equal(lines[sending + 1].result.outcome, "completed");
+  const posted = JSON.stringify(calls.find((call) => call.method === "POST").body);
+  for (const name of await readdir(folder, { recursive: true })) {
+    const path = join(folder, name);
+    if (!(await stat(path)).isFile()) continue;
+    const content = await readFile(path, "utf8");
+    assert.equal(content.includes("test-token"), false, name);
+    assert.equal(content.includes(posted), false, name);
+  }
 });

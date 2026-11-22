@@ -13,17 +13,22 @@ interface Held<T> {
 class Bounded<T> {
   private readonly entries = new Map<string, Held<T>>();
 
-  constructor(private readonly ttl: number, private readonly max: number, private readonly now: () => number, private readonly working: (value: T) => boolean, private readonly renewed: boolean) {}
+  constructor(private readonly ttl: number, private readonly max: number, private readonly now: () => number, private readonly working: (value: T) => boolean, private readonly renewed: boolean, private readonly dropped: (key: string) => void) {}
+
+  private drop(key: string): void {
+    this.entries.delete(key);
+    this.dropped(key);
+  }
 
   private live(entry: Held<T>): boolean {
     return this.working(entry.value) || entry.expires > this.now();
   }
 
   private prune(): boolean {
-    for (const [key, entry] of this.entries) if (!this.live(entry)) this.entries.delete(key);
+    for (const [key, entry] of this.entries) if (!this.live(entry)) this.drop(key);
     for (const [key, entry] of this.entries) {
       if (this.entries.size < this.max) break;
-      if (!this.working(entry.value)) this.entries.delete(key);
+      if (!this.working(entry.value)) this.drop(key);
     }
     return this.entries.size < this.max;
   }
@@ -67,9 +72,9 @@ export interface RunStore {
   clear(): void;
 }
 
-export function createRunStore(now: () => number = Date.now): RunStore {
-  const runs = new Bounded<RunState>(limits.run_ttl_ms, limits.max_runs, now, (run) => run.busy, false);
-  const tokens = new Bounded<RecordToken>(limits.token_ttl_ms, limits.max_tokens, now, () => false, true);
+export function createRunStore(now: () => number = Date.now, dropped: (id: string) => void = () => undefined): RunStore {
+  const runs = new Bounded<RunState>(limits.run_ttl_ms, limits.max_runs, now, (run) => run.busy, false, dropped);
+  const tokens = new Bounded<RecordToken>(limits.token_ttl_ms, limits.max_tokens, now, () => false, true, () => undefined);
   return Object.freeze({
     origins: new WeakMap<object, RecordOrigin>(),
     create(owner: string, build: (id: string) => RunState): RunState {

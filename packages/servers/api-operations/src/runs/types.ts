@@ -331,6 +331,8 @@ export interface RunState {
   stop?: RunStop;
   notes: string[];
   sent: boolean;
+  readonly tokens: Map<string, RecordToken>;
+  stopped_at?: number;
 }
 
 export interface RecordToken {
