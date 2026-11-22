@@ -1,9 +1,8 @@
-import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, pattern, shared, type InvocationContext, type OperationCredentialSource } from "@spotultra/server-core";
+import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, pattern, shared, type InvocationContext, type OperationCredentialSource, WorkRegistry } from "@spotultra/server-core";
 import identity from "../config/server/identity.json" with { type: "json" };
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/store.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
-import { WorkRegistry } from "./work/registry.js";
 import type { Environment } from "./work/steps.js";
 
 export interface CliRuntimeInput {

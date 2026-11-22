@@ -1,10 +1,9 @@
-import { ApiOperationsError, isObject, randomHex, type JsonObject } from "@spotultra/server-core";
-import { parseSubject, runFolder, type Subject } from "../layout/paths.js";
+import { ApiOperationsError, isObject, randomHex, type JsonObject, type WorkRegistry } from "@spotultra/server-core";
+import { parseSubject, runFolder, subjectKey, type Subject } from "../layout/paths.js";
 import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
 import { outcomesConfig } from "../outcomes/config.js";
 import { readOutcome, writeOutcome, type Entry, type Outcome, type SubjectLocks } from "../outcomes/store.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
-import type { WorkRegistry } from "./registry.js";
 
 const statuses = outcomesConfig.statuses;
 
@@ -177,14 +176,18 @@ async function finalFrom(step: StepContext, work: Work, settle: Settle | undefin
   }
 }
 
+function workKey(subject: Subject, step: number): string {
+  return JSON.stringify([subjectKey(subject), step]);
+}
+
 function launch(step: StepContext, work: Work, settle?: Settle): Promise<void> {
-  return step.environment.registry.add(step.subject!, step.step, async () => {
+  return step.environment.registry.add(workKey(step.subject!, step.step), async () => {
     await settleEntry(step, await finalFrom(step, work, settle));
   });
 }
 
 function heldRunning(environment: Environment, subject: Subject, outcome: Outcome): boolean {
-  return Object.entries(outcome.steps).some(([number, entry]) => entry.status === statuses.running && environment.registry.holds(subject, Number(number)));
+  return Object.entries(outcome.steps).some(([number, entry]) => entry.status === statuses.running && environment.registry.holds(workKey(subject, Number(number))));
 }
 
 async function inline(environment: Environment, tool: ToolDefinition, args: JsonObject, step: number, work: ToolWork): Promise<JsonObject> {
@@ -232,7 +235,7 @@ export async function status(environment: Environment, request: JsonObject, repo
     if (outcome === undefined || outcome.run_id !== runId) return { reply: refusal(runId, step, stepError(errors.run_unknown)) };
     const entry = outcome.steps[String(step)];
     if (entry === undefined || !reported.has(entry.tool)) return { reply: refusal(outcome.run_id, step, stepError(errors.step_not_started)) };
-    if (entry.status !== statuses.running || environment.registry.holds(subject, step)) return { reply: replyOf(outcome.run_id, step, entry) };
+    if (entry.status !== statuses.running || environment.registry.holds(workKey(subject, step))) return { reply: replyOf(outcome.run_id, step, entry) };
     return { entry, run_id: outcome.run_id };
   });
   if ("reply" in found) return found.reply;
@@ -244,7 +247,7 @@ export async function status(environment: Environment, request: JsonObject, repo
     void launch(interrupted, work.work);
     return replyOf(found.run_id, step, entry);
   }
-  await environment.registry.add(subject, step, async () => {
+  await environment.registry.add(workKey(subject, step), async () => {
     const final = await check(interrupted, work.settle, endsOf(errors.checked.interrupted, false));
     if ("resume" in final) void launch(interrupted, final.resume, work.settle);
     else await settleEntry(interrupted, final);

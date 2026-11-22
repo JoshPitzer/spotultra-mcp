@@ -31,8 +31,9 @@ Inside `server-core`, folders depend only on folders earlier in this list (type-
 6. `ports/`: interfaces only
 7. `execution/`: the operation executor that wires contracts, requests, responses, lifecycle and ports, including the invoker that `api-operations`' `runs/` uses. What it needs from the value sources (which text inputs a sibling encodes) reaches it through a port that composition fills, not by importing `sources/` data itself
 8. `storage/`: filesystem adapters implementing ports
-9. `assembly/`: builds, in two stages, the catalog and the value sources from a corpus root, and an executor from that catalog and a set of ports, with the reviewed wire policies (`config/wire-policies.json`)
-10. `index.ts`: the one public entry point
+9. `work/`: the registry of the work a server carries on outside the client's call, each piece held under a key with its own abort controller (imports nothing). The `cli` server's steps and `api-operations`' runs both use it
+10. `assembly/`: builds, in two stages, the catalog and the value sources from a corpus root, and an executor from that catalog and a set of ports, with the reviewed wire policies (`config/wire-policies.json`)
+11. `index.ts`: the one public entry point
 
 Inside `api-operations`, folders depend on `@spotultra/server-core` and only on folders earlier in this list:
 

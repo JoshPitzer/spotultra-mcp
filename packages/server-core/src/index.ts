@@ -33,3 +33,4 @@ export { storageConfig } from "./storage/config.js";
 export { createDownloadWriter } from "./storage/downloads.js";
 export { createFileReader } from "./storage/local.js";
 export { createReplacingWriter, type ReplacingWriter } from "./storage/replace.js";
+export { WorkRegistry } from "./work/registry.js";
