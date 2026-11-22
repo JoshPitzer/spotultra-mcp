@@ -2,7 +2,7 @@ import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCa
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleRequest, LifecycleResult, LinkedOperation, ReconciliationInput, ReconciliationTracking } from "./types.js";
-import { active, clock, deadlineSignal, delay, failureCode, header, LifecycleError, pause, readPath, sameJson } from "./support.js";
+import { active, delay, failureCode, header, LifecycleError, pause, readPath, sameJson } from "./support.js";
 import { composeLocation, linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -49,12 +49,6 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
 }
 
 export async function reconcileAccepted(input: ReconciliationInput): Promise<LifecycleResult> {
-  const now = clock(input);
-  let started: number;
-  try { started = now(); }
-  catch {
-    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.time_limit, follow_up_requests: 0, retry_safe: false };
-  }
   let response = input.response;
   let requests = 0;
   let polls = 0;
@@ -96,20 +90,13 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   const once = input.single_poll === true;
   let wait = !once && (input.resume !== undefined || definition.target !== undefined);
   for (;;) {
-    if (polls >= input.limits.max_polls) return pending(stopReasons.max_polls);
-    let time: number;
-    try { time = now(); } catch { return pending(stopReasons.time_limit); }
-    if (time < started || time - started + (wait ? delayMs : 0) >= input.limits.max_duration_ms) return pending(stopReasons.time_limit);
-    let signal: AbortSignal;
     try {
       if (wait) await pause(delayMs, input);
       active(input.signal);
-      if (now() - started >= input.limits.max_duration_ms) return pending(stopReasons.time_limit);
       requests += 1;
-      signal = deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started));
     } catch { return pending(stopReasons.poll_unavailable); }
     try {
-      response = await input.dispatch(selected.request, signal);
+      response = await input.dispatch(selected.request, input.signal);
       polls += 1;
     } catch (error) { return pending(stopReasons.poll_unavailable, { failed_poll: failureCode(error) }); }
     const variant = selected.operation.contract.responseVariants.find((candidate) => candidate.status === response.status);

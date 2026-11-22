@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import test from "node:test";
+import { bodyOf, context, errors, guid, json, project, projectAnswers, readJson, server, tenant, tools } from "./support/harness.mjs";
+
+const workspace = guid(10);
+const model = guid(20);
+const group = (personal) => bodyOf("fabric/113", 200, { id: workspace, displayName: personal ? "My workspace" : "Sales", type: personal ? "Personal" : "Workspace" });
+
+test("the server lists exactly the configured tools", async (t) => {
+  const { client } = await server(t, tenant({}));
+  const listed = (await client.listTools()).tools.map((tool) => tool.name).sort();
+  assert.deepEqual(listed, tools.map((tool) => tool.name).sort());
+  assert.equal(listed.length, 20);
+});
+
+test("read_workspace without a subject reads at once and files the workspace under lookups, with the run id in it", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)) });
+  const { call, data } = await server(t, fake);
+  const reply = await call("read_workspace", { workspace });
+  assert.equal(reply.status, "completed");
+  const place = join(data.downloads, "non-project", "lookups", "workspaces", workspace, "properties.json");
+  assert.deepEqual(reply.files, [place]);
+  const filed = await readJson(place);
+  assert.equal(filed.run_id, reply.run_id);
+  assert.equal(filed.answer.displayName, "Sales");
+});
+
+test("read_model with a subject replies running, records the entry before reading, and the status tool gives the final reply with the step's file", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "Sales model" })) });
+  const { call, settle, data } = await server(t, fake);
+  const subject = project();
+  const args = { subject, workspace, item: model, step: 1 };
+  const first = await call("read_model", args);
+  assert.equal(first.status, "running");
+  assert.equal(first.status_tool, "read_status");
+  assert.equal(first.wait_seconds, 10);
+  assert.deepEqual(first.handle, { workspace, item: model });
+  const done = await settle(first, args);
+  assert.equal(done.status, "completed");
+  const root = projectAnswers(data, subject);
+  assert.deepEqual(done.files, [join(root, "run", "001", "model", "properties.json")]);
+  assert.equal((await readJson(done.files[0])).answer.name, "Sales model");
+  assert.equal((await readJson(join(root, model, "model", "properties.json"))).run_id, first.run_id);
+  const recorded = await readJson(join(root, "outcome.json"));
+  assert.equal(recorded.run_id, first.run_id);
+  assert.equal(recorded.steps["1"].tool, "read_model");
+  assert.equal(recorded.steps["1"].status, "completed");
+});
+
+test("a model in the personal workspace is read with the personal-workspace operation", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(true)), "power-bi/93": () => json(bodyOf("power-bi/93", 200, { id: model, name: "Mine" })) });
+  const { call, settle } = await server(t, fake);
+  const args = { subject: project(), workspace, item: model };
+  const done = await settle(await call("read_model", args), args);
+  assert.equal(done.status, "completed");
+  assert.equal(fake.of("power-bi/93").length, 1);
+  assert.equal(fake.of("power-bi/164").length, 0);
+});
+
+test("a step number that already has an entry sends nothing, a wrong run id is refused, and a status tool for another tool's step reports step_not_started", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })) });
+  const { call, settle } = await server(t, fake);
+  const subject = project();
+  const args = { subject, workspace, item: model };
+  const done = await settle(await call("read_model", args), args);
+  const again = await call("read_model", { ...args, run_id: done.run_id, step: 1 });
+  assert.equal(again.status, "failed");
+  assert.equal(again.error.code, errors.step_already_done.code);
+  assert.equal(again.run_id, done.run_id);
+  assert.equal(fake.of("power-bi/164").length, 1);
+  const wrong = await call("read_model", { ...args, run_id: "not-the-run", step: 2 });
+  assert.equal(wrong.error.code, errors.run_unknown.code);
+  const other = await call("deploy_status", { subject, run_id: done.run_id, step: 1 });
+  assert.equal(other.error.code, errors.step_not_started.code);
+});
+
+test("the first call of a run repeated with its start token starts nothing and gives the run's id", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })) });
+  const { call, settle } = await server(t, fake);
+  const args = { subject: project(), workspace, item: model, start_token: "token-1" };
+  const first = await settle(await call("read_model", args), args);
+  const repeated = await call("read_model", args);
+  assert.equal(repeated.error.code, errors.step_already_done.code);
+  assert.equal(repeated.run_id, first.run_id);
+  const fresh = await call("read_model", { ...args, start_token: "token-2" });
+  assert.notEqual(fresh.run_id, first.run_id);
+  assert.equal(fresh.status, "running");
+});
+
+test("a failed read files the error in place of the answer and maps a missing item to item_not_found", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json({ error: { code: "PowerBIEntityNotFound", message: "not here" } }, 404) });
+  const { call, settle } = await server(t, fake);
+  const args = { subject: project(), workspace, item: model };
+  const done = await settle(await call("read_model", args), args);
+  assert.equal(done.status, "failed");
+  assert.equal(done.error.code, "item_not_found");
+  const filed = await readJson(done.files[0]);
+  assert.equal(typeof filed.error, "string");
+  assert.equal(filed.answer, undefined);
+});
+
+test("read_connections lists every page and files the items as the connection list", async (t) => {
+  const page = (ids, next) => bodyOf("fabric/15", 200, { value: ids.map((id) => ({ ...bodyOf("fabric/15", 200).value?.[0], id: guid(id), displayName: `C${id}`, connectivityType: "ShareableCloud", privacyLevel: "Organizational", connectionDetails: { type: "SQL", path: "x" }, credentialDetails: { credentialType: "Basic", singleSignOnType: "None", connectionEncryption: "NotEncrypted", skipTestConnection: false } })), ...(next ? { continuationToken: "t", continuationUri: "https://api.fabric.microsoft.com/v1/connections?continuationToken=t" } : {}) });
+  const fake = tenant({ "fabric/15": (call) => json(call.query.continuationToken ? page([3]) : page([1, 2], true)) });
+  const { call, data } = await server(t, fake);
+  const reply = await call("read_connections", {});
+  assert.equal(reply.status, "completed", JSON.stringify(reply));
+  const filed = await readJson(join(data.downloads, "non-project", "sources", "connection-list", "list.json"));
+  assert.deepEqual(filed.answer.map((entry) => entry.id), [guid(1), guid(2), guid(3)]);
+  assert.equal(context.tenant_id.length > 0, true);
+});
+
+test("read_connections reads every page whatever the number of connections, with no count of pages or items", async (t) => {
+  const connection = (id) => ({ id: guid(id), displayName: `C${id}`, connectivityType: "ShareableCloud", privacyLevel: "Organizational", connectionDetails: { type: "SQL", path: "x" }, credentialDetails: { credentialType: "Basic", singleSignOnType: "None", connectionEncryption: "NotEncrypted", skipTestConnection: false } });
+  const page = (from, to, next) => bodyOf("fabric/15", 200, { value: Array.from({ length: to - from }, (_, index) => connection(from + index + 1)), ...(next === undefined ? {} : { continuationToken: next, continuationUri: `https://api.fabric.microsoft.com/v1/connections?continuationToken=${next}` }) });
+  const fake = tenant({ "fabric/15": (call) => json(call.query.continuationToken === undefined ? page(0, 150, "p2") : call.query.continuationToken === "p2" ? page(150, 300, "p3") : page(300, 310)) });
+  const { call, data } = await server(t, fake);
+  const reply = await call("read_connections", {});
+  assert.equal(reply.status, "completed", JSON.stringify(reply));
+  const filed = await readJson(join(data.downloads, "non-project", "sources", "connection-list", "list.json"));
+  assert.equal(filed.answer.length, 310);
+  assert.equal(fake.of("fabric/15").length, 3);
+});

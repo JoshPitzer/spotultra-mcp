@@ -113,7 +113,6 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
       ...(continuation === undefined ? {} : { continuation }),
       ...(readStop === undefined ? {} : { read_stop: readStop }),
       ...(result.pages_fetched === undefined ? {} : { pages: result.pages_fetched }),
-      ...(result.throttle_waits === undefined ? {} : { throttle_waits: result.throttle_waits }),
     };
   }
   async function attempt(composed: ComposedInvocation, context: InvocationContext, options: InvokeOptions, signal: AbortSignal | undefined, step: (local: ExecutorParts, ticket: ComposedTicket, observation: TransportObservation) => Promise<InvocationOutcome>): Promise<InvocationOutcome> {

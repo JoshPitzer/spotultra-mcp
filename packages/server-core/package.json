@@ -9,5 +9,8 @@
       "import": "./dist/src/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "undici": "8.13.1"
   }
 }

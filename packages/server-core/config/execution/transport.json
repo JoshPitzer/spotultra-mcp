@@ -3,6 +3,7 @@
   "authorization_separator": " ",
   "redirect": "manual",
   "stream_duplex": "half",
+  "no_time_limit": 0,
   "media_type_parameter_separator": ";",
   "content_length": { "source": "^(?:0|[1-9][0-9]*)$", "flags": "u" },
   "text_media": {

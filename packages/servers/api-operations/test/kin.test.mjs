@@ -310,9 +310,9 @@ test("a value copied from a record stops the run when the other plane does not s
 });
 
 test("a pause in the fan-out continues without reading the same parent again", async () => {
-  let time = 0;
-  const handlers = connectionHandlers({ "power-bi/71": (values) => { time += 60000; return completed({ value: values["path:gatewayId"] === "gw-a" ? [{ id: "c-9", gatewayId: "gw-a", datasourceType: "AnalysisServices" }] : [] }); } });
-  const { invoker, start, call } = await setup(handlers, kinDocument(), { now: () => time });
+  const cancelled = new AbortController();
+  const handlers = connectionHandlers({ "power-bi/71": (values) => { cancelled.abort(); return completed({ value: values["path:gatewayId"] === "gw-a" ? [{ id: "c-9", gatewayId: "gw-a", datasourceType: "AnalysisServices" }] : [] }); } });
+  const { invoker, start, call } = await setup(handlers, kinDocument(), { signal: cancelled.signal });
   const paused = await start(goal(["fabric/70"], "show my connections"));
   assert.equal(paused.status, "paused");
   assert.equal(sentTo(invoker, "power-bi/71").length, 1);

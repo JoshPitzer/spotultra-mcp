@@ -23,7 +23,7 @@ This follows npm's documented [workspace organization](https://docs.npmjs.com/cl
 | `@spotultra/upstream-mcp` | `src/lifecycle/` | Own HTTP connection readiness, cancellation, and resource cleanup. |
 | `@spotultra/authentication` | Its source modules | Own explicit browser login, selected account metadata, silent token acquisition, and protected persistence. |
 | `@spotultra/server-core` | Its own `src/<module>/` and `config/<module>/` | Own the modules every authored server needs to reach the operations corpus: the contract model, request and response handling, the lifecycle of an accepted request, the catalog, the value sources, the operation executor, its ports and storage adapters, and the assembly of a catalog and an executor from a corpus root. It is not a server and exposes no tools. |
-| `@spotultra/server-api-operations` and future authored packages | Their own `src/<module>/` and `config/<module>/` | Own complete MCP servers and capabilities, with injected corpus root, credentials and storage. |
+| `@spotultra/server-api-operations`, `@spotultra/server-cli` and future authored packages | Their own `src/<module>/` and `config/<module>/` | Own complete MCP servers and capabilities, with injected corpus root, credentials and storage. Each exports a descriptor with its key, read from its own configuration, and the folders and credential functions it takes; composition matches it to its `authored_servers` entry by that key. |
 
 ## Dependency direction
 

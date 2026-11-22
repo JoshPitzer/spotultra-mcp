@@ -2,7 +2,7 @@ import { isBinaryRoot } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { FabricLroPolicy, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, cleanHttps, clock, deadlineSignal, delay, failureCode, header, LifecycleError, pause, readPath } from "./support.js";
+import { active, cleanHttps, delay, failureCode, header, LifecycleError, pause, readPath } from "./support.js";
 
 const { errors, fabric, stopReasons } = lifecycleConfig;
 
@@ -58,12 +58,6 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
   catch {
     return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.location_invalid, follow_up_requests: 0, retry_safe: false };
   }
-  const now = clock(input);
-  let started: number;
-  try { started = now(); }
-  catch {
-    return { response: input.response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.time_limit, follow_up_requests: 0, retry_safe: false, operation_id: id };
-  }
   let response = input.response;
   let requests = 0;
   let polls = 0;
@@ -87,23 +81,15 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
   if (input.defer_polling === true) return result("in_progress", stopReasons.accepted_deferred, false, false);
   const once = input.single_poll === true;
   for (;;) {
-    if (polls >= input.limits.max_polls) return result("in_progress", stopReasons.max_polls, false, false);
-    let time: number;
-    try { time = now(); } catch { return result("in_progress", stopReasons.time_limit, false, false); }
-    if (time < started || time - started + (once ? 0 : delayMs) >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
     let url: string;
-    let signal: AbortSignal;
     try {
       if (!once) await pause(delayMs, input);
       active(input.signal);
-      const beforeDispatch = now();
-      if (beforeDispatch < started || beforeDispatch - started >= input.limits.max_duration_ms) return result("in_progress", stopReasons.time_limit, false, false);
       url = operationUrl(input, id, false);
       requests += 1;
-      signal = deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started));
     } catch { return result("in_progress", stopReasons.poll_unavailable, false, false); }
     try {
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, signal);
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, input.signal);
       polls += 1;
     } catch (error) { return result("in_progress", stopReasons.poll_unavailable, false, false, { failed_poll: failureCode(error) }); }
     if (!input.policy.status_http_statuses.includes(response.status)) return result("in_progress", stopReasons.poll_refused, false, false, { failed_poll: { response } });
@@ -127,10 +113,9 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
     const final = (observed: number): boolean => schemaStatus(observed) === expected && resultVariant !== undefined && resultVariant.root !== null;
     try {
       active(input.signal);
-      if (now() - started >= input.limits.max_duration_ms) return result("succeeded_result_pending", stopReasons.time_limit, true, false);
       const url = operationUrl(input, id, true);
       requests += 1;
-      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, deadlineSignal(input.signal, input.limits.max_duration_ms - (now() - started)), { download, final });
+      response = await input.dispatch({ method: shared.http.methods.get, url, headers: {} }, input.signal, { download, final });
     } catch (error) { return result("succeeded_result_pending", stopReasons.result_unavailable, true, false, { retry_after_ms: 0, failed_poll: failureCode(error) }); }
     const observed = response.status;
     if (schemaStatus(observed) !== expected) return result(input.policy.transient_result_statuses.includes(observed) ? "succeeded_result_pending" : "succeeded_result_unavailable", stopReasons.result_refused, true, false, { result_status: observed, retry_after_ms: 0, failed_poll: { response } });

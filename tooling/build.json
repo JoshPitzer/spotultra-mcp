@@ -17,6 +17,8 @@
     "@azure/msal-node-extensions",
     "ajv",
     "ajv/*",
-    "ajv-formats"
+    "ajv-formats",
+    "undici",
+    "undici/*"
   ]
 }

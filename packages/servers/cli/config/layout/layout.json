@@ -1,0 +1,113 @@
+{
+  "subject_kind_field": "kind",
+  "subjects": {
+    "project": {
+      "downloads": [
+        "project"
+      ],
+      "catalog": [
+        "projects"
+      ],
+      "identity": [
+        "project_kind",
+        "project"
+      ]
+    },
+    "connection": {
+      "downloads": [
+        "non-project",
+        "sources",
+        "connections"
+      ],
+      "catalog": [
+        "data-sources",
+        "connections"
+      ],
+      "identity": [
+        "connection"
+      ]
+    },
+    "template-preview": {
+      "downloads": [
+        "non-project",
+        "design",
+        "template-preview"
+      ],
+      "catalog": [
+        "_settings",
+        "preview"
+      ],
+      "identity": []
+    }
+  },
+  "project_kinds": [
+    "semantic-models",
+    "interactive-reports"
+  ],
+  "kind_field": "project_kind",
+  "work_folder": ".spotultra",
+  "request_folder": "request",
+  "payload_folder": "payload",
+  "request_separator": "-",
+  "json_extension": ".json",
+  "outcome_file": "outcome.json",
+  "run_folder": "run",
+  "raw_folder": "_raw",
+  "raw_folder_bytes": 16,
+  "step_digits": 3,
+  "step_pad": "0",
+  "path_separator": "/",
+  "connection_list": [
+    "non-project",
+    "sources",
+    "connection-list",
+    "list.json"
+  ],
+  "workspaces": [
+    "non-project",
+    "lookups",
+    "workspaces"
+  ],
+  "workspace_file": "properties.json",
+  "queries_folder": "queries",
+  "item": {
+    "model": [
+      "model",
+      "properties.json"
+    ],
+    "report": [
+      "report",
+      "properties.json"
+    ],
+    "deploy": [
+      "deploy",
+      "status.json"
+    ],
+    "data_sources": [
+      "data-sources",
+      "list.json"
+    ],
+    "bindings": [
+      "data-sources",
+      "bindings.json"
+    ],
+    "history": [
+      "refresh",
+      "history.json"
+    ],
+    "schedule": [
+      "refresh",
+      "schedule.json"
+    ],
+    "refresh_runs": [
+      "refresh",
+      "runs"
+    ],
+    "shape": [
+      "queries",
+      "shape"
+    ]
+  },
+  "encoding": "utf8",
+  "indent": 2
+}

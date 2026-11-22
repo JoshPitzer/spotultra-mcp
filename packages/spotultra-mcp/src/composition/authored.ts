@@ -1,0 +1,74 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { GatewayError } from "@spotultra/gateway-core";
+import type { ServerDataPaths } from "../data/setup.js";
+
+export interface InvocationIdentity {
+  readonly tenant_id: string;
+  readonly account_id: string;
+}
+
+export interface CredentialFunctions {
+  acquire(resource: string, context: InvocationIdentity, signal?: AbortSignal): Promise<string>;
+  granted(resource: string, context: InvocationIdentity): Promise<readonly string[] | undefined>;
+  optional(resource: string): Promise<readonly string[] | undefined>;
+  acquireApplication(resource: string, context: InvocationIdentity, signal?: AbortSignal): Promise<string>;
+}
+
+export interface AuthoredServerRoots {
+  readonly user_root?: string;
+  readonly downloads_root?: string;
+  readonly files_root?: string;
+  readonly catalog_root?: string;
+}
+
+export interface AuthoredServerInput extends AuthoredServerRoots {
+  readonly corpus_root: string;
+  readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
+  readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
+}
+
+const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, catalog_root: true };
+
+export interface StartedAuthoredServer {
+  createServer(): McpServer;
+  close(): Promise<void>;
+}
+
+export interface AuthoredServerPackage {
+  readonly key: string;
+  readonly takes: { readonly roots: Readonly<Record<string, string>>; readonly credentials: readonly string[] };
+  start(input: AuthoredServerInput): Promise<StartedAuthoredServer>;
+  failure(code: string, message: string): Error;
+  reason(error: unknown): { readonly code: string; readonly message: string } | undefined;
+}
+
+export interface CompositionError {
+  readonly code: string;
+  readonly message: string;
+}
+
+function credentialName(name: string, credentials: CredentialFunctions): name is keyof CredentialFunctions {
+  return Object.hasOwn(credentials, name);
+}
+
+function rootKind(kind: string, paths: ServerDataPaths): kind is keyof ServerDataPaths {
+  return Object.hasOwn(paths, kind);
+}
+
+function rootField(field: string): field is keyof AuthoredServerRoots {
+  return Object.hasOwn(rootFields, field);
+}
+
+export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError): AuthoredServerInput {
+  const roots: { -readonly [field in keyof AuthoredServerRoots]?: string } = {};
+  for (const [field, kind] of Object.entries(selected.takes.roots)) {
+    if (!rootField(field) || !rootKind(kind, paths)) throw new GatewayError(invalid.code, invalid.message);
+    roots[field] = paths[kind];
+  }
+  const given: Partial<CredentialFunctions> = {};
+  for (const name of selected.takes.credentials) {
+    if (!credentialName(name, credentials)) throw new GatewayError(invalid.code, invalid.message);
+    Object.assign(given, { [name]: credentials[name] });
+  }
+  return { ...roots, corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given } };
+}

@@ -14,7 +14,7 @@ Development starts on macOS, with Windows support later. Third-party MCP server 
 
 The application exposes three tools. `spotultra_status` reports readiness and any setup steps. `spotultra_instructions` provides guidance on the upstream servers. `spotultra_gateway` searches, describes, and calls upstream tools. The gateway ships 15 Microsoft endpoint definitions and checks the described tool schema digest before each call. With `spotultra-data` ready, initial server discovery works offline and needs no Microsoft sign-in.
 
-The authored `spotultra/api-operations` server exposes ten `operation_*` tools through the gateway. It computes plans from the configured corpus when requested. Starting a run recomputes the plan from the same goal and answers, checks its digest, and keeps the account's run state in memory until it expires, is evicted, or the server restarts. See [API operations and planned chains](docs/development/api-operations.md#tools).
+The authored `spotultra/cli` server does the tenant work of the Spotultra CLI, the separate program for developing semantic models and reports locally: its tools take GUIDs, carry their work in the server and save their answers as files the CLI reads ([0026](docs/decisions/0026-cli-server.md)). The authored `spotultra/api-operations` server exposes ten `operation_*` tools through the gateway. It computes plans from the configured corpus when requested. Starting a run recomputes the plan from the same goal and answers, checks its digest, and keeps the account's run state in memory until it expires, is evicted, or the server restarts. See [API operations and planned chains](docs/development/api-operations.md#tools).
 
 Explicit browser sign-in uses MSAL and an OS-protected token cache. A user-owned public-client app is the recommended mode; Microsoft's Azure CLI client identity is an explicitly selected alternative. The application never reuses an `az login` session or falls back to plaintext token storage.
 
@@ -46,12 +46,13 @@ The reference repositories supply context and do not constrain implementation ch
 | [packages/gateway-core/](packages/gateway-core/README.md) | Transport-independent contracts, discovery, and routing. |
 | [packages/upstream-mcp/](packages/upstream-mcp/README.md) | Streamable HTTP clients and connection lifecycle for both upstream categories. |
 | [packages/authentication/](packages/authentication/README.md) | Explicit local browser sign-in, silent token acquisition, and OS-protected persistence. |
-| [packages/servers/](packages/servers/README.md) | Complete Spotultra-authored servers, initially corpus-driven API operations. |
+| [packages/server-core/](packages/server-core/README.md) | The modules the authored servers share: catalog, value sources, executor and storage. |
+| [packages/servers/](packages/servers/README.md) | Complete Spotultra-authored servers: corpus-driven API operations, and the CLI server. |
 | [packages/spotultra-mcp/config/](packages/spotultra-mcp/config/README.md) | Shipped application configuration, separate from source. |
 | [packages/spotultra-mcp/data/](packages/spotultra-mcp/data/README.md) | Shipped upstream definitions and capability catalogs. |
 | [test/](test/README.md) | Reserved repository-level integration and installation verification. |
 | [docs/](docs/README.md) | Architecture, development conventions, and decisions. |
 
-`npm test` builds the application and runs the local regression suite. `npm run check:boundaries` checks declared package dependencies and import boundaries. `npm run check:source` checks authored source for comments. `npm run check:literals` checks `api-operations` source for data literals. See [testing](docs/development/testing.md), [review remediation](docs/development/review-remediation.md), and [limitations](docs/limitations.md) for evidence and the live-service verification boundary.
+`npm test` builds the application and runs the local regression suite. `npm run check:boundaries` checks declared package dependencies and import boundaries. `npm run check:source` checks authored source for comments. `npm run check:literals` checks the source of the authored servers and their shared package for data literals. See [testing](docs/development/testing.md), [review remediation](docs/development/review-remediation.md), and [limitations](docs/limitations.md) for evidence and the live-service verification boundary.
 
 Start with the [architecture documentation](docs/architecture/README.md) and [repository instructions](AGENTS.md).

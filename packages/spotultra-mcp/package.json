@@ -36,12 +36,14 @@
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "ajv": "8.20.0",
-    "ajv-formats": "3.0.1"
+    "ajv-formats": "3.0.1",
+    "undici": "8.13.1"
   },
   "devDependencies": {
     "@spotultra/authentication": "0.0.0",
     "@spotultra/gateway-core": "0.0.0",
-    "@spotultra/upstream-mcp": "0.0.0",
-    "@spotultra/server-api-operations": "0.0.0"
+    "@spotultra/server-api-operations": "0.0.0",
+    "@spotultra/server-cli": "0.0.0",
+    "@spotultra/upstream-mcp": "0.0.0"
   }
 }

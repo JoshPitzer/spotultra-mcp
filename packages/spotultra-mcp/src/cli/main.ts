@@ -6,7 +6,8 @@ import { corpusInspector, createApplication, createLocalAuthentication } from ".
 import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
 import { programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
-import { dataLocationWarning, dataSourceLabel } from "../data/status.js";
+import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
+import { recordTenant } from "../data/tenant.js";
 import { loadConfiguration, loadRuntimeSettings, loadSetupGuidance, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { statusReport } from "../onboarding/state.js";
 import { errorResult } from "../server/create-server.js";
@@ -33,6 +34,7 @@ try {
         servers: Object.keys(settings.authored_servers),
       });
       await saveDataLocation(configuration, reply.data_root);
+      await recordTenant(configuration, reply.data_root, configuration.profile.authentication?.tenant_id);
       const corpus = await setupCorpus({
         data_root: reply.data_root,
         directory: settings.data.corpus_directory,
@@ -69,6 +71,7 @@ try {
           ...(arguments_.resource ? { resource: arguments_.resource } : {}),
         });
         await saveAuthenticationProfile(configuration);
+        await recordTenant(configuration, (await dataLocationState(configuration)).data_root, configuration.authentication.tenant_id);
       } else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
       else reply = await authentication.logout();
       process.stdout.write(`${JSON.stringify(reply, null, 2)}\n`);

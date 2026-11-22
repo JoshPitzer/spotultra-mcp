@@ -1,6 +1,6 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import type { ApiOperationsRuntime } from "../runtime.js";
-import { ApiOperationsError, isObject, type JsonObject } from "@spotultra/server-core";
+import { createApiOperationsRuntime, type ApiOperationsRuntime } from "../runtime.js";
+import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
@@ -47,3 +47,30 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
   }
   return server;
 }
+
+export interface AuthoredServerStart {
+  readonly corpus_root: string;
+  readonly user_root?: string;
+  readonly downloads_root?: string;
+  readonly files_root?: string;
+  readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
+  readonly credentials: OperationCredentialSource;
+}
+
+export interface StartedAuthoredServer {
+  createServer(): McpServer;
+  close(): Promise<void>;
+}
+
+export const apiOperationsServer = Object.freeze({
+  key: identity.key,
+  takes: identity.takes,
+  async start(input: AuthoredServerStart): Promise<StartedAuthoredServer> {
+    const { downloads_root: downloads, ...rest } = input;
+    if (downloads === undefined) throw new ApiOperationsError(errors.roots_missing.code, errors.roots_missing.message);
+    const runtime = await createApiOperationsRuntime({ ...rest, downloads_root: downloads });
+    return Object.freeze({ createServer: () => createApiOperationsServer(runtime), close: () => runtime.close() });
+  },
+  failure: (code: string, message: string): Error => new ApiOperationsError(code, message),
+  reason: (error: unknown): { readonly code: string; readonly message: string } | undefined => error instanceof ApiOperationsError ? { code: error.code, message: error.message } : undefined,
+});

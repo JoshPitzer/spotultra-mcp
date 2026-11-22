@@ -17,6 +17,9 @@
       "path": "packages/servers/api-operations"
     },
     {
+      "path": "packages/servers/cli"
+    },
+    {
       "path": "packages/spotultra-mcp"
     }
   ]

@@ -110,13 +110,31 @@ export interface RuntimeSettings {
     readonly server: { readonly name: string; readonly command: string };
   };
   readonly cli: CliSettings;
+  readonly upstream_transport: { readonly no_time_limit: number };
   readonly authored_host: {
     readonly hostname: string;
     readonly path: string;
     readonly request_max_bytes: number;
     readonly response_max_bytes: number;
-    readonly request_timeout_ms: number;
+    readonly no_time_limit: number;
     readonly shutdown_timeout_ms: number;
+  };
+  readonly cli_install: {
+    readonly scaffold_file: string;
+    readonly encoding: string;
+    readonly messages: { readonly installed: string; readonly not_installed: string };
+  };
+  readonly authored_composition: {
+    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid", { readonly code: string; readonly message: string }>> & {
+      readonly start_failed_host: { readonly code: string; readonly message: string; readonly cause: string };
+      readonly close_incomplete: { readonly message: string };
+    };
+    readonly shared_downloads_root: string;
+    readonly endpoint: string;
+    readonly unbound_port: string;
+    readonly connection_key: string;
+    readonly credential_bytes: number;
+    readonly credential_encoding: string;
   };
   readonly authored_servers: Readonly<Record<string, {
     readonly id: string;

@@ -23,7 +23,8 @@
     "@types/node": "26.6.6",
     "esbuild": "0.28.2",
     "typescript": "7.0.2",
-    "@spotultra/server-api-operations": "0.0.0"
+    "@spotultra/server-api-operations": "0.0.0",
+    "@spotultra/server-cli": "0.0.0"
   },
   "workspaces": [
     "packages/spotultra-mcp",

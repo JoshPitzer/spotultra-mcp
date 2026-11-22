@@ -1,0 +1,15 @@
+{
+  "history_top": 5,
+  "latest_top": 1,
+  "pending_statuses": [
+    "Unknown"
+  ],
+  "request_id_headers": [
+    "x-ms-request-id"
+  ],
+  "error_member": "serviceExceptionJson",
+  "completed_status": "Completed",
+  "status_member": "status",
+  "id_member": "id",
+  "request_id_member": "requestId"
+}

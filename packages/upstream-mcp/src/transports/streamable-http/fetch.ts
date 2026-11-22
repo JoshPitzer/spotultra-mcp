@@ -1,4 +1,5 @@
 import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
+import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
 
 export type PrivateRequestAuthorizer = (target: ResolvedUpstream, signal: AbortSignal) => Promise<string>;
@@ -19,26 +20,16 @@ export function admittedEndpoint(target: ResolvedUpstream, allowedOrigins: Reado
   return endpoint;
 }
 
-function requestDeadline(timeoutMs: number, ...signals: (AbortSignal | undefined)[]): { signal: AbortSignal; clear: () => void } {
-  const timeout = new AbortController();
-  const timer = setTimeout(() => {
-    timeout.abort(new GatewayError("upstream_cancelled", "The upstream request exceeded its configured time limit."));
-  }, timeoutMs);
-  timer.unref();
-  return {
-    signal: AbortSignal.any([timeout.signal, ...signals.filter((signal): signal is AbortSignal => signal !== undefined)]),
-    clear: () => clearTimeout(timer),
-  };
+function requestSignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
+  return AbortSignal.any(signals.filter((signal): signal is AbortSignal => signal !== undefined));
 }
 
-function boundedBody(response: Response, limit: number, signal: AbortSignal, cleanup: () => void): Response {
+function boundedBody(response: Response, limit: number, signal: AbortSignal): Response {
   if (response.body === null) {
-    cleanup();
     return response;
   }
   const length = response.headers.get("content-length");
   if (length !== null && /^\d+$/u.test(length) && Number(length) > limit) {
-    cleanup();
     void response.body.cancel().catch(() => undefined);
     throw new GatewayError("upstream_response_too_large", "The upstream HTTP response exceeded its configured byte limit.");
   }
@@ -48,7 +39,6 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal, cle
   let onAbort: (() => void) | undefined;
   const finish = (): void => {
     closed = true;
-    cleanup();
     if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
   };
   const body = new ReadableStream<Uint8Array>({
@@ -105,58 +95,51 @@ export function createUpstreamFetch(input: {
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
   readonly limits: UpstreamLimits;
+  readonly dispatcher: Agent;
   readonly lifetime: AbortSignal;
 }): typeof fetch {
+  const dispatcher = input.dispatcher;
   return async (request, init) => {
     const requestUrl = request instanceof Request ? new URL(request.url) : new URL(String(request));
     if (requestUrl.href !== input.endpoint.href) {
       throw new GatewayError("upstream_endpoint_refused", "The MCP transport attempted to leave its configured endpoint.");
     }
-    const deadline = requestDeadline(input.limits.request_timeout_ms, input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined);
-    const signal = deadline.signal;
-    try {
-      const headers = new Headers(request instanceof Request ? request.headers : undefined);
-      new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-      headers.delete("authorization");
-      headers.delete("proxy-authorization");
-      headers.delete("cookie");
-      if (input.target.definition.kind === "spotultra") {
-        if (input.target.definition.resource !== null) {
-          throw new GatewayError("upstream_credential_binding_refused", "Microsoft access tokens must not be forwarded to a private authored-server endpoint.");
-        }
-        if (input.authorize_private_request === undefined) {
-          throw new GatewayError("upstream_private_auth_required", "Private authored-server authentication has not been configured.");
-        }
-        let token: string;
-        try {
-          token = await abortable(input.authorize_private_request(input.target, signal), signal);
-        } catch (error) {
-          if (error instanceof GatewayError) throw error;
-          if (signal.aborted) throw new GatewayError("upstream_cancelled", "The private upstream request was cancelled or exceeded its time limit.");
-          throw new GatewayError("upstream_private_auth_unavailable", "Private authored-server authentication could not be established.");
-        }
-        if (typeof token !== "string" || token.length === 0 || token.length > 4096 || !/^[A-Za-z0-9._~+\/-]+=*$/u.test(token)) {
-          throw new GatewayError("upstream_private_auth_invalid", "Private authored-server authentication returned an invalid credential.");
-        }
-        headers.set("authorization", `Bearer ${token}`);
-      } else if (input.target.definition.resource !== null) {
-        const token = await abortable(input.credentials.acquire(input.target.definition.resource, signal), signal);
-        headers.set("authorization", `Bearer ${token}`);
+    const signal = requestSignal(input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined);
+    const headers = new Headers(request instanceof Request ? request.headers : undefined);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    headers.delete("authorization");
+    headers.delete("proxy-authorization");
+    headers.delete("cookie");
+    if (input.target.definition.kind === "spotultra") {
+      if (input.target.definition.resource !== null) {
+        throw new GatewayError("upstream_credential_binding_refused", "Microsoft access tokens must not be forwarded to a private authored-server endpoint.");
       }
-      signal.throwIfAborted();
-      const response = await abortable(fetch(request, { ...init, headers, signal, redirect: "error", credentials: "omit" }), signal);
-      if (response.url !== "" && new URL(response.url).href !== input.endpoint.href) {
-        await response.body?.cancel().catch(() => undefined);
-        throw new GatewayError("upstream_endpoint_refused", "The upstream response came from another endpoint.");
+      if (input.authorize_private_request === undefined) {
+        throw new GatewayError("upstream_private_auth_required", "Private authored-server authentication has not been configured.");
       }
-      signal.throwIfAborted();
-      const method = (init?.method ?? (request instanceof Request ? request.method : "GET")).toUpperCase();
-      const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-      if (method === "GET" && response.ok && contentType === "text/event-stream") deadline.clear();
-      return boundedBody(response, input.limits.response_max_bytes, signal, deadline.clear);
-    } catch (error) {
-      deadline.clear();
-      throw error;
+      let token: string;
+      try {
+        token = await abortable(input.authorize_private_request(input.target, signal), signal);
+      } catch (error) {
+        if (error instanceof GatewayError) throw error;
+        if (signal.aborted) throw new GatewayError("upstream_cancelled", "The private upstream request was cancelled or exceeded its time limit.");
+        throw new GatewayError("upstream_private_auth_unavailable", "Private authored-server authentication could not be established.");
+      }
+      if (typeof token !== "string" || token.length === 0 || token.length > 4096 || !/^[A-Za-z0-9._~+\/-]+=*$/u.test(token)) {
+        throw new GatewayError("upstream_private_auth_invalid", "Private authored-server authentication returned an invalid credential.");
+      }
+      headers.set("authorization", `Bearer ${token}`);
+    } else if (input.target.definition.resource !== null) {
+      const token = await abortable(input.credentials.acquire(input.target.definition.resource, signal), signal);
+      headers.set("authorization", `Bearer ${token}`);
     }
+    signal.throwIfAborted();
+    const response = await abortable(fetch(request, { ...init, headers, signal, redirect: "error", credentials: "omit", dispatcher } as RequestInit), signal);
+    if (response.url !== "" && new URL(response.url).href !== input.endpoint.href) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new GatewayError("upstream_endpoint_refused", "The upstream response came from another endpoint.");
+    }
+    signal.throwIfAborted();
+    return boundedBody(response, input.limits.response_max_bytes, signal);
   };
 }

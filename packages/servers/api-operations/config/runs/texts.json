@@ -27,7 +27,6 @@
     " satisfy the stated conditions, so nothing was sent.",
     ""
   ],
-  "record_batch_pause": "Paused at a record batch boundary. Continue this run to process the next batch. No earlier writes are resent.",
   "record_review_changed": "The request or its target evidence changed after review. The request was not sent.",
   "requires_excluded": [
     "Records left out because the operation accepts only records whose ",
@@ -69,10 +68,6 @@
     "Paused for throttling: the service asked to wait ",
     " ms."
   ],
-  "read_budget": [
-    "Paused after reading ",
-    " lists in this call, the most one call reads. Continue the run to go on: lists already read are not read again. A condition on a list read for each record costs one read per record."
-  ],
   "child_list_unreadable": [
     "The list read for each record by the condition ",
     " is not part of this plan, so no record can be tested against it. Nothing was concluded from it; plan again."
@@ -96,8 +91,6 @@
     "), so the condition on it could not be checked for that record: ",
     " If the list does not apply to that kind of record, state the condition only for records it applies to, or leave it out."
   ],
-  "file_inventory_pause": "Paused while checking the staged selection. Continue this run to scan more entries.",
-  "file_batch_pause": "Paused at a file batch boundary. Continue this run to process the next batch. No earlier writes are resent.",
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
   "not_sent_limit": [
@@ -381,16 +374,12 @@
     ", asking to wait ",
     " ms"
   ],
-  "list_incomplete_remedy": [
-    " This run cannot continue past this stop: narrow the request with a condition the list can filter on, or plan and run it again later. A throttled page is retried up to ",
-    " times, each after the wait Microsoft asks for, before the run pauses instead."
-  ],
+  "list_incomplete_remedy": " This run cannot continue past this stop: narrow the request with a condition the list can filter on, or plan and run it again later.",
   "stop_reasons": {
     "page_refused": "Microsoft refused a later page",
     "page_unavailable": "a later page could not be fetched",
     "max_items": "the limit on records one read may return was reached",
     "max_pages": "the limit on pages one read may follow was reached",
-    "time_limit": "the time limit for one read was reached",
     "aggregate_limit": "the size limit for one read was reached",
     "unknown": "the reason was not reported"
   },
@@ -400,30 +389,6 @@
     " records more than once (same ID); each is used once."
   ],
   "no_code": "none given",
-  "throttled_attempt": [
-    "Paused for throttling: ",
-    " answered HTTP 429; attempt ",
-    " of ",
-    " follows after the ",
-    " ms Microsoft asked for."
-  ],
-  "throttled_page_wait": [
-    "Paused for throttling: ",
-    " refused page ",
-    " with HTTP 429 (wait ",
-    "); that page was read again after ",
-    " ms, keeping the pages already read."
-  ],
-  "throttled_stop": [
-    "Microsoft is throttling reads of ",
-    ": it answered HTTP ",
-    ", code ",
-    "",
-    ". ",
-    " pages and ",
-    " records had been read, so nothing was concluded and nothing was sent. The run is paused, not ended: continue it (operation_run with its run_id and continue: true) after ",
-    ", and the list is read again from the start."
-  ],
   "read_failed": [
     "Reading ",
     " failed: HTTP ",
@@ -435,11 +400,6 @@
     ": ",
     ""
   ],
-  "wait_stated": [
-    "the ",
-    " ms Microsoft asked for"
-  ],
-  "wait_unstated": "a short wait",
   "caller_scope_of": [
     "Only the records of ",
     " that the signed-in account can access were read."

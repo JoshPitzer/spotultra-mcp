@@ -104,22 +104,6 @@ export function active(signal?: AbortSignal): void {
   if (signal?.aborted) throw new LifecycleError(errors.operation_aborted);
 }
 
-export function deadlineSignal(signal: AbortSignal | undefined, remaining: number): AbortSignal {
-  active(signal);
-  if (!Number.isFinite(remaining) || remaining <= 0) throw new LifecycleError(errors.lifecycle_deadline_exceeded);
-  const deadline = AbortSignal.timeout(Math.ceil(remaining));
-  return signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
-}
-
-export function clock(services: LifecycleServices): () => number {
-  const source = services.now ?? (() => performance.now());
-  return () => {
-    const value = source();
-    if (!Number.isFinite(value) || value < 0) throw new LifecycleError(errors.invalid_lifecycle_clock);
-    return value;
-  };
-}
-
 export async function pause(milliseconds: number, services: LifecycleServices): Promise<void> {
   active(services.signal);
   if (services.sleep !== undefined) await services.sleep(milliseconds, services.signal);
@@ -136,10 +120,10 @@ export function statedWait(response: LifecycleResponse, limits: LifecycleLimits,
   return Number.isSafeInteger(stated) ? Math.max(limits.min_delay_ms, stated) : limits.default_delay_ms;
 }
 
-export function throttleWait(response: LifecycleResponse, limits: LifecycleLimits, name: string, remaining: number): number | undefined {
-  if (response.status !== timing.throttled_status) return undefined;
-  const wait = statedWait(response, limits, name);
-  return wait <= Math.min(limits.max_throttle_wait_ms ?? 0, remaining) ? wait : undefined;
+export function statedThrottle(status: number, text: string | null | undefined): number | undefined {
+  if (status !== timing.throttled_status || typeof text !== "string" || !retryAfterSeconds.test(text)) return undefined;
+  const wait = Number(text) * timing.milliseconds_per_second;
+  return Number.isSafeInteger(wait) ? wait : undefined;
 }
 
 export function delay(response: LifecycleResponse, limits: LifecycleLimits, name: string): number {

@@ -7,4 +7,4 @@ Needed only when Spotultra MCP is not yet registered in the user's MCP client. I
 5. Tell the user to restart the MCP client, or start a new session in it. A session that was already running does not see the new server.
 6. After the restart the server offers three tools. Calling `spotultra_status` confirms the registration works; `spotultra_instructions` then explains how to use the servers behind the gateway.
 
-Next: `setup/finish`.
+Next: `setup/cli`.

@@ -49,7 +49,7 @@ spotultra-mcp/
     decisions/
 ```
 
-`packages/servers/api-operations/` implements the first authored server. Additional named server workspaces retain the same ownership model. `packages/server-core/` holds the modules the authored servers share. User-owned definitions and runtime state live outside the installed artifact and are not represented as tracked runtime directories here.
+`packages/servers/api-operations/` implements the first authored server. Additional named server workspaces retain the same ownership model. `packages/servers/cli/` implements the second, the tenant work of the Spotultra CLI ([0026](../decisions/0026-cli-server.md)). `packages/server-core/` holds the modules the authored servers share. User-owned definitions and runtime state live outside the installed artifact and are not represented as tracked runtime directories here.
 
 ## Architecture documentation
 

@@ -1,0 +1,30 @@
+{
+  "days": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "default_time": "06:30",
+  "default_days": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday"
+  ],
+  "time": {
+    "source": "^(?:[01]\\d|2[0-3]):(?:00|30)$",
+    "flags": "u"
+  },
+  "members": {
+    "days": "days",
+    "times": "times",
+    "enabled": "enabled",
+    "timezone": "localTimeZoneId",
+    "notify": "notifyOption"
+  }
+}

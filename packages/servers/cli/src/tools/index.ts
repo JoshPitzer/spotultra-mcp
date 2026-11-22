@@ -1,0 +1,29 @@
+import type { ToolWork } from "../work/steps.js";
+import { bindConnections, settleBind } from "./bind.js";
+import { deleteModel, settleDelete } from "./delete.js";
+import { deployItem, settleDeploy } from "./deploy.js";
+import { readModelShape, runQueries } from "./queries.js";
+import { readConnections, readDataSources, readModel, readRefreshHistory, readRefreshSchedule, readReport, readWorkspace } from "./reads.js";
+import { refreshModel, settleRefresh } from "./refresh.js";
+import { configureSchedule, scheduleOf, settleSchedule } from "./schedule.js";
+
+export interface ToolHandlers extends ToolWork {
+  readonly check?: (args: Readonly<Record<string, unknown>>) => void;
+}
+
+export const toolHandlers: Readonly<Record<string, ToolHandlers>> = {
+  read_workspace: { work: readWorkspace, reads: true },
+  read_connections: { work: readConnections, reads: true },
+  read_model_shape: { work: readModelShape, reads: true },
+  run_queries: { work: runQueries, reads: true },
+  read_data_sources: { work: readDataSources, reads: true },
+  read_refresh_history: { work: readRefreshHistory, reads: true },
+  read_refresh_schedule: { work: readRefreshSchedule, reads: true },
+  read_model: { work: readModel, reads: true },
+  read_report: { work: readReport, reads: true },
+  deploy_item: { work: deployItem, settle: settleDeploy, reads: false },
+  bind_connections: { work: bindConnections, settle: settleBind, reads: false },
+  refresh_model: { work: refreshModel, settle: settleRefresh, reads: false },
+  configure_refresh_schedule: { work: configureSchedule, settle: settleSchedule, reads: false, check: (args) => { scheduleOf(args as never); } },
+  delete_model: { work: deleteModel, settle: settleDelete, reads: false },
+};

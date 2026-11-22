@@ -45,7 +45,6 @@ export interface ProviderPolicy {
 export interface OperationExecutorLimits {
   readonly enum_max_bytes: number;
   readonly value_directory_max_bytes: number;
-  readonly request_timeout_ms: number;
   readonly response_max_bytes: number;
   readonly request_max_bytes: number;
   readonly result_max_bytes: number;
@@ -182,7 +181,6 @@ export interface InvocationOutcome {
   readonly continuation?: InvocationContinuation;
   readonly read_stop?: ReadStop;
   readonly pages?: number;
-  readonly throttle_waits?: readonly { readonly page: number; readonly wait_ms: number }[];
 }
 
 export interface ReadStop {

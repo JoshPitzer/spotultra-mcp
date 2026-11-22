@@ -2,7 +2,7 @@ import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { ConcurrencyInput, LifecycleRequest } from "./types.js";
-import { active, boundedText, deadlineSignal, header, LifecycleError, readPath, setPath, withBody } from "./support.js";
+import { active, boundedText, header, LifecycleError, readPath, setPath, withBody } from "./support.js";
 import { linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors } = lifecycleConfig;
@@ -23,7 +23,7 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
   const request = await input.compose(operation, values);
   if (request.method !== shared.http.methods.get) throw new LifecycleError(errors.invalid_linked_read_contract);
   active(input.signal);
-  const response = await input.dispatch(request, deadlineSignal(input.signal, input.limits.max_duration_ms));
+  const response = await input.dispatch(request, input.signal);
   active(input.signal);
   if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === "terminal")) throw new LifecycleError(errors.precondition_read_refused);
   const etag = policy.read.etag.source === "header" ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;

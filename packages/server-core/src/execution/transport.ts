@@ -1,4 +1,6 @@
-import { type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
+import { Agent } from "undici";
+import { setTimeout as wait } from "node:timers/promises";
+import { statedThrottle, type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
 import type { OperationExecutorInput, OperationExecutorLimits, ProviderPolicy } from "../ports/index.js";
 import type { StreamedBody } from "../requests/index.js";
 import { requestsConfig } from "../requests/config.js";
@@ -14,6 +16,7 @@ import type { ResponseOverlay } from "./wire.js";
 
 const codes = executionConfig.codes;
 const transport = executionConfig.transport;
+const dispatcher = new Agent({ headersTimeout: transport.no_time_limit, bodyTimeout: transport.no_time_limit });
 const http = shared.http;
 const unsafeUrl = pattern(shared.patterns.unsafe_url_characters);
 const lineBreak = pattern(shared.patterns.line_break);
@@ -167,9 +170,9 @@ async function* verifiedBlocks(chunks: AsyncIterable<Uint8Array>, size: number, 
   if (block.byteLength) yield block;
 }
 
-async function* fileBody(input: OperationExecutorInput, body: StreamedBody, sending: Sending, touch: () => void, signal: AbortSignal): AsyncGenerator<Uint8Array> {
+async function* fileBody(input: OperationExecutorInput, body: StreamedBody, sending: Sending, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   for (const part of body.parts) {
-    if (part instanceof Uint8Array) { touch(); sending.bytes += part.byteLength; yield part; continue; }
+    if (part instanceof Uint8Array) { sending.bytes += part.byteLength; yield part; continue; }
     const digest = runningDigest();
     const writing = contentWriter(part.written);
     let read = 0;
@@ -181,13 +184,12 @@ async function* fileBody(input: OperationExecutorInput, body: StreamedBody, send
         read += chunk.byteLength;
         if (read > part.bytes) changed(sending);
         digest.update(chunk);
-        if (last?.byteLength) { touch(); sending.bytes += last.byteLength; yield last; }
+        if (last?.byteLength) { sending.bytes += last.byteLength; yield last; }
         last = writing.push(chunk).wire;
       }
       last = Buffer.concat([last ?? new Uint8Array(), writing.end().wire]);
     } catch (error) { if (signal.aborted) throw error; changed(sending); }
     if (read !== part.bytes || digest.hex() !== part.sha256) changed(sending);
-    touch();
     if (last.byteLength) { sending.bytes += last.byteLength; yield last; }
   }
 }
@@ -211,18 +213,6 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   }
 }
 
-function idle(milliseconds: number): { readonly signal: AbortSignal; touch(): void } {
-  const control = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  const touch = (): void => {
-    clearTimeout(timer);
-    timer = setTimeout(() => control.abort(), milliseconds);
-    timer.unref();
-  };
-  touch();
-  return { signal: control.signal, touch };
-}
-
 export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
@@ -230,7 +220,18 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     if (!matches.length || matches.some((provider) => provider.resource !== matches[0]!.resource)) throw new OperationExecutorError(codes.endpoint_refused);
     return matches[0]!;
   }
-  return async function dispatch(request: LifecycleRequest, signal?: AbortSignal, overlay: ResponseOverlay = {}): Promise<TransportResponse> {
+  const sleep = input.sleep ?? ((milliseconds: number, cancel?: AbortSignal) => wait(milliseconds, undefined, cancel === undefined ? {} : { signal: cancel }));
+  async function dispatch(request: LifecycleRequest, signal?: AbortSignal, overlay: ResponseOverlay = {}): Promise<TransportResponse> {
+    for (;;) {
+      const response = await once(request, signal, overlay);
+      const stated = statedThrottle(response.status, response.headers[http.headers.retry_after]);
+      if (stated === undefined) return response;
+      try { await sleep(stated, signal); }
+      catch { throw new OperationExecutorError(codes.timeout_or_cancelled, { request_attempted: true }); }
+    }
+  }
+  return dispatch;
+  async function once(request: LifecycleRequest, signal?: AbortSignal, overlay: ResponseOverlay = {}): Promise<TransportResponse> {
     active(signal);
     const url = new URL(request.url);
     if (url.protocol !== http.scheme || url.username || url.password || url.hash || unsafeUrl.test(request.url)) throw new OperationExecutorError(codes.endpoint_refused);
@@ -276,23 +277,21 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const memory = streamed === undefined ? body === undefined ? 0 : Buffer.byteLength(body as string | Uint8Array) : streamed.parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : 0), 0);
     if (memory > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
     if (streamed !== undefined) await unchanged(input, streamed);
-    const waiting = streamed === undefined ? undefined : idle(input.limits.request_timeout_ms);
     const sending: Sending = { changed: false, bytes: 0 };
-    const timeout = waiting?.signal ?? AbortSignal.timeout(input.limits.request_timeout_ms);
-    const bounds = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const bounds = AbortSignal.any(signal ? [signal] : []);
     active(bounds);
     const control = new AbortController();
     const stop = () => control.abort(bounds.reason);
     bounds.onabort = stop;
     const deadline = control.signal;
-    const source = streamed !== undefined && waiting !== undefined ? fileBody(input, streamed, sending, waiting.touch, deadline) : undefined;
+    const source = streamed !== undefined ? fileBody(input, streamed, sending, deadline) : undefined;
     let response: Response;
     observation.attempted += 1;
     try {
       const content = source !== undefined ? { body: streamOf(source), duplex: transport.stream_duplex }
         : body === undefined ? {} : { body: typeof body === "string" ? body : Buffer.from(body as Uint8Array) };
-      response = await fetcher(url, { method: request.method, headers, redirect, signal: deadline, ...content } as RequestInit);
-      waiting?.touch();
+      const sent: RequestInit & { readonly dispatcher: Agent } = { method: request.method, headers, redirect, signal: deadline, dispatcher, ...content } as RequestInit & { readonly dispatcher: Agent };
+      response = await fetcher(url, sent);
     } catch {
       if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
       throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== "GET" && request.method !== "HEAD" });
@@ -333,5 +332,5 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       if (failed) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
       throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
     }
-  };
+  }
 }

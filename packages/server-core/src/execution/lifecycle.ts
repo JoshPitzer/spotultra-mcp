@@ -50,7 +50,7 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
   }
   const shared = {
     contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
-    limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.now ? { now: input.now } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
+    limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
   };
   if (variant.lifecycle.kind === "fabric_core_lro") {
     const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];

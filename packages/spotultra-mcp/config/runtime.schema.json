@@ -5,6 +5,7 @@
     "instructions",
     "tool",
     "gateway_limits",
+    "upstream_transport",
     "upstream_limits",
     "profile_max_bytes",
     "default_auth_mode",
@@ -18,6 +19,8 @@
     "stdio",
     "data",
     "authored_host",
+    "cli_install",
+    "authored_composition",
     "authored_servers",
     "data_messages",
     "downloads_notice",
@@ -123,12 +126,25 @@
         }
       }
     },
+    "upstream_transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "no_time_limit"
+      ],
+      "properties": {
+        "no_time_limit": {
+          "type": "integer",
+          "const": 0
+        }
+      }
+    },
     "upstream_limits": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "connect_timeout_ms",
-        "request_timeout_ms",
+        "client_library_longest_timer_ms",
         "response_max_bytes",
         "max_catalog_pages",
         "max_tools",
@@ -142,10 +158,9 @@
           "minimum": 1,
           "maximum": 9007199254740991
         },
-        "request_timeout_ms": {
+        "client_library_longest_timer_ms": {
           "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
+          "const": 2147483647
         },
         "response_max_bytes": {
           "type": "integer",
@@ -655,7 +670,10 @@
         "servers_directory",
         "downloads_directory",
         "files_directory",
-        "corpus_directory"
+        "corpus_directory",
+        "catalog_directory",
+        "tenant_file",
+        "tenant_key"
       ],
       "properties": {
         "directory": {
@@ -681,6 +699,18 @@
         "corpus_directory": {
           "type": "string",
           "pattern": "^[_a-z][a-z0-9._-]*$"
+        },
+        "catalog_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "tenant_file": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*\\.json$"
+        },
+        "tenant_key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
         }
       }
     },
@@ -800,7 +830,7 @@
         "path",
         "request_max_bytes",
         "response_max_bytes",
-        "request_timeout_ms",
+        "no_time_limit",
         "shutdown_timeout_ms"
       ],
       "properties": {
@@ -821,15 +851,368 @@
           "minimum": 1,
           "maximum": 9007199254740991
         },
-        "request_timeout_ms": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
         "shutdown_timeout_ms": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "no_time_limit": {
+          "type": "integer",
+          "const": 0
+        }
+      }
+    },
+    "cli_install": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scaffold_file",
+        "encoding",
+        "messages"
+      ],
+      "properties": {
+        "scaffold_file": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*\\.json$"
+        },
+        "encoding": {
+          "type": "string",
+          "const": "utf8"
+        },
+        "messages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "installed",
+            "not_installed"
+          ],
+          "properties": {
+            "installed": {
+              "type": "string",
+              "minLength": 1
+            },
+            "not_installed": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "authored_composition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "errors",
+        "shared_downloads_root",
+        "endpoint",
+        "unbound_port",
+        "connection_key",
+        "credential_bytes",
+        "credential_encoding"
+      ],
+      "properties": {
+        "errors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "not_enabled",
+            "no_factory",
+            "no_authority",
+            "closing",
+            "identity_unavailable",
+            "account_changed",
+            "account_changed_during_token",
+            "account_changed_for_application",
+            "account_changed_during_application_token",
+            "application_tenant_mismatch",
+            "start_failed",
+            "takes_invalid",
+            "start_failed_host",
+            "close_incomplete"
+          ],
+          "properties": {
+            "not_enabled": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "no_factory": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "no_authority": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "closing": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "identity_unavailable": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "account_changed": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "account_changed_during_token": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "account_changed_for_application": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "account_changed_during_application_token": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "application_tenant_mismatch": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "start_failed": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "takes_invalid": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "start_failed_host": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message",
+                "cause"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cause": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                }
+              }
+            },
+            "close_incomplete": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "shared_downloads_root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unbound_port": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "connection_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "credential_bytes": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 4096
+        },
+        "credential_encoding": {
+          "type": "string",
+          "enum": [
+            "hex",
+            "base64url"
+          ]
         }
       }
     },

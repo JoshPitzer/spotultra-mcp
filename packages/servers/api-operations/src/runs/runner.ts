@@ -16,14 +16,14 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "record_condition_ambiguous" | "read_budget" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
+  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "record_condition_ambiguous" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
 
 type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
 
 type ProjectionKey = "select" | "max_items" | "max_bytes";
 
 const runModes: readonly RunMode[] = ["answers", "confirm", "continue", "discard", "read"];
-const pausing: readonly StopReason[] = ["paused", "read_budget"];
+const pausing: readonly StopReason[] = ["paused"];
 const unfitted: readonly string[] = limits.stated_bindings;
 const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
@@ -121,19 +121,15 @@ async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise
 }
 
 class Execution {
-  private readonly deadline: number;
   private nextWriteAt = 0;
   private rehearsing = false;
   private unrehearsed = false;
   private readonly stoodIn = new Set<string>();
-  private listReads = 0;
   private readonly allowed = new Map<number, readonly JsonValue[]>();
   private readonly waits = new Map<string, readonly string[]>();
   private readonly forms = new Map<string, PlanningForm>();
 
-  constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>) {
-    this.deadline = now() + limits.call_budget_ms;
-  }
+  constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>) {}
 
   private get plan(): Plan {
     return this.run.plan;
@@ -242,7 +238,7 @@ class Execution {
   private async compose(operation: string, values: Readonly<Record<string, unknown>>, record = "", reviewKey?: string, expectedFile?: LocalFile): Promise<ComposedInvocation> {
     const entry = this.deps.corpus.operation(operation)!;
     const stage = reviewKey === undefined ? undefined : this.run.fileRun ?? this.run.recordRun;
-    const withinBudget = (): boolean => !this.signal.aborted && this.now() <= this.deadline;
+    const withinBudget = (): boolean => !this.signal.aborted;
     const current = stage?.preparing;
     if (stage !== undefined) {
       this.workBudget();
@@ -283,7 +279,7 @@ class Execution {
     let held = false;
     let rereads = 0;
     try {
-      for (let attempt = 0; ; attempt += 1) {
+      for (;;) {
         const outcome = await this.deps.invoker.send(composed, this.context, this.signal, { read_limits: limits.read_limits, ...(project ? { project: this.run.projection } : {}) });
         held = outcome.continuation !== undefined;
         if (composed.effect === "read" && outcome.error?.body_unreadable === true && rereads < limits.unreadable_read_retries) {
@@ -291,12 +287,7 @@ class Execution {
           this.run.notes.push(interleave(texts.unreadable_reread, [operation]));
           continue;
         }
-        if (outcome.status !== "throttled" || attempt >= limits.throttle_max_retries) return outcome;
-        const wait = outcome.retry_after_ms ?? limits.throttle_max_wait_ms;
-        if (wait > limits.throttle_max_wait_ms || this.now() + wait > this.deadline) throw this.throttlePause(operation, outcome);
-        const retry = attempt + 1;
-        this.run.notes.push(interleave(texts.throttled_attempt, [operation, String(retry + 1), String(limits.throttle_max_retries + 1), String(wait)]));
-        await this.sleep(wait, this.signal);
+        return outcome;
       }
     } finally { if (!held) this.deps.invoker.release(composed); }
   }
@@ -339,7 +330,7 @@ class Execution {
   }
 
   private async kinBase(report: KinReport, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
-    if (this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+    if (this.signal.aborted) throw new RunStop("paused", texts.budget_pause);
     const values = assemble(combo, await this.slots(operation));
     const key = canonical([operation, values]);
     const known = this.run.kinFailures.get(key);
@@ -454,8 +445,6 @@ class Execution {
     const key = canonical([operation, values]);
     const cached = this.run.reads.get(key);
     if (cached !== undefined) return cached;
-    if (this.listReads >= limits.max_list_reads) throw new RunStop("read_budget", interleave(texts.read_budget, [String(this.listReads)]), undefined, undefined, { lists_read: this.listReads, limit: limits.max_list_reads, resumable: true });
-    this.listReads += 1;
     let all: unknown[] = [];
     let complete = true;
     let pages = 0;
@@ -469,7 +458,6 @@ class Execution {
       for (;;) {
         if (saved !== undefined) this.workBudget();
         const outcome = await this.read(operation, { ...values, ...assemble([{ member: paging.top, value: size }, { member: paging.skip, value: progress.skip }], await this.slots(operation)) }, false);
-        if (outcome.status === "throttled") throw this.throttlePause(operation, outcome, records, progress.pages, progress.records.length);
         if (outcome.status !== "completed") throw this.failure(operation, outcome);
         if (outcome.http_status !== undefined) progress.status = outcome.http_status;
         const page = recordsOf(outcome.body, records) ?? [];
@@ -489,8 +477,6 @@ class Execution {
       saved?.delete(key);
     } else {
       const outcome = await this.read(operation, values, false);
-      (outcome.throttle_waits ?? []).forEach((wait, index) => this.run.notes.push(interleave(texts.throttled_page_wait, [operation, String(wait.page), String(index + 1), String(wait.wait_ms)])));
-      if (outcome.status === "throttled" || outcome.status === "in_progress" && outcome.read_stop?.throttled === true) throw this.throttlePause(operation, outcome, records);
       if (outcome.status !== "completed" && outcome.status !== "in_progress") throw this.failure(operation, outcome);
       status = outcome.http_status;
       for (const record of recordsOf(outcome.body, records) ?? []) all.push(record);
@@ -516,18 +502,6 @@ class Execution {
   private failure(operation: string, outcome: InvocationOutcome): RunStop {
     const answer = this.answer(operation, outcome, outcome.error ?? {});
     return new RunStop(outcome.status, interleave(texts.read_failed, [operation, answer.http, answer.code, answer.message]), undefined, outcome, { ...answer.facts, resumable: false });
-  }
-
-  private throttlePause(operation: string, outcome: InvocationOutcome, records?: string, pagesRead?: number, recordsRead?: number): RunStop {
-    const stop = outcome.read_stop;
-    const answer = this.answer(operation, outcome, stop?.page_error ?? outcome.error ?? {});
-    const wait = stop?.retry_after_ms ?? outcome.retry_after_ms;
-    const pages = pagesRead ?? stop?.pages ?? 0;
-    const read = recordsRead ?? (records === undefined || outcome.status !== "in_progress" ? 0 : (recordsOf(outcome.body, records) ?? []).length);
-    const after = wait === undefined ? texts.wait_unstated : interleave(texts.wait_stated, [String(wait)]);
-    return new RunStop("paused", interleave(texts.throttled_stop, [operation, answer.http, answer.code, answer.message, String(pages), String(read), after]), undefined, outcome, {
-      ...answer.facts, pages_read: pages, records_read: read, ...(wait === undefined ? {} : { retry_after_ms: wait }), resumable: true,
-    });
   }
 
   private async slots(operation: string): Promise<ReadonlySet<string>> {
@@ -899,7 +873,7 @@ class Execution {
     const httpStatus = typeof error?.http_status === "number" ? String(error.http_status) : undefined;
     const code = typeof error?.error_code === "string" || typeof error?.error_code === "number" ? String(error.error_code) : typeof error?.code === "string" ? error.code : texts.no_code;
     const answer = httpStatus === undefined ? "" : interleave(texts.page_answer, [httpStatus, code, stop?.retry_after_ms === undefined ? "" : interleave(texts.retry_after, [String(stop.retry_after_ms)])]);
-    return new RunStop("list_incomplete", interleave(texts.list_incomplete, [collection, reason, String(read.pages), String(read.records.length)]) + answer + interleave(texts.list_incomplete_remedy, [String(limits.read_limits.page_throttle_retries)]), undefined, undefined, {
+    return new RunStop("list_incomplete", interleave(texts.list_incomplete, [collection, reason, String(read.pages), String(read.records.length)]) + answer + texts.list_incomplete_remedy, undefined, undefined, {
       list: collection, stop_reason: stop?.reason ?? null, pages_read: read.pages, records_read: read.records.length,
       ...(httpStatus === undefined ? {} : { http_status: Number(httpStatus) }), ...(error?.error_code === undefined ? {} : { error_code: code }), ...(stop?.retry_after_ms === undefined ? {} : { retry_after_ms: stop.retry_after_ms }), resumable: false,
     });
@@ -1106,12 +1080,8 @@ class Execution {
       cursor: 0, owners: [], reads: [], readFor: [], found: { records: [], where: [], undecided: [], excluded: [] },
     };
     const { owners, reads, readFor, found } = progress;
-    let work = 0;
-    const bounded = this.tracksRecordSelection();
     for (; progress.cursor < selected.records.length; progress.cursor += 1) {
       this.workBudget();
-      if (bounded && work >= limits.record_batch.work_items) throw new RunStop("paused", texts.record_batch_pause);
-      work += 1;
       const index = progress.cursor;
       const record = selected.records[index];
       const owner: OuterRecord = { record, identity: selected.identities[index]!, name: selected.names[index] ?? "" };
@@ -1295,13 +1265,12 @@ class Execution {
   }
 
   private workBudget(): void {
-    if (this.signal.aborted || this.now() > this.deadline) throw new RunStop("paused", texts.budget_pause);
+    if (this.signal.aborted) throw new RunStop("paused", texts.budget_pause);
   }
 
   private async inventoryFiles(files: FileRun, named: FileSet): Promise<void> {
     const inventory = files.inventory!;
-    for (let seen = 0; ; seen += 1) {
-      if (seen >= limits.file_batch.inventory_entries) throw new RunStop("paused", texts.file_inventory_pause);
+    for (;;) {
       this.workBudget();
       const next = await inventory.scan.next().catch((error: unknown) => {
         throw new RunStop("files_unavailable", error instanceof ApiOperationsError ? error.message : texts.files_unavailable);
@@ -1367,7 +1336,7 @@ class Execution {
         clearFileStage(files);
         files.onceDone = true;
       }
-      if (files.cursor < items.length) {
+      while (files.cursor < items.length) {
         if (files.batchEnd <= files.cursor) files.batchEnd = this.batchEnd(items, files.cursor, goals);
         while (files.cursor < files.batchEnd) {
           this.workBudget();
@@ -1380,7 +1349,6 @@ class Execution {
           }
           files.cursor += 1;
         }
-        if (files.cursor < items.length) throw new RunStop("paused", texts.file_batch_pause);
       }
       if (files.phase === "review") {
         if (files.reviewed.length) { this.confirmReviewed(files); return; }
@@ -1457,7 +1425,6 @@ class Execution {
     const once = this.plan.set?.once?.length && items.some((item) => item.withheld === undefined) ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
     this.run.status = "paused";
     this.nextWriteAt = stage.nextWriteAt;
-    let work = 0;
     try {
       for (;;) {
         const onceStage = once !== undefined && !stage.onceDone;
@@ -1465,8 +1432,6 @@ class Execution {
         while (stage.cursor < current.length) {
           this.workBudget();
           const item = current[stage.cursor]!;
-          const cost = item.batch?.records.length ?? 1;
-          if (work > 0 && work + cost > limits.record_batch.work_items) throw new RunStop("paused", texts.record_batch_pause);
           try {
             if (await this.walkRange(goals, [item], once, stage) === undefined) return;
             if (stage.phase === "send") {
@@ -1479,7 +1444,6 @@ class Execution {
               }
             }
           } finally { if (!onceStage) stage.changedItems.add(item); }
-          work += cost;
           stage.cursor += 1;
         }
         this.ownSelections(goals, onceStage ? current : once === undefined ? items : [once, ...items]);
@@ -1809,7 +1773,7 @@ class Execution {
           this.run.sent = true;
           this.run.confirmed.delete(key);
           if (stage === undefined || outcome.continuation === undefined) this.deps.invoker.release(composed);
-          if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + Math.min(outcome.retry_after_ms, limits.throttle_max_wait_ms);
+          if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + outcome.retry_after_ms;
           this.record(item, goal, outcome);
           if (outcome.status === "accepted" && this.trackedBy(goal) !== undefined || this.ends(goal, outcome)) continue;
           if (outcome.status !== "completed") { if (this.passOver(item, goal, outcome)) break; return; }
@@ -1839,7 +1803,6 @@ class Execution {
         }
         item.steps.set(goal.key, { outcome: "awaiting_confirmation" });
       }
-      if (stage === undefined && this.now() > this.deadline && pending.length === 0 && (item === once || items.some((other) => other.index > item.index))) throw new RunStop("paused", texts.budget_pause);
     }
     if (records && stage?.phase === "review") {
       const item = items[0]!;
@@ -1934,7 +1897,7 @@ class Execution {
     if (tracking === undefined || state === undefined || tracking.binding?.kind !== "hand_over") return this.read(goal.operation, values, true);
     const producer = tracking.binding.step;
     const poll = state.operation === goal.operation ? values : await this.stateValues(state, producer, item);
-    for (let count = 0; count < limits.state_poll_max; count += 1) {
+    for (;;) {
       const outcome = await this.read(state.operation, poll, state.operation === goal.operation);
       if (outcome.status !== "completed") return outcome;
       const value = readPath(outcome.body, state.member.slice(state.member.indexOf(addresses.separator) + addresses.separator.length).split(addresses.member_separator));
@@ -1945,10 +1908,8 @@ class Execution {
       }
       if (state.failed.some((entry) => entry === value)) return { status: "failed", sent: true, error: { detail: interleave(texts.state_failed, [JSON.stringify(value)]) } };
       if (!state.pending.some((entry) => entry === value)) throw new RunStop("state_undetermined", interleave(texts.state_undetermined, [JSON.stringify(value)]));
-      if (this.now() + limits.state_poll_delay_ms > this.deadline) throw new RunStop("paused", texts.budget_pause);
       await this.sleep(limits.state_poll_delay_ms, this.signal);
     }
-    throw new RunStop("paused", texts.budget_pause);
   }
 
   private async stateValues(state: JobState, producer: string, item: RunItem): Promise<Record<string, unknown>> {
@@ -1973,7 +1934,6 @@ class Execution {
     const wait = this.nextWriteAt - this.now();
     if (wait <= 0) return;
     if (this.run.fileRun === undefined && this.run.recordRun === undefined || this.run.notes.length < limits.max_names) this.run.notes.push(interleave(texts.throttled_pause, [String(wait)]));
-    if (this.now() + wait > this.deadline) throw new RunStop("paused", interleave(texts.throttled_pause, [String(wait)]));
     try { await this.sleep(wait, this.signal); }
     catch (error) {
       if ((this.run.fileRun !== undefined || this.run.recordRun !== undefined) && this.signal.aborted) throw new RunStop("paused", texts.budget_pause);

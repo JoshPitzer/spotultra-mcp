@@ -1,0 +1,127 @@
+import { performance } from "node:perf_hooks";
+import { isObject, pattern, shared } from "@spotultra/server-core";
+import { layoutConfig } from "../layout/config.js";
+import { itemFolder, jsonFile, places, relativePath } from "../layout/paths.js";
+import { body, read, withCall, type Call } from "../operations/call.js";
+import { operationsConfig } from "../operations/config.js";
+import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
+import { errors, stepError } from "../shared/errors.js";
+import { fileAnswer, readRequest } from "../work/answers.js";
+import { completed, failed, requireSubject, type Final, type StepContext } from "../work/steps.js";
+import { isPersonal, target, type Target } from "./common.js";
+import { toolsConfig } from "./config.js";
+
+const settings = toolsConfig.queries;
+const columnName = pattern(settings.column_name);
+const daxValue = pattern(settings.dax_error.value);
+const digits = pattern(settings.dax_error.digits);
+const markup = pattern(settings.dax_error.markup);
+const safeSegment = pattern(shared.patterns.safe_filename);
+
+interface QueryAnswer {
+  readonly answer: { readonly answer: unknown } | { readonly error: string };
+  readonly seconds: number;
+}
+
+function daxError(text: string): string {
+  const found = [...text.matchAll(daxValue)].map((match) => match[1] ?? "").find((value) => !digits.test(value));
+  return (found ?? text.slice(0, settings.dax_error.max_length)).replace(markup, "").slice(0, settings.dax_error.max_length);
+}
+
+function renamed(row: unknown): unknown {
+  if (!isObject(row)) return row;
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => [key.replace(columnName, settings.column_replacement), value]));
+}
+
+function elapsed(started: number): number {
+  const factor = settings.digit_base ** settings.seconds_digits;
+  return Math.round((performance.now() - started) / settings.milliseconds_per_second * factor) / factor;
+}
+
+async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, query: string): Promise<QueryAnswer> {
+  const started = performance.now();
+  const answer = await read(call, operation, slotValues(operation, { ...on, queries: [{ [operationsConfig.query_body.query]: query }], include_nulls: operationsConfig.query_body.include_nulls }));
+  if (!answer.ok) {
+    const text = typeof answer.document.error_text === "string" ? answer.document.error_text : JSON.stringify(answer.document);
+    return { answer: { error: daxError(text) }, seconds: elapsed(started) };
+  }
+  const value = await body(answer);
+  const result = isObject(value) && Array.isArray(value.results) ? value.results[0] : undefined;
+  if (!isObject(result)) return { answer: { error: stepError(errors.query_failed).message }, seconds: elapsed(started) };
+  if (result.error !== undefined) return { answer: { error: daxError(JSON.stringify(result)) }, seconds: elapsed(started) };
+  const table = Array.isArray(result.tables) ? result.tables[0] : undefined;
+  const rows = isObject(table) && Array.isArray(table.rows) ? table.rows : [];
+  return { answer: { answer: rows.map(renamed) }, seconds: elapsed(started) };
+}
+
+async function queryOperation(call: Call, on: Target): Promise<ConfiguredOperation> {
+  return operationFor(operations.execute_queries, await isPersonal(call, on.workspace));
+}
+
+export async function readModelShape(step: StepContext): Promise<Final> {
+  const on = target(step);
+  const subject = requireSubject(step);
+  return withCall(step.environment, undefined, async (call) => {
+    const operation = await queryOperation(call, on);
+    const shape = places.shape;
+    await step.environment.downloads.clear([...itemFolder(subject, on.item), ...shape]);
+    for (const [name, query] of Object.entries(settings.shape)) {
+      const answered = await runQuery(call, operation, on, query);
+      const inItem = [...shape, jsonFile(name)];
+      await fileAnswer(step, inItem, [...itemFolder(subject, on.item), ...inItem], answered.answer, answered.seconds);
+    }
+    return completed();
+  });
+}
+
+interface Listed {
+  readonly file: readonly string[];
+  readonly query: string;
+  readonly fallback: readonly Listed[];
+}
+
+function location(value: unknown): readonly string[] | undefined {
+  if (typeof value !== "string") return undefined;
+  const segments = relativePath(value);
+  return segments.every((segment) => safeSegment.test(segment) && segment !== shared.paths.current_segment && segment !== shared.paths.parent_segment) ? segments : undefined;
+}
+
+function listed(value: unknown, nested: boolean): Listed | string {
+  if (!isObject(value)) return JSON.stringify(value);
+  const file = location(value.file);
+  if (file === undefined) return String(value.file);
+  if (typeof value.query !== "string") return String(value.file);
+  const fallback = nested || value.fallback === undefined ? [] : Array.isArray(value.fallback) ? value.fallback.map((entry) => listed(entry, true)) : [JSON.stringify(value.fallback)];
+  const refused = fallback.find((entry): entry is string => typeof entry === "string");
+  if (refused !== undefined) return refused;
+  return { file, query: value.query, fallback: fallback as Listed[] };
+}
+
+export async function runQueries(step: StepContext): Promise<Final> {
+  const on = target(step);
+  const subject = requireSubject(step);
+  const request = await readRequest(step);
+  const clear = Array.isArray(request.clear) ? request.clear.map(location) : [];
+  const entries = Array.isArray(request.queries) ? request.queries.map((entry) => listed(entry, false)) : [];
+  const badFolder = (Array.isArray(request.clear) ? request.clear : []).find((_value, index) => clear[index] === undefined);
+  if (badFolder !== undefined) return failed(stepError(errors.query_location_invalid, String(badFolder)));
+  const badQuery = entries.find((entry): entry is string => typeof entry === "string");
+  if (badQuery !== undefined) return failed(stepError(errors.query_location_invalid, badQuery));
+  const queries = layoutConfig.queries_folder;
+  const base = [...itemFolder(subject, on.item), queries];
+  return withCall(step.environment, undefined, async (call) => {
+    const operation = await queryOperation(call, on);
+    for (const folder of clear) await step.environment.downloads.clear([...base, ...folder!]);
+    const file = async (entry: Listed): Promise<QueryAnswer> => {
+      const answered = await runQuery(call, operation, on, entry.query);
+      await fileAnswer(step, [queries, ...entry.file], [...base, ...entry.file], answered.answer, answered.seconds);
+      return answered;
+    };
+    for (const entry of entries as Listed[]) {
+      const answered = await file(entry);
+      if ("error" in answered.answer) for (const fallback of entry.fallback) await file(fallback);
+    }
+    return completed();
+  });
+}
+

@@ -1,0 +1,31 @@
+{
+  "shape": {
+    "tables": "EVALUATE SELECTCOLUMNS(INFO.VIEW.TABLES(), \"Name\", [Name], \"IsHidden\", [IsHidden], \"Description\", [Description])",
+    "columns": "EVALUATE SELECTCOLUMNS(INFO.VIEW.COLUMNS(), \"Table\", [Table], \"Name\", [Name], \"Type\", [Type], \"DataType\", [DataType], \"IsHidden\", [IsHidden], \"FormatString\", [FormatString], \"DisplayFolder\", [DisplayFolder], \"DataCategory\", [DataCategory], \"SummarizeBy\", [SummarizeBy], \"SortByColumn\", [SortByColumn], \"Description\", [Description])",
+    "measures": "EVALUATE SELECTCOLUMNS(INFO.VIEW.MEASURES(), \"Table\", [Table], \"Name\", [Name], \"Expression\", [Expression], \"FormatString\", [FormatString], \"DisplayFolder\", [DisplayFolder], \"IsHidden\", [IsHidden], \"Description\", [Description])",
+    "relationships": "EVALUATE SELECTCOLUMNS(INFO.VIEW.RELATIONSHIPS(), \"FromTable\", [FromTable], \"FromColumn\", [FromColumn], \"ToTable\", [ToTable], \"ToColumn\", [ToColumn], \"IsActive\", [IsActive], \"CrossFilteringBehavior\", [CrossFilteringBehavior])"
+  },
+  "column_name": {
+    "source": "^.*\\[(.*)\\]$",
+    "flags": "su"
+  },
+  "column_replacement": "$1",
+  "dax_error": {
+    "value": {
+      "source": "\"value\":\\s*\"((?:[^\"\\\\]|\\\\.)*)\"",
+      "flags": "gu"
+    },
+    "digits": {
+      "source": "^\\d+$",
+      "flags": "u"
+    },
+    "markup": {
+      "source": "</?oii>",
+      "flags": "gu"
+    },
+    "max_length": 600
+  },
+  "milliseconds_per_second": 1000,
+  "seconds_digits": 3,
+  "digit_base": 10
+}

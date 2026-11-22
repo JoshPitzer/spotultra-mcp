@@ -99,6 +99,14 @@
       "description": "Microsoft's public documentation server: no sign-in, and no knowledge of the user's tenant. Search it when the user asks how a product works or how to do something, not about their own content."
     },
     {
+      "name": "servers/cli",
+      "description": "Spotultra's server for the tenant work of the Spotultra CLI. Load when a CLI command returns needs_mcp, or a step names spotultra/cli.",
+      "related": [
+        "servers/fabric-core",
+        "calling/writes"
+      ]
+    },
+    {
       "name": "servers/rest-api",
       "description": "Spotultra's server for the installed Fabric, Power BI and OneLake REST catalog. Load when Microsoft tools do not cover the full request, including to check REST bulk and planning options before looping over single-item calls.",
       "related": [

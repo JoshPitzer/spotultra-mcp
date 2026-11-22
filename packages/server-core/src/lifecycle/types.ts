@@ -16,16 +16,12 @@ export interface LifecycleResponse {
 }
 
 export interface LifecycleLimits {
-  readonly max_pages: number;
-  readonly max_items: number;
+  readonly max_pages?: number;
+  readonly max_items?: number;
   readonly max_response_bytes: number;
-  readonly max_duration_ms: number;
-  readonly max_polls: number;
   readonly min_delay_ms: number;
   readonly max_delay_ms: number;
   readonly default_delay_ms: number;
-  readonly page_throttle_retries?: number;
-  readonly max_throttle_wait_ms?: number;
   readonly max_continuation_uri_bytes: number;
   readonly max_continuation_token_bytes: number;
   readonly max_continuation_query_names: number;
@@ -64,7 +60,6 @@ export type LinkedComposer = (operation: LinkedOperation, values: Readonly<Recor
 export interface LifecycleServices {
   readonly dispatch: LifecycleDispatch;
   readonly signal?: AbortSignal;
-  readonly now?: () => number;
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse>;
 }
@@ -107,7 +102,6 @@ export interface LifecycleResult {
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
   readonly failed_page?: FailedRequest;
-  readonly throttle_waits?: readonly { readonly page: number; readonly wait_ms: number }[];
   readonly failed_poll?: FailedRequest;
 }
 

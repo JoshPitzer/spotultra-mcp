@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
+import { Agent } from "undici";
 import { createUpstreamFetch } from "../dist/transports/streamable-http/fetch.js";
 
-const limits = { request_timeout_ms: 1000, response_max_bytes: 1024 };
+const limits = { response_max_bytes: 1024 };
+const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+test.after(() => dispatcher.close());
 
 function selected(kind = "spotultra", resource = null) {
   const endpoint = kind === "spotultra" ? "http://127.0.0.1:8765/mcp" : "https://microsoft-fixture.invalid/mcp";
@@ -20,6 +23,7 @@ function transport(target, overrides = {}) {
     endpoint: new URL(target.endpoint),
     credentials: { acquire: async () => { throw new Error("Unexpected Microsoft credential request"); } },
     limits,
+    dispatcher,
     lifetime: new AbortController().signal,
     ...overrides,
   });

@@ -5,6 +5,7 @@ import type { ApplicationConfiguration, OnboardingStep } from "../configuration/
 import { dataLocationState, dataStatus, type DataLocationState } from "../data/status.js";
 import { corpusStatus, type CorpusInspector } from "../data/corpus.js";
 import { programFor } from "../instructions/pages.js";
+import { cliInstallStatus } from "../data/cli-install.js";
 
 export function onboardingPending(location: DataLocationState, signIn: JsonObject): readonly OnboardingStep[] {
   const pending: OnboardingStep[] = [];
@@ -87,6 +88,7 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
     data: dataStatus(configuration, location),
     corpus: await corpusStatus(configuration, inspector, programFor(configuration)),
     directory_lookup: directoryLookup(configuration, signIn),
+    cli: await cliInstallStatus(configuration, location, programFor(configuration)),
     authentication: signIn,
   };
 }
@@ -124,6 +126,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     corpus_root: (report.install as unknown as { readonly corpus_root: string | null }).corpus_root,
     corpus: compactCorpus(report.corpus as JsonObject),
     directory_lookup: report.directory_lookup as JsonObject,
+    cli: report.cli as JsonObject,
     program: programFor(configuration),
   };
 }

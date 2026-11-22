@@ -40,10 +40,10 @@ export function provider(overrides = {}) {
     limits: {
       ...runtime.upstream_limits,
       connect_timeout_ms: 1500,
-      request_timeout_ms: 1500,
       idle_timeout_ms: 5000,
       ...limits,
     },
+    no_time_limit: runtime.upstream_transport.no_time_limit,
     allowed_origins: [],
     allowed_loopback_hosts: runtime.endpoint_policy.private_hosts,
     authorize_private_request: async () => "synthetic-private-transport-credential",

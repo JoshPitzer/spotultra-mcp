@@ -1,6 +1,6 @@
 # Spotultra-authored MCP servers
 
-This directory contains workspaces for complete MCP servers authored by Spotultra. It is a grouping directory and has no package manifest itself. The initial [API operations server](api-operations/README.md) interprets the external reference corpus. New packages use `@spotultra/server-<capability>`, gateway IDs `spotultra/<capability>`, and independent `servers/<capability>` data namespaces.
+This directory contains workspaces for complete MCP servers authored by Spotultra. It is a grouping directory and has no package manifest itself. The [API operations server](api-operations/README.md) interprets the external reference corpus; the [CLI server](cli/README.md) does the tenant work of the Spotultra CLI. New packages use `@spotultra/server-<capability>`, gateway IDs `spotultra/<capability>`, and independent `servers/<capability>` data namespaces.
 
 Each future `servers/<server>/` workspace owns its capability implementation, public server factory, resource disposal contract, package manifest, and compiled-in JSON configuration under `config/<module>/`. Architecture explanations belong in `docs/`.
 

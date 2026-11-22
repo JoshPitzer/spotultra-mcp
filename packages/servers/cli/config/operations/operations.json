@@ -1,0 +1,384 @@
+{
+  "corpus_separator": "/",
+  "admin_path": {
+    "source": "/admin(?:/|$)",
+    "flags": "iu"
+  },
+  "personal": {
+    "member": "type",
+    "value": "Personal"
+  },
+  "columns": {
+    "workspace": "workspace",
+    "personal": "personal"
+  },
+  "operations": {
+    "read_workspace": {
+      "workspace": {
+        "id": "fabric/113",
+        "name": "Workspaces_GetWorkspace",
+        "path": "/v1/workspaces/{workspaceId}",
+        "slots": {
+          "workspace": "path:workspaceId"
+        }
+      }
+    },
+    "create_semantic_model": {
+      "workspace": {
+        "id": "fabric/581",
+        "name": "Items_CreateSemanticModel",
+        "path": "/v1/workspaces/{workspaceId}/semanticModels",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "display_name": "body:displayName",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "create_report": {
+      "workspace": {
+        "id": "fabric/568",
+        "name": "Items_CreateReport",
+        "path": "/v1/workspaces/{workspaceId}/reports",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "display_name": "body:displayName",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "update_semantic_model": {
+      "workspace": {
+        "id": "fabric/587",
+        "name": "Items_UpdateSemanticModelDefinition",
+        "path": "/v1/workspaces/{workspaceId}/semanticModels/{semanticModelId}/updateDefinition",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:semanticModelId",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "update_report": {
+      "workspace": {
+        "id": "fabric/573",
+        "name": "Items_UpdateReportDefinition",
+        "path": "/v1/workspaces/{workspaceId}/reports/{reportId}/updateDefinition",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:reportId",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "list_connections": {
+      "workspace": {
+        "id": "fabric/15",
+        "name": "Connections_ListConnections",
+        "path": "/v1/connections",
+        "slots": {}
+      }
+    },
+    "bind_connection": {
+      "workspace": {
+        "id": "fabric/585",
+        "name": "Items_BindSemanticModelConnection",
+        "path": "/v1/workspaces/{workspaceId}/semanticModels/{semanticModelId}/bindConnection",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:semanticModelId",
+          "connection_id": "body:connectionBinding.id",
+          "connectivity_type": "body:connectionBinding.connectivityType",
+          "path": "body:connectionBinding.connectionDetails.path",
+          "type": "body:connectionBinding.connectionDetails.type"
+        }
+      }
+    },
+    "operation_result": {
+      "workspace": {
+        "id": "fabric/92",
+        "name": "LongRunningOperations_GetOperationResult",
+        "path": "/v1/operations/{operationId}/result",
+        "slots": {
+          "operation": "path:operationId"
+        }
+      }
+    },
+    "operation_state": {
+      "workspace": {
+        "id": "fabric/91",
+        "name": "LongRunningOperations_GetOperationState",
+        "path": "/v1/operations/{operationId}",
+        "slots": {
+          "operation": "path:operationId"
+        }
+      }
+    },
+    "item_connections": {
+      "workspace": {
+        "id": "fabric/353",
+        "name": "Items_ListItemConnections",
+        "path": "/v1/workspaces/{workspaceId}/items/{itemId}/connections",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:itemId"
+        }
+      }
+    },
+    "data_sources": {
+      "workspace": {
+        "id": "power-bi/174",
+        "name": "Datasets_GetDatasourcesInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/datasources",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/101",
+        "name": "Datasets_GetDatasources",
+        "path": "/v1.0/myorg/datasets/{datasetId}/datasources",
+        "slots": {
+          "item": "path:datasetId"
+        }
+      }
+    },
+    "start_refresh": {
+      "workspace": {
+        "id": "power-bi/184",
+        "name": "Datasets_RefreshDatasetInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/refreshes",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId",
+          "notify": "body:notifyOption"
+        }
+      },
+      "personal": {
+        "id": "power-bi/111",
+        "name": "Datasets_RefreshDataset",
+        "path": "/v1.0/myorg/datasets/{datasetId}/refreshes",
+        "slots": {
+          "item": "path:datasetId",
+          "notify": "body:notifyOption"
+        }
+      }
+    },
+    "refresh_history": {
+      "workspace": {
+        "id": "power-bi/183",
+        "name": "Datasets_GetRefreshHistoryInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/refreshes",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId",
+          "top": "query:$top"
+        }
+      },
+      "personal": {
+        "id": "power-bi/110",
+        "name": "Datasets_GetRefreshHistory",
+        "path": "/v1.0/myorg/datasets/{datasetId}/refreshes",
+        "slots": {
+          "item": "path:datasetId",
+          "top": "query:$top"
+        }
+      }
+    },
+    "delete_model": {
+      "workspace": {
+        "id": "power-bi/163",
+        "name": "Datasets_DeleteDatasetInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/92",
+        "name": "Datasets_DeleteDataset",
+        "path": "/v1.0/myorg/datasets/{datasetId}",
+        "slots": {
+          "item": "path:datasetId"
+        }
+      }
+    },
+    "read_model": {
+      "workspace": {
+        "id": "power-bi/164",
+        "name": "Datasets_GetDatasetInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/93",
+        "name": "Datasets_GetDataset",
+        "path": "/v1.0/myorg/datasets/{datasetId}",
+        "slots": {
+          "item": "path:datasetId"
+        }
+      }
+    },
+    "read_schedule": {
+      "workspace": {
+        "id": "power-bi/181",
+        "name": "Datasets_GetRefreshScheduleInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/refreshSchedule",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/108",
+        "name": "Datasets_GetRefreshSchedule",
+        "path": "/v1.0/myorg/datasets/{datasetId}/refreshSchedule",
+        "slots": {
+          "item": "path:datasetId"
+        }
+      }
+    },
+    "set_schedule": {
+      "workspace": {
+        "id": "power-bi/182",
+        "name": "Datasets_UpdateRefreshScheduleInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/refreshSchedule",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId",
+          "days": "body:value.days",
+          "times": "body:value.times",
+          "enabled": "body:value.enabled",
+          "timezone": "body:value.localTimeZoneId",
+          "notify": "body:value.notifyOption"
+        }
+      },
+      "personal": {
+        "id": "power-bi/109",
+        "name": "Datasets_UpdateRefreshSchedule",
+        "path": "/v1.0/myorg/datasets/{datasetId}/refreshSchedule",
+        "slots": {
+          "item": "path:datasetId",
+          "days": "body:value.days",
+          "times": "body:value.times",
+          "enabled": "body:value.enabled",
+          "timezone": "body:value.localTimeZoneId",
+          "notify": "body:value.notifyOption"
+        }
+      }
+    },
+    "read_report": {
+      "workspace": {
+        "id": "power-bi/201",
+        "name": "Reports_GetReportInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/reports/{reportId}",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:reportId"
+        }
+      },
+      "personal": {
+        "id": "power-bi/275",
+        "name": "Reports_GetReport",
+        "path": "/v1.0/myorg/reports/{reportId}",
+        "slots": {
+          "item": "path:reportId"
+        }
+      }
+    },
+    "execute_queries": {
+      "workspace": {
+        "id": "power-bi/177",
+        "name": "Datasets_ExecuteQueriesInGroup",
+        "path": "/v1.0/myorg/groups/{groupId}/datasets/{datasetId}/executeQueries",
+        "slots": {
+          "workspace": "path:groupId",
+          "item": "path:datasetId",
+          "queries": "body:queries",
+          "include_nulls": "body:serializerSettings.includeNulls"
+        }
+      },
+      "personal": {
+        "id": "power-bi/104",
+        "name": "Datasets_ExecuteQueries",
+        "path": "/v1.0/myorg/datasets/{datasetId}/executeQueries",
+        "slots": {
+          "item": "path:datasetId",
+          "queries": "body:queries",
+          "include_nulls": "body:serializerSettings.includeNulls"
+        }
+      }
+    }
+  },
+  "deploy_types": {
+    "SemanticModel": {
+      "create": "create_semantic_model",
+      "update": "update_semantic_model"
+    },
+    "Report": {
+      "create": "create_report",
+      "update": "update_report"
+    }
+  },
+  "report_type": "Report",
+  "part": {
+    "path": "path",
+    "payload": "payload",
+    "payload_type": "payloadType",
+    "inline": "InlineBase64",
+    "file": "file"
+  },
+  "refresh_body": {
+    "notify": "NoNotification"
+  },
+  "schedule_body": {
+    "enabled": true,
+    "notify": "NoNotification"
+  },
+  "query_body": {
+    "query": "query",
+    "include_nulls": true
+  },
+  "item_not_found": {
+    "http_status": 404,
+    "codes": [
+      "ItemNotFound",
+      "PowerBIEntityNotFound"
+    ]
+  },
+  "daily_refresh_limit_status": 429,
+  "executor": {
+    "succeeded": "succeeded",
+    "in_progress": "in_progress",
+    "failed": "failed",
+    "download_files": "files"
+  },
+  "lro": {
+    "provider": "fabric",
+    "kind": "fabric_core_lro"
+  },
+  "collection_member": "value",
+  "arguments": {
+    "workspace": "workspace",
+    "item": "item",
+    "type": "type",
+    "time": "time",
+    "timezone": "timezone",
+    "days": "days"
+  },
+  "report_url_member": "webUrl",
+  "item_id_member": "id",
+  "connection_id_member": "id",
+  "operation_error_member": "error",
+  "message_member": "message",
+  "request_keys": {
+    "payload": "payload",
+    "display_name": "display_name",
+    "bindings": "bindings"
+  }
+}

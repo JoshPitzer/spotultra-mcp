@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+
+const workspace = guid(10);
+const model = guid(20);
+const operation = "0b2c1f3e-1111-4222-8333-444455556666";
+const group = () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: "Sales", type: "Workspace" }));
+const accepted = () => json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/operations/${operation}`, "x-ms-operation-id": operation, "retry-after": "1" });
+
+function lro(states) {
+  let polls = 0;
+  return {
+    "fabric/91": () => json(bodyOf("fabric/91", 200, { status: states[Math.min(polls++, states.length - 1)] }), 200, { "retry-after": "1" }),
+    "fabric/92": () => json(bodyOf("fabric/92", 200, { id: model, type: "SemanticModel", displayName: "Sales model", workspaceId: workspace })),
+  };
+}
+
+async function payload(data, subject, step = 1) {
+  const work = projectWork(data, subject);
+  await writeJson(join(work, "payload", "model", "definition.pbism"), { version: "4.0" });
+  await writeJson(join(work, "payload", "model", "definition", "model.tmdl"), "model Model");
+  await writeJson(join(work, "request", `${String(step).padStart(3, "0")}-deploy_item.json`), { display_name: "Sales model", payload: "model" });
+}
+
+test("deploy_item creates the item as a long-running operation, records the operation id before it waits, and deploy_status gives the new GUID", async (t) => {
+  const fake = tenant({ "fabric/581": accepted, ...lro(["Running", "Succeeded"]) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await payload(data, subject);
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, type: "SemanticModel", step: 1 };
+  const first = await call("deploy_item", args);
+  assert.equal(first.status, "running");
+  assert.equal(first.status_tool, "deploy_status");
+  const done = await settle(first, args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { item_id: model, created: true });
+  assert.equal(done.handle.operation_id, operation);
+  const sent = fake.of("fabric/581")[0].body;
+  assert.equal(sent.displayName, "Sales model");
+  assert.deepEqual(sent.definition.parts.map((part) => [part.path, part.payloadType]), [["definition.pbism", "InlineBase64"], ["definition/model.tmdl", "InlineBase64"]]);
+  const status = await readJson(join(projectAnswers(data, subject), model, "deploy", "status.json"));
+  assert.deepEqual(status.answer, { item_id: model, type: "SemanticModel", created: true });
+  assert.equal(status.run_id, first.run_id);
+  assert.deepEqual(await readdir(join(data.downloads, "_raw")), []);
+});
+
+test("a deploy whose work was interrupted after the tenant accepted it is settled from the operation's state and is never sent again", async (t) => {
+  const fake = tenant({ "fabric/581": accepted, ...lro(["Succeeded"]) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await payload(data, subject);
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "deploy_item", status: "running", files: [], values: {}, handle: { workspace, type: "SemanticModel", operation_id: operation }, status_tool: "deploy_status", wait_seconds: 10 } } });
+  const { call } = await server(t, fake, data);
+  const settled = await call("deploy_status", { subject, run_id: "run-1", step: 1 });
+  assert.equal(settled.status, "completed", JSON.stringify(settled));
+  assert.equal(settled.values.item_id, model);
+  assert.equal(fake.of("fabric/581").length, 0);
+  assert.equal(fake.of("fabric/91").length, 1);
+});
+
+test("an interrupted deploy with no operation id is uncertain and nothing is sent", async (t) => {
+  const fake = tenant({ "fabric/581": accepted });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "deploy_item", status: "running", files: [], values: {}, handle: { workspace, type: "SemanticModel" }, status_tool: "deploy_status", wait_seconds: 10 } } });
+  const { call } = await server(t, fake, data);
+  const settled = await call("deploy_status", { subject, run_id: "run-1", step: 1 });
+  assert.equal(settled.status, "uncertain");
+  assert.equal(settled.error.code, errors.work_interrupted.code);
+  assert.equal(fake.calls.length, 0);
+});
+
+test("a delete whose work was interrupted is completed when the model is gone and change_not_made when it is still there", async (t) => {
+  for (const [answer, expected] of [[() => json({ error: { code: "PowerBIEntityNotFound", message: "gone" } }, 404), "completed"], [() => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })), "failed"]]) {
+    const fake = tenant({ "fabric/113": group, "power-bi/164": answer, "power-bi/163": () => json(undefined, 200) });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 2: { tool: "delete_model", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "delete_status", wait_seconds: 10 } } });
+    const { call } = await server(t, fake, data);
+    const settled = await call("delete_status", { subject, run_id: "run-1", step: 2 });
+    assert.equal(settled.status, expected);
+    if (expected === "failed") assert.equal(settled.error.code, errors.change_not_made.code);
+    assert.equal(fake.of("power-bi/163").length, 0);
+  }
+});
+
+test("a read whose work was interrupted is made again by read_status", async (t) => {
+  const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_model", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "read_status", wait_seconds: 10 } } });
+  const { call, settle } = await server(t, fake, data);
+  const again = await call("read_status", { subject, run_id: "run-1", step: 1 });
+  assert.equal(again.status, "running");
+  const done = await settle(again, { subject });
+  assert.equal(done.status, "completed");
+  assert.equal(fake.of("power-bi/164").length, 1);
+});
+
+test("a new run is refused with run_in_progress while a step of the current run is under way in this server", async (t) => {
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  const fake = tenant({ "fabric/113": group, "power-bi/164": async () => { await hold; return json(bodyOf("power-bi/164", 200, { id: model, name: "M" })); } });
+  const { call, settle } = await server(t, fake);
+  const subject = project();
+  const args = { subject, workspace, item: model };
+  const first = await call("read_model", args);
+  const refused = await call("read_data_sources", args);
+  assert.equal(refused.error.code, errors.run_in_progress.code);
+  assert.equal(refused.run_id, first.run_id);
+  const added = await call("read_data_sources", { ...args, run_id: first.run_id, step: 2 });
+  assert.equal(added.status, "running");
+  release();
+  assert.equal((await settle(first, args)).status, "completed");
+});
+
+test("refresh_model records the newest refresh before the start, picks this run's refresh by its request id, and files its status", async (t) => {
+  let started = false;
+  const entry = (id, status, requestId) => ({ id, status, requestId, refreshType: "ViaApi", startTime: "2026-01-01T10:00:00Z" });
+  const fake = tenant({
+    "fabric/113": group,
+    "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: started ? [entry(6, "Completed", "req-9"), entry(5, "Completed", "old")] : [entry(5, "Completed", "old")] })),
+    "power-bi/184": () => { started = true; return json(undefined, 202, { "x-ms-request-id": "req-9" }); },
+  });
+  const { call, settle, data } = await server(t, fake);
+  const subject = project();
+  const args = { subject, workspace, item: model };
+  const done = await settle(await call("refresh_model", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { status: "Completed" });
+  assert.equal(done.handle.last_refresh_id, 5);
+  assert.equal(done.handle.request_id, "req-9");
+  const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "6.json"));
+  assert.deepEqual(run.answer, { status: "Completed", id: 6, requestId: "req-9", error: null });
+});
+
+test("a refresh start answered 429 is the daily refresh limit", async (t) => {
+  const fake = tenant({ "fabric/113": group, "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })), "power-bi/184": () => json({ error: { code: "TooManyRequests" } }, 429) });
+  const { call, settle } = await server(t, fake);
+  const args = { subject: project(), workspace, item: model };
+  const done = await settle(await call("refresh_model", args), args);
+  assert.equal(done.status, "failed");
+  assert.equal(done.error.code, errors.daily_refresh_limit.code);
+  assert.equal(done.handle.last_refresh_id, null);
+});
+
+test("run_queries clears the listed folders, files rows by their column names, files an error in place, and runs the fallbacks of a failed query", async (t) => {
+  const fake = tenant({
+    "fabric/113": group,
+    "power-bi/177": (request) => request.body.queries[0].query === "BAD"
+      ? json({ error: { code: "DatasetExecuteQueriesError", pbi_error: { details: [{ code: "DetailsMessage", detail: { type: 1, value: "Query (1, 1) The syntax for 'BAD' is incorrect." } }] } } }, 400)
+      : json({ results: [{ tables: [{ rows: [{ "T[a]": 1, "[b]": "x" }] }] }] }),
+  });
+  const data = await dataFolder(t);
+  const subject = project("interactive-reports");
+  const work = projectWork(data, subject);
+  const answers = join(projectAnswers(data, subject), model, "queries");
+  await writeJson(join(answers, "verify", "columns", "stale.json"), {});
+  await writeJson(join(work, "request", "003-run_queries.json"), {
+    clear: ["verify/columns"],
+    queries: [
+      { file: "verify/columns/001.json", query: "BAD", about: "Sales[Amount]", fallback: [{ file: "verify/columns/001-001.json", query: "EVALUATE ROW(\"a\", 1)", about: "Sales[Amount] alone" }] },
+      { file: "verify/columns/002.json", query: "EVALUATE ROW(\"a\", 1)", about: "Sales[Date]" },
+    ],
+  });
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: model, step: 3 };
+  const done = await settle(await call("run_queries", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual((await readdir(join(answers, "verify", "columns"))).sort(), ["001-001.json", "001.json", "002.json"]);
+  const failedOne = await readJson(join(answers, "verify", "columns", "001.json"));
+  assert.equal(failedOne.error, "Query (1, 1) The syntax for 'BAD' is incorrect.");
+  const rows = await readJson(join(answers, "verify", "columns", "002.json"));
+  assert.deepEqual(rows.answer, [{ a: 1, b: "x" }]);
+  assert.equal(typeof rows.seconds, "number");
+  assert.ok(done.files.includes(join(projectAnswers(data, subject), "run", "003", "queries", "verify", "columns", "001-001.json")));
+});
+
+test("run_queries refuses an answer location that leaves the queries folder", async (t) => {
+  const fake = tenant({ "fabric/113": group });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectWork(data, subject), "request", "001-run_queries.json"), { clear: [], queries: [{ file: "../../outside.json", query: "EVALUATE 1", about: "x" }] });
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: model, step: 1 };
+  const done = await settle(await call("run_queries", args), args);
+  assert.equal(done.error.code, errors.query_location_invalid.code);
+  assert.equal(fake.calls.length, 0);
+});
+
+test("configure_refresh_schedule refuses a time that is not on the hour or half hour, and otherwise sets and reads back the schedule", async (t) => {
+  const schedule = { days: ["Monday", "Friday"], times: ["07:30"], enabled: true, localTimeZoneId: "UTC", notifyOption: "NoNotification" };
+  const fake = tenant({ "fabric/113": group, "power-bi/182": () => json(undefined, 200), "power-bi/181": () => json(bodyOf("power-bi/181", 200, schedule)) });
+  const { call, settle } = await server(t, fake);
+  const subject = project();
+  const refused = await call("configure_refresh_schedule", { subject, workspace, item: model, time: "07:15", timezone: "UTC" });
+  assert.equal(refused.error.code, errors.schedule_time_invalid.code);
+  const args = { subject, workspace, item: model, time: "07:30", timezone: "UTC", days: ["Monday", "Friday", "Monday"] };
+  const done = await settle(await call("configure_refresh_schedule", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(fake.of("power-bi/182")[0].body.value, schedule);
+  assert.deepEqual(done.handle.schedule, schedule);
+});
+
+test("bind_connections binds in order and stops at the first that fails, listing the bindings made", async (t) => {
+  const fake = tenant({ "fabric/585": (request) => request.body.connectionBinding.id === guid(2) ? json({ errorCode: "InvalidInput", message: "no such connection" }, 400) : json(undefined, 200) });
+  const data = await dataFolder(t);
+  const subject = project();
+  const binding = (number) => ({ connection_id: guid(number), connectivity_type: "ShareableCloud", type: "SQL", path: `server${number};db` });
+  await writeJson(join(projectWork(data, subject), "request", "002-bind_connections.json"), { bindings: [binding(1), binding(2), binding(3)] });
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: model, run_id: undefined, step: 2 };
+  delete args.run_id;
+  const done = await settle(await call("bind_connections", args), args);
+  assert.equal(done.status, "failed");
+  assert.deepEqual(done.values.bound, [binding(1)]);
+  assert.equal(fake.of("fabric/585").length, 2);
+  const filed = await readJson(join(projectAnswers(data, subject), model, "data-sources", "bindings.json"));
+  assert.deepEqual(filed.answer, { bindings: [binding(1)] });
+});

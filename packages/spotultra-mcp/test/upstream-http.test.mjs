@@ -128,23 +128,6 @@ test("caller cancellation does not replay a started tool and the same session re
   assert.ok(fixture.state.requests.filter((request) => request.method === "tools/call").every((request) => request.session === fixture.state.session));
 });
 
-test("request deadline does not replay a started tool and the provider remains usable", async (t) => {
-  const fixture = await legacyFixture(t, {
-    call: async (message, _state, signal) => {
-      if (message.params.arguments?.value === "deadline") await delay(300, undefined, { signal }).catch(() => undefined);
-      return { content: [{ type: "text", text: "completed" }] };
-    },
-  });
-  const upstream = provider({ limits: { request_timeout_ms: 100 } });
-  t.after(() => upstream.close());
-  const [definition] = await upstream.listTools(fixture.target);
-  await assert.rejects(upstream.callTool(fixture.target, tool.name, { value: "deadline" }, undefined, definition), errorWith("upstream_cancelled"));
-  const result = await upstream.callTool(fixture.target, tool.name, { value: "next" }, undefined, definition);
-  assert.equal(result.content[0].text, "completed");
-  assert.equal(fixture.state.calls, 2);
-  assert.equal(fixture.state.initializations, 1);
-});
-
 for (const fixtureCase of [
   { name: "a protocol error after execution", response: { rpcError: { code: -32602, message: "fixture-secret-protocol-error" } }, definition: tool, protocolCode: -32602 },
   {
@@ -182,9 +165,9 @@ test("raw upstream isError tool result is preserved without replay", async (t) =
   assert.equal(fixture.state.calls, 1);
 });
 
-test("standalone SSE outlives request deadlines without reconnect and closes with the pool", async (t) => {
+test("standalone SSE stays open without reconnect and closes with the pool", async (t) => {
   const fixture = await legacyFixture(t, { sse: true });
-  const upstream = provider({ limits: { request_timeout_ms: 80, idle_timeout_ms: 5000 } });
+  const upstream = provider({ limits: { idle_timeout_ms: 5000 } });
   t.after(() => upstream.close());
   assert.equal((await upstream.listTools(fixture.target))[0].name, tool.name);
   await waitFor(() => fixture.state.sseOpened === 1, "Standalone SSE stream was not opened");

@@ -40,8 +40,8 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
         for (let page = 0; page < input.limits.max_catalog_pages; page += 1) {
           const result = await client.request({ method: "tools/list", params: cursor === undefined ? {} : { cursor } }, {
             signal: operationSignal,
-            timeout: input.limits.request_timeout_ms,
-            maxTotalTimeout: input.limits.request_timeout_ms,
+            timeout: input.limits.client_library_longest_timer_ms,
+            maxTotalTimeout: input.limits.client_library_longest_timer_ms,
           });
           for (const tool of result.tools) {
             if (names.has(tool.name)) {
@@ -70,8 +70,8 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
       return pool.use(target, signal, async (client, operationSignal) => {
         const result = await client.callTool({ name: tool, arguments: arguments_ }, {
           signal: operationSignal,
-          timeout: input.limits.request_timeout_ms,
-          maxTotalTimeout: input.limits.request_timeout_ms,
+          timeout: input.limits.client_library_longest_timer_ms,
+          maxTotalTimeout: input.limits.client_library_longest_timer_ms,
           toolDefinition: toolDefinition as Tool,
           allowInputRequired: true,
         });

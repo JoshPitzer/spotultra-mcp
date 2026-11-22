@@ -62,8 +62,6 @@ export async function hostPrivateServer(input: {
   let endpoint = "";
   const server = createServer((request, response) => {
     const requestLifetime = new AbortController();
-    const timer = setTimeout(() => requestLifetime.abort(), settings.request_timeout_ms);
-    timer.unref();
     const signal = AbortSignal.any([lifetime.signal, requestLifetime.signal]);
     const disconnected = (): void => { if (!response.writableEnded) requestLifetime.abort(); };
     response.once("close", disconnected);
@@ -133,13 +131,12 @@ export async function hostPrivateServer(input: {
       response.writeHead(result.status, { ...Object.fromEntries(result.headers), "cache-control": "no-store" });
       response.end(Buffer.concat(output));
     })().catch(() => refuse(response, signal.aborted ? 408 : 400)).finally(() => {
-      clearTimeout(timer);
       response.removeListener("close", disconnected);
       signal.removeEventListener("abort", abortRequest);
     });
   });
-  server.requestTimeout = settings.request_timeout_ms;
-  server.headersTimeout = settings.request_timeout_ms;
+  server.requestTimeout = settings.no_time_limit;
+  server.headersTimeout = settings.no_time_limit;
   try {
     const listening = once(server, "listening");
     server.listen(0, settings.hostname);

@@ -1,0 +1,6 @@
+{
+  "temporary_prefix": ".",
+  "temporary_suffix": ".partial",
+  "temporary_bytes": 8,
+  "open_flag": "wx"
+}

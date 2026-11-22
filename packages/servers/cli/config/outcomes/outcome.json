@@ -1,0 +1,17 @@
+{
+  "statuses": {
+    "completed": "completed",
+    "running": "running",
+    "failed": "failed",
+    "uncertain": "uncertain"
+  },
+  "wait_seconds": 10,
+  "default_step": 1,
+  "run_id_bytes": 16,
+  "controls": {
+    "subject": "subject",
+    "run_id": "run_id",
+    "start_token": "start_token",
+    "step": "step"
+  }
+}

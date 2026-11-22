@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, realpath, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
+
+const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 
 async function configured(t) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-authored-lifecycle-")));
@@ -59,4 +62,32 @@ test("a corpus folder without an index fails selection without affecting other u
   await assert.rejects(application.gateway.execute({ mode: "search", server_id: "spotultra/api-operations" }), { code: "authored_server_unavailable" });
   const learn = await application.gateway.execute({ mode: "search", query: "Microsoft Learn" });
   assert.equal(learn.items[0].server_id, "microsoft/learn");
+});
+
+const siblingCorpus = fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
+
+test("every authored server in the runtime settings is hosted and selected by its own id, and only a server writing to the shared downloads folder carries the downloads notice", async (t) => {
+  const { unconfigured } = await configured(t);
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  t.after(() => application.close());
+  const cli = await application.gateway.execute({ mode: "search", query: settings.authored_servers.cli.name });
+  assert.equal(cli.items[0].server_id, settings.authored_servers.cli.id);
+  assert.deepEqual(cli.items[0].requirements, settings.authored_servers.cli.requirements);
+  const api = await application.gateway.execute({ mode: "search", query: settings.authored_servers["api-operations"].name });
+  assert.equal(api.items[0].requirements.length, settings.authored_servers["api-operations"].requirements.length + 1);
+  const tools = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id, query: "deploy" });
+  assert.ok(tools.items.some((item) => item.tool === "deploy_item"), JSON.stringify(tools).slice(0, 400));
+  const operations = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
+  assert.ok(operations.items.some((item) => item.tool === "operation_search"));
+});
+
+test("a server turned off in the profile is left out, and the other authored server stays available", async (t) => {
+  const { unconfigured } = await configured(t);
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });
+  t.after(() => application.close());
+  const servers = await application.gateway.execute({ mode: "search", query: settings.authored_servers.cli.name });
+  assert.ok(!servers.items.some((item) => item.server_id === settings.authored_servers.cli.id));
+  await assert.rejects(application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id }));
+  const api = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
+  assert.ok(api.items.length > 0);
 });

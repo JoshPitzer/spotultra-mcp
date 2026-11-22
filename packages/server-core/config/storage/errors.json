@@ -3,6 +3,10 @@
     "code": "credential_bindings_invalid",
     "message": "A credential binding must reference a named environment value and an encoding."
   },
+  "answer_location_invalid": {
+    "code": "answer_location_invalid",
+    "message": "An answer file's location must be a path of plain names inside its folder."
+  },
   "download_failed": {
     "code": "download_write_failed",
     "message": "The downloaded file could not be written to the spotultra-data downloads folder."

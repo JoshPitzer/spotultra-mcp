@@ -42,6 +42,17 @@ Inside `api-operations`, folders depend on `@spotultra/server-core` and only on 
 4. `server/`: the MCP tool surface
 5. `index.ts`: public exports
 
+Inside the CLI server (`packages/servers/cli`), folders depend on `@spotultra/server-core` and only on folders earlier in this list:
+
+1. `shared/`: its error texts
+2. `layout/`: the subjects, the `downloads/cli` layout and the work folder's names, and the locations composed from them
+3. `operations/`: the corpus operations it uses, checked at start, and the calls through a per-call executor
+4. `outcomes/`: `outcome.json` and the per-subject lock
+5. `work/`: starting a run, a step's entry, the work carried on in the server, the status tools and the answer files
+6. `tools/`: each tool's work and its check after an interruption
+7. `runtime` and `server/`: the runtime and the MCP tool surface, with the descriptor composition imports
+8. `index.ts`: public exports
+
 ## Reference corpus
 
 The corpus is the only operation format. `api-operations` reads it as-is from the corpus root, the folder that contains `index.json`; there is no import step, transformation, manifest or derived index. Setup installs it from its git repository (by default the official corpus repository, `corpus.repository` in runtime.json) into `spotultra-data/_operations` as a sparse checkout of the corpus content only, and that is the default root ([0009](../decisions/0009-corpus-installed-from-git.md)). Value sources (`value-source-rules.json` beside `index.json`, and each operation's `operation-contract-value-source.json`) are read the same way and are the only source of planned chains; their supported shape is configuration (`server-core`'s `config/sources/shape.json`), not code. Beyond where each input's value comes from, they state the lists and the conditions a list can be selected by, the names of allowed values, which records an operation does not take, which read hands its content to which write, and which text inputs a sibling encodes; the planner, the runner, the search and the executor read those statements and hold no operation, field or value name of their own. An optional `in-kind-lists.json` beside them declares lists on different planes that return the same records; a run that reads one also reads the other and merges by key ([0011](../decisions/0011-in-kind-lists.md)). An operation is identified by `<plane-directory>/<number>`, for example `power-bi/164`. An operation Microsoft has withdrawn keeps its ID and folder and is marked `retired` on its `index.json` entry, with the operation(s) that replace it; the catalog finds it but refuses to call it ([0010](../decisions/0010-retired-operations.md)). The application resolves the root from `--corpus-root`, then `SPOTULTRA_CORPUS_ROOT`, then the profile's `corpus_root`, then the installed `spotultra-data/_operations`. An explicit root that does not exist fails selection with `corpus_root_missing`; with nothing installed, selection fails with `corpus_root_unconfigured`; other upstreams stay available either way.
@@ -75,13 +86,16 @@ Everything the product keeps on the user's machine apart from the state home liv
 
 ```text
 spotultra-data/
-  user/servers/<capability>/          user files, such as api-operations' optional credential-bindings.json
+  user/servers/<capability>/          user files, such as api-operations' optional credential-bindings.json; setup creates one per authored server
   downloads/<plane>/<number>/<file>   files returned by API operations, as ordinary files
+  downloads/cli/                      the CLI server's answers, filed by subject and item GUID; replaced each time a tool runs
   files/                              files the user puts there to be sent in a request body; nothing else is ever read as one
+  catalog/                            the Spotultra CLI's catalog: setup creates the empty folder, and only the CLI writes inside it
+  tenant.json                         the profile's saved tenant ID, written by setup and auth login and read by the CLI
   _operations/                        the operations corpus, a sparse git checkout installed by setup
 ```
 
-Composition passes `api-operations` its `user_root` (`user/servers/api-operations`), `downloads_root` (`downloads`) and `files_root` (`files`, named by `data.files_directory` in `runtime.json` and created by setup) only when `spotultra-data` is configured and present. A file reference in a request is resolved inside `files_root` only; the corpus, the user folder, the downloads and the data folder itself are refused ([0023](../decisions/0023-a-body-input-from-a-local-file.md)). The status tool reports the folder as `files_to_send`, the name every shipped text uses. `api-operations` knows only whether it received a downloads root; it does not assume a transport. No response data is written anywhere else. The state home holds `profile.json`, `data-location.json` and the authentication metadata under `auth/`. See [API operations](../development/api-operations.md) and [decision 0006](../decisions/0006-user-data-directory-and-downloads.md).
+Composition passes each authored server the folders and credential functions its own configuration names (`takes` in its `config/server/identity.json`), and only when `spotultra-data` is configured and present. It passes `api-operations` its `user_root` (`user/servers/api-operations`), `downloads_root` (`downloads`) and `files_root` (`files`, named by `data.files_directory` in `runtime.json` and created by setup). It passes the CLI server its `user_root` (`user/servers/cli`), `catalog_root` (`catalog`, named by `data.catalog_directory`) and `downloads_root` (`downloads/cli`, its own folder, named by its key), and of the credential functions only `acquire` and `granted` ([0026](../decisions/0026-cli-server.md)). The CLI server reads from the catalog only a subject's `request/` and `payload/` folders, and writes only under `downloads/cli`. A file reference in a request is resolved inside `files_root` only; the corpus, the user folder, the downloads and the data folder itself are refused ([0023](../decisions/0023-a-body-input-from-a-local-file.md)). The status tool reports the folder as `files_to_send`, the name every shipped text uses. `api-operations` knows only whether it received a downloads root; it does not assume a transport. No response data is written anywhere else. The state home holds `profile.json`, `data-location.json` and the authentication metadata under `auth/`. See [API operations](../development/api-operations.md) and [decision 0006](../decisions/0006-user-data-directory-and-downloads.md).
 
 Plans are computed on demand from goal, answers, and corpus value sources. Once a run starts, its plan and progress live in a bounded, account-scoped store in the authored server process. Restarting the server clears the store. Saved operation responses stay in `downloads/`.
 

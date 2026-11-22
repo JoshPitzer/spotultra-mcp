@@ -65,6 +65,10 @@
       "description": "A generic stdio entry."
     },
     {
+      "name": "setup/cli",
+      "description": "Optional: ask whether to install the Spotultra CLI."
+    },
+    {
       "name": "setup/finish",
       "description": "Summarize and return to the request."
     }

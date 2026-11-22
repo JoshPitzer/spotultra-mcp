@@ -12,6 +12,9 @@ const settings = {
   downloads_directory: "downloads",
   files_directory: "files",
   corpus_directory: "_operations",
+  catalog_directory: "catalog",
+  tenant_file: "tenant.json",
+  tenant_key: "tenant_id",
 };
 const messages = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).data_messages;
 
@@ -39,8 +42,10 @@ test("setup provisions user and downloads folders with private permissions", asy
   assert.equal(paths.downloads, join(f.root, "downloads"));
   assert.equal(report.files, paths.files);
   assert.equal(paths.files, join(f.root, "files"));
-  for (const path of [f.root, paths.user, paths.downloads, paths.files]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
-  assert.deepEqual((await readdir(f.root)).sort(), ["downloads", "files", "user"]);
+  assert.equal(paths.catalog, join(f.root, "catalog"));
+  for (const path of [f.root, paths.user, paths.downloads, paths.files, paths.catalog]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
+  assert.deepEqual((await readdir(f.root)).sort(), ["catalog", "downloads", "files", "user"]);
+  assert.deepEqual(await readdir(paths.catalog), []);
 });
 
 test("repeated setup preserves user files and downloads", async (t) => {

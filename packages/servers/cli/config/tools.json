@@ -1,0 +1,1625 @@
+{
+  "tools": [
+    {
+      "key": "read_workspace",
+      "name": "read_workspace",
+      "description": "Read a workspace by its GUID and save it as properties.json, the source of its name and of whether it is the personal workspace. With subject it works as every step of a CLI run does. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. With no subject it reads at once and replies when the read ends. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          }
+        },
+        "required": [
+          "workspace"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_connections",
+      "name": "read_connections",
+      "description": "List every connection the signed-in user can see in the tenant, all pages, and save the list as list.json. With subject it works as every step of a CLI run does. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. With no subject it reads at once and replies when the read ends. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": []
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_model_shape",
+      "name": "read_model_shape",
+      "description": "Run the four DAX queries that read a deployed semantic model's tables, columns, measures and relationships, and save each answer, with the seconds it took, under the model's queries/shape/ folder. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "run_queries",
+      "name": "run_queries",
+      "description": "Run the DAX queries listed in the step's request file, written by the CLI, against a semantic model, and save each answer, with the seconds it took, at the place under the model's queries/ folder that the request names. A query that fails has its error saved in its place, and its fallback queries are run. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "step"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "deploy_item",
+      "name": "deploy_item",
+      "description": "Create a semantic model or a report from the payload folder the step's request file names, or with item replace that item's definition. It sends every file in the folder as written by the CLI. The final reply gives the item's GUID in values.item_id, whether it was created in values.created, and for a report its address in values.url. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call deploy_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "SemanticModel",
+              "Report"
+            ],
+            "description": "The kind of item to deploy."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The item's GUID, when it exists: its definition is replaced."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "type",
+          "step"
+        ]
+      },
+      "status_tool": "deploy_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "deploy_status",
+      "name": "deploy_status",
+      "description": "Report how a deploy_item step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it checks the deploy in the tenant and settles the step from what the tenant answers.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_data_sources",
+      "name": "read_data_sources",
+      "description": "List a semantic model's data sources and save the list as the model's data-sources/list.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "bind_connections",
+      "name": "bind_connections",
+      "description": "Bind each data source of a semantic model to the connection listed for it in the step's request file, in order, and save the bindings made as the model's data-sources/bindings.json. It stops at the first binding that fails; values.bound lists the bindings made. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call bind_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "step"
+        ]
+      },
+      "status_tool": "bind_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "bind_status",
+      "name": "bind_status",
+      "description": "Report how a bind_connections step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it checks the model's connections in the tenant and settles the step from what the tenant answers.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "refresh_model",
+      "name": "refresh_model",
+      "description": "Start a refresh of a semantic model and wait, in the server, for this run's own refresh to end. Its status is saved under the model's refresh/runs/ folder; values.status gives how it ended. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call refresh_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "refresh_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "refresh_status",
+      "name": "refresh_status",
+      "description": "Report how a refresh_model step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the refresh goes on; otherwise the final reply. When the work was interrupted it reads the model's refresh history and settles the step from it.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_refresh_history",
+      "name": "read_refresh_history",
+      "description": "Read a semantic model's five most recent refreshes and save them as the model's refresh/history.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_refresh_schedule",
+      "name": "read_refresh_schedule",
+      "description": "Read a semantic model's refresh schedule and save it as the model's refresh/schedule.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "configure_refresh_schedule",
+      "name": "configure_refresh_schedule",
+      "description": "Set a semantic model's refresh schedule to one time on the given days in a time zone, enabled, then read it back and save it as the model's refresh/schedule.json. time is HH:00 or HH:30 and defaults to 06:30; days default to Monday through Friday. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call schedule_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          },
+          "time": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5,
+            "description": "HH:00 or HH:30 in the time zone. Defaults to 06:30."
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The Windows time zone ID, for example W. Europe Standard Time."
+          },
+          "days": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Sunday",
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday"
+              ]
+            },
+            "description": "The days of the week. Defaults to Monday through Friday."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "timezone"
+        ]
+      },
+      "status_tool": "schedule_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "schedule_status",
+      "name": "schedule_status",
+      "description": "Report how a configure_refresh_schedule step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it reads the schedule and settles the step from it.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_model",
+      "name": "read_model",
+      "description": "Read a deployed semantic model as the tenant reports it, the source of its name, and save it as the model's model/properties.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_report",
+      "name": "read_report",
+      "description": "Read a deployed report as the tenant reports it, with its address (webUrl) and the model it is bound to (datasetId), and save it as the report's report/properties.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The report's GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "delete_model",
+      "name": "delete_model",
+      "description": "Delete a semantic model. It saves nothing. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call delete_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The semantic model's dataset GUID."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item"
+        ]
+      },
+      "status_tool": "delete_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "delete_status",
+      "name": "delete_status",
+      "description": "Report how a delete_model step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it reads the model and settles the step from whether it is still there.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_status",
+      "name": "read_status",
+      "description": "Report how a step of one of the read tools stands. It replies with the step's entry: running, with wait_seconds, while the read goes on; otherwise the final reply. A read whose work was interrupted is started again, since a read changes nothing.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: the start_token the CLI's instruction gives. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the CLI's run, as its instruction gives it. Defaults to 1."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

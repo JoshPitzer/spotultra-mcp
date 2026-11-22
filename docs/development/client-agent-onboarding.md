@@ -43,7 +43,7 @@ The pages live in [config/instructions/](../../packages/spotultra-mcp/config/ins
 | First page | no topic | The three tools, how to use the guidance, and the steps for any request. Kept short. |
 | Topic | `servers`, `calling`, `troubleshooting` | `servers` maps what the user wants to a `server_id` and a topic. |
 | Subtopic | `servers/power-bi`, `servers/data-engines`, `servers/item-servers`, `calling/writes` | A group of related servers and how to choose among them, or one part of calling. |
-| Leaf | `servers/power-bi/query`, `servers/data-engines/eventhouse`, `servers/item-servers/activator` | One server: observed tools, requirements, order of use, pitfalls. |
+| Leaf | `servers/power-bi/query`, `servers/data-engines/eventhouse`, `servers/item-servers/activator`, `servers/cli` | One server: observed tools, requirements, order of use, pitfalls. |
 | Guide entry | `servers/rest-api/plans` | A short entry page to planning with the REST operations server. Its 12 leaf topics are not servers but parts of the planning guide. |
 | Guide leaf | `servers/rest-api/plans/answers`, `principals`, `sets`, `sets/values`, `sets/dates-and-missing`, `sets/child-lists`, `sets/nested`, `copy-content`, `files`, `stages`, `run`, `run/outcomes` (each under `servers/rest-api/plans/`) | One part of the planning guide, loaded only when a plan or run response shows the field that calls for it. |
 
@@ -61,7 +61,7 @@ A fresh install has no MCP tools yet. `npx spotultra-mcp onboarding` prints the 
 
 ## What setup covers
 
-The `spotultra-data` folder, the Azure CLI, the Power BI tenant, the choice between the user's own Entra app and the Azure CLI identity, the app registration with its 14 delegated permissions, sign-in, and registration in the MCP client. Status tracks the data folder and sign-in; registration is not tracked, because the application cannot see a client's configuration.
+The `spotultra-data` folder, the Azure CLI, the Power BI tenant, the choice between the user's own Entra app and the Azure CLI identity, the app registration with its 14 delegated permissions, sign-in, and registration in the MCP client. Status tracks the data folder and sign-in; registration is not tracked, because the application cannot see a client's configuration. The optional `setup/cli` section, after registration and before `setup/finish`, asks whether to install the Spotultra CLI and, on a yes, installs it from its folder, writes the CLI's `~/.spotultra/settings.yaml` with the data folder's location and runs `spotultra catalog init`; the same steps add the CLI to an installation that already works. Status reports `cli` as optional and never lists it under `to_do` ([0026](../decisions/0026-cli-server.md)).
 
 ## Boundaries
 

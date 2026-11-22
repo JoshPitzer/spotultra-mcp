@@ -1,3 +1,4 @@
+import { Agent } from "undici";
 import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer } from "../transports/streamable-http/fetch.js";
@@ -8,6 +9,7 @@ export interface UpstreamProviderInput {
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
   readonly limits: UpstreamLimits;
+  readonly no_time_limit: number;
   readonly allowed_origins: readonly string[];
   readonly allowed_loopback_hosts: readonly string[];
 }
@@ -38,11 +40,13 @@ export class ConnectionPool {
   private closed = false;
   private cleanupFailures = 0;
   private closing: Promise<void> | undefined;
+  private readonly dispatcher: Agent;
 
   constructor(private readonly input: UpstreamProviderInput) {
     if (!Object.values(input.limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
       throw new GatewayError("upstream_limits_invalid", "Upstream limits must be positive safe integers.");
     }
+    this.dispatcher = new Agent({ headersTimeout: input.no_time_limit, bodyTimeout: input.no_time_limit });
     this.allowedOrigins = new Set(input.allowed_origins);
     this.allowedLoopbackHosts = new Set(input.allowed_loopback_hosts);
   }
@@ -117,6 +121,7 @@ export class ConnectionPool {
         credentials: this.input.credentials,
         ...(this.input.authorize_private_request === undefined ? {} : { authorize_private_request: this.input.authorize_private_request }),
         limits: this.input.limits,
+        dispatcher: this.dispatcher,
         lifetime: entry.lifetime.signal,
       }),
       onInsufficientScope: "throw",
@@ -168,7 +173,7 @@ export class ConnectionPool {
     let entry: Connection | undefined;
     try {
       entry = this.reserve(target);
-      const operationSignal = deadlineSignal(this.input.limits.request_timeout_ms, signal);
+      const operationSignal = AbortSignal.any(signal === undefined ? [] : [signal]);
       await abortable(entry.ready, operationSignal);
       if (entry.failure !== undefined) throw entry.failure;
       if (entry.closed) throw new GatewayError("upstream_connection_closed", "The upstream connection closed before the request could run.");
@@ -206,7 +211,7 @@ export class ConnectionPool {
     const entries = [...this.entries.values()];
     this.entries.clear();
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);
-    this.closing = Promise.all(disposals).then(() => {
+    this.closing = Promise.all(disposals).then(() => this.dispatcher.close()).then(() => {
       if (this.cleanupFailures > 0) {
         throw new GatewayError("upstream_cleanup_failed", "An upstream connection did not close cleanly within its configured time limit.");
       }

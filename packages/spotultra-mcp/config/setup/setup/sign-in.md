@@ -18,4 +18,4 @@ Needed when status lists `sign_in` or `account` as pending.
 5. Run `{program} status` and confirm `onboarding.pending` is empty. `directory_lookup` says whether the lookup is enabled and for which kinds; tell the user.
 6. If you reach Spotultra through its MCP tools, call `spotultra_status`. When it lists `restart` under `to_do`, tell the user to restart the MCP client or start a new session, because the running server still holds the state it started with.
 
-Next: `setup/register-client` if Spotultra is not yet registered in the user's MCP client, otherwise `setup/finish`.
+Next: `setup/register-client` if Spotultra is not yet registered in the user's MCP client, otherwise `setup/cli`.

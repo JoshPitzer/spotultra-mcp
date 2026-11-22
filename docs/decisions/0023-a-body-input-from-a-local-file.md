@@ -25,7 +25,7 @@ A file given by reference is never read whole into memory. This holds for every 
 - **The composed body is a list of parts**: bytes held in memory (the JSON around a text, the multipart frame) and files (`StreamedBody`, `src/requests/types.ts`; assembled in `src/execution/content.ts`). `Content-Length` is the sum, stated in the review and sent, as the Storage operations require. The ticket holds the parts, so a run that waits for its confirmation holds no file content.
 - **The transport streams the parts when the request is sent.** A file is written as its part says: as its bytes, as base64, or as text escaped for JSON or for XML. One request carries one file whole; no operation's documented calls are replaced or split.
 - **A file that changed since the review is not sent.** Its size is compared before the request starts (`file_changed`, nothing attempted). While it is sent its SHA-256 is computed again and the last piece is held back until it matches; when it does not, the request is ended short of its `Content-Length`, so the service cannot complete it (`file_changed`, one request attempted).
-- **The time limit of a request that streams a file is a limit on silence**: `request_timeout_ms` without a piece sent or an answer received, not for the whole request.
+- **No time limit applies to a request that streams a file**: it ends when the service answers, when the caller cancels or when the application shuts down ([0027](0027-time-limits-removed.md)).
 - **A plan offers `file` for an input whose contract takes a file's bytes** (`fileBytes` in the form: format `byte` or `binary`, not a credential, not the multipart form, whose input is an object), as well as for free text. A file anywhere under a binary body is written as its bytes, so the `data` field of the multipart form takes a file reference too.
 
 ### The largest file
@@ -69,3 +69,5 @@ It is a new way for content on the machine to reach Microsoft at a model's reque
 - New port `OperationFileReader` and `files` on the executor input; `src/storage/local.ts` implements it. Settings in `config/storage/local.json` (`chunk_bytes`, `max_path_length`) and texts in `config/storage/errors.json` and `config/execution/files.json`.
 - New refusal code `file_reference_invalid`.
 - A binding of kind `file` in a plan, part of the plan's digest through the answers.
+
+Corrected on 2026-11-21: the 30-second limit on one request to the tenant was removed ([0027](0027-time-limits-removed.md)); the statement above that described it was changed to match. For the `cli` server, the payload folder of a deploy takes the place of the folder for files to send ([0026](0026-cli-server.md)).

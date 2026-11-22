@@ -18,7 +18,7 @@ The client's connection to Spotultra is independent of the upstream server class
 
 | Client to Spotultra | Upstream server | Spotultra to upstream | Current pass |
 | --- | --- | --- | --- |
-| Local stdio | Spotultra-authored | Private loopback Streamable HTTP, in the same process. | Implemented for API operations. |
+| Local stdio | Spotultra-authored | Private loopback Streamable HTTP, in the same process, one endpoint per authored server. | Implemented for API operations and the CLI server. |
 | Local stdio | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Implemented. |
 | Shared Azure-hosted Streamable HTTP | Spotultra-authored | Private loopback Streamable HTTP, in the same process. | Deferred. |
 | Shared Azure-hosted Streamable HTTP | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Deferred. |

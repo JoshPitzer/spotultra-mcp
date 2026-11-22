@@ -14,6 +14,7 @@ export interface CorpusExecutorInput {
   readonly files_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly bindings?: NonNullable<OperationExecutorInput["bindings"]>;
+  readonly lifecycle?: OperationExecutorInput["lifecycle"];
   readonly fetch?: typeof fetch;
 }
 
@@ -23,6 +24,7 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
   const { catalog, sources } = input.corpus;
   return createOperationExecutor({
     ...executorSettings,
+    ...(input.lifecycle === undefined ? {} : { lifecycle: input.lifecycle }),
     catalog: {
       async resolve(provider, id) {
         const entry = catalog.entry([provider, id].join(shared.paths.separator));

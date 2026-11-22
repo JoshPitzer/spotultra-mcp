@@ -71,9 +71,12 @@
     "max_page_size": 25,
     "summary_chars": 240
   },
+  "upstream_transport": {
+    "no_time_limit": 0
+  },
   "upstream_limits": {
     "connect_timeout_ms": 30000,
-    "request_timeout_ms": 180000,
+    "client_library_longest_timer_ms": 2147483647,
     "response_max_bytes": 8388608,
     "max_catalog_pages": 20,
     "max_tools": 1000,
@@ -259,7 +262,10 @@
     "servers_directory": "servers",
     "downloads_directory": "downloads",
     "files_directory": "files",
-    "corpus_directory": "_operations"
+    "corpus_directory": "_operations",
+    "catalog_directory": "catalog",
+    "tenant_file": "tenant.json",
+    "tenant_key": "tenant_id"
   },
   "data_messages": {
     "home_required": "Choose where spotultra-data lives: run npx spotultra-mcp setup --data-home <path>, or set SPOTULTRA_DATA_HOME=<path> and run npx spotultra-mcp setup. Setup creates spotultra-data inside <path> (or uses <path> itself when it is already named spotultra-data) and remembers the choice for later launches.",
@@ -320,8 +326,40 @@
     "path": "/mcp",
     "request_max_bytes": 1048576,
     "response_max_bytes": 1048576,
-    "request_timeout_ms": 180000,
+    "no_time_limit": 0,
     "shutdown_timeout_ms": 5000
+  },
+  "cli_install": {
+    "scaffold_file": "scaffold.json",
+    "encoding": "utf8",
+    "messages": {
+      "installed": "The Spotultra CLI is installed: its catalog is {catalog}. Its tools are on spotultra/cli, behind spotultra_gateway.",
+      "not_installed": "The Spotultra CLI is not installed. It is optional: the MCP works without it, and it is not part of an unfinished setup. It can be added whenever the user asks for it: run {program} onboarding setup/cli, which prints that section only, and follow its part on adding it later, to an installation that already works."
+    }
+  },
+  "authored_composition": {
+    "errors": {
+      "not_enabled": { "code": "upstream_unknown", "message": "The authored server is not enabled." },
+      "no_factory": { "code": "upstream_unknown", "message": "No authored factory is registered for this server." },
+      "no_authority": { "code": "upstream_private_auth_required", "message": "No private authority is registered for this endpoint." },
+      "closing": { "code": "gateway_closed", "message": "The application is closing." },
+      "identity_unavailable": { "code": "auth_unavailable", "message": "The selected Microsoft identity could not be established." },
+      "account_changed": { "code": "auth_account_changed", "message": "The selected Microsoft account changed. Restart the gateway before executing again." },
+      "account_changed_during_token": { "code": "auth_account_changed", "message": "The selected Microsoft account changed during token acquisition." },
+      "account_changed_for_application": { "code": "auth_account_changed", "message": "The selected Microsoft account changed." },
+      "account_changed_during_application_token": { "code": "auth_account_changed", "message": "The selected Microsoft account changed during application token acquisition." },
+      "application_tenant_mismatch": { "code": "application_auth_tenant_mismatch", "message": "Application credentials must belong to the selected account's tenant." },
+      "start_failed": { "code": "authored_server_unavailable", "message": "The selected authored server could not start: {message} Other upstreams remain available." },
+      "start_failed_host": { "code": "authored_server_unavailable", "message": "The selected authored server could not start. Other upstreams remain available.", "cause": "private_host_unavailable" },
+      "close_incomplete": { "message": "Application resources did not close completely." },
+      "takes_invalid": { "code": "authored_server_unavailable", "message": "An authored server asks for a folder or a credential that composition does not provide." }
+    },
+    "shared_downloads_root": "downloads",
+    "endpoint": "http://{hostname}:{port}{path}",
+    "unbound_port": "0",
+    "connection_key": "{key}:{endpoint}",
+    "credential_bytes": 32,
+    "credential_encoding": "hex"
   },
   "authored_servers": {
     "api-operations": {
@@ -343,6 +381,19 @@
         "Needs the operations corpus: setup installs it into spotultra-data/_operations from its git repository. To use another folder that contains index.json instead, point --corpus-root, SPOTULTRA_CORPUS_ROOT or the profile corpus_root at it.",
         "Microsoft access requires prior explicit sign-in and operation-specific permissions. Application-only contracts require configured confidential application credentials in the same tenant.",
         "Writes require composition followed by a single-use send digest. Inspect completion, accepted, partial and uncertain outcomes before continuing."
+      ]
+    },
+    "cli": {
+      "id": "spotultra/cli",
+      "name": "Spotultra CLI tools",
+      "description": "The tenant work of the Spotultra CLI: read workspaces, models, reports, data sources, refreshes and schedules, run DAX queries, deploy semantic models and reports, bind connections, refresh, schedule and delete, each given GUIDs and each saving its answers as files for the CLI.",
+      "keywords": ["cli", "spotultra cli", "deploy", "semantic model", "report", "dax", "refresh", "schedule", "connections", "bind", "catalog"],
+      "requirements": [
+        "Use the tools the Spotultra CLI's instruction names, with the subject, run_id, start_token and step it gives; the CLI reads the answers from the files the tools save under spotultra-data/downloads/cli.",
+        "Every tool takes GUIDs, never names: find a workspace, a model or a report by its name with the other servers first.",
+        "Each tool replies at once with running; wait the wait_seconds it gives, at least 10 seconds, before calling the status tool it names, and as long again before each further call. Never call a tool a second time for the same step.",
+        "A tool that changes the tenant acts at once: use it only under the human's authorization for the subject, and change an item the subject did not author only with the human's explicit approval.",
+        "Needs the operations corpus and a prior explicit sign-in, as spotultra/api-operations does."
       ]
     }
   },

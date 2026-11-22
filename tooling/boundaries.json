@@ -4,7 +4,8 @@
       "@spotultra/gateway-core",
       "@spotultra/upstream-mcp",
       "@spotultra/authentication",
-      "@spotultra/server-api-operations"
+      "@spotultra/server-api-operations",
+      "@spotultra/server-cli"
     ],
     "@spotultra/gateway-core": [],
     "@spotultra/upstream-mcp": [
@@ -16,7 +17,10 @@
     "@spotultra/server-api-operations": [
       "@spotultra/server-core"
     ],
-    "@spotultra/server-core": []
+    "@spotultra/server-core": [],
+    "@spotultra/server-cli": [
+      "@spotultra/server-core"
+    ]
   },
   "folders": {
     "@spotultra/server-core": "server-core"

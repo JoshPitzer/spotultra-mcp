@@ -11,6 +11,9 @@ export interface DataLayoutSettings {
   readonly downloads_directory: string;
   readonly files_directory: string;
   readonly corpus_directory: string;
+  readonly catalog_directory: string;
+  readonly tenant_file: string;
+  readonly tenant_key: string;
 }
 
 export interface DataSetupReport {
@@ -25,7 +28,9 @@ export interface DataSetupReport {
 export interface ServerDataPaths {
   readonly user: string;
   readonly downloads: string;
+  readonly server_downloads: string;
   readonly files: string;
+  readonly catalog: string;
 }
 
 function refuse(code: string, message: string): never {
@@ -45,8 +50,8 @@ function serverId(value: unknown): value is string {
 }
 
 function checkSettings(settings: DataLayoutSettings): void {
-  const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory];
-  const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory];
+  const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory, settings.catalog_directory];
+  const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory, settings.catalog_directory];
   const corpus = typeof settings.corpus_directory === "string" && /^_?[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(settings.corpus_directory);
   if (!names.every(segment) || !corpus || new Set(top).size !== top.length) {
     refuse("data_configuration_invalid", "The data-directory layout is invalid.");
@@ -76,7 +81,9 @@ export function serverDataPaths(root: string, id: string, settings: DataLayoutSe
   return {
     user: join(directory, settings.user_directory, settings.servers_directory, id),
     downloads: join(directory, settings.downloads_directory),
+    server_downloads: join(directory, settings.downloads_directory, id),
     files: join(directory, settings.files_directory),
+    catalog: join(directory, settings.catalog_directory),
   };
 }
 
@@ -134,6 +141,7 @@ export async function setupDataDirectory(input: { readonly root: string; readonl
   const paths = input.servers.map((id) => serverDataPaths(root, id, input.settings));
   const downloads = join(root, input.settings.downloads_directory);
   const files = join(root, input.settings.files_directory);
-  for (const path of [...paths.map((server) => server.user), downloads, files]) await directory(path, input.messages, input.source);
+  const catalog = join(root, input.settings.catalog_directory);
+  for (const path of [...paths.map((server) => server.user), downloads, files, catalog]) await directory(path, input.messages, input.source);
   return { data_root: root, downloads, files, state: "ready", created, servers: [...input.servers].sort() };
 }

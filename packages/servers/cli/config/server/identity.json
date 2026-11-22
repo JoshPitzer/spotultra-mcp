@@ -1,0 +1,18 @@
+{
+  "key": "cli",
+  "takes": {
+    "roots": {
+      "user_root": "user",
+      "catalog_root": "catalog",
+      "downloads_root": "server_downloads"
+    },
+    "credentials": [
+      "acquire",
+      "granted"
+    ]
+  },
+  "name": "spotultra-cli",
+  "version": "0.0.0",
+  "instructions": "Tools that work with the Spotultra CLI. The CLI returns an instruction that names each step: call the tool it names with the subject, run_id, start_token and step it gives, and the step's own arguments. Every tool is given GUIDs, never names; find a workspace or an item by its name with the other servers first. A tool replies at once: running, with the status tool to call after wait_seconds, at least 10 seconds. Answers are saved as files under spotultra-data/downloads/cli and only their paths are returned. A tool that changes the tenant acts at once: call it only under the human's authorization for the subject, and change an item the subject did not author only with the human's explicit approval.",
+  "account_id_max_length": 1024
+}
