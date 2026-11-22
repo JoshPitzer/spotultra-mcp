@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
-import { loadKin } from "../dist/src/sources/index.js";
+import { loadKin } from "@spotultra/server-core";
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;

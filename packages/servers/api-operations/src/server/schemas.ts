@@ -1,9 +1,5 @@
-import { catalogConfig } from "../catalog/config.js";
-import { executionConfig } from "../execution/config.js";
+import { ApiOperationsError, catalogConfig, executionConfig, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "../planning/config.js";
-import { ApiOperationsError } from "../shared/errors.js";
-import { isObject } from "../shared/json.js";
-import type { JsonObject, JsonValue } from "../shared/json.js";
 import { serverConfig } from "./config.js";
 
 const { errors, schema } = serverConfig;

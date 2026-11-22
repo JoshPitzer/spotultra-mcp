@@ -1,7 +1,5 @@
 import type { Plan, PlanRequest, Question, SetCondition } from "../planning/index.js";
-import type { ComposedInvocation, InvocationContinuation, InvocationStatus, LocalFile, ReadStop } from "../ports/index.js";
-import type { JsonObject, JsonValue } from "../shared/json.js";
-import type { IdentitySource, ListEntry } from "../sources/index.js";
+import type { ComposedInvocation, IdentitySource, InvocationContinuation, InvocationStatus, JsonObject, JsonValue, ListEntry, LocalFile, ReadStop } from "@spotultra/server-core";
 
 export type RunStatus = "needs_answer" | "needs_confirmation" | "paused" | "stopped" | "completed" | "failed";
 

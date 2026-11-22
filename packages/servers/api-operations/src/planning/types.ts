@@ -1,7 +1,4 @@
-import { ApiOperationsError } from "../shared/errors.js";
-import type { FileSet } from "../ports/index.js";
-import type { JsonObject, JsonValue } from "../shared/json.js";
-import type { CompareMode, ContentCarry, IdentitySource, JobState, KinLayer, ListEntry, LoadedValueSource, Paging, ValueKind, ValueSourceFailure, ValueSourceLayer } from "../sources/index.js";
+import { ApiOperationsError, type CompareMode, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
 export type Provenance = "person" | "client" | "run";
 

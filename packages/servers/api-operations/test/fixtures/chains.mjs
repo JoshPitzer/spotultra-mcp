@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { parentReaders } from "../../dist/src/planning/index.js";
+import { sourcesConfig } from "@spotultra/server-core";
 
-export const shape = JSON.parse(await readFile(new URL("../../config/sources/shape.json", import.meta.url), "utf8"));
+export const shape = sourcesConfig.shape;
 export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 export const otherContext = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "someone-else" };
 

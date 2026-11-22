@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { corpusChange, corpusRevision, createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { sourcesConfig } from "@spotultra/server-core";
 
-const shape = JSON.parse(await readFile(new URL("../config/sources/shape.json", import.meta.url), "utf8"));
+const shape = sourcesConfig.shape;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 
 const live = { "58": "Workspaces_List", "59": "Workspaces_ListAll" };

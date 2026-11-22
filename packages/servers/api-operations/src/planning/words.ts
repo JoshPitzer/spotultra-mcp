@@ -1,6 +1,4 @@
-import type { JsonValue } from "../shared/json.js";
-import { distance } from "../shared/distance.js";
-import { pattern } from "../shared/pattern.js";
+import { distance, pattern, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 
 const { words } = planningConfig;

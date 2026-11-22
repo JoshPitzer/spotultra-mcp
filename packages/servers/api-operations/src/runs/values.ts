@@ -1,6 +1,4 @@
-import type { JsonValue } from "../shared/json.js";
-import { readPath, requestAddress, slotKeyOf, slotKeysWithin } from "../sources/index.js";
-import { sourcesConfig } from "../sources/config.js";
+import { readPath, requestAddress, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
 
 const { addresses } = sourcesConfig;
 

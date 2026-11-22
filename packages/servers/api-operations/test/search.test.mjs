@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createCatalogSearch } from "../dist/src/catalog/search.js";
+import { createCatalogSearch } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import path from "node:path";
 import { corpusRoot, sharedRuntime } from "./support/corpus.mjs";

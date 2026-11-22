@@ -39,7 +39,7 @@ An operation Microsoft has withdrawn stays in the corpus, marked `retired` on it
 
 - **Found, not callable.** `operation_search` returns it after the live operations, marked `retired` with the replacements' IDs, names and summaries and a one-sentence `message`. `operation_describe` returns only that. Form, compose, send, call and plan refuse it with `operation_retired`, whose message names the replacement and whose details carry the record. A plan that would look a value up through a retired operation is refused the same way.
 - **Counted apart.** `operation_hierarchy` counts retired operations as `retired_count` and lists only live actions. The value-source layer skips them. The `corpus check` and `corpus update` previews count newly retired operations separately from changed ones.
-- **Validated.** The record's shape is closed (`config/catalog/retired.json`). A replacement must exist, must not be retired and must not be the operation itself. A malformed record fails catalog build, so an install or update with it is refused and the user keeps the corpus they had.
+- **Validated.** The record's shape is closed (`server-core`'s `config/catalog/retired.json`). A replacement must exist, must not be retired and must not be the operation itself. A malformed record fails catalog build, so an install or update with it is refused and the user keeps the corpus they had.
 - **No version gate.** Stubs are published at index `1.0` and value sources `2.7`. A build without this support does not refuse them: it lists them, their cards say they are retired, and forming or planning them fails, but it could still call one ([0010](../decisions/0010-retired-operations.md)).
 
 ## Data setup
@@ -84,7 +84,7 @@ A response body is read member by member against the contract's response variant
 A contract can state that the service also writes a member in another form, and the member is then read in either form and returned as its declared type:
 
 - `coercion: canonical_base10_integer_string` on an `integer`: a string holding a base-10 integer.
-- `coercion: canonical_boolean_string` on a `boolean`: a string holding one of the texts in `boolean_strings` of `config/responses/projection.json` (`true`, `false`).
+- `coercion: canonical_boolean_string` on a `boolean`: a string holding one of the texts in `boolean_strings` of `server-core`'s `config/responses/projection.json` (`true`, `false`).
 - `aliases` on any member: other names the member is read under.
 
 A string that is not one of those forms is refused like any other mismatch. The contract loader refuses a `coercion` on a member of another type.
@@ -114,9 +114,9 @@ The current role of `capability-gaps.json` is corpus validation and status repor
 
 ### Choosing the members to return
 
-`select` on `operation_call`, `operation_send`, `operation_compose`, `operation_result` and `operation_run` names members of the response. One rule resolves a name (`src/shared/select.ts`), tried in this order: the full address (`response:value[].displayName`); the name within the response (`value[].displayName`); the name within a record of a list the response holds, the outermost list first (`displayName`). A name that stands for an object or a list selects every member under it.
+`select` on `operation_call`, `operation_send`, `operation_compose`, `operation_result` and `operation_run` names members of the response. One rule resolves a name (`server-core`'s `src/shared/select.ts`), tried in this order: the full address (`response:value[].displayName`); the name within the response (`value[].displayName`); the name within a record of a list the response holds, the outermost list first (`displayName`). A name that stands for an object or a list selects every member under it.
 
-A name that resolves to nothing is refused before any request is sent: a single call answers `path_not_selectable` with `not_selectable`, the first `select_refused.max_listed` selectable addresses and their total (`config/execution/projection.json`); a run answers `run_select_invalid` when it is started, naming what its goals return. In a run a name applies to each goal that returns it.
+A name that resolves to nothing is refused before any request is sent: a single call answers `path_not_selectable` with `not_selectable`, the first `select_refused.max_listed` selectable addresses and their total (`server-core`'s `config/execution/projection.json`); a run answers `run_select_invalid` when it is started, naming what its goals return. In a run a name applies to each goal that returns it.
 
 `match` on a single call looks at every record of each page it reads: a page that was read is never cut at `lifecycle.max_items`; the limit stops the read between pages.
 
@@ -148,7 +148,7 @@ A value with allowed values is taken when it stands in the person's words, and a
 
 ### Refusals
 
-A 401 or 403 carries the scopes Microsoft documents for the operation (`required_scopes`). The hint that a permission is missing is given only when Microsoft's error code names a permission (`permission_code` in `config/execution/service-errors.json`) or the answer gives no code; for any other code the hint says Microsoft's reason is not about permissions. A call to the Microsoft Entra directory while the optional directory lookup is not enabled is refused before anything is sent with `directory_lookup_not_enabled` and a `reason` that points to `spotultra_status`.
+A 401 or 403 carries the scopes Microsoft documents for the operation (`required_scopes`). The hint that a permission is missing is given only when Microsoft's error code names a permission (`permission_code` in `server-core`'s `config/execution/service-errors.json`) or the answer gives no code; for any other code the hint says Microsoft's reason is not about permissions. A call to the Microsoft Entra directory while the optional directory lookup is not enabled is refused before anything is sent with `directory_lookup_not_enabled` and a `reason` that points to `spotultra_status`.
 
 ### Writes in stages
 
@@ -160,7 +160,7 @@ A question for an input that takes several records offers `each`. Each element h
 
 ### Waiting for an operation to end
 
-`operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. It stops when the operation ends or at `lifecycle.max_polls` or `lifecycle.max_duration_ms` (`config/execution/settings.json`), pausing between reads as the service asks. A reply that is still `in_progress` carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.
+`operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. It stops when the operation ends or at `lifecycle.max_polls` or `lifecycle.max_duration_ms` (`server-core`'s `config/execution/settings.json`), pausing between reads as the service asks. A reply that is still `in_progress` carries what is needed to ask again: `operation_id` for `lro_operation_id`, or a `resume_token`.
 
 `wait_for_completion: false` means do not wait, on every path:
 
@@ -173,7 +173,7 @@ With the flag absent or `true`, both paths read until the operation ends or a li
 
 ### Limits in the tool schemas
 
-A tool's advertised input schema states the range of every bounded input, and the number comes from the configuration that owns the limit, never from the schema file. In `config/tools.json` a schema keyword whose value is `{ "$limit": "<owner>.<name>" }` (`limit_reference` and `owner_separator` in `config/server/schema.json`) is replaced by that number when the server registers its tools (`src/server/schemas.ts`); a name no owner holds stops the server from starting. The owners are `catalog` (`config/catalog/limits.json`), `projection` (`limits.projection` in `config/execution/settings.json`) and `planning` (`config/planning/limits.json`).
+A tool's advertised input schema states the range of every bounded input, and the number comes from the configuration that owns the limit, never from the schema file. In `config/tools.json` a schema keyword whose value is `{ "$limit": "<owner>.<name>" }` (`limit_reference` and `owner_separator` in `config/server/schema.json`) is replaced by that number when the server registers its tools (`src/server/schemas.ts`); a name no owner holds stops the server from starting. The owners are `catalog` (`server-core`'s `config/catalog/limits.json`), `projection` (`limits.projection` in `server-core`'s `config/execution/settings.json`) and `planning` (`config/planning/limits.json`).
 
 | Input | Tools | Range |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ A tool's advertised input schema states the range of every bounded input, and th
 
 ## Value sources
 
-A corpus publishes, per operation, `operation-contract/operation-contract-value-source.json`, and once, beside `index.json`, `value-source-rules.json`. Together they give every input of every operation one kind (`identity`, `fixed_values`, `person`, `same_record`, `option`, `runtime` or `gap`) and, where the kind needs one, one source. The server reads them as-is when it is selected and validates them against the shape in `config/sources/shape.json`:
+A corpus publishes, per operation, `operation-contract/operation-contract-value-source.json`, and once, beside `index.json`, `value-source-rules.json`. Together they give every input of every operation one kind (`identity`, `fixed_values`, `person`, `same_record`, `option`, `runtime` or `gap`) and, where the kind needs one, one source. The server reads them as-is when it is selected and validates them against the shape in `server-core`'s `config/sources/shape.json`:
 
 - no rules file: value sources are unavailable, with the reason; every other tool works;
 - a rules file with a shape the server does not understand: unavailable, naming the file and the JSON path;
@@ -234,7 +234,7 @@ Each `operation_plan` call computes a plan and returns it to the client. The ser
 
 A corpus may publish `in-kind-lists.json` beside `index.json` ([0011](../decisions/0011-in-kind-lists.md)). Each entry joins a list a plan may read (`list`) to a list on another plane that returns the same records (`with`), with the key that identifies a record on each side, how the other list's inputs are filled, and how its members are written in the first list's shape.
 
-- **Loading.** The file is read when the server is selected, after the value sources, and validated against the `kin` shapes in `config/sources/shape.json` and by `src/sources/kin.ts`. Absent: no joins. Invalid: setup and `corpus update` refuse the corpus, and `operation_plan` and `operation_run` refuse every plan with `in_kind_lists_unavailable` and the reason.
+- **Loading.** The file is read when the server is selected, after the value sources, and validated against the `kin` shapes in `server-core`'s `config/sources/shape.json` and by `server-core`'s `src/sources/kin.ts`. Absent: no joins. Invalid: setup and `corpus update` refuse the corpus, and `operation_plan` and `operation_run` refuse every plan with `in_kind_lists_unavailable` and the reason.
 - **Planning.** A step that reads a joined list carries `in_kind`: the group, the other operation, any own-source operation it also reads, and the write operations the join declares. Those operations are in the plan's digest, and so is the file when a plan uses a join.
 - **Running.** The run reads the plan's list, then the other list: once per distinct value of the member named by `from_records`, plus the identities of the other list's own source when `and_own_source` is set, up to `in_kind_max_reads` (`config/runs/limits.json`). Records are merged by key. A record on both sides keeps the first list's values; a record only on the other side is added in the first list's shape.
 - **Failures.** A `failed` or `refused` in-kind read, or one whose request cannot be composed (`compose_refused`), is listed under `in_kind[].failures` with the input value, HTTP status and error code, noted on the run, and skipped; it is not resent in the same run. A refusal before sending ends that list's remaining reads. Throttling, pauses and cancellation behave as for any read.

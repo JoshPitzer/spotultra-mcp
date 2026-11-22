@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,10 +9,11 @@ import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { executionConfig, storageConfig } from "@spotultra/server-core";
 
-const settings = JSON.parse(readFileSync(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
+const settings = executionConfig.settings;
 const limits = settings.limits;
-const local = JSON.parse(readFileSync(new URL("../config/storage/local.json", import.meta.url), "utf8"));
+const local = storageConfig.local;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const content = (size, seed) => Buffer.from(Uint8Array.from({ length: size }, (_, index) => (index * 31 + seed) % 251));
 const root = "body:$root";

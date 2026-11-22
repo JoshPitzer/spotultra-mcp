@@ -5,8 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
-import credentialsConfig from "../config/requests/credentials.json" with { type: "json" };
+import { requestsConfig } from "@spotultra/server-core";
 
+const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);
 const refusedCode = (value) => typeof value === "string" && bindingShaped.test(value) ? "credential_binding_unavailable" : "credential_refused";
 const gateway = "aaaaaaaa-0000-4000-8000-000000000001";

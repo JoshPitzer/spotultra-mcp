@@ -30,6 +30,7 @@
     "packages/gateway-core",
     "packages/authentication",
     "packages/upstream-mcp",
+    "packages/server-core",
     "packages/servers/*"
   ],
   "allowScripts": {

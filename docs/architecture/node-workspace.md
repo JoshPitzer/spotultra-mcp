@@ -2,7 +2,7 @@
 
 ## Package organization
 
-The root `package.json` defines a private npm workspace containing the application, gateway core, upstream client adapter, local authentication, and future `packages/servers/*` workspaces. Each package owns its manifest and dependencies. Source is TypeScript targeting Node.js, with ECMAScript module metadata.
+The root `package.json` defines a private npm workspace containing the application, gateway core, upstream client adapter, local authentication, the shared package of the authored servers (`packages/server-core`), and the `packages/servers/*` workspaces. Each package owns its manifest and dependencies. Source is TypeScript targeting Node.js, with ECMAScript module metadata.
 
 This follows npm's documented [workspace organization](https://docs.npmjs.com/cli/using-npm/workspaces/). The particular package split below is Spotultra's scaffold, not an MCP-mandated directory layout.
 
@@ -22,6 +22,7 @@ This follows npm's documented [workspace organization](https://docs.npmjs.com/cl
 | `@spotultra/upstream-mcp` | `src/transports/streamable-http/` | Connect to private authored endpoints and Microsoft HTTPS endpoints. |
 | `@spotultra/upstream-mcp` | `src/lifecycle/` | Own HTTP connection readiness, cancellation, and resource cleanup. |
 | `@spotultra/authentication` | Its source modules | Own explicit browser login, selected account metadata, silent token acquisition, and protected persistence. |
+| `@spotultra/server-core` | Its own `src/<module>/` and `config/<module>/` | Own the modules every authored server needs to reach the operations corpus: the contract model, request and response handling, the lifecycle of an accepted request, the catalog, the value sources, the operation executor, its ports and storage adapters, and the assembly of a catalog and an executor from a corpus root. It is not a server and exposes no tools. |
 | `@spotultra/server-api-operations` and future authored packages | Their own `src/<module>/` and `config/<module>/` | Own complete MCP servers and capabilities, with injected corpus root, credentials and storage. |
 
 ## Dependency direction
@@ -43,15 +44,19 @@ spotultra-mcp
   -> no internal implementation package
 
 authored server packages
+  -> @spotultra/server-core
   -> MCP SDK and deliberately owned supporting libraries
-  -> no gateway application, core, or upstream adapter
+  -> no gateway application, core, or upstream adapter, and no other authored server
+
+@spotultra/server-core
+  -> no internal package
 ```
 
-The upstream package implements public contracts owned by the core. The application injects those implementations during composition and separately constructs the authored servers it hosts. The core and upstream adapter must not import concrete authored servers. No authored capability code belongs in the gateway application or core.
+The upstream package implements public contracts owned by the core. The application injects those implementations during composition and separately constructs the authored servers it hosts. The core and upstream adapter must not import concrete authored servers. No authored capability code belongs in the gateway application or core. Authored servers do not import each other; what more than one of them needs is in `@spotultra/server-core`, which each imports through its one public entry point. The application imports the server packages and not the shared package.
 
 Package manifests are the source of truth for declared dependencies. When implementation is introduced, packages must expose deliberate public exports and consumers must use those exports. Cross-package relative imports, internal deep imports, and dependency cycles are prohibited.
 
-Implemented libraries expose root export maps and the application exposes a CLI executable. The application bundles private workspace code and declares its external runtime SDK dependencies. Authored server configuration is JSON under `config/<module>/`, imported by `src/<module>/config.ts`; `tsc` emits it to `dist/config/**` and esbuild inlines it into the bundle, so build copies no server resources. The folder dependency order inside `api-operations` is recorded in [data and configuration](data-and-configuration.md#authored-server-configuration). `tooling/boundaries.json` owns the permitted package graph; `scripts/check-boundaries.mjs` checks manifests, version alignment, imports, deep imports, and dependency cycles. `scripts/check-source.mjs` checks authored code for comments, and `scripts/check-literals.mjs` checks `api-operations` source for data literals.
+Implemented libraries expose root export maps and the application exposes a CLI executable. The application bundles private workspace code and declares its external runtime SDK dependencies. Authored server configuration is JSON under `config/<module>/`, imported by `src/<module>/config.ts`; `tsc` emits it to `dist/config/**` and esbuild inlines it into the bundle, so build copies no server resources. The folder dependency order inside `server-core` and `api-operations` is recorded in [data and configuration](data-and-configuration.md#authored-server-configuration). `tooling/boundaries.json` owns the permitted package graph, and names the folder of a package whose folder does not follow from its name (`@spotultra/server-core` is in `packages/server-core`); `scripts/check-boundaries.mjs` checks manifests, version alignment, imports, deep imports, and dependency cycles. `scripts/check-source.mjs` checks authored code for comments, and `scripts/check-literals.mjs` checks the source of the authored servers and their shared package for data literals (roots in `tooling/literals.json`).
 
 ## Adding capabilities
 

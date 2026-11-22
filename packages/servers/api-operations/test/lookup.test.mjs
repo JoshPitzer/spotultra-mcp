@@ -5,10 +5,11 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 
-const shape = JSON.parse(await readFile(new URL("../config/sources/shape.json", import.meta.url), "utf8"));
+const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
-const codes = JSON.parse(await readFile(new URL("../config/execution/codes.json", import.meta.url), "utf8"));
+const codes = executionConfig.codes;
 const tenant = "11111111-2222-4333-8444-555555555555";
 const connection = "aaaaaaaa-0000-4000-8000-000000000001";
 const kelly = "bbbbbbbb-0000-4000-8000-000000000002";

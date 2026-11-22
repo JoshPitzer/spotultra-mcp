@@ -1,5 +1,5 @@
 {
-  "roots": ["packages/servers/api-operations/src"],
+  "roots": ["packages/server-core/src", "packages/servers/api-operations/src"],
   "extensions": [".ts"],
   "allowedNumbers": [0, 1],
   "allowedStrings": [""],

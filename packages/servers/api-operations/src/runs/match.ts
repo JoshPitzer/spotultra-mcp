@@ -1,7 +1,5 @@
 import { absentOnly, excludesValues, sameReading, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
-import { allMet, valuesAt, type PathTest } from "../shared/addresses.js";
-import type { JsonValue } from "../shared/json.js";
-import { collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, type IdentitySource, type ListEntry } from "../sources/index.js";
+import { allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Conversion, Excluded, Gone, Unreadable } from "./types.js";
 

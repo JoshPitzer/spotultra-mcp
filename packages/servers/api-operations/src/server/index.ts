@@ -1,8 +1,6 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import type { ApiOperationsRuntime } from "../runtime.js";
-import { ApiOperationsError } from "../shared/errors.js";
-import { isObject } from "../shared/json.js";
-import type { JsonObject } from "../shared/json.js";
+import { ApiOperationsError, isObject, type JsonObject } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";

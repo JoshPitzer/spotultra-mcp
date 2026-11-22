@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { loadValueSources, slotKeyOf, valueSourceView } from "../dist/src/sources/index.js";
+import { loadValueSources, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
 import { mapAllowedValue, statedIn } from "../dist/src/planning/index.js";
 import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains.mjs";
 
-const layout = JSON.parse(await readFile(new URL("../config/sources/layout.json", import.meta.url), "utf8"));
+const layout = sourcesConfig.layout;
 const rulesPath = layout.rules_file;
 const operations = operationIds.map((id) => ({ id, plane: documentOf(id).plane, reference_id: id.split("/")[1] }));
 

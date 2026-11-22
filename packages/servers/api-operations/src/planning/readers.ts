@@ -1,6 +1,4 @@
-import { pattern } from "../shared/pattern.js";
-import { isIdentitySource, isLoaded, type LoadedValueSource, type Paging, type ValueSourceFailure } from "../sources/index.js";
-import { sourcesConfig } from "../sources/config.js";
+import { isIdentitySource, isLoaded, pattern, sourcesConfig, type LoadedValueSource, type Paging, type ValueSourceFailure } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import type { ParentReader, ReaderKind } from "./types.js";
 

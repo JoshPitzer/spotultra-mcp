@@ -6,7 +6,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createGateway } from "@spotultra/gateway-core";
 
 const fixtureFiles = new Map();
-mock.module(new URL("../dist/src/storage/downloads.js", import.meta.url), {
+mock.module(new URL("./storage/downloads.js", import.meta.resolve("@spotultra/server-core")), {
   exports: { createDownloadWriter: () => {
     const contents = new Map();
     return {
@@ -20,10 +20,11 @@ mock.module(new URL("../dist/src/storage/downloads.js", import.meta.url), {
     };
   } },
 });
-mock.module(new URL("../dist/src/storage/local.js", import.meta.url), {
+mock.module(new URL("./storage/local.js", import.meta.resolve("@spotultra/server-core")), {
   exports: { createFileReader: (root) => fixtureFiles.get(root) },
 });
 
+const { assemblyConfig, executionConfig } = await import("@spotultra/server-core");
 const { createApiOperationsRuntime, createApiOperationsServer } = await import("../dist/src/index.js");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 const { context, corpusRoot, signal } = await import("./support/corpus.mjs");
@@ -32,8 +33,8 @@ const { contractOf, guid, liveOperations } = await import("./support/generate.mj
 const { fakeService } = await import("./support/service.mjs");
 
 const runs = JSON.parse(readFileSync(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
-const { authentication_block_bytes: blockBytes } = JSON.parse(readFileSync(new URL("../config/execution/files.json", import.meta.url), "utf8"));
-const settings = JSON.parse(readFileSync(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
+const { authentication_block_bytes: blockBytes } = executionConfig.files;
+const settings = executionConfig.settings;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const content = (size, seed) => Buffer.from(Uint8Array.from({ length: size }, (_, index) => (index * 31 + seed) % 251));
 const root = "g1/body:$root";
@@ -201,7 +202,7 @@ test("files named one by one are a set too; a file the person did not name is re
 
 test("a deterministic service refusal stops the send and the operation size limit stops the entire review", async (t) => {
   const calls = [];
-  const policy = JSON.parse(readFileSync(new URL("../config/wire-policies.json", import.meta.url), "utf8")).operations[upload];
+  const policy = assemblyConfig.wire_policies.operations[upload];
   const home = await folder(t, { "in/a.csv": content(100, 1), "in/b.csv": content(200, 2), "in/c.csv": content(300, 3), "in/d.csv": content(400, 4), "big/a.csv": content(50, 5), "big/z.csv": policy.binary_max_bytes + 1 });
   const api = await corpusRuntime(t, service(calls, (path) => path === "in/b.csv"), { files_root: home });
   const said = "upload every file in the folder in under its own path";

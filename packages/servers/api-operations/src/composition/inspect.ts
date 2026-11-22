@@ -1,10 +1,4 @@
-import { createOperationCatalog } from "../catalog/index.js";
-import { inventoryOf, readInventory, type InventoryIndex } from "../catalog/indexes.js";
-import { corpusFile } from "../catalog/reader.js";
-import { shared } from "../shared/config.js";
-import type { JsonObject } from "../shared/json.js";
-import { sourcesConfig } from "../sources/config.js";
-import { gapLayerView, kinLayerView, loadGaps, loadKin, loadValueSources, valueSourceLayerView } from "../sources/index.js";
+import { corpusFile, createOperationCatalog, gapLayerView, inventoryOf, kinLayerView, loadGaps, loadKin, loadValueSources, readInventory, shared, sourcesConfig, valueSourceLayerView, type InventoryIndex, type JsonObject } from "@spotultra/server-core";
 
 export interface CorpusInspection {
   readonly valid: boolean;

@@ -1,5 +1,4 @@
-import { ApiOperationsError } from "../shared/errors.js";
-import type { JsonObject } from "../shared/json.js";
+import { ApiOperationsError, type JsonObject } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 
 export function apiOperationsErrorResult(error: unknown): JsonObject {

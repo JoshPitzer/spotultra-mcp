@@ -11,6 +11,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@spotultra/server-core": "0.0.0",
     "@modelcontextprotocol/server": "2.4.0"
   },
   "devDependencies": {

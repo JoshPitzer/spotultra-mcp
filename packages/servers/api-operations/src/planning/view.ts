@@ -1,5 +1,4 @@
-import type { JsonObject, JsonValue } from "../shared/json.js";
-import { interleave } from "../sources/index.js";
+import { interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanStep } from "./types.js";
 

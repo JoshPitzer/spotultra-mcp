@@ -1,12 +1,5 @@
-import { pattern } from "../shared/pattern.js";
-import { catalogConfig } from "../catalog/config.js";
-import { digestHex } from "../shared/digest.js";
-import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
-import {
-  compareModes, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isUnder, memberName, requestAddress, shortMember, slotKeyOf, slotKeysWithin,
-  type ChildList, type Choice, type FixedSource, type IdentitySource, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember, readPath } from "../sources/index.js";
+import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
-import { sourcesConfig } from "../sources/config.js";
 import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
 import {
   PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,

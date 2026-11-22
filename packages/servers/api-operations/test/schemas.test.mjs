@@ -6,13 +6,14 @@ import { createApiOperationsServer } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
+import { catalogConfig, executionConfig } from "@spotultra/server-core";
 
 const read = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const configured = (await read("../config/tools.json")).tools;
 const reference = await read("../config/server/schema.json");
 const owners = {
-  catalog: await read("../config/catalog/limits.json"),
-  projection: (await read("../config/execution/settings.json")).limits.projection,
+  catalog: catalogConfig.limits,
+  projection: executionConfig.settings.limits.projection,
   planning: await read("../config/planning/limits.json"),
 };
 

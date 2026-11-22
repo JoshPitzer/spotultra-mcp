@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
-import { requestDescriptorAt, requiredWrapperResolves } from "../dist/src/contracts/controls/paths.js";
-import { heldBody } from "../dist/src/execution/transport.js";
+import { contractsConfig, executionConfig, heldBody, requestDescriptorAt, requiredWrapperResolves, responsesConfig, sourcesConfig } from "@spotultra/server-core";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
-const shape = JSON.parse(await readFile(new URL("../config/sources/shape.json", import.meta.url), "utf8"));
-const checks = JSON.parse(await readFile(new URL("../config/contracts/codes.json", import.meta.url), "utf8")).checks;
-const { unreadable } = JSON.parse(await readFile(new URL("../config/execution/downloads.json", import.meta.url), "utf8"));
-const matchRefused = JSON.parse(await readFile(new URL("../config/responses/diagnostics.json", import.meta.url), "utf8")).match_refused;
+const shape = sourcesConfig.shape;
+const checks = contractsConfig.codes.checks;
+const { unreadable } = executionConfig.downloads;
+const matchRefused = responsesConfig.diagnostics.match_refused;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const lines = ["rule"];
 const rules = {

@@ -930,7 +930,7 @@ test("each value of any_of or none_of is recorded as applied after reading, with
 });
 
 test("search ranks a word found in the operation's name above one in its summary or search terms, and that above one only in its path", async () => {
-  const { createCatalogSearch } = await import("../dist/src/catalog/search.js");
+  const { createCatalogSearch } = await import("@spotultra/server-core");
   const entry = (id, operation, summary, path, terms = []) => ({ id, provider: "fabric", plane: "Fabric", reference_id: id, domain: "d", area: "a", action: "x", capability: "c", operation, method: "POST", path, host: "h", effect: "write", execution_identity: "delegated", contract_path: "", contract_sha256: "", fixed_query: {}, summary, search_terms: terms, documents: {} });
   const search = createCatalogSearch([
     entry("fabric/1", "Things_Get", "Reads a thing.", "/v1/items/move"),

@@ -1,4 +1,4 @@
-import { randomHex } from "../shared/digest.js";
+import { randomHex } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { RecordOrigin, RecordToken, RunState } from "./types.js";
 

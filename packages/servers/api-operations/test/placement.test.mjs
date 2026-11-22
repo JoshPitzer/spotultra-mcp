@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
-import { scopeAdvice } from "../dist/src/execution/scopes.js";
+import { scopeAdvice } from "@spotultra/server-core";
 import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
 
 const signal = new AbortController().signal;

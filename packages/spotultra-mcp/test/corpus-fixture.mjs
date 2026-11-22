@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
-const serverRoot = dirname(fileURLToPath(import.meta.resolve("@spotultra/server-api-operations/package.json")));
-const shape = JSON.parse(await readFile(join(serverRoot, "config", "sources", "shape.json"), "utf8"));
+const coreRoot = dirname(fileURLToPath(import.meta.resolve("@spotultra/server-core/package.json")));
+const shape = JSON.parse(await readFile(join(coreRoot, "config", "sources", "shape.json"), "utf8"));
 
 export const shippedRepository = runtime.corpus.repository;
 

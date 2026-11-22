@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { loadOperationContractJson } from "../dist/src/contracts/index.js";
-import { executorSettings } from "../dist/src/execution/index.js";
+import { contractsConfig, executionConfig, executorSettings, loadOperationContractJson, requestsConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
-import sqlToken from "../config/requests/sql-token.json" with { type: "json" };
-import sqlTokenSend from "../config/execution/sql-token.json" with { type: "json" };
-import grammar from "../config/contracts/grammar.json" with { type: "json" };
+
+const sqlToken = requestsConfig.sql_token;
+const sqlTokenSend = executionConfig.sql_token;
+const grammar = contractsConfig.grammar;
 
 const marker = sqlToken.marker;
 const SQL = "eyJTUUxGQUtFIn0.c3FsLXRva2VuLWZha2UtcGF5bG9hZA.U0lHTkFUVVJFLVNRTA";

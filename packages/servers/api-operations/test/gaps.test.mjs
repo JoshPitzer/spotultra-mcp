@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadGaps } from "../dist/src/sources/index.js";
+import { loadGaps } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 
 const file = "capability-gaps.json";

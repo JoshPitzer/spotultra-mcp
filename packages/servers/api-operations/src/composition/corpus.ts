@@ -1,14 +1,4 @@
-import { retiredError } from "../catalog/retired.js";
-import { createOperationCatalog, type OperationCatalog } from "../catalog/index.js";
-import { createOperationExecutor, documentedScopes, executorSettings, holdsAny } from "../execution/index.js";
-import type { OperationExecutor, ProviderPolicy } from "../ports/index.js";
-import { readCredentialBindings } from "../storage/bindings.js";
-import { createDownloadWriter } from "../storage/downloads.js";
-import { createFileReader } from "../storage/local.js";
-import type { OperationCredentialSource } from "../ports/index.js";
-import { shared } from "../shared/config.js";
-import { compositionConfig } from "./config.js";
-import { isLoaded, loadGaps, loadKin, loadValueSources, type GapLayer, type KinLayer, type ValueSourceLayer } from "../sources/index.js";
+import { createCorpusExecutor, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createPlanningCorpus } from "./planning.js";
 import { createRunner, createRunStore, type Runner } from "../runs/index.js";
@@ -33,39 +23,15 @@ export interface CorpusComposition {
   close(): void;
 }
 
-const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = compositionConfig.wire_policies.operations;
-
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
-  let names: readonly { readonly name: string; readonly value: string }[] = [];
-  const catalog = await createOperationCatalog({ root: input.corpus_root, names: () => names });
-  const sources = await loadValueSources(catalog.readText, catalog.list().filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
-  const named = new Map<string, { name: string; value: string }>();
-  for (const entry of catalog.list()) {
-    const loaded = sources.operation(entry.id);
-    if (!isLoaded(loaded)) continue;
-    const meanings = [...loaded.document.members.map((member) => member.meanings), ...(loaded.document.lists ?? []).flatMap((list) => list.conditions.map((condition) => condition.meanings))];
-    for (const map of meanings) for (const [value, list] of Object.entries(map ?? {})) for (const name of list) named.set(value + shared.paths.separator + name, { name, value });
-  }
-  names = [...named.values()];
+  const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
+  const { catalog, sources } = corpus;
   const bindings = input.user_root === undefined ? undefined : await readCredentialBindings(input.user_root);
-  const executor = createOperationExecutor({
-    ...executorSettings,
-    catalog: {
-      async resolve(provider, id) {
-        const entry = catalog.entry([provider, id].join(shared.paths.separator));
-        if (entry.retired !== undefined) throw retiredError(entry.id, entry.retired);
-        const policy = policies[entry.id];
-        return policy === undefined ? entry : { ...entry, wire_policy: policy };
-      },
-      readText: catalog.readText,
-    },
+  const executor = createCorpusExecutor({
+    corpus,
+    downloads_root: input.downloads_root,
+    ...(input.files_root === undefined ? {} : { files_root: input.files_root }),
     credentials: input.credentials,
-    downloads: createDownloadWriter(input.downloads_root),
-    files: createFileReader(input.files_root),
-    encodings: (id) => {
-      const loaded = sources.operation(id);
-      return isLoaded(loaded) ? loaded.document.members.flatMap((member) => member.encoded === undefined ? [] : [{ member: member.member, ...member.encoded }]) : undefined;
-    },
     ...(bindings === undefined ? {} : { bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });

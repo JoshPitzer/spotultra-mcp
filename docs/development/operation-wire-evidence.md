@@ -1,6 +1,6 @@
 # Supplemental operation wire policies
 
-`packages/servers/api-operations/config/wire-policies.json` supplies wire details for the preserved schema-3 contracts. Runtime composition attaches each policy by canonical provider and operation ID. `source_contract_sha256` records the SHA-256 of the source contract used as evidence for the policy. The resolver checks the current contract against the catalog snapshot's digest. Policy attachment uses the operation ID even when the installed contract has a different source hash.
+`packages/server-core/config/wire-policies.json` supplies wire details for the preserved schema-3 contracts. Runtime composition attaches each policy by canonical provider and operation ID. `source_contract_sha256` records the SHA-256 of the source contract used as evidence for the policy. The resolver checks the current contract against the catalog snapshot's digest. Policy attachment uses the operation ID even when the installed contract has a different source hash.
 
 The supplemental file covers four XML request bodies, six XML response declarations, seven binary request bodies, fifty-nine hierarchical path parameters, and four array-valued query parameters. Overlap produces sixty-six operation entries. These are wire-policy entries, not the operation inventory or an execution allowlist.
 
@@ -22,7 +22,7 @@ The request roots and layouts are supported by Microsoft's [Query Blob Contents]
 
 Array-path keys start at the body property, excluding the XML document root. A present mapping supplies the repeated child name inside a wrapper named by the property. Without a mapping, array elements repeat the property itself. XML text and attributes are handled by the generic transport modules; operation data supplies names and layout.
 
-A response is read against the contract's members by one rule for every operation (`src/execution/xml.ts`):
+A response is read against the contract's members by one rule for every operation (`server-core`'s `src/execution/xml.ts`):
 
 - A member with a dotted name (`Blobs.Blob`, `Properties.Content-Length`) is read from the nested elements of those names, and returned nested.
 - A scalar member with no element of its name is read from the attribute of that name on the element that holds it (`ServiceEndpoint` on the root, `Encoded` on `Name`).

@@ -1,6 +1,4 @@
-import { isObject, type JsonValue } from "../shared/json.js";
-import { pattern } from "../shared/pattern.js";
-import { compareModes, interleave, type CompareMode } from "../sources/index.js";
+import { compareModes, interleave, isObject, pattern, type CompareMode, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";

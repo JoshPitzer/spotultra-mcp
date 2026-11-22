@@ -6,6 +6,6 @@ Each future `servers/<server>/` workspace owns its capability implementation, pu
 
 The application imports concrete factories only at composition and hosts them in its process through private loopback Streamable HTTP. Their capabilities enter the same gateway catalog, routing, validation, limits, and error interfaces as Microsoft upstreams.
 
-Authored servers must not depend on the gateway application, gateway core, or upstream client adapter. They remain complete MCP servers with deliberate public interfaces; packaged modularity does not imply separate releases or processes.
+Authored servers must not depend on the gateway application, gateway core, upstream client adapter, or each other. What more than one of them needs is in the shared package [`@spotultra/server-core`](../server-core/README.md), which is not a server and which each imports through its one public entry point. They remain complete MCP servers with deliberate public interfaces; packaged modularity does not imply separate releases or processes.
 
 See [workspace boundaries](../../docs/architecture/node-workspace.md) and [MCP transport boundaries](../../docs/architecture/mcp-transports.md).

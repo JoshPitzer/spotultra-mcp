@@ -1,16 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
-import { ownerKey } from "../execution/tickets.js";
-import { executionConfig } from "../execution/config.js";
+import { ApiOperationsError, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, ownerKey, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, runningDigest, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type OperationInvoker, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
 import { absentOnly, buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
-import type { ComposedInvocation, FileSet, InvocationContext, InvocationOutcome, LocalFile, OperationInvoker, ReadStop } from "../ports/index.js";
-import { digestHex, runningDigest } from "../shared/digest.js";
-import { ApiOperationsError } from "../shared/errors.js";
-import { isObject, type JsonObject, type JsonValue } from "../shared/json.js";
-import { pattern } from "../shared/pattern.js";
-import { resolveSelect } from "../shared/select.js";
-import { compareModes, interleave, isIdentitySource, isLoaded, memberName, readPath, recordMemberPath, requestAddress, selectedRecord, shortMember, slotKeyOf, slotKeysWithin, type ContentCarry, type IdentitySource, type JobState, type KinRead, type ListEntry, type ManyInput, type Paging, type RecordRequirement } from "../sources/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
-import { sourcesConfig } from "../sources/config.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import { type RunStore } from "./store.js";
@@ -18,7 +9,6 @@ import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, List
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { filesIn, runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
-import { shared } from "../shared/config.js";
 
 const { errors, limits, texts } = runsConfig;
 const { addresses } = sourcesConfig;

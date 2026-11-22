@@ -13,7 +13,13 @@
     "@spotultra/authentication": [
       "@spotultra/gateway-core"
     ],
-    "@spotultra/server-api-operations": []
+    "@spotultra/server-api-operations": [
+      "@spotultra/server-core"
+    ],
+    "@spotultra/server-core": []
+  },
+  "folders": {
+    "@spotultra/server-core": "server-core"
   },
   "sourceExtensions": [
     ".ts",

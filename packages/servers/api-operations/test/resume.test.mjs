@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
 import { answerBody, fakeService } from "./support/service.mjs";
+import { executionConfig } from "@spotultra/server-core";
 
-const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
+const settings = executionConfig.settings;
 const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
 const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
 const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);

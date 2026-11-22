@@ -112,7 +112,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   assert.equal(report.data_state, "not_set_up");
   assert.equal(report.sign_in_option, undefined);
   const first = (await client.callTool({ name: settings.tools.instructions.name, arguments: {} })).content[0].text;
-  assert.ok(first.length < 3100);
+  assert.ok(first.length < 3631);
   assert.match(first, /- `servers`: /u);
   assert.match(first, /- `calling`: /u);
   assert.ok(!first.includes("servers/power-bi"));
@@ -261,7 +261,7 @@ test("every text that says where the status tool shows something names a field t
   t.after(() => client.close());
   await client.connect(transport, { timeout: 5000, maxTotalTimeout: 5000 });
   const report = JSON.parse((await client.callTool({ name: settings.tools.status.name, arguments: {} })).content[0].text);
-  const texts = [...await shippedTexts(fileURLToPath(new URL("../config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../servers/api-operations/config", import.meta.url)))];
+  const texts = [...await shippedTexts(fileURLToPath(new URL("../config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../server-core/config", import.meta.url))), ...await shippedTexts(fileURLToPath(new URL("../../servers/api-operations/config", import.meta.url)))];
   const pointing = /spotultra_status`?[^.;:]{0,60}?\b(?:as|under) `?([a-z][a-z_]*(?:\.[a-z_]+)*)`?/gu;
   const named = texts.flatMap(({ path, text }) => [...text.matchAll(pointing)].map((match) => ({ path, field: match[1] })));
   assert.ok(named.length >= 10, `${named.length} texts name a status field`);

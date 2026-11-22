@@ -3,8 +3,9 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
-import credentialsConfig from "../config/requests/credentials.json" with { type: "json" };
+import { requestsConfig } from "@spotultra/server-core";
 
+const credentialsConfig = requestsConfig.credentials;
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
 const fits = (compare, operator) => where.operators[operator]?.compare.includes(compare) === true;
