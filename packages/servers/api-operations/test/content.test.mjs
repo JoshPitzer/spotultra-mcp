@@ -7,6 +7,7 @@ import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
+import { settledRun } from "./support/runs.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
@@ -221,18 +222,18 @@ test("a plan that reads a definition and then creates an item is runnable and pr
 test("the run fills the definition, shows each part by path, size and SHA-256 in one confirmation, and sends it unchanged after agreement", async (t) => {
   const { runtime, request, state } = await planned(t);
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
-  const pending = await operationHandlers.operation_run(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(state.sent.length, 0);
   assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g2"]);
   assert.equal(pending.result, undefined);
-  const read = await operationHandlers.operation_run(runtime, { run_id: pending.run_id, read: { step: "g1" } }, signal);
+  const read = await settledRun(runtime, { run_id: pending.run_id, read: { step: "g1" } }, signal);
   assert.deepEqual(read.results.map((entry) => [entry.outcome, entry.result]), [["completed", null]]);
   const shownRequest = pending.confirmation.writes[0].shown[0];
   assert.ok(shownRequest.url.includes(workspaceB));
   assert.deepEqual(shownRequest.body.definition.parts, state.definition.parts.map((entry) => ({ path: entry.path, payload: shown(entry.payload), payloadType: entry.payloadType })));
   for (const entry of state.definition.parts) assert.equal(JSON.stringify(pending).includes(entry.payload), false);
-  const done = await operationHandlers.operation_run(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body), [{ displayName: "Sales copy", type: "Report", definition: state.definition }]);
   for (const entry of state.definition.parts) assert.equal(JSON.stringify(done).includes(entry.payload), false);
@@ -276,7 +277,7 @@ test("a required member of an optional body is demanded only when a body is sent
   const request = { goal: { operations: ["fabric/900"], need: { said } }, answers: { "g1/path_parameters:workspaceId": { from: "person", said, value: workspaceA } } };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true);
-  const pending = await operationHandlers.operation_run(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.equal(pending.confirmation.writes[0].shown[0].body ?? null, null);
 });
@@ -317,10 +318,10 @@ test("the format the read was asked for is carried into the copied definition wh
   state.definition = { parts: state.definition.parts };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  const pending = await operationHandlers.operation_run(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "ipynb");
-  const done = await operationHandlers.operation_run(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body.definition), [{ format: "ipynb", parts: state.definition.parts }]);
 });
@@ -328,14 +329,14 @@ test("the format the read was asked for is carried into the copied definition wh
 test("a format the read returned is never replaced by the one it was asked for, and nothing is added when the read was not asked for one", async (t) => {
   const returned = await withFormat(t);
   const plan = await operationHandlers.operation_plan(returned.runtime, returned.request, signal);
-  const pending = await operationHandlers.operation_run(returned.runtime, { plan_sha256: plan.plan_sha256, ...returned.request }, signal);
+  const pending = await settledRun(returned.runtime, { plan_sha256: plan.plan_sha256, ...returned.request }, signal);
   assert.equal(pending.confirmation.writes[0].shown[0].body.definition.format, "PBIR-Legacy");
   const plain = await withFormat(t);
   plain.state.definition = { parts: plain.state.definition.parts };
   const { "g1/query_parameters:format": _format, ...answers } = plain.request.answers;
   const request = { ...plain.request, answers };
   const made = await operationHandlers.operation_plan(plain.runtime, request, signal);
-  const waiting = await operationHandlers.operation_run(plain.runtime, { plan_sha256: made.plan_sha256, ...request }, signal);
+  const waiting = await settledRun(plain.runtime, { plan_sha256: made.plan_sha256, ...request }, signal);
   assert.equal(waiting.confirmation.writes[0].shown[0].body.definition.format, undefined);
 });
 
@@ -471,12 +472,12 @@ test("a plan answer takes a file for a body input the person writes, and the con
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   assert.deepEqual(plan.inputs.find((entry) => entry.ref === "g1/body:definition.parts[].payload").binding, { kind: "file", path: "notebooks/big.ipynb" });
-  const pending = await operationHandlers.operation_run(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   const encoded = Buffer.from(notebook).toString("base64");
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body.definition.parts, [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: "notebooks/big.ipynb", bytes: encoded.length, sha256: sha256(encoded), file_bytes: Buffer.byteLength(notebook), file_sha256: sha256(notebook) } }]);
   assert.equal(JSON.stringify(pending).includes(encoded), false);
-  const done = await operationHandlers.operation_run(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), [encoded]);
   assert.equal(JSON.stringify(done).includes(encoded), false);

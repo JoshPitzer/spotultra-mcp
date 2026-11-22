@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus } from "./fixtures/chains.mjs";
+import { running } from "./support/runs.mjs";
+
+const signal = new AbortController().signal;
+const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
+const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
+const reports = [{ id: "m-0", name: "Report 0" }, { id: "m-1", name: "Report 1" }, { id: "m-2", name: "Report 2" }];
+const deleteGoal = { operations: ["power-bi/12"], need: { said: "delete every report in workspace ABC" } };
+const deleteAll = {
+  "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } },
+  "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+};
+
+function gate() {
+  let open;
+  const opened = new Promise((resolve) => { open = resolve; });
+  return { opened, open };
+}
+
+function setup({ now, handlers = {} } = {}) {
+  const corpus = planningCorpus();
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
+  const runner = createRunner({ corpus, invoker, store: createRunStore(now), sleep: async () => {}, ...(now === undefined ? {} : { now }) });
+  async function start(answers = deleteAll, extra = {}, as = context) {
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
+    return runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers, ...extra }, as, signal);
+  }
+  const call = (request, as = context) => runner.handle(request, as, signal);
+  return { corpus, invoker, runner, start, call };
+}
+
+function deleted(invoker) {
+  return invoker.sent.filter((entry) => entry.id === "power-bi/12").map((entry) => entry.values["path:reportId"]);
+}
+
+test("a run whose plan repeats the goal for each record replies running at once and goes on to its confirmation without a further call", async () => {
+  const { runner, start, call } = setup();
+  const started = await start();
+  assert.deepEqual([started.status, started.wait_seconds], [running, limits.wait_seconds]);
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  assert.equal(waiting.status, "needs_confirmation");
+  assert.equal(waiting.wait_seconds, undefined);
+  const confirmed = await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  assert.equal(confirmed.status, running);
+  await runner.idle();
+  const done = await call({ run_id: started.run_id, status: true });
+  assert.equal(done.status, "completed");
+  assert.equal(done.item_count, reports.length);
+});
+
+test("status while the run works replies running with its progress and changes nothing, and every other mode but read and cancel is refused as busy", async () => {
+  const held = gate();
+  const { invoker, runner, start, call } = setup({ handlers: { "power-bi/12": async (values) => { if (values["path:reportId"] === "m-1") await held.opened; return completed(null); } } });
+  const started = await start();
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  const working = await call({ run_id: started.run_id, status: true });
+  assert.deepEqual([working.status, working.wait_seconds, working.item_count], [running, limits.wait_seconds, reports.length]);
+  assert.deepEqual(await call({ run_id: started.run_id, status: true }), working);
+  assert.equal((await call({ run_id: started.run_id, read: { items: true } })).total, reports.length);
+  await assert.rejects(call({ run_id: started.run_id, continue: true }), { code: "run_busy" });
+  await assert.rejects(call({ run_id: started.run_id, discard: true }), { code: "run_busy" });
+  held.open();
+  await runner.idle();
+  const done = await call({ run_id: started.run_id, status: true });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deleted(invoker), reports.map((report) => report.id));
+});
+
+test("a stop at a question is carried on by answers, which reply running, and the run goes on to its confirmation", async () => {
+  const { runner, start, call } = setup();
+  const unknown = { ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } };
+  const started = await start(unknown);
+  assert.equal(started.status, running);
+  await runner.idle();
+  const asked = await call({ run_id: started.run_id, status: true });
+  assert.equal(asked.status, "needs_answer");
+  const answered = await call({ run_id: started.run_id, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"] } });
+  assert.equal(answered.status, running);
+  await runner.idle();
+  assert.equal((await call({ run_id: started.run_id, status: true })).status, "needs_confirmation");
+});
+
+test("cancel ends the run's work at its next request: the run ends stopped with the reason cancelled, the write cut off is uncertain, and nothing is sent again", async () => {
+  const reached = gate();
+  const { invoker, runner, start, call } = setup();
+  const send = invoker.send;
+  invoker.send = async (entry, as, cut) => {
+    if (entry.display.body?.["path:reportId"] !== "m-1") return send(entry, as, cut);
+    reached.open();
+    return new Promise((_, reject) => cut.addEventListener("abort", () => reject(cut.reason), { once: true }));
+  };
+  const started = await start();
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  await reached.opened;
+  const cancelled = await call({ run_id: started.run_id, cancel: true });
+  assert.deepEqual([cancelled.status, cancelled.stop.reason, cancelled.wait_seconds], ["stopped", limits.cancelled_reason, undefined]);
+  assert.match(JSON.stringify(cancelled), /uncertain/u);
+  assert.deepEqual(deleted(invoker), ["m-0"]);
+  await assert.rejects(call({ run_id: started.run_id, continue: true }), { code: "run_not_waiting" });
+  await runner.idle();
+  assert.deepEqual(deleted(invoker), ["m-0"]);
+});
+
+test("a start made again with the same start_token starts nothing and replies with the run the first one started, for the same account only", async () => {
+  const held = gate();
+  const { invoker, runner, start } = setup({ handlers: { "power-bi/11": async () => { await held.opened; return completed({ value: reports }); } } });
+  const first = await start(deleteAll, { start_token: "a1" });
+  const again = await start(deleteAll, { start_token: "a1" });
+  assert.equal(again.run_id, first.run_id);
+  assert.equal(again.status, running);
+  const other = await start(deleteAll, { start_token: "a1" }, otherContext);
+  assert.notEqual(other.run_id, first.run_id);
+  const fresh = await start(deleteAll, { start_token: "a2" });
+  assert.notEqual(fresh.run_id, first.run_id);
+  held.open();
+  await runner.idle();
+  assert.equal((await start(deleteAll, { start_token: "a1" })).run_id, first.run_id);
+  assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/11").length, 3);
+  await assert.rejects(start(deleteAll, { start_token: "" }), { code: "run_request_invalid" });
+});
+
+test("a working run never expires and is never dropped for a new one; with every held run working a start is refused with runs_full, and the hour counts from when the work stopped", async () => {
+  let time = 0;
+  const held = gate();
+  const { runner, start, call } = setup({ now: () => time, handlers: { "power-bi/11": async () => { await held.opened; return completed({ value: reports }); } } });
+  const runs = [];
+  for (let count = 0; count < limits.max_runs; count += 1) runs.push(await start());
+  await assert.rejects(start(), { code: "runs_full" });
+  time += limits.run_ttl_ms * 2;
+  assert.equal((await call({ run_id: runs[0].run_id, status: true })).status, running);
+  held.open();
+  await runner.idle();
+  time += limits.run_ttl_ms - 1;
+  assert.equal((await call({ run_id: runs[0].run_id, status: true })).status, "needs_confirmation");
+  const next = await start();
+  await runner.idle();
+  assert.equal((await call({ run_id: next.run_id, status: true })).status, "needs_confirmation");
+  await assert.rejects(call({ run_id: runs[0].run_id, status: true }), { code: "run_unknown" });
+  time += 1;
+  await assert.rejects(call({ run_id: runs[1].run_id, status: true }), { code: "run_unknown" });
+});
+
+test("a run whose plan does not repeat the goal for each record works inside the call, never replies running, and status gives its view", async () => {
+  const { corpus, call } = setup();
+  const one = { operations: ["power-bi/12"], need: { said: "delete the report Report 1 in workspace ABC" } };
+  const answers = { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { from: "person", said: "the report Report 1", match: { name: "Report 1" } } };
+  const plan = await buildPlan(corpus, parsePlanRequest({ goal: one, answers }));
+  assert.equal(plan.set, undefined);
+  const waiting = await call({ plan_sha256: plan.plan_sha256, goal: one, answers });
+  assert.equal(waiting.status, "needs_confirmation");
+  assert.equal(waiting.wait_seconds, undefined);
+  assert.deepEqual(await call({ run_id: waiting.run_id, status: true }), waiting);
+  await assert.rejects(call({ run_id: waiting.run_id, cancel: true }), { code: "run_not_running" });
+  const done = await call({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.equal(done.status, "completed");
+});
+
+test("the plan of a run that repeats its goal for each record says the run is carried outside the call, and a plan without a set says nothing of it", async () => {
+  const { corpus } = setup();
+  const repeated = planView(await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll })));
+  assert.equal(repeated.set.repeats_goal, true);
+  assert.equal(repeated.set.outside_the_call, planningTexts.set_outside_the_call);
+  const one = { operations: ["power-bi/12"], need: { said: "delete the report Report 1 in workspace ABC" } };
+  const single = planView(await buildPlan(corpus, parsePlanRequest({ goal: one, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { from: "person", said: "the report Report 1", match: { name: "Report 1" } } } })));
+  assert.equal(single.set, undefined);
+});

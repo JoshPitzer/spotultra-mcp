@@ -47,7 +47,7 @@ Date: 2026-11-13.
    - Records run one at a time. The run continues on `completed`, and on a write the service only `accepted` (see "Writes the service only accepts" below). `in_progress` pauses or stops the run; `uncertain`, `failed` and `refused` stop it, and later requests are not sent. An accepted call is followed only where the contract's lifecycle or the value-source `state` says how.
    - A configured ceiling limits how many records one run writes to.
    - Retry-After is honoured for reads, with bounded retries, and between writes. A write that was sent is never resent.
-7. **Run state lives in memory.** Runs and tokens are bound to tenant and account, expire, and are lost when the process ends. Nothing is written to disk, which keeps [0006](0006-user-data-directory-and-downloads.md) intact.
+7. **Run state lives in memory.** Runs and tokens are bound to tenant and account, expire, and are lost when the process ends. Amended by [0034](0034-runs-outside-the-call.md): a run that repeats its goal for each record is carried outside the client's call and replies `running`; a run expires one hour after its work last stopped and is never expired or dropped while it works. Nothing is written to disk, which keeps [0006](0006-user-data-directory-and-downloads.md) intact.
 
 ## Hand-overs and results (schema 2.7)
 

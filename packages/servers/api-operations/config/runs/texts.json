@@ -724,5 +724,7 @@
     " no longer existed when ",
     " was read under it (HTTP ",
     "); it contributes nothing."
-  ]
+  ],
+  "cancelled": "The run was cancelled with cancel. Nothing more is sent; a write that was being sent when it was cancelled is reported as uncertain and is never resent.",
+  "work_failed": "The run's work ended on an error: "
 }

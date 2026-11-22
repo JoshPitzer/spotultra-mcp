@@ -5,13 +5,14 @@ import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
 import { scopeAdvice } from "@spotultra/server-core";
 import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 
 function setup(handlers) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers);
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   async function plan(goal, answers) {
     return buildPlan(corpus, parsePlanRequest({ goal, answers }));
   }

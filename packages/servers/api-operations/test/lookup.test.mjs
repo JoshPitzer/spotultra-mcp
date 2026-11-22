@@ -6,6 +6,7 @@ import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
+import { settledRun } from "./support/runs.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -164,7 +165,7 @@ async function setup(t, granted) {
   });
   t.after(() => runtime.close());
   const plan = (request) => operationHandlers.operation_plan(runtime, request, signal);
-  const run = (request) => operationHandlers.operation_run(runtime, request, signal);
+  const run = (request) => settledRun(runtime, request, signal);
   return { runtime, state, plan, run };
 }
 

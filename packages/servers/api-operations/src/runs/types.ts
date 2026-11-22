@@ -1,7 +1,8 @@
 import type { Plan, PlanRequest, Question, SetCondition } from "../planning/index.js";
+import type { runsConfig } from "./config.js";
 import type { ComposedInvocation, IdentitySource, InvocationContinuation, InvocationStatus, JsonObject, JsonValue, ListEntry, LocalFile, ReadStop } from "@spotultra/server-core";
 
-export type RunStatus = "needs_answer" | "needs_confirmation" | "paused" | "stopped" | "completed" | "failed";
+export type RunStatus = "needs_answer" | "needs_confirmation" | "paused" | "stopped" | "completed" | "failed" | typeof runsConfig.limits.running_status;
 
 export type StepOutcome = InvocationStatus | "not_sent" | "awaiting_confirmation" | "withheld";
 
@@ -290,6 +291,7 @@ export interface RunStop {
 export interface RunState {
   readonly id: string;
   readonly owner: string;
+  readonly start_token?: string;
   request: PlanRequest;
   plan: Plan;
   readonly projection: Readonly<Record<string, unknown>>;

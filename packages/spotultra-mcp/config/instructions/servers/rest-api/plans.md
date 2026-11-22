@@ -45,7 +45,9 @@ Before you answer, read the texts the plan carries under `lists`, `condition_for
 
 ## Running
 
-Start `operation_run` with the same `goal` and `answers` plus the returned `plan_sha256`. When a name matches no record or several, show the candidates to the user and answer with the token of the one they choose; the run never picks.
+Start `operation_run` with the same `goal` and `answers` plus the returned `plan_sha256`, and a new random `start_token`. If a start ends with no reply, make the same call again with the same `start_token`: you get the run it started, never a second one. When a name matches no record or several, show the candidates to the user and answer with the token of the one they choose; the run never picks.
+
+A plan whose `set` says `repeats_goal` or `read_for_each_record_of` is run by the server outside your call. The start, and `answers`, `confirm` or `continue` on such a run, reply at once with status `running` and `wait_seconds`. Wait at least `wait_seconds` before you call `operation_run` with `run_id` and `status: true`, and at least as long again before each further call; stop asking only when the status is no longer `running`, then act on that reply as on any other. `cancel: true` with the `run_id` ends the run; cancelling or losing your own call does not.
 
 Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. A list cut at 50 says so; page through the rest with `read` before the user agrees to a set they cannot see in full. Writes are sent once and never resent.
 
@@ -59,7 +61,7 @@ Load `servers/rest-api/plans/run` before starting a run.
 - When a plan has a set, every goal operation must act on the set's records or run once before them and hand a value on (see `servers/rest-api/plans/stages`). An operation acts on the set's records when one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over; content such an operation returns ties the operation that takes it in the same way. Any other operation is refused with `goal_not_tied`: plan it separately.
 - A set, a condition, or a lookup after an operation that repeats over a set cannot use a value an earlier operation of the same plan returns; it is blocked. Run that operation first, then plan the rest.
 - Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see `servers/rest-api/plans/copy-content`). Changing part of it on the way, and a request body over 1 MB, are not possible.
-- At most 8 goal operations per plan; a set of files is one goal operation however many files it holds. Runs live in memory, for an hour after they were last used, and are lost when the server restarts.
+- At most 8 goal operations per plan; a set of files is one goal operation however many files it holds. Runs live in memory, for an hour after their work last stopped (a run that is working does not expire), and are lost when the server restarts.
 
 ## Loading the detail
 

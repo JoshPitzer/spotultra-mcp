@@ -5,6 +5,7 @@ import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, guid, liveOperations, sample, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const lists = liveOperations.filter((id) => contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1);
 const wrong = "no such member anywhere";
@@ -71,17 +72,17 @@ test("in a run, select takes a member by its short name or its full address and 
     try { made = await answered(api, [id], { set: false }); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     const start = { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers };
-    const whole = await operationHandlers.operation_run(api, start, signal);
+    const whole = await settledRun(api, start, signal);
     if (whole.status !== "completed" || !Array.isArray(whole.result?.records) || whole.result.records.length === 0) continue;
     const short = shortMember(records, full);
     if (whole.result.records[0][short] === undefined) continue;
     for (const name of [short, full]) {
-      const run = await operationHandlers.operation_run(api, { ...start, select: [name] }, signal);
+      const run = await settledRun(api, { ...start, select: [name] }, signal);
       assert.equal(run.status, "completed", `${id} ${name}: ${JSON.stringify(run.stop)}`);
       assert.deepEqual(run.result.records, whole.result.records.map((record) => ({ [short]: record[short] })), `${id} ${name}`);
     }
     calls.length = 0;
-    await assert.rejects(operationHandlers.operation_run(api, { ...start, select: [wrong] }, signal), (error) => error.code === "run_select_invalid" && error.message.includes(JSON.stringify(wrong)) && error.message.includes(full), id);
+    await assert.rejects(settledRun(api, { ...start, select: [wrong] }, signal), (error) => error.code === "run_select_invalid" && error.message.includes(JSON.stringify(wrong)) && error.message.includes(full), id);
     assert.equal(calls.length, 0, `${id}: nothing is read for a name that selects nothing`);
     proven += 1;
   }

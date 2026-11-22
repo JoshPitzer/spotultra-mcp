@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { contractOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const plain = liveOperations.filter((id) => {
   const contract = contractOf(id);
@@ -44,13 +45,13 @@ test("a reply that holds fewer records than the list has says how many there are
       const goal = { operations: [id], need: { said: "list them" } };
       const plan = await operationHandlers.operation_plan(api, { goal, answers: {} });
       if (!plan.runnable) continue;
-      const run = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal, answers: {} }, signal);
+      const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers: {} }, signal);
       assert.equal(run.status, "completed", `${id}: ${JSON.stringify(run.stop)}`);
       assert.equal(run.result.total, size, `${id} run of ${size}`);
       if (run.result.records.length < size) {
         assert.equal(run.result.records_listed, run.result.records.length, `${id} run of ${size}`);
         assert.match(run.result.rest, new RegExp(`first ${run.result.records.length} of ${size} records`, "u"));
-        const rest = await operationHandlers.operation_run(api, { run_id: run.run_id, read: { step: "g1", offset: run.result.records.length, limit: 100 } }, signal);
+        const rest = await settledRun(api, { run_id: run.run_id, read: { step: "g1", offset: run.result.records.length, limit: 100 } }, signal);
         assert.equal(rest.total, size, `${id} read of ${size}`);
         assert.equal(rest.records.length, Math.min(size - run.result.records.length, 100), `${id} read of ${size}`);
       } else assert.equal(run.result.rest, undefined, `${id} run of ${size}`);
@@ -70,7 +71,7 @@ test("a run's list goal returns only the members select names", async (t) => {
     const goal = { operations: [id], need: { said: "list them" } };
     const plan = await operationHandlers.operation_plan(api, { goal, answers: {} });
     if (!plan.runnable) continue;
-    const run = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal, answers: {}, select: [`${list.records}.${member.name}`] }, signal);
+    const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers: {}, select: [`${list.records}.${member.name}`] }, signal);
     assert.equal(run.status, "completed", id);
     for (const record of run.result.records) assert.deepEqual(Object.keys(record), [member.name], id);
     single += 1;
@@ -89,7 +90,7 @@ test("a run's read goal for one record returns only the members select names, fo
     let made;
     try { made = await answered(api, [id], { set: false }); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
-    const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers, select: [`response:${member.name}`] }, signal);
+    const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers, select: [`response:${member.name}`] }, signal);
     if (run.status !== "completed" || run.result?.response?.data === undefined) continue;
     assert.deepEqual(Object.keys(run.result.response.data), [member.name], id);
     checked += 1;

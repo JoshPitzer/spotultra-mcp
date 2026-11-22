@@ -5,6 +5,7 @@ import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
 import { completed, connectionHandlers, connections as connectionRecords, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, stages as pipelineStages, workspaces } from "./fixtures/chains.mjs";
+import { running, settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
@@ -15,7 +16,7 @@ function setup(handlers, now) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
-  const runner = createRunner({ corpus, invoker, store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) }));
   async function start(goal, answers, extra = {}) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, context, signal);
@@ -1649,7 +1650,7 @@ test("when a record takes several operations, a refused step skips the rest for 
   assert.equal(invoker.released.filter((entry) => entry === "power-bi/12").length, 3 + 2);
 });
 
-test("after a pause a passed-over record is not composed, confirmed or sent again", async () => {
+test("a call cancelled while a set's run works does not stop it: the run ends by itself, and no record is composed or sent twice", async () => {
   const corpus = planningCorpus();
   const cancelled = new AbortController();
   const invoker = fakeInvoker(deleteHandlers(["m-1"]));
@@ -1661,17 +1662,21 @@ test("after a pause a passed-over record is not composed, confirmed or sent agai
   };
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
-  const pending = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
-  const paused = await runner.handle({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }, context, cancelled.signal);
-  assert.equal(paused.status, "paused");
-  assert.deepEqual(deletedReports(invoker), ["m-0", "m-1"]);
-  assert.match(paused.on_failure, /passed over/u);
+  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+  assert.equal(started.status, running);
+  await runner.idle();
+  const pending = await runner.handle({ run_id: started.run_id, status: true }, context, signal);
+  assert.equal(pending.status, "needs_confirmation");
   const composedBefore = invoker.composed.length;
-  const done = await runner.handle({ run_id: pending.run_id, continue: true }, context, signal);
+  const confirmed = await runner.handle({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }, context, cancelled.signal);
+  assert.deepEqual([confirmed.status, confirmed.wait_seconds], [running, runLimits.wait_seconds]);
+  await runner.idle();
+  assert.equal(cancelled.signal.aborted, true);
+  const done = await runner.handle({ run_id: pending.run_id, status: true }, context, signal);
   assert.equal(done.status, "failed");
   assert.equal(done.stop.reason, "records_failed");
-  assert.equal(done.confirmation, undefined);
-  assert.deepEqual(invoker.composed.slice(composedBefore).map((entry) => [entry.id, entry.values["path:reportId"]]), manyReports.slice(2).map(({ id }) => ["power-bi/12", id]));
+  assert.match(done.on_failure, /passed over/u);
+  assert.deepEqual(invoker.composed.slice(composedBefore).map((entry) => [entry.id, entry.values["path:reportId"]]), manyReports.map(({ id }) => ["power-bi/12", id]));
   assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
 });
 

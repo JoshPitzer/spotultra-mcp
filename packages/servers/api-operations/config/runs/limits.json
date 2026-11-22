@@ -66,5 +66,18 @@
   "different_id_status": "different_id",
   "discarded_reason": "discarded",
   "stop_max_pages": "max_pages",
-  "stop_max_items": "max_items"
+  "stop_max_items": "max_items",
+  "running_status": "running",
+  "wait_seconds": 10,
+  "cancelled_reason": "cancelled",
+  "start_token": "start_token",
+  "modes": {
+    "answers": "answers",
+    "confirm": "confirm",
+    "continue": "continue",
+    "discard": "discard",
+    "read": "read",
+    "status": "status",
+    "cancel": "cancel"
+  }
 }

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
@@ -12,7 +13,7 @@ function setup(handlers) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); } });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); } }));
   async function start(goal, answers) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);

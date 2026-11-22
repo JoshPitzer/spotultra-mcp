@@ -4,6 +4,7 @@ import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/inde
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { loadKin } from "@spotultra/server-core";
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const file = "in-kind-lists.json";
@@ -23,7 +24,7 @@ async function setup(handlers, document = kinDocument(), options = {}) {
   const kin = await kinFor(document);
   const corpus = planningCorpus({ kin });
   const invoker = fakeInvoker(handlers);
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, ...(options.now === undefined ? {} : { now: options.now }) });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, ...(options.now === undefined ? {} : { now: options.now }) }));
   async function start(goal, answers = {}, extra = {}) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, context, options.signal ?? signal);
@@ -226,7 +227,7 @@ test("the join file is optional, and an invalid one is refused with the reason",
 test("without a join file a list read is exactly the list", async () => {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(connectionHandlers());
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"], "show my connections"), answers: {} };
   const plan = await buildPlan(corpus, parsePlanRequest(request));
   const result = await runner.handle({ plan_sha256: plan.plan_sha256, ...request }, context, signal);
@@ -351,7 +352,7 @@ test("a join whose other operation has no usable value source is shown as unavai
   assert.equal(kin.status, "available");
   const corpus = planningCorpus({ kin });
   const invoker = fakeInvoker(connectionHandlers());
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"], "show my connections"), answers: {} };
   const plan = await buildPlan(corpus, parsePlanRequest(request));
   assert.match(planView(plan).steps[0].in_kind[0].unavailable, /power-bi\/71 has no usable value-source file/u);

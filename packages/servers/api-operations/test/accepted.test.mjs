@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { corpusRoot, corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const workspace = "aaaaaaaa-0000-4000-8000-000000000001";
 const item = "bbbbbbbb-0000-4000-8000-000000000001";
@@ -60,11 +61,11 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   const request = { goal: { operations: ["power-bi/111"], need: { said } }, answers: { "g1/path_parameters:datasetId": { from: "person", said, set: "all" } } };
   const plan = await operationHandlers.operation_plan(api, request);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  const pending = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, ...request }, signal);
+  const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.match(pending.confirmation.writes[0].starts_work, /only accepts this request: each one starts work that goes on after the service answers.*a failure of the work itself is never reported here/u);
   assert.match(pending.confirmation.skip_failures.says, /passed over only when the service refuses to start the work; work that was started and fails later is not seen by this run/u);
-  const done = await operationHandlers.operation_run(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
   assert.equal(sent, 2);
   const located = api.planning.readAt(`https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b`);
@@ -135,7 +136,7 @@ test("the confirmation of every accepted-only write says the request only starts
     let made;
     try { made = await answered(api, [entry.id]); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
-    const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
     if (run.status !== "needs_confirmation") continue;
     const says = run.confirmation.writes.map((write) => write.starts_work);
     if (only) assert.ok(says.every((text) => /only accepts this request/u.test(text ?? "")), entry.id);

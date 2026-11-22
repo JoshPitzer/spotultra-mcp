@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { allLists, consumersOf, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const lists = allLists();
 const isWrite = (api, id) => api.catalog.entry(id).effect === "write";
@@ -16,7 +16,7 @@ async function started(api, consumer, where) {
   try { made = await answered(api, [consumer.operation], { preset: { [ref]: { from: "person", said, set: where === undefined ? "all" : { where } } } }); }
   catch (error) { return { made: { refusal: error, plan: { runnable: false } } }; }
   if (made.refusal !== undefined || !made.plan.runnable) return { made };
-  return { made, run: await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal), ref };
+  return { made, run: await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal), ref };
 }
 
 function childCases(size) {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 function pairs(api) {
   const found = new Map();
@@ -35,7 +35,7 @@ test("a plan of two writes tied by a handed-over value never sends its first wri
       assert.ok(!dormant.some((choice) => member.startsWith(`${choice.at}.`)), `${producer}>${consumer}: ${proposal.ref} is proposed under a choice nobody opened`);
     }
     calls.length = 0;
-    const first = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const first = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
     if (first.stop?.reason === "compose_refused") {
       assert.equal(calls.filter((call) => call.method !== "GET").length, 0, `${producer}>${consumer}: nothing is written`);
       if (/^Nothing was sent\. The plan sends /u.test(first.stop.detail)) {
@@ -48,7 +48,7 @@ test("a plan of two writes tied by a handed-over value never sends its first wri
     }
     if (first.status !== "needs_confirmation") continue;
     counts.staged += 1;
-    const second = await operationHandlers.operation_run(api, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
+    const second = await settledRun(api, { run_id: first.run_id, confirm: first.confirmation.digest }, signal);
     const unreturned = second.stop?.reason === "compose_refused" && (made.plan.proposed ?? []).length > 0 && (second.stop.facts?.error?.violations ?? []).length > 0 && second.stop.facts.error.violations.every((violation) => violation.code === "missing_required");
     if (unreturned) { counts.not_returned_by_the_generated_service += 1; continue; }
     assert.notEqual(second.stop?.reason, "compose_refused", `${producer}>${consumer} broke after its first write: ${second.stop?.detail}`);

@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
-import { ApiOperationsError, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, ownerKey, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, runningDigest, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type OperationInvoker, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
-import { absentOnly, buildPlan, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
+import { ApiOperationsError, WorkRegistry, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, ownerKey, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, runningDigest, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type OperationInvoker, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
+import { absentOnly, buildPlan, repeatsPerRecord, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
@@ -16,13 +16,13 @@ const placeholder = pattern(limits.placeholder);
 const messageEnd = pattern(limits.message_end);
 
 type StopReason = "paused" | "compose_refused" | "token_unknown" | "handed_value_missing" | "lookup_after_write" | "list_incomplete" | "no_match" | "several_matches" | "id_not_confirmed" | "outside_list_target" | "value_unplaceable"
-  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "record_condition_ambiguous" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"];
-
-type RunMode = "answers" | "confirm" | "continue" | "discard" | "read";
+  | "in_kind_member_unmapped" | "in_kind_only" | "format_misfit" | "empty_set" | "files_unavailable" | "exclusion_unmatched" | "record_condition_ambiguous" | "child_list_unreadable" | "state_inputs_unbound" | "state_undetermined" | "uncertain_earlier" | "not_allowed_copy" | "element_requirement" | "element_limit" | "stalled" | "steps_after_accepted" | "records_failed" | "failure_limit" | "values_unreadable" | "member_not_returned" | InvocationOutcome["status"] | typeof limits.cancelled_reason;
 
 type ProjectionKey = "select" | "max_items" | "max_bytes";
 
-const runModes: readonly RunMode[] = ["answers", "confirm", "continue", "discard", "read"];
+const modeNames = limits.modes;
+const runModes: readonly string[] = Object.values(modeNames);
+const running = limits.running_status;
 const pausing: readonly StopReason[] = ["paused"];
 const unfitted: readonly string[] = limits.stated_bindings;
 const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
@@ -40,6 +40,8 @@ class RunStop extends Error {
     super(detail);
   }
 }
+
+class Cancelled {}
 
 class Waiting {
   constructor(readonly step: string) {}
@@ -114,7 +116,10 @@ export interface RunnerDependencies {
 
 export interface Runner {
   handle(request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject>;
+  idle(): Promise<void>;
+  close(): void;
 }
+
 
 async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
   await wait(milliseconds, undefined, signal === undefined ? {} : { signal });
@@ -133,6 +138,10 @@ class Execution {
 
   private get plan(): Plan {
     return this.run.plan;
+  }
+
+  private interrupted(): RunStop {
+    return this.signal.reason instanceof Cancelled ? new RunStop(limits.cancelled_reason, texts.cancelled) : new RunStop("paused", texts.budget_pause);
   }
 
   private input(ref: string): PlanInput | undefined {
@@ -209,7 +218,8 @@ class Execution {
       if (this.goals().some((goal) => goal.effect === "write") && (this.plan.set !== undefined || this.run.items.some((item) => item.batch !== undefined))) {
         await this.walkRecords(this.run.items);
       } else await this.walk();
-    } catch (error) {
+    } catch (thrown) {
+      const error = !(thrown instanceof RunStop) && this.signal.reason instanceof Cancelled ? this.interrupted() : thrown;
       if (error instanceof RunStop) {
         this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
         if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = "needs_answer"; }
@@ -254,7 +264,7 @@ class Execution {
     });
     if (stage !== undefined && !withinBudget()) {
       if ("composed" in attempt) this.deps.invoker.release(attempt.composed);
-      throw new RunStop("paused", texts.budget_pause);
+      throw this.interrupted();
     }
     if (stage !== undefined) delete stage.preparing;
     if ("error" in attempt) throw new RunStop("compose_refused", interleave(texts.compose_refused, [operation, record.length ? interleave(texts.compose_for_record, [record]) : "", this.violationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
@@ -330,7 +340,7 @@ class Execution {
   }
 
   private async kinBase(report: KinReport, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
-    if (this.signal.aborted) throw new RunStop("paused", texts.budget_pause);
+    if (this.signal.aborted) throw this.interrupted();
     const values = assemble(combo, await this.slots(operation));
     const key = canonical([operation, values]);
     const known = this.run.kinFailures.get(key);
@@ -1265,7 +1275,7 @@ class Execution {
   }
 
   private workBudget(): void {
-    if (this.signal.aborted) throw new RunStop("paused", texts.budget_pause);
+    if (this.signal.aborted) throw this.interrupted();
   }
 
   private async inventoryFiles(files: FileRun, named: FileSet): Promise<void> {
@@ -1757,7 +1767,7 @@ class Execution {
             }
             if (this.signal.aborted) {
               this.deps.invoker.release(composed);
-              throw new RunStop("paused", texts.budget_pause);
+              throw this.interrupted();
             }
           }
           if (approved !== undefined) {
@@ -1936,7 +1946,7 @@ class Execution {
     if (this.run.fileRun === undefined && this.run.recordRun === undefined || this.run.notes.length < limits.max_names) this.run.notes.push(interleave(texts.throttled_pause, [String(wait)]));
     try { await this.sleep(wait, this.signal); }
     catch (error) {
-      if ((this.run.fileRun !== undefined || this.run.recordRun !== undefined) && this.signal.aborted) throw new RunStop("paused", texts.budget_pause);
+      if ((this.run.fileRun !== undefined || this.run.recordRun !== undefined) && this.signal.aborted) throw this.interrupted();
       throw error;
     }
   }
@@ -2105,14 +2115,59 @@ export function createRunner(deps: RunnerDependencies): Runner {
     if (run.busy) refuse(errors.run_busy);
     run.busy = true;
     try { await new Execution(deps, run, context, signal, now, sleep).advance(); }
-    finally { run.busy = false; }
+    finally {
+      run.busy = false;
+      deps.store.stopped(run.id);
+    }
     return runView(run, deps, now());
+  }
+  const working = new WorkRegistry();
+  function view(run: RunState): JsonObject {
+    const shown = runView(run, deps, now());
+    return working.holds(run.id) || run.status === running ? { ...shown, status: running, wait_seconds: limits.wait_seconds } : shown;
+  }
+  function failedWork(run: RunState, error: unknown): void {
+    const reason = error instanceof ApiOperationsError ? error.code : errors.work_failed.code;
+    const detail = error instanceof ApiOperationsError ? error.message : errors.work_failed.message;
+    run.status = "failed";
+    run.stop = { reason, detail: texts.work_failed + detail };
+  }
+  function begin(run: RunState, context: InvocationContext): void {
+    run.busy = true;
+    run.status = running;
+    void working.add(run.id, async (signal) => {
+      try {
+        do await new Execution(deps, run, context, signal, now, sleep).advance();
+        while (run.status === "paused" && !signal.aborted);
+      } catch (error) {
+        if (!signal.aborted) failedWork(run, error);
+      } finally {
+        if (signal.reason instanceof Cancelled && run.status === "stopped") run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
+        run.busy = false;
+        deps.store.stopped(run.id);
+      }
+    });
+  }
+  async function proceed(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
+    if (!repeatsPerRecord(run.plan)) return advance(run, context, signal);
+    if (run.busy) refuse(errors.run_busy);
+    begin(run, context);
+    return view(run);
+  }
+  async function cancel(run: RunState): Promise<JsonObject> {
+    if (!working.holds(run.id)) throw new ApiOperationsError(errors.not_running.code, interleave(errors.not_running.parts, [run.status]));
+    await working.abort(run.id, new Cancelled());
+    return view(run);
   }
   return Object.freeze({
     async handle(request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
       const owner = ownerKey(context);
       if (typeof request.run_id !== "string") {
         if (typeof request.plan_sha256 !== "string" || request.goal === undefined) refuse(errors.request_invalid);
+        const startToken = request[limits.start_token];
+        if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
+        const repeated = startToken === undefined ? undefined : deps.store.started(owner, startToken);
+        if (repeated !== undefined) return view(repeated);
         const computed = await plan(request);
         if (computed.plan.plan_sha256 !== request.plan_sha256) refuse(errors.plan_changed);
         if (!computed.plan.runnable) refuse(errors.not_runnable);
@@ -2135,23 +2190,27 @@ export function createRunner(deps: RunnerDependencies): Runner {
             throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator), listed.join(texts.list_separator) + more]));
           }
         }
+        const earlier = startToken === undefined ? undefined : deps.store.started(owner, startToken);
+        if (earlier !== undefined) return view(earlier);
         const run = deps.store.create(owner, (id) => ({
-          id, owner, request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
+          id, owner, ...(startToken === undefined ? {} : { start_token: startToken }), request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
           reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false,
         }));
-        return advance(run, context, signal);
+        return proceed(run, context, signal);
       }
       const run = deps.store.run(request.run_id, owner);
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
       if (request.read !== undefined) return runView(run, deps, now(), request.read);
+      if (request[modeNames.status] !== undefined) return view(run);
+      if (request[modeNames.cancel] !== undefined) return cancel(run);
       if (run.busy) refuse(errors.run_busy);
       if (request.answers !== undefined) {
         if (!isObject(request.answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
         if (run.sent) {
           choose(run, request.answers, owner);
-          return advance(run, context, signal);
+          return proceed(run, context, signal);
         }
         const merged: Record<string, unknown> = { ...run.request.answers as unknown as Record<string, unknown>, ...request.answers };
         run.busy = true;
@@ -2184,7 +2243,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
           run.questions = [...computed.plan.questions];
           return runView(run, deps, now());
         }
-        return advance(run, context, signal);
+        return proceed(run, context, signal);
       }
       if (request.discard !== undefined) {
         const confirmation = run.confirmation;
@@ -2216,14 +2275,14 @@ export function createRunner(deps: RunnerDependencies): Runner {
         }
         for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
         delete run.confirmation;
-        return advance(run, context, signal);
+        return proceed(run, context, signal);
       }
       if (run.status === "needs_confirmation" && run.confirmation !== undefined && run.confirmation.expires <= now()) {
         for (const write of run.confirmation.writes) deps.invoker.release(write.composed);
         delete run.confirmation;
         if (run.fileRun !== undefined) clearFileStage(run.fileRun);
         if (run.recordRun !== undefined) clearStage(run.recordRun);
-        return advance(run, context, signal);
+        return proceed(run, context, signal);
       }
       if (run.stop?.reason === "failure_limit") {
         const unsent = [...run.items ?? []].filter((item) => [...item.steps.values()].some((result) => result.outcome === "not_sent" && result.note === limitNote));
@@ -2236,11 +2295,13 @@ export function createRunner(deps: RunnerDependencies): Runner {
           run.failure_base = run.recordRun.cursor + 1;
           clearStage(run.recordRun);
         } else run.failure_base = Math.min(...unsent.map((item) => item.index));
-        return advance(run, context, signal);
+        return proceed(run, context, signal);
       }
       if (run.status !== "paused") throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
-      return advance(run, context, signal);
+      return proceed(run, context, signal);
     },
+    idle: () => working.idle(),
+    close: () => working.abortAll(),
   });
 }
 

@@ -5,6 +5,7 @@ import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { conditionCase, contractOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const reads = liveOperations.filter((id) => contractOf(id).method === "GET" && (valueSourceOf(id).lists ?? []).length === 1 && valueSourceOf(id).lists[0].conditions.length > 0);
 const supplies = new Set(liveOperations.flatMap((id) => valueSourceOf(id).members.filter((member) => member.kind === "identity" && member.source?.operation !== undefined).map((member) => member.source.operation)));
@@ -51,7 +52,7 @@ test("a read goal with a condition returns only the records that meet it through
     let plain;
     try { plain = await answered(api, [id], { set: false }); } catch { continue; }
     if (plain.refusal !== undefined || !plain.plan.runnable) continue;
-    const whole = await operationHandlers.operation_run(api, { plan_sha256: plain.plan.plan_sha256, goal: plain.goal, answers: plain.answers, max_items: 100 }, signal);
+    const whole = await settledRun(api, { plan_sha256: plain.plan.plan_sha256, goal: plain.goal, answers: plain.answers, max_items: 100 }, signal);
     if (whole.status !== "completed" || !Array.isArray(whole.result?.records) || whole.result.records.length < 2) continue;
     const condition = list.conditions.find((entry) => (entry.compare === "value" && entry.basis === undefined || entry.compare === "fixed_values") && !shortMember(list.records, entry.member).includes("[]") && !shortMember(list.records, entry.member).includes(".") && ["string", "boolean"].includes(typeof whole.result.records[0][shortMember(list.records, entry.member)]) && whole.result.records[0][shortMember(list.records, entry.member)] !== whole.result.records[1][shortMember(list.records, entry.member)]);
     if (condition === undefined) continue;
@@ -61,7 +62,7 @@ test("a read goal with a condition returns only the records that meet it through
       const answers = { ...plain.answers, "g1/list": { from: "person", said, set: { where } } };
       const plan = await operationHandlers.operation_plan(api, { goal: plain.goal, answers });
       assert.equal(plan.runnable, true, `${id} ${short}: ${JSON.stringify([plan.questions, plan.blocked]).slice(0, 300)}`);
-      return operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: plain.goal, answers, max_items: 100 }, signal);
+      return settledRun(api, { plan_sha256: plan.plan_sha256, goal: plain.goal, answers, max_items: 100 }, signal);
     };
     const some = await run({ [short]: value }, `which of them have ${String(value)}`);
     assert.equal(some.status, "completed", `${id} ${short}: ${JSON.stringify(some.stop)}`);

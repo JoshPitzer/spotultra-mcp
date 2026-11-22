@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const wanted = "Wanted Text";
 const parents = [guid(1), guid(2)];
@@ -56,7 +56,7 @@ test("a read with a condition on its own records, repeated over a set, reads eve
     if (made.refusal !== undefined || !made.plan.runnable) { unplanned.push(entry.id); continue; }
     const run = async (matching) => {
       Object.assign(state, { matching, reads: [] });
-      return operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+      return settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
     };
     const none = await run([]);
     if (none.stop?.reason === "compose_refused") { unplanned.push(`${entry.id} compose`); continue; }
@@ -75,7 +75,7 @@ test("a read with a condition on its own records, repeated over a set, reads eve
       assert.equal(found.conditions_read_as.length, 1, entry.id);
       const goal = found.steps.find((step) => step.step === "g1");
       assert.deepEqual([goal.records_read, goal.selected], [4, matching.length], entry.id);
-      const page = await operationHandlers.operation_run(api, { run_id: found.run_id, read: { step: "g1" } }, signal);
+      const page = await settledRun(api, { run_id: found.run_id, read: { step: "g1" } }, signal);
       assert.equal(page.total, matching.length, entry.id);
       assert.deepEqual(page.records.map((held) => held.parent.id), matching, `${entry.id}: each record is under the parent it was read for`);
     }
@@ -96,16 +96,16 @@ test("a read repeated over a set returns each parent's records and total, the to
     catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     state.reads = [];
-    const whole = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const whole = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
     if (whole.status !== "completed" || whole.items?.[0]?.reads === undefined) continue;
     assert.equal(state.reads.length, 2, entry.id);
     assert.deepEqual(whole.items.map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].list_complete]), [[2, 2, true], [2, 2, true]], entry.id);
     assert.deepEqual(whole.result, { step: "g1", total: 4, read_for: 2, records_listed: 4 }, entry.id);
-    const cut = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers, max_items: 3 }, signal);
+    const cut = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers, max_items: 3 }, signal);
     assert.deepEqual(cut.items.map((item) => [item.reads[0].total, item.reads[0].records.length, item.reads[0].records_listed]), [[2, 2, undefined], [2, 1, 1]], entry.id);
     assert.deepEqual([cut.result.total, cut.result.records_listed], [4, 3], entry.id);
     assert.match(cut.result.rest, /first 3 of 4 records.*"step": "g1", "offset": 3/u, entry.id);
-    const rest = await operationHandlers.operation_run(api, { run_id: cut.run_id, read: { step: "g1", offset: 3 } }, signal);
+    const rest = await settledRun(api, { run_id: cut.run_id, read: { step: "g1", offset: 3 } }, signal);
     assert.deepEqual([rest.total, rest.records.length, rest.records[0].parent.id], [4, 1, parents[1]], entry.id);
     assert.equal(typeof rest.records_say, "string");
     proven += 1;
@@ -130,7 +130,7 @@ test("a read repeated over a set whose own condition no parent meets ends comple
     catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     state.reads = [];
-    const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
     if (run.stop?.reason === "compose_refused") continue;
     assert.deepEqual([run.status, run.stop, state.reads.length], ["completed", undefined, 0], `${entry.id}: ${JSON.stringify(run.stop)}`);
     assert.deepEqual(run.result, { total: 0, read_for: 0, records_listed: 0 }, entry.id);

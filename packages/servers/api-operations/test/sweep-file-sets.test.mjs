@@ -27,6 +27,7 @@ mock.module(new URL("./storage/local.js", import.meta.resolve("@spotultra/server
 const { assemblyConfig, executionConfig } = await import("@spotultra/server-core");
 const { createApiOperationsRuntime, createApiOperationsServer } = await import("../dist/src/index.js");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
+const { running, settledRun } = await import("./support/runs.mjs");
 const { context, corpusRoot, signal } = await import("./support/corpus.mjs");
 const { answered } = await import("./support/driver.mjs");
 const { contractOf, guid, liveOperations } = await import("./support/generate.mjs");
@@ -103,15 +104,18 @@ async function publicTools(t, api) {
   t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
   await server.connect(serverTransport);
   await client.connect(clientTransport);
-  return async (name, args) => {
+  const call = async (name, args) => {
     const identity = { server_id: metadata.id, tool: name };
     const described = await gateway.execute({ mode: "describe", ...identity });
     const called = await gateway.execute({ mode: "call", ...identity, schema_sha256: described.schema_sha256, arguments: args });
     const result = called.result;
     const payload = JSON.parse(result.content[0].text);
     if (result.isError) throw Object.assign(new Error(result.content[0].text), { code: payload.error?.code ?? payload.code });
-    return payload;
+    if (name !== runTool || payload.status !== running || args.read !== undefined || args.status !== undefined) return payload;
+    await api.runner.idle();
+    return call(name, { run_id: payload.run_id, status: true });
   };
+  return call;
 }
 
 function uploadSuccess() {
@@ -136,8 +140,8 @@ function planFor(api, said, set, extra = {}) {
   return answered(api, [upload], { set: false, preset: { [root]: { from: "person", said, set }, "g1/path_parameters:itemRelativePath": { from: "person", said, from_record: { set: root, member: "path" } }, ...extra } });
 }
 
-const run = (api, made) => operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
-const confirm = (api, waiting, digest = waiting.confirmation.digest) => operationHandlers.operation_run(api, { run_id: waiting.run_id, confirm: digest }, signal);
+const run = (api, made) => settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+const confirm = (api, waiting, digest = waiting.confirmation.digest) => settledRun(api, { run_id: waiting.run_id, confirm: digest }, signal);
 
 test("every input of a goal operation that takes a file's bytes as the whole body offers a set of files, and the other inputs of the operation then take a value of each file", async (t) => {
   const api = await corpusRuntime(t, service([]), { files_root: await folder(t, { "a.csv": "a" }) });
@@ -352,7 +356,7 @@ test("public plan and run reject malformed sets, unsupported inputs, provenance 
   assert.deepEqual(calls, []);
 });
 
-const resume = (api, waiting, continued = signal) => operationHandlers.operation_run(api, { run_id: waiting.run_id, continue: true }, continued);
+const resume = (api, waiting, continued = signal) => settledRun(api, { run_id: waiting.run_id, continue: true }, continued);
 
 test("the byte budget isolates an oversized-for-batch file in review and send, one batch after another in the same call, including uncertainty in a later batch", async (t) => {
   const big = runs.file_batch.work_bytes + 1;
@@ -400,7 +404,7 @@ test("discard, expiry and a same-size edit after approval never dispatch a chang
   const made = await planFor(api, "upload the folder batch", { folder: "batch" });
   const first = await run(api, made);
   assert.equal(first.status, "needs_confirmation");
-  const discarded = await operationHandlers.operation_run(api, { run_id: first.run_id, discard: true }, signal);
+  const discarded = await settledRun(api, { run_id: first.run_id, discard: true }, signal);
   assert.deepEqual([discarded.status, discarded.stop.reason, discarded.released], ["stopped", "discarded", 2]);
   await assert.rejects(confirm(api, first), { code: "confirmation_mismatch" });
   const stale = await run(api, made);
@@ -415,67 +419,46 @@ test("discard, expiry and a same-size edit after approval never dispatch a chang
   assert.deepEqual(calls.map((entry) => [entry.path, entry.body.toString()]), [["batch/a.csv", "a"]]);
 });
 
-test("review and post-approval revalidation resume hashing from their saved offset", async (t) => {
+test("a call cancelled while a file set is hashed does not interrupt the run: each file is read once in review, once after approval and once to send it", async (t) => {
   let controller = new AbortController();
   const file = "batch/a.csv";
   const bytes = content(2 * blockBytes + 33, 1);
-  const resumedAt = blockBytes + 16;
   const starts = [];
   const calls = [];
   const fixture = folder(t, { [file]: bytes }, {
     async *chunks(_location, _signal, value, start) {
       starts.push(start);
-      if (start === 0) {
-        yield value.subarray(0, blockBytes - 7);
-        yield value.subarray(blockBytes - 7, resumedAt);
-        controller.abort(new Error("Simulated caller cancellation"));
-      }
-      yield value.subarray(start === 0 ? resumedAt : start ?? 0);
+      controller.abort(new Error("Simulated caller cancellation"));
+      yield value.subarray(start ?? 0);
     },
   });
   const api = await corpusRuntime(t, service(calls), { files_root: fixture });
   const made = await planFor(api, "upload the folder batch", { folder: "batch" });
-  const first = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, controller.signal);
-  assert.deepEqual([first.status, first.file_set.phase, first.file_set.files_in_phase, starts, calls.length], ["paused", "review", 0, [0], 0]);
-  const waiting = await resume(api, first);
-  assert.deepEqual([waiting.status, waiting.run_id, starts, calls.length], ["needs_confirmation", first.run_id, [0, resumedAt], 0]);
+  const waiting = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, controller.signal);
+  assert.deepEqual([waiting.status, starts, calls.length], ["needs_confirmation", [0], 0]);
   assert.equal(waiting.confirmation.writes[0].files[0].sha256, sha256(bytes));
-
   controller = new AbortController();
-  const approved = await operationHandlers.operation_run(api, { run_id: first.run_id, confirm: waiting.confirmation.digest }, controller.signal);
-  assert.deepEqual([approved.status, approved.file_set.phase, approved.file_set.approved_requests_remaining, starts, calls.length], ["paused", "send", 1, [0, resumedAt, 0], 0]);
-  const done = await resume(api, approved);
-  assert.deepEqual([done.status, done.run_id, starts], ["completed", first.run_id, [0, resumedAt, 0, resumedAt, undefined]]);
+  const done = await settledRun(api, { run_id: waiting.run_id, confirm: waiting.confirmation.digest }, controller.signal);
+  assert.deepEqual([done.status, done.run_id, starts], ["completed", waiting.run_id, [0, 0, undefined]]);
   assert.deepEqual(calls.map(({ path, body }) => [path, sha256(body), body.length]), [[file, sha256(bytes), bytes.length]]);
 });
 
-test("a revision change between interrupted revalidation calls blocks dispatch even if bytes are identical", async (t) => {
+test("a revision change while a file is checked again after approval blocks dispatch even if bytes are identical", async (t) => {
   const file = "batch/a.csv";
   const bytes = content(2 * blockBytes, 4);
   const calls = [];
   const starts = [];
-  const controller = new AbortController();
-  let interrupt = false;
   const fixture = folder(t, { [file]: bytes }, {
     async *chunks(_location, _signal, value, start) {
       starts.push(start);
-      if (interrupt) {
-        yield value.subarray(start, blockBytes);
-        controller.abort(new Error("Simulated caller cancellation"));
-        return;
-      }
+      if (starts.length === 2) fixture.revisions.set(file, "updated");
       yield value.subarray(start ?? 0);
     },
   });
   const api = await corpusRuntime(t, service(calls), { files_root: fixture });
   const waiting = await run(api, await planFor(api, "upload the folder batch", { folder: "batch" }));
   assert.equal(waiting.status, "needs_confirmation");
-  interrupt = true;
-  const approved = await operationHandlers.operation_run(api, { run_id: waiting.run_id, confirm: waiting.confirmation.digest }, controller.signal);
-  assert.deepEqual([approved.status, approved.file_set.phase, starts, calls.length], ["paused", "send", [0, 0], 0]);
-  fixture.revisions.set(file, "updated");
-  interrupt = false;
-  const stopped = await resume(api, approved);
+  const stopped = await confirm(api, waiting);
   assert.deepEqual([stopped.status, stopped.stop?.reason, stopped.stop?.facts?.error?.code, starts, calls.length], ["stopped", "compose_refused", "file_changed", [0, 0], 0]);
 });
 

@@ -5,6 +5,7 @@ import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const plain = (records, member) => { const short = shortMember(records, member); return !short.includes("[]") && !short.includes("."); };
 
@@ -50,7 +51,7 @@ test("one record is named with match by a date, a number or an allowed value of 
     catch (error) { assert.fail(`${entry.id} ${entry.short}: planning threw ${error.code} ${error.message}`); }
     if (made.refusal !== undefined || !made.plan.runnable) { counts.skipped += 1; continue; }
     calls.length = 0;
-    const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+    const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
     const listed = calls.some((call) => call.id === entry.source.operation);
     if (!listed) { counts.skipped += 1; continue; }
     const asked = run.questions?.find((candidate) => candidate.ref === ref);
@@ -62,7 +63,7 @@ test("one record is named with match by a date, a number or an allowed value of 
       continue;
     }
     if (asked !== undefined) {
-      const held = await operationHandlers.operation_run(api, { run_id: run.run_id, read: { step: ref } }, signal);
+      const held = await settledRun(api, { run_id: run.run_id, read: { step: ref } }, signal);
       const values = (held.records ?? []).map((record) => record?.[entry.short]);
       const generated = compare === "date" ? values.filter((value) => typeof value === "string" && value.startsWith("2026-01-01")) : values.filter((value) => value === 1);
       if (generated.length !== 1) { counts.skipped += 1; continue; }
@@ -74,7 +75,7 @@ test("one record is named with match by a date, a number or an allowed value of 
     counts[compare] += 1;
     const none = { ...made.answers, [ref]: { from: "person", said: "the one with nothing like it", match: { [entry.short]: compare === "date" ? "1999-12-31" : 987654 } } };
     const missing = await operationHandlers.operation_plan(api, { goal: made.goal, answers: none });
-    const absent = await operationHandlers.operation_run(api, { plan_sha256: missing.plan_sha256, goal: made.goal, answers: none }, signal);
+    const absent = await settledRun(api, { plan_sha256: missing.plan_sha256, goal: made.goal, answers: none }, signal);
     assert.equal(absent.status, "needs_answer", `${entry.id} ${entry.short}: no record has it`);
   }
   t.diagnostic(JSON.stringify(counts));

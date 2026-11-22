@@ -4,6 +4,7 @@ import test from "node:test";
 import { contractsConfig, executionConfig, executorSettings, loadOperationContractJson, requestsConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const sqlToken = requestsConfig.sql_token;
 const sqlTokenSend = executionConfig.sql_token;
@@ -333,13 +334,13 @@ test("item 1: a planned run fills each kind of declared field at send, after a c
   for (const [goal, answers, path, read] of runs) {
     const plan = await operationHandlers.operation_plan(runtime, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
-    const pending = await operationHandlers.operation_run(runtime, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const pending = await settledRun(runtime, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
     assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
     assert.equal(JSON.stringify(pending).includes(sqlToken.preview.sql_token), true);
     assert.equal(/content-length/iu.test(JSON.stringify(pending.confirmation)), false);
     assert.equal(leaks(pending), false);
     const before = received.length;
-    const done = await operationHandlers.operation_run(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+    const done = await settledRun(runtime, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
     assert.equal(done.status, "completed", JSON.stringify(done));
     assert.equal(leaks(done), false);
     const write = received.slice(before).find((entry) => entry.method !== "GET" && entry.path.includes(path));
@@ -514,7 +515,7 @@ test("item 6: a plan that would otherwise run is refused when an ordinary field 
   assert.equal(refused?.code, "answer_form_invalid");
   assert.deepEqual(refused.details.violations, [{ ref: "g1/body:paginatedReportConfiguration.locale", code: "sql_token_placeholder" }]);
   assert.equal(JSON.stringify({ message: refused.message, details: refused.details }).includes(P), false);
-  const run = await refusal(operationHandlers.operation_run(runtime, { goal, answers: answers(P), plan_sha256: runnable.plan_sha256 }, signal));
+  const run = await refusal(settledRun(runtime, { goal, answers: answers(P), plan_sha256: runnable.plan_sha256 }, signal));
   assert.equal(run?.code, "answer_form_invalid", JSON.stringify(run));
   assert.equal(JSON.stringify(run).includes(P), false);
   assert.deepEqual(received.filter((entry) => entry.method !== "GET"), []);

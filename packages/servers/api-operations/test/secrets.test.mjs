@@ -3,6 +3,7 @@ import test from "node:test";
 import { requestsConfig } from "@spotultra/server-core";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const secrets = requestsConfig.secrets;
 const codes = requestsConfig.violations.codes;
@@ -125,7 +126,7 @@ test("an answer for a secret input is refused in the plan and when a run starts,
     ["power-bi/195", { "g1/body:fileUrl": stated(`https://store.blob.core.windows.net/c/big.pbix?sig=${SECRET}`) }, "g1/body:fileUrl"],
   ];
   for (const [operation, given, ref] of answers) {
-    for (const attempt of [plan(runtime, operation, given), operationHandlers.operation_run(runtime, { goal: { operations: [operation], need: { said: "make the change the person asked for" } }, answers: given, plan_sha256: "0".repeat(64) }, signal)]) {
+    for (const attempt of [plan(runtime, operation, given), settledRun(runtime, { goal: { operations: [operation], need: { said: "make the change the person asked for" } }, answers: given, plan_sha256: "0".repeat(64) }, signal)]) {
       const refused = await refusal(attempt);
       assert.equal(refused?.code, "answer_form_invalid", ref);
       assert.ok(refused.message.includes(ref) && refused.message.includes(secrets.refused), ref);

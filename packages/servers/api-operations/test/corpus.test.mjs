@@ -6,6 +6,7 @@ import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRoot } from "./support/corpus.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const ids = {
@@ -83,13 +84,13 @@ test("a planned bulk move reads every list through the executor, then writes onc
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   assert.equal(calls.length, 0);
-  const pending = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal, answers }, signal);
+  const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending));
   assert.deepEqual(calls.filter((call) => call.path === "/v1/workspaces").map((call) => call.query.continuationToken ?? null), [null, "next"]);
   assert.equal(calls.find((call) => call.path.endsWith("/items")).query.type, "Report");
   assert.equal(calls.filter((call) => call.method === "POST").length, 0);
   assert.deepEqual(pending.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs"]);
-  const done = await operationHandlers.operation_run(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done));
   const posts = calls.filter((call) => call.method === "POST");
   assert.equal(posts.length, 1);
@@ -112,12 +113,12 @@ test("a write with an uncertain outcome in a run is refused by a later run and b
   t.after(() => api.close());
   const signal = new AbortController().signal;
   const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
-  const pending = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
-  const stopped = await operationHandlers.operation_run(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
+  const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  const stopped = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(stopped.status, "stopped");
   assert.equal(stopped.stop.reason, "uncertain");
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);
-  const again = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  const again = await settledRun(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(again.status, "stopped");
   assert.equal(again.stop.reason, "uncertain_earlier");
   const described = await operationHandlers.operation_describe(api, { id: "fabric/347" });
@@ -143,7 +144,7 @@ test("a write with an uncertain outcome on the single-operation path is refused 
   const third = await operationHandlers.operation_compose(api, { id: "fabric/347", operation_sha256: described.operation_sha256, input: moveValues }, signal);
   assert.equal(third.error.code, "write_outcome_uncertain");
   const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
-  const run = await operationHandlers.operation_run(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
+  const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);
   assert.equal(run.status, "stopped");
   assert.equal(run.stop.reason, "uncertain_earlier");
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);

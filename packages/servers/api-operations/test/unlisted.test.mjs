@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, connectionHandlers, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const cloud = "gw-cloud";
@@ -29,7 +30,7 @@ function handlers({ record = () => notFound, children = (values) => values["path
 function setup(overrides) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers(overrides));
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   async function start(goal, answers) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);

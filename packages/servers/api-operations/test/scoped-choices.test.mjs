@@ -6,6 +6,7 @@ import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { interleave, sourcesConfig } from "@spotultra/server-core";
+import { settledRun } from "./support/runs.mjs";
 
 const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
@@ -176,7 +177,7 @@ async function setup(t) {
   return {
     runtime, sent,
     plan: (request) => operationHandlers.operation_plan(runtime, request, signal),
-    run: (request) => operationHandlers.operation_run(runtime, request, signal),
+    run: (request) => settledRun(runtime, request, signal),
     form: (id) => operationHandlers.operation_form(runtime, { id }, signal),
     describe: (id) => operationHandlers.operation_describe(runtime, { id }, signal),
   };

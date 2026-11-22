@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { allLists, consumersOf, contractOf, guid, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
 import { fakeService, routeFor } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const plainKey = (records) => records.replace(/^response:/u, "").replace(/\[\]$/u, "");
 const textCondition = (list) => list.conditions.find((entry) => entry.compare === "value" && entry.basis === undefined && !/[.[]/u.test(shortMember(list.records, entry.member)));
@@ -42,11 +42,11 @@ test("a read whose condition is on a member the list returns for no record says 
     try { made = await answered(api, [id], { set: false, preset: { "g1/list": { from: "person", said: "which have Wanted", set: { where: { [member]: "Wanted" } } } } }); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     const start = { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers };
-    const held = await operationHandlers.operation_run(api, start, signal);
+    const held = await settledRun(api, start, signal);
     if (held.status !== "completed" || held.result?.total !== 0) continue;
     assert.ok(held.notes.some((note) => /satisfy the stated conditions/u.test(note)), id);
     Object.assign(state, { operation: id, key: plainKey(list.records), member });
-    notReturned(await operationHandlers.operation_run(api, start, signal), member, id);
+    notReturned(await settledRun(api, start, signal), member, id);
     proven += 1;
   }
   t.diagnostic(`${proven} lists proven`);
@@ -70,11 +70,11 @@ test("a set whose condition is on a member the list returns for no record never 
     try { made = await answered(api, [consumer.operation], { preset: { [ref]: { from: "person", said: `every one whose ${member} is Wanted`, set: { where: { [member]: "Wanted" } } } } }); } catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     const start = { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers };
-    const held = await operationHandlers.operation_run(api, start, signal);
+    const held = await settledRun(api, start, signal);
     if (held.stop?.reason !== "empty_set") continue;
     seen.add(operation);
     Object.assign(state, { operation, key: plainKey(list.records), member });
-    notReturned(await operationHandlers.operation_run(api, start, signal), member, `${operation} -> ${consumer.operation}`);
+    notReturned(await settledRun(api, start, signal), member, `${operation} -> ${consumer.operation}`);
     proven += 1;
   }
   t.diagnostic(`${proven} lists proven`);
@@ -103,7 +103,7 @@ test("a condition on a child list whose member no child record returns says so, 
         try { made = await answered(api, [consumer.operation], { preset: { [ref]: { from: "person", said: `every one whose ${JSON.stringify(where)}`, set: { where } } } }); } catch (error) { tried.push(`${operation} ${error.code} ${error.message.slice(0, 260)}`); continue; }
         if (made.refusal !== undefined || !made.plan.runnable) { tried.push(`${operation} not runnable ${made.refusal?.code ?? ""}`); continue; }
         Object.assign(state, { operation: condition.child.operation, key: plainKey(child.records), member });
-        const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+        const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
         notReturned(run, member, `${operation} -> ${condition.child.operation} ${JSON.stringify(where)}`);
         done += 1;
       }
@@ -132,7 +132,7 @@ test("a child list the service refuses for one parent stops the run naming that 
       try { made = await answered(api, [consumer.operation], { preset: { [`g1/${consumer.member}`]: { from: "person", said: "every one that has a record with Wanted", set: { where: { [condition.child.operation]: { where: { [member]: "Wanted" } } } } } } }); } catch { continue; }
       if (made.refusal !== undefined || !made.plan.runnable) continue;
       Object.assign(state, { operation: condition.child.operation, key: "no such key", member, refuse: guid(2) });
-      const run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
+      const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
       Object.assign(state, { refuse: undefined });
       if (run.stop?.facts?.parent === undefined) continue;
       assert.equal(run.status, "stopped", `${operation}: ${JSON.stringify(run.stop).slice(0, 200)}`);

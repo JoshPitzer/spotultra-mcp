@@ -48,5 +48,8 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
   const store = createRunStore();
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store });
-  return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => store.clear() });
+  return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
+    runner.close();
+    store.clear();
+  } });
 }

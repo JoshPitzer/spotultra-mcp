@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { contractOf, liveOperations } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { settledRun } from "./support/runs.mjs";
 
 const calls = [];
 const api = await sharedRuntime(fakeService(calls));
@@ -22,7 +22,7 @@ async function carryOut(id, run) {
   calls.length = 0;
   const requests = run.confirmation.writes.reduce((total, entry) => total + entry.requests, 0);
   let done;
-  try { done = await operationHandlers.operation_run(api, { run_id: run.run_id, confirm: run.confirmation.digest }, signal); }
+  try { done = await settledRun(api, { run_id: run.run_id, confirm: run.confirmation.digest }, signal); }
   catch (error) { unsettled.push(`${id}: confirm threw ${error.code ?? ""} ${error.message}`); return; }
   const method = contractOf(id).method;
   const sent = calls.filter((call) => call.id === id && call.method === method).length;
@@ -52,7 +52,7 @@ test("every write, answered with generated values, either says why it cannot run
       continue;
     }
     let run;
-    try { run = await operationHandlers.operation_run(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal); }
+    try { run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal); }
     catch (error) { broken.push(`${id}: run threw ${error.code ?? ""} ${error.message}`); continue; }
     if (run.status === "needs_confirmation") { confirmations += 1; count("confirmation"); await carryOut(id, run); continue; }
     const reason = run.stop?.reason ?? run.status;
