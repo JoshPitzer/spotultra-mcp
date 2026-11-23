@@ -9,6 +9,7 @@ import { errors, stepError } from "../shared/errors.js";
 import { fileAnswer, readRequest } from "../work/answers.js";
 import { completed, failed, requireSubject, type Final, type StepContext } from "../work/steps.js";
 import { isPersonal, target, type Target } from "./common.js";
+import { errorCode } from "./codes.js";
 import { toolsConfig } from "./config.js";
 
 const settings = toolsConfig.queries;
@@ -19,13 +20,17 @@ const markup = pattern(settings.dax_error.markup);
 const safeSegment = pattern(shared.patterns.safe_filename);
 
 interface QueryAnswer {
-  readonly answer: { readonly answer: unknown } | { readonly error: string };
+  readonly answer: { readonly answer: unknown } | { readonly error: string; readonly error_code: string | null };
   readonly seconds: number;
 }
 
 function daxError(text: string): string {
   const found = [...text.matchAll(daxValue)].map((match) => match[1] ?? "").find((value) => !digits.test(value));
   return (found ?? text.slice(0, settings.dax_error.max_length)).replace(markup, "").slice(0, settings.dax_error.max_length);
+}
+
+function daxFailure(text: string, carrier: unknown): { readonly error: string; readonly error_code: string | null } {
+  return { error: daxError(text), error_code: errorCode(carrier, settings.dax_error.code_members) };
 }
 
 function renamed(row: unknown): unknown {
@@ -43,13 +48,13 @@ async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, 
   const answer = await read(call, operation, slotValues(operation, { ...on, queries: [{ [operationsConfig.query_body.query]: query }], include_nulls: operationsConfig.query_body.include_nulls }));
   if (!answer.ok) {
     const text = typeof answer.document.error_text === "string" ? answer.document.error_text : JSON.stringify(answer.document);
-    return { answer: { error: daxError(text) }, seconds: elapsed(started) };
+    return { answer: daxFailure(text, text), seconds: elapsed(started) };
   }
   const value = await body(answer);
   const results = isObject(value) ? value[settings.results_member] : undefined;
   const result = Array.isArray(results) ? results[0] : undefined;
-  if (!isObject(result)) return { answer: { error: stepError(errors.query_failed).message }, seconds: elapsed(started) };
-  if (result[settings.error_member] !== undefined) return { answer: { error: daxError(JSON.stringify(result)) }, seconds: elapsed(started) };
+  if (!isObject(result)) return { answer: { error: stepError(errors.query_failed).message, error_code: null }, seconds: elapsed(started) };
+  if (result[settings.error_member] !== undefined) return { answer: daxFailure(JSON.stringify(result), result), seconds: elapsed(started) };
   const tables = result[settings.tables_member];
   const table = Array.isArray(tables) ? tables[0] : undefined;
   const rows = isObject(table) ? table[settings.rows_member] : undefined;

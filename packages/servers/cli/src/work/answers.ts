@@ -6,7 +6,7 @@ import { requestFile, stepFolder } from "../layout/paths.js";
 import { errors, refuse } from "../shared/errors.js";
 import { requireSubject, type StepContext } from "./steps.js";
 
-export type Answer = { readonly answer: unknown } | { readonly error: string };
+export type Answer = { readonly answer: unknown } | { readonly error: string; readonly error_code?: string | null };
 
 type AnswerRecord = Answer & {
   readonly run_id: string;

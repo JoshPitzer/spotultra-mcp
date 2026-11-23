@@ -23,7 +23,8 @@
       "source": "</?oii>",
       "flags": "gu"
     },
-    "max_length": 600
+    "max_length": 600,
+    "code_members": []
   },
   "milliseconds_per_second": 1000,
   "seconds_digits": 3,

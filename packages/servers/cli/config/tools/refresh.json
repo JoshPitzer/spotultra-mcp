@@ -17,5 +17,14 @@
     "value": false,
     "status": "NotRefreshable",
     "refused_status": 415
-  }
+  },
+  "error_code_members": [
+    [
+      "errorCode"
+    ],
+    [
+      "error",
+      "code"
+    ]
+  ]
 }

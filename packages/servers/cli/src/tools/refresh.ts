@@ -9,6 +9,7 @@ import { fileAnswer, readOptionalRequest } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { failure, isPersonal, target, type Target } from "./common.js";
 import { toolsConfig } from "./config.js";
+import { errorCode } from "./codes.js";
 import { endOf } from "./ends.js";
 
 const settings = toolsConfig.refresh;
@@ -37,14 +38,16 @@ interface RefreshRun {
   readonly id: unknown;
   readonly requestId: JsonValue;
   readonly error: JsonValue;
+  readonly error_code: string | null;
 }
 
 async function fileRun(step: StepContext, on: Target, entry: JsonObject): Promise<void> {
   const status = entry[settings.status_member] ?? null;
   const done = status === settings.completed_status || !ended(entry);
+  const error = done ? null : entry[settings.error_member] ?? null;
   const inItem = [...places.refresh_runs, jsonFile(String(idOf(entry)))];
   await fileAnswer(step, inItem, [...itemFolder(requireSubject(step), on.item), ...inItem], {
-    answer: { status, id: idOf(entry) ?? null, requestId: entry[settings.request_id_member] ?? null, error: done ? null : entry[settings.error_member] ?? null } satisfies RefreshRun,
+    answer: { status, id: idOf(entry) ?? null, requestId: entry[settings.request_id_member] ?? null, error, error_code: errorCode(error, settings.error_code_members) } satisfies RefreshRun,
   });
 }
 

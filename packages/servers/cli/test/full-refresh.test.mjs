@@ -8,7 +8,7 @@ const model = guid(20);
 const entry = (id, status, requestId, refreshType = "ViaApi") => ({ id, status, requestId, refreshType, startTime: "2026-01-01T10:00:00Z" });
 const full = (tables) => ({ type: "Full", applyRefreshPolicy: false, objects: tables.map((table) => ({ table })) });
 
-function refreshing({ personal = false, plain = "Completed", whole = "Completed" } = {}) {
+function refreshing({ personal = false, plain = "Completed", whole = "Completed", exception } = {}) {
   const ids = personal ? { read: "power-bi/93", history: "power-bi/110", start: "power-bi/111" } : { read: "power-bi/164", history: "power-bi/183", start: "power-bi/184" };
   const runs = [entry(5, "Completed", "old")];
   return {
@@ -20,7 +20,7 @@ function refreshing({ personal = false, plain = "Completed", whole = "Completed"
       [ids.history]: () => json(bodyOf(ids.history, 200, { value: [...runs].reverse() })),
       [ids.start]: (request) => {
         const enhanced = request.body?.type !== undefined;
-        runs.push(enhanced ? entry(7, whole, "req-full", "ViaEnhancedApi") : entry(6, plain, "req-plain"));
+        runs.push(enhanced ? entry(7, whole, "req-full", "ViaEnhancedApi") : { ...entry(6, plain, "req-plain"), ...(exception === undefined ? {} : { serviceExceptionJson: exception }) });
         return json(undefined, 202, { "x-ms-request-id": enhanced ? "req-full" : "req-plain" });
       },
     },
@@ -49,7 +49,7 @@ for (const personal of [false, true]) {
     assert.equal(done.handle.full_request_id, "req-full");
     for (const [id, requestId] of [[6, "req-plain"], [7, "req-full"]]) {
       const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", `${id}.json`));
-      assert.deepEqual(run.answer, { status: "Completed", id, requestId, error: null });
+      assert.deepEqual(run.answer, { status: "Completed", id, requestId, error: null, error_code: null });
     }
   });
 }
@@ -68,6 +68,28 @@ test("refresh_model sends no full refresh when its own refresh does not complete
   assert.equal(fake.of(setup.ids.start).length, 1);
   assert.equal(done.handle.full_after, undefined);
 });
+
+const exceptions = [
+  ["an Analysis Services code in the details", JSON.stringify({ error: { code: "ModelRefreshFailed", "pbi.error": { code: "ModelRefreshFailed", details: [{ code: "DetailsMessage", detail: { type: 1, value: "The query could not be folded." } }, { code: "AnalysisServicesErrorCode", detail: { type: 1, value: "3242262754" } }] } } }), "3242262754"],
+  ["the errorCode member", JSON.stringify({ errorCode: "ModelRefresh_ShortMessage_ProcessingError", errorDescription: "We cannot access the source column 'NoSuchColumn' of delta table 'DimProduct'." }), "ModelRefresh_ShortMessage_ProcessingError"],
+  ["the error code member", JSON.stringify({ error: { code: "ModelRefreshFailed", "pbi.error": { code: "ModelRefreshFailed", details: [{ code: "ModelRefresh_DataSourceErrorLabel", detail: { type: 0, value: "ModelRefreshFailed_CredentialsNotSpecified" } }] } } }), "ModelRefreshFailed"],
+  ["no code at all", "not a JSON document", null],
+];
+
+for (const [carried, exception, code] of exceptions) {
+  test(`a failed refresh files its service exception unchanged and its error code from ${carried}`, async (t) => {
+    const setup = refreshing({ plain: "Failed", exception });
+    const fake = tenant(setup.routes);
+    const data = await dataFolder(t);
+    const subject = project();
+    const { call, settle } = await server(t, fake, data);
+    const args = { subject, workspace, item: model };
+    const done = await settle(await call("refresh_model", args), args);
+    assert.deepEqual(done.values, { status: "Failed" });
+    const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "6.json"));
+    assert.deepEqual(run.answer, { status: "Failed", id: 6, requestId: "req-plain", error: exception, error_code: code });
+  });
+}
 
 test("refresh_model gives the full refresh's status when that refresh fails", async (t) => {
   const setup = refreshing({ whole: "Failed" });

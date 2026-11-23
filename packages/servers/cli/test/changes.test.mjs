@@ -136,7 +136,7 @@ test("refresh_model reads the model, and for a model reported refreshable record
   assert.equal(done.handle.last_refresh_id, 5);
   assert.equal(done.handle.request_id, "req-9");
   const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "6.json"));
-  assert.deepEqual(run.answer, { status: "Completed", id: 6, requestId: "req-9", error: null });
+  assert.deepEqual(run.answer, { status: "Completed", id: 6, requestId: "req-9", error: null, error_code: null });
   assert.equal(fake.of("power-bi/164").length, 1);
   assert.equal(fake.of("power-bi/184").length, 1);
 });
@@ -183,7 +183,7 @@ for (const personal of [false, true]) {
     assert.equal(done.handle.last_refresh_id, null);
     assert.equal(done.handle.request_id, "req-dl");
     const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "8.json"));
-    assert.deepEqual(run.answer, { status: "Completed", id: 8, requestId: "req-dl", error: null });
+    assert.deepEqual(run.answer, { status: "Completed", id: 8, requestId: "req-dl", error: null, error_code: null });
     assert.deepEqual(fake.of(ids.start).map((made) => made.body), [{ notifyOption: "NoNotification" }]);
   });
 }
@@ -232,10 +232,37 @@ test("run_queries clears the listed folders, files rows by their column names, f
   assert.deepEqual((await readdir(join(answers, "verify", "columns"))).sort(), ["001-001.json", "001.json", "002.json"]);
   const failedOne = await readJson(join(answers, "verify", "columns", "001.json"));
   assert.equal(failedOne.error, "Query (1, 1) The syntax for 'BAD' is incorrect.");
+  assert.equal(failedOne.error_code, null);
   const rows = await readJson(join(answers, "verify", "columns", "002.json"));
   assert.deepEqual(rows.answer, [{ a: 1, b: "x" }]);
   assert.equal(typeof rows.seconds, "number");
   assert.ok(done.files.includes(join(projectAnswers(data, subject), "run", "003", "queries", "verify", "columns", "001-001.json")));
+});
+
+test("run_queries files the Analysis Services error code beside the message, from a failed request and from a failed result", async (t) => {
+  const failure = (message, code) => ({ code: "DatasetExecuteQueriesError", "pbi.error": { code: "DatasetExecuteQueriesError", parameters: {}, details: [{ code: "DetailsMessage", detail: { type: 1, value: message } }, { code: "AnalysisServicesErrorCode", detail: { type: 1, value: code } }] } });
+  const fake = tenant({
+    "fabric/113": group,
+    "power-bi/177": (request) => request.body.queries[0].query === "REFUSED"
+      ? json({ error: failure("Query (1, 10) Failed to resolve name 'NoSuchTable'. It is not a valid table, variable, or function name.", "3241803821") }, 400)
+      : json({ results: [{ error: failure("The query could not be folded to the data source.", "3242262754") }] }),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  const work = projectWork(data, subject);
+  const answers = join(projectAnswers(data, subject), model, "queries");
+  await writeJson(join(work, "request", "001-run_queries.json"), { clear: [], queries: [{ file: "refused.json", query: "REFUSED", about: "x" }, { file: "folded.json", query: "FOLDED", about: "y" }] });
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: model, step: 1 };
+  const done = await settle(await call("run_queries", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const refused = await readJson(join(answers, "refused.json"));
+  assert.equal(refused.error, "Query (1, 10) Failed to resolve name 'NoSuchTable'. It is not a valid table, variable, or function name.");
+  assert.equal(refused.error_code, "3241803821");
+  const folded = await readJson(join(answers, "folded.json"));
+  assert.equal(folded.error, "The query could not be folded to the data source.");
+  assert.equal(folded.error_code, "3242262754");
+  assert.equal(Object.hasOwn(folded, "answer"), false);
 });
 
 test("run_queries refuses an answer location that leaves the queries folder", async (t) => {
