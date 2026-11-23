@@ -5,6 +5,9 @@
       "downloads": [
         "project"
       ],
+      "catalog": [
+        "projects"
+      ],
       "identity": [
         "project_kind",
         "project"
@@ -14,6 +17,10 @@
       "downloads": [
         "non-project",
         "sources",
+        "connections"
+      ],
+      "catalog": [
+        "data-sources",
         "connections"
       ],
       "identity": [
@@ -26,6 +33,10 @@
         "design",
         "template-preview"
       ],
+      "catalog": [
+        "_settings",
+        "preview"
+      ],
       "identity": []
     }
   },
@@ -34,6 +45,8 @@
     "interactive-reports"
   ],
   "kind_field": "project_kind",
+  "work_folder": ".spotultra",
+  "payload_folder": "payload",
   "json_extension": ".json",
   "outcome_file": "outcome.json",
   "run_folder": "run",

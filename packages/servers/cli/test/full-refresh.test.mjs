@@ -132,7 +132,7 @@ test("a refresh step interrupted after its own refresh completed starts the full
     const subject = project();
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), {
       run_id: "run-1",
-      steps: { 1: { tool: "refresh_model", status: "running", answers: [], values: {}, handle, status_tool: "refresh_status", wait_seconds: 10 } },
+      steps: { 1: { tool: "refresh_model", status: "running", files: [], values: {}, handle, status_tool: "refresh_status", wait_seconds: 10 } },
     });
     const { call, settle } = await server(t, fake, data);
     const args = { subject, run_id: "run-1", step: 1 };

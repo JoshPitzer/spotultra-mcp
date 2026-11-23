@@ -1,6 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiOperationsError, isObject, randomHex, type JsonObject, type WorkRegistry } from "@spotultra/server-core";
-import { storedAnswers } from "./answers.js";
 import { parseSubject, runFolder, subjectKey, type Subject } from "../layout/paths.js";
 import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
 import { outcomesConfig } from "../outcomes/config.js";
@@ -10,6 +9,7 @@ import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 const statuses = outcomesConfig.statuses;
 
 export interface Environment extends CallEnvironment {
+  readonly catalog: string;
   readonly locks: SubjectLocks;
   readonly registry: WorkRegistry;
 }
@@ -27,7 +27,7 @@ export interface StepContext {
   readonly step: number;
   readonly tool: string;
   readonly args: JsonObject;
-  readonly answers: Record<string, JsonObject>;
+  readonly files: string[];
   handle(): JsonObject;
   record(handle: JsonObject): Promise<void>;
 }
@@ -115,7 +115,7 @@ interface StepReply {
   readonly run_id?: string;
   readonly step: number;
   readonly status: string;
-  readonly answers: JsonObject;
+  readonly files: readonly string[];
   readonly values: JsonObject;
   readonly handle?: JsonObject;
   readonly status_tool?: string;
@@ -124,12 +124,12 @@ interface StepReply {
   readonly unread_reply?: JsonObject;
 }
 
-async function replyOf(environment: Environment, subject: Subject, runId: string, step: number, entry: Omit<Entry, "tool">): Promise<JsonObject> {
+export function replyOf(runId: string, step: number, entry: Omit<Entry, "tool">): JsonObject {
   return {
     run_id: runId,
     step,
     status: entry.status,
-    answers: await storedAnswers(environment.downloads, subject, step, entry.answers),
+    files: [...entry.files],
     values: entry.values,
     handle: entry.handle,
     ...(entry.status_tool === undefined ? {} : { status_tool: entry.status_tool, wait_seconds: entry.wait_seconds ?? outcomesConfig.wait_seconds }),
@@ -139,7 +139,7 @@ async function replyOf(environment: Environment, subject: Subject, runId: string
 }
 
 function refusal(runId: string | undefined, step: number, error: StepError): JsonObject {
-  return { ...(runId === undefined ? {} : { run_id: runId }), step, status: statuses.failed, answers: {}, values: {}, handle: {}, error } satisfies StepReply;
+  return { ...(runId === undefined ? {} : { run_id: runId }), step, status: statuses.failed, files: [], values: {}, handle: {}, error } satisfies StepReply;
 }
 
 async function amend(step: StepContext, change: (entry: Entry) => Entry): Promise<void> {
@@ -155,9 +155,9 @@ async function amend(step: StepContext, change: (entry: Entry) => Entry): Promis
 
 function context(environment: Environment, subject: Subject | undefined, runId: string, step: number, tool: string, args: JsonObject, handle: JsonObject): StepContext {
   let current = handle;
-  const answers: Record<string, JsonObject> = {};
+  const files: string[] = [];
   const made: StepContext = {
-    environment, subject, run_id: runId, step, tool, args, answers,
+    environment, subject, run_id: runId, step, tool, args, files,
     handle: () => current,
     async record(update) {
       current = { ...current, ...update };
@@ -170,7 +170,7 @@ function context(environment: Environment, subject: Subject | undefined, runId: 
 
 async function settleEntry(step: StepContext, final: Final): Promise<void> {
   await amend(step, (entry) => ({
-    tool: step.tool, status: final.status, answers: Object.keys(step.answers), values: final.values ?? {}, handle: step.handle(),
+    tool: step.tool, status: final.status, files: [...step.files], values: final.values ?? {}, handle: step.handle(),
     ...(final.error === undefined ? {} : { error: final.error }),
     ...(entry.unread_reply === undefined ? {} : { unread_reply: entry.unread_reply }),
   }));
@@ -216,7 +216,7 @@ async function inline(environment: Environment, tool: ToolDefinition, args: Json
   const running = context(environment, undefined, runId, step, tool.key, args, {});
   let final: Final;
   try { final = await work.work(running); } catch (error) { final = finalOf(error); }
-  return { run_id: runId, step, status: final.status, answers: { ...running.answers }, values: final.values ?? {}, ...(final.error === undefined ? {} : { error: final.error }) } satisfies StepReply;
+  return { run_id: runId, step, status: final.status, files: [...running.files], values: final.values ?? {}, ...(final.error === undefined ? {} : { error: final.error }) } satisfies StepReply;
 }
 
 export async function begin(environment: Environment, tool: ToolDefinition, request: JsonObject, work: ToolWork, handle: (args: JsonObject) => JsonObject): Promise<JsonObject> {
@@ -240,10 +240,10 @@ export async function begin(environment: Environment, tool: ToolDefinition, requ
       await writeOutcome(environment.downloads, subject, outcome);
     }
     if (outcome.steps[String(step)] !== undefined) return refusal(outcome.run_id, step, stepError(errors.step_already_done));
-    const entry: Entry = { tool: tool.key, status: statuses.running, answers: [], values: {}, handle: handle(args), status_tool: tool.status_tool!, wait_seconds: outcomesConfig.wait_seconds };
+    const entry: Entry = { tool: tool.key, status: statuses.running, files: [], values: {}, handle: handle(args), status_tool: tool.status_tool!, wait_seconds: outcomesConfig.wait_seconds };
     await writeOutcome(environment.downloads, subject, { ...outcome, steps: { ...outcome.steps, [String(step)]: entry } });
     void launch(context(environment, subject, outcome.run_id, step, tool.key, args, entry.handle), work.work, work.settle);
-    return replyOf(environment, subject, outcome.run_id, step, entry);
+    return replyOf(outcome.run_id, step, entry);
   });
 }
 
@@ -260,17 +260,17 @@ async function standing(environment: Environment, subject: Subject, runId: strin
     if (outcome === undefined || outcome.run_id !== runId) return { reply: refusal(runId, step, stepError(errors.run_unknown)) };
     const entry = outcome.steps[String(step)];
     if (entry === undefined || !reported.has(entry.tool)) return { reply: refusal(outcome.run_id, step, stepError(errors.step_not_started)) };
-    if (entry.status !== statuses.running || environment.registry.holds(workKey(subject, step))) return { reply: await replyOf(environment, subject, outcome.run_id, step, entry) };
+    if (entry.status !== statuses.running || environment.registry.holds(workKey(subject, step))) return { reply: replyOf(outcome.run_id, step, entry) };
     return { entry, run_id: outcome.run_id };
   });
   if ("reply" in found) return found.reply;
   const { entry } = found;
   const work = works.get(entry.tool);
-  if (work === undefined) return replyOf(environment, subject, found.run_id, step, entry);
+  if (work === undefined) return replyOf(found.run_id, step, entry);
   const interrupted = context(environment, subject, found.run_id, step, entry.tool, argumentsOf(entry), entry.handle);
   if (work.reads) {
     void launch(interrupted, work.work);
-    return replyOf(environment, subject, found.run_id, step, entry);
+    return replyOf(found.run_id, step, entry);
   }
   await environment.registry.add(workKey(subject, step), async () => {
     const final = await check(interrupted, work.settle, endsOf(errors.checked.interrupted, false));
@@ -280,7 +280,7 @@ async function standing(environment: Environment, subject: Subject, runId: strin
   return environment.locks.hold(subject, async () => {
     const outcome = await readOutcome(environment.downloads, subject);
     const current = outcome?.steps[String(step)];
-    return current === undefined ? refusal(found.run_id, step, stepError(errors.step_not_started)) : replyOf(environment, subject, found.run_id, step, current);
+    return current === undefined ? refusal(found.run_id, step, stepError(errors.step_not_started)) : replyOf(found.run_id, step, current);
   });
 }
 

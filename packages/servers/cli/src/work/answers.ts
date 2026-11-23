@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { isObject, type JsonObject, type JsonValue, type ReplacingWriter } from "@spotultra/server-core";
+import { type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
-import { answerKey, relativePath, stepFolder, type Subject } from "../layout/paths.js";
+import { stepFolder } from "../layout/paths.js";
 import { errors, refuse } from "../shared/errors.js";
 import type { StepContext } from "./steps.js";
 
@@ -12,26 +11,16 @@ type AnswerRecord = Answer & {
   readonly seconds?: number;
 };
 
-export async function fileAnswer(step: StepContext, inStep: readonly string[], place: readonly string[], answer: Answer, seconds?: number): Promise<void> {
-  const record = { run_id: step.run_id, ...answer, ...(seconds === undefined ? {} : { seconds }) } satisfies AnswerRecord;
-  const text = JSON.stringify(record, null, layoutConfig.indent);
-  const downloads = step.environment.downloads;
-  if (step.subject !== undefined) await downloads.write([...stepFolder(step.subject, step.step), ...inStep], text);
-  await downloads.write(place, text);
-  step.answers[answerKey(inStep)] = record as JsonObject;
+function listFile(step: StepContext, path: string): void {
+  if (!step.files.includes(path)) step.files.push(path);
 }
 
-export async function storedAnswers(downloads: ReplacingWriter, subject: Subject, step: number, keys: unknown): Promise<JsonObject> {
-  const found: Record<string, JsonValue> = {};
-  if (!Array.isArray(keys)) return found;
-  for (const key of keys) {
-    if (typeof key !== "string") continue;
-    let value: unknown;
-    try { value = JSON.parse(await readFile(downloads.path([...stepFolder(subject, step), ...relativePath(key)]), layoutConfig.encoding as BufferEncoding)); }
-    catch { continue; }
-    if (isObject(value)) found[key] = value;
-  }
-  return found;
+export async function fileAnswer(step: StepContext, inStep: readonly string[], place: readonly string[], answer: Answer, seconds?: number): Promise<void> {
+  const text = JSON.stringify({ run_id: step.run_id, ...answer, ...(seconds === undefined ? {} : { seconds }) } satisfies AnswerRecord, null, layoutConfig.indent);
+  const downloads = step.environment.downloads;
+  if (step.subject !== undefined) listFile(step, await downloads.write([...stepFolder(step.subject, step.step), ...inStep], text));
+  const placed = await downloads.write(place, text);
+  if (step.subject === undefined) listFile(step, placed);
 }
 
 export function textOf(value: unknown, name: string): string {

@@ -11,7 +11,6 @@ import { serverConfig } from "./config.js";
 
 const { identity, result, tools } = serverConfig;
 const argumentNames: readonly string[] = Object.values(operationsConfig.arguments);
-const unrecorded: readonly string[] = operationsConfig.unrecorded_arguments;
 
 function toolResult(value: unknown, isError: boolean): CallToolResult {
   return { isError, content: [{ type: result.content_type as "text", text: JSON.stringify(value) }] };
@@ -37,10 +36,6 @@ function schemaOf(schema: JsonObject): JsonObject {
   return { ...schema, properties: { ...properties, [outcomesConfig.controls.hold_seconds]: { ...hold, ...outcomesConfig.hold_seconds } } };
 }
 
-function recorded(args: JsonObject): JsonObject {
-  return Object.fromEntries(Object.entries(args).filter(([key]) => !unrecorded.includes(key)));
-}
-
 function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {
   const works = new Map<string, ToolWork>(Object.entries(toolHandlers));
   const keys = new Set(tools.map((tool) => tool.key));
@@ -58,7 +53,7 @@ function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, sig
     const handlers = toolHandlers[key];
     if (handlers !== undefined) {
       handlers.check?.(request);
-      return begin(runtime.environment, tool, request, handlers, recorded);
+      return begin(runtime.environment, tool, request, handlers, (args) => args);
     }
     return status(runtime.environment, request, reported.get(key) ?? new Set(), works, argumentsOf, signal);
   };
@@ -88,6 +83,7 @@ export interface AuthoredServerStart {
   readonly corpus_root: string;
   readonly user_root?: string;
   readonly downloads_root?: string;
+  readonly catalog_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
 }

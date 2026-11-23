@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, contractOf, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+import { bodyOf, contractOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -17,8 +17,6 @@ async function entryOf(data, subject, step) {
   return (await readJson(join(projectAnswers(data, subject), "outcome.json"))).steps[String(step)];
 }
 
-const inline = (text) => Buffer.from(text).toString("base64");
-const parts = [{ path: "definition.pbism", payload: inline(JSON.stringify({ version: "4.0" })), payloadType: "InlineBase64" }];
 
 function unreadEnd(done, id) {
   assert.deepEqual(done.unread_reply, unreadReply(id));
@@ -38,7 +36,7 @@ test("a binding the tenant answers with a success status and an unread reply is 
   unreadEnd(done, "fabric/585");
   assert.deepEqual(done.values.bound, [binding(1), binding(2)]);
   const root = projectAnswers(data, subject);
-  assert.deepEqual(Object.keys(done.answers), ["data-sources/bindings.json"]);
+  assert.deepEqual(done.files, [join(root, "run", "002", "data-sources", "bindings.json")]);
   assert.deepEqual((await readJson(join(root, model, "data-sources", "bindings.json"))).answer, { bindings: [binding(1), binding(2)] });
   assert.equal(fake.of("fabric/585").length, 2);
   assert.deepEqual(fake.of("fabric/353").map((made) => made.path), [`/v1/workspaces/${workspace}/items/${model}/connections`]);
@@ -59,7 +57,7 @@ test("a binding with an unread reply whose check does not find every binding is 
   assert.equal(done.error.code, errors.change_not_made.code);
   unreadEnd(done, "fabric/585");
   assert.deepEqual(done.values.bound, [binding(1)]);
-  assert.deepEqual(done.answers, {});
+  assert.deepEqual(done.files, []);
   assert.equal(fake.of("fabric/585").length, 2);
 });
 
@@ -83,7 +81,7 @@ test("the interruption path is unchanged: a refresh the history does not show an
   const fake = tenant({ "fabric/113": group, "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [refresh(5, "Completed", "old")] })), "fabric/353": listed(1) });
   const data = await dataFolder(t);
   const subject = project();
-  const running = (tool, status_tool, handle) => ({ tool, status: "running", answers: [], values: {}, handle: { workspace, item: model, ...handle }, status_tool, wait_seconds: 10 });
+  const running = (tool, status_tool, handle) => ({ tool, status: "running", files: [], values: {}, handle: { workspace, item: model, ...handle }, status_tool, wait_seconds: 10 });
   await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: running("refresh_model", "refresh_status", { last_refresh_id: 5 }), 2: running("bind_connections", "bind_status", { sent: 2, bindings: [1, 2].map(binding) }) } });
   const { call } = await server(t, fake, data);
   const refreshed = await call("refresh_status", { subject, run_id: "run-1", step: 1 });
@@ -132,7 +130,7 @@ test("a refresh start with an unread reply that the history does not show yet is
   assert.equal(done.error, undefined);
   unreadEnd(done, "power-bi/184");
   assert.deepEqual(done.values, { status: "Completed" });
-  assert.deepEqual(Object.keys(done.answers), ["refresh/runs/6.json"]);
+  assert.deepEqual(done.files, [join(projectAnswers(data, subject), "run", "001", "refresh", "runs", "6.json")]);
   assert.equal(fake.of("power-bi/184").length, 1);
 });
 
@@ -158,14 +156,16 @@ test("a deploy with an unread reply and no operation id cannot be checked, so it
   const fake = tenant({ "fabric/581": () => appliedUnread("fabric/581") });
   const data = await dataFolder(t);
   const subject = project();
+  const work = projectWork(data, subject);
+  await writeJson(join(work, "payload", "model", "definition.pbism"), { version: "4.0" });
   const { call, settle } = await server(t, fake, data);
-  const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", parts, step: 1 };
+  const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", payload: "model", step: 1 };
   const done = await settle(await call("deploy_item", args), args);
   assert.equal(done.status, "uncertain", JSON.stringify(done));
   assert.equal(done.error.code, errors.work_interrupted.code);
   unreadEnd(done, "fabric/581");
   assert.equal(done.handle.operation_id, undefined);
-  assert.deepEqual(done.answers, {});
+  assert.deepEqual(done.files, []);
   assert.deepEqual(fake.calls.map((made) => made.id), ["fabric/581"]);
   assert.equal((await entryOf(data, subject, 1)).status, "uncertain");
 });
@@ -180,8 +180,10 @@ test("a deploy whose long-running operation succeeded but whose result breaks it
   });
   const data = await dataFolder(t);
   const subject = project();
+  const work = projectWork(data, subject);
+  await writeJson(join(work, "payload", "model", "definition.pbism"), { version: "4.0" });
   const { call, settle } = await server(t, fake, data);
-  const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", parts, step: 1 };
+  const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", payload: "model", step: 1 };
   const done = await settle(await call("deploy_item", args), args);
   assert.equal(done.status, "completed", JSON.stringify(done));
   assert.equal(done.error, undefined);
@@ -189,7 +191,7 @@ test("a deploy whose long-running operation succeeded but whose result breaks it
   assert.equal(done.handle.operation_id, operation);
   assert.deepEqual([done.unread_reply.code, done.unread_reply.http_status, done.unread_reply.diagnostic.constraint], ["response_contract_violation", 200, "declared_response_shape"]);
   const root = projectAnswers(data, subject);
-  assert.deepEqual(Object.keys(done.answers), ["deploy/status.json"]);
+  assert.deepEqual(done.files, [join(root, "run", "001", "deploy", "status.json")]);
   assert.deepEqual((await readJson(join(root, model, "deploy", "status.json"))).answer, { item_id: model, type: "SemanticModel", created: true });
   assert.equal(fake.of("fabric/581").length, 1);
   assert.equal(fake.of("fabric/91").length, 2);
@@ -208,7 +210,7 @@ test("a schedule change with an unread reply is completed when the check reads b
   assert.equal(done.status, "completed", JSON.stringify(done));
   unreadEnd(done, "power-bi/182");
   const root = projectAnswers(data, subject);
-  assert.deepEqual(Object.keys(done.answers), ["refresh/schedule.json"]);
+  assert.deepEqual(done.files, [join(root, "run", "001", "refresh", "schedule.json")]);
   assert.deepEqual((await readJson(join(root, model, "refresh", "schedule.json"))).answer, schedule);
   assert.equal(fake.of("power-bi/182").length, 1);
   assert.equal(fake.of("power-bi/181").length, 1);
@@ -233,7 +235,7 @@ test("a refresh start with an unread reply is checked in the history, and a refr
   assert.deepEqual(done.values, { status: "Completed" });
   assert.equal(done.handle.last_refresh_id, 5);
   const root = projectAnswers(data, subject);
-  assert.deepEqual(Object.keys(done.answers), ["refresh/runs/6.json"]);
+  assert.deepEqual(done.files, [join(root, "run", "001", "refresh", "runs", "6.json")]);
   assert.equal((await readJson(join(root, model, "refresh", "runs", "6.json"))).answer.status, "Completed");
   assert.equal(fake.of("power-bi/184").length, 1);
   assert.equal(fake.of("power-bi/183").length, 3);

@@ -391,8 +391,7 @@
     "payload": "payload",
     "payload_type": "payloadType",
     "inline": "InlineBase64",
-    "file": "file",
-    "encoding": "base64"
+    "file": "file"
   },
   "refresh_body": {
     "notify": "NoNotification",
@@ -437,15 +436,12 @@
     "timezone": "timezone",
     "days": "days",
     "display_name": "display_name",
-    "parts": "parts",
+    "payload": "payload",
     "bindings": "bindings",
     "full_tables": "full_tables",
     "clear": "clear",
     "queries": "queries"
   },
-  "unrecorded_arguments": [
-    "parts"
-  ],
   "report_url_member": "webUrl",
   "item_id_member": "id",
   "connection_id_member": "id",

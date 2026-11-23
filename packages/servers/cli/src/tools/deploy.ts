@@ -1,8 +1,8 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { isObject, randomHex, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { readdir } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
-import { isGuid, places, plainSegments, rawFolder } from "../layout/paths.js";
+import { isGuid, payloadFolder, places, plainSegments } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, deployRoles, operationFor, operations, slotValues } from "../operations/table.js";
@@ -49,44 +49,23 @@ function deployOf(step: StepContext): Deploy {
   return { workspace, type: type as string, item, operation: operationFor(item === undefined ? roles.create : roles.update, false) };
 }
 
-interface PartFile {
-  readonly path: string;
-  readonly segments: readonly string[];
-  readonly bytes: Buffer;
+async function payloadFiles(folder: string): Promise<readonly string[]> {
+  let entries;
+  try { entries = await readdir(folder, { recursive: true, withFileTypes: true }); }
+  catch { return []; }
+  return entries.filter((entry) => entry.isFile()).map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join(layoutConfig.path_separator)).sort();
 }
 
-const encoding = part.encoding as BufferEncoding;
-
-function partOf(value: unknown): PartFile | undefined {
-  if (!isObject(value) || value[part.payload_type] !== part.inline) return undefined;
-  const path = value[part.path];
-  const payload = value[part.payload];
-  if (typeof path !== "string" || typeof payload !== "string" || payload === "") return undefined;
-  const segments = plainSegments(path);
-  if (segments === undefined) return undefined;
-  const bytes = Buffer.from(payload, encoding);
-  return bytes.toString(encoding) === payload ? { path, segments, bytes } : undefined;
-}
-
-function partsOf(args: Readonly<Record<string, unknown>>): readonly PartFile[] {
-  const given = args[names.parts];
-  const parts = Array.isArray(given) ? given.map(partOf) : [];
-  if (parts.length === 0 || parts.some((entry) => entry === undefined)) refuse(errors.input_invalid, names.parts);
-  return parts as PartFile[];
+function payloadName(args: Readonly<Record<string, unknown>>): readonly string[] {
+  const name = args[names.payload];
+  const segments = typeof name === "string" ? plainSegments(name) : undefined;
+  if (segments === undefined) refuse(errors.input_invalid, names.payload);
+  return segments;
 }
 
 export function checkDeploy(args: Readonly<Record<string, unknown>>): void {
   if (args[names.item] === undefined) textOf(args[names.display_name], names.display_name);
-  partsOf(args);
-}
-
-async function staged(root: string, files: readonly PartFile[]): Promise<JsonObject[]> {
-  for (const file of files) {
-    const target = join(root, ...file.segments);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, file.bytes);
-  }
-  return files.map((file) => ({ [part.path]: file.path, [part.payload]: { [part.file]: file.segments.join(layoutConfig.path_separator) }, [part.payload_type]: part.inline }));
+  payloadName(args);
 }
 
 async function deployed(step: StepContext, call: Call, deploy: Deploy, result: unknown): Promise<Final> {
@@ -111,26 +90,22 @@ async function settled(step: StepContext, call: Call, deploy: Deploy, finished: 
 }
 
 export async function deployItem(step: StepContext): Promise<Final> {
-  requireSubject(step);
+  const subject = requireSubject(step);
   const deploy = deployOf(step);
-  const files = partsOf(step.args);
+  const folder = join(step.environment.catalog, ...payloadFolder(subject, payloadName(step.args)));
+  const files = await payloadFiles(folder);
+  if (!files.length) return failed(stepError(errors.payload_invalid, folder));
   const displayName = deploy.item === undefined ? textOf(step.args[names.display_name], names.display_name) : undefined;
-  const folder = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
-  try {
-    const root = await step.environment.downloads.make(folder);
-    const parts = await staged(root, files);
-    return await withCall(step.environment, root, async (call) => {
-      const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName });
-      const answer = await write(call, deploy.operation, values, { [deploy.operation.slots.parts!]: parts }, true);
-      if (!answer.in_progress) return settled(step, call, deploy, answer);
-      const operationId = answer.document.operation_id;
-      if (typeof operationId !== "string") return uncertain(stepError(errors.uncertain));
-      await step.record({ operation_id: operationId } satisfies DeployHandle);
-      return settled(step, call, deploy, await waitOperation(call, deploy.operation, operationId));
-    });
-  } finally {
-    await step.environment.downloads.remove(folder);
-  }
+  return withCall(step.environment, folder, async (call) => {
+    const parts = files.map((file) => ({ [part.path]: file, [part.payload]: { [part.file]: file }, [part.payload_type]: part.inline }));
+    const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName });
+    const answer = await write(call, deploy.operation, values, { [deploy.operation.slots.parts!]: parts }, true);
+    if (!answer.in_progress) return settled(step, call, deploy, answer);
+    const operationId = answer.document.operation_id;
+    if (typeof operationId !== "string") return uncertain(stepError(errors.uncertain));
+    await step.record({ operation_id: operationId } satisfies DeployHandle);
+    return settled(step, call, deploy, await waitOperation(call, deploy.operation, operationId));
+  });
 }
 
 export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final | Resume> {

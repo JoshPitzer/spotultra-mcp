@@ -20,13 +20,13 @@ test("read_workspace without a subject reads at once and files the workspace und
   const reply = await call("read_workspace", { workspace });
   assert.equal(reply.status, "completed");
   const place = join(data.downloads, "non-project", "lookups", "workspaces", workspace, "properties.json");
+  assert.deepEqual(reply.files, [place]);
   const filed = await readJson(place);
-  assert.deepEqual(reply.answers, { "properties.json": filed });
   assert.equal(filed.run_id, reply.run_id);
   assert.equal(filed.answer.displayName, "Sales");
 });
 
-test("read_model with a subject replies running, records the entry before reading, and the status tool gives the final reply with the step's answer", async (t) => {
+test("read_model with a subject replies running, records the entry before reading, and the status tool gives the final reply with the step's file", async (t) => {
   const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "Sales model" })) });
   const { call, settle, data } = await server(t, fake);
   const subject = project();
@@ -36,13 +36,11 @@ test("read_model with a subject replies running, records the entry before readin
   assert.equal(first.status_tool, "read_status");
   assert.equal(first.wait_seconds, 10);
   assert.deepEqual(first.handle, { workspace, item: model });
-  assert.deepEqual(first.answers, {});
   const done = await settle(first, args);
   assert.equal(done.status, "completed");
   const root = projectAnswers(data, subject);
-  assert.deepEqual(Object.keys(done.answers), ["model/properties.json"]);
-  assert.equal(done.answers["model/properties.json"].answer.name, "Sales model");
-  assert.deepEqual(done.answers["model/properties.json"], await readJson(join(root, "run", "001", "model", "properties.json")));
+  assert.deepEqual(done.files, [join(root, "run", "001", "model", "properties.json")]);
+  assert.equal((await readJson(done.files[0])).answer.name, "Sales model");
   assert.equal((await readJson(join(root, model, "model", "properties.json"))).run_id, first.run_id);
   const recorded = await readJson(join(root, "outcome.json"));
   assert.equal(recorded.run_id, first.run_id);
@@ -98,7 +96,7 @@ test("a failed read files the error in place of the answer and maps a missing it
   const done = await settle(await call("read_model", args), args);
   assert.equal(done.status, "failed");
   assert.equal(done.error.code, "item_not_found");
-  const filed = done.answers["model/properties.json"];
+  const filed = await readJson(done.files[0]);
   assert.equal(typeof filed.error, "string");
   assert.equal(filed.answer, undefined);
 });
@@ -111,7 +109,6 @@ test("read_connections lists every page and files the items as the connection li
   assert.equal(reply.status, "completed", JSON.stringify(reply));
   const filed = await readJson(join(data.downloads, "non-project", "sources", "connection-list", "list.json"));
   assert.deepEqual(filed.answer.map((entry) => entry.id), [guid(1), guid(2), guid(3)]);
-  assert.deepEqual(reply.answers, { "list.json": filed });
   assert.equal(context.tenant_id.length > 0, true);
 });
 
@@ -155,7 +152,7 @@ for (const personal of [false, true]) {
     assert.deepEqual(connections.answer.map((entry) => [entry.connectionDetails.type, entry.connectionDetails.path]), [["SQL", "s.database.windows.net;db"], ["Snowflake", "acct.snowflakecomputing.com;WH"], ["Web", "https://example.com/items.json"]]);
     assert.deepEqual(fake.of("fabric/353").map((made) => made.path), [`/v1/workspaces/${workspace}/items/${model}/connections`]);
     assert.equal(fake.of(personal ? "power-bi/174" : "power-bi/101").length, 0);
-    assert.deepEqual(Object.keys(done.answers).sort(), ["data-sources/connections.json", "data-sources/list.json"]);
+    assert.equal(done.files.length, 2);
   });
 }
 
@@ -193,7 +190,7 @@ for (const personal of [false, true]) {
     assert.deepEqual(connections.answer.map((entry) => entry.id), [guid(31), guid(32), guid(40)]);
     assert.equal(fake.of(listing).length, 1);
     assert.equal(fake.of("fabric/353").length, 1);
-    assert.deepEqual(Object.keys(done.answers).sort(), ["data-sources/connections.json", "data-sources/list.json"]);
+    assert.equal(done.files.length, 2);
   });
 }
 
@@ -238,7 +235,7 @@ for (const [type, refreshable] of [["refresh", true], ["refresh", undefined], ["
       assert.equal(done.status, "completed", JSON.stringify(done));
       assert.deepEqual(done.values, { schedule: type });
       const root = projectAnswers(data, subject);
-      assert.deepEqual(Object.keys(done.answers), ["refresh/schedule.json"]);
+      assert.deepEqual(done.files, [join(root, "run", "001", "refresh", "schedule.json")]);
       assert.deepEqual((await readJson(join(root, model, "refresh", "schedule.json"))).answer, answered);
       assert.equal(fake.of(modelReads[place]).length, 1);
       assert.equal(fake.of(reading).length, 1);
@@ -260,7 +257,7 @@ test("a read_refresh_schedule step whose read was interrupted is read again, cho
   const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, reported(false))), "power-bi/175": () => json(bodyOf("power-bi/175", 200, { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" })), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_refresh_schedule", status: "running", answers: [], values: {}, handle: { workspace, item: model }, status_tool: "read_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "read_status", wait_seconds: 10 } } });
   const { call, settle } = await server(t, fake, data);
   const done = await settle(await call("read_status", { subject, run_id: "run-1", step: 1 }), { subject });
   assert.equal(done.status, "completed", JSON.stringify(done));
@@ -276,7 +273,7 @@ function gated() {
   return { fake, release };
 }
 
-test("a status call with hold_seconds replies as soon as the step leaves running, with the step's answers", async (t) => {
+test("a status call with hold_seconds replies as soon as the step leaves running, and a later status call lists the same files", async (t) => {
   const { fake, release } = gated();
   const { call } = await server(t, fake);
   const subject = project();
@@ -288,7 +285,9 @@ test("a status call with hold_seconds replies as soon as the step leaves running
   const done = await held;
   assert.equal(done.status, "completed", JSON.stringify(done));
   assert.ok(Date.now() - started < 30000);
-  assert.equal(done.answers["model/properties.json"].answer.name, "Held model");
+  assert.equal((await readJson(done.files[0])).answer.name, "Held model");
+  const again = await call("read_status", { subject, run_id: first.run_id, step: 1, hold_seconds: 60 });
+  assert.deepEqual(again.files, done.files);
 });
 
 test("a status call whose hold ends while the step still runs replies running, and a call without hold_seconds replies at once", async (t) => {
@@ -300,7 +299,7 @@ test("a status call whose hold ends while the step still runs replies running, a
   const held = await call("read_status", { subject, run_id: first.run_id, step: 1, hold_seconds: 1 });
   assert.equal(held.status, "running");
   assert.ok(Date.now() - started >= 900);
-  assert.deepEqual(held.answers, {});
+  assert.deepEqual(held.files, []);
   const now = await call("read_status", { subject, run_id: first.run_id, step: 1 });
   assert.equal(now.status, "running");
   release();

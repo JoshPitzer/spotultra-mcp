@@ -7,6 +7,7 @@ import type { Environment } from "./work/steps.js";
 
 export interface CliRuntimeInput {
   readonly corpus_root: string;
+  readonly catalog_root?: string;
   readonly downloads_root?: string;
   readonly user_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
@@ -28,7 +29,7 @@ function validContext(context: InvocationContext | undefined): context is Invoca
 }
 
 export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRuntime> {
-  if (input.downloads_root === undefined) refuse(errors.roots_missing);
+  if (input.catalog_root === undefined || input.downloads_root === undefined) refuse(errors.roots_missing);
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
   const identities = checkOperations(corpus.catalog);
   let closed = false;
@@ -38,6 +39,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     identities,
     credentials: input.credentials,
     downloads: createReplacingWriter(input.downloads_root),
+    catalog: input.catalog_root,
     locks: new SubjectLocks(),
     registry,
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),

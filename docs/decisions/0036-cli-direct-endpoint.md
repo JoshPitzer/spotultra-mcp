@@ -28,21 +28,21 @@ The owner removed two rules: "the CLI never reaches the network" from the CLI's 
    - When the server cannot start, the reply is 503 with the failure's own code and message, for example `data_folder_required`, `corpus_root_missing`, `corpus_root_unconfigured` or `authored_server_unavailable`.
    - The codes and messages belong to the hosting configuration, and the gateway's private hop uses the same refusal shape.
 4. **Limits.**
-   - At the owner's direction we add no limits: the direct endpoint takes and returns requests and replies of any size, and parts, queries and rows have no count limit.
+   - At the owner's direction we add no limits: the direct endpoint takes and returns requests and replies of any size.
    - The host reads and parses the request body itself and hands it to the MCP SDK handler, so the SDK's 4 MiB default on a request body does not apply. The gateway's private hop keeps its own 1 MiB limits.
-   - A deploy's parts are decoded and written to a temporary folder of their own under `downloads/cli/_raw/`, then sent through the executor's file-backed body. The executor's 1 MiB limits on one value, on all values and on a body held in memory therefore do not apply to them, and no limit changes for another server. The folder is removed when the work ends.
-5. **Requests travel in the call.**
-   - The members of the CLI's former request file are now tool arguments with the same names and shapes:
-     - `deploy_item`: `parts` (`path`, base64 `payload`, `payloadType` `InlineBase64`) and `display_name`;
+   - The executor's own limits in `server-core` are unchanged.
+5. **The payload and the answers stay on disk, streamed as before.** This is the owner's direction: "It must stream". Hosted streaming is decided later.
+   - `deploy_item` takes `payload`, the name of the payload folder the CLI writes under the subject's work folder in the catalog (`.spotultra/payload/<name>/`). Every file in that folder is streamed from disk through the executor's file-backed body, as under 0026.
+   - The CLI server reads from the catalog only the subjects' payload folders. It no longer reads request files.
+   - Replies list the answer files' paths in `files`, as under 0026, and the caller reads the answers from disk. A status reply for a completed step lists the same files as the step's final reply.
+6. **Small requests travel in the call.**
+   - The small JSON members of the CLI's former request file are now tool arguments, with the same names and shapes:
+     - `deploy_item`: `display_name` and `payload`;
      - `bind_connections`: `bindings`;
      - `refresh_model`: `full_tables`;
      - `run_queries`: `queries` and `clear`.
-   - The CLI server no longer reads the catalog, and composition no longer gives it `catalog_root`.
-   - A step records its arguments without `parts` (`unrecorded_arguments` in the server's operations configuration), and no reply repeats them. A deploy is never sent again, so its payload is never needed after the call.
-   - `deploy_item`'s own check runs before the run starts: `display_name` when `item` is absent, every part's path a relative path of plain segments, and every payload valid base64. A refusal clears nothing and records nothing.
-6. **Answers travel in the reply.**
-   - Every reply carries `answers`: each answer's record (`run_id`, then `answer`, or `error` with `error_code` when known, and `seconds` when timed), keyed by the answer's path in the step's folder. A `running` reply carries `{}`.
-   - `files` is gone. The answer files under `downloads/cli` are still written, and a step's entry in `outcome.json` lists their paths in `answers`, so the status tool returns them after a restart too.
+   - A step records these arguments in its entry, so the check after an interruption has them.
+   - `deploy_item`'s own check runs before the run starts. It requires `display_name` when `item` is absent and requires `payload` to be a relative path of plain segments. A refusal clears nothing and records nothing.
 7. **Holding a status call.**
    - Every status tool takes `hold_seconds`, at least 1, with no maximum (the owner's direction). The minimum is owned by the server's outcome configuration (`hold_seconds`), and the server adds it to each status tool's input schema. A held call replies as soon as the step leaves `running`, or when the hold ends; a `running` reply to a held call means call again at once.
    - The hold only delays the reply. It never stops or limits the work ([0027](0027-time-limits-removed.md)).
@@ -60,6 +60,6 @@ The owner removed two rules: "the CLI never reaches the network" from the CLI's 
 ## Consequences
 
 - Any process that runs as the user can read the key and call the CLI tools with the user's sign-in; the endpoint listens only on loopback and refuses a browser's Origin ([limitations](../limitations.md)).
-- Through `spotultra_gateway` the same tools stay bounded by the gateway's limits (`gateway_limits`, 256 KiB in and out) and by its private hop (1 MiB). A deploy whose arguments are larger, or a reply whose answers are larger, such as a large `read_model` or query answer, fails on that route. The direct endpoint is the route for such content.
+- Through `spotultra_gateway` the same tools stay bounded by the gateway's limits (`gateway_limits`, 256 KiB in and out) and by its private hop (1 MiB). Their requests and replies are small, because the payload and the answers stay on disk.
 - On a hosted instance, authored-server endpoints stay internal. How a remote CLI reaches these tools is decided with hosted authentication ([open decisions](open-decisions.md)).
-- Amends 0026's points 3, 5, 6 and 8 and its data layout: the CLI server takes no catalog, its requests are tool arguments, its replies carry the answers, and its status tools take a hold.
+- Amends 0026's points 5, 6 and 8: a step's small request is tool arguments and not a request file, the payload folder is named in an argument, and status tools take a hold.

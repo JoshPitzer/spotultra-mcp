@@ -40,6 +40,7 @@ export interface ServerDataPaths {
   readonly downloads: string;
   readonly server_downloads: string;
   readonly files: string;
+  readonly catalog: string;
   readonly runs: string;
 }
 
@@ -93,6 +94,7 @@ export function serverDataPaths(root: string, id: string, settings: DataLayoutSe
     downloads: join(directory, settings.downloads_directory),
     server_downloads: join(directory, settings.downloads_directory, id),
     files: join(directory, settings.files_directory),
+    catalog: join(directory, settings.catalog_directory),
     runs: join(directory, settings.runs_directory, id),
   };
 }
