@@ -2,16 +2,21 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "./config.js";
+import { refusal } from "./errors.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";
 
+const { errors, files } = authenticationConfig;
+const selectionKeys: Readonly<Record<keyof AccountSelection, true>> = { homeAccountId: true, tenantId: true, clientId: true, authority: true, username: true };
+
 function absent(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return error instanceof Error && "code" in error && error.code === files.missing_error;
 }
 
 function isSelection(value: unknown, identity: AuthenticationIdentity): value is AccountSelection {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  const keys = ["homeAccountId", "tenantId", "clientId", "authority", "username"];
+  const keys = Object.keys(selectionKeys);
   return Object.keys(record).length === keys.length
     && keys.every((key) => Object.hasOwn(record, key) && typeof record[key] === "string")
     && Boolean(record.homeAccountId)
@@ -24,27 +29,27 @@ export async function readSelection(identity: AuthenticationIdentity, maxBytes: 
   try {
     const info = await lstat(identity.selectionPath);
     if (!info.isFile() || info.isSymbolicLink() || info.size > maxBytes) {
-      throw new GatewayError("auth_selection_invalid", "The saved account selection is invalid.");
+      throw refusal(errors.selection_invalid);
     }
     const bytes = await readFile(identity.selectionPath);
-    if (bytes.byteLength > maxBytes) throw new GatewayError("auth_selection_invalid", "The saved account selection exceeds its configured limit.");
-    const value: unknown = JSON.parse(bytes.toString("utf8"));
-    if (!isSelection(value, identity)) throw new GatewayError("auth_selection_invalid", "The saved account selection does not match this authentication configuration.");
+    if (bytes.byteLength > maxBytes) throw refusal(errors.selection_too_large);
+    const value: unknown = JSON.parse(bytes.toString(files.encoding as BufferEncoding));
+    if (!isSelection(value, identity)) throw refusal(errors.selection_mismatch);
     return value;
   } catch (error) {
     if (absent(error)) return undefined;
     if (error instanceof GatewayError) throw error;
-    throw new GatewayError("auth_selection_unavailable", "The saved account selection could not be read.");
+    throw refusal(errors.selection_unreadable);
   }
 }
 
 export async function writeSelection(identity: AuthenticationIdentity, selection: AccountSelection): Promise<void> {
-  await mkdir(identity.directory, { recursive: true, mode: 0o700 });
-  const temporary = join(identity.directory, `${randomUUID()}.tmp`);
+  await mkdir(identity.directory, { recursive: true, mode: files.directory_mode });
+  const temporary = join(identity.directory, `${randomUUID()}${files.temporary_suffix}`);
   try {
-    const file = await open(temporary, "wx", 0o600);
+    const file = await open(temporary, files.write_flag, files.file_mode);
     try {
-      await file.writeFile(JSON.stringify(selection), "utf8");
+      await file.writeFile(JSON.stringify(selection), files.encoding as BufferEncoding);
       await file.sync();
     } finally {
       await file.close();
@@ -52,7 +57,7 @@ export async function writeSelection(identity: AuthenticationIdentity, selection
     await rename(temporary, identity.selectionPath);
   } catch {
     await unlink(temporary).catch(() => undefined);
-    throw new GatewayError("auth_selection_unavailable", "The account selection could not be saved.");
+    throw refusal(errors.selection_unsaved);
   }
 }
 
@@ -60,7 +65,7 @@ export async function removeSelection(identity: AuthenticationIdentity): Promise
   try {
     await unlink(identity.selectionPath);
   } catch (error) {
-    if (!absent(error)) throw new GatewayError("auth_selection_unavailable", "The saved account selection could not be removed.");
+    if (!absent(error)) throw refusal(errors.selection_unremovable);
   }
 }
 

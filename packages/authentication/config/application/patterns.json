@@ -1,0 +1,5 @@
+{
+  "environment_name": { "source": "^[A-Za-z_][A-Za-z0-9_]*$", "flags": "u" },
+  "control_characters": { "source": "[\\u0000-\\u001f\\u007f]", "flags": "u" },
+  "thumbprint": { "source": "^[0-9a-f]{64}$", "flags": "iu" }
+}

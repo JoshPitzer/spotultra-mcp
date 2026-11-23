@@ -1,0 +1,4 @@
+{
+  "identity_kinds": { "application": "application" },
+  "credential_kinds": { "certificate": "certificate", "environment_reference": "environment_reference" }
+}

@@ -1,5 +1,6 @@
 import type { AccountInfo } from "@azure/msal-node";
-import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "./config.js";
+import { refusal } from "./errors.js";
 import type { AuthenticationRuntime } from "./runtime.js";
 import { selectionKey } from "./selection.js";
 import type { AccountSelection } from "./types.js";
@@ -13,7 +14,7 @@ interface AccountEntry {
 
 function checkAccount(account: AccountInfo | null, selection: AccountSelection): AccountInfo {
   if (!account || account.homeAccountId !== selection.homeAccountId || account.tenantId.toLowerCase() !== selection.tenantId) {
-    throw new GatewayError("auth_login_required", "Sign in explicitly before using authenticated Microsoft upstreams.");
+    throw refusal(authenticationConfig.errors.login_required);
   }
   return account;
 }

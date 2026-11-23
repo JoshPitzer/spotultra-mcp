@@ -1,16 +1,22 @@
 import { isAbsolute } from "node:path";
-import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "../config.js";
+import { refusal } from "../errors.js";
+import { applicationConfig } from "./config.js";
 import type { ApplicationAuthenticationConfiguration, ApplicationAuthenticationContext, ApplicationAuthenticationInput } from "./types.js";
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const environmentName = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+const { errors, patterns } = applicationConfig;
+const authority = authenticationConfig.authority;
+const uuid = new RegExp(authenticationConfig.patterns.uuid.source, authenticationConfig.patterns.uuid.flags);
+const environmentName = new RegExp(patterns.environment_name.source, patterns.environment_name.flags);
+const controlCharacters = new RegExp(patterns.control_characters.source, patterns.control_characters.flags);
+const thumbprint = new RegExp(patterns.thumbprint.source, patterns.thumbprint.flags);
 
 export interface ApplicationIdentity extends ApplicationAuthenticationContext {
   readonly authority: string;
 }
 
 function invalid(): never {
-  throw new GatewayError("application_auth_configuration_invalid", "Configure a tenant, application identifier, and one application credential reference.");
+  throw refusal(errors.configuration_invalid);
 }
 
 export function applicationIdentity(input: ApplicationAuthenticationInput): ApplicationIdentity | undefined {
@@ -23,8 +29,8 @@ export function applicationIdentity(input: ApplicationAuthenticationInput): Appl
   if (secret && !environmentName.test(configuration.client_secret_env!)) invalid();
   if (certificate) {
     const value = configuration.certificate!;
-    if (!isAbsolute(value.private_key_file) || /[\u0000-\u001f\u007f]/u.test(value.private_key_file)
-      || !/^[0-9a-f]{64}$/iu.test(value.thumbprint_sha256)
+    if (!isAbsolute(value.private_key_file) || controlCharacters.test(value.private_key_file)
+      || !thumbprint.test(value.thumbprint_sha256)
       || value.passphrase_env !== undefined && !environmentName.test(value.passphrase_env)) invalid();
   }
   const maximum = input.settings.application?.credential_max_bytes;
@@ -32,7 +38,7 @@ export function applicationIdentity(input: ApplicationAuthenticationInput): Appl
   let origin: URL;
   try { origin = new URL(input.settings.authority_origin); }
   catch { invalid(); }
-  if (origin.protocol !== "https:" || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) invalid();
+  if (origin.protocol !== authority.protocol || origin.username || origin.password || origin.pathname !== authority.root_path || origin.search || origin.hash) invalid();
   return Object.freeze({
     tenant_id: configuration.tenant_id.toLowerCase(),
     client_id: configuration.client_id.toLowerCase(),
@@ -42,7 +48,7 @@ export function applicationIdentity(input: ApplicationAuthenticationInput): Appl
 
 export function requireApplicationConfiguration(input: ApplicationAuthenticationInput): ApplicationAuthenticationConfiguration {
   if (!input.configuration) {
-    throw new GatewayError("application_auth_configuration_required", "This operation requires a configured application identity; a selected user identity cannot substitute for it.");
+    throw refusal(errors.configuration_required);
   }
   return input.configuration;
 }
@@ -50,7 +56,7 @@ export function requireApplicationConfiguration(input: ApplicationAuthentication
 export function applicationScopes(input: ApplicationAuthenticationInput, resource: string): string[] {
   const scopes = Object.hasOwn(input.settings.resources, resource) ? input.settings.resources[resource]?.scopes : undefined;
   if (!scopes?.length || scopes.some((scope) => typeof scope !== "string" || !scope)) {
-    throw new GatewayError("application_auth_resource_unknown", "The requested application authentication resource is not configured.");
+    throw refusal(errors.resource_unknown);
   }
   return [...scopes];
 }

@@ -1,19 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "./config.js";
+import { refusal } from "./errors.js";
 import { selectionKey } from "./selection.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";
 
 export type OptionalGrants = Readonly<Record<string, readonly string[]>>;
 
-function absent(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+interface GrantsRecord {
+  readonly selection: string;
+  readonly resources: OptionalGrants;
 }
 
-function isGrants(value: unknown): value is { readonly selection: string; readonly resources: Record<string, string[]> } {
+const { errors, files } = authenticationConfig;
+
+function absent(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === files.missing_error;
+}
+
+function isGrants(value: unknown): value is GrantsRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const record = value as Record<string, unknown>;
+  const record = value as Partial<Record<keyof GrantsRecord, unknown>>;
   const resources = record.resources;
   return typeof record.selection === "string" && resources !== null && typeof resources === "object" && !Array.isArray(resources)
     && Object.values(resources).every((scopes) => Array.isArray(scopes) && scopes.every((scope) => typeof scope === "string"));
@@ -23,21 +31,22 @@ export async function readGrants(identity: AuthenticationIdentity, selection: Ac
   try {
     const info = await lstat(identity.grantsPath);
     if (!info.isFile() || info.isSymbolicLink() || info.size > maxBytes) return {};
-    const value: unknown = JSON.parse((await readFile(identity.grantsPath)).toString("utf8"));
+    const value: unknown = JSON.parse((await readFile(identity.grantsPath)).toString(files.encoding as BufferEncoding));
     return isGrants(value) && value.selection === selectionKey(selection) ? value.resources : {};
   } catch (error) {
     if (absent(error) || error instanceof SyntaxError) return {};
-    throw new GatewayError("auth_selection_unavailable", "The saved record of optional sign-ins could not be read.");
+    throw refusal(errors.grants_unreadable);
   }
 }
 
 export async function writeGrants(identity: AuthenticationIdentity, selection: AccountSelection, resources: OptionalGrants): Promise<void> {
-  await mkdir(identity.directory, { recursive: true, mode: 0o700 });
-  const temporary = join(identity.directory, `${randomUUID()}.tmp`);
+  await mkdir(identity.directory, { recursive: true, mode: files.directory_mode });
+  const temporary = join(identity.directory, `${randomUUID()}${files.temporary_suffix}`);
   try {
-    const file = await open(temporary, "wx", 0o600);
+    const file = await open(temporary, files.write_flag, files.file_mode);
     try {
-      await file.writeFile(JSON.stringify({ selection: selectionKey(selection), resources }), "utf8");
+      const record: GrantsRecord = { selection: selectionKey(selection), resources };
+      await file.writeFile(JSON.stringify(record), files.encoding as BufferEncoding);
       await file.sync();
     } finally {
       await file.close();
@@ -45,7 +54,7 @@ export async function writeGrants(identity: AuthenticationIdentity, selection: A
     await rename(temporary, identity.grantsPath);
   } catch {
     await unlink(temporary).catch(() => undefined);
-    throw new GatewayError("auth_selection_unavailable", "The record of optional sign-ins could not be saved.");
+    throw refusal(errors.grants_unsaved);
   }
 }
 
@@ -53,6 +62,6 @@ export async function removeGrants(identity: AuthenticationIdentity): Promise<vo
   try {
     await unlink(identity.grantsPath);
   } catch (error) {
-    if (!absent(error)) throw new GatewayError("auth_selection_unavailable", "The saved record of optional sign-ins could not be removed.");
+    if (!absent(error)) throw refusal(errors.grants_unremovable);
   }
 }

@@ -1,4 +1,6 @@
 import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "./config.js";
+import { refusal } from "./errors.js";
 
 interface MsalOperation {
   signal: AbortSignal;
@@ -9,7 +11,7 @@ interface MsalOperation {
 function cancellation(signal: AbortSignal): GatewayError {
   return signal.reason instanceof GatewayError
     ? signal.reason
-    : new GatewayError("auth_cancelled", "Authentication was cancelled.");
+    : refusal(authenticationConfig.errors.cancelled);
 }
 
 export class MsalOperationLane {
@@ -19,7 +21,7 @@ export class MsalOperationLane {
   run<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
     if (signal.aborted) return Promise.reject(cancellation(signal));
     if (this.active?.signal.aborted) {
-      return Promise.reject(new GatewayError("auth_cache_busy", "Authentication cache is waiting for a previous operation to finish."));
+      return Promise.reject(refusal(authenticationConfig.errors.cache_busy));
     }
     return new Promise<T>((resolve, reject) => {
       const job: MsalOperation = {

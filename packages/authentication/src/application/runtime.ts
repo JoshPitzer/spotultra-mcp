@@ -1,5 +1,7 @@
 import type { ConfidentialClientApplication } from "@azure/msal-node";
 import { GatewayError } from "@spotultra/gateway-core";
+import { refusal } from "../errors.js";
+import { applicationConfig } from "./config.js";
 import type { ApplicationAuthenticationInput } from "./types.js";
 import type { ApplicationIdentity } from "./configuration.js";
 import { applicationCredential } from "./credentials.js";
@@ -17,6 +19,6 @@ export async function createApplicationRuntime(input: ApplicationAuthenticationI
   } catch (error) {
     assertActive();
     if (error instanceof GatewayError) throw error;
-    throw new GatewayError("application_auth_unavailable", "The application authentication runtime could not be initialized.");
+    throw refusal(applicationConfig.errors.runtime_unavailable);
   }
 }

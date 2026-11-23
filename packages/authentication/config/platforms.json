@@ -1,0 +1,4 @@
+{
+  "names": { "macos": "darwin", "windows": "win32" },
+  "protections": { "keychain": "keychain", "dpapi": "dpapi-current-user" }
+}

@@ -1,0 +1,7 @@
+{
+  "uuid": { "source": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "flags": "iu" },
+  "path_separators": { "source": "[\\\\/]", "flags": "u" },
+  "microsoft_error": { "source": "^[A-Za-z0-9_.]{1,64}$", "flags": "u" },
+  "microsoft_code": { "source": "AADSTS\\d{1,10}", "flags": "u" },
+  "placeholder": { "source": "\\{([a-z_]+)\\}", "flags": "gu" }
+}

@@ -1,0 +1,13 @@
+{
+  "missing_error": "ENOENT",
+  "encoding": "utf8",
+  "directory_mode": 448,
+  "file_mode": 384,
+  "write_flag": "wx",
+  "temporary_suffix": ".tmp",
+  "current_segment": ".",
+  "parent_segment": "..",
+  "windows_separator": "\\",
+  "partition_digest": "sha256",
+  "partition_encoding": "hex"
+}

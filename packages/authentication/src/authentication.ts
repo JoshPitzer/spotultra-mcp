@@ -1,29 +1,42 @@
 import type { AuthenticationResult } from "@azure/msal-node";
 import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
 import { SelectedAccountCache } from "./accounts.js";
+import { authenticationConfig } from "./config.js";
 import { cacheProtection, configuredIdentity, requireIdentity, scopesFor } from "./configuration.js";
 import { bounded } from "./deadline.js";
+import { refusal } from "./errors.js";
 import { MsalOperationLane } from "./operations.js";
 import { createRuntime, openBrowser, type AuthenticationRuntime } from "./runtime.js";
 import { readGrants, removeGrants, writeGrants } from "./grants.js";
 import { readSelection, removeSelection, selectionKey, writeSelection } from "./selection.js";
 import type { AccountSelection, Authentication, AuthenticationContext, AuthenticationIdentity, AuthenticationInput, LoginOptions } from "./types.js";
 
+const { errors, patterns } = authenticationConfig;
+const prompts = authenticationConfig.login.prompts;
+const tokenValidity = authenticationConfig.status.token_validity;
+const microsoftError = new RegExp(patterns.microsoft_error.source, patterns.microsoft_error.flags);
+const microsoftCode = new RegExp(patterns.microsoft_code.source, patterns.microsoft_code.flags);
+const placeholder = new RegExp(patterns.placeholder.source, patterns.placeholder.flags);
+
+function fill(template: string, values: Readonly<Record<string, string>>): string {
+  return template.replace(placeholder, (whole, name: string) => values[name] ?? whole);
+}
+
 function microsoftFailure(error: unknown): JsonObject {
   if (!(error instanceof Error)) return {};
-  const code = "errorCode" in error && typeof error.errorCode === "string" && /^[A-Za-z0-9_.]{1,64}$/u.test(error.errorCode) ? error.errorCode : undefined;
+  const code = "errorCode" in error && typeof error.errorCode === "string" && microsoftError.test(error.errorCode) ? error.errorCode : undefined;
   const text = "errorMessage" in error && typeof error.errorMessage === "string" ? error.errorMessage : error.message;
-  const service = /AADSTS\d{1,10}/u.exec(text)?.[0];
+  const service = microsoftCode.exec(text)?.[0];
   return { ...(code === undefined ? {} : { microsoft_error: code }), ...(service === undefined ? {} : { microsoft_code: service }) };
 }
 
 function checkResult(result: AuthenticationResult, identity: AuthenticationIdentity, expectedAccount?: string): AccountSelection {
   const account = result.account;
   if (!account || account.tenantId.toLowerCase() !== identity.tenantId || result.tenantId.toLowerCase() !== identity.tenantId) {
-    throw new GatewayError("auth_tenant_mismatch", "Microsoft sign-in returned a different tenant.");
+    throw refusal(errors.tenant_mismatch);
   }
   if (expectedAccount !== undefined && account.homeAccountId !== expectedAccount) {
-    throw new GatewayError("auth_account_mismatch", "Microsoft sign-in returned a different account.");
+    throw refusal(errors.account_mismatch);
   }
   return {
     homeAccountId: account.homeAccountId,
@@ -39,7 +52,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
   const accounts = new SelectedAccountCache();
   const cacheOperations = new MsalOperationLane();
   if (!Number.isSafeInteger(input.settings.silent_acquire_attempts) || input.settings.silent_acquire_attempts < 1) {
-    throw new GatewayError("auth_configuration_invalid", "Silent acquisition attempts must be configured as a positive integer.");
+    throw refusal(errors.attempts_invalid);
   }
   let runtimePromise: Promise<AuthenticationRuntime> | undefined;
   let pinnedSelection: string | undefined;
@@ -84,12 +97,12 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
     const selection = await readSelection(identity, input.settings.cache.metadata_max_bytes);
     assertActive();
     if (managementActive || selectionGeneration !== generation) {
-      throw new GatewayError("auth_selection_changed", "Authentication selection changed during the request. Retry after the explicit operation finishes.");
+      throw refusal(errors.selection_changed);
     }
-    if (!selection) throw new GatewayError("auth_login_required", "Sign in explicitly before using authenticated Microsoft upstreams.");
+    if (!selection) throw refusal(errors.login_required);
     const key = selectionKey(selection);
     if (pinnedSelection !== undefined && pinnedSelection !== key) {
-      throw new GatewayError("auth_selection_changed", "The selected account changed; restart the gateway before continuing.");
+      throw refusal(errors.account_changed);
     }
     pinnedSelection = key;
     return {
@@ -97,7 +110,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       assertSelection: () => {
         assertActive();
         if (managementActive || selectionGeneration !== generation || pinnedSelection !== key) {
-          throw new GatewayError("auth_selection_changed", "Authentication selection changed during the request. Retry after the explicit operation finishes.");
+          throw refusal(errors.selection_changed);
         }
       },
     };
@@ -107,7 +120,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
     return bounded(async (assertActive) => {
       assertActive();
       if (managementActive) {
-        throw new GatewayError("auth_operation_in_progress", "An explicit sign-in or sign-out is in progress. Retry after it finishes.");
+        throw refusal(errors.operation_in_progress);
       }
       const generation = selectionGeneration;
       const identity = requireIdentity(input);
@@ -121,7 +134,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
     return bounded(async (assertActive, deadline) => {
       assertActive();
       if (managementActive) {
-        throw new GatewayError("auth_operation_in_progress", "An explicit sign-in or sign-out is in progress. Retry after it finishes.");
+        throw refusal(errors.operation_in_progress);
       }
       const generation = selectionGeneration;
       const identity = requireIdentity(input);
@@ -139,22 +152,22 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
             const result = await current.app.acquireTokenSilent({ scopes, account });
             assertSelection();
             checkResult(result, identity, selection.homeAccountId);
-            if (!result.accessToken) throw new GatewayError("auth_login_required", "Microsoft did not return an access token; sign in again.");
+            if (!result.accessToken) throw refusal(errors.token_missing);
             keep(selection, resource, result);
             return result.accessToken;
           } catch (error) {
             assertSelection();
-            const missing = current.accountUnavailable(error) || (error instanceof GatewayError && error.code === "auth_login_required");
+            const missing = current.accountUnavailable(error) || (error instanceof GatewayError && error.code === errors.login_required.code);
             const interaction = current.interactionRequired(error);
             if (missing) accounts.invalidate(current, selection, generation);
             if ((missing || interaction) && attempt + 1 < input.settings.silent_acquire_attempts) continue;
             if (error instanceof GatewayError) throw error;
-            if (missing) throw new GatewayError("auth_login_required", "The selected account is no longer available. Sign in explicitly before continuing.");
-            if (interaction) throw new GatewayError("auth_login_required", "Microsoft requires an explicit browser sign-in or consent.");
-            throw new GatewayError("auth_token_unavailable", "Microsoft authentication could not acquire the requested token.");
+            if (missing) throw refusal(errors.account_unavailable);
+            if (interaction) throw refusal(errors.interaction_required);
+            throw refusal(errors.token_unavailable);
           }
         }
-        throw new GatewayError("auth_token_unavailable", "Microsoft authentication could not acquire the requested token.");
+        throw refusal(errors.token_unavailable);
       });
     }, input.settings.token_timeout_ms, signal);
   }
@@ -164,7 +177,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       assertActive();
       const identity = requireIdentity(input);
       const resources = options.resource === undefined ? Object.keys(input.settings.resources) : [options.resource];
-      if (!resources.length) throw new GatewayError("auth_configuration_invalid", "No authentication resources are configured.");
+      if (!resources.length) throw refusal(errors.resources_missing);
       for (const resource of resources) scopesFor(input, resource);
       const current = await runtime(identity);
       assertActive();
@@ -196,7 +209,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
             result = await current.app.acquireTokenInteractive({
               scopes,
               ...(extra.length ? { extraScopesToConsent: extra } : {}),
-              ...(selection === undefined ? { prompt: options.consent ? "consent" : "select_account" } : selection.username ? { loginHint: selection.username } : {}),
+              ...(selection === undefined ? { prompt: options.consent ? prompts.consent : prompts.select_account } : selection.username ? { loginHint: selection.username } : {}),
               openBrowser: async (url) => {
                 assertActive();
                 await openBrowser(input, url);
@@ -218,8 +231,8 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           if (error instanceof GatewayError) throw error;
           const failure = microsoftFailure(error);
           if (!selection) {
-            const reason = Object.values(failure).join(" ");
-            throw new GatewayError("auth_login_failed", `Microsoft browser sign-in for ${resource} did not complete successfully${reason ? ` (${reason})` : ""}.`, { resource, ...failure });
+            const reason = Object.values(failure).join(errors.login_failed.reason_separator);
+            throw new GatewayError(errors.login_failed.code, fill(errors.login_failed.message, { resource, failure: reason ? fill(errors.login_failed.failure, { reason }) : "" }), { resource, ...failure });
           }
           ready.push({ resource, ready: false, ...failure });
         }
@@ -257,7 +270,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
       mode: input.mode,
       platform: process.platform,
       cache_protection: cacheProtection(),
-      token_validity: "not_checked",
+      token_validity: tokenValidity.not_checked,
       ...(selection ? { account: { username: selection.username, tenant_id: selection.tenantId } } : {}),
       optional_resources: await optionalGrants(),
     };
@@ -295,7 +308,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
         return { removed: true, browser_sign_out: false };
       } catch (error) {
         if (error instanceof GatewayError) throw error;
-        throw new GatewayError("auth_logout_failed", "The selected account could not be removed from the protected cache.");
+        throw refusal(errors.logout_failed);
       }
     }), input.settings.token_timeout_ms);
   }

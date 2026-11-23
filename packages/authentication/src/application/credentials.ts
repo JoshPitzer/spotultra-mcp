@@ -1,18 +1,23 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
-import { createPrivateKey } from "node:crypto";
+import { createPrivateKey, type PrivateKeyExportOptions, type PrivateKeyExportType, type PrivateKeyInput } from "node:crypto";
 import type { Configuration } from "@azure/msal-node";
 import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "../config.js";
+import { refusal } from "../errors.js";
+import { applicationConfig } from "./config.js";
 import type { ApplicationAuthenticationInput } from "./types.js";
 import { requireApplicationConfiguration } from "./configuration.js";
 
+const rules = applicationConfig.credentials;
+
 function unavailable(): never {
-  throw new GatewayError("application_auth_credential_unavailable", "The explicitly configured application credential is unavailable or invalid.");
+  throw refusal(applicationConfig.errors.credential_unavailable);
 }
 
 function environmentCredential(name: string, maximum: number): string {
   const value = process.env[name];
-  if (!value || Buffer.byteLength(value) > maximum || value.includes("\u0000")) unavailable();
+  if (!value || Buffer.byteLength(value) > maximum || value.includes(rules.forbidden_character)) unavailable();
   return value;
 }
 
@@ -32,14 +37,14 @@ export async function applicationCredential(input: ApplicationAuthenticationInpu
     assertActive();
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size < 1 || stat.size > maximum) unavailable();
-    if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) unavailable();
+    if (process.platform !== authenticationConfig.platforms.names.windows && (stat.mode & rules.private_mode_mask) !== 0) unavailable();
     bytes = await handle.readFile();
     assertActive();
     if (bytes.byteLength > maximum) unavailable();
     const passphrase = certificate.passphrase_env === undefined ? undefined : environmentCredential(certificate.passphrase_env, maximum);
-    const key = createPrivateKey({ key: bytes, format: "pem", ...(passphrase === undefined ? {} : { passphrase }) });
-    if (key.asymmetricKeyType !== "rsa") unavailable();
-    const privateKey = key.export({ type: "pkcs8", format: "pem" }).toString();
+    const key = createPrivateKey({ key: bytes, format: rules.key_format as PrivateKeyInput["format"], ...(passphrase === undefined ? {} : { passphrase }) });
+    if (key.asymmetricKeyType !== rules.key_type) unavailable();
+    const privateKey = key.export({ type: rules.export_type as PrivateKeyExportType, format: rules.export_format as PrivateKeyExportOptions["format"] }).toString();
     assertActive();
     return { clientCertificate: { thumbprintSha256: certificate.thumbprint_sha256.toUpperCase(), privateKey } };
   } catch (error) {

@@ -1,4 +1,6 @@
 import { GatewayError } from "@spotultra/gateway-core";
+import { authenticationConfig } from "./config.js";
+import { refusal } from "./errors.js";
 
 export async function bounded<T>(operation: (assertActive: () => void, deadlineSignal: AbortSignal) => Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
   const scope = new AbortController();
@@ -14,14 +16,14 @@ export async function bounded<T>(operation: (assertActive: () => void, deadlineS
   };
   const cancel = (): void => abort(signal?.reason instanceof GatewayError
     ? signal.reason
-    : new GatewayError("auth_cancelled", "Authentication was cancelled."));
+    : refusal(authenticationConfig.errors.cancelled));
   if (signal?.aborted) {
     cancel();
     assertActive();
   }
   const limit = new Promise<never>((_, reject) => {
     rejectCancellation = reject;
-    timer = setTimeout(() => abort(new GatewayError("auth_timeout", "Authentication exceeded its configured time limit.")), timeoutMs);
+    timer = setTimeout(() => abort(refusal(authenticationConfig.errors.timeout)), timeoutMs);
     signal?.addEventListener("abort", cancel, { once: true });
   });
   try {
