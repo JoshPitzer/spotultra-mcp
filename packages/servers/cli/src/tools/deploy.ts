@@ -1,13 +1,10 @@
-import { readdir } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { layoutConfig } from "../layout/config.js";
-import { isGuid, payloadFolder, places } from "../layout/paths.js";
+import { isGuid, places } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, deployRoles, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
-import { readRequest, textOf } from "../work/answers.js";
+import { textOf } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { fileItem, guidArgument, readFor } from "./common.js";
 import { endOf } from "./ends.js";
@@ -49,11 +46,14 @@ function deployOf(step: StepContext): Deploy {
   return { workspace, type: type as string, item, operation: operationFor(item === undefined ? roles.create : roles.update, false) };
 }
 
-async function payloadFiles(folder: string): Promise<readonly string[]> {
-  let entries;
-  try { entries = await readdir(folder, { recursive: true, withFileTypes: true }); }
-  catch { return []; }
-  return entries.filter((entry) => entry.isFile()).map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join(layoutConfig.path_separator)).sort();
+function givenPart(value: unknown): value is JsonObject {
+  return isObject(value) && typeof value[part.path] === "string" && value[part.path] !== "" && typeof value[part.payload] === "string" && value[part.payload] !== "" && value[part.payload_type] === part.inline;
+}
+
+function partsOf(step: StepContext): JsonObject[] {
+  const given = step.args[names.parts];
+  if (!Array.isArray(given) || given.length === 0 || !given.every(givenPart)) refuse(errors.input_invalid, names.parts);
+  return given.map((entry) => ({ [part.path]: entry[part.path]!, [part.payload]: entry[part.payload]!, [part.payload_type]: part.inline }));
 }
 
 async function deployed(step: StepContext, call: Call, deploy: Deploy, result: unknown): Promise<Final> {
@@ -78,18 +78,13 @@ async function settled(step: StepContext, call: Call, deploy: Deploy, finished: 
 }
 
 export async function deployItem(step: StepContext): Promise<Final> {
-  const subject = requireSubject(step);
+  requireSubject(step);
   const deploy = deployOf(step);
-  const request = await readRequest(step);
-  const payload = textOf(request[operationsConfig.request_keys.payload], operationsConfig.request_keys.payload);
-  const folder = join(step.environment.catalog, ...payloadFolder(subject, payload));
-  const files = await payloadFiles(folder);
-  if (!files.length) return failed(stepError(errors.payload_invalid, folder));
-  const displayName = deploy.item === undefined ? textOf(request[operationsConfig.request_keys.display_name], operationsConfig.request_keys.display_name) : undefined;
-  return withCall(step.environment, folder, async (call) => {
-    const parts = files.map((file) => ({ [part.path]: file, [part.payload]: { [part.file]: file }, [part.payload_type]: part.inline }));
+  const parts = partsOf(step);
+  const displayName = deploy.item === undefined ? textOf(step.args[names.display_name], names.display_name) : undefined;
+  return withCall(step.environment, undefined, async (call) => {
     const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName });
-    const answer = await write(call, deploy.operation, values, { [deploy.operation.slots.parts!]: parts }, true);
+    const answer = await write(call, deploy.operation, { ...values, [deploy.operation.slots.parts!]: parts }, undefined, true);
     if (!answer.in_progress) return settled(step, call, deploy, answer);
     const operationId = answer.document.operation_id;
     if (typeof operationId !== "string") return uncertain(stepError(errors.uncertain));

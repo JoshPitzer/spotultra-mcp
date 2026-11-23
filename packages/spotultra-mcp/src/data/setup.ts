@@ -21,6 +21,7 @@ export interface DataLayoutSettings {
   readonly corpus_directory: string;
   readonly catalog_directory: string;
   readonly runs_directory: string;
+  readonly endpoints_directory: string;
   readonly tenant_file: string;
   readonly tenant_key: string;
 }
@@ -39,7 +40,6 @@ export interface ServerDataPaths {
   readonly downloads: string;
   readonly server_downloads: string;
   readonly files: string;
-  readonly catalog: string;
   readonly runs: string;
 }
 
@@ -60,8 +60,8 @@ function serverId(value: unknown): value is string {
 }
 
 function checkSettings(settings: DataLayoutSettings): void {
-  const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory, settings.catalog_directory, settings.runs_directory];
-  const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory, settings.catalog_directory, settings.runs_directory];
+  const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory, settings.catalog_directory, settings.runs_directory, settings.endpoints_directory];
+  const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory, settings.catalog_directory, settings.runs_directory, settings.endpoints_directory];
   const corpus = typeof settings.corpus_directory === "string" && corpusDirectoryPattern.test(settings.corpus_directory);
   if (!names.every(segment) || !corpus || new Set(top).size !== top.length) {
     refuse(errors.layout_invalid.code, errors.layout_invalid.message);
@@ -93,7 +93,6 @@ export function serverDataPaths(root: string, id: string, settings: DataLayoutSe
     downloads: join(directory, settings.downloads_directory),
     server_downloads: join(directory, settings.downloads_directory, id),
     files: join(directory, settings.files_directory),
-    catalog: join(directory, settings.catalog_directory),
     runs: join(directory, settings.runs_directory, id),
   };
 }

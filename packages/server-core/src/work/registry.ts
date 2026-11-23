@@ -10,6 +10,10 @@ export class WorkRegistry {
     return this.held.has(key);
   }
 
+  done(key: string): Promise<void> | undefined {
+    return this.held.get(key)?.done.catch(() => undefined);
+  }
+
   add(key: string, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
     const controller = new AbortController();
     const done: Promise<void> = Promise.resolve().then(() => work(controller.signal)).finally(() => { if (this.held.get(key)?.done === done) this.held.delete(key); });

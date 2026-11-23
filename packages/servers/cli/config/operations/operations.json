@@ -390,8 +390,7 @@
     "path": "path",
     "payload": "payload",
     "payload_type": "payloadType",
-    "inline": "InlineBase64",
-    "file": "file"
+    "inline": "InlineBase64"
   },
   "refresh_body": {
     "notify": "NoNotification",
@@ -434,19 +433,20 @@
     "type": "type",
     "time": "time",
     "timezone": "timezone",
-    "days": "days"
-  },
-  "report_url_member": "webUrl",
-  "item_id_member": "id",
-  "connection_id_member": "id",
-  "operation_error_member": "error",
-  "message_member": "message",
-  "request_keys": {
-    "payload": "payload",
+    "days": "days",
     "display_name": "display_name",
+    "parts": "parts",
     "bindings": "bindings",
     "full_tables": "full_tables",
     "clear": "clear",
     "queries": "queries"
-  }
+  },
+  "unrecorded_arguments": [
+    "parts"
+  ],
+  "report_url_member": "webUrl",
+  "item_id_member": "id",
+  "connection_id_member": "id",
+  "operation_error_member": "error",
+  "message_member": "message"
 }

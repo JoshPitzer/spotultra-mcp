@@ -19,6 +19,7 @@
     "stdio",
     "data",
     "authored_host",
+    "direct_host",
     "cli_install",
     "authored_composition",
     "authored_servers",
@@ -872,6 +873,7 @@
         "corpus_directory",
         "catalog_directory",
         "runs_directory",
+        "endpoints_directory",
         "tenant_file",
         "tenant_key"
       ],
@@ -905,6 +907,10 @@
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
         "runs_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "endpoints_directory": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
@@ -1066,6 +1072,65 @@
         }
       }
     },
+    "direct_host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hostname",
+        "path",
+        "request_max_bytes",
+        "response_max_bytes",
+        "no_time_limit",
+        "shutdown_timeout_ms",
+        "servers",
+        "file_extension",
+        "dead_process_error"
+      ],
+      "properties": {
+        "hostname": {
+          "const": "127.0.0.1"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[a-z][a-z0-9/-]*$"
+        },
+        "request_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "response_max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "shutdown_timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "no_time_limit": {
+          "type": "integer",
+          "const": 0
+        },
+        "servers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "file_extension": {
+          "type": "string",
+          "pattern": "^\\.[a-z]+$"
+        },
+        "dead_process_error": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "cli_install": {
       "type": "object",
       "additionalProperties": false,
@@ -1140,7 +1205,8 @@
             "start_failed",
             "takes_invalid",
             "start_failed_host",
-            "close_incomplete"
+            "close_incomplete",
+            "direct_unavailable"
           ],
           "properties": {
             "not_enabled": {
@@ -1342,6 +1408,24 @@
               }
             },
             "takes_invalid": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "direct_unavailable": {
               "type": "object",
               "additionalProperties": false,
               "required": [

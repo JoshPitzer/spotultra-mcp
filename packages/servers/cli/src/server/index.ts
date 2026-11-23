@@ -10,6 +10,7 @@ import { serverConfig } from "./config.js";
 
 const { identity, result, tools } = serverConfig;
 const argumentNames: readonly string[] = Object.values(operationsConfig.arguments);
+const unrecorded: readonly string[] = operationsConfig.unrecorded_arguments;
 
 function toolResult(value: unknown, isError: boolean): CallToolResult {
   return { isError, content: [{ type: result.content_type as "text", text: JSON.stringify(value) }] };
@@ -28,7 +29,11 @@ function argumentsOf(entry: Entry): JsonObject {
   return Object.fromEntries(Object.entries(entry.handle).filter(([key]) => argumentNames.includes(key)));
 }
 
-function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject) => Promise<JsonObject> {
+function recorded(args: JsonObject): JsonObject {
+  return Object.fromEntries(Object.entries(args).filter(([key]) => !unrecorded.includes(key)));
+}
+
+function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {
   const works = new Map<string, ToolWork>(Object.entries(toolHandlers));
   const keys = new Set(tools.map((tool) => tool.key));
   const started = tools.filter((tool) => tool.status_tool !== undefined);
@@ -40,14 +45,14 @@ function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject) => 
     reported.set(tool.status_tool!, set);
   }
   if ([...reported.keys()].some((name) => !keys.has(name))) refuse(errors.tools_unmatched);
-  return async (key, request) => {
+  return async (key, request, signal) => {
     const tool = tools.find((candidate) => candidate.key === key)!;
     const handlers = toolHandlers[key];
     if (handlers !== undefined) {
       handlers.check?.(request);
-      return begin(runtime.environment, tool, request, handlers, (args) => args);
+      return begin(runtime.environment, tool, request, handlers, recorded);
     }
-    return status(runtime.environment, request, reported.get(key) ?? new Set(), works, argumentsOf);
+    return status(runtime.environment, request, reported.get(key) ?? new Set(), works, argumentsOf, signal);
   };
 }
 
@@ -59,9 +64,9 @@ export function createCliServer(runtime: CliRuntime): McpServer {
       description: tool.description,
       inputSchema: fromJsonSchema<JsonObject>(tool.input_schema as JsonObject),
       annotations: tool.annotations,
-    }, async (request) => {
+    }, async (request, context) => {
       try {
-        const reply = await handle(tool.key, request);
+        const reply = await handle(tool.key, request, context.mcpReq.signal);
         return toolResult(reply, isObject(reply.error));
       } catch (error) {
         return toolResult(errorResult(error), true);
@@ -75,7 +80,6 @@ export interface AuthoredServerStart {
   readonly corpus_root: string;
   readonly user_root?: string;
   readonly downloads_root?: string;
-  readonly catalog_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
 }

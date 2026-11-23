@@ -134,6 +134,11 @@ export interface RuntimeSettings {
     readonly no_time_limit: number;
     readonly shutdown_timeout_ms: number;
   };
+  readonly direct_host: RuntimeSettings["authored_host"] & {
+    readonly servers: readonly string[];
+    readonly file_extension: string;
+    readonly dead_process_error: string;
+  };
   readonly cli_install: {
     readonly scaffold_file: string;
     readonly catalog_state: DataState;
@@ -141,7 +146,7 @@ export interface RuntimeSettings {
     readonly messages: { readonly installed: string; readonly not_installed: string };
   };
   readonly authored_composition: {
-    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid", { readonly code: string; readonly message: string }>> & {
+    readonly errors: Readonly<Record<"not_enabled" | "no_factory" | "no_authority" | "closing" | "identity_unavailable" | "account_changed" | "account_changed_during_token" | "account_changed_for_application" | "account_changed_during_application_token" | "application_tenant_mismatch" | "start_failed" | "takes_invalid" | "direct_unavailable", { readonly code: string; readonly message: string }>> & {
       readonly start_failed_host: { readonly code: string; readonly message: string; readonly cause: string };
       readonly close_incomplete: { readonly message: string };
     };

@@ -1,11 +1,15 @@
 {
   "cancelled": { "code": "private_request_cancelled", "message": "The private request was cancelled." },
   "host_invalid": { "code": "private_host_invalid", "message": "Private hosting requires an admitted loopback endpoint." },
-  "result_too_large": { "code": "private_result_too_large", "message": "The private server response exceeded its byte limit." },
   "host_unavailable": { "code": "private_host_unavailable", "message": "The private server did not bind a loopback endpoint." },
   "shutdown_timeout": { "code": "private_shutdown_timeout", "message": "The private server did not close within its time limit." },
   "refusals": {
-    "denied": "private_access_denied",
-    "refused": "private_request_refused"
+    "denied": { "code": "denied", "message": "The key, Host, path or Origin of the request is not accepted." },
+    "method_not_allowed": { "code": "method_not_allowed", "message": "This endpoint accepts only POST." },
+    "request_too_large": { "code": "request_too_large", "message": "The request is larger than this endpoint accepts. Nothing was recorded or sent." },
+    "result_too_large": { "code": "result_too_large", "message": "The reply is larger than this endpoint returns." },
+    "cancelled": { "code": "request_cancelled", "message": "The request was cancelled before it was answered." },
+    "refused": { "code": "request_refused", "message": "The request could not be read or answered." },
+    "unavailable": { "code": "server_unavailable", "message": "The server behind this endpoint cannot be started now." }
   }
 }

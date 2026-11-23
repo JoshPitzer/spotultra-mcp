@@ -6,9 +6,9 @@ This document records accepted transport and execution boundaries. The current p
 
 The TypeScript application uses one Node.js process per instance to host the gateway and the Spotultra-authored MCP servers included in that instance. Each authored server remains a complete MCP server in its own package, with its capability implementation outside the gateway application and gateway core.
 
-The application hosts authored servers behind private loopback Streamable HTTP endpoints. Its upstream client package reaches those endpoints through the same gateway contract used for remote Microsoft servers. There is no direct capability-call shortcut around catalog, routing, validation, limits, or error handling.
+The application hosts authored servers behind private loopback Streamable HTTP endpoints. Its upstream client package reaches those endpoints through the same gateway contract used for remote Microsoft servers. There is no direct capability-call shortcut around the gateway's catalog, routing, validation, limits, or error handling for a gateway client. A direct endpoint ([0036](../decisions/0036-cli-direct-endpoint.md)) is a separate inbound path for one local program to one authored server: the server's own input schemas check each call, and the endpoint has its own key, limits and refusals.
 
-Local authored runtime and listener construction is lazy. Offline server discovery does not read authored resources or open a listener. Only selection of that server starts its shared initializer; a startup failure stays local to that selection and does not prevent Microsoft upstreams or later offline discovery. Closing the application disposes an initialized or still-initializing private runtime.
+Local authored runtime and listener construction is lazy. Offline server discovery does not read authored resources or open a listener. The one listener opened at start is a direct endpoint, and the runtime behind it still starts on its first call. Only selection of that server, or a call on its direct endpoint, starts its shared initializer; a startup failure stays local to that selection and does not prevent Microsoft upstreams or later offline discovery. Closing the application disposes an initialized or still-initializing private runtime.
 
 The official SDK documents factory-based serving over [stdio](https://ts.sdk.modelcontextprotocol.io/v2/serving/stdio) and [Streamable HTTP](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/serving/http.md). Its [in-memory transport guidance](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/packages/core-internal/src/util/inMemory.ts#L8) directs production same-process connections toward local Streamable HTTP. Production in-memory links and upstream stdio adapters are outside this foundation.
 
@@ -20,6 +20,7 @@ The client's connection to Spotultra is independent of the upstream server class
 | --- | --- | --- | --- |
 | Local stdio | Spotultra-authored | Private loopback Streamable HTTP, in the same process, one endpoint per authored server. | Implemented for API operations and the CLI server. |
 | Local stdio | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Implemented. |
+| A local program on the direct endpoint, loopback Streamable HTTP with a key from an endpoint file | Spotultra-authored, named in `direct_host.servers` | None: the program calls the authored server, in the same process, without the gateway. | Implemented for the CLI server ([0036](../decisions/0036-cli-direct-endpoint.md)). |
 | Shared Azure-hosted Streamable HTTP | Spotultra-authored | Private loopback Streamable HTTP, in the same process. | Deferred. |
 | Shared Azure-hosted Streamable HTTP | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Deferred. |
 
@@ -32,8 +33,8 @@ All upstream connections use Streamable HTTP. Endpoint definitions and connectio
 | Reserved boundary | Responsibility |
 | --- | --- |
 | `packages/spotultra-mcp/src/server/` | Construct gateway MCP server instances with one shared capability-registration definition for both inbound transports. |
-| `packages/spotultra-mcp/src/composition/` | Import the included authored-server factories and assemble the application through public package interfaces. |
-| `packages/spotultra-mcp/src/hosting/` | Host the authored server instances on private loopback HTTP endpoints in the application's process. |
+| `packages/spotultra-mcp/src/composition/` | Import the included authored-server factories and assemble the application through public package interfaces; open the direct endpoints and their endpoint files. |
+| `packages/spotultra-mcp/src/hosting/` | Host the authored server instances on private loopback HTTP endpoints in the application's process, for the gateway and for a direct endpoint. |
 | `packages/spotultra-mcp/src/transports/stdio/` | Serve the gateway to a local client through standard streams. |
 | `packages/spotultra-mcp/src/transports/streamable-http/` | Serve the gateway through its shared, Azure-hosted HTTP boundary. |
 | `packages/upstream-mcp/src/clients/` | Expose negotiated upstream MCP capabilities through the gateway core's public contracts. |
@@ -54,7 +55,7 @@ The [SDK stdio guidance](https://ts.sdk.modelcontextprotocol.io/v2/serving/stdio
 
 The shared Azure-hosted gateway uses an Azure app for authentication. Its inbound adapter establishes verified caller context and owns HTTP authentication, Host, and Origin validation responsibilities before routing requests.
 
-Private authored-server endpoints remain internal to application hosting and must not be exposed as public routes that bypass the gateway. Loopback placement alone does not establish authorization. Gateway-facing authentication and authorization to Microsoft upstreams are separate responsibilities. The local authored hop requires an instance-specific random in-memory credential, exact Host/path checks, no Origin and bounded requests/responses. Its token resource remains null; composition injects a separate private-header supplier. The authored server receives trusted selected-account context and a resource-specific token source in-process. Microsoft tokens never cross loopback. The hosted version must replace the local constant caller context with verified per-caller authority.
+Private authored-server endpoints remain internal to application hosting and must not be exposed as public routes that bypass the gateway. Loopback placement alone does not establish authorization. A direct endpoint is not a public route: it listens only on loopback, has its own random key, which is written to an endpoint file only the user can read and is never the gateway hop's credential, and applies the same exact Host and path checks, the refusal of any Origin, and bounded requests and replies. It belongs to the local instance; how a remote program reaches an authored server on a hosted instance is part of hosted authentication. Gateway-facing authentication and authorization to Microsoft upstreams are separate responsibilities. The local authored hop requires an instance-specific random in-memory credential, exact Host/path checks, no Origin and bounded requests/responses. Its token resource remains null; composition injects a separate private-header supplier. The authored server receives trusted selected-account context and a resource-specific token source in-process. Microsoft tokens never cross loopback. The hosted version must replace the local constant caller context with verified per-caller authority.
 
 Each request must retain its verified identity and authorization scope through routing and upstream execution. Mutable caller credentials, selected accounts, tenant context, and conversation state must not be stored in a process-wide server singleton shared by unrelated callers. Shared construction functions are distinct from shared mutable server instances.
 

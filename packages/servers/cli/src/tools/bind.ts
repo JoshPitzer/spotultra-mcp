@@ -4,7 +4,6 @@ import { list, read, withCall, write } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse } from "../shared/errors.js";
-import { readRequest } from "../work/answers.js";
 import { completed, failed, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { fileItem, target, type Target } from "./common.js";
 import { endOf } from "./ends.js";
@@ -28,10 +27,9 @@ interface BindValues {
   readonly bound: readonly JsonObject[];
 }
 
-async function requested(step: StepContext): Promise<readonly Binding[]> {
-  const request = await readRequest(step);
-  const bindings = request[operationsConfig.request_keys.bindings];
-  if (!Array.isArray(bindings) || !bindings.every((entry) => isObject(entry) && isGuid(entry.connection_id) && typeof entry.connectivity_type === "string" && typeof entry.type === "string" && typeof entry.path === "string")) refuse(errors.request_invalid, operationsConfig.request_keys.bindings);
+function requested(step: StepContext): readonly Binding[] {
+  const bindings = step.args[operationsConfig.arguments.bindings];
+  if (!Array.isArray(bindings) || !bindings.every((entry) => isObject(entry) && isGuid(entry.connection_id) && typeof entry.connectivity_type === "string" && typeof entry.type === "string" && typeof entry.path === "string")) refuse(errors.input_invalid, operationsConfig.arguments.bindings);
   return bindings as unknown as Binding[];
 }
 
@@ -45,7 +43,7 @@ async function fileBindings(step: StepContext, on: Target, made: readonly Bindin
 
 export async function bindConnections(step: StepContext): Promise<Final> {
   const on = target(step);
-  const bindings = await requested(step);
+  const bindings = requested(step);
   return withCall(step.environment, undefined, async (call) => {
     const operation = operationFor(operations.bind_connection, false);
     const made: Binding[] = [];
@@ -65,7 +63,7 @@ export async function bindConnections(step: StepContext): Promise<Final> {
 
 export async function settleBind(step: StepContext, ends: Ends): Promise<Final | Resume> {
   const on = target(step);
-  const bindings = await requested(step);
+  const bindings = requested(step);
   const handle: BindHandle = step.handle();
   const sent = handle.sent;
   const unsent = typeof sent === "number" ? sent : 0;

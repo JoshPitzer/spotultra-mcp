@@ -5,7 +5,7 @@ import { lifecycleDelay, list, read, withCall, write, type Call } from "../opera
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
-import { fileAnswer, readOptionalRequest } from "../work/answers.js";
+import { fileAnswer } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { failure, isPersonal, refreshable, target, type Target } from "./common.js";
 import { toolsConfig } from "./config.js";
@@ -89,12 +89,11 @@ function headerOf(headers: unknown): string | null {
   return found ?? null;
 }
 
-async function fullTables(step: StepContext): Promise<readonly string[]> {
-  const request = await readOptionalRequest(step);
-  if (request === undefined) return [];
-  const key = operationsConfig.request_keys.full_tables;
-  const tables = request[key];
-  if (!Array.isArray(tables) || !tables.every((table) => typeof table === "string" && table.length > 0)) refuse(errors.request_invalid, key);
+function fullTables(step: StepContext): readonly string[] {
+  const key = operationsConfig.arguments.full_tables;
+  const tables = step.args[key];
+  if (tables === undefined) return [];
+  if (!Array.isArray(tables) || !tables.every((table) => typeof table === "string" && table.length > 0)) refuse(errors.input_invalid, key);
   return tables as string[];
 }
 
@@ -139,7 +138,7 @@ async function newestRefresh(call: Call, on: Target, personal: boolean): Promise
 
 export async function refreshModel(step: StepContext): Promise<Final> {
   const on = target(step);
-  const tables = await fullTables(step);
+  const tables = fullTables(step);
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
     const reported = await refreshable(call, on, personal);
@@ -157,7 +156,7 @@ export async function settleRefresh(step: StepContext, ends: Ends): Promise<Fina
   const handle: RefreshHandle = step.handle();
   if (handle.last_refresh_id === undefined) return failed(ends.not_made);
   const on = target(step);
-  const tables = await fullTables(step);
+  const tables = fullTables(step);
   const full = handle.full_after !== undefined;
   const requestId = full ? handle.full_request_id : handle.request_id;
   const after = full ? handle.full_after : handle.last_refresh_id;

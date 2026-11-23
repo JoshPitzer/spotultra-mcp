@@ -6,7 +6,7 @@ import { body, read, withCall, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
-import { fileAnswer, readRequest } from "../work/answers.js";
+import { fileAnswer } from "../work/answers.js";
 import { completed, failed, requireSubject, type Final, type StepContext } from "../work/steps.js";
 import { isPersonal, target, type Target } from "./common.js";
 import { errorCode } from "./codes.js";
@@ -107,9 +107,8 @@ function listed(value: unknown, nested: boolean): Listed | string {
 export async function runQueries(step: StepContext): Promise<Final> {
   const on = target(step);
   const subject = requireSubject(step);
-  const request = await readRequest(step);
-  const cleared = request[operationsConfig.request_keys.clear];
-  const asked = request[operationsConfig.request_keys.queries];
+  const cleared = step.args[operationsConfig.arguments.clear];
+  const asked = step.args[operationsConfig.arguments.queries];
   const clear = Array.isArray(cleared) ? cleared.map(location) : [];
   const entries = Array.isArray(asked) ? asked.map((entry) => listed(entry, false)) : [];
   const badFolder = (Array.isArray(cleared) ? cleared : []).find((_value, index) => clear[index] === undefined);

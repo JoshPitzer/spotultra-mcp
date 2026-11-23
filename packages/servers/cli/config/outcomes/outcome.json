@@ -12,6 +12,8 @@
     "subject": "subject",
     "run_id": "run_id",
     "start_token": "start_token",
-    "step": "step"
-  }
+    "step": "step",
+    "hold_seconds": "hold_seconds"
+  },
+  "second_ms": 1000
 }

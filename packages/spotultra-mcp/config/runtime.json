@@ -283,6 +283,7 @@
     "corpus_directory": "_operations",
     "catalog_directory": "catalog",
     "runs_directory": "runs",
+    "endpoints_directory": "endpoints",
     "tenant_file": "tenant.json",
     "tenant_key": "tenant_id"
   },
@@ -349,6 +350,17 @@
     "no_time_limit": 0,
     "shutdown_timeout_ms": 5000
   },
+  "direct_host": {
+    "hostname": "127.0.0.1",
+    "path": "/mcp",
+    "request_max_bytes": 67108864,
+    "response_max_bytes": 67108864,
+    "no_time_limit": 0,
+    "shutdown_timeout_ms": 5000,
+    "servers": ["cli"],
+    "file_extension": ".json",
+    "dead_process_error": "ESRCH"
+  },
   "cli_install": {
     "scaffold_file": "scaffold.json",
     "catalog_state": "ready",
@@ -373,7 +385,8 @@
       "start_failed": { "code": "authored_server_unavailable", "message": "The selected authored server could not start: {message} Other upstreams remain available." },
       "start_failed_host": { "code": "authored_server_unavailable", "message": "The selected authored server could not start. Other upstreams remain available.", "cause": "private_host_unavailable" },
       "close_incomplete": { "message": "Application resources did not close completely." },
-      "takes_invalid": { "code": "authored_server_unavailable", "message": "An authored server asks for a folder or a credential that composition does not provide." }
+      "takes_invalid": { "code": "authored_server_unavailable", "message": "An authored server asks for a folder or a credential that composition does not provide." },
+      "direct_unavailable": { "code": "direct_endpoint_unavailable", "message": "The direct endpoint of {server} could not be opened: {reason}. The gateway works without it." }
     },
     "source": "shipped",
     "failed_outcome": "rejected",

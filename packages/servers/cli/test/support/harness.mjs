@@ -97,15 +97,13 @@ export function tenant(handlers) {
 export async function dataFolder(t) {
   const root = await mkdtemp(join(tmpdir(), "spotultra-cli-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const catalog = join(root, "catalog");
   const downloads = join(root, "downloads", "cli");
-  await mkdir(catalog, { recursive: true });
-  return { root, catalog, downloads };
+  return { root, downloads };
 }
 
 export async function server(t, fake, folder) {
   const data = folder ?? await dataFolder(t);
-  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: fake.fetch });
+  const runtime = await createCliRuntime({ corpus_root: corpusRoot, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: fake.fetch });
   const client = new Client({ name: "cli-test", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const mcp = createCliServer(runtime);
@@ -138,10 +136,6 @@ export async function writeJson(path, value) {
 
 export function project(kind = "semantic-models", number = 1) {
   return { kind: "project", project_kind: kind, project: guid(number) };
-}
-
-export function projectWork(data, subject) {
-  return join(data.catalog, "projects", subject.project_kind, subject.project, ".spotultra");
 }
 
 export function projectAnswers(data, subject) {

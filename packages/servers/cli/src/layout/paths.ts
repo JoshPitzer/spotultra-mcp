@@ -43,10 +43,6 @@ export function subjectKey(subject: Subject): string {
   return subjectFolder(subject).join(layout.path_separator);
 }
 
-export function workFolder(subject: Subject): readonly string[] {
-  return [...layout.subjects[subject.kind].catalog, ...subject.identity, layout.work_folder];
-}
-
 export function stepName(step: number): string {
   return String(step).padStart(layout.step_digits, layout.step_pad);
 }
@@ -63,14 +59,6 @@ export function outcomeFile(subject: Subject): readonly string[] {
   return [...subjectFolder(subject), layout.outcome_file];
 }
 
-export function requestFile(subject: Subject, step: number, tool: string): readonly string[] {
-  return [...workFolder(subject), layout.request_folder, stepName(step) + layout.request_separator + tool + layout.json_extension];
-}
-
-export function payloadFolder(subject: Subject, name: string): readonly string[] {
-  return [...workFolder(subject), layout.payload_folder, name];
-}
-
 export function itemFolder(subject: Subject, item: string): readonly string[] {
   return [...subjectFolder(subject), item];
 }
@@ -79,6 +67,10 @@ export const places: Readonly<Record<keyof typeof layout.item, readonly string[]
 
 export function relativePath(text: string): readonly string[] {
   return text.split(layout.path_separator);
+}
+
+export function answerKey(inStep: readonly string[]): string {
+  return inStep.join(layout.path_separator);
 }
 
 export function workspacePlace(workspace: string): readonly string[] {

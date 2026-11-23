@@ -5,8 +5,10 @@ import { request as httpRequest } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer, fromJsonSchema } from "@modelcontextprotocol/server";
 import { hostPrivateServer } from "../dist/hosting/private-http.js";
+import { GatewayError } from "@spotultra/gateway-core";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).authored_host;
+const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.json", import.meta.url), "utf8")).refusals;
 const credential = "a".repeat(64);
 
 function rawRequest(url, headers, body = "{}") {
@@ -22,10 +24,11 @@ function rawRequest(url, headers, body = "{}") {
   });
 }
 
-async function hosted(t) {
+async function hosted(t, options = {}) {
   const host = await hostPrivateServer({
     credential,
     settings,
+    ...options,
     createServer() {
       const server = new McpServer({ name: "private-host-fixture", version: "0.0.0" });
       server.registerTool("echo", { inputSchema: fromJsonSchema({ type: "object", additionalProperties: false, required: ["value"], properties: { value: { type: "string" } } }) }, ({ value }) => ({ content: [{ type: "text", text: value }] }));
@@ -47,7 +50,7 @@ test("private hosting refuses absent or wrong credentials, origins, wrong paths 
   ]) {
     const response = await rawRequest(path, headers);
     assert.equal(response.status, 403);
-    assert.deepEqual(JSON.parse(response.body), { error: "private_access_denied" });
+    assert.deepEqual(JSON.parse(response.body), { error: refusals.denied });
   }
 });
 
@@ -61,4 +64,30 @@ test("private hosting accepts a real SDK connection with its own credential and 
   assert.equal(result.content[0].text, "isolated");
   const oversized = await rawRequest(host.endpoint, { Authorization: `Bearer ${credential}`, "content-length": String(settings.request_max_bytes + 1) }, "");
   assert.equal(oversized.status, 413);
+  assert.deepEqual(JSON.parse(oversized.body), { error: refusals.request_too_large });
+});
+
+const call = (value) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "echo", arguments: { value } } });
+const accept = { Authorization: `Bearer ${credential}`, accept: "application/json, text/event-stream" };
+
+test("a reply over the host's limit is refused whole as result_too_large", async (t) => {
+  const host = await hosted(t, { settings: { ...settings, response_max_bytes: 512 } });
+  const small = await rawRequest(host.endpoint, accept, call("short"));
+  assert.equal(small.status, 200, small.body);
+  const large = await rawRequest(host.endpoint, accept, call("x".repeat(1024)));
+  assert.equal(large.status, 500);
+  assert.deepEqual(JSON.parse(large.body), { error: refusals.result_too_large });
+});
+
+test("a host's readiness check runs before each request is served, and its failure is refused with the failure's code and message", async (t) => {
+  let ready = 0;
+  const host = await hosted(t, { async ready() { ready += 1; if (ready > 1) throw new GatewayError("corpus_root_missing", "The corpus is gone."); } });
+  const first = await rawRequest(host.endpoint, accept, call("served"));
+  assert.equal(first.status, 200, first.body);
+  const second = await rawRequest(host.endpoint, accept, call("refused"));
+  assert.equal(second.status, 503);
+  assert.deepEqual(JSON.parse(second.body), { error: { code: "corpus_root_missing", message: "The corpus is gone." } });
+  const denied = await rawRequest(host.endpoint, {}, call("never"));
+  assert.equal(denied.status, 403);
+  assert.equal(ready, 2);
 });

@@ -8,9 +8,16 @@ import type { RuntimeSettings } from "../configuration/types.js";
 import { hostingConfig } from "./config.js";
 
 const { errors, http } = hostingConfig;
+const refusals = errors.refusals;
+const statuses = http.statuses;
 const lengthPattern = new RegExp(http.length_pattern.source, http.length_pattern.flags);
 
-function failure(error: { readonly code: string; readonly message: string }): GatewayError {
+interface Refusal {
+  readonly code: string;
+  readonly message: string;
+}
+
+function failure(error: Refusal): GatewayError {
   return new GatewayError(error.code, error.message);
 }
 
@@ -34,10 +41,14 @@ function headerCount(request: IncomingMessage, name: string): number {
   return count;
 }
 
-function refuse(response: ServerResponse, status: number): void {
+function refuse(response: ServerResponse, status: number, refusal: Refusal): void {
   if (response.destroyed || response.headersSent) return;
   response.writeHead(status, { [http.headers.content_type]: http.values.json, [http.headers.cache_control]: http.values.no_store, [http.headers.connection]: http.values.close });
-  response.end(JSON.stringify({ error: status === http.statuses.denied ? errors.refusals.denied : errors.refusals.refused }));
+  response.end(JSON.stringify({ error: { code: refusal.code, message: refusal.message } }));
+}
+
+function refusalOf(error: unknown): Refusal {
+  return error instanceof GatewayError ? { code: error.code, message: error.message } : refusals.unavailable;
 }
 
 async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -61,6 +72,7 @@ export async function hostPrivateServer(input: {
   readonly createServer: () => McpServer;
   readonly credential: string;
   readonly settings: RuntimeSettings["authored_host"];
+  readonly ready?: (signal: AbortSignal) => Promise<void>;
 }): Promise<PrivateServerHandle> {
   const settings = input.settings;
   if (settings.hostname !== "127.0.0.1" || !/^\/[a-z][a-z0-9/-]*$/u.test(settings.path)) {
@@ -81,17 +93,17 @@ export async function hostPrivateServer(input: {
       if (request.headers.host !== url.host || headerCount(request, http.headers.host) !== 1 || request.url !== settings.path
         || request.headers.origin !== undefined || headerCount(request, "authorization") !== 1
         || !sameCredential(request.headers.authorization, `Bearer ${input.credential}`)) {
-        refuse(response, http.statuses.denied);
+        refuse(response, statuses.denied, refusals.denied);
         return;
       }
       if (request.method !== http.method) {
         response.setHeader(http.headers.allow, http.method);
-        refuse(response, http.statuses.method_not_allowed);
+        refuse(response, statuses.method_not_allowed, refusals.method_not_allowed);
         return;
       }
       const declaredLength = request.headers[http.headers.content_length as "content-length"];
       if (declaredLength !== undefined && (!lengthPattern.test(declaredLength) || Number(declaredLength) > settings.request_max_bytes)) {
-        refuse(response, http.statuses.too_large);
+        refuse(response, statuses.too_large, refusals.request_too_large);
         return;
       }
       const chunks: Buffer[] = [];
@@ -103,10 +115,17 @@ export async function hostPrivateServer(input: {
         const bytes = Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value);
         length += bytes.byteLength;
         if (length > settings.request_max_bytes) {
-          refuse(response, http.statuses.too_large);
+          refuse(response, statuses.too_large, refusals.request_too_large);
           return;
         }
         chunks.push(bytes);
+      }
+      if (input.ready !== undefined) {
+        try { await limited(input.ready(signal), signal); }
+        catch (error) {
+          refuse(response, statuses.unavailable, refusalOf(error));
+          return;
+        }
       }
       const body = new TextDecoder(configurationConfig.files.decoder_label, { fatal: true }).decode(Buffer.concat(chunks));
       const headers = new Headers();
@@ -128,7 +147,8 @@ export async function hostPrivateServer(input: {
             outputBytes += next.value.byteLength;
             if (outputBytes > settings.response_max_bytes) {
               await reader.cancel();
-              throw failure(errors.result_too_large);
+              refuse(response, statuses.result_too_large, refusals.result_too_large);
+              return;
             }
             output.push(next.value);
           }
@@ -139,7 +159,10 @@ export async function hostPrivateServer(input: {
       if (signal.aborted) throw failure(errors.cancelled);
       response.writeHead(result.status, { ...Object.fromEntries(result.headers), [http.headers.cache_control]: http.values.no_store });
       response.end(Buffer.concat(output));
-    })().catch(() => refuse(response, signal.aborted ? http.statuses.timeout : http.statuses.bad_request)).finally(() => {
+    })().catch(() => {
+      if (signal.aborted) refuse(response, statuses.timeout, refusals.cancelled);
+      else refuse(response, statuses.bad_request, refusals.refused);
+    }).finally(() => {
       response.removeListener("close", disconnected);
       signal.removeEventListener("abort", abortRequest);
     });

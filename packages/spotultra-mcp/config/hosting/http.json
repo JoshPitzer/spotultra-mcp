@@ -19,7 +19,9 @@
     "method_not_allowed": 405,
     "too_large": 413,
     "timeout": 408,
-    "bad_request": 400
+    "bad_request": 400,
+    "result_too_large": 500,
+    "unavailable": 503
   },
   "length_pattern": { "source": "^\\d+$", "flags": "u" },
   "value_separator": ", ",

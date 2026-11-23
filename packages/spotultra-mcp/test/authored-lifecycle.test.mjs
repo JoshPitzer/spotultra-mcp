@@ -64,7 +64,7 @@ test("a corpus folder without an index fails selection without affecting other u
   assert.equal(learn.items[0].server_id, "microsoft/learn");
 });
 
-const siblingCorpus = fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
+const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
 
 test("every authored server in the runtime settings is hosted and selected by its own id, and only a server writing to the shared downloads folder carries the downloads notice", async (t) => {
   const { unconfigured } = await configured(t);

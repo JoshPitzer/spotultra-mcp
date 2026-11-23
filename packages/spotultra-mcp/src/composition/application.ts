@@ -15,6 +15,9 @@ import { lookupScopes, operationalStatus, statusReport } from "../onboarding/sta
 import { authoredInput, type AuthoredServerPackage, type CredentialFunctions, type StartedAuthoredServer } from "./authored.js";
 import { compositionConfig } from "./config.js";
 import { dataConfig } from "../data/config.js";
+import { configurationConfig } from "../configuration/config.js";
+import { endpointFolder } from "../data/endpoints.js";
+import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
 
@@ -74,6 +77,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const composition = configuration.settings.authored_composition;
   const failures = composition.errors;
   const hostSettings = configuration.settings.authored_host;
+  const directSettings = configuration.settings.direct_host;
   const hosted = new Map<string, HostedServer>();
   for (const selected of serverPackages) {
     const metadata = configuration.settings.authored_servers[selected.key];
@@ -171,11 +175,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
         server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid));
         if (stopped) throw refusal(failures.closing);
-        const credential = randomBytes(composition.credential_bytes).toString(composition.credential_encoding as BufferEncoding);
+        const key = credential();
         const activeServer = server;
-        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential, settings: hostSettings });
+        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings });
         if (stopped) throw refusal(failures.closing);
-        entry.started = { server, host, credential };
+        entry.started = { server, host, credential: key };
         return entry.started;
       } catch (error) {
         await Promise.allSettled([...(host ? [host.close()] : []), ...(server ? [server.close()] : [])]);
@@ -233,6 +237,45 @@ export async function createApplication(configuration: ApplicationConfiguration,
       if (rejected.length) throw new AggregateError(rejected.map((failure) => failure.reason), failures.close_incomplete.message);
     },
   };
+  function credential(): string {
+    return randomBytes(composition.credential_bytes).toString(composition.credential_encoding as BufferEncoding);
+  }
+
+  function unopened(entry: HostedServer, error: unknown): void {
+    const failure = failures.direct_unavailable;
+    const message = fill(failure.message, { server: entry.metadata.id, reason: error instanceof Error ? error.message : String(error) });
+    process.stderr.write(`${JSON.stringify({ error: { code: failure.code, message } })}${configurationConfig.files.line_end}`);
+  }
+
+  async function openDirects(): Promise<DirectEndpoint[]> {
+    const location = await dataLocationState(configuration);
+    if (location.state !== dataConfig.status.states.ready || location.data_root === undefined) return [];
+    const opened: DirectEndpoint[] = [];
+    for (const entry of hosted.values()) {
+      if (!directSettings.servers.includes(entry.package.key)) continue;
+      try {
+        opened.push(await openDirectEndpoint({
+          folder: endpointFolder(location.data_root, configuration.settings.data, entry.package.key),
+          credential: credential(),
+          settings: directSettings,
+          createServer() {
+            const started = entry.started;
+            if (started === undefined) throw refusal(failures.closing);
+            return started.server.createServer();
+          },
+          async ready(signal) {
+            const refused = await dataRequired();
+            if (refused !== undefined) throw refused;
+            await waiting(start(entry), signal);
+          },
+        }));
+      } catch (error) {
+        unopened(entry, error);
+      }
+    }
+    return opened;
+  }
+
   try {
     const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream });
     const gateway: Gateway = {
@@ -242,7 +285,12 @@ export async function createApplication(configuration: ApplicationConfiguration,
         return inner.execute(request, signal);
       },
     };
-    return { gateway, authentication, instructions, status, close() { closing ??= upstream.close(); return closing; } };
+    const directs = await openDirects();
+    const close = (): Promise<void> => {
+      closing ??= Promise.allSettled(directs.map((direct) => direct.close())).then(() => upstream.close());
+      return closing;
+    };
+    return { gateway, authentication, instructions, status, close };
   } catch (error) {
     await upstream.close();
     throw error;

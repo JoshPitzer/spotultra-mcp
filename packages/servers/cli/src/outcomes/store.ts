@@ -7,7 +7,7 @@ import type { StepError } from "../shared/errors.js";
 export interface Entry {
   readonly tool: string;
   readonly status: string;
-  readonly files: readonly string[];
+  readonly answers: readonly string[];
   readonly values: JsonObject;
   readonly handle: JsonObject;
   readonly status_tool?: string;
