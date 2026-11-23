@@ -59,4 +59,6 @@ Point 1 now reads:
 - If the service accepts it, the step waits for it like any refresh. It finds the run by its `x-ms-request-id`, which also keeps it apart from the `DirectLakeFraming` entries the service writes on its own. It files the run and ends with its status.
 - A 415 for a model reported refreshable is a failure, as any refusal is.
 
-The tests in `changes.test.mjs` cover both answers, in a workspace and in My workspace.
+The tests in `changes.test.mjs` cover both answers, in a workspace and in My workspace. Proven in the development tenant on 2026-11-23, through fresh MCP processes on a build that contains this amendment:
+- A DirectQuery-only model reported `isRefreshable` false. Its refresh was refused with 415, and the step completed `NotRefreshable` with no run.
+- A Direct Lake on OneLake plus DirectQuery model also reported false. Its refresh was accepted, and the step completed `Completed`. The service then framed the Direct Lake table, which answered queries.

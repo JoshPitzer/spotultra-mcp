@@ -1,6 +1,6 @@
 # A table with a refresh policy whose columns or query changed is refreshed in full
 
-Status: implemented with offline tests.
+Status: implemented; proven in the development tenant on 2026-11-23.
 
 Date: 2026-11-23.
 
@@ -41,6 +41,8 @@ A change that shortened the rolling window, or changed the incremental granulari
 - The policy table is reloaded in full after a change to its columns or query: every period is read from the source again. That is what Learn documents for republishing a model with a policy.
 - The `cli` server gains `readOptionalRequest` beside `readRequest` in `src/work/answers.ts`.
 - `power-bi/184` and `power-bi/111` gain the slots `type`, `apply_policy` and `objects`.
-- Not proven in the tenant yet:
-  - the enhanced refresh through this route;
-  - a change that removes or retypes a column of a policy table.
+- **Proven in the development tenant on 2026-11-23**, through fresh MCP processes on a build that contains this change, with spotultra `004f3b2`:
+  - after a column was added to the policy table, `ship`'s refresh request named the table and `refresh_model` sent a `ViaApi` refresh, then a `ViaEnhancedApi` one;
+  - every historical partition was reloaded, and the new column was filled in every source row of the window that had a value (17,550);
+  - a later measure-only ship named no table and refreshed only the incremental periods.
+- Not proven in the tenant: a change that removes or retypes a column of a policy table.
