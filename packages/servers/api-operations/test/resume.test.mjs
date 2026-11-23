@@ -133,3 +133,38 @@ test("a write followed by a read of another operation: sent with wait_for_comple
   t.diagnostic(`read once on resume: ${proven.length} of ${reconciled.length}; not composed or not tracked: ${skipped.join(", ") || "none"}`);
   assert.ok(proven.length >= reconciled.length - 2, `proven ${proven.length} of ${reconciled.length}; not composed or not tracked: ${skipped.join(", ")}`);
 });
+
+test("a write followed by a read that ends failed reports the code and message the read gives in failureReason, for every such write whose read returns one", async (t) => {
+  const calls = [];
+  const state = {};
+  const service = fakeService();
+  const reason = { errorCode: "InvalidRequest", message: "Notebook content is empty", requestId: guid(3) };
+  const api = await corpusRuntime(t, async (url, init) => {
+    calls.push(`${init.method} ${new URL(url).pathname}`);
+    if (init.method !== "GET") return json(undefined, 202, { location: state.location, "retry-after": "1" });
+    const body = await (await service(url, init)).json();
+    for (const member of ["code", "message", "error", "errorCode"]) delete body[member];
+    setDotted(body, state.path, state.value);
+    body.failureReason = reason;
+    return json(body, 200, { "retry-after": "1" });
+  });
+  const proven = [];
+  for (const id of reconciled) {
+    const read = readOf(id);
+    if (read === undefined || !read.completion.failed_values?.length || !JSON.stringify(contractOf(`${read.plane.toLowerCase()}/${read.spotultra_id}`)).includes("failureReason")) continue;
+    const form = await operationHandlers.operation_form(api, { id });
+    const input = {};
+    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
+    const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
+    if (composed.digest === undefined) continue;
+    Object.assign(state, { location: locationFor(read, input), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
+    const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
+    if (sent.resume_token === undefined) continue;
+    const ended = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
+    assert.equal(ended.outcome, "failed", `${id}: ${JSON.stringify(ended)}`);
+    assert.deepEqual([ended.operation_error?.error_code, ended.operation_error?.error_message], [reason.errorCode, reason.message], `${id}: ${JSON.stringify(ended.operation_error)}`);
+    proven.push(id);
+  }
+  t.diagnostic(`failure reason reported: ${proven.join(", ")}`);
+  assert.ok(proven.length > 0);
+});

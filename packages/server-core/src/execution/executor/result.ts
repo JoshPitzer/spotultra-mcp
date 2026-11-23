@@ -196,7 +196,7 @@ function failedRequest(parts: ExecutorParts, failure: FailedRequest): Readonly<R
 function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonly<Record<string, unknown>> {
   if (result.failed_page) return { page_error: failedRequest(parts, result.failed_page) };
   if (result.failed_poll) return { poll_error: failedRequest(parts, result.failed_poll) };
-  if (result.outcome !== "failed" || result.contract) return {};
+  if (result.outcome !== "failed") return {};
   const fields = errorFields(result.response, parts.input.limits.json_max_depth);
   return Object.keys(fields).length ? { operation_error: fields } : {};
 }

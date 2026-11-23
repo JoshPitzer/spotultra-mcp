@@ -5,13 +5,15 @@
     "errorCode",
     "code",
     "Code",
-    "error.Code"
+    "error.Code",
+    "failureReason.errorCode"
   ],
   "message_paths": [
     "error.message",
     "message",
     "Message",
-    "error.Message"
+    "error.Message",
+    "failureReason.message"
   ],
   "code_headers": [
     "x-ms-error-code"

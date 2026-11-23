@@ -20,3 +20,8 @@ test("an overlong error message is cut to the configured size and marked", () =>
 test("an error response without a body reports no reason", () => {
   assert.deepEqual(errorFields({ status: 401, headers: {}, body: null }, 8), {});
 });
+
+test("a Fabric job instance that ended Failed reports the code and message of its failureReason", () => {
+  const fields = errorFields({ status: 200, headers: {}, body: { id: "j-1", jobType: "RunNotebook", status: "Failed", failureReason: { requestId: "r-1", errorCode: "InvalidRequest", message: "Notebook content is empty" } } }, 8);
+  assert.deepEqual(fields, { error_code: "InvalidRequest", error_message: "Notebook content is empty" });
+});
