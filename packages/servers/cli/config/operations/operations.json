@@ -152,7 +152,10 @@
         "slots": {
           "workspace": "path:groupId",
           "item": "path:datasetId",
-          "notify": "body:notifyOption"
+          "notify": "body:notifyOption",
+          "type": "body:type",
+          "apply_policy": "body:applyRefreshPolicy",
+          "objects": "body:objects"
         }
       },
       "personal": {
@@ -161,7 +164,10 @@
         "path": "/v1.0/myorg/datasets/{datasetId}/refreshes",
         "slots": {
           "item": "path:datasetId",
-          "notify": "body:notifyOption"
+          "notify": "body:notifyOption",
+          "type": "body:type",
+          "apply_policy": "body:applyRefreshPolicy",
+          "objects": "body:objects"
         }
       }
     },
@@ -388,7 +394,12 @@
     "file": "file"
   },
   "refresh_body": {
-    "notify": "NoNotification"
+    "notify": "NoNotification",
+    "full": {
+      "type": "Full",
+      "apply_policy": false,
+      "table": "table"
+    }
   },
   "schedule_body": {
     "enabled": true,
@@ -434,6 +445,7 @@
   "request_keys": {
     "payload": "payload",
     "display_name": "display_name",
-    "bindings": "bindings"
+    "bindings": "bindings",
+    "full_tables": "full_tables"
   }
 }
