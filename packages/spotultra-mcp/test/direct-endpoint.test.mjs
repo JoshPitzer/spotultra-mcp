@@ -89,7 +89,7 @@ test("the CLI server's direct endpoint opens with the application, is written to
   assert.deepEqual(await readdir(folder), []);
 });
 
-test("a tool call larger than the SDK's default body bound and within the endpoint's limit reaches the tool", async (t) => {
+test("a tool call larger than the SDK's default body bound reaches the tool, since the direct endpoint has no size limit", async (t) => {
   const configuration = await configured(t);
   await started(t, configuration);
   const record = await recordOf(configuration);
@@ -98,23 +98,20 @@ test("a tool call larger than the SDK's default body bound and within the endpoi
   await client.connect(new StreamableHTTPClientTransport(new URL(record.endpoint), { requestInit: { headers: { Authorization: `Bearer ${record.key}` } } }));
   const payload = Buffer.alloc(5 * 1024 * 1024, "model Model\n").toString("base64");
   const args = { subject: { kind: "template-preview" }, workspace: "00000000-0000-4000-8000-000000000010", type: "SemanticModel", parts: [{ path: "definition/model.tmdl", payload, payloadType: "InlineBase64" }], step: 1 };
-  assert.ok(JSON.stringify(args).length > 4 * 1024 * 1024 && JSON.stringify(args).length < settings.direct_host.request_max_bytes);
+  assert.ok(JSON.stringify(args).length > 4 * 1024 * 1024);
   const reply = await client.callTool({ name: "deploy_item", arguments: args });
   const error = JSON.parse(reply.content[0].text).error;
   assert.equal(error.code, "input_invalid");
   assert.ok(error.message.includes("display_name"), error.message);
 });
 
-test("the direct endpoint refuses a wrong key as denied and an oversized request as request_too_large before anything runs", async (t) => {
+test("the direct endpoint refuses a wrong key as denied before anything runs", async (t) => {
   const configuration = await configured(t);
   await started(t, configuration);
   const record = await recordOf(configuration);
   const denied = await rawRequest(record.endpoint, { Authorization: "Bearer wrong" }, initialize);
   assert.equal(denied.status, 403);
   assert.deepEqual(JSON.parse(denied.body), { error: refusals.denied });
-  const large = await rawRequest(record.endpoint, { Authorization: `Bearer ${record.key}`, "content-length": String(settings.direct_host.request_max_bytes + 1) }, "");
-  assert.equal(large.status, 413);
-  assert.deepEqual(JSON.parse(large.body), { error: refusals.request_too_large });
 });
 
 test("a direct endpoint whose server cannot start refuses each call with the start failure's code and message, and the gateway keeps working", async (t) => {

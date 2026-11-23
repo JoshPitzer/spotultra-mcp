@@ -21,6 +21,9 @@ function failure(error: Refusal): GatewayError {
   return new GatewayError(error.code, error.message);
 }
 
+type Bound = "request_max_bytes" | "response_max_bytes";
+export type HostSettings = Omit<RuntimeSettings["authored_host"], Bound> & Partial<Pick<RuntimeSettings["authored_host"], Bound>>;
+
 export interface PrivateServerHandle {
   readonly endpoint: string;
   close(): Promise<void>;
@@ -71,7 +74,7 @@ async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
 export async function hostPrivateServer(input: {
   readonly createServer: () => McpServer;
   readonly credential: string;
-  readonly settings: RuntimeSettings["authored_host"];
+  readonly settings: HostSettings;
   readonly ready?: (signal: AbortSignal) => Promise<void>;
 }): Promise<PrivateServerHandle> {
   const settings = input.settings;
@@ -79,7 +82,7 @@ export async function hostPrivateServer(input: {
     throw failure(errors.host_invalid);
   }
   const lifetime = new AbortController();
-  const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0, maxRequestBodySize: settings.request_max_bytes });
+  const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0 });
   let endpoint = "";
   const server = createServer((request, response) => {
     const requestLifetime = new AbortController();
@@ -102,7 +105,8 @@ export async function hostPrivateServer(input: {
         return;
       }
       const declaredLength = request.headers[http.headers.content_length as "content-length"];
-      if (declaredLength !== undefined && (!lengthPattern.test(declaredLength) || Number(declaredLength) > settings.request_max_bytes)) {
+      const limit = settings.request_max_bytes;
+      if (limit !== undefined && declaredLength !== undefined && (!lengthPattern.test(declaredLength) || Number(declaredLength) > limit)) {
         refuse(response, statuses.too_large, refusals.request_too_large);
         return;
       }
@@ -114,7 +118,7 @@ export async function hostPrivateServer(input: {
         if (chunk.done) break;
         const bytes = Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value);
         length += bytes.byteLength;
-        if (length > settings.request_max_bytes) {
+        if (limit !== undefined && length > limit) {
           refuse(response, statuses.too_large, refusals.request_too_large);
           return;
         }
@@ -128,6 +132,12 @@ export async function hostPrivateServer(input: {
         }
       }
       const body = new TextDecoder(configurationConfig.files.decoder_label, { fatal: true }).decode(Buffer.concat(chunks));
+      let parsedBody: unknown;
+      try { parsedBody = JSON.parse(body); }
+      catch {
+        refuse(response, statuses.bad_request, refusals.refused);
+        return;
+      }
       const headers = new Headers();
       for (const [key, value] of Object.entries(request.headers)) {
         if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(http.value_separator) : value);
@@ -135,7 +145,7 @@ export async function hostPrivateServer(input: {
       headers.delete("authorization");
       headers.delete(http.headers.cookie);
       const webRequest = new Request(endpoint, { method: http.method, headers, body, signal });
-      const result = await limited(handler.fetch(webRequest), signal);
+      const result = await limited(handler.fetch(webRequest, { parsedBody }), signal);
       const output: Uint8Array[] = [];
       let outputBytes = 0;
       if (result.body !== null) {
@@ -145,7 +155,7 @@ export async function hostPrivateServer(input: {
             const next = await limited(reader.read(), signal);
             if (next.done) break;
             outputBytes += next.value.byteLength;
-            if (outputBytes > settings.response_max_bytes) {
+            if (settings.response_max_bytes !== undefined && outputBytes > settings.response_max_bytes) {
               await reader.cancel();
               refuse(response, statuses.result_too_large, refusals.result_too_large);
               return;

@@ -1078,8 +1078,6 @@
       "required": [
         "hostname",
         "path",
-        "request_max_bytes",
-        "response_max_bytes",
         "no_time_limit",
         "shutdown_timeout_ms",
         "servers",
@@ -1093,16 +1091,6 @@
         "path": {
           "type": "string",
           "pattern": "^/[a-z][a-z0-9/-]*$"
-        },
-        "request_max_bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "response_max_bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
         },
         "shutdown_timeout_ms": {
           "type": "integer",

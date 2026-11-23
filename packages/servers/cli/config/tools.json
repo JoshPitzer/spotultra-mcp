@@ -552,7 +552,7 @@
           },
           "hold_seconds": {
             "type": "integer",
-            "description": "Wait up to this many seconds, within the bounds the schema states, for the step to leave running before replying. Without it the reply comes at once."
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
           }
         },
         "required": [
@@ -825,7 +825,7 @@
           },
           "hold_seconds": {
             "type": "integer",
-            "description": "Wait up to this many seconds, within the bounds the schema states, for the step to leave running before replying. Without it the reply comes at once."
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
           }
         },
         "required": [
@@ -993,7 +993,7 @@
           },
           "hold_seconds": {
             "type": "integer",
-            "description": "Wait up to this many seconds, within the bounds the schema states, for the step to leave running before replying. Without it the reply comes at once."
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
           }
         },
         "required": [
@@ -1350,7 +1350,7 @@
           },
           "hold_seconds": {
             "type": "integer",
-            "description": "Wait up to this many seconds, within the bounds the schema states, for the step to leave running before replying. Without it the reply comes at once."
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
           }
         },
         "required": [
@@ -1676,7 +1676,7 @@
           },
           "hold_seconds": {
             "type": "integer",
-            "description": "Wait up to this many seconds, within the bounds the schema states, for the step to leave running before replying. Without it the reply comes at once."
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
           }
         },
         "required": [
@@ -1753,7 +1753,7 @@
           },
           "hold_seconds": {
             "type": "integer",
-            "description": "Wait up to this many seconds, within the bounds the schema states, for the step to leave running before replying. Without it the reply comes at once."
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
           }
         },
         "required": [

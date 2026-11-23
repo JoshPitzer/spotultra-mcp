@@ -134,7 +134,7 @@ export interface RuntimeSettings {
     readonly no_time_limit: number;
     readonly shutdown_timeout_ms: number;
   };
-  readonly direct_host: RuntimeSettings["authored_host"] & {
+  readonly direct_host: Omit<RuntimeSettings["authored_host"], "request_max_bytes" | "response_max_bytes"> & {
     readonly servers: readonly string[];
     readonly file_extension: string;
     readonly dead_process_error: string;

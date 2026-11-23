@@ -353,8 +353,6 @@
   "direct_host": {
     "hostname": "127.0.0.1",
     "path": "/mcp",
-    "request_max_bytes": 67108864,
-    "response_max_bytes": 67108864,
     "no_time_limit": 0,
     "shutdown_timeout_ms": 5000,
     "servers": ["cli"],
