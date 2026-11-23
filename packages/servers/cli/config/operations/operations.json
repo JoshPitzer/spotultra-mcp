@@ -446,6 +446,8 @@
     "payload": "payload",
     "display_name": "display_name",
     "bindings": "bindings",
-    "full_tables": "full_tables"
+    "full_tables": "full_tables",
+    "clear": "clear",
+    "queries": "queries"
   }
 }

@@ -64,11 +64,11 @@ export async function deployItem(step: StepContext): Promise<Final> {
   const subject = requireSubject(step);
   const deploy = deployOf(step);
   const request = await readRequest(step);
-  const payload = textOf(request.payload, operationsConfig.request_keys.payload);
+  const payload = textOf(request[operationsConfig.request_keys.payload], operationsConfig.request_keys.payload);
   const folder = join(step.environment.catalog, ...payloadFolder(subject, payload));
   const files = await payloadFiles(folder);
   if (!files.length) return failed(stepError(errors.payload_invalid, folder));
-  const displayName = deploy.item === undefined ? textOf(request.display_name, operationsConfig.request_keys.display_name) : undefined;
+  const displayName = deploy.item === undefined ? textOf(request[operationsConfig.request_keys.display_name], operationsConfig.request_keys.display_name) : undefined;
   return withCall(step.environment, folder, async (call) => {
     const parts = files.map((file) => ({ [part.path]: file, [part.payload]: { [part.file]: file }, [part.payload_type]: part.inline }));
     const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName });

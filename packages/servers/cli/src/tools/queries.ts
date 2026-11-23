@@ -46,12 +46,14 @@ async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, 
     return { answer: { error: daxError(text) }, seconds: elapsed(started) };
   }
   const value = await body(answer);
-  const result = isObject(value) && Array.isArray(value.results) ? value.results[0] : undefined;
+  const results = isObject(value) ? value[settings.results_member] : undefined;
+  const result = Array.isArray(results) ? results[0] : undefined;
   if (!isObject(result)) return { answer: { error: stepError(errors.query_failed).message }, seconds: elapsed(started) };
-  if (result.error !== undefined) return { answer: { error: daxError(JSON.stringify(result)) }, seconds: elapsed(started) };
-  const table = Array.isArray(result.tables) ? result.tables[0] : undefined;
-  const rows = isObject(table) && Array.isArray(table.rows) ? table.rows : [];
-  return { answer: { answer: rows.map(renamed) }, seconds: elapsed(started) };
+  if (result[settings.error_member] !== undefined) return { answer: { error: daxError(JSON.stringify(result)) }, seconds: elapsed(started) };
+  const tables = result[settings.tables_member];
+  const table = Array.isArray(tables) ? tables[0] : undefined;
+  const rows = isObject(table) ? table[settings.rows_member] : undefined;
+  return { answer: { answer: Array.isArray(rows) ? rows.map(renamed) : [] }, seconds: elapsed(started) };
 }
 
 async function queryOperation(call: Call, on: Target): Promise<ConfiguredOperation> {
@@ -101,9 +103,11 @@ export async function runQueries(step: StepContext): Promise<Final> {
   const on = target(step);
   const subject = requireSubject(step);
   const request = await readRequest(step);
-  const clear = Array.isArray(request.clear) ? request.clear.map(location) : [];
-  const entries = Array.isArray(request.queries) ? request.queries.map((entry) => listed(entry, false)) : [];
-  const badFolder = (Array.isArray(request.clear) ? request.clear : []).find((_value, index) => clear[index] === undefined);
+  const cleared = request[operationsConfig.request_keys.clear];
+  const asked = request[operationsConfig.request_keys.queries];
+  const clear = Array.isArray(cleared) ? cleared.map(location) : [];
+  const entries = Array.isArray(asked) ? asked.map((entry) => listed(entry, false)) : [];
+  const badFolder = (Array.isArray(cleared) ? cleared : []).find((_value, index) => clear[index] === undefined);
   if (badFolder !== undefined) return failed(stepError(errors.query_location_invalid, String(badFolder)));
   const badQuery = entries.find((entry): entry is string => typeof entry === "string");
   if (badQuery !== undefined) return failed(stepError(errors.query_location_invalid, badQuery));

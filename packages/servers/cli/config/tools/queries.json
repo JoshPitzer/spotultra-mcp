@@ -27,5 +27,9 @@
   },
   "milliseconds_per_second": 1000,
   "seconds_digits": 3,
-  "digit_base": 10
+  "digit_base": 10,
+  "results_member": "results",
+  "error_member": "error",
+  "tables_member": "tables",
+  "rows_member": "rows"
 }

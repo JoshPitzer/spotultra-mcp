@@ -200,11 +200,11 @@ async function inline(environment: Environment, tool: ToolDefinition, args: Json
 
 export async function begin(environment: Environment, tool: ToolDefinition, request: JsonObject, work: ToolWork, handle: (args: JsonObject) => JsonObject): Promise<JsonObject> {
   const args = ownArguments(request);
-  const step = stepNumber(request.step);
-  const runId = text(request.run_id, controls.run_id);
-  const startToken = text(request.start_token, controls.start_token);
-  if (request.subject === undefined) return inline(environment, tool, args, step, work);
-  const subject = parseSubject(request.subject, controls.subject);
+  const step = stepNumber(request[controls.step]);
+  const runId = text(request[controls.run_id], controls.run_id);
+  const startToken = text(request[controls.start_token], controls.start_token);
+  if (request[controls.subject] === undefined) return inline(environment, tool, args, step, work);
+  const subject = parseSubject(request[controls.subject], controls.subject);
   return environment.locks.hold(subject, async () => {
     const current = await readOutcome(environment.downloads, subject);
     let outcome: Outcome;
@@ -227,9 +227,9 @@ export async function begin(environment: Environment, tool: ToolDefinition, requ
 }
 
 export async function status(environment: Environment, request: JsonObject, reported: ReadonlySet<string>, works: ReadonlyMap<string, ToolWork>, argumentsOf: (entry: Entry) => JsonObject): Promise<JsonObject> {
-  const step = stepNumber(request.step);
-  const runId = text(request.run_id, controls.run_id);
-  const subject = parseSubject(request.subject, controls.subject);
+  const step = stepNumber(request[controls.step]);
+  const runId = text(request[controls.run_id], controls.run_id);
+  const subject = parseSubject(request[controls.subject], controls.subject);
   const found = await environment.locks.hold(subject, async (): Promise<{ readonly reply: JsonObject } | { readonly entry: Entry; readonly run_id: string }> => {
     const outcome = await readOutcome(environment.downloads, subject);
     if (outcome === undefined || outcome.run_id !== runId) return { reply: refusal(runId, step, stepError(errors.run_unknown)) };
