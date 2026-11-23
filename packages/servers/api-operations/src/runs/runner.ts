@@ -27,7 +27,8 @@ const runModes: readonly string[] = Object.values(modeNames);
 const running = limits.running_status;
 const ended: readonly string[] = limits.ended_statuses;
 const followed = limits.followed_outcome;
-const pausing: readonly StopReason[] = ["paused"];
+const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
+const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 const unfitted: readonly string[] = limits.stated_bindings;
 const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
@@ -176,6 +177,14 @@ class Execution {
 
   private placeOf(item: RunItem, goal: PlanStep): Omit<ProgressLine, "event"> {
     return { item: item.index, name: item.name, ...(item.identity === undefined ? {} : { identity: item.identity }), ...(item === this.run.once ? { once: true } : {}), step: goal.key };
+  }
+
+  private unsigned(outcome: InvocationOutcome): boolean {
+    return !outcome.sent && signInCodes.includes(String(outcome.error?.code));
+  }
+
+  private signInPause(outcome: InvocationOutcome): RunStop {
+    return new RunStop(String(outcome.error?.code), texts.sign_in_paused);
   }
 
   private interrupted(): RunStop {
@@ -378,6 +387,7 @@ class Execution {
     try {
       for (;;) {
         const outcome = await this.deps.invoker.send(composed, this.context, this.signal, { read_limits: limits.read_limits, ...(project ? { project: this.run.projection } : {}) });
+        if (this.unsigned(outcome)) throw this.signInPause(outcome);
         held = outcome.continuation !== undefined;
         if (composed.effect === "read" && outcome.error?.body_unreadable === true && rereads < limits.unreadable_read_retries) {
           rereads += 1;
@@ -1781,6 +1791,7 @@ class Execution {
         const conditional = goals.slice(0, position).find((step) => this.held(item, step.key)?.outcome === "awaiting_confirmation");
         if (current?.outcome === "in_progress" && current.continuation !== undefined) {
           const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
+          if (this.unsigned(outcome)) throw this.signInPause(outcome);
           this.record(item, goal, outcome);
           await this.settle(item, goal);
           if (outcome.continuation === undefined && (goal.effect === "read" || stage !== undefined)) this.deps.invoker.release(current.continuation.composed);
@@ -1871,6 +1882,7 @@ class Execution {
               throw this.interrupted();
             }
           }
+          const sentBefore = this.run.sent;
           if (approved !== undefined) {
             stage!.approved.delete(key);
             this.run.sent = true;
@@ -1884,6 +1896,12 @@ class Execution {
             if (approved === undefined) throw error;
             outcome = { status: "uncertain", sent: true, error: { detail: texts.uncertain } };
           } finally { delete this.run.in_flight; }
+          if (this.unsigned(outcome)) {
+            if (approved !== undefined) stage!.approved.set(key, approved);
+            this.run.sent = sentBefore;
+            await this.deps.disk?.progress(this.run.id, { event: disk.events.settled, ...this.placeOf(item, goal), result: { outcome: "not_sent", note: texts.sign_in_not_sent } });
+            throw this.signInPause(outcome);
+          }
           this.run.sent = true;
           this.run.confirmed.delete(key);
           if (stage === undefined || outcome.continuation === undefined) this.deps.invoker.release(composed);

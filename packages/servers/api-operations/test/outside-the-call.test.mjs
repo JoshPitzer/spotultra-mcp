@@ -331,3 +331,39 @@ test("a record whose step failed carries the service's code and message in read 
   const items = await call({ run_id: started.run_id, read: { items: true } });
   assert.deepEqual(items.items[1].failures, [{ step: "g1", http_status: 200, error_code: "InvalidRequest", error_message: "Notebook content is empty" }]);
 });
+
+const signInFailed = { status: "refused", sent: false, error: { code: "delegated_identity_unavailable" } };
+
+test("a sign-in that cannot be used for a read pauses the run with its code, and continue takes it up once the person has signed in again", async () => {
+  let signedIn = false;
+  const { invoker, runner, start, call } = setup({ handlers: { "power-bi/11": () => signedIn ? completed({ value: reports }) : signInFailed } });
+  const started = await start();
+  await runner.idle();
+  const paused = await call({ run_id: started.run_id, status: true });
+  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "delegated_identity_unavailable"]);
+  assert.match(paused.stop.detail, /sign in again/u);
+  signedIn = true;
+  assert.equal((await call({ run_id: started.run_id, continue: true })).status, running);
+  await runner.idle();
+  assert.equal((await call({ run_id: started.run_id, status: true })).status, "needs_confirmation");
+  assert.equal(deleted(invoker).length, 0);
+});
+
+test("a sign-in that cannot be used for a confirmed write pauses the run, keeps the confirmation, and continue sends that write once without asking again", async () => {
+  let signedIn = false;
+  const { invoker, runner, start, call } = setup({ handlers: { "power-bi/12": (values) => values["path:reportId"] === "m-1" && !signedIn ? signInFailed : completed(null) } });
+  const started = await start();
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  await runner.idle();
+  const paused = await call({ run_id: started.run_id, status: true });
+  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "delegated_identity_unavailable"]);
+  signedIn = true;
+  await call({ run_id: started.run_id, continue: true });
+  await runner.idle();
+  const done = await call({ run_id: started.run_id, status: true });
+  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/12" && entry.values["path:reportId"] !== "m-1").map((entry) => entry.values["path:reportId"]), ["m-0", "m-2"]);
+  assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/12" && entry.values["path:reportId"] === "m-1").length, 2);
+});

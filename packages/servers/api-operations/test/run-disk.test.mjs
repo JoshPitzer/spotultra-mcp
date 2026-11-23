@@ -434,3 +434,29 @@ test("a write whose follow was cut when the server ended, the service having acc
   await second.runner.idle();
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0"]);
 });
+
+test("a write not sent because the sign-in could not be used is not uncertain after a restart: the run waits for continue and confirms that write again", async (t) => {
+  const root = await folder(t);
+  let signedIn = false;
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": (values) => values["path:reportId"] === "m-1" && !signedIn ? { status: "refused", sent: false, error: { code: "delegated_identity_unavailable" } } : completed(null) }));
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  await first.runner.idle();
+  const waiting = await first.call({ run_id: started.run_id, status: true });
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  await first.runner.idle();
+  assert.equal((await first.call({ run_id: started.run_id, status: true })).status, "paused");
+  await shutDown(first);
+  signedIn = true;
+  const second = await instance(root, invoker);
+  const reloaded = await second.call({ run_id: started.run_id, status: true });
+  assert.deepEqual([reloaded.status, reloaded.stop.reason], ["paused", "delegated_identity_unavailable"]);
+  await second.call({ run_id: started.run_id, continue: true });
+  await second.runner.idle();
+  const renewed = await second.call({ run_id: started.run_id, status: true });
+  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
+  await second.call({ run_id: started.run_id, confirm: renewed.confirmation.digest });
+  await second.runner.idle();
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).status, "completed");
+  assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-1"]);
+});

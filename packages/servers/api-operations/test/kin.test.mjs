@@ -175,7 +175,7 @@ test("a throttled in-kind read stops the run instead of being skipped", async ()
 });
 
 test("a refusal before anything is sent ends the fan-out and is not repeated", async () => {
-  const { invoker, start } = await setup(connectionHandlers({ "power-bi/71": () => ({ status: "refused", sent: false, error: { code: "delegated_identity_unavailable" } }) }));
+  const { invoker, start } = await setup(connectionHandlers({ "power-bi/71": () => ({ status: "refused", sent: false, error: { code: "optional_sign_in_not_enabled" } }) }));
   const result = await start(goal(["fabric/70"], "show my connections"));
   assert.equal(result.status, "completed");
   assert.equal(sentTo(invoker, "power-bi/71").length, 1);

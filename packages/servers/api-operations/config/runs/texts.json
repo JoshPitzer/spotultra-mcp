@@ -94,6 +94,8 @@
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
   "not_sent_cancelled": "Not sent, because the run was cancelled.",
+  "sign_in_paused": "The run paused because the signed-in account could not be used for its next request (the sign-in may have expired). Nothing more was sent. Have the person sign in again (spotultra_status says how), then continue the run; nothing already sent is sent again.",
+  "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
   "not_sent_limit": [
     "Not sent: the run stopped after ",
     " records in a row did not complete. Call the run with continue to get a new confirmation for the records not yet sent."
