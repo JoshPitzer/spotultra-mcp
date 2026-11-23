@@ -1,8 +1,12 @@
 import { Agent } from "undici";
-import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, ProtocolError, StreamableHTTPClientTransport, type StreamableHTTPClientTransportOptions } from "@modelcontextprotocol/client";
 import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer, type UpstreamTransportSettings } from "../transports/streamable-http/fetch.js";
 import { abortable, deadlineSignal, upstreamError } from "./abort.js";
+import { lifecycleConfig } from "./config.js";
+
+const { codes, messages, operations } = lifecycleConfig.errors;
+const insufficientScope = lifecycleConfig.pool.insufficient_scope as NonNullable<StreamableHTTPClientTransportOptions["onInsufficientScope"]>;
 
 export interface UpstreamProviderInput {
   readonly identity: { readonly name: string; readonly version: string };
@@ -44,7 +48,7 @@ export class ConnectionPool {
 
   constructor(private readonly input: UpstreamProviderInput) {
     if (!Object.values(input.limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
-      throw new GatewayError("upstream_limits_invalid", "Upstream limits must be positive safe integers.");
+      throw new GatewayError(codes.limits_invalid, messages.limits_invalid);
     }
     this.dispatcher = new Agent({ headersTimeout: input.transport.no_time_limit, bodyTimeout: input.transport.no_time_limit });
     this.allowedOrigins = new Set(input.allowed_origins);
@@ -57,7 +61,7 @@ export class ConnectionPool {
     clearTimeout(entry.idle_timer);
     entry.disposal = Promise.resolve().then(async () => {
       try {
-        entry.lifetime.abort(entry.failure ?? new GatewayError("upstream_closed", "The upstream connection was closed by the gateway."));
+        entry.lifetime.abort(entry.failure ?? new GatewayError(codes.closed, messages.closed_by_gateway));
         await abortable(entry.client.close(), AbortSignal.timeout(this.input.limits.connect_timeout_ms));
       } catch {
         this.cleanupFailures += 1;
@@ -81,10 +85,10 @@ export class ConnectionPool {
     const existing = this.entries.get(target.connection_key);
     if (existing !== undefined && !existing.closed) {
       if (existing.signature !== signature) {
-        throw new GatewayError("upstream_connection_mismatch", "The upstream connection key does not match its target.");
+        throw new GatewayError(codes.connection_mismatch, messages.connection_mismatch);
       }
       if (existing.unhealthy) {
-        throw new GatewayError("upstream_connection_recovering", "The upstream connection is draining after a failure. Try again after its active request finishes.");
+        throw new GatewayError(codes.connection_recovering, messages.connection_recovering);
       }
       clearTimeout(existing.idle_timer);
       if (existing.active === 0) delete existing.transport_error;
@@ -97,7 +101,7 @@ export class ConnectionPool {
     if (this.entries.size >= this.input.limits.max_connections) {
       const idle = [...this.entries.values()].filter((entry) => entry.active === 0).sort((left, right) => left.last_used - right.last_used)[0];
       if (idle === undefined) {
-        throw new GatewayError("upstream_capacity_reached", "All configured upstream connection slots are busy. Try again after an active request finishes.");
+        throw new GatewayError(codes.capacity_reached, messages.capacity_reached);
       }
       previous = this.retire(idle);
     }
@@ -125,17 +129,17 @@ export class ConnectionPool {
         dispatcher: this.dispatcher,
         lifetime: entry.lifetime.signal,
       }),
-      onInsufficientScope: "throw",
+      onInsufficientScope: insufficientScope,
     });
     client.onerror = (error) => {
-      entry.transport_error = upstreamError(error, "transport");
+      entry.transport_error = upstreamError(error, operations.transport);
     };
     client.onclose = () => {
       const expected = entry.closed;
       entry.closed = true;
       clearTimeout(entry.idle_timer);
       if (!expected) {
-        entry.failure ??= new GatewayError("upstream_connection_closed", "The upstream connection closed unexpectedly.", entry.transport_error === undefined ? undefined : {
+        entry.failure ??= new GatewayError(codes.connection_closed, messages.connection_closed, entry.transport_error === undefined ? undefined : {
           last_transport_error: entry.transport_error.code,
           ...entry.transport_error.details,
         });
@@ -153,10 +157,10 @@ export class ConnectionPool {
         maxTotalTimeout: this.input.limits.connect_timeout_ms,
       }), signal);
       entry.connected = true;
-      if (entry.closed) throw entry.failure ?? new GatewayError("upstream_connection_closed", "The upstream connection closed during initialization.");
+      if (entry.closed) throw entry.failure ?? new GatewayError(codes.connection_closed, messages.closed_during_initialization);
     }).catch((error: unknown) => {
-      const failure = upstreamError(error, "connection");
-      if (entry.failure === undefined || entry.failure.code === "upstream_connection_closed" || entry.failure.code === "upstream_cancelled") entry.failure = failure;
+      const failure = upstreamError(error, operations.connection);
+      if (entry.failure === undefined || entry.failure.code === codes.connection_closed || entry.failure.code === codes.cancelled) entry.failure = failure;
       void this.retire(entry);
       throw entry.failure;
     });
@@ -165,10 +169,10 @@ export class ConnectionPool {
   }
 
   async use<T>(target: ResolvedUpstream, signal: AbortSignal | undefined, operation: (client: Client, signal: AbortSignal) => Promise<T>): Promise<T> {
-    if (signal?.aborted) throw new GatewayError("upstream_cancelled", "The upstream request was cancelled by its caller.");
-    if (this.closed) throw new GatewayError("upstream_closed", "The upstream provider has closed.");
+    if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
+    if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
     if (this.active >= this.input.limits.max_concurrent_requests) {
-      throw new GatewayError("upstream_busy", "The upstream request limit has been reached. Try again after an active request finishes.");
+      throw new GatewayError(codes.busy, messages.busy);
     }
     this.active += 1;
     let entry: Connection | undefined;
@@ -177,14 +181,14 @@ export class ConnectionPool {
       const operationSignal = AbortSignal.any(signal === undefined ? [] : [signal]);
       await abortable(entry.ready, operationSignal);
       if (entry.failure !== undefined) throw entry.failure;
-      if (entry.closed) throw new GatewayError("upstream_connection_closed", "The upstream connection closed before the request could run.");
+      if (entry.closed) throw new GatewayError(codes.connection_closed, messages.closed_before_request);
       operationSignal.throwIfAborted();
       return await abortable(operation(entry.client, operationSignal), operationSignal);
     } catch (error) {
-      if (signal?.aborted) throw new GatewayError("upstream_cancelled", "The upstream request was cancelled by its caller.");
-      const failure = upstreamError(error, "request");
-      if (entry?.failure !== undefined && (failure.code === "upstream_cancelled" || failure.code === "upstream_connection_closed")) throw entry.failure;
-      if (this.closed) throw new GatewayError("upstream_closed", "The upstream provider has closed.");
+      if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
+      const failure = upstreamError(error, operations.request);
+      if (entry?.failure !== undefined && (failure.code === codes.cancelled || failure.code === codes.connection_closed)) throw entry.failure;
+      if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
       if (entry !== undefined && !(error instanceof GatewayError) && !(error instanceof ProtocolError)) entry.unhealthy = true;
       throw failure;
     } finally {
@@ -214,7 +218,7 @@ export class ConnectionPool {
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);
     this.closing = Promise.all(disposals).then(() => this.dispatcher.close()).then(() => {
       if (this.cleanupFailures > 0) {
-        throw new GatewayError("upstream_cleanup_failed", "An upstream connection did not close cleanly within its configured time limit.");
+        throw new GatewayError(codes.cleanup_failed, messages.cleanup_failed);
       }
     });
     return this.closing;

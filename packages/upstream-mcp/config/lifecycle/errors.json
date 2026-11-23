@@ -1,0 +1,43 @@
+{
+  "codes": {
+    "cancelled": "upstream_cancelled",
+    "authentication_required": "upstream_authentication_required",
+    "permission_required": "upstream_permission_required",
+    "http_error": "upstream_http_error",
+    "protocol_error": "upstream_protocol_error",
+    "connection_closed": "upstream_connection_closed",
+    "limits_invalid": "upstream_limits_invalid",
+    "closed": "upstream_closed",
+    "connection_mismatch": "upstream_connection_mismatch",
+    "connection_recovering": "upstream_connection_recovering",
+    "capacity_reached": "upstream_capacity_reached",
+    "busy": "upstream_busy",
+    "cleanup_failed": "upstream_cleanup_failed"
+  },
+  "messages": {
+    "operation_cancelled": "The upstream operation was cancelled or exceeded its time limit.",
+    "authentication_required": "The upstream server did not accept the current sign-in. Sign in explicitly and verify the selected application and tenant.",
+    "permission_required": "The upstream server requires permissions not available to the current sign-in. Review the application permissions and tenant policy.",
+    "http_error": "The upstream server returned an unsuccessful HTTP status.",
+    "protocol_error": "The upstream server refused the MCP operation or returned an invalid protocol result.",
+    "connection_closed": "The upstream connection closed unexpectedly.",
+    "operation_timed_out": "The upstream operation was cancelled or exceeded its configured time limit.",
+    "unavailable_parts": ["The upstream ", " did not complete. Check sign-in, permissions, endpoint availability, and the upstream requirements."],
+    "limits_invalid": "Upstream limits must be positive safe integers.",
+    "closed_by_gateway": "The upstream connection was closed by the gateway.",
+    "connection_mismatch": "The upstream connection key does not match its target.",
+    "connection_recovering": "The upstream connection is draining after a failure. Try again after its active request finishes.",
+    "capacity_reached": "All configured upstream connection slots are busy. Try again after an active request finishes.",
+    "closed_during_initialization": "The upstream connection closed during initialization.",
+    "caller_cancelled": "The upstream request was cancelled by its caller.",
+    "provider_closed": "The upstream provider has closed.",
+    "busy": "The upstream request limit has been reached. Try again after an active request finishes.",
+    "closed_before_request": "The upstream connection closed before the request could run.",
+    "cleanup_failed": "An upstream connection did not close cleanly within its configured time limit."
+  },
+  "operations": {
+    "transport": "transport",
+    "connection": "connection",
+    "request": "request"
+  }
+}

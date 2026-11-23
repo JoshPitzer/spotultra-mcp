@@ -1,4 +1,7 @@
+import { contractsConfig } from "./config.js";
 import type { JsonObject } from "./types.js";
+
+const { errors } = contractsConfig;
 
 export class GatewayError extends Error {
   readonly code: string;
@@ -6,7 +9,7 @@ export class GatewayError extends Error {
 
   constructor(code: string, message: string, details?: JsonObject) {
     super(message);
-    this.name = "GatewayError";
+    this.name = errors.name;
     this.code = code;
     this.details = details;
   }
@@ -14,6 +17,6 @@ export class GatewayError extends Error {
 
 export function assertActive(signal?: AbortSignal): void {
   if (signal?.aborted) {
-    throw new GatewayError("request_cancelled", "The gateway request was cancelled.");
+    throw new GatewayError(errors.codes.request_cancelled, errors.messages.request_cancelled);
   }
 }

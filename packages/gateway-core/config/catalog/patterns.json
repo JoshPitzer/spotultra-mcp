@@ -1,0 +1,5 @@
+{
+  "uuid": { "source": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "flags": "iu" },
+  "placeholder": { "source": "\\{([^{}]+)\\}", "flags": "gu" },
+  "template_brace": { "source": "[{}]", "flags": "u" }
+}

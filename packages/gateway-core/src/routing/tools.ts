@@ -3,25 +3,29 @@ import { Ajv2019 } from "ajv/dist/2019.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule, { type FormatsPluginOptions } from "ajv-formats";
 import { GatewayError } from "../contracts/errors.js";
+import { contractsConfig } from "../contracts/config.js";
 import { digestJson, jsonObject } from "../contracts/json.js";
 import type { GatewayLimits, JsonObject, UpstreamTool } from "../contracts/types.js";
+import { routingConfig } from "./config.js";
 
 const addFormats = addFormatsModule as unknown as Plugin<FormatsPluginOptions>;
+const shared = contractsConfig.errors.codes;
+const { json_kinds: kinds, dialects, codes, messages } = routingConfig.tools;
 
 export function admitTools(value: readonly UpstreamTool[], limits: GatewayLimits): readonly UpstreamTool[] {
-  if (!Array.isArray(value)) throw new GatewayError("upstream_catalog_invalid", "The upstream returned an invalid tool catalog.");
+  if (!Array.isArray(value)) throw new GatewayError(shared.upstream_catalog_invalid, messages.catalog_not_array);
   const names = new Set<string>();
   return value.map((entry) => {
-    const tool = jsonObject(entry, limits.output_max_bytes, limits.json_max_depth, "upstream_tool");
+    const tool = jsonObject(entry, limits.output_max_bytes, limits.json_max_depth, kinds.tool);
     if (typeof tool.name !== "string" || tool.name.length === 0 || names.has(tool.name)) {
-      throw new GatewayError("upstream_catalog_invalid", "The upstream catalog contains missing or duplicate tool names.");
+      throw new GatewayError(shared.upstream_catalog_invalid, messages.tool_names);
     }
     names.add(tool.name);
-    jsonObject(tool.inputSchema, limits.output_max_bytes, limits.json_max_depth, "upstream_schema");
-    if (tool.outputSchema !== undefined) jsonObject(tool.outputSchema, limits.output_max_bytes, limits.json_max_depth, "upstream_schema");
-    if (tool.annotations !== undefined) jsonObject(tool.annotations, limits.output_max_bytes, limits.json_max_depth, "upstream_annotations");
+    jsonObject(tool.inputSchema, limits.output_max_bytes, limits.json_max_depth, kinds.schema);
+    if (tool.outputSchema !== undefined) jsonObject(tool.outputSchema, limits.output_max_bytes, limits.json_max_depth, kinds.schema);
+    if (tool.annotations !== undefined) jsonObject(tool.annotations, limits.output_max_bytes, limits.json_max_depth, kinds.annotations);
     if ((tool.description !== undefined && typeof tool.description !== "string") || (tool.title !== undefined && typeof tool.title !== "string")) {
-      throw new GatewayError("upstream_catalog_invalid", "The upstream tool metadata is invalid.");
+      throw new GatewayError(shared.upstream_catalog_invalid, messages.tool_metadata);
     }
     return structuredClone(tool) as unknown as UpstreamTool;
   });
@@ -46,18 +50,18 @@ export function validateArguments(tool: UpstreamTool, input: JsonObject): void {
   try {
     const dialect = tool.inputSchema.$schema;
     const options = { strict: false, allErrors: false, coerceTypes: false, useDefaults: false, removeAdditional: false, ownProperties: true, addUsedSchema: false } as const;
-    const validator = typeof dialect === "string" && dialect.includes("2020-12")
+    const validator = typeof dialect === "string" && dialect.includes(dialects.draft_2020_12)
       ? new Ajv2020(options)
-      : typeof dialect === "string" && dialect.includes("2019-09")
+      : typeof dialect === "string" && dialect.includes(dialects.draft_2019_09)
         ? new Ajv2019(options)
         : new Ajv(options);
     addFormats(validator);
     const validate = validator.compile(tool.inputSchema);
     if (!validate(input)) {
-      throw new GatewayError("arguments_invalid", "The arguments do not match the upstream tool's input schema.");
+      throw new GatewayError(codes.arguments_invalid, messages.arguments_invalid);
     }
   } catch (error) {
     if (error instanceof GatewayError) throw error;
-    throw new GatewayError("upstream_schema_unsupported", "The upstream input schema could not be validated safely.");
+    throw new GatewayError(codes.schema_unsupported, messages.schema_unsupported);
   }
 }

@@ -1,6 +1,13 @@
 import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
+import { lifecycleConfig } from "../../lifecycle/config.js";
+import { streamableHttpConfig } from "./config.js";
+
+const { codes, messages } = streamableHttpConfig.errors;
+const { kinds, protocols, headers: headerNames, patterns } = streamableHttpConfig.http;
+const cancelled = lifecycleConfig.errors.codes.cancelled;
+const CONTENT_LENGTH = new RegExp(patterns.content_length.source, patterns.content_length.flags);
 
 export type PrivateRequestAuthorizer = (target: ResolvedUpstream, signal: AbortSignal) => Promise<string>;
 
@@ -27,15 +34,15 @@ function transportError(error: TransportError): GatewayError {
 export function admittedEndpoint(target: ResolvedUpstream, allowedOrigins: ReadonlySet<string>, allowedLoopbackHosts: ReadonlySet<string>): URL {
   const endpoint = new URL(target.endpoint);
   if (endpoint.username !== "" || endpoint.password !== "" || endpoint.hash !== "" || endpoint.search !== "") {
-    throw new GatewayError("upstream_endpoint_refused", "An upstream endpoint must not contain credentials, a query, or a fragment.");
+    throw new GatewayError(codes.endpoint_refused, messages.endpoint_parts);
   }
   if (target.definition.kind === "spotultra" && target.definition.resource !== null) {
-    throw new GatewayError("upstream_credential_binding_refused", "Microsoft access tokens must not be forwarded to a private authored-server endpoint. Dedicated local identity must be configured before authenticated private hosting is enabled.");
+    throw new GatewayError(codes.credential_binding_refused, messages.credential_binding_refused);
   }
-  const local = target.definition.kind === "spotultra" && endpoint.protocol === "http:" && allowedLoopbackHosts.has(endpoint.hostname);
-  const microsoft = target.definition.kind === "microsoft" && endpoint.protocol === "https:" && allowedOrigins.has(endpoint.origin);
+  const local = target.definition.kind === "spotultra" && endpoint.protocol === protocols.private && allowedLoopbackHosts.has(endpoint.hostname);
+  const microsoft = target.definition.kind === kinds.microsoft && endpoint.protocol === protocols.microsoft && allowedOrigins.has(endpoint.origin);
   if (!local && !microsoft) {
-    throw new GatewayError("upstream_endpoint_refused", "The upstream endpoint is outside the permitted origin and transport policy.");
+    throw new GatewayError(codes.endpoint_refused, messages.endpoint_outside_policy);
   }
   return endpoint;
 }
@@ -48,10 +55,10 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
   if (response.body === null) {
     return response;
   }
-  const length = response.headers.get("content-length");
-  if (length !== null && /^\d+$/u.test(length) && Number(length) > limit) {
+  const length = response.headers.get(headerNames.content_length);
+  if (length !== null && CONTENT_LENGTH.test(length) && Number(length) > limit) {
     void response.body.cancel().catch(() => undefined);
-    throw new GatewayError("upstream_response_too_large", "The upstream HTTP response exceeded its configured byte limit.");
+    throw new GatewayError(codes.response_too_large, messages.response_too_large);
   }
   const reader = response.body.getReader();
   let bytes = 0;
@@ -67,7 +74,7 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
         if (closed) return;
         finish();
         void reader.cancel().catch(() => undefined);
-        controller.error(new GatewayError("upstream_cancelled", "The upstream response was cancelled or exceeded its time limit."));
+        controller.error(new GatewayError(cancelled, messages.response_cancelled));
       };
       signal.addEventListener("abort", onAbort, { once: true });
       if (signal.aborted) onAbort();
@@ -87,14 +94,14 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
         if (bytes > limit) {
           finish();
           await reader.cancel().catch(() => undefined);
-          controller.error(new GatewayError("upstream_response_too_large", "The upstream HTTP response exceeded its configured byte limit."));
+          controller.error(new GatewayError(codes.response_too_large, messages.response_too_large));
           return;
         }
         controller.enqueue(next.value);
       } catch {
         if (!closed) {
           finish();
-          controller.error(new GatewayError("upstream_response_failed", "The upstream HTTP response could not be read completely."));
+          controller.error(new GatewayError(codes.response_failed, messages.response_failed));
         }
       }
     },
@@ -104,8 +111,8 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
     },
   });
   const headers = new Headers(response.headers);
-  headers.delete("content-length");
-  headers.delete("content-encoding");
+  headers.delete(headerNames.content_length);
+  headers.delete(headerNames.content_encoding);
   return new Response(body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -126,7 +133,7 @@ export function createUpstreamFetch(input: {
   return async (request, init) => {
     const requestUrl = request instanceof Request ? new URL(request.url) : new URL(String(request));
     if (requestUrl.href !== input.endpoint.href) {
-      throw new GatewayError("upstream_endpoint_refused", "The MCP transport attempted to leave its configured endpoint.");
+      throw new GatewayError(codes.endpoint_refused, messages.endpoint_left);
     }
     const signal = requestSignal(input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined);
     const headers = new Headers(request instanceof Request ? request.headers : undefined);

@@ -1,0 +1,47 @@
+{
+  "json_kind": "request",
+  "code": "invalid_request",
+  "modes": {
+    "search": "search",
+    "describe": "describe",
+    "call": "call"
+  },
+  "arguments": {
+    "mode": "mode",
+    "query": "query",
+    "server_id": "server_id",
+    "tool": "tool",
+    "schema_sha256": "schema_sha256",
+    "arguments": "arguments",
+    "context": "context",
+    "offset": "offset",
+    "limit": "limit"
+  },
+  "accepted": {
+    "search": ["mode", "query", "server_id", "context", "offset", "limit"],
+    "describe": ["mode", "server_id", "tool", "context"],
+    "call": ["mode", "server_id", "tool", "schema_sha256", "arguments", "context"]
+  },
+  "identifiers": ["server_id", "tool", "schema_sha256"],
+  "targets": ["server_id", "tool"],
+  "patterns": {
+    "schema_sha256": { "source": "^[0-9a-f]{64}$", "flags": "u" }
+  },
+  "list_separator": ", ",
+  "messages": {
+    "invalid_request_parts": ["The gateway request does not match the selected mode: ", ""],
+    "not_object": "the request must be an object.",
+    "mode_parts": ["mode must be one of ", "."],
+    "not_accepted_parts": ["", " is not accepted in ", " mode. Accepted fields: ", "."],
+    "non_empty_parts": ["", " must be a non-empty string."],
+    "query": "query must be a string.",
+    "context": "context must be an object whose values are strings.",
+    "context_server": "context needs server_id.",
+    "offset": "offset must be an integer of 0 or more.",
+    "limit_parts": ["limit must be an integer from 1 to ", "."],
+    "requires_parts": ["", " mode requires ", "."],
+    "call_digest": "call mode requires schema_sha256; describe the tool first and pass the schema_sha256 it returns.",
+    "digest_form": "schema_sha256 must be the 64-character lowercase hexadecimal digest returned by describe.",
+    "call_arguments": "call mode requires arguments as an object; pass {} when the tool takes none."
+  }
+}

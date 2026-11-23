@@ -1,0 +1,22 @@
+{
+  "code_suffixes": {
+    "too_deep": "_too_deep",
+    "invalid": "_invalid",
+    "too_large": "_too_large"
+  },
+  "messages": {
+    "too_deep": "JSON nesting exceeds the configured limit.",
+    "cyclic": "Cyclic objects are not JSON values.",
+    "symbol_properties": "Only JSON-compatible properties are accepted.",
+    "array_shape": "Sparse arrays and custom array properties are not accepted.",
+    "accessors": "JSON values cannot contain accessors.",
+    "object_properties": "JSON objects must contain ordinary enumerable properties.",
+    "value": "Only finite, plain JSON values are accepted.",
+    "too_large": "JSON content exceeds the configured byte limit.",
+    "object_required": "A JSON object is required."
+  },
+  "digest": {
+    "algorithm": "sha256",
+    "encoding": "hex"
+  }
+}

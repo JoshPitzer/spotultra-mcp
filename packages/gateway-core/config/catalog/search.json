@@ -1,0 +1,5 @@
+{
+  "normalization": "NFKC",
+  "term_separator": { "source": "\\s+", "flags": "u" },
+  "text_joiner": " "
+}

@@ -1,0 +1,14 @@
+{
+  "kinds": {
+    "server_search": "server_search",
+    "tool_search": "tool_search",
+    "tool_description": "tool_description",
+    "tool_result": "tool_result"
+  },
+  "sources": {
+    "unknown": "unknown"
+  },
+  "execution_outcomes": {
+    "not_established": "not_established"
+  }
+}

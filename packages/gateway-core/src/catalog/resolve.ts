@@ -1,9 +1,13 @@
 import { GatewayError } from "../contracts/errors.js";
 import { digestJson } from "../contracts/json.js";
 import type { ResolvedUpstream, UpstreamDefinition } from "../contracts/types.js";
+import { catalogConfig } from "./config.js";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const PLACEHOLDER = /\{([^{}]+)\}/gu;
+const { codes, messages } = catalogConfig.errors;
+const { patterns } = catalogConfig;
+const UUID = new RegExp(patterns.uuid.source, patterns.uuid.flags);
+const PLACEHOLDER = new RegExp(patterns.placeholder.source, patterns.placeholder.flags);
+const TEMPLATE_BRACE = new RegExp(patterns.template_brace.source, patterns.template_brace.flags);
 
 export function resolveUpstream(
   definitions: readonly UpstreamDefinition[],
@@ -11,25 +15,25 @@ export function resolveUpstream(
   supplied: Readonly<Record<string, string>> | undefined,
 ): ResolvedUpstream {
   const definition = definitions.find((server) => server.id === serverId);
-  if (!definition) throw new GatewayError("server_not_found", "The selected upstream is not in the configured catalog.");
+  if (!definition) throw new GatewayError(codes.server_not_found, messages.server_not_found);
   const context = supplied ?? {};
   if (Object.keys(context).some((key) => !definition.context.includes(key))) {
-    throw new GatewayError("context_invalid", "Only the selected upstream's declared context fields are accepted.");
+    throw new GatewayError(codes.context_invalid, messages.context_invalid);
   }
   for (const key of definition.context) {
     if (!Object.hasOwn(context, key) || !UUID.test(context[key]!)) {
-      throw new GatewayError("context_required", "The selected upstream requires UUID context values.", {
+      throw new GatewayError(codes.context_required, messages.context_required, {
         required_context: [...definition.context],
       });
     }
   }
   const endpoint = definition.endpoint.replace(PLACEHOLDER, (_match, key: string) => {
     if (!definition.context.includes(key)) {
-      throw new GatewayError("catalog_invalid", "The upstream template contains an undeclared context field.");
+      throw new GatewayError(codes.catalog_invalid, messages.template_undeclared);
     }
     return encodeURIComponent(context[key]!);
   });
-  if (/[{}]/u.test(endpoint)) throw new GatewayError("catalog_invalid", "The upstream endpoint template is incomplete.");
+  if (TEMPLATE_BRACE.test(endpoint)) throw new GatewayError(codes.catalog_invalid, messages.template_incomplete);
   return {
     definition,
     endpoint,

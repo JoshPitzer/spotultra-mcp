@@ -1,10 +1,17 @@
 import { page, searchServers, searchTools } from "../catalog/search.js";
 import { resolveUpstream } from "../catalog/resolve.js";
+import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
 import { jsonObject } from "../contracts/json.js";
 import type { Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamProvider } from "../contracts/types.js";
+import { routingConfig } from "./config.js";
 import { parseRequest } from "./requests.js";
 import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
+
+const shared = contractsConfig.errors.codes;
+const { kinds, sources, execution_outcomes: outcomes } = contractsConfig.replies;
+const { json_kind: jsonKind, codes, messages } = routingConfig.gateway;
+const { modes } = routingConfig.requests;
 
 export interface GatewayInput {
   readonly definitions: readonly UpstreamDefinition[];
@@ -14,7 +21,7 @@ export interface GatewayInput {
 
 function validateLimits(limits: GatewayLimits): void {
   if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0) || limits.search_results > limits.max_page_size) {
-    throw new GatewayError("configuration_invalid", "Gateway limits must be positive integers with a valid default page size.");
+    throw new GatewayError(codes.configuration_invalid, messages.limits_invalid);
   }
 }
 
@@ -23,7 +30,7 @@ export function createGateway(input: GatewayInput): Gateway {
   const limits = Object.freeze({ ...input.limits });
   const definitions = structuredClone(input.definitions);
   if (new Set(definitions.map((entry) => entry.id)).size !== definitions.length) {
-    throw new GatewayError("configuration_invalid", "Upstream identifiers must be unique.");
+    throw new GatewayError(codes.configuration_invalid, messages.identifiers_duplicate);
   }
 
   return {
@@ -32,28 +39,28 @@ export function createGateway(input: GatewayInput): Gateway {
       const request = parseRequest(value, limits);
       const finish = (reply: JsonObject): JsonObject => {
         assertActive(signal);
-        return jsonObject(reply, limits.output_max_bytes, limits.json_max_depth, "result");
+        return jsonObject(reply, limits.output_max_bytes, limits.json_max_depth, jsonKind);
       };
-      if (request.mode === "search" && request.server_id === undefined) {
+      if (request.mode === modes.search && request.server_id === undefined) {
         const items = searchServers(definitions, request.query, limits.summary_chars);
-        return finish({ kind: "server_search", ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) });
+        return finish({ kind: kinds.server_search, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) });
       }
       const target = resolveUpstream(definitions, request.server_id!, request.context);
       try {
         const tools = admitTools(await input.upstream.listTools(target, signal), limits);
         assertActive(signal);
-        if (request.mode === "search") {
+        if (request.mode === modes.search) {
           const items = searchTools(tools, request.query, limits.summary_chars);
-          return finish({ kind: "tool_search", server_id: target.definition.id, source: target.definition.source ?? "unknown", ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) });
+          return finish({ kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) });
         }
         const tool = tools.find((entry) => entry.name === request.tool);
-        if (!tool) throw new GatewayError("tool_not_found", "The selected tool is not present in the upstream's current catalog.");
+        if (!tool) throw new GatewayError(codes.tool_not_found, messages.tool_not_found);
         const digest = toolDigest(tool);
-        if (request.mode === "describe") {
-          return finish({ kind: "tool_description", server_id: target.definition.id, source: target.definition.source ?? "unknown", ...describeTool(tool), schema_sha256: digest });
+        if (request.mode === modes.describe) {
+          return finish({ kind: kinds.tool_description, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...describeTool(tool), schema_sha256: digest });
         }
         if (request.schema_sha256 !== digest) {
-          throw new GatewayError("schema_changed", "The tool definition changed or does not match. Describe it again before calling.");
+          throw new GatewayError(codes.schema_changed, messages.schema_changed);
         }
         validateArguments(tool, request.arguments!);
         assertActive(signal);
@@ -64,18 +71,18 @@ export function createGateway(input: GatewayInput): Gateway {
           const details: JsonObject = {
             ...(error instanceof GatewayError ? error.details : undefined),
             automatic_retry: false,
-            execution_outcome: "not_established",
+            execution_outcome: outcomes.not_established,
           };
           if (error instanceof GatewayError) {
             throw new GatewayError(error.code, error.message, details);
           }
           if (signal?.aborted) {
-            throw new GatewayError("request_cancelled", "The upstream call was interrupted; its execution outcome is not established.", details);
+            throw new GatewayError(shared.request_cancelled, messages.call_interrupted, details);
           }
-          throw new GatewayError("upstream_unavailable", "The upstream call did not establish an execution outcome.", details);
+          throw new GatewayError(shared.upstream_unavailable, messages.call_unestablished, details);
         }
         try {
-          return finish({ kind: "tool_result", server_id: target.definition.id, source: target.definition.source ?? "unknown", tool: tool.name, schema_sha256: digest, result });
+          return finish({ kind: kinds.tool_result, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, tool: tool.name, schema_sha256: digest, result });
         } catch (error) {
           if (error instanceof GatewayError) {
             throw new GatewayError(error.code, error.message, { ...error.details, upstream_call_completed: true });
@@ -85,7 +92,7 @@ export function createGateway(input: GatewayInput): Gateway {
       } catch (error) {
         if (error instanceof GatewayError) throw error;
         assertActive(signal);
-        throw new GatewayError("upstream_unavailable", "The selected upstream could not complete this request.");
+        throw new GatewayError(shared.upstream_unavailable, messages.upstream_failed);
       }
     },
   };

@@ -1,3 +1,4 @@
+export { contractsConfig } from "./contracts/config.js";
 export { GatewayError } from "./contracts/errors.js";
 export { assertJson, canonicalJson, digestJson, isObject, jsonObject } from "./contracts/json.js";
 export type * from "./contracts/types.js";

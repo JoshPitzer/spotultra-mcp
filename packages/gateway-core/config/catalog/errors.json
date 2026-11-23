@@ -1,0 +1,15 @@
+{
+  "codes": {
+    "server_not_found": "server_not_found",
+    "context_invalid": "context_invalid",
+    "context_required": "context_required",
+    "catalog_invalid": "catalog_invalid"
+  },
+  "messages": {
+    "server_not_found": "The selected upstream is not in the configured catalog.",
+    "context_invalid": "Only the selected upstream's declared context fields are accepted.",
+    "context_required": "The selected upstream requires UUID context values.",
+    "template_undeclared": "The upstream template contains an undeclared context field.",
+    "template_incomplete": "The upstream endpoint template is incomplete."
+  }
+}

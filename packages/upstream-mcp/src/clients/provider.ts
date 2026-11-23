@@ -1,18 +1,22 @@
 import { isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
-import { GatewayError, type JsonObject, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, type JsonObject, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
 import { ConnectionPool, type UpstreamProviderInput } from "../lifecycle/pool.js";
+import { clientsConfig } from "./config.js";
+
+const shared = contractsConfig.errors.codes;
+const { codes, messages } = clientsConfig.errors;
 
 function objectCopy(value: unknown): JsonObject {
   const encoded = JSON.stringify(value, (_key, member: unknown) => {
     if (typeof member === "number" && !Number.isFinite(member)) {
-      throw new GatewayError("upstream_result_invalid", "The upstream result contains a non-finite number.");
+      throw new GatewayError(codes.result_invalid, messages.non_finite_number);
     }
     return member;
   });
-  if (encoded === undefined) throw new GatewayError("upstream_result_invalid", "The upstream returned an invalid JSON result.");
+  if (encoded === undefined) throw new GatewayError(codes.result_invalid, messages.result_not_json);
   const copy: unknown = JSON.parse(encoded);
   if (copy === null || typeof copy !== "object" || Array.isArray(copy)) {
-    throw new GatewayError("upstream_result_invalid", "The upstream returned a non-object result.");
+    throw new GatewayError(codes.result_invalid, messages.result_not_object);
   }
   return copy as JsonObject;
 }
@@ -45,27 +49,27 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
           });
           for (const tool of result.tools) {
             if (names.has(tool.name)) {
-              throw new GatewayError("upstream_catalog_invalid", "The upstream tool catalog contains duplicate tool names.");
+              throw new GatewayError(shared.upstream_catalog_invalid, messages.catalog_duplicate);
             }
             if (tools.length >= input.limits.max_tools) {
-              throw new GatewayError("upstream_catalog_too_large", "The upstream tool catalog exceeded its configured item limit.");
+              throw new GatewayError(codes.catalog_too_large, messages.catalog_items);
             }
             names.add(tool.name);
             tools.push(descriptor(tool));
           }
           if (result.nextCursor === undefined) return Object.freeze(tools);
           if (cursors.has(result.nextCursor)) {
-            throw new GatewayError("upstream_catalog_cycle", "The upstream tool catalog repeated a pagination cursor.");
+            throw new GatewayError(codes.catalog_cycle, messages.catalog_cycle);
           }
           cursors.add(result.nextCursor);
           cursor = result.nextCursor;
         }
-        throw new GatewayError("upstream_catalog_too_large", "The upstream tool catalog exceeded its configured page limit.");
+        throw new GatewayError(codes.catalog_too_large, messages.catalog_pages);
       });
     },
     async callTool(target, tool, arguments_, signal, toolDefinition) {
       if (toolDefinition === undefined || toolDefinition.name !== tool) {
-        throw new GatewayError("upstream_tool_definition_required", "A freshly described tool definition is required before calling an upstream tool.");
+        throw new GatewayError(codes.tool_definition_required, messages.tool_definition_required);
       }
       return pool.use(target, signal, async (client, operationSignal) => {
         const result = await client.callTool({ name: tool, arguments: arguments_ }, {
@@ -76,7 +80,7 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
           allowInputRequired: true,
         });
         if (isInputRequiredResult(result)) {
-          throw new GatewayError("upstream_interaction_required", "The upstream tool requires an additional interaction that this gateway pass does not support. The tool call was not replayed.");
+          throw new GatewayError(codes.interaction_required, messages.interaction_required);
         }
         return objectCopy(result);
       });

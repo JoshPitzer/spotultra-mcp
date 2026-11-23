@@ -1,49 +1,63 @@
 import { GatewayError } from "../contracts/errors.js";
 import { assertJson, isObject } from "../contracts/json.js";
 import type { GatewayLimits, GatewayRequest } from "../contracts/types.js";
+import { routingConfig } from "./config.js";
 
-const KEYS = {
-  search: ["mode", "query", "server_id", "context", "offset", "limit"],
-  describe: ["mode", "server_id", "tool", "context"],
-  call: ["mode", "server_id", "tool", "schema_sha256", "arguments", "context"],
-} as const;
+const { requests } = routingConfig;
+const names = requests.arguments;
+const texts = requests.messages;
+const separator = requests.list_separator;
+const named = (fields: readonly string[]): readonly string[] => fields.map((field) => names[field as keyof typeof names]);
 
-const MODES = Object.keys(KEYS);
+const KEYS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.modes).map(([mode, value]) => [value, named(requests.accepted[mode as keyof typeof requests.accepted])]));
+const MODES = [...KEYS.keys()];
+const IDENTIFIERS = named(requests.identifiers);
+const TARGETS = named(requests.targets);
+const SCHEMA_SHA256 = new RegExp(requests.patterns.schema_sha256.source, requests.patterns.schema_sha256.flags);
 
-function invalid(problem: string, field?: string, mode?: keyof typeof KEYS): never {
-  throw new GatewayError("invalid_request", `The gateway request does not match the selected mode: ${problem}`, {
+function interleave(parts: readonly string[], values: readonly string[]): string {
+  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
+}
+
+function invalid(problem: string, field?: string, mode?: string): never {
+  throw new GatewayError(requests.code, interleave(texts.invalid_request_parts, [problem]), {
     ...(field === undefined ? {} : { field }),
-    ...(mode === undefined ? { modes: MODES } : { mode, accepted_fields: [...KEYS[mode]] }),
+    ...(mode === undefined ? { modes: MODES } : { mode, accepted_fields: [...KEYS.get(mode)!] }),
   });
 }
 
 export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequest {
-  assertJson(value, limits.input_max_bytes, limits.json_max_depth, "request");
-  if (!isObject(value)) return invalid("the request must be an object.");
-  const mode = value.mode;
-  if (mode !== "search" && mode !== "describe" && mode !== "call") return invalid(`mode must be one of ${MODES.join(", ")}.`, "mode");
-  const allowed: readonly string[] = KEYS[mode];
+  assertJson(value, limits.input_max_bytes, limits.json_max_depth, requests.json_kind);
+  if (!isObject(value)) return invalid(texts.not_object);
+  const mode = value[names.mode];
+  if (typeof mode !== "string" || !KEYS.has(mode)) return invalid(interleave(texts.mode_parts, [MODES.join(separator)]), names.mode);
+  const allowed = KEYS.get(mode)!;
   const unknown = Object.keys(value).find((key) => !allowed.includes(key));
-  if (unknown !== undefined) return invalid(`${unknown} is not accepted in ${mode} mode. Accepted fields: ${allowed.join(", ")}.`, unknown, mode);
-  for (const key of ["server_id", "tool", "schema_sha256"] as const) {
-    if (Object.hasOwn(value, key) && (typeof value[key] !== "string" || value[key].length === 0)) return invalid(`${key} must be a non-empty string.`, key, mode);
-  }
-  if (Object.hasOwn(value, "query") && typeof value.query !== "string") return invalid("query must be a string.", "query", mode);
-  if (Object.hasOwn(value, "context")) {
-    if (!isObject(value.context) || Object.values(value.context).some((member) => typeof member !== "string")) return invalid("context must be an object whose values are strings.", "context", mode);
-    if (!Object.hasOwn(value, "server_id")) return invalid("context needs server_id.", "server_id", mode);
-  }
-  if (Object.hasOwn(value, "offset") && (!Number.isSafeInteger(value.offset) || (value.offset as number) < 0)) return invalid("offset must be an integer of 0 or more.", "offset", mode);
-  if (Object.hasOwn(value, "limit") && (!Number.isSafeInteger(value.limit) || (value.limit as number) <= 0 || (value.limit as number) > limits.max_page_size)) return invalid(`limit must be an integer from 1 to ${limits.max_page_size}.`, "limit", mode);
-  if (mode !== "search") {
-    for (const key of ["server_id", "tool"] as const) {
-      if (typeof value[key] !== "string") return invalid(`${mode} mode requires ${key}.`, key, mode);
+  if (unknown !== undefined) return invalid(interleave(texts.not_accepted_parts, [unknown, mode, allowed.join(separator)]), unknown, mode);
+  for (const key of IDENTIFIERS) {
+    if (Object.hasOwn(value, key)) {
+      const member = value[key];
+      if (typeof member !== "string" || member.length === 0) return invalid(interleave(texts.non_empty_parts, [key]), key, mode);
     }
   }
-  if (mode === "call") {
-    if (typeof value.schema_sha256 !== "string") return invalid("call mode requires schema_sha256; describe the tool first and pass the schema_sha256 it returns.", "schema_sha256", mode);
-    if (!/^[0-9a-f]{64}$/u.test(value.schema_sha256)) return invalid("schema_sha256 must be the 64-character lowercase hexadecimal digest returned by describe.", "schema_sha256", mode);
-    if (!isObject(value.arguments)) return invalid("call mode requires arguments as an object; pass {} when the tool takes none.", "arguments", mode);
+  if (Object.hasOwn(value, names.query) && typeof value[names.query] !== "string") return invalid(texts.query, names.query, mode);
+  if (Object.hasOwn(value, names.context)) {
+    const context = value[names.context];
+    if (!isObject(context) || Object.values(context).some((member) => typeof member !== "string")) return invalid(texts.context, names.context, mode);
+    if (!Object.hasOwn(value, names.server_id)) return invalid(texts.context_server, names.server_id, mode);
+  }
+  if (Object.hasOwn(value, names.offset) && (!Number.isSafeInteger(value[names.offset]) || (value[names.offset] as number) < 0)) return invalid(texts.offset, names.offset, mode);
+  if (Object.hasOwn(value, names.limit) && (!Number.isSafeInteger(value[names.limit]) || (value[names.limit] as number) <= 0 || (value[names.limit] as number) > limits.max_page_size)) return invalid(interleave(texts.limit_parts, [String(limits.max_page_size)]), names.limit, mode);
+  if (mode !== requests.modes.search) {
+    for (const key of TARGETS) {
+      if (typeof value[key] !== "string") return invalid(interleave(texts.requires_parts, [mode, key]), key, mode);
+    }
+  }
+  if (mode === requests.modes.call) {
+    const digest = value[names.schema_sha256];
+    if (typeof digest !== "string") return invalid(texts.call_digest, names.schema_sha256, mode);
+    if (!SCHEMA_SHA256.test(digest)) return invalid(texts.digest_form, names.schema_sha256, mode);
+    if (!isObject(value[names.arguments])) return invalid(texts.call_arguments, names.arguments, mode);
   }
   return structuredClone(value) as unknown as GatewayRequest;
 }

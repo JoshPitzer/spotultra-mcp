@@ -1,0 +1,11 @@
+{
+  "name": "GatewayError",
+  "codes": {
+    "request_cancelled": "request_cancelled",
+    "upstream_unavailable": "upstream_unavailable",
+    "upstream_catalog_invalid": "upstream_catalog_invalid"
+  },
+  "messages": {
+    "request_cancelled": "The gateway request was cancelled."
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "json_kinds": {
+    "tool": "upstream_tool",
+    "schema": "upstream_schema",
+    "annotations": "upstream_annotations"
+  },
+  "dialects": {
+    "draft_2020_12": "2020-12",
+    "draft_2019_09": "2019-09"
+  },
+  "codes": {
+    "arguments_invalid": "arguments_invalid",
+    "schema_unsupported": "upstream_schema_unsupported"
+  },
+  "messages": {
+    "catalog_not_array": "The upstream returned an invalid tool catalog.",
+    "tool_names": "The upstream catalog contains missing or duplicate tool names.",
+    "tool_metadata": "The upstream tool metadata is invalid.",
+    "arguments_invalid": "The arguments do not match the upstream tool's input schema.",
+    "schema_unsupported": "The upstream input schema could not be validated safely."
+  }
+}
