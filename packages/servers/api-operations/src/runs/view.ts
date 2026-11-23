@@ -162,15 +162,19 @@ function runsOnce(run: RunState, step: string): boolean {
   return run.plan.set?.once?.includes(step) === true;
 }
 
-function outcomeOf(run: RunState, result: StepResult | undefined): string {
-  return result?.outcome ?? (run.status === "stopped" || run.status === "failed" ? "not_sent" : "awaiting_confirmation");
+function outcomeOf(run: RunState, item: RunItem | undefined, step: string): string {
+  if (item !== undefined && run.in_flight?.item === item && run.in_flight.step === step) return limits.in_flight_outcome;
+  const result = item?.steps.get(step);
+  const waiting = run.status === "needs_confirmation";
+  if (result !== undefined && (result.outcome !== "awaiting_confirmation" || waiting)) return result.outcome;
+  return run.status === "stopped" || run.status === "failed" ? "not_sent" : waiting ? "awaiting_confirmation" : limits.not_started_outcome;
 }
 
 function itemOutcomes(run: RunState, item: RunItem): JsonObject {
   const outcomes: JsonObject = {};
   for (const step of run.plan.steps) {
     if (step.role !== "goal" || runsOnce(run, step.key)) continue;
-    outcomes[step.key] = outcomeOf(run, item.steps.get(step.key));
+    outcomes[step.key] = outcomeOf(run, item, step.key);
   }
   return outcomes;
 }
@@ -188,7 +192,7 @@ function onceView(run: RunState): JsonObject {
       const step = run.plan.steps.find((candidate) => candidate.key === key);
       const result = run.once?.steps.get(key);
       return {
-        step: key, operation: step?.operation ?? "", name: step?.name ?? "", outcome: outcomeOf(run, result),
+        step: key, operation: step?.operation ?? "", name: step?.name ?? "", outcome: outcomeOf(run, run.once, key),
         ...(result?.http_status === undefined ? {} : { http_status: result.http_status }), ...(result?.error === undefined ? {} : { error: json(result.error) }), ...(result?.note === undefined ? {} : { note: result.note }),
         ...(result?.returned === undefined ? {} : { returned: result.returned.map((entry) => ({ for: entry.ref, value: entry.value })) }),
       };

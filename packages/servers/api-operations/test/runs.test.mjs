@@ -1864,7 +1864,7 @@ test("a lookup with no match after a write stops with candidates, and only the p
   const asked = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(asked.status, "needs_answer");
   assert.equal(asked.stop.reason, "no_match");
-  assert.deepEqual(asked.outcome.outcomes, { g1: "completed", g2: "awaiting_confirmation" });
+  assert.deepEqual(asked.outcome.outcomes, { g1: "completed", g2: "not_started" });
   assert.deepEqual(asked.outcome.returned, [{ step: "g1", for: "g2/path_parameters:deploymentPipelineId", value: "p-new" }]);
   assert.match(asked.between_stages, /Nothing further has been sent/u);
   const question = asked.questions[0];

@@ -263,3 +263,55 @@ test("a read that stays in progress is read again with no cap on how many times,
   assert.deepEqual([cancelled.status, cancelled.stop.reason], ["stopped", limits.cancelled_reason]);
   await runner.idle();
 });
+
+test("while a run works, a record not yet reached is not_started and the record being sent or read is in_progress, and nothing is labelled awaiting_confirmation", async () => {
+  const held = gate();
+  const { runner, start, call } = setup({ handlers: { "power-bi/12": async (values) => { if (values["path:reportId"] === "m-1") await held.opened; return completed(null); } } });
+  const started = await start();
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  let working = await call({ run_id: started.run_id, status: true });
+  while (working.items.find((item) => item.item === "Report 1").outcomes.g1 !== "in_progress") {
+    await new Promise((resolve) => setImmediate(resolve));
+    working = await call({ run_id: started.run_id, status: true });
+  }
+  assert.deepEqual(working.items.map((item) => item.outcomes.g1), ["completed", "in_progress", "not_started"]);
+  assert.equal(JSON.stringify(working).includes("awaiting_confirmation"), false);
+  held.open();
+  await runner.idle();
+  const read = await stageRun({ "fabric/45": () => completed({ ok: true }, { result: { response: { ok: true } } }) });
+  const first = await read.call({ run_id: read.started.run_id, status: true });
+  assert.equal(JSON.stringify(first).includes("awaiting_confirmation"), false);
+  await read.runner.idle();
+});
+
+test("a cancel that arrives while the run waits to follow an operation releases what it had not sent and says it was cancelled", async () => {
+  const corpus = planningCorpus();
+  const invoker = fakeInvoker(listHandlers({
+    "power-bi/11": () => completed({ value: reports }),
+    "power-bi/12": (values, _count, entry) => values["path:reportId"] === "m-0" ? { status: "in_progress", sent: true, http_status: 202, continuation: { composed: entry, status: 202, operation_id: "op-1" } } : completed(null),
+    resume: (next) => ({ status: "in_progress", sent: true, http_status: 202, continuation: next }),
+  }));
+  let waited;
+  const pause = new Promise((resolve) => { waited = resolve; });
+  const sleep = (_milliseconds, cut) => new Promise((_, reject) => {
+    waited();
+    if (cut?.aborted) reject(cut.reason);
+    else cut?.addEventListener("abort", () => reject(cut.reason), { once: true });
+  });
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep });
+  const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
+  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+  await runner.idle();
+  const waiting = await runner.handle({ run_id: started.run_id, status: true }, context, signal);
+  await runner.handle({ run_id: started.run_id, confirm: waiting.confirmation.digest }, context, signal);
+  await pause;
+  const cancelled = await runner.handle({ run_id: started.run_id, cancel: true }, context, signal);
+  assert.deepEqual([cancelled.status, cancelled.stop.reason], ["stopped", limits.cancelled_reason]);
+  const items = await runner.handle({ run_id: started.run_id, read: { items: true } }, context, signal);
+  assert.deepEqual(items.items.map((item) => item.outcomes.g1), ["in_progress", "not_sent", "not_sent"]);
+  assert.equal(JSON.stringify(items).includes("awaiting_confirmation"), false);
+  assert.match(JSON.stringify(items.items[1]), /cancelled/u);
+  assert.deepEqual(deleted(invoker), ["m-0"]);
+});

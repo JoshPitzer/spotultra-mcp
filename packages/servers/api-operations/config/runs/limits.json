@@ -74,6 +74,8 @@
   "restarted_reason": "restarted",
   "paused_reason": "paused",
   "followed_outcome": "in_progress",
+  "in_flight_outcome": "in_progress",
+  "not_started_outcome": "not_started",
   "wait_seconds": 10,
   "cancelled_reason": "cancelled",
   "start_token": "start_token",

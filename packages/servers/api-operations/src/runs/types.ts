@@ -334,6 +334,7 @@ export interface RunState {
   readonly tokens: Map<string, RecordToken>;
   readonly picks: Pick[];
   stopped_at?: number;
+  in_flight?: { readonly item: RunItem; readonly step: string };
 }
 
 export interface Pick {

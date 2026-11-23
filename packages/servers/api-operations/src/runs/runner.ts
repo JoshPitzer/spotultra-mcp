@@ -1809,8 +1809,10 @@ class Execution {
           if (conditional !== undefined) { stalled = true; break; }
           const list = this.tracked(goal) ? undefined : this.ownList(goal.operation);
           let read: ListRead | undefined;
+          this.run.in_flight = { item, step: goal.key };
           try { read = list === undefined ? undefined : await this.readList(goal.operation, list.records, list.paging, values, entries); }
           catch (error) {
+            delete this.run.in_flight;
             if (error instanceof RunStop && error.outcome !== undefined) {
               this.record(item, goal, error.outcome);
               await this.settle(item, goal);
@@ -1831,7 +1833,9 @@ class Execution {
             if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
             return view;
           });
-          const outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined);
+          let outcome: InvocationOutcome;
+          try { outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined); }
+          finally { delete this.run.in_flight; }
           this.record(item, goal, outcome);
           if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; }
           await this.settle(item, goal);
@@ -1874,11 +1878,12 @@ class Execution {
           let outcome: InvocationOutcome;
           await this.written();
           await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, ...this.placeOf(item, goal), sha256: composed.sha256 });
+          this.run.in_flight = { item, step: goal.key };
           try { outcome = await this.deps.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
           catch (error) {
             if (approved === undefined) throw error;
             outcome = { status: "uncertain", sent: true, error: { detail: texts.uncertain } };
-          }
+          } finally { delete this.run.in_flight; }
           this.run.sent = true;
           this.run.confirmed.delete(key);
           if (stage === undefined || outcome.continuation === undefined) this.deps.invoker.release(composed);
@@ -2360,8 +2365,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       } catch (error) {
         if (!signal.aborted) failedWork(run, error);
       } finally {
-        if (signal.reason instanceof Cancelled && !ended.includes(run.status)) run.status = "stopped";
-        if (signal.reason instanceof Cancelled && run.status === "stopped") run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
+        if (signal.reason instanceof Cancelled && (!ended.includes(run.status) || run.status === "stopped")) endCancelled(run);
         stopped(run);
         if (!(signal.reason instanceof Closing) || run.status !== "paused") await persist(run);
       }
@@ -2377,26 +2381,34 @@ export function createRunner(deps: RunnerDependencies): Runner {
     await persist(run);
     return view(run);
   }
-  async function cancel(run: RunState): Promise<JsonObject> {
-    if (working.holds(run.id)) {
-      await working.abort(run.id, new Cancelled());
-      return view(run);
-    }
-    if (run.busy || ended.includes(run.status)) return view(run);
+  function endCancelled(run: RunState): void {
     for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
     delete run.confirmation;
     for (const write of run.confirmed.values()) deps.invoker.release(write.composed);
     run.confirmed.clear();
-    for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = texts.not_sent; }
+    for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
+      for (const result of item.steps.values()) {
+        if (result.outcome === "awaiting_confirmation" || result.outcome === "not_sent" && result.note === texts.not_sent) { result.outcome = "not_sent"; result.note = texts.not_sent_cancelled; }
+      }
+    }
     if (run.fileRun !== undefined) clearFileStage(run.fileRun);
     if (run.recordRun !== undefined) clearStage(run.recordRun);
     delete run.nestedSelection;
     delete run.childMatches;
     delete run.recordConditions;
     delete run.offsetReads;
+    delete run.in_flight;
     run.questions = [];
     run.status = "stopped";
     run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
+  }
+  async function cancel(run: RunState): Promise<JsonObject> {
+    if (working.holds(run.id)) {
+      await working.abort(run.id, new Cancelled());
+      return view(run);
+    }
+    if (run.busy || ended.includes(run.status)) return view(run);
+    endCancelled(run);
     await persist(run);
     return view(run);
   }

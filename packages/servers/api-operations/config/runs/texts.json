@@ -93,6 +93,7 @@
   ],
   "budget_pause": "Paused to stay within the call's time budget. Continue the run to go on; nothing is resent.",
   "not_sent": "Not sent, because an earlier step of the run did not complete.",
+  "not_sent_cancelled": "Not sent, because the run was cancelled.",
   "not_sent_limit": [
     "Not sent: the run stopped after ",
     " records in a row did not complete. Call the run with continue to get a new confirmation for the records not yet sent."
