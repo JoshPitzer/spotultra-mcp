@@ -19,6 +19,10 @@ interface Schedule {
   readonly days: readonly string[];
 }
 
+interface ScheduleHandle {
+  readonly sent_schedule?: JsonValue;
+}
+
 export function scheduleOf(args: JsonObject): Schedule {
   const given = args[names.time] ?? settings.default_time;
   if (typeof given !== "string" || !time.test(given)) refuse(errors.schedule_time_invalid);
@@ -49,7 +53,7 @@ export async function configureSchedule(step: StepContext): Promise<Final> {
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
     const operation = operationFor(roles.write, personal);
-    await step.record({ sent_schedule: sent(schedule, operation) });
+    await step.record({ sent_schedule: sent(schedule, operation) } satisfies ScheduleHandle);
     const answer = await write(call, operation, slotValues(operation, { ...on, days: [...schedule.days], times: [schedule.time], enabled: operationsConfig.schedule_body.enabled, timezone: schedule.timezone, notify: operationsConfig.schedule_body.notify }));
     if (!answer.ok) return endOf(answer);
     const readBack = operationFor(roles.read, personal);
@@ -66,7 +70,8 @@ function same(left: JsonValue | undefined, right: unknown): boolean {
 
 export async function settleSchedule(step: StepContext, ends: Ends): Promise<Final> {
   const on = target(step);
-  const asked = step.handle().sent_schedule;
+  const handle: ScheduleHandle = step.handle();
+  const asked = handle.sent_schedule;
   if (!isObject(asked)) return failed(ends.not_made);
   const roles = scheduleRolesOf(step.args);
   return withCall(step.environment, undefined, async (call) => {

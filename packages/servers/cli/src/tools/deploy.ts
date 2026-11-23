@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { isObject, type JsonObject } from "@spotultra/server-core";
+import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
 import { isGuid, payloadFolder, places } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
@@ -21,6 +21,23 @@ interface Deploy {
   readonly type: string;
   readonly item: string | undefined;
   readonly operation: ConfiguredOperation;
+}
+
+interface DeployValues {
+  readonly item_id: string;
+  readonly created: boolean;
+  readonly url?: string;
+}
+
+interface DeployAnswer {
+  readonly item_id: string;
+  readonly type: string;
+  readonly created: boolean;
+  readonly url?: string;
+}
+
+interface DeployHandle {
+  readonly operation_id?: JsonValue;
 }
 
 function deployOf(step: StepContext): Deploy {
@@ -50,8 +67,8 @@ async function deployed(step: StepContext, call: Call, deploy: Deploy, result: u
     url = isObject(value) ? value[operationsConfig.report_url_member] : undefined;
   }
   const created = deploy.item === undefined;
-  const values: JsonObject = { item_id: itemId, created, ...(typeof url === "string" ? { url } : {}) };
-  await fileItem(step, on, places.deploy, { answer: { item_id: itemId, type: deploy.type, created, ...(typeof url === "string" ? { url } : {}) } });
+  const values: JsonObject = { item_id: itemId, created, ...(typeof url === "string" ? { url } : {}) } satisfies DeployValues;
+  await fileItem(step, on, places.deploy, { answer: { item_id: itemId, type: deploy.type, created, ...(typeof url === "string" ? { url } : {}) } satisfies DeployAnswer });
   return completed(values);
 }
 
@@ -76,14 +93,15 @@ export async function deployItem(step: StepContext): Promise<Final> {
     if (!answer.in_progress) return settled(step, call, deploy, answer);
     const operationId = answer.document.operation_id;
     if (typeof operationId !== "string") return uncertain(stepError(errors.uncertain));
-    await step.record({ operation_id: operationId });
+    await step.record({ operation_id: operationId } satisfies DeployHandle);
     return settled(step, call, deploy, await waitOperation(call, deploy.operation, operationId));
   });
 }
 
 export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final | Resume> {
   const deploy = deployOf(step);
-  const operationId = step.handle().operation_id;
+  const handle: DeployHandle = step.handle();
+  const operationId = handle.operation_id;
   if (typeof operationId !== "string") return uncertain(ends.unknown);
   const policy = lroPolicy();
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {

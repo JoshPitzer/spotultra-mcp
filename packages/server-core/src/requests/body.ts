@@ -25,12 +25,23 @@ export interface RequestBody {
 
 type ShownAs = ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined;
 
+interface ShortenedText {
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+interface RedactedCredential {
+  readonly binding: string;
+  readonly redacted: boolean;
+  readonly decoded_bytes: number;
+}
+
 function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs): unknown {
   if (typeof value === "string") {
     const shown = shownAs?.get(value);
     if (shown !== undefined) return shown;
     const bytes = Buffer.byteLength(value, textEncoding);
-    return limit !== undefined && bytes > limit ? { bytes, sha256: digestHex(value) } : value;
+    return limit !== undefined && bytes > limit ? { bytes, sha256: digestHex(value) } satisfies ShortenedText : value;
   }
   if (Array.isArray(value)) return value.map((entry) => shortened(entry, limit, shownAs));
   if (isPlainJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, shortened(entry, limit, shownAs)]));
@@ -60,7 +71,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
     present = true;
     if (slot.name === ADDRESS_ROOT) { rootBody = found.value; continue; }
     const credential = credentials.get(slot.name);
-    const displayValue = token.preview.has(slot.key) ? token.preview.get(slot.key) : credential ? { binding: credential.binding, redacted: true, decoded_bytes: credential.bytes.length } : found.value;
+    const displayValue = token.preview.has(slot.key) ? token.preview.get(slot.key) : credential ? { binding: credential.binding, redacted: true, decoded_bytes: credential.bytes.length } satisfies RedactedCredential : found.value;
     const wireValue = token.wire.has(slot.key) ? token.wire.get(slot.key) : credential ? new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(credential.bytes) : found.value;
     if (!place(preview, slot.name, JSON.parse(JSON.stringify(displayValue)) as unknown) || !place(wire, slot.name, JSON.parse(JSON.stringify(wireValue)) as unknown)) throw new RequestCompositionError(errors.body_invalid);
   }

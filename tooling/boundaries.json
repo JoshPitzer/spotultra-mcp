@@ -38,5 +38,58 @@
     ".js",
     ".mjs",
     ".cjs"
-  ]
+  ],
+  "packagesFolder": "packages",
+  "sourceFolder": "src",
+  "encoding": "utf8",
+  "parserSourceType": "module",
+  "parserPlugins": [
+    "typescript"
+  ],
+  "messages": {
+    "identity": [
+      "",
+      ": package identity does not match the boundary policy"
+    ],
+    "forbiddenDependency": [
+      "",
+      ": forbidden dependency "
+    ],
+    "versionMismatch": [
+      "",
+      ": internal dependency version mismatch "
+    ],
+    "dynamicModuleName": [
+      "",
+      ": dynamic module names are forbidden"
+    ],
+    "crossPackageImport": [
+      "",
+      ": cross-package filesystem import"
+    ],
+    "absoluteImport": [
+      "",
+      ": absolute filesystem imports are forbidden"
+    ],
+    "deepImport": [
+      "",
+      ": internal package deep import"
+    ],
+    "forbiddenImport": [
+      "",
+      ": forbidden internal import "
+    ],
+    "undeclaredDependency": [
+      "",
+      ": undeclared dependency "
+    ],
+    "cycle": [
+      "Dependency cycle at "
+    ],
+    "verified": [
+      "Package boundaries verified for ",
+      " packages."
+    ]
+  },
+  "lineBreak": "\n"
 }

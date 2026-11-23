@@ -2,9 +2,9 @@ import { readFile, readdir } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
+import policy from "../tooling/literals.json" with { type: "json" };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const policy = JSON.parse(await readFile(new URL("../tooling/literals.json", import.meta.url), "utf8"));
 const allowedNumbers = new Set(policy.allowedNumbers);
 const allowedStrings = new Set(policy.allowedStrings);
 const valueExpressions = new Set(policy.valueExpressionTypes);
@@ -15,6 +15,10 @@ const propertyOperators = new Set(policy.propertyOperators);
 const sources = [];
 const tags = new Set();
 const findings = [];
+
+function interleave(parts, values) {
+  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
+}
 
 async function collect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -77,7 +81,7 @@ function inspect(file, record) {
 for (const directory of policy.roots) await collect(join(root, directory));
 const parsed = [];
 for (const path of sources) {
-  const program = parse(await readFile(path, "utf8"), { sourceType: "module", plugins: policy.parserPlugins }).program;
+  const program = parse(await readFile(path, policy.encoding), { sourceType: policy.parserSourceType, plugins: policy.parserPlugins }).program;
   parsed.push({ path, program });
   inspect(path, (node, parent, field, typed) => {
     if (typed && node.type === "StringLiteral") tags.add(node.value);
@@ -86,7 +90,7 @@ for (const path of sources) {
 
 for (const { path, program } of parsed) {
   const file = relative(root, path);
-  const report = (node, label, text) => findings.push(`${file}:${node.loc.start.line}: ${label} ${text}`);
+  const report = (node, label, text) => findings.push(interleave(policy.formats.finding, [file, node.loc.start.line, label, text]));
   inspect(path, (node, parent, field, typed) => {
     if (typed || parent === null) return;
     if (node.type === "StringLiteral") {
@@ -98,7 +102,7 @@ for (const { path, program } of parsed) {
       if (policy.keyParents[parent.type] === field) return;
       report(node, policy.labels.number, String(node.value));
     } else if (node.type === "RegExpLiteral") {
-      report(node, policy.labels.regex, `/${node.pattern}/${node.flags}`);
+      report(node, policy.labels.regex, interleave(policy.formats.regex, [node.pattern, node.flags]));
     } else if (node.type === "TemplateLiteral") {
       const text = node.quasis.map((part) => part.value.raw).join("");
       if (text.length) report(node, policy.labels.template, JSON.stringify(text));
@@ -107,6 +111,6 @@ for (const { path, program } of parsed) {
 }
 
 if (findings.length) {
-  process.stderr.write(`${findings.join("\n")}\n${findings.length} ${policy.labels.summary}\n`);
+  process.stderr.write(findings.join(policy.lineBreak) + policy.lineBreak + interleave(policy.formats.summary, [findings.length, policy.labels.summary]) + policy.lineBreak);
   process.exitCode = 1;
-} else process.stdout.write(`${policy.labels.clean}\n`);
+} else process.stdout.write(policy.labels.clean + policy.lineBreak);

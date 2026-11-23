@@ -2,11 +2,16 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
+import policy from "../tooling/boundaries.json" with { type: "json" };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const policy = JSON.parse(await readFile(new URL("../tooling/boundaries.json", import.meta.url), "utf8"));
+const messages = policy.messages;
 const packages = new Map();
 const failures = [];
+
+function interleave(parts, values) {
+  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
+}
 
 async function sourceFiles(directory) {
   const files = [];
@@ -20,9 +25,9 @@ async function sourceFiles(directory) {
 
 for (const [name, allowed] of Object.entries(policy.packages)) {
   const directory = policy.folders[name];
-  const path = resolve(root, "packages", directory);
-  const manifest = JSON.parse(await readFile(join(path, "package.json"), "utf8"));
-  if (manifest.name !== name) failures.push(`${directory}: package identity does not match the boundary policy`);
+  const path = resolve(root, policy.packagesFolder, directory);
+  const manifest = JSON.parse(await readFile(join(path, "package.json"), policy.encoding));
+  if (manifest.name !== name) failures.push(interleave(messages.identity, [directory]));
   packages.set(name, { path, manifest, allowed });
 }
 
@@ -30,36 +35,36 @@ for (const [name, info] of packages) {
   const declared = { ...info.manifest.dependencies, ...info.manifest.devDependencies };
   for (const dependency of Object.keys(declared)) {
     if (packages.has(dependency)) {
-      if (!info.allowed.includes(dependency)) failures.push(`${name}: forbidden dependency ${dependency}`);
-      if (declared[dependency] !== packages.get(dependency).manifest.version) failures.push(`${name}: internal dependency version mismatch ${dependency}`);
+      if (!info.allowed.includes(dependency)) failures.push(interleave(messages.forbiddenDependency, [name, dependency]));
+      if (declared[dependency] !== packages.get(dependency).manifest.version) failures.push(interleave(messages.versionMismatch, [name, dependency]));
     }
   }
-  for (const file of await sourceFiles(join(info.path, "src"))) {
-    const source = parse(await readFile(file, "utf8"), { sourceType: "module", plugins: ["typescript"] });
+  for (const file of await sourceFiles(join(info.path, policy.sourceFolder))) {
+    const source = parse(await readFile(file, policy.encoding), { sourceType: policy.parserSourceType, plugins: policy.parserPlugins });
     function inspect(node) {
       if (node === null || typeof node !== "object") return;
       if (Array.isArray(node)) { for (const child of node) inspect(child); return; }
       let specifier;
       if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration", "ImportExpression"].includes(node.type) && node.source?.type === "StringLiteral") specifier = node.source.value;
-      if (node.type === "ImportExpression" && node.source?.type !== "StringLiteral") failures.push(`${relative(root, file)}: dynamic module names are forbidden`);
+      if (node.type === "ImportExpression" && node.source?.type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [relative(root, file)]));
       if (node.type === "TSImportType" && node.argument?.type === "StringLiteral") specifier = node.argument.value;
       if (node.type === "CallExpression" && (node.callee.type === "Import" || (node.callee.type === "Identifier" && node.callee.name === "require"))) {
-        if (node.arguments.length !== 1 || node.arguments[0].type !== "StringLiteral") failures.push(`${relative(root, file)}: dynamic module names are forbidden`);
+        if (node.arguments.length !== 1 || node.arguments[0].type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [relative(root, file)]));
         else specifier = node.arguments[0].value;
       }
       if (specifier?.startsWith(".")) {
         const target = resolve(dirname(file), specifier);
         const outside = relative(info.path, target);
-        if (outside === ".." || outside.startsWith(`..${sep}`)) failures.push(`${relative(root, file)}: cross-package filesystem import`);
+        if (outside === ".." || outside.startsWith(`..${sep}`)) failures.push(interleave(messages.crossPackageImport, [relative(root, file)]));
       } else if (specifier && (isAbsolute(specifier) || specifier.startsWith("file:"))) {
-        failures.push(`${relative(root, file)}: absolute filesystem imports are forbidden`);
+        failures.push(interleave(messages.absoluteImport, [relative(root, file)]));
       } else if (specifier && !specifier.startsWith("node:")) {
         const dependency = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
         if (packages.has(dependency)) {
-          if (specifier !== dependency) failures.push(`${relative(root, file)}: internal package deep import`);
-          if (!info.allowed.includes(dependency)) failures.push(`${relative(root, file)}: forbidden internal import ${dependency}`);
+          if (specifier !== dependency) failures.push(interleave(messages.deepImport, [relative(root, file)]));
+          if (!info.allowed.includes(dependency)) failures.push(interleave(messages.forbiddenImport, [relative(root, file), dependency]));
         }
-        if (!(dependency in declared)) failures.push(`${relative(root, file)}: undeclared dependency ${dependency}`);
+        if (!(dependency in declared)) failures.push(interleave(messages.undeclaredDependency, [relative(root, file), dependency]));
       }
       for (const value of Object.values(node)) if (value && typeof value === "object") inspect(value);
     }
@@ -70,7 +75,7 @@ for (const [name, info] of packages) {
 const visiting = new Set();
 const visited = new Set();
 function visit(name) {
-  if (visiting.has(name)) { failures.push(`Dependency cycle at ${name}`); return; }
+  if (visiting.has(name)) { failures.push(interleave(messages.cycle, [name])); return; }
   if (visited.has(name)) return;
   visiting.add(name);
   const info = packages.get(name);
@@ -80,6 +85,6 @@ function visit(name) {
 }
 for (const name of packages.keys()) visit(name);
 if (failures.length) {
-  process.stderr.write(`${failures.join("\n")}\n`);
+  process.stderr.write(failures.join(policy.lineBreak) + policy.lineBreak);
   process.exitCode = 1;
-} else process.stdout.write(`Package boundaries verified for ${packages.size} packages.\n`);
+} else process.stdout.write(interleave(messages.verified, [packages.size]) + policy.lineBreak);

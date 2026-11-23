@@ -103,6 +103,19 @@ function finalOf(error: unknown): Final {
   return error instanceof StepFailure ? error.final : failed(errorOf(error));
 }
 
+interface StepReply {
+  readonly run_id?: string;
+  readonly step: number;
+  readonly status: string;
+  readonly files: readonly string[];
+  readonly values: JsonObject;
+  readonly handle?: JsonObject;
+  readonly status_tool?: string;
+  readonly wait_seconds?: number;
+  readonly error?: StepError;
+  readonly unread_reply?: JsonObject;
+}
+
 export function replyOf(runId: string, step: number, entry: Omit<Entry, "tool">): JsonObject {
   return {
     run_id: runId,
@@ -114,11 +127,11 @@ export function replyOf(runId: string, step: number, entry: Omit<Entry, "tool">)
     ...(entry.status_tool === undefined ? {} : { status_tool: entry.status_tool, wait_seconds: entry.wait_seconds ?? outcomesConfig.wait_seconds }),
     ...(entry.error === undefined ? {} : { error: entry.error }),
     ...(entry.unread_reply === undefined ? {} : { unread_reply: entry.unread_reply }),
-  };
+  } satisfies StepReply;
 }
 
 function refusal(runId: string | undefined, step: number, error: StepError): JsonObject {
-  return { ...(runId === undefined ? {} : { run_id: runId }), step, status: statuses.failed, files: [], values: {}, handle: {}, error };
+  return { ...(runId === undefined ? {} : { run_id: runId }), step, status: statuses.failed, files: [], values: {}, handle: {}, error } satisfies StepReply;
 }
 
 async function amend(step: StepContext, change: (entry: Entry) => Entry): Promise<void> {
@@ -195,7 +208,7 @@ async function inline(environment: Environment, tool: ToolDefinition, args: Json
   const running = context(environment, undefined, runId, step, tool.key, args, {});
   let final: Final;
   try { final = await work.work(running); } catch (error) { final = finalOf(error); }
-  return { run_id: runId, step, status: final.status, files: [...running.files], values: final.values ?? {}, ...(final.error === undefined ? {} : { error: final.error }) };
+  return { run_id: runId, step, status: final.status, files: [...running.files], values: final.values ?? {}, ...(final.error === undefined ? {} : { error: final.error }) } satisfies StepReply;
 }
 
 export async function begin(environment: Environment, tool: ToolDefinition, request: JsonObject, work: ToolWork, handle: (args: JsonObject) => JsonObject): Promise<JsonObject> {

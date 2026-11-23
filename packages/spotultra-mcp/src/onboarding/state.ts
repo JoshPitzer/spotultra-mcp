@@ -1,5 +1,5 @@
 import type { Authentication } from "@spotultra/authentication";
-import type { JsonObject } from "@spotultra/gateway-core";
+import type { JsonObject, JsonValue } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration, OnboardingStep } from "../configuration/types.js";
 import { dataLocationState, dataStatus, type DataLocationState } from "../data/status.js";
@@ -25,13 +25,26 @@ export function onboardingNotice(configuration: ApplicationConfiguration, pendin
   return fill(settings.incomplete, { pending: pending.map((step) => settings.pending[step]).join(settings.separator), program: programFor(configuration) });
 }
 
+interface ServerEntry {
+  readonly name: string;
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
 export function serverEntry(configuration: ApplicationConfiguration): JsonObject {
   const server = configuration.settings.onboarding.server;
   return {
     name: server.name,
     command: server.command,
     args: [configuration.entry_path, ...(configuration.corpus_root === undefined || configuration.corpus_source === "installed" ? [] : [configuration.settings.cli.options.corpus_root, configuration.corpus_root])],
-  };
+  } satisfies ServerEntry;
+}
+
+interface OnboardingStatus {
+  readonly complete: boolean;
+  readonly pending: readonly OnboardingStep[];
+  readonly actions: readonly string[];
+  readonly next_step: string;
 }
 
 export function onboardingStatus(configuration: ApplicationConfiguration, pending: readonly OnboardingStep[]): JsonObject {
@@ -40,7 +53,7 @@ export function onboardingStatus(configuration: ApplicationConfiguration, pendin
     pending: [...pending],
     actions: pending.map((step) => fill(configuration.settings.onboarding.actions[step], { program: programFor(configuration) })),
     next_step: onboardingNotice(configuration, pending),
-  };
+  } satisfies OnboardingStatus;
 }
 
 function permissionName(configuration: ApplicationConfiguration, scope: string): string {
@@ -51,6 +64,13 @@ export function lookupScopes(configuration: ApplicationConfiguration, recorded: 
   if (configuration.sign_in.settings.resources[configuration.settings.directory_lookup.resource] === undefined) return [];
   const chosen = new Set((configuration.authentication.directory_lookup ?? []).flatMap((kind) => configuration.lookup_kinds[kind] ?? []).map((scope) => scope.toLowerCase()));
   return (recorded ?? []).filter((scope) => chosen.has(permissionName(configuration, scope)));
+}
+
+interface DirectoryLookup {
+  readonly enabled: boolean;
+  readonly kinds: Readonly<Record<string, boolean>>;
+  readonly chosen: readonly string[];
+  readonly message: string;
 }
 
 export function directoryLookup(configuration: ApplicationConfiguration, signIn: JsonObject): JsonObject {
@@ -66,7 +86,34 @@ export function directoryLookup(configuration: ApplicationConfiguration, signIn:
     : chosen.length === 0 ? fill(settings.messages.not_chosen, { program })
       : enabled.length === chosen.length ? fill(settings.messages.enabled, { enabled: shown(enabled) })
         : fill(settings.messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
-  return { enabled: enabled.length > 0, kinds, chosen, message };
+  return { enabled: enabled.length > 0, kinds, chosen, message } satisfies DirectoryLookup;
+}
+
+interface Install {
+  readonly name: string;
+  readonly version: string;
+  readonly program: string;
+  readonly state_home: string;
+  readonly profile: string;
+  readonly corpus_root: string | null;
+}
+
+interface SignIn {
+  readonly mode: string;
+  readonly tenant_id?: string;
+  readonly client_id?: string;
+}
+
+interface StatusReport {
+  readonly onboarding: JsonObject;
+  readonly install: Install;
+  readonly server: JsonObject;
+  readonly sign_in: SignIn;
+  readonly data: JsonObject;
+  readonly corpus: JsonObject;
+  readonly directory_lookup: JsonObject;
+  readonly cli: JsonObject;
+  readonly authentication: JsonObject;
 }
 
 export async function statusReport(configuration: ApplicationConfiguration, authentication: Authentication, inspector: CorpusInspector): Promise<JsonObject> {
@@ -82,27 +129,68 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
       state_home: configuration.home,
       profile: configuration.profile_path,
       corpus_root: configuration.corpus_root ?? null,
-    },
+    } satisfies Install,
     server: serverEntry(configuration),
     sign_in: {
       mode: chosen.mode,
       ...(chosen.tenant_id === undefined ? {} : { tenant_id: chosen.tenant_id }),
       ...(chosen.client_id === undefined ? {} : { client_id: chosen.client_id }),
-    },
+    } satisfies SignIn,
     data: dataStatus(configuration, location),
     corpus: await corpusStatus(configuration, inspector, programFor(configuration)),
     directory_lookup: directoryLookup(configuration, signIn),
     cli: await cliInstallStatus(configuration, location, programFor(configuration)),
     authentication: signIn,
-  };
+  } satisfies StatusReport;
+}
+
+interface CompactCorpus {
+  readonly state?: JsonValue;
+  readonly root?: JsonValue;
+  readonly source?: JsonValue;
+  readonly repository?: JsonValue;
+  readonly ref?: JsonValue;
+  readonly commit_short?: JsonValue;
+  readonly commit_date?: JsonValue;
+  readonly local_changes?: JsonValue;
+  readonly update?: JsonValue;
+  readonly next_step?: JsonValue;
+  readonly value_sources?: JsonValue;
+  readonly in_kind?: JsonValue;
+  readonly capability_gaps?: JsonValue;
 }
 
 function compactCorpus(corpus: JsonObject): JsonObject {
-  const keep = ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "next_step"];
+  const keep: readonly (keyof CompactCorpus)[] = ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "next_step"];
   const value_sources = corpus.value_sources as JsonObject | undefined;
   const in_kind = corpus.in_kind as JsonObject | undefined;
   const capability_gaps = corpus.capability_gaps as JsonObject | undefined;
-  return { ...Object.fromEntries(keep.filter((key) => corpus[key] !== undefined).map((key) => [key, corpus[key]!])), ...(value_sources === undefined ? {} : { value_sources: value_sources.status ?? null }), ...(in_kind === undefined ? {} : { in_kind: in_kind.status ?? null }), ...(capability_gaps === undefined ? {} : { capability_gaps: capability_gaps.status ?? null }) };
+  return { ...Object.fromEntries(keep.filter((key) => corpus[key] !== undefined).map((key) => [key, corpus[key]!])), ...(value_sources === undefined ? {} : { value_sources: value_sources.status ?? null }), ...(in_kind === undefined ? {} : { in_kind: in_kind.status ?? null }), ...(capability_gaps === undefined ? {} : { capability_gaps: capability_gaps.status ?? null }) } satisfies CompactCorpus;
+}
+
+interface ToDo {
+  readonly pending: string;
+  readonly need?: string;
+  readonly action: string;
+}
+
+interface OperationalStatus {
+  readonly operational: boolean;
+  readonly message: string;
+  readonly to_do?: readonly JsonObject[];
+  readonly restart_required: boolean;
+  readonly account?: string;
+  readonly tenant_id?: string;
+  readonly client_id?: string;
+  readonly sign_in_option?: string;
+  readonly data_state: string;
+  readonly downloads: string | null;
+  readonly files_to_send: string | null;
+  readonly corpus_root: string | null;
+  readonly corpus: JsonObject;
+  readonly directory_lookup: JsonObject;
+  readonly cli: JsonObject;
+  readonly program: string;
 }
 
 export function operationalStatus(configuration: ApplicationConfiguration, report: JsonObject, restartRequired: boolean): JsonObject {
@@ -112,8 +200,8 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
   const chosen = report.sign_in as unknown as { readonly mode: string; readonly tenant_id?: string; readonly client_id?: string };
   const data = report.data as unknown as { readonly state: string; readonly downloads?: string; readonly files?: string };
   const program = programFor(configuration);
-  const todo: JsonObject[] = onboarding.pending.map((step) => ({ pending: step, need: settings.pending[step], action: fill(settings.actions[step], { program }) }));
-  if (restartRequired) todo.push({ pending: settings.restart_step, action: settings.restart });
+  const todo: JsonObject[] = onboarding.pending.map((step) => ({ pending: step, need: settings.pending[step], action: fill(settings.actions[step], { program }) } satisfies ToDo));
+  if (restartRequired) todo.push({ pending: settings.restart_step, action: settings.restart } satisfies ToDo);
   const operational = todo.length === 0;
   return {
     operational,
@@ -132,5 +220,5 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     directory_lookup: report.directory_lookup as JsonObject,
     cli: report.cli as JsonObject,
     program: programFor(configuration),
-  };
+  } satisfies OperationalStatus;
 }

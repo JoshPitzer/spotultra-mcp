@@ -21,5 +21,13 @@
     "template": "template literal text",
     "clean": "Authored source holds no data literals.",
     "summary": "data literals found"
-  }
+  },
+  "encoding": "utf8",
+  "parserSourceType": "module",
+  "formats": {
+    "finding": ["", ":", ": ", " "],
+    "regex": ["/", "/"],
+    "summary": ["", " "]
+  },
+  "lineBreak": "\n"
 }

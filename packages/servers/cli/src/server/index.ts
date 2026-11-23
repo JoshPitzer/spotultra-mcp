@@ -3,7 +3,7 @@ import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, 
 import { operationsConfig } from "../operations/config.js";
 import type { Entry } from "../outcomes/store.js";
 import { createCliRuntime, type CliRuntime } from "../runtime.js";
-import { errors, refuse, stepError } from "../shared/errors.js";
+import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 import { toolHandlers } from "../tools/index.js";
 import { begin, status, type ToolWork } from "../work/steps.js";
 import { serverConfig } from "./config.js";
@@ -15,9 +15,13 @@ function toolResult(value: unknown, isError: boolean): CallToolResult {
   return { isError, content: [{ type: result.content_type as "text", text: JSON.stringify(value) }] };
 }
 
+interface ErrorReply {
+  readonly error: StepError;
+}
+
 function errorResult(error: unknown): JsonObject {
-  const known = error instanceof ApiOperationsError ? { code: error.code, message: error.message } : stepError(errors.unavailable);
-  return { error: known };
+  const known: StepError = error instanceof ApiOperationsError ? { code: error.code, message: error.message } : stepError(errors.unavailable);
+  return { error: known } satisfies ErrorReply;
 }
 
 function argumentsOf(entry: Entry): JsonObject {

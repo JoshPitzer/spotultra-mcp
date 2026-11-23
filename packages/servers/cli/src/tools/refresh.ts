@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { isObject, type JsonObject } from "@spotultra/server-core";
+import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemFolder, jsonFile, places } from "../layout/paths.js";
 import { body, lifecycleDelay, list, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
@@ -32,12 +32,19 @@ function ended(entry: JsonObject): boolean {
   return typeof status === "string" && !settings.pending_statuses.includes(status);
 }
 
+interface RefreshRun {
+  readonly status: JsonValue;
+  readonly id: unknown;
+  readonly requestId: JsonValue;
+  readonly error: JsonValue;
+}
+
 async function fileRun(step: StepContext, on: Target, entry: JsonObject): Promise<void> {
   const status = entry[settings.status_member] ?? null;
   const done = status === settings.completed_status || !ended(entry);
   const inItem = [...places.refresh_runs, jsonFile(String(idOf(entry)))];
   await fileAnswer(step, inItem, [...itemFolder(requireSubject(step), on.item), ...inItem], {
-    answer: { status, id: idOf(entry) ?? null, requestId: entry[settings.request_id_member] ?? null, error: done ? null : entry[settings.error_member] ?? null },
+    answer: { status, id: idOf(entry) ?? null, requestId: entry[settings.request_id_member] ?? null, error: done ? null : entry[settings.error_member] ?? null } satisfies RefreshRun,
   });
 }
 
@@ -47,6 +54,18 @@ function history(personal: boolean): ConfiguredOperation {
 
 type Ending = { readonly entry: JsonObject } | { readonly final: Final };
 type Begun = { readonly requestId: string | null } | { readonly final: Final };
+
+interface RefreshHandle {
+  readonly last_refresh_id?: JsonValue;
+  readonly request_id?: JsonValue;
+  readonly full_after?: JsonValue;
+  readonly full_request_id?: JsonValue;
+}
+
+interface RefreshValues {
+  readonly status: string;
+  readonly full_tables?: readonly string[];
+}
 
 async function awaitRun(step: StepContext, call: Call, on: Target, personal: boolean, requestId: unknown, after: unknown): Promise<Ending> {
   const operation = history(personal);
@@ -89,13 +108,13 @@ function completedRun(entry: JsonObject): boolean {
 }
 
 function finished(entry: JsonObject, tables: readonly string[]): Final {
-  return completed({ status: entry[settings.status_member] as string, ...(tables.length ? { full_tables: [...tables] } : {}) });
+  return completed({ status: entry[settings.status_member] as string, ...(tables.length ? { full_tables: [...tables] } : {}) } satisfies RefreshValues);
 }
 
 async function begin(call: Call, on: Target, personal: boolean, values: Readonly<Record<string, unknown>>, reported = true): Promise<Begun> {
   const start = operationFor(operations.start_refresh, personal);
   const answer = await write(call, start, slotValues(start, { ...on, ...values }));
-  if (!answer.ok && !reported && answer.document.http_status === settings.not_refreshable.refused_status) return { final: completed({ status: settings.not_refreshable.status }) };
+  if (!answer.ok && !reported && answer.document.http_status === settings.not_refreshable.refused_status) return { final: completed({ status: settings.not_refreshable.status } satisfies RefreshValues) };
   if (!answer.ok) return { final: answer.document.http_status === operationsConfig.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
   const response = answer.document.response;
   return { requestId: headerOf(isObject(response) ? response.headers : undefined) };
@@ -103,10 +122,10 @@ async function begin(call: Call, on: Target, personal: boolean, values: Readonly
 
 async function fullRefresh(step: StepContext, call: Call, on: Target, personal: boolean, tables: readonly string[], after: unknown): Promise<Final> {
   const words = operationsConfig.refresh_body.full;
-  await step.record({ full_after: after as JsonObject[string] });
+  await step.record({ full_after: after as JsonObject[string] } satisfies RefreshHandle);
   const begun = await begin(call, on, personal, { type: words.type, apply_policy: words.apply_policy, objects: tables.map((table) => ({ [words.table]: table })) });
   if ("final" in begun) return begun.final;
-  await step.record({ full_request_id: begun.requestId });
+  await step.record({ full_request_id: begun.requestId } satisfies RefreshHandle);
   const ending = await awaitRun(step, call, on, personal, begun.requestId, after);
   return "final" in ending ? ending.final : finished(ending.entry, tables);
 }
@@ -130,17 +149,17 @@ export async function refreshModel(step: StepContext): Promise<Final> {
     const personal = await isPersonal(call, on.workspace);
     const reported = await refreshable(call, on, personal);
     const last = reported ? await newestRefresh(call, on, personal) : null;
-    await step.record({ last_refresh_id: last as JsonObject[string] });
+    await step.record({ last_refresh_id: last as JsonObject[string] } satisfies RefreshHandle);
     const begun = await begin(call, on, personal, { notify: operationsConfig.refresh_body.notify }, reported);
     if ("final" in begun) return begun.final;
-    await step.record({ request_id: begun.requestId });
+    await step.record({ request_id: begun.requestId } satisfies RefreshHandle);
     const ending = await awaitRun(step, call, on, personal, begun.requestId, last);
     return "final" in ending ? ending.final : afterPlain(step, call, on, personal, tables, ending.entry);
   });
 }
 
 export async function settleRefresh(step: StepContext, ends: Ends): Promise<Final | Resume> {
-  const handle = step.handle();
+  const handle: RefreshHandle = step.handle();
   if (handle.last_refresh_id === undefined) return failed(ends.not_made);
   const on = target(step);
   const tables = await fullTables(step);

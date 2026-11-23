@@ -1,0 +1,12 @@
+{
+  "roots": ["packages", "scripts"],
+  "skippedFolders": ["node_modules", "dist", ".git", ".cache"],
+  "encoding": "utf8",
+  "parserSourceType": "module",
+  "parserPlugins": ["typescript"],
+  "messages": {
+    "comments": ["", ": code comments are forbidden"],
+    "clean": "Authored source is free of comments."
+  },
+  "lineBreak": "\n"
+}
