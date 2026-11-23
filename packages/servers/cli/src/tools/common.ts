@@ -5,6 +5,7 @@ import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues, type Columns } from "../operations/table.js";
 import { errors, refuse } from "../shared/errors.js";
 import { fileAnswer } from "../work/answers.js";
+import { toolsConfig } from "./config.js";
 import { failed, requireSubject, StepFailure, type StepContext } from "../work/steps.js";
 
 export type Target = {
@@ -32,6 +33,15 @@ export async function isPersonal(call: Call, workspace: string): Promise<boolean
   if (!answer.ok) failure(answer);
   const value = await body(answer);
   return isObject(value) && value[operationsConfig.personal.member] === operationsConfig.personal.value;
+}
+
+export async function refreshable(call: Call, on: Target, personal: boolean): Promise<boolean> {
+  const operation = operationFor(operations.read_model, personal);
+  const answer = await read(call, operation, slotValues(operation, on));
+  if (!answer.ok) failure(answer);
+  const model = await body(answer);
+  const refused = toolsConfig.refresh.not_refreshable;
+  return !(isObject(model) && model[refused.member] === refused.value);
 }
 
 export async function readFor(call: Call, columns: Columns, on: Target, extra: JsonObject = {}): Promise<Reply> {
