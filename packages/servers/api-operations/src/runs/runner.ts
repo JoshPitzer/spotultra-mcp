@@ -2383,7 +2383,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       } finally {
         if (signal.reason instanceof Cancelled && (!ended.includes(run.status) || run.status === "stopped")) endCancelled(run);
         stopped(run);
-        if (!(signal.reason instanceof Closing) || run.status !== "paused") await persist(run);
+        if (!(signal.reason instanceof Closing)) await persist(run);
       }
     });
   }

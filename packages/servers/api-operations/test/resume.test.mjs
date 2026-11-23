@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { corpusRuntime, json, signal } from "./support/corpus.mjs";
+import { context, corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { contractOf, guid, liveOperations, sample, setDotted } from "./support/generate.mjs";
 import { answerBody, fakeService } from "./support/service.mjs";
 import { executionConfig } from "@spotultra/server-core";
@@ -167,4 +167,36 @@ test("a write followed by a read that ends failed reports the code and message t
   }
   t.diagnostic(`failure reason reported: ${proven.join(", ")}`);
   assert.ok(proven.length > 0);
+});
+
+test("a write the service accepted, whose follow is cut by the caller's own cancellation, is in progress, not completed, for every write the corpus follows by a read", async (t) => {
+  const state = {};
+  const service = fakeService();
+  let controller = new AbortController();
+  const api = await corpusRuntime(t, async (url, init) => {
+    if (init.method !== "GET") return json(undefined, 202, { location: state.location, "retry-after": "1" });
+    controller.abort();
+    const body = await (await service(url, init)).json();
+    setDotted(body, state.path, state.value);
+    return json(body, 200, { "retry-after": "1" });
+  });
+  const proven = [];
+  for (const id of reconciled) {
+    const read = readOf(id);
+    if (read === undefined) continue;
+    const form = await operationHandlers.operation_form(api, { id });
+    const input = {};
+    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
+    const entry = api.catalog.entry(id);
+    const attempt = await api.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: input });
+    if (!("composed" in attempt)) continue;
+    Object.assign(state, { location: locationFor(read, input), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    controller = new AbortController();
+    const reply = await api.executor.invoker.send(attempt.composed, context, controller.signal, {});
+    if (!reply.sent) continue;
+    assert.equal(reply.status, "in_progress", `${id}: ${JSON.stringify(reply)}`);
+    proven.push(id);
+  }
+  t.diagnostic(`cut follows reported in progress: ${proven.join(", ")}`);
+  assert.ok(proven.length >= reconciled.length - 2, `${proven.length} of ${reconciled.length}`);
 });

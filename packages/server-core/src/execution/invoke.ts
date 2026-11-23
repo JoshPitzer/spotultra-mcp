@@ -80,7 +80,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     if (options.read_limits === undefined) return parts;
     return { ...parts, input: { ...parts.input, lifecycle: { ...parts.input.lifecycle, ...options.read_limits } } };
   }
-  function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext): InvocationOutcome {
+  function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext, signal?: AbortSignal): InvocationOutcome {
     const raw = errorDetails(error);
     const details = { ...raw, ...scopeAdvice(raw, observation.granted), ...appliedWrite(observation, raw) };
     const write = ticket.operation.entry.effect === "write";
@@ -88,6 +88,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     const httpStatus = typeof details.http_status === "number" ? details.http_status : undefined;
     let status: InvocationStatus;
     if (!sent) status = "refused";
+    else if (observation.successful_write_response && signal?.aborted === true) status = "in_progress";
     else if (observation.successful_write_response) status = httpStatus === contractsConfig.bounds.accepted_status ? "accepted" : "completed";
     else if (uncertainOutcome(write, observation, details)) status = "uncertain";
     else if (httpStatus === settings.throttled_status) status = "throttled";
@@ -127,7 +128,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
       await verifyLinkedDigests(ticket.linked, local.resolver);
       return await step(local, ticket, observation);
     } catch (error) {
-      return failure(local.input, ticket, observation, error, context);
+      return failure(local.input, ticket, observation, error, context, signal);
     } finally {
       await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
     }

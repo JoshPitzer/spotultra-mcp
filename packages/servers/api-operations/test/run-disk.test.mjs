@@ -408,3 +408,29 @@ test("a run whose holder is a process that has ended is taken up by the next pro
   const holder = JSON.parse(await readFile(join(root, started.run_id, disk.holder_file), "utf8"));
   assert.deepEqual([holder.pid, holder.instance === "ended"], [process.pid, false]);
 });
+
+test("a write whose follow was cut when the server ended, the service having accepted it, stops the run as uncertain after the restart and the run goes no further", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const send = invoker.send;
+  invoker.send = async (entry, as, cut) => {
+    if (entry.display?.body?.["path:reportId"] !== "m-0") return send(entry, as, cut);
+    await send(entry, as, cut);
+    await new Promise((resolve) => { if (cut.aborted) resolve(); else cut.addEventListener("abort", resolve, { once: true }); });
+    return { status: "in_progress", sent: true, http_status: 202, error: { code: "operation_cancelled" } };
+  };
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  await first.runner.idle();
+  const waiting = await first.call({ run_id: started.run_id, status: true });
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  while (!(await lines(root, started.run_id)).some((line) => line.event === disk.events.sending)) await new Promise((resolve) => setTimeout(resolve, 5));
+  await shutDown(first);
+  assert.equal((await record(root, started.run_id)).status, running);
+  invoker.send = send;
+  const second = await instance(root, invoker);
+  const stopped = await second.call({ run_id: started.run_id, status: true });
+  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
+  await second.runner.idle();
+  assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0"]);
+});
