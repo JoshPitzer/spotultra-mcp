@@ -210,7 +210,7 @@ test("a deploy whose long-running operation succeeded but whose result breaks it
 
 test("a schedule change with an unread reply is completed when the check reads back the schedule that was sent, with its file", async (t) => {
   const schedule = { days: ["Monday"], times: ["06:30"], enabled: true, localTimeZoneId: "UTC", notifyOption: "NoNotification" };
-  const fake = tenant({ "fabric/113": group, "power-bi/182": () => appliedUnread("power-bi/182"), "power-bi/181": () => json(bodyOf("power-bi/181", 200, schedule)) });
+  const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M", isRefreshable: true })), "power-bi/182": () => appliedUnread("power-bi/182"), "power-bi/181": () => json(bodyOf("power-bi/181", 200, schedule)) });
   const data = await dataFolder(t);
   const subject = project();
   const { call, settle } = await server(t, fake, data);

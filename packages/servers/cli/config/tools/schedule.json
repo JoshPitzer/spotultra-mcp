@@ -8,7 +8,10 @@
     "Friday",
     "Saturday"
   ],
-  "default_schedule": "refresh",
+  "kinds": {
+    "refreshable": "refresh",
+    "not_refreshable": "directquery"
+  },
   "default_time": "06:30",
   "default_days": [
     "Monday",

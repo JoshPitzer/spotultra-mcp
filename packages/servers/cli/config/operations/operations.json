@@ -434,8 +434,7 @@
     "type": "type",
     "time": "time",
     "timezone": "timezone",
-    "days": "days",
-    "schedule": "schedule"
+    "days": "days"
   },
   "report_url_member": "webUrl",
   "item_id_member": "id",

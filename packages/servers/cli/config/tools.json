@@ -959,7 +959,7 @@
     {
       "key": "read_refresh_schedule",
       "name": "read_refresh_schedule",
-      "description": "Read a semantic model's refresh schedule and save it as the model's refresh/schedule.json. schedule says which: refresh, the default, or directquery. Pass directquery for a model the service reports as not refreshable (isRefreshable false), which reads its data only in DirectQuery; every other model, Direct Lake included, uses refresh. The service refuses the schedule a model does not take. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Read a semantic model's refresh schedule and save it as the model's refresh/schedule.json. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule for a model the service reports as not refreshable (isRefreshable false), the refresh schedule for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it read. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call read_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1024,14 +1024,6 @@
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
             "description": "The semantic model's dataset GUID."
-          },
-          "schedule": {
-            "type": "string",
-            "enum": [
-              "refresh",
-              "directquery"
-            ],
-            "description": "Which schedule: refresh, the default, or directquery for a model the service reports as not refreshable (isRefreshable false). Every other model, Direct Lake included, uses refresh."
           }
         },
         "required": [
@@ -1050,7 +1042,7 @@
     {
       "key": "configure_refresh_schedule",
       "name": "configure_refresh_schedule",
-      "description": "Set a semantic model's refresh schedule to one time on the given days in a time zone, then read it back and save it as the model's refresh/schedule.json. time is HH:00 or HH:30 and defaults to 06:30; days default to Monday through Friday. schedule says which: refresh, the default, sets the refresh schedule, enabled; directquery sets the DirectQuery refresh schedule, which has no enabled setting. Pass directquery for a model the service reports as not refreshable (isRefreshable false), which reads its data only in DirectQuery; every other model, Direct Lake included, uses refresh. The service refuses the schedule a model does not take. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call schedule_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Set a semantic model's refresh schedule to one time on the given days in a time zone, then read it back and save it as the model's refresh/schedule.json. time is HH:00 or HH:30 and defaults to 06:30; days default to Monday through Friday. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule, which has no enabled setting, for a model the service reports as not refreshable (isRefreshable false); the refresh schedule, enabled, for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it set. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own: wait the wait_seconds it gives (at least 10 seconds), then call schedule_status with the same subject, run_id and step, and wait as long again before each further call, until it no longer replies running. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1145,14 +1137,6 @@
               ]
             },
             "description": "The days of the week. Defaults to Monday through Friday."
-          },
-          "schedule": {
-            "type": "string",
-            "enum": [
-              "refresh",
-              "directquery"
-            ],
-            "description": "Which schedule: refresh, the default, or directquery for a model the service reports as not refreshable (isRefreshable false). Every other model, Direct Lake included, uses refresh."
           }
         },
         "required": [

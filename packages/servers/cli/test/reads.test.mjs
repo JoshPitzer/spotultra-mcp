@@ -212,39 +212,56 @@ test("read_data_sources fails when the item's connections cannot be read after t
 
 const scheduleReads = { refresh: { workspace: "power-bi/181", personal: "power-bi/108" }, directquery: { workspace: "power-bi/175", personal: "power-bi/102" } };
 
-for (const [type, given] of [["refresh", "refresh"], ["refresh", undefined], ["directquery", "directquery"]]) {
+const modelReads = { workspace: "power-bi/164", personal: "power-bi/93" };
+const reported = (refreshable) => ({ id: model, name: "M", ...(refreshable === undefined ? {} : { isRefreshable: refreshable }) });
+
+for (const [type, refreshable] of [["refresh", true], ["refresh", undefined], ["directquery", false]]) {
   for (const personal of [false, true]) {
-    test(`read_refresh_schedule with ${given === undefined ? "no schedule" : `schedule ${given}`} reads and files the ${type} schedule in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
-      const reading = scheduleReads[type][personal ? "personal" : "workspace"];
+    test(`read_refresh_schedule reads the model and, with isRefreshable ${refreshable === undefined ? "absent" : refreshable}, reads and files the ${type} schedule in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+      const place = personal ? "personal" : "workspace";
+      const reading = scheduleReads[type][place];
       const others = Object.values(scheduleReads).flatMap((entry) => Object.values(entry)).filter((id) => id !== reading);
       const answered = { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" };
       const fake = tenant({
         "fabric/113": () => json(group(personal)),
+        [modelReads[place]]: () => json(bodyOf(modelReads[place], 200, reported(refreshable))),
         [reading]: () => json(bodyOf(reading, 200, answered)),
         ...Object.fromEntries(others.map((id) => [id, () => json({ error: { code: "InvalidRequest", message: "not this schedule" } }, 400)])),
       });
       const { call, settle, data } = await server(t, fake);
       const subject = project();
-      const args = { subject, workspace, item: model, ...(given === undefined ? {} : { schedule: given }) };
+      const args = { subject, workspace, item: model };
       const done = await settle(await call("read_refresh_schedule", args), args);
       assert.equal(done.status, "completed", JSON.stringify(done));
+      assert.deepEqual(done.values, { schedule: type });
       const root = projectAnswers(data, subject);
       assert.deepEqual(done.files, [join(root, "run", "001", "refresh", "schedule.json")]);
       assert.deepEqual((await readJson(join(root, model, "refresh", "schedule.json"))).answer, answered);
+      assert.equal(fake.of(modelReads[place]).length, 1);
       assert.equal(fake.of(reading).length, 1);
       assert.deepEqual(fake.calls.filter((made) => others.includes(made.id)), []);
     });
   }
 }
 
-test("a read_refresh_schedule step whose read was interrupted is read again from the schedule the step names", async (t) => {
-  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/175": () => json(bodyOf("power-bi/175", 200, { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" })), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
+test("read_refresh_schedule refuses a schedule argument at its input schema and sends nothing", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)) });
+  const { client } = await server(t, fake);
+  const refused = await client.callTool({ name: "read_refresh_schedule", arguments: { subject: project(), workspace, item: model, schedule: "directquery" } });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /schedule/);
+  assert.equal(fake.calls.length, 0);
+});
+
+test("a read_refresh_schedule step whose read was interrupted is read again, choosing the schedule from the model", async (t) => {
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, reported(false))), "power-bi/175": () => json(bodyOf("power-bi/175", 200, { days: ["Tuesday"], times: ["05:00"], localTimeZoneId: "UTC" })), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model, schedule: "directquery" }, status_tool: "read_status", wait_seconds: 10 } } });
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "read_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model }, status_tool: "read_status", wait_seconds: 10 } } });
   const { call, settle } = await server(t, fake, data);
   const done = await settle(await call("read_status", { subject, run_id: "run-1", step: 1 }), { subject });
   assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { schedule: "directquery" });
   assert.equal(fake.of("power-bi/175").length, 1);
   assert.equal(fake.of("power-bi/181").length, 0);
 });

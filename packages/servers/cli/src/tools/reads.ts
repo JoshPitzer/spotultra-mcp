@@ -8,7 +8,6 @@ import { failureOf } from "../operations/call.js";
 import { fileFailure, fileItem, guidArgument, readFor, target } from "./common.js";
 import { operationsConfig } from "../operations/config.js";
 import { toolsConfig } from "./config.js";
-import { scheduleRolesOf } from "./schedule.js";
 
 export async function readWorkspace(step: StepContext): Promise<Final> {
   const workspace = guidArgument(step, operationsConfig.arguments.workspace);
@@ -69,6 +68,5 @@ export async function readDataSources(step: StepContext): Promise<Final> {
   });
 }
 export const readRefreshHistory = itemRead(() => operations.refresh_history, places.history, true, () => ({ top: toolsConfig.refresh.history_top }));
-export const readRefreshSchedule = itemRead((step) => scheduleRolesOf(step.args).read, places.schedule, false);
 export const readModel = itemRead(() => operations.read_model, places.model, false);
 export const readReport = itemRead(() => operations.read_report, places.report, false);

@@ -279,7 +279,7 @@ test("run_queries refuses an answer location that leaves the queries folder", as
 
 test("configure_refresh_schedule refuses a time that is not on the hour or half hour, and otherwise sets and reads back the schedule", async (t) => {
   const schedule = { days: ["Monday", "Friday"], times: ["07:30"], enabled: true, localTimeZoneId: "UTC", notifyOption: "NoNotification" };
-  const fake = tenant({ "fabric/113": group, "power-bi/182": () => json(undefined, 200), "power-bi/181": () => json(bodyOf("power-bi/181", 200, schedule)) });
+  const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M", isRefreshable: true })), "power-bi/182": () => json(undefined, 200), "power-bi/181": () => json(bodyOf("power-bi/181", 200, schedule)) });
   const { call, settle } = await server(t, fake);
   const subject = project();
   const refused = await call("configure_refresh_schedule", { subject, workspace, item: model, time: "07:15", timezone: "UTC" });
@@ -296,32 +296,46 @@ const schedules = {
   directquery: { workspace: ["power-bi/176", "power-bi/175"], personal: ["power-bi/103", "power-bi/102"], sent: { days: ["Monday", "Friday"], times: ["07:30"], localTimeZoneId: "UTC" } },
 };
 
-for (const [type, given] of [["refresh", "refresh"], ["refresh", undefined], ["directquery", "directquery"]]) {
+const modelReads = { workspace: "power-bi/164", personal: "power-bi/93" };
+
+for (const [type, refreshable] of [["refresh", true], ["refresh", undefined], ["directquery", false]]) {
   for (const personal of [false, true]) {
-    test(`configure_refresh_schedule with ${given === undefined ? "no schedule" : `schedule ${given}`} sets and reads back the ${type} schedule in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
-      const [setting, reading] = schedules[type][personal ? "personal" : "workspace"];
+    test(`configure_refresh_schedule reads the model and, with isRefreshable ${refreshable === undefined ? "absent" : refreshable}, sets and reads back the ${type} schedule in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+      const place = personal ? "personal" : "workspace";
+      const [setting, reading] = schedules[type][place];
       const others = Object.values(schedules).flatMap((entry) => [...entry.workspace, ...entry.personal]).filter((id) => id !== setting && id !== reading);
       const answered = schedules[type].sent;
       const fake = tenant({
         "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: personal ? "My workspace" : "Sales", type: personal ? "Personal" : "Workspace" })),
+        [modelReads[place]]: () => json(bodyOf(modelReads[place], 200, { id: model, name: "M", ...(refreshable === undefined ? {} : { isRefreshable: refreshable }) })),
         [setting]: () => json(undefined, 200),
         [reading]: () => json(bodyOf(reading, 200, answered)),
         ...Object.fromEntries(others.map((id) => [id, () => json({ error: { code: "InvalidRequest", message: "not this schedule" } }, 400)])),
       });
       const { call, settle, data } = await server(t, fake);
       const subject = project();
-      const args = { subject, workspace, item: model, time: "07:30", timezone: "UTC", days: ["Monday", "Friday"], ...(given === undefined ? {} : { schedule: given }) };
+      const args = { subject, workspace, item: model, time: "07:30", timezone: "UTC", days: ["Monday", "Friday"] };
       const done = await settle(await call("configure_refresh_schedule", args), args);
       assert.equal(done.status, "completed", JSON.stringify(done));
+      assert.deepEqual(done.values, { schedule: type });
       assert.deepEqual(fake.of(setting).map((made) => made.body.value), [schedules[type].sent]);
       assert.equal(fake.of(reading).length, 1);
       assert.deepEqual(fake.calls.filter((made) => others.includes(made.id)), []);
       assert.deepEqual(done.handle.sent_schedule, schedules[type].sent);
-      assert.equal(done.handle.schedule, given);
+      assert.equal(done.handle.schedule_kind, type);
       assert.deepEqual((await readJson(join(projectAnswers(data, subject), model, "refresh", "schedule.json"))).answer, answered);
     });
   }
 }
+
+test("configure_refresh_schedule refuses a schedule argument at its input schema and sends nothing", async (t) => {
+  const fake = tenant({ "fabric/113": group });
+  const { client } = await server(t, fake);
+  const refused = await client.callTool({ name: "configure_refresh_schedule", arguments: { subject: project(), workspace, item: model, time: "07:30", timezone: "UTC", schedule: "refresh" } });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /schedule/);
+  assert.equal(fake.calls.length, 0);
+});
 
 test("a DirectQuery schedule change whose work was interrupted is settled from the DirectQuery schedule, and nothing is sent", async (t) => {
   const sent = schedules.directquery.sent;
@@ -329,10 +343,11 @@ test("a DirectQuery schedule change whose work was interrupted is settled from t
     const fake = tenant({ "fabric/113": group, "power-bi/175": () => json(bodyOf("power-bi/175", 200, answered)), "power-bi/176": () => json(undefined, 200), "power-bi/181": () => json({ error: { code: "UnsupportedMediaType", message: "not this schedule" } }, 415) });
     const data = await dataFolder(t);
     const subject = project();
-    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "configure_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model, timezone: "UTC", days: ["Monday", "Friday"], time: "07:30", schedule: "directquery", sent_schedule: sent }, status_tool: "schedule_status", wait_seconds: 10 } } });
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "configure_refresh_schedule", status: "running", files: [], values: {}, handle: { workspace, item: model, timezone: "UTC", days: ["Monday", "Friday"], time: "07:30", schedule_kind: "directquery", sent_schedule: sent }, status_tool: "schedule_status", wait_seconds: 10 } } });
     const { call } = await server(t, fake, data);
     const settled = await call("schedule_status", { subject, run_id: "run-1", step: 1 });
     assert.equal(settled.status, expected, JSON.stringify(settled));
+    if (expected === "completed") assert.deepEqual(settled.values, { schedule: "directquery" });
     if (expected === "failed") assert.equal(settled.error.code, errors.change_not_made.code);
     assert.equal(fake.of("power-bi/175").length, 1);
     assert.equal(fake.of("power-bi/176").length, 0);

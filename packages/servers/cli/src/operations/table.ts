@@ -54,10 +54,13 @@ export function deployRoles(type: string): { readonly create: Columns; readonly 
   return { create: operations[roles.create as keyof typeof operations], update: operations[roles.update as keyof typeof operations] };
 }
 
-export function scheduleRoles(type: string): { readonly read: Columns; readonly write: Columns } | undefined {
-  if (!Object.hasOwn(operationsConfig.schedules, type)) return undefined;
-  const roles = operationsConfig.schedules[type as ScheduleType];
+export function rolesFor(type: ScheduleType): { readonly read: Columns; readonly write: Columns } {
+  const roles = operationsConfig.schedules[type];
   return { read: operations[roles.read as keyof typeof operations], write: operations[roles.write as keyof typeof operations] };
+}
+
+export function scheduleRoles(type: string): { readonly read: Columns; readonly write: Columns } | undefined {
+  return Object.hasOwn(operationsConfig.schedules, type) ? rolesFor(type as ScheduleType) : undefined;
 }
 
 export function slotValues(operation: ConfiguredOperation, given: Readonly<Record<string, unknown>>): Record<string, unknown> {
