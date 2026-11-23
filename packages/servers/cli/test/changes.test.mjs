@@ -142,15 +142,16 @@ test("refresh_model reads the model, and for a model reported refreshable record
 });
 
 for (const personal of [false, true]) {
-  test(`refresh_model sends no refresh, files no run and completes with NotRefreshable for a model reported not refreshable, in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
-    const reading = personal ? "power-bi/93" : "power-bi/164";
+  const ids = personal ? { read: "power-bi/93", history: "power-bi/110", start: "power-bi/111" } : { read: "power-bi/164", history: "power-bi/183", start: "power-bi/184" };
+  const group = () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: personal ? "My workspace" : "Sales", type: personal ? "Personal" : "Workspace" }));
+  const unrefreshable = () => json(bodyOf(ids.read, 200, { id: model, name: "Sales model", isRefreshable: false }));
+
+  test(`refresh_model sends the refresh of a model reported not refreshable without reading its history first, and completes with NotRefreshable when the service refuses it as not a model-based dataset, in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
     const fake = tenant({
-      "fabric/113": () => json(bodyOf("fabric/113", 200, { id: workspace, displayName: personal ? "My workspace" : "Sales", type: personal ? "Personal" : "Workspace" })),
-      [reading]: () => json(bodyOf(reading, 200, { id: model, name: "Sales model", isRefreshable: false })),
-      "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })),
-      "power-bi/110": () => json(bodyOf("power-bi/110", 200, { value: [] })),
-      "power-bi/184": () => json(undefined, 202, { "x-ms-request-id": "req-9" }),
-      "power-bi/111": () => json(undefined, 202, { "x-ms-request-id": "req-9" }),
+      "fabric/113": group,
+      [ids.read]: unrefreshable,
+      [ids.history]: () => json({ error: { code: "InvalidRequest", message: "This API can only be called on a Model-based dataset" } }, 415),
+      [ids.start]: () => json({ error: { code: "InvalidRequest", message: "Invalid dataset. This API can only be called on a Model-based dataset" } }, 415),
     });
     const { call, settle, data } = await server(t, fake);
     const subject = project();
@@ -159,11 +160,41 @@ for (const personal of [false, true]) {
     assert.equal(done.status, "completed", JSON.stringify(done));
     assert.deepEqual(done.values, { status: "NotRefreshable" });
     assert.deepEqual(done.files, []);
-    assert.equal(done.handle.last_refresh_id, undefined);
-    assert.deepEqual(fake.calls.map((made) => made.id), ["fabric/113", reading]);
+    assert.equal(done.handle.last_refresh_id, null);
+    assert.deepEqual(fake.calls.map((made) => made.id), ["fabric/113", ids.read, ids.start]);
     await assert.rejects(readdir(join(projectAnswers(data, subject), model, "refresh")), { code: "ENOENT" });
   });
+
+  test(`refresh_model refreshes a model reported not refreshable when the service accepts the refresh, as it does for a Direct Lake table it must frame, in ${personal ? "the personal" : "a team"} workspace`, async (t) => {
+    let started = false;
+    const entry = (id, status, requestId, refreshType) => ({ id, status, requestId, refreshType, startTime: "2026-01-01T10:00:00Z" });
+    const fake = tenant({
+      "fabric/113": group,
+      [ids.read]: unrefreshable,
+      [ids.history]: () => json(bodyOf(ids.history, 200, { value: started ? [entry(9, "Completed", "framing", "DirectLakeFraming"), entry(8, "Completed", "req-dl", "ViaApi")] : [] })),
+      [ids.start]: () => { started = true; return json(undefined, 202, { "x-ms-request-id": "req-dl" }); },
+    });
+    const { call, settle, data } = await server(t, fake);
+    const subject = project();
+    const args = { subject, workspace, item: model };
+    const done = await settle(await call("refresh_model", args), args);
+    assert.equal(done.status, "completed", JSON.stringify(done));
+    assert.deepEqual(done.values, { status: "Completed" });
+    assert.equal(done.handle.last_refresh_id, null);
+    assert.equal(done.handle.request_id, "req-dl");
+    const run = await readJson(join(projectAnswers(data, subject), model, "refresh", "runs", "8.json"));
+    assert.deepEqual(run.answer, { status: "Completed", id: 8, requestId: "req-dl", error: null });
+    assert.deepEqual(fake.of(ids.start).map((made) => made.body), [{ notifyOption: "NoNotification" }]);
+  });
 }
+
+test("a refresh refused with 415 for a model reported refreshable is a failure, not NotRefreshable", async (t) => {
+  const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M", isRefreshable: true })), "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })), "power-bi/184": () => json({ error: { code: "InvalidRequest", message: "unsupported" } }, 415) });
+  const { call, settle } = await server(t, fake);
+  const args = { subject: project(), workspace, item: model };
+  const done = await settle(await call("refresh_model", args), args);
+  assert.equal(done.status, "failed", JSON.stringify(done));
+});
 
 test("a refresh start answered 429 is the daily refresh limit", async (t) => {
   const fake = tenant({ "fabric/113": group, "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "M" })), "power-bi/183": () => json(bodyOf("power-bi/183", 200, { value: [] })), "power-bi/184": () => json({ error: { code: "TooManyRequests" } }, 429) });

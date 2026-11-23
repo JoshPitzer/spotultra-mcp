@@ -92,9 +92,10 @@ function finished(entry: JsonObject, tables: readonly string[]): Final {
   return completed({ status: entry[settings.status_member] as string, ...(tables.length ? { full_tables: [...tables] } : {}) });
 }
 
-async function begin(call: Call, on: Target, personal: boolean, values: Readonly<Record<string, unknown>>): Promise<Begun> {
+async function begin(call: Call, on: Target, personal: boolean, values: Readonly<Record<string, unknown>>, reported = true): Promise<Begun> {
   const start = operationFor(operations.start_refresh, personal);
   const answer = await write(call, start, slotValues(start, { ...on, ...values }));
+  if (!answer.ok && !reported && answer.document.http_status === settings.not_refreshable.refused_status) return { final: completed({ status: settings.not_refreshable.status }) };
   if (!answer.ok) return { final: answer.document.http_status === operationsConfig.daily_refresh_limit_status ? failed(stepError(errors.daily_refresh_limit)) : endOf(answer) };
   const response = answer.document.response;
   return { requestId: headerOf(isObject(response) ? response.headers : undefined) };
@@ -115,18 +116,22 @@ async function afterPlain(step: StepContext, call: Call, on: Target, personal: b
   return fullRefresh(step, call, on, personal, tables, idOf(entry));
 }
 
+async function newestRefresh(call: Call, on: Target, personal: boolean): Promise<unknown> {
+  const latest = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.latest_top }));
+  if (!latest.ok) failure(latest);
+  const newest = (await list(latest)).find(isObject);
+  return newest === undefined ? null : idOf(newest) ?? null;
+}
+
 export async function refreshModel(step: StepContext): Promise<Final> {
   const on = target(step);
   const tables = await fullTables(step);
   return withCall(step.environment, undefined, async (call) => {
     const personal = await isPersonal(call, on.workspace);
-    if (!await refreshable(call, on, personal)) return completed({ status: settings.not_refreshable.status });
-    const latest = await read(call, history(personal), slotValues(history(personal), { ...on, top: settings.latest_top }));
-    if (!latest.ok) failure(latest);
-    const newest = (await list(latest)).find(isObject);
-    const last = newest === undefined ? null : idOf(newest) ?? null;
+    const reported = await refreshable(call, on, personal);
+    const last = reported ? await newestRefresh(call, on, personal) : null;
     await step.record({ last_refresh_id: last as JsonObject[string] });
-    const begun = await begin(call, on, personal, { notify: operationsConfig.refresh_body.notify });
+    const begun = await begin(call, on, personal, { notify: operationsConfig.refresh_body.notify }, reported);
     if ("final" in begun) return begun.final;
     await step.record({ request_id: begun.requestId });
     const ending = await awaitRun(step, call, on, personal, begun.requestId, last);

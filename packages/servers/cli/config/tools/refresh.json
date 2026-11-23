@@ -15,6 +15,7 @@
   "not_refreshable": {
     "member": "isRefreshable",
     "value": false,
-    "status": "NotRefreshable"
+    "status": "NotRefreshable",
+    "refused_status": 415
   }
 }

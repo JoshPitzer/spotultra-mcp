@@ -48,3 +48,15 @@ Asked in the development tenant on 2026-11-22:
 - For the Spotultra CLI, `NotRefreshable` arrives as `values.status` of a completed `refresh_model` step, where `Completed` arrives for a refresh, and `schedule` is one more argument a schedule step may give.
 - The gateway's `servers/cli` topic names `schedule` and `NotRefreshable`.
 - `packages/servers/cli/test/changes.test.mjs` covers a model reported refreshable, a model reported not refreshable in a workspace and in My workspace (nothing sent, no run filed), both schedules set and read back with each value of `schedule` and with none, in a workspace and in My workspace, and an interrupted DirectQuery schedule change settled from the DirectQuery schedule. `reads.test.mjs` covers both schedules read in each kind of workspace, an interrupted DirectQuery schedule read made again, a data-source list that fails while the item's connections are read and filed in each kind of workspace, and both reads failing. The tests use a fake tenant; the change has not been run against the tenant.
+
+## Amended 2026-11-23: a model reported not refreshable is still sent its refresh
+
+Point 1 sent nothing to a model whose `isRefreshable` is `false`. In the development tenant (Developer 6, R7 in the shared notes), a model with a Direct Lake on OneLake table and a DirectQuery table reported `isRefreshable` `false`. So `refresh_model` sent nothing, the Direct Lake table was never framed, and every query on it failed ("Cannot find table"). A refresh sent directly was accepted (202), ended `Completed`, and then every table answered. A model of DirectQuery tables only refuses the refresh, and its refresh-history read, with 415 ("This API can only be called on a Model-based dataset").
+
+Point 1 now reads:
+- When the model reports `isRefreshable` `false`, `refresh_model` reads no refresh history first. It records `last_refresh_id` as `null` and sends the refresh.
+- If the service refuses it with the status `not_refreshable.refused_status` (415), nothing is filed and the step is `completed` with `values.status` `NotRefreshable`, as before.
+- If the service accepts it, the step waits for it like any refresh. It finds the run by its `x-ms-request-id`, which also keeps it apart from the `DirectLakeFraming` entries the service writes on its own. It files the run and ends with its status.
+- A 415 for a model reported refreshable is a failure, as any refusal is.
+
+The tests in `changes.test.mjs` cover both answers, in a workspace and in My workspace.
