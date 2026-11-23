@@ -52,6 +52,41 @@ test("deploy_item creates the item from the parts given in the call as a long-ru
   assert.deepEqual(await readdir(join(data.downloads, "_raw")), []);
 });
 
+test("deploy_item sends parts larger than the executor's limit on one value, staged as files and removed when the work ends", async (t) => {
+  const fake = tenant({ "fabric/581": accepted, ...lro(["Succeeded"]) });
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const large = Buffer.alloc(3 * 1024 * 1024, "model Model\n").toString("base64");
+  const big = [{ path: "definition/model.tmdl", payload: large, payloadType: "InlineBase64" }, { path: "StaticResources/Shared Resources/Logo (1).png", payload: inline("png"), payloadType: "InlineBase64" }];
+  const args = { subject, workspace, type: "SemanticModel", display_name: "Large model", parts: big, step: 1 };
+  const done = await settle(await call("deploy_item", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done).slice(0, 2000));
+  assert.deepEqual(fake.of("fabric/581")[0].body.definition.parts, big);
+  assert.deepEqual(await readdir(join(data.downloads, "_raw")), []);
+});
+
+for (const [name, change, input] of [
+  ["a new item without display_name", (args) => { delete args.display_name; }, "display_name"],
+  ["a part that is not base64", (args) => { args.parts = [{ ...parts[0], payload: "not base64!" }]; }, "parts"],
+  ["a part whose path leaves the definition", (args) => { args.parts = [{ ...parts[0], path: "../outside.json" }]; }, "parts"],
+]) {
+  test(`deploy_item refuses ${name} before the run starts, and sends and records nothing`, async (t) => {
+    const fake = tenant({ "fabric/581": accepted });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-0", steps: {} });
+    const { call } = await server(t, fake, data);
+    const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", parts, step: 1 };
+    change(args);
+    const refused = await call("deploy_item", args);
+    assert.equal(refused.error.code, errors.input_invalid.code, JSON.stringify(refused));
+    assert.ok(refused.error.message.includes(input), refused.error.message);
+    assert.equal(fake.calls.length, 0);
+    assert.deepEqual(await readJson(join(projectAnswers(data, subject), "outcome.json")), { run_id: "run-0", steps: {} });
+  });
+}
+
 test("a deploy whose work was interrupted after the tenant accepted it is settled from the operation's state and is never sent again", async (t) => {
   const fake = tenant({ "fabric/581": accepted, ...lro(["Succeeded"]) });
   const data = await dataFolder(t);

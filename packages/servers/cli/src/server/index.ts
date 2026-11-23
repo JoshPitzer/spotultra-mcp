@@ -1,6 +1,7 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
 import { operationsConfig } from "../operations/config.js";
+import { outcomesConfig } from "../outcomes/config.js";
 import type { Entry } from "../outcomes/store.js";
 import { createCliRuntime, type CliRuntime } from "../runtime.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
@@ -27,6 +28,13 @@ function errorResult(error: unknown): JsonObject {
 
 function argumentsOf(entry: Entry): JsonObject {
   return Object.fromEntries(Object.entries(entry.handle).filter(([key]) => argumentNames.includes(key)));
+}
+
+function schemaOf(schema: JsonObject): JsonObject {
+  const properties = schema.properties;
+  const hold = isObject(properties) ? properties[outcomesConfig.controls.hold_seconds] : undefined;
+  if (!isObject(properties) || !isObject(hold)) return schema;
+  return { ...schema, properties: { ...properties, [outcomesConfig.controls.hold_seconds]: { ...hold, ...outcomesConfig.hold_seconds } } };
 }
 
 function recorded(args: JsonObject): JsonObject {
@@ -62,7 +70,7 @@ export function createCliServer(runtime: CliRuntime): McpServer {
   for (const tool of tools) {
     server.registerTool(tool.name, {
       description: tool.description,
-      inputSchema: fromJsonSchema<JsonObject>(tool.input_schema as JsonObject),
+      inputSchema: fromJsonSchema<JsonObject>(schemaOf(tool.input_schema as JsonObject)),
       annotations: tool.annotations,
     }, async (request, context) => {
       try {

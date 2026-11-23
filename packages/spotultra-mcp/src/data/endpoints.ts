@@ -1,5 +1,6 @@
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { configurationConfig } from "../configuration/config.js";
 import { writePrivateJson } from "../configuration/files.js";
 import type { RuntimeSettings } from "../configuration/types.js";
 import type { DataLayoutSettings } from "./setup.js";
@@ -17,9 +18,15 @@ export function endpointFolder(dataRoot: string, data: DataLayoutSettings, serve
   return join(dataRoot, data.endpoints_directory, server);
 }
 
+const files = configurationConfig.files;
+const pendingEnd = files.name_separator + files.pending_suffix;
+
 function processOf(name: string, settings: DirectSettings): number | undefined {
-  if (!name.endsWith(settings.file_extension)) return undefined;
-  const stem = name.slice(0, -settings.file_extension.length);
+  const at = name.indexOf(settings.file_extension);
+  if (at <= 0) return undefined;
+  const rest = name.slice(at + settings.file_extension.length);
+  if (rest !== "" && !(rest.startsWith(files.name_separator) && rest.endsWith(pendingEnd))) return undefined;
+  const stem = name.slice(0, at);
   const pid = Number(stem);
   return Number.isSafeInteger(pid) && pid > 0 && String(pid) === stem ? pid : undefined;
 }

@@ -69,6 +69,11 @@ export function relativePath(text: string): readonly string[] {
   return text.split(layout.path_separator);
 }
 
+export function plainSegments(text: string): readonly string[] | undefined {
+  const segments = relativePath(text);
+  return segments.every((segment) => segment.length > 0 && segment !== shared.paths.current_segment && segment !== shared.paths.parent_segment) ? segments : undefined;
+}
+
 export function answerKey(inStep: readonly string[]): string {
   return inStep.join(layout.path_separator);
 }

@@ -78,7 +78,8 @@ function stepNumber(value: unknown): number {
 
 function holdSeconds(value: unknown): number | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) refuse(errors.input_invalid, controls.hold_seconds);
+  const bounds = outcomesConfig.hold_seconds;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < bounds.minimum || value > bounds.maximum) refuse(errors.input_invalid, controls.hold_seconds);
   return value;
 }
 

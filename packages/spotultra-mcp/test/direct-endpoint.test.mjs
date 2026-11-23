@@ -115,17 +115,19 @@ test("a direct endpoint whose server cannot start refuses each call with the sta
   assert.equal(learn.items[0].server_id, "microsoft/learn");
 });
 
-test("an endpoint file left by a process that has ended is removed when the application opens its own, and a live process's file is kept", async (t) => {
+test("an endpoint file or temporary file left by a process that has ended is removed when the application opens its own, and a live process's files are kept", async (t) => {
   const configuration = await configured(t);
   const folder = folderOf(configuration);
   await mkdir(folder, { recursive: true });
   const dead = await deadProcess();
   const stale = `${dead}${extension}`;
   const live = `${process.ppid}${extension}`;
+  const stalePending = `${dead}${extension}.0b2c1f3e-1111-4222-8333-444455556666.pending`;
+  const livePending = `${process.ppid}${extension}.0b2c1f3e-1111-4222-8333-444455556667.pending`;
   const other = "notes.txt";
-  for (const name of [stale, live, other]) await writeFile(join(folder, name), "{}");
+  for (const name of [stale, stalePending, live, livePending, other]) await writeFile(join(folder, name), "{}");
   await started(t, configuration);
-  assert.deepEqual((await readdir(folder)).sort(), [live, `${process.pid}${extension}`, other].sort());
+  assert.deepEqual((await readdir(folder)).sort(), [live, livePending, `${process.pid}${extension}`, other].sort());
 });
 
 test("no direct endpoint is opened when spotultra-data is not ready or the CLI server is turned off", async (t) => {

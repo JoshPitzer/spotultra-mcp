@@ -390,7 +390,9 @@
     "path": "path",
     "payload": "payload",
     "payload_type": "payloadType",
-    "inline": "InlineBase64"
+    "inline": "InlineBase64",
+    "file": "file",
+    "encoding": "base64"
   },
   "refresh_body": {
     "notify": "NoNotification",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, context, dataFolder, errors, guid, json, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
+import { bodyOf, context, dataFolder, errors, guid, json, outcome, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -307,7 +307,18 @@ test("a status call whose hold ends while the step still runs replies running, a
   assert.equal((await settle(first, { subject })).status, "completed");
 });
 
-for (const hold of [0, 61, 1.5]) {
+test("every status tool states the hold_seconds bounds of the outcome configuration", async (t) => {
+  const { client } = await server(t, tenant({}));
+  const statusTools = new Set(tools.filter((tool) => tool.status_tool !== undefined).map((tool) => tool.status_tool));
+  const listed = (await client.listTools()).tools.filter((tool) => statusTools.has(tool.name));
+  assert.equal(listed.length, statusTools.size);
+  for (const tool of listed) {
+    const hold = tool.inputSchema.properties.hold_seconds;
+    assert.deepEqual([hold.minimum, hold.maximum], [outcome.hold_seconds.minimum, outcome.hold_seconds.maximum], tool.name);
+  }
+});
+
+for (const hold of [outcome.hold_seconds.minimum - 1, outcome.hold_seconds.maximum + 1, 1.5]) {
   test(`a status tool refuses hold_seconds ${hold} at its input schema`, async (t) => {
     const { client } = await server(t, tenant({}));
     const refused = await client.callTool({ name: "read_status", arguments: { subject: project(), run_id: "run-1", step: 1, hold_seconds: hold } });

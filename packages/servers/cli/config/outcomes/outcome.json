@@ -15,5 +15,9 @@
     "step": "step",
     "hold_seconds": "hold_seconds"
   },
-  "second_ms": 1000
+  "second_ms": 1000,
+  "hold_seconds": {
+    "minimum": 1,
+    "maximum": 60
+  }
 }
