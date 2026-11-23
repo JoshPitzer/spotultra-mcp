@@ -278,6 +278,7 @@ test("while a run works, a record not yet reached is not_started and the record 
   }
   assert.deepEqual(working.items.map((item) => item.outcomes.g1), ["completed", "in_progress", "not_started"]);
   assert.equal(JSON.stringify(working).includes("awaiting_confirmation"), false);
+  assert.deepEqual(working.counts.steps.g1, { completed: 1, in_progress: 1, not_started: 1 });
   held.open();
   await runner.idle();
   const read = await stageRun({ "fabric/45": () => completed({ ok: true }, { result: { response: { ok: true } } }) });
@@ -314,4 +315,19 @@ test("a cancel that arrives while the run waits to follow an operation releases 
   assert.equal(JSON.stringify(items).includes("awaiting_confirmation"), false);
   assert.match(JSON.stringify(items.items[1]), /cancelled/u);
   assert.deepEqual(deleted(invoker), ["m-0"]);
+});
+
+test("a record whose step failed carries the service's code and message in read items as well as in not_completed", async () => {
+  const failed = { status: "failed", sent: true, http_status: 200, result: { operation_error: { error_code: "InvalidRequest", error_message: "Notebook content is empty" } } };
+  const { runner, start, call } = setup({ handlers: { "power-bi/12": (values) => values["path:reportId"] === "m-1" ? failed : completed(null) } });
+  const started = await start();
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  await runner.idle();
+  const done = await call({ run_id: started.run_id, status: true });
+  assert.equal(done.status, "failed");
+  assert.equal(done.not_completed[0].failures[0].error_code, "InvalidRequest");
+  const items = await call({ run_id: started.run_id, read: { items: true } });
+  assert.deepEqual(items.items[1].failures, [{ step: "g1", http_status: 200, error_code: "InvalidRequest", error_message: "Notebook content is empty" }]);
 });

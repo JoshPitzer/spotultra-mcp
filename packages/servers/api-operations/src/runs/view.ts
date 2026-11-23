@@ -26,7 +26,8 @@ const recordTargets = new WeakMap<RecordRun, Targets>();
 const unnamedSummaries = new WeakMap<Selection, JsonObject>();
 
 interface RecordProgress {
-  readonly terminal: boolean;
+  readonly basis: string;
+  flight?: RunItem;
   readonly counts: Record<string, number>;
   readonly targets: Record<string, number>;
   readonly steps: Record<string, Record<string, number>>;
@@ -291,6 +292,7 @@ function itemView(run: RunState, item: RunItem, targets: Targets, reads?: Readon
   const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
   const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
   const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
+  const failures = reasons(item);
   const answered = [...item.steps.entries()].flatMap(([step, result]) => {
     const response = result.result?.response;
     const headers = isObject(response) && isObject(response.headers) ? response.headers : {};
@@ -300,7 +302,7 @@ function itemView(run: RunState, item: RunItem, targets: Targets, reads?: Readon
   return {
     ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
     ...(reads?.get(item) === undefined ? {} : { reads: reads.get(item)! }),
-    ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(answered.length ? { accepted: answered } : {}),
+    ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(failures.length ? { failures } : {}), ...(answered.length ? { accepted: answered } : {}),
   };
 }
 
@@ -344,12 +346,18 @@ function countBy(counts: Record<string, number>, outcome: string, change: number
 }
 
 function recordProgressView(run: RunState, items: readonly RunItem[], targets: Targets, stage: RecordRun): JsonObject {
-  const terminal = run.status === "stopped" || run.status === "failed";
+  const basis = run.status;
   const held = recordProgress.get(stage);
-  const current: RecordProgress = held !== undefined && held.terminal === terminal ? held : {
-    terminal, counts: {}, targets: {}, steps: {}, previous: new Map(), unfinished: new Set(),
+  const current: RecordProgress = held !== undefined && held.basis === basis ? held : {
+    basis, counts: {}, targets: {}, steps: {}, previous: new Map(), unfinished: new Set(),
   };
-  for (const item of current === held ? stage.changedItems : items) {
+  const changed = new Set(current === held ? stage.changedItems : items);
+  const flight = run.in_flight !== undefined && run.in_flight.item !== run.once ? run.in_flight.item : undefined;
+  if (current.flight !== undefined) changed.add(current.flight);
+  if (flight !== undefined) changed.add(flight);
+  if (flight === undefined) delete current.flight;
+  else current.flight = flight;
+  for (const item of changed) {
     const outcomes = itemOutcomes(run, item);
     const state = recordState(outcomes);
     const before = current.previous.get(item);
