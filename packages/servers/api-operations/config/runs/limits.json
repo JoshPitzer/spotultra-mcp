@@ -72,6 +72,8 @@
   "records_changed_reason": "records_changed",
   "uncertain_reason": "uncertain",
   "restarted_reason": "restarted",
+  "paused_reason": "paused",
+  "followed_outcome": "in_progress",
   "wait_seconds": 10,
   "cancelled_reason": "cancelled",
   "start_token": "start_token",

@@ -19,6 +19,8 @@ export interface RunRecord {
   readonly questions?: JsonValue;
   readonly result?: JsonValue;
   readonly picks?: readonly Pick[];
+  readonly on_failure?: "skip";
+  readonly failure_base?: number;
 }
 
 export interface ReadRecord {
@@ -63,17 +65,17 @@ function recordOf(id: string, value: unknown): RunRecord | undefined {
   return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
 }
 
-export function expiresAt(record: RunRecord): number {
-  return (record.status === limits.running_status ? record.written_at : record.stopped_at ?? record.written_at) + limits.run_ttl_ms;
+export function expiresAt(record: RunRecord, found: number): number {
+  return (record.status === limits.running_status ? found : record.stopped_at ?? record.written_at) + limits.run_ttl_ms;
 }
 
 export async function removeExpired(runs: RunDisk, now: number): Promise<readonly RunRecord[]> {
   const kept: RunRecord[] = [];
   for (const record of await runs.records()) {
-    if (expiresAt(record) <= now) await runs.remove(record.run_id);
+    if (expiresAt(record, now) <= now) await runs.remove(record.run_id);
     else kept.push(record);
   }
-  return kept.sort((first, second) => expiresAt(first) - expiresAt(second));
+  return kept.sort((first, second) => expiresAt(first, now) - expiresAt(second, now));
 }
 
 function text(value: unknown): string {

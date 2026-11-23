@@ -122,7 +122,7 @@ async function instance(root, invoker, now) {
   const kept = await removeExpired(runs, (now ?? Date.now)());
   const corpus = planningCorpus();
   const store = createRunStore(now, (id) => { void runs.remove(id); });
-  for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
+  for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry, (now ?? Date.now)()), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
@@ -270,4 +270,79 @@ test("a run's folder is read only for its own account, a plan that changed stops
   assert.equal((await readdir(root)).includes(runs[0].run_id), false);
   await assert.rejects(second.call({ run_id: runs[0].run_id, status: true }), { code: "run_unknown" });
   assert.equal((await readdir(root)).length, limits.max_runs);
+});
+
+test("a write the service had accepted and was still running when the server ended is uncertain after the restart and is never offered again", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({
+    "power-bi/11": () => completed({ value: reports }),
+    "power-bi/12": (values, _count, entry) => values["path:reportId"] === "m-1" ? { status: "in_progress", sent: true, http_status: 202, continuation: { composed: entry, status: 202, operation_id: "op-1" } } : completed(null),
+    resume: (next) => ({ status: "in_progress", sent: true, http_status: 202, continuation: next }),
+  }));
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  await first.runner.idle();
+  const waiting = await first.call({ run_id: started.run_id, status: true });
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  while (!(await lines(root, started.run_id)).some((line) => line.event === disk.events.settled && line.item === 1)) await new Promise((resolve) => setTimeout(resolve, 5));
+  first.runner.close();
+  await first.runner.idle();
+  const second = await instance(root, invoker);
+  const stopped = await second.call({ run_id: started.run_id, status: true });
+  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
+  await second.runner.idle();
+  await assert.rejects(second.call({ run_id: started.run_id, continue: true }), { code: "run_not_waiting" });
+  assert.deepEqual(sentTo(invoker, "power-bi/12").filter((entry) => !entry.resumed).map((entry) => entry.values["path:reportId"]), ["m-0", "m-1"]);
+});
+
+test("after a restart, a record passed over under the choice to carry on is not sent again, and without that choice a refused record ends the run", async (t) => {
+  const three = [...reports, { id: "m-2", name: "Report 2" }];
+  const refused = { status: "refused", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges" } };
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: three }), "power-bi/12": (values) => values["path:reportId"] === "m-1" ? refused : completed(null) }));
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  await first.runner.idle();
+  const waiting = await first.call({ run_id: started.run_id, status: true });
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.skip_failures.digest });
+  await first.runner.idle();
+  assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-2"]);
+  const kept = (await lines(root, started.run_id)).filter((line) => !(line.item === 2 && line.step === "g1"));
+  const stored = await record(root, started.run_id);
+  assert.equal(stored.on_failure, "skip");
+  const rewrite = async (fields) => {
+    await writeFile(join(root, started.run_id, disk.progress_file), kept.map((line) => JSON.stringify(line)).join(disk.line_end) + disk.line_end);
+    await writeFile(join(root, started.run_id, disk.run_file), JSON.stringify({ ...stored, status: running, ...fields }));
+  };
+  await rewrite({});
+  const second = await instance(root, invoker);
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).status, running);
+  await second.runner.idle();
+  const renewed = await second.call({ run_id: started.run_id, status: true });
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.deepEqual(renewed.confirmation.writes.flatMap((write) => write.shown.map((shown) => shown.body["path:reportId"])), ["m-2"]);
+  await second.call({ run_id: started.run_id, confirm: renewed.confirmation.digest });
+  await second.runner.idle();
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).on_failure !== undefined, true);
+  assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-2", "m-2"]);
+  const { on_failure: _skip, ...plain } = stored;
+  await rewrite({ ...plain, status: running, on_failure: undefined });
+  const third = await instance(root, invoker);
+  const ended = await third.call({ run_id: started.run_id, status: true });
+  assert.deepEqual([ended.status, ended.stop.reason], ["failed", "refused"]);
+  await third.runner.idle();
+  assert.equal(sentTo(invoker, "power-bi/12").length, 4);
+});
+
+test("a run on disk whose hour has passed answers run_unknown and its folder is removed", async (t) => {
+  let time = 0;
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker, () => time);
+  const started = await first.start();
+  await first.runner.idle();
+  const second = await instance(root, invoker, () => time);
+  time += limits.run_ttl_ms;
+  await assert.rejects(second.call({ run_id: started.run_id, status: true }), { code: "run_unknown" });
+  assert.equal((await readdir(root)).includes(started.run_id), false);
 });

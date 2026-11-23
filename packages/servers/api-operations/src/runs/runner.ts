@@ -26,6 +26,7 @@ const modeNames = limits.modes;
 const runModes: readonly string[] = Object.values(modeNames);
 const running = limits.running_status;
 const ended: readonly string[] = limits.ended_statuses;
+const followed = limits.followed_outcome;
 const pausing: readonly StopReason[] = ["paused"];
 const unfitted: readonly string[] = limits.stated_bindings;
 const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
@@ -45,6 +46,12 @@ class RunStop extends Error {
 }
 
 class Cancelled {}
+
+interface Restored {
+  readonly restored: boolean;
+  readonly status?: RunState["status"];
+  readonly stop?: NonNullable<RunState["stop"]>;
+}
 
 class Closing {}
 
@@ -237,7 +244,7 @@ class Execution {
     }
   }
 
-  async restore(replayed: Replayed): Promise<boolean> {
+  async restore(replayed: Replayed): Promise<Restored> {
     await this.prepare();
     try {
       await this.resolve();
@@ -254,14 +261,27 @@ class Execution {
       };
       const lines = [...replayed.results.values(), ...replayed.unsettled];
       if (lines.some((line) => placed(line) === undefined)) throw new RunStop(limits.records_changed_reason, texts.records_changed);
-      for (const line of replayed.results.values()) placed(line)!.steps.set(line.step, settledResult(line));
+      for (const line of replayed.results.values()) {
+        const writes = this.step(line.step)?.effect === "write";
+        const result = settledResult(line);
+        if (!writes && result.outcome !== "completed") continue;
+        placed(line)!.steps.set(line.step, writes && result.outcome === "in_progress" ? { ...result, outcome: "uncertain", note: texts.uncertain } : result);
+      }
       for (const line of replayed.unsettled) placed(line)!.steps.set(line.step, { outcome: "uncertain", note: texts.uncertain });
     } catch (error) {
       if (!(error instanceof RunStop)) throw error;
       this.halted(error);
-      return false;
+      return { restored: false };
     }
-    return true;
+    for (const item of [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []]) {
+      for (const [key, result] of item.steps) {
+        if (this.step(key)?.effect !== "write") continue;
+        const where = item.name.length ? interleave(texts.step_item, [key, item.name]) : key;
+        if (result.outcome === "uncertain") return { restored: true, status: "stopped", stop: { reason: limits.uncertain_reason, detail: texts.uncertain_restart } };
+        if (passable.includes(result.outcome) && !(this.passed(result) && !this.runsOnce(key))) return { restored: true, status: "failed", stop: { reason: result.outcome, detail: where } };
+      }
+    }
+    return { restored: true };
   }
 
   private async prepare(): Promise<void> {
@@ -2202,30 +2222,38 @@ export function createRunner(deps: RunnerDependencies): Runner {
   async function held(id: string, owner: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
     const found = deps.store.run(id, owner);
     if (found !== undefined || deps.disk === undefined) return found;
-    const pending = loading.get(id) ?? load(deps.disk, id, owner, context, signal).finally(() => loading.delete(id));
-    loading.set(id, pending);
+    const key = JSON.stringify([owner, id]);
+    const pending = loading.get(key) ?? load(deps.disk, id, owner, context).finally(() => loading.delete(key));
+    loading.set(key, pending);
     return pending;
   }
   async function startedRun(owner: string, startToken: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
     const id = deps.store.started(owner, startToken);
     return id === undefined ? undefined : held(id, owner, context, signal);
   }
-  async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
+  async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
     const saved = await disk.load(id);
     if (saved === undefined || saved.record.owner !== owner) return undefined;
     const { record } = saved;
+    const expires = expiresAt(record, now());
+    if (expires <= now()) {
+      await disk.remove(id);
+      return undefined;
+    }
     for (const [key, token] of Object.entries(saved.tokens)) deps.store.keep(key, token, owner);
     const computed = await plan({ goal: record.goal, answers: record.answers as JsonValue });
     const run = fresh(id, owner, record.start_token, computed, record.projection);
     for (const [key, token] of Object.entries(saved.tokens)) run.tokens.set(key, token);
     for (const entry of saved.reads) run.reads.set(entry.key, entry.read);
     if (record.stopped_at !== undefined) run.stopped_at = record.stopped_at;
+    if (record.on_failure !== undefined) run.on_failure = record.on_failure;
+    if (record.failure_base !== undefined) run.failure_base = record.failure_base;
     const replayed = replay(saved.lines);
     run.sent = replayed.sent;
-    deps.store.adopt(run, expiresAt(record));
     if (computed.plan.plan_sha256 !== record.plan_sha256) {
       run.status = "stopped";
       run.stop = { reason: errors.plan_changed.code, detail: errors.plan_changed.message };
+      deps.store.adopt(run, expires);
       await persist(run);
       return run;
     }
@@ -2238,14 +2266,15 @@ export function createRunner(deps: RunnerDependencies): Runner {
       run.picks.push(kept);
     }
     run.busy = true;
-    let restored: boolean;
-    try { restored = await new Execution(deps, run, context, signal, now, sleep).restore(replayed); }
+    let restored: Restored;
+    try { restored = await new Execution(deps, run, context, new AbortController().signal, now, sleep).restore(replayed); }
     finally { run.busy = false; }
     settleLoaded(run, record, replayed, restored);
+    deps.store.adopt(run, expires);
     await persist(run);
     return run;
   }
-  function settleLoaded(run: RunState, record: RunRecord, replayed: Replayed, restored: boolean): void {
+  function settleLoaded(run: RunState, record: RunRecord, replayed: Replayed, restored: Restored): void {
     const stop = record.stop as unknown as RunState["stop"];
     if (ended.includes(record.status)) {
       run.status = record.status as RunState["status"];
@@ -2253,7 +2282,14 @@ export function createRunner(deps: RunnerDependencies): Runner {
     } else if (replayed.unsettled.length || replayed.uncertain) {
       run.status = "stopped";
       run.stop = { reason: limits.uncertain_reason, detail: texts.uncertain_restart };
-    } else if (!restored) return;
+    } else if (restored.status !== undefined && restored.stop !== undefined) {
+      run.status = restored.status;
+      run.stop = restored.stop;
+    } else if (!restored.restored) {
+      if (!replayed.sent) return;
+      run.status = "stopped";
+      run.stop = { reason: limits.records_changed_reason, detail: texts.records_changed };
+    }
     else if (record.status === running) run.status = running;
     else if (record.status === "needs_confirmation") {
       if (repeatsPerRecord(run.plan)) run.status = running;
@@ -2278,6 +2314,8 @@ export function createRunner(deps: RunnerDependencies): Runner {
       ...(shown.questions === undefined ? {} : { questions: shown.questions }),
       ...(shown.result === undefined ? {} : { result: shown.result }),
       ...(run.picks.length ? { picks: [...run.picks] } : {}),
+      ...(run.on_failure === undefined ? {} : { on_failure: run.on_failure }),
+      ...(run.failure_base === undefined ? {} : { failure_base: run.failure_base }),
     };
   }
   async function persist(run: RunState): Promise<void> {
@@ -2314,16 +2352,25 @@ export function createRunner(deps: RunnerDependencies): Runner {
     run.status = running;
     void working.add(run.id, async (signal) => {
       try {
-        do await new Execution(deps, run, context, signal, now, sleep).advance();
-        while (run.status === "paused" && !signal.aborted);
+        await new Execution(deps, run, context, signal, now, sleep).advance();
+        while (run.status === "paused" && !signal.aborted && resumable(run)) {
+          if (run.stop?.reason === followed) await sleep(limits.state_poll_delay_ms, signal);
+          await new Execution(deps, run, context, signal, now, sleep).advance();
+        }
       } catch (error) {
         if (!signal.aborted) failedWork(run, error);
       } finally {
+        if (signal.reason instanceof Cancelled && !ended.includes(run.status)) run.status = "stopped";
         if (signal.reason instanceof Cancelled && run.status === "stopped") run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
         stopped(run);
         if (!(signal.reason instanceof Closing) || run.status !== "paused") await persist(run);
       }
     });
+  }
+  function resumable(run: RunState): boolean {
+    if (run.stop?.reason === limits.paused_reason) return true;
+    if (run.stop?.reason !== followed) return false;
+    return [...run.once === undefined ? [] : [run.once], ...run.items ?? []].some((item) => [...item.steps.values()].some((result) => result.outcome === followed && result.continuation !== undefined));
   }
   async function proceed(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
     if (!repeatsPerRecord(run.plan)) return advance(run, context, signal);
