@@ -79,7 +79,7 @@ export async function hostPrivateServer(input: {
     throw failure(errors.host_invalid);
   }
   const lifetime = new AbortController();
-  const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0 });
+  const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0, maxRequestBodySize: settings.request_max_bytes });
   let endpoint = "";
   const server = createServer((request, response) => {
     const requestLifetime = new AbortController();

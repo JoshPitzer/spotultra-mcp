@@ -29,6 +29,7 @@ The owner removed two rules: "the CLI never reaches the network" from the CLI's 
    - The codes and messages belong to the hosting configuration, and the gateway's private hop uses the same refusal shape.
 4. **Limits.**
    - `direct_host.request_max_bytes` and `response_max_bytes` are 64 MiB each, the executor's limit on one tenant response. Parts, queries and rows have no count limit.
+   - The MCP SDK handler's own bound on a request body, which is 4 MiB unless set, is set to the host's `request_max_bytes`.
    - A deploy's parts are decoded and written to a temporary folder of their own under `downloads/cli/_raw/`, then sent through the executor's file-backed body. The executor's 1 MiB limits on one value, on all values and on a body held in memory therefore do not apply to them, and no limit changes for another server. The folder is removed when the work ends.
 5. **Requests travel in the call.**
    - The members of the CLI's former request file are now tool arguments with the same names and shapes:
