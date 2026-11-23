@@ -1,14 +1,15 @@
-import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
+import { compositionConfig } from "./config.js";
 
 const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: pattern(entry.holds), lossless: pattern(entry.lossless) }));
 
-const accepts: readonly string[] = planningConfig.formats.accepted_only.lifecycles;
+const accepts: readonly string[] = [contractsConfig.grammar.lifecycle_kinds.accepted_untrackable];
 const byteFormats: readonly string[] = executionConfig.files.base64.formats;
-const placeholderSegment = pattern(planningConfig.formats.location.placeholder);
-const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: segmentFlags, captured, segment_parts: segmentParts, escape_with: escapeWith } = planningConfig.formats.location;
-const escaped = pattern(planningConfig.formats.location.escaped);
+const placeholderSegment = pattern(compositionConfig.formats.location.placeholder);
+const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: segmentFlags, captured, segment_parts: segmentParts, escape_with: escapeWith } = compositionConfig.formats.location;
+const escaped = pattern(compositionConfig.formats.location.escaped);
 const credentialModes = contractsConfig.grammar.credential_modes;
 const executorNames = executionConfig.arguments;
 
@@ -132,13 +133,13 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];
     const groups = [
       ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: member(slot.key as string), always: true })),
-      ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: member(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === planningConfig.refs.wrapper_always })),
+      ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: member(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
     ];
     const longText = (name: string): boolean => {
       const key = slotKeyOf(name, open);
       const descriptor = key === undefined ? undefined : described(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name));
       const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
-      return descriptor !== undefined && descriptor.type === planningConfig.content.long_text.type && descriptor.permitted_values === undefined && planningConfig.content.long_text.without.every((bound) => bounds?.[bound] === undefined);
+      return descriptor !== undefined && descriptor.type === shared.contract.member_types.string && descriptor.permitted_values === undefined && compositionConfig.content.long_text.without.every((bound) => bounds?.[bound] === undefined);
     };
     const fileBytes = (name: string): boolean => {
       const key = slotKeyOf(name, open);
@@ -154,7 +155,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       return rule.lossless.test(value) ? { value: value.replace(rule.lossless, rule.take), read: value, from: rule.from, to: rule.to } : { value, from: rule.from, to: rule.to, misfit: true };
     };
     const variants = isObject(document) && Array.isArray(document.response_variants) ? document.response_variants as readonly { readonly lifecycle?: { readonly kind?: unknown } }[] : [];
-    const accepted_only = isObject(document) && document.effect === planningConfig.formats.accepted_only.effect && variants.length > 0 && variants.every((variant) => accepts.includes(String(variant.lifecycle?.kind)));
+    const accepted_only = isObject(document) && document.effect === catalogConfig.effects.write && variants.length > 0 && variants.every((variant) => accepts.includes(String(variant.lifecycle?.kind)));
     const credentialInput = (name: string): ResolvedDescriptor["credential_input"] => {
       const key = slotKeyOf(name, open);
       return key === undefined ? undefined : leafOf(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name))?.credential_input;
@@ -168,7 +169,8 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       return key !== undefined && memberWithin(key, name).length === 0 && typeof slot?.instruction === "string" ? slot.instruction : undefined;
     };
     const standFor = (descriptor: ResolvedDescriptor | undefined): JsonValue | undefined => {
-      const { formats, text, types } = planningConfig.runtime.stand_ins;
+      const { formats, text } = compositionConfig.stand_ins;
+      const types = shared.contract.member_types;
       const bounds = descriptor as unknown as Readonly<Record<string, unknown>> | undefined;
       if (descriptor === undefined) return undefined;
       if (descriptor.permitted_values?.length) return descriptor.permitted_values[0] as JsonValue;
@@ -208,18 +210,20 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     if (index === undefined) {
       const built = new Map<string, Result[]>();
       const add = (operation: string, state: JobState | undefined): void => {
-        if (state?.result === undefined) return;
+        const result = state?.[KEYS.result];
+        if (state === undefined || result === undefined) return;
         const list = built.get(operation) ?? [];
-        if (!list.some((entry) => entry.result_operation === state.result!.operation)) list.push({ state_operation: state.operation, result_operation: state.result.operation, result_context: state.result.context, evidence: state.result.evidence });
+        if (!list.some((entry) => entry.result_operation === result[KEYS.operation])) list.push({ state_operation: state[KEYS.operation], result_operation: result[KEYS.operation], result_context: result[KEYS.context], evidence: result[KEYS.evidence] });
         built.set(operation, list);
       };
       for (const entry of catalog.list()) {
         const loaded = layer.operation(entry.id);
         if (!isLoaded(loaded)) continue;
-        for (const member of loaded.document.members) {
-          const source = member.source as { readonly produced_by?: string; readonly state?: JobState; readonly handed_over_by?: readonly HandOver[] } | undefined;
-          if (source?.produced_by !== undefined) add(source.produced_by, source.state);
-          for (const handOver of source?.handed_over_by ?? []) add(handOver.operation, handOver.state);
+        for (const member of loaded.document[KEYS.members]) {
+          const source = member[KEYS.source] as { readonly produced_by?: string; readonly state?: JobState; readonly handed_over_by?: readonly HandOver[] } | undefined;
+          const producer = source?.[KEYS.produced_by];
+          if (source !== undefined && producer !== undefined) add(producer, source[KEYS.state]);
+          for (const handOver of source?.[KEYS.handed_over_by] ?? []) add(handOver[KEYS.operation], handOver[KEYS.state]);
         }
       }
       index = built;
@@ -252,7 +256,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     },
     readAt(location: string) {
       let target: URL;
-      try { target = new URL(location, planningConfig.formats.location.base); } catch { return undefined; }
+      try { target = new URL(location, compositionConfig.formats.location.base); } catch { return undefined; }
       const actual = target.pathname.split(shared.paths.separator).filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment));
       let best: { entry: ReturnType<OperationCatalog["list"]>[number]; values: Record<string, string>; literals: number } | undefined;
       for (const entry of catalog.list()) {

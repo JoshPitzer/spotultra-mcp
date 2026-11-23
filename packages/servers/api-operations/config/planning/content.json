@@ -1,13 +1,4 @@
 {
-  "kind": "person",
-  "long_text": {
-    "type": "string",
-    "without": [
-      "format",
-      "pattern",
-      "max_length"
-    ]
-  },
   "file_set": {
     "members": [
       "path",

@@ -1,3 +1,4 @@
+import { executionConfig } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { ProgressLine } from "./disk.js";
 import type { StepResult } from "./types.js";
@@ -33,7 +34,7 @@ export function replay(lines: readonly ProgressLine[]): Replayed {
       sending.delete(key);
     }
   }
-  const uncertain = [...results.values()].some((line) => line.result?.outcome === disk.uncertain_outcome);
+  const uncertain = [...results.values()].some((line) => line.result?.outcome === executionConfig.invoke.statuses.uncertain);
   return { results, unsettled: [...sending.values()], uncertain, sent };
 }
 

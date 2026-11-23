@@ -20,7 +20,7 @@
   "resource_metadata_invalid": { "code": "package_invalid", "message": "Application resource metadata is invalid." },
   "scopes_missing": { "code": "package_invalid", "message": "Sign-in scopes are not configured for the authentication resource {resource}." },
   "endpoint_invalid": { "code": "upstream_definition_invalid", "message": "An upstream endpoint is invalid." },
-  "endpoint_refused": { "code": "upstream_endpoint_refused", "message": "An upstream endpoint does not match the maintained Microsoft resource policy." },
+  "endpoint_refused": { "message": "An upstream endpoint does not match the maintained Microsoft resource policy." },
   "context_mismatch": { "code": "upstream_definition_invalid", "message": "Upstream context fields do not match the endpoint template." },
   "id_repeated": { "code": "upstream_id_conflict", "message": "An upstream identifier is declared more than once." },
   "disabled_unknown": { "code": "upstream_unknown", "message": "A disabled upstream identifier is not registered." },

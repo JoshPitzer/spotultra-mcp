@@ -281,10 +281,8 @@
     "file_not_allowed": "only a request-body input that holds free text of any length or a file's bytes takes a file; this input is answered with value"
   },
   "fields": {
-    "goal": "goal",
     "operations": "goal.operations",
-    "need": "goal.need.said",
-    "answers": "answers"
+    "need": "goal.need.said"
   },
   "sql_token_condition_code": "sql_token_condition"
 }

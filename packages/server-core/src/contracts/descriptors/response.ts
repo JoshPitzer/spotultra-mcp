@@ -12,7 +12,7 @@ import { isPlainJsonArray, isPlainJsonObject, optionalString, readOwnDataValue, 
 import { registerMemberName, validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
-const { literal_name_semantics: LITERAL, sensitivity: SENSITIVITY } = contractsConfig.grammar;
+const { name_semantics: { literal: LITERAL }, sensitivity: SENSITIVITY } = contractsConfig.grammar;
 
 export function readBinaryFormat(obj: object): boolean {
   const format = optionalString(obj, KEYS.format);

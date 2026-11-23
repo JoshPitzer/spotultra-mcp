@@ -1,10 +1,11 @@
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
-import { GatewayError, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { renderPages } from "../instructions/pages.js";
 import { serverConfig } from "./config.js";
 
 const { errors, format } = serverConfig;
+const replyKinds = contractsConfig.replies.kinds;
 
 export interface ServerServices {
   readonly instructions?: string;
@@ -53,7 +54,7 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
   }, async (request, context) => {
     try {
       const reply = await gateway.execute(request, context.mcpReq.signal);
-      const upstreamError = reply.kind === "tool_result" && isObject(reply.result) && reply.result.isError === true;
+      const upstreamError = reply.kind === replyKinds.tool_result && isObject(reply.result) && reply.result.isError === true;
       return { isError: upstreamError, content: [{ type: "text", text: JSON.stringify(reply) }] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };

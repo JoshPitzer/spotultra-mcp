@@ -4,7 +4,7 @@ import { ContractViolation } from "./primitives.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR } from "../shared/addresses.js";
 
-const literalNames = contractsConfig.grammar.literal_name_semantics;
+const literalNames = contractsConfig.grammar.name_semantics.literal;
 
 export type ProjectionMemberLookup =
   | ReturnType<typeof readResponseMemberValue>

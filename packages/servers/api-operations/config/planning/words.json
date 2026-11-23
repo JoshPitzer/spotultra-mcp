@@ -1,5 +1,4 @@
 {
-  "applied_after_reading": "after-reading",
   "normalization": "NFC",
   "separators": { "source": "[\\s\\-_./]+", "flags": "gu" },
   "word_boundaries": [

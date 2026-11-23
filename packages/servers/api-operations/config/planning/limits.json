@@ -1,5 +1,4 @@
 {
-  "answer_marker": "from",
   "clarify": {
     "min_word_length": 4,
     "max_distance_share": 0.34,

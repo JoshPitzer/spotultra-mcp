@@ -1,11 +1,13 @@
-import { ApiOperationsError, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
+import { planningConfig } from "../planning/config.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
-const { arguments: names, errors } = serverConfig;
+const { errors } = serverConfig;
+const names = planningConfig.arguments;
 const executorNames = executionConfig.arguments;
 const { statuses } = sourcesConfig;
 
@@ -53,7 +55,7 @@ async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply
   if (isObject(reply.error)) return reply;
   const loaded = runtime.sources.operation(id);
   const form = isLoaded(loaded) ? await runtime.planning.form(id) : undefined;
-  const choices = isLoaded(loaded) ? loaded.document.choices ?? [] : [];
+  const choices = isLoaded(loaded) ? loaded.document[KEYS.choices] ?? [] : [];
   const mark = (member: string): JsonObject => { const when = form?.secretInput?.(member); return when === undefined ? {} : secretInputMark(when); };
   const view = valueSourceView(runtime.sources, id, choices.length && form !== undefined ? scopeDisagreement(choices, form) : undefined, mark);
   if (view.status !== statuses.available) return { ...reply, value_sources: view };

@@ -23,28 +23,5 @@
       "source": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "flags": "iu"
     }
-  },
-  "accepted_only": {
-    "effect": "write",
-    "lifecycles": [
-      "accepted_untrackable"
-    ]
-  },
-  "location": {
-    "base": "https://location.invalid",
-    "placeholder": {
-      "source": "\\{([^}]+)\\}",
-      "flags": "gu"
-    },
-    "escaped": {
-      "source": "[.*+?^${}()|[\\]\\\\]",
-      "flags": "gu"
-    },
-    "escape_with": "\\$&",
-    "captured": "(.+?)",
-    "segment_start": "^",
-    "segment_end": "$",
-    "segment_flags": "iu",
-    "segment_parts": 2
   }
 }

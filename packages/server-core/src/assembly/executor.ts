@@ -2,7 +2,7 @@ import { retiredError } from "../catalog/retired.js";
 import { createOperationExecutor, executorSettings } from "../execution/index.js";
 import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
-import { isLoaded } from "../sources/index.js";
+import { isLoaded, KEYS } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
 import { assemblyConfig } from "./config.js";
@@ -39,7 +39,10 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     files: createFileReader(input.files_root),
     encodings: (id) => {
       const loaded = sources.operation(id);
-      return isLoaded(loaded) ? loaded.document.members.flatMap((member) => member.encoded === undefined ? [] : [{ member: member.member, ...member.encoded }]) : undefined;
+      return isLoaded(loaded) ? loaded.document[KEYS.members].flatMap((member) => {
+        const encoded = member[KEYS.encoded];
+        return encoded === undefined ? [] : [{ member: member[KEYS.member], as: encoded[KEYS.as], when: { member: encoded[KEYS.when][KEYS.member], values: encoded[KEYS.when][KEYS.values] } }];
+      }) : undefined;
     },
     ...(input.bindings === undefined ? {} : { bindings: input.bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),

@@ -1,0 +1,9 @@
+{
+  "long_text": {
+    "without": [
+      "format",
+      "pattern",
+      "max_length"
+    ]
+  }
+}

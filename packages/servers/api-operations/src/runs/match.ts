@@ -1,5 +1,5 @@
 import { absentOnly, excludesValues, sameReading, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
-import { allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
+import { KEYS, allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Conversion, Excluded, Gone, Unreadable } from "./types.js";
 
@@ -56,15 +56,16 @@ export interface RecordNaming {
 }
 
 export function recordNaming(record: unknown, source: Named, selectedBy: readonly string[] = []): RecordNaming {
-  const members = [...(source.name === null ? [] : [source.name]), ...(source.match_on ?? []), ...selectedBy];
-  const unnamed = (member: string): boolean => source.name !== null && member !== source.name;
+  const nameMember = source[KEYS.name];
+  const members = [...(nameMember === null ? [] : [nameMember]), ...(source[KEYS.match_on] ?? []), ...selectedBy];
+  const unnamed = (member: string): boolean => nameMember !== null && member !== nameMember;
   for (const member of members) {
-    const value = memberValue(record, source.records, member);
+    const value = memberValue(record, source[KEYS.records], member);
     if (typeof value === "string" && value.length > 0) return { name: value, member, unnamed: unnamed(member) };
   }
-  const value = memberValue(record, source.records, source.identity);
+  const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
-  return { name, member: source.identity, unnamed: unnamed(source.identity) };
+  return { name, member: source[KEYS.identity], unnamed: unnamed(source[KEYS.identity]) };
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {
@@ -72,7 +73,7 @@ export function recordName(record: unknown, source: Named, selectedBy: readonly 
 }
 
 function differing(source: IdentitySource, members: readonly string[], records: readonly unknown[]): readonly string[] {
-  return members.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source.records, member) ?? null))).size > 1);
+  return members.filter((member) => new Set(records.map((record) => JSON.stringify(memberValue(record, source[KEYS.records], member) ?? null))).size > 1);
 }
 
 function empty(value: unknown): boolean {
@@ -94,7 +95,7 @@ export interface Shown {
 }
 
 export function shownRecords(list: ListEntry | undefined, source: IdentitySource, records: readonly unknown[], names: readonly string[], used: readonly string[]): readonly Shown[] {
-  const telling = [...(source.select_by ?? []).map((entry) => entry.member), ...(list?.conditions ?? []).filter((condition) => condition.compare === compareModes.fixed_values).map((condition) => condition.member), ...source.match_on];
+  const telling = [...(source[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member]), ...(list?.[KEYS.conditions] ?? []).filter((condition) => condition[KEYS.compare] === compareModes.fixed_values).map((condition) => condition[KEYS.member]), ...source[KEYS.match_on]];
   const peers = new Map<string, unknown[]>();
   records.forEach((record, index) => {
     const key = sameKey(names[index] ?? "");
@@ -106,9 +107,9 @@ export function shownRecords(list: ListEntry | undefined, source: IdentitySource
   for (const [key, group] of peers) if (group.length > 1) differences.set(key, differing(source, telling, group));
   return records.map((record, index) => {
     const naming = recordNaming(record, source, used);
-    const members = [...new Set([...(list?.show ?? []), ...used, ...(differences.get(sameKey(names[index] ?? "")) ?? []), ...(naming.unnamed ? source.match_on : [])])]
-      .filter((member) => member !== source.identity && member !== naming.member);
-    return { show: recordShow(record, source.records, members), naming };
+    const members = [...new Set([...(list?.[KEYS.show] ?? []), ...used, ...(differences.get(sameKey(names[index] ?? "")) ?? []), ...(naming.unnamed ? source[KEYS.match_on] : [])])]
+      .filter((member) => member !== source[KEYS.identity] && member !== naming.member);
+    return { show: recordShow(record, source[KEYS.records], members), naming };
   });
 }
 
@@ -133,11 +134,11 @@ export interface Narrowing {
 
 export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   return records.filter((record) => {
-    for (const constraint of constraints) if (!equalValue(memberValue(record, source.records, constraint.member), constraint.value)) return false;
-    const identity = memberValue(record, source.records, source.identity);
+    for (const constraint of constraints) if (!equalValue(memberValue(record, source[KEYS.records], constraint.member), constraint.value)) return false;
+    const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]);
     if (spec.id !== undefined && !equalValue(identity, spec.id) && !(fit !== undefined && equalValue(fit(identity), spec.id))) return false;
     for (const [member, given] of Object.entries(spec.match ?? {})) {
-      const recordValue = memberValue(record, source.records, member);
+      const recordValue = memberValue(record, source[KEYS.records], member);
       const allowed = narrow.get(member);
       if (allowed?.compare !== undefined) {
         if (!sameReading(allowed.compare as "date", recordValue, given)) return false;
@@ -149,7 +150,7 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
       }
       if (equalValue(recordValue, given)) continue;
       const meant = meanings === undefined ? undefined : Object.entries(meanings).find(([, names]) => typeof given === "string" && names.some((name) => sameName(name, given)))?.[0];
-      if (meant !== undefined && String(memberValue(record, source.records, source.identity)) === meant) continue;
+      if (meant !== undefined && String(memberValue(record, source[KEYS.records], source[KEYS.identity])) === meant) continue;
       return false;
     }
     return true;

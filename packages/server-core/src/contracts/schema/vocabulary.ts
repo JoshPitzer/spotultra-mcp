@@ -19,12 +19,12 @@ export const CLOSED_KEYS: Readonly<Record<keyof typeof grammar.closed_keys, Read
 
 export const PATTERNS: Readonly<Record<keyof typeof patterns, RegExp>> = mapEntries(patterns, pattern);
 
-export const SCALAR_TYPES: ReadonlySet<string> = new Set(grammar.scalar_types);
+export const SCALAR_TYPES: ReadonlySet<string> = new Set([TYPES.string, TYPES.integer, TYPES.number, TYPES.boolean]);
 
-export const DESCRIPTOR_TYPES: ReadonlySet<string> = new Set(grammar.descriptor_types);
+export const DESCRIPTOR_TYPES: ReadonlySet<string> = new Set([TYPES.string, TYPES.integer, TYPES.number, TYPES.boolean, TYPES.array, TYPES.object, TYPES.binary]);
 
-export const REQUEST_DESCRIPTOR_TYPES: ReadonlySet<string> = new Set(grammar.request_descriptor_types);
+export const REQUEST_DESCRIPTOR_TYPES: ReadonlySet<string> = new Set([TYPES.binary, TYPES.string, TYPES.integer, TYPES.number, TYPES.boolean, TYPES.array, TYPES.object]);
 
 export const EXECUTION_IDENTITIES: ReadonlySet<string> = new Set(grammar.execution_identities);
 
-export const NAME_SEMANTICS: ReadonlySet<string> = new Set(grammar.name_semantics);
+export const NAME_SEMANTICS: ReadonlySet<string> = new Set(Object.values(grammar.name_semantics));

@@ -1,4 +1,4 @@
-import { catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, provenances, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
@@ -28,9 +28,9 @@ interface Beside {
   readonly where: Readonly<Record<string, JsonValue>>;
 }
 
-const writable: readonly string[] = planningConfig.refs.written_kinds;
-const contentChoiceKind: ValueMember["kind"] = planningConfig.refs.allowed_kind as ValueMember["kind"];
-const contentKind: ValueMember["kind"] = planningConfig.content.kind as ValueMember["kind"];
+const writable: readonly string[] = [valueKinds.person, valueKinds.fixed_values, valueKinds.option];
+const contentChoiceKind: ValueMember["kind"] = valueKinds.fixed_values;
+const contentKind: ValueMember["kind"] = valueKinds.person;
 
 interface StepContext {
   readonly key: string;
@@ -77,24 +77,24 @@ interface Deferred {
 }
 
 function conditionKey(list: ListEntry, condition: ListCondition): string {
-  return condition.child?.operation ?? shortMember(list.records, condition.member);
+  return condition[KEYS.child]?.[KEYS.operation] ?? shortMember(list[KEYS.records], condition[KEYS.member]);
 }
 
 function inChildList(condition: ListCondition): boolean {
-  return condition.compare !== compareModes.identity && condition.compare !== compareModes.child_list;
+  return condition[KEYS.compare] !== compareModes.identity && condition[KEYS.compare] !== compareModes.child_list;
 }
 
 function fragmentOperators(condition: ListCondition): readonly string[] {
-  return condition.basis === undefined ? fragmentOperatorsFor(condition.compare) : [];
+  return condition[KEYS.basis] === undefined ? fragmentOperatorsFor(condition[KEYS.compare]) : [];
 }
 
 function perRecord(condition: ListCondition): boolean {
-  const resource = condition.resource;
-  return resource !== undefined && !isGapResource(resource) && (resource.context ?? []).some((binding) => binding.from_member !== undefined);
+  const resource = condition[KEYS.resource];
+  return resource !== undefined && !isGapResource(resource) && (resource[KEYS.context] ?? []).some((binding) => binding[KEYS.from_member] !== undefined);
 }
 
 function arrayOf(list: ListEntry, condition: SetCondition): string | undefined {
-  const short = shortMember(list.records, condition.member);
+  const short = shortMember(list[KEYS.records], condition.member);
   const at = short.indexOf(sourcesConfig.addresses.array_marker);
   return at < 0 ? undefined : short.slice(0, at + sourcesConfig.addresses.array_marker.length);
 }
@@ -118,17 +118,17 @@ function refuse(entry: { readonly code: string; readonly parts: readonly string[
 }
 
 function listLabel(source: { readonly collection: string; readonly operation: string }): string {
-  return interleave(texts.list_label, [source.collection, source.operation]);
+  return interleave(texts.list_label, [source[KEYS.collection], source[KEYS.operation]]);
 }
 
 function filterText(filter: MatchFilter, source: IdentitySource, match: Readonly<Record<string, JsonValue>> | undefined): string | undefined {
   const pairs = Object.entries(match ?? {});
   if (!pairs.length || pairs.some(([, value]) => typeof value !== "string")) return undefined;
-  return pairs.map(([member, value]) => shortMember(source.records, member) + filter.between + filter.escape.reduce((text, entry) => text.split(entry.text).join(entry.as), value as string) + filter.after).join(filter.join);
+  return pairs.map(([member, value]) => shortMember(source[KEYS.records], member) + filter[KEYS.between] + filter[KEYS.escape].reduce((text, entry) => text.split(entry[KEYS.text]).join(entry[KEYS.as]), value as string) + filter[KEYS.after]).join(filter[KEYS.join]);
 }
 
 function matchNames(source: IdentitySource): string[] {
-  return source.match_on.map((entry) => shortMember(source.records, entry));
+  return source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry));
 }
 
 class Planner {
@@ -173,15 +173,15 @@ class Planner {
   }
 
   private sqlTokenSiblings(context: StepContext): void {
-    for (const member of context.loaded.document.members) {
-      const fill = context.form.sqlToken?.(member.member);
+    for (const member of context.loaded.document[KEYS.members]) {
+      const fill = context.form.sqlToken?.(member[KEYS.member]);
       if (fill === undefined) continue;
-      const key = ref(context.key, member.member);
+      const key = ref(context.key, member[KEYS.member]);
       const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
       if (given === undefined) continue;
       const marker = sourcesConfig.addresses.array_marker + sourcesConfig.addresses.member_separator;
-      const at = member.member.lastIndexOf(marker);
-      const scope = at < 0 ? member.member.slice(0, member.member.indexOf(sourcesConfig.addresses.separator) + sourcesConfig.addresses.separator.length) : member.member.slice(0, at + marker.length);
+      const at = member[KEYS.member].lastIndexOf(marker);
+      const scope = at < 0 ? member[KEYS.member].slice(0, member[KEYS.member].indexOf(sourcesConfig.addresses.separator) + sourcesConfig.addresses.separator.length) : member[KEYS.member].slice(0, at + marker.length);
       const filled = (given.per_element === true && Array.isArray(given.value) ? given.value : [given.value]).map((value) => value === fill.marker);
       const siblingAt = (name: string, index: number): boolean => {
         const sibling = Object.hasOwn(this.given, ref(context.key, scope + name)) ? this.given[ref(context.key, scope + name)]! : undefined;
@@ -198,11 +198,11 @@ class Planner {
   }
 
   private sqlTokenSets(context: StepContext, presets: Map<string, { value: JsonValue; answer?: Answer }>): void {
-    for (const member of context.loaded.document.members) {
-      const fill = context.form.sqlToken?.(member.member);
-      const address = requestAddress(member.member);
-      if (fill?.sets === undefined || address === undefined || member.member.includes(sourcesConfig.addresses.array_marker)) continue;
-      const key = ref(context.key, member.member);
+    for (const member of context.loaded.document[KEYS.members]) {
+      const fill = context.form.sqlToken?.(member[KEYS.member]);
+      const address = requestAddress(member[KEYS.member]);
+      if (fill?.sets === undefined || address === undefined || member[KEYS.member].includes(sourcesConfig.addresses.array_marker)) continue;
+      const key = ref(context.key, member[KEYS.member]);
       if (!Object.hasOwn(this.given, key) || this.given[key]!.value !== fill.marker) continue;
       for (const set of fill.sets) {
         const target = address.section + sourcesConfig.addresses.separator + set.member;
@@ -246,7 +246,7 @@ class Planner {
   }
 
   private base(context: StepContext, member: ValueMember, required: boolean, state: InputState, extra: Partial<PlanInput> = {}): PlanInput {
-    return { ref: ref(context.key, member.member), step: context.key, member: member.member, kind: member.kind, required, state, ...extra };
+    return { ref: ref(context.key, member[KEYS.member]), step: context.key, member: member[KEYS.member], kind: member[KEYS.kind], required, state, ...extra };
   }
 
   private async loaded(id: string): Promise<{ operation: PlanningOperation; loaded: LoadedValueSource; form: PlanningForm } | string> {
@@ -256,7 +256,7 @@ class Planner {
     if (operation.retired !== undefined) throw new PlanRefusal(catalogConfig.retired.code, operation.retired, { operation: id });
     if (!isLoaded(entry)) return entry?.problem ?? id;
     const form = await this.corpus.form(id);
-    const disagreement = scopeDisagreement(entry.document.choices ?? [], form);
+    const disagreement = scopeDisagreement(entry.document[KEYS.choices] ?? [], form);
     if (disagreement !== undefined) return disagreement;
     this.operations.set(id, { id, contract_sha256: operation.contract_sha256, value_source_sha256: entry.sha256 });
     return { operation, loaded: entry, form };
@@ -288,10 +288,10 @@ class Planner {
       this.addStep({ key: context.key, operation: context.operation.id, name: context.operation.name, effect: context.operation.effect, role: roles.goal, after: new Set(previous === undefined ? [] : [previous]) });
       this.goalSteps.push(context.key);
       previous = context.key;
-      const own = context.loaded.document.lists ?? [];
-      if (context.operation.effect === effects.read && own.length === 1) await this.attachKin(context.key, context.operation.id, own[0]!.records);
+      const own = context.loaded.document[KEYS.lists] ?? [];
+      if (context.operation.effect === effects.read && own.length === 1) await this.attachKin(context.key, context.operation.id, own[0]![KEYS.records]);
       await this.members(context);
-      if (context.operation.effect === effects.read && own.length === 1 && own[0]!.conditions.length > 0) await this.ownList(context, own[0]!);
+      if (context.operation.effect === effects.read && own.length === 1 && own[0]![KEYS.conditions].length > 0) await this.ownList(context, own[0]!);
     }
     while (this.deferred.length) await this.supplier(this.deferred.shift()!);
     this.finishProducerContexts();
@@ -320,92 +320,97 @@ class Planner {
       const bound = context.bound.get(member);
       return bound === undefined ? this.given[ref(context.key, member)]?.value : bound.kind === bindings.value ? bound.value : undefined;
     };
-    const depth = (choice: Choice): number => typeof choice.selected_by === "object" ? context.form.scopeDepth?.(choice.selected_by.member) ?? 0 : 0;
-    for (const choice of [...context.loaded.document.choices ?? []].sort((left, right) => depth(left) - depth(right))) {
-      const choiceRef = ref(context.key, refs.choice_marker + choice.at);
-      const all = choice.branches.flatMap((branch) => branch.members);
-      const discriminator = typeof choice.selected_by === "object" ? choice.selected_by : undefined;
-      const scoped = discriminator === undefined ? undefined : context.form.scope?.(discriminator.member, known);
+    const depth = (choice: Choice): number => {
+      const selectedBy = choice[KEYS.selected_by];
+      return typeof selectedBy === "object" ? context.form.scopeDepth?.(selectedBy[KEYS.member]) ?? 0 : 0;
+    };
+    for (const choice of [...context.loaded.document[KEYS.choices] ?? []].sort((left, right) => depth(left) - depth(right))) {
+      const choiceRef = ref(context.key, refs.choice_marker + choice[KEYS.at]);
+      const all = choice[KEYS.branches].flatMap((branch) => branch[KEYS.members]);
+      const selectedBy = choice[KEYS.selected_by];
+      const discriminator = typeof selectedBy === "object" ? selectedBy : undefined;
+      const scoped = discriminator === undefined ? undefined : context.form.scope?.(discriminator[KEYS.member], known);
       if (scoped?.state === "outside") { for (const member of scoped.outside) mark(member, "not_chosen"); continue; }
       const given = this.answer(choiceRef);
       if (scoped?.state === "undecided") { for (const member of all) mark(member, "awaiting"); continue; }
-      const elsewhere = given !== undefined && this.branchIndex(choice, given.branch ?? null) < 0 && (context.loaded.document.choices ?? []).some((other) => other !== choice && other.at === choice.at && this.branchIndex(other, given.branch ?? null) >= 0);
+      const elsewhere = given !== undefined && this.branchIndex(choice, given.branch ?? null) < 0 && (context.loaded.document[KEYS.choices] ?? []).some((other) => other !== choice && other[KEYS.at] === choice[KEYS.at] && this.branchIndex(other, given.branch ?? null) >= 0);
       const branchAnswer = elsewhere ? undefined : given;
-      const discriminatorAnswered = discriminator !== undefined && answered(discriminator.member);
-      const active = choice.applies === choiceApplies.always || branchAnswer !== undefined || discriminatorAnswered || all.some(answered);
-      if (!active) { this.dormantChoices.add(ref(context.key, choice.at)); for (const member of all) mark(member, "not_chosen"); continue; }
+      const discriminatorAnswered = discriminator !== undefined && answered(discriminator[KEYS.member]);
+      const active = choice[KEYS.applies] === choiceApplies.always || branchAnswer !== undefined || discriminatorAnswered || all.some(answered);
+      if (!active) { this.dormantChoices.add(ref(context.key, choice[KEYS.at])); for (const member of all) mark(member, "not_chosen"); continue; }
       const chosen = new Set<number>();
       if (branchAnswer !== undefined) {
         const said = requireSaid(branchAnswer, choiceRef);
         const index = this.branchIndex(choice, branchAnswer.branch ?? null);
         const stated = statedIn(branchAnswer.branch ?? null, said);
         if (index < 0 || !stated) {
-          const kinds = choice.branches.map((branch) => branch.name ?? branch.value ?? null);
+          const kinds = choice[KEYS.branches].map((branch) => branch[KEYS.name] ?? branch[KEYS.value] ?? null);
           for (const member of all) mark(member, "awaiting");
-          if (discriminator !== undefined) mark(discriminator.member, "awaiting");
+          if (discriminator !== undefined) mark(discriminator[KEYS.member], "awaiting");
           this.questions.push({
-            ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [this.label(context, choice.at)]), why: this.why(context),
-            answer_forms: { branch: choice.branches.map((branch) => ({ ...(branch.name === undefined ? {} : { name: branch.name }), ...(branch.value === undefined ? {} : { value: branch.value }), members: [...branch.members], required: [...branch.required] })), clarify: this.clarify(this.label(context, choice.at), [branchAnswer.branch ?? null], said, kinds, undefined, stated ? "fits_none" : "not_stated").clarify as JsonObject },
+            ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [this.label(context, choice[KEYS.at])]), why: this.why(context),
+            answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], required: [...branch[KEYS.required]] })), clarify: this.clarify(this.label(context, choice[KEYS.at]), [branchAnswer.branch ?? null], said, kinds, undefined, stated ? "fits_none" : "not_stated").clarify as JsonObject },
           });
           continue;
         }
         chosen.add(index);
-        const value = choice.branches[index]!.value;
-        if (discriminator !== undefined && value !== undefined && !discriminatorAnswered) presets.set(discriminator.member, { value, answer: branchAnswer });
+        const value = choice[KEYS.branches][index]![KEYS.value];
+        if (discriminator !== undefined && value !== undefined && !discriminatorAnswered) presets.set(discriminator[KEYS.member], { value, answer: branchAnswer });
       }
-      if (discriminator !== undefined && discriminatorAnswered && discriminator.ownership === ownerships.person_owned) {
-        const given = this.given[ref(context.key, discriminator.member)]?.value;
-        const values = choice.branches.map((branch) => branch.value ?? null);
+      if (discriminator !== undefined && discriminatorAnswered && discriminator[KEYS.ownership] === ownerships.person_owned) {
+        const given = this.given[ref(context.key, discriminator[KEYS.member])]?.value;
+        const values = choice[KEYS.branches].map((branch) => branch[KEYS.value] ?? null);
         const mapped = given === undefined ? undefined : mapAllowedValue(given, values);
         const index = values.findIndex((value) => value === mapped);
         if (index >= 0) chosen.add(index);
       }
-      if (discriminator === undefined || discriminator.ownership === ownerships.derived) {
-        choice.branches.forEach((branch, index) => { if (branch.members.some(answered)) chosen.add(index); });
+      if (discriminator === undefined || discriminator[KEYS.ownership] === ownerships.derived) {
+        choice[KEYS.branches].forEach((branch, index) => { if (branch[KEYS.members].some(answered)) chosen.add(index); });
       }
-      if (chosen.size > 1 && choice.choose !== choiceRules.at_least_one) refuse(errors.branch_conflict, [choiceRef]);
-      if (discriminator !== undefined && discriminator.ownership === ownerships.derived && !discriminatorAnswered && chosen.size === 1 && !presets.has(discriminator.member)) {
-        const value = choice.branches[[...chosen][0]!]!.value;
-        if (value !== undefined) presets.set(discriminator.member, { value });
+      if (chosen.size > 1 && choice[KEYS.choose] !== choiceRules.at_least_one) refuse(errors.branch_conflict, [choiceRef]);
+      if (discriminator !== undefined && discriminator[KEYS.ownership] === ownerships.derived && !discriminatorAnswered && chosen.size === 1 && !presets.has(discriminator[KEYS.member])) {
+        const value = choice[KEYS.branches][[...chosen][0]!]![KEYS.value];
+        if (value !== undefined) presets.set(discriminator[KEYS.member], { value });
       }
       if (chosen.size === 0) {
-        if (choice.choose === choiceRules.at_most_one) { for (const member of all) mark(member, "not_chosen"); continue; }
+        if (choice[KEYS.choose] === choiceRules.at_most_one) { for (const member of all) mark(member, "not_chosen"); continue; }
         for (const member of all) mark(member, "awaiting");
-        if (discriminator !== undefined) mark(discriminator.member, "awaiting");
+        if (discriminator !== undefined) mark(discriminator[KEYS.member], "awaiting");
         this.questions.push({
-          ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [this.label(context, choice.at)]), why: this.why(context),
-          answer_forms: { branch: choice.branches.map((branch) => ({ ...(branch.name === undefined ? {} : { name: branch.name }), ...(branch.value === undefined ? {} : { value: branch.value }), members: [...branch.members], required: [...branch.required] })) },
+          ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [this.label(context, choice[KEYS.at])]), why: this.why(context),
+          answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], required: [...branch[KEYS.required]] })) },
         });
         continue;
       }
-      choice.branches.forEach((branch, index) => {
-        if (chosen.has(index)) { for (const member of branch.members) mark(member, branch.required.includes(member) ? "required" : "free"); }
-        else for (const member of branch.members) if (!choice.branches.some((other, at) => chosen.has(at) && other.members.includes(member))) mark(member, "not_chosen");
+      choice[KEYS.branches].forEach((branch, index) => {
+        if (chosen.has(index)) { for (const member of branch[KEYS.members]) mark(member, branch[KEYS.required].includes(member) ? "required" : "free"); }
+        else for (const member of branch[KEYS.members]) if (!choice[KEYS.branches].some((other, at) => chosen.has(at) && other[KEYS.members].includes(member))) mark(member, "not_chosen");
       });
     }
     return status;
   }
 
   private branchIndex(choice: Choice, given: JsonValue): number {
-    const names = choice.branches.map((branch) => branch.name ?? branch.value ?? null);
+    const names = choice[KEYS.branches].map((branch) => branch[KEYS.name] ?? branch[KEYS.value] ?? null);
     const mapped = mapAllowedValue(given, names);
     return mapped === undefined ? -1 : names.findIndex((name) => name === mapped);
   }
 
   private branchNames(choice: Choice): string {
-    return choice.branches.map((branch) => String(branch.name ?? branch.value)).join(texts.list_separator);
+    return choice[KEYS.branches].map((branch) => String(branch[KEYS.name] ?? branch[KEYS.value])).join(texts.list_separator);
   }
 
   private secretInputs(context: StepContext): void {
-    const found = context.loaded.document.members.flatMap((member) => {
-      const when = context.form.secretInput?.(member.member);
-      return when === undefined ? [] : [{ member: member.member, key: ref(context.key, member.member), when }];
+    const found = context.loaded.document[KEYS.members].flatMap((member) => {
+      const when = context.form.secretInput?.(member[KEYS.member]);
+      return when === undefined ? [] : [{ member: member[KEYS.member], key: ref(context.key, member[KEYS.member]), when }];
     });
     for (const entry of found) this.secrets.set(entry.key, entry.when);
-    for (const choice of context.loaded.document.choices ?? []) {
-      const opened = found.filter((entry) => choice.branches.some((branch) => branch.members.some((member) => isUnder(entry.member, member)))).map((entry) => entry.key);
+    for (const choice of context.loaded.document[KEYS.choices] ?? []) {
+      const opened = found.filter((entry) => choice[KEYS.branches].some((branch) => branch[KEYS.members].some((member) => isUnder(entry.member, member)))).map((entry) => entry.key);
       if (!opened.length) continue;
-      const asked = [ref(context.key, refs.choice_marker + choice.at), ...(typeof choice.selected_by === "object" ? [ref(context.key, choice.selected_by.member)] : [])];
+      const selectedBy = choice[KEYS.selected_by];
+      const asked = [ref(context.key, refs.choice_marker + choice[KEYS.at]), ...(typeof selectedBy === "object" ? [ref(context.key, selectedBy[KEYS.member])] : [])];
       for (const key of asked) this.secretChoices.set(key, [...new Set([...this.secretChoices.get(key) ?? [], ...opened])]);
     }
   }
@@ -435,36 +440,36 @@ class Planner {
     const carried = this.content(context, choices, presets);
     this.sqlTokenSets(context, presets);
     this.sqlTokenSiblings(context);
-    for (const member of context.loaded.document.members) {
-      const key = ref(context.key, member.member);
-      if (Object.hasOwn(this.given, key)) this.secretAnswer(context.form, member.member, key, this.given[key]!);
-      if (carried.has(member.member)) continue;
-      const choice = choices.get(member.member) ?? "free";
-      const required = member.required || choice === "required";
-      const bound = context.bound.get(member.member);
+    for (const member of context.loaded.document[KEYS.members]) {
+      const key = ref(context.key, member[KEYS.member]);
+      if (Object.hasOwn(this.given, key)) this.secretAnswer(context.form, member[KEYS.member], key, this.given[key]!);
+      if (carried.has(member[KEYS.member])) continue;
+      const choice = choices.get(member[KEYS.member]) ?? "free";
+      const required = member[KEYS.required] || choice === "required";
+      const bound = context.bound.get(member[KEYS.member]);
       if (supplier && !required && bound === undefined) continue;
       if (choice === "not_chosen") {
         if (this.answer(key) !== undefined) refuse(errors.branch_conflict, [key]);
         if (!supplier) this.record(this.base(context, member, required, states.not_chosen));
         continue;
       }
-      if (choice === "awaiting" && member.kind === contentChoiceKind && Object.hasOwn(this.given, key)) { await this.member(context, member, required, { presets, choices }); continue; }
+      if (choice === "awaiting" && member[KEYS.kind] === contentChoiceKind && Object.hasOwn(this.given, key)) { await this.member(context, member, required, { presets, choices }); continue; }
       if (choice === "awaiting") { this.record(this.base(context, member, required, states.awaiting_choice)); continue; }
       if (bound !== undefined) { this.record(this.base(context, member, required, bound.kind === bindings.value ? states.fixed : states.context, { binding: bound })); continue; }
-      const preset = presets.get(member.member);
+      const preset = presets.get(member[KEYS.member]);
       if (preset !== undefined) {
         if (preset.answer === undefined) { this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: preset.value } })); continue; }
         this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value: preset.value }, from: preset.answer.from, ...(preset.answer.said === undefined ? {} : { said: preset.answer.said }) }));
         continue;
       }
-      const slot = slotKeyOf(member.member, context.form.slot_keys);
-      const serverSlot = slot === undefined ? slotKeyOf(member.member, context.form.server_keys) : undefined;
-      if (slot === undefined && slotKeysWithin(member.member, context.form.slot_keys).length === 0) {
+      const slot = slotKeyOf(member[KEYS.member], context.form.slot_keys);
+      const serverSlot = slot === undefined ? slotKeyOf(member[KEYS.member], context.form.server_keys) : undefined;
+      if (slot === undefined && slotKeysWithin(member[KEYS.member], context.form.slot_keys).length === 0) {
         if (this.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
         if (serverSlot !== undefined) { this.record(this.base(context, member, required, states.fixed)); continue; }
         this.record(this.base(context, member, required, required ? states.blocked : states.left_out));
         this.unanswerable.add(key);
-        if (required) this.block(key, member.kind, texts.blocked_sensitive);
+        if (required) this.block(key, member[KEYS.kind], texts.blocked_sensitive);
         continue;
       }
       await this.member(context, member, required, { presets, choices });
@@ -476,15 +481,15 @@ class Planner {
     const marker = refs.element_list_marker;
     const written = new Map<string, ValueMember[]>();
     const mixed = new Set<string>();
-    for (const member of context.loaded.document.members) {
-      const at = member.member.indexOf(marker);
-      if (at < 0 || requestAddress(member.member)?.section !== refs.body_section) continue;
-      const list = member.member.slice(0, at);
-      if (member.member.slice(at + marker.length).includes(refs.array_marker) || !writable.includes(member.kind)) { mixed.add(list); continue; }
+    for (const member of context.loaded.document[KEYS.members]) {
+      const at = member[KEYS.member].indexOf(marker);
+      if (at < 0 || requestAddress(member[KEYS.member])?.section !== refs.body_section) continue;
+      const list = member[KEYS.member].slice(0, at);
+      if (member[KEYS.member].slice(at + marker.length).includes(refs.array_marker) || !writable.includes(member[KEYS.kind])) { mixed.add(list); continue; }
       written.set(list, [...written.get(list) ?? [], member]);
     }
     for (const list of mixed) written.delete(list);
-    const short = (list: string, member: ValueMember): string => member.member.slice(list.length + marker.length);
+    const short = (list: string, member: ValueMember): string => member[KEYS.member].slice(list.length + marker.length);
     for (const [list, members] of written) {
       const key = ref(context.key, list);
       const files = members.filter((member) => this.takesFile(context, member));
@@ -503,7 +508,7 @@ class Planner {
         const values = answer.elements.map((element) => (Object.hasOwn(element, short(list, member)) ? element[short(list, member)] : readPath(element, short(list, member).split(refs.member_separator))) as JsonValue | undefined);
         if (values.every((value) => value === undefined)) continue;
         const paths = values.map((value) => isObject(value) && Object.keys(value).length === 1 && typeof value[refs.file_key] === "string" ? value[refs.file_key] as string : undefined);
-        const leaf = ref(context.key, member.member);
+        const leaf = ref(context.key, member[KEYS.member]);
         if (paths.some((path) => path !== undefined)) {
           if (!paths.every((path) => path !== undefined) || !files.includes(member)) formInvalid(key, reasons.elements_file + files.map((entry) => short(list, entry)).join(texts.list_separator));
           this.given[leaf] = { from: answer.from, said, files: paths as string[] };
@@ -512,7 +517,7 @@ class Planner {
         this.given[leaf] = { from: answer.from, said, value: values.map((value) => value ?? null), per_element: true };
       }
     }
-    const records = new Set(context.loaded.document.members.filter((member) => member.kind === valueKinds.identity && member.many !== undefined).map((member) => ref(context.key, member.member)));
+    const records = new Set(context.loaded.document[KEYS.members].filter((member) => member[KEYS.kind] === valueKinds.identity && member[KEYS.many] !== undefined).map((member) => ref(context.key, member[KEYS.member])));
     const unknown = Object.entries(this.request.answers).find(([key, answer]) => answer.elements !== undefined && !records.has(key) && key.startsWith(context.key + refs.separator) && !this.used.has(key) && !key.slice(context.key.length + refs.separator.length).includes(refs.separator));
     if (unknown !== undefined) formInvalid(unknown[0], reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
   }
@@ -523,7 +528,7 @@ class Planner {
       const input = this.byRef.get(ref(context.key, member));
       return input !== undefined && input.state !== states.left_out && input.state !== states.not_chosen;
     };
-    const members = context.loaded.document.members.map((member) => member.member);
+    const members = context.loaded.document[KEYS.members].map((member) => member[KEYS.member]);
     for (const group of context.form.required_groups ?? []) {
       const under = members.filter((member) => isUnder(member, group.address));
       if (this.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
@@ -541,34 +546,34 @@ class Planner {
   private content(context: StepContext, choices: ReadonlyMap<string, ChoiceStatus>, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
     const carried = new Set<string>();
     if (context.goalIndex === undefined) return carried;
-    for (const entry of context.loaded.document.content ?? []) {
-      const producers = this.earlierProducer(context, entry.handed_over_by.map((handOver) => handOver.operation));
+    for (const entry of context.loaded.document[KEYS.content] ?? []) {
+      const producers = this.earlierProducer(context, entry[KEYS.handed_over_by].map((handOver) => handOver[KEYS.operation]));
       if (!producers.length) continue;
-      if (slotKeyOf(entry.input, context.form.slot_keys) === undefined && slotKeysWithin(entry.input, context.form.slot_keys).length === 0) continue;
-      const under = context.loaded.document.members.filter((member) => isUnder(member.member, entry.input));
-      const stated = under.some((member) => Object.hasOwn(this.given, ref(context.key, member.member)) || context.bound.has(member.member) || presets.has(member.member));
-      const within = (context.loaded.document.choices ?? []).filter((choice) => isUnder(choice.at, entry.input) || isUnder(entry.input, choice.at)).map((choice) => ref(context.key, refs.choice_marker + choice.at));
+      if (slotKeyOf(entry[KEYS.input], context.form.slot_keys) === undefined && slotKeysWithin(entry[KEYS.input], context.form.slot_keys).length === 0) continue;
+      const under = context.loaded.document[KEYS.members].filter((member) => isUnder(member[KEYS.member], entry[KEYS.input]));
+      const stated = under.some((member) => Object.hasOwn(this.given, ref(context.key, member[KEYS.member])) || context.bound.has(member[KEYS.member]) || presets.has(member[KEYS.member]));
+      const within = (context.loaded.document[KEYS.choices] ?? []).filter((choice) => isUnder(choice[KEYS.at], entry[KEYS.input]) || isUnder(entry[KEYS.input], choice[KEYS.at])).map((choice) => ref(context.key, refs.choice_marker + choice[KEYS.at]));
       if (stated || within.some((choiceRef) => Object.hasOwn(this.given, choiceRef))) continue;
       for (let index = this.questions.length - 1; index >= 0; index -= 1) if (within.includes(this.questions[index]!.ref)) this.questions.splice(index, 1);
-      for (const member of under) carried.add(member.member);
-      const key = ref(context.key, entry.input);
-      const input = { ref: key, step: context.key, member: entry.input, kind: contentKind, required: under.some((member) => member.required) };
+      for (const member of under) carried.add(member[KEYS.member]);
+      const key = ref(context.key, entry[KEYS.input]);
+      const input = { ref: key, step: context.key, member: entry[KEYS.input], kind: contentKind, required: under.some((member) => member[KEYS.required]) };
       if (producers.length > 1) {
         this.record({ ...input, state: states.blocked });
         this.block(key, contentKind, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
         continue;
       }
       const step = producers[0]!;
-      const handOver = entry.handed_over_by.find((candidate) => candidate.operation === this.steps.get(step)!.operation)!;
-      const returns = handOver.returns;
-      this.record({ ...input, state: states.supplied_by_step, binding: { kind: bindings.hand_over, step, returns, ...(handOver.carries === undefined ? {} : { carries: handOver.carries }) } });
-      this.proposals.push({ ref: key, step, returns, content: { from: this.steps.get(step)!.name, instead: under.map((member) => ref(context.key, member.member)) } });
+      const handOver = entry[KEYS.handed_over_by].find((candidate) => candidate[KEYS.operation] === this.steps.get(step)!.operation)!;
+      const returns = handOver[KEYS.returns];
+      this.record({ ...input, state: states.supplied_by_step, binding: { kind: bindings.hand_over, step, returns, ...(handOver[KEYS.carries] === undefined ? {} : { carries: handOver[KEYS.carries] }) } });
+      this.proposals.push({ ref: key, step, returns, content: { from: this.steps.get(step)!.name, instead: under.map((member) => ref(context.key, member[KEYS.member])) } });
     }
     return carried;
   }
 
   private async member(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
-    switch (member.kind) {
+    switch (member[KEYS.kind]) {
       case valueKinds.identity: return this.identity(context, member, required);
       case valueKinds.fixed_values: return this.fixed(context, member, required);
       case valueKinds.person: return this.person(context, member, required, false);
@@ -581,12 +586,12 @@ class Planner {
 
   private feedsContent(context: StepContext): boolean {
     if (context.goalIndex === undefined || context.operation.effect !== effects.read) return false;
-    return this.plannedContexts.some((later) => (later.goalIndex ?? 0) > context.goalIndex! && (later.loaded.document.content ?? []).some((entry) => entry.handed_over_by.some((handOver) => handOver.operation === context.operation.id)));
+    return this.plannedContexts.some((later) => (later.goalIndex ?? 0) > context.goalIndex! && (later.loaded.document[KEYS.content] ?? []).some((entry) => entry[KEYS.handed_over_by].some((handOver) => handOver[KEYS.operation] === context.operation.id)));
   }
 
   private contentReads(key: string): string {
     const context = this.plannedContexts.find((candidate) => candidate.key === key);
-    const reads = [...new Set((context?.loaded.document.content ?? []).flatMap((entry) => entry.handed_over_by.map((handOver) => handOver.operation)))];
+    const reads = [...new Set((context?.loaded.document[KEYS.content] ?? []).flatMap((entry) => entry[KEYS.handed_over_by].map((handOver) => handOver[KEYS.operation])))];
     if (!reads.length) return "";
     return interleave(texts.goal_not_tied_content, [reads.map((id) => interleave(texts.list_label, [this.corpus.operation(id)?.name ?? id, id])).join(texts.list_separator)]);
   }
@@ -597,46 +602,50 @@ class Planner {
   }
 
   private async carriedParent(context: StepContext, member: ValueMember, source: IdentitySource): Promise<{ readonly anchor: string; readonly input: string; readonly record_member: string } | undefined> {
-    for (const other of context.loaded.document.members) {
-      const carrier = other.source;
-      if (other === member || other.kind !== valueKinds.identity || !isIdentitySource(carrier) || other.many !== undefined) continue;
-      const anchor = ref(context.key, other.member);
+    for (const other of context.loaded.document[KEYS.members]) {
+      const carrier = other[KEYS.source];
+      if (other === member || other[KEYS.kind] !== valueKinds.identity || !isIdentitySource(carrier) || other[KEYS.many] !== undefined) continue;
+      const anchor = ref(context.key, other[KEYS.member]);
       if (!Object.hasOwn(this.given, anchor)) continue;
       const given = this.given[anchor]!;
       if (given.set === undefined && given.match === undefined && given.id === undefined && given.token === undefined) continue;
-      const binding = (carrier.context ?? []).find((entry) => entry.from === member.member);
+      const binding = (carrier[KEYS.context] ?? []).find((entry) => entry[KEYS.from] === member[KEYS.member]);
       if (binding === undefined) continue;
-      const supplier = this.corpus.valueSource(carrier.operation);
+      const supplier = this.corpus.valueSource(carrier[KEYS.operation]);
       if (!isLoaded(supplier)) continue;
-      if (supplier.document.members.find((entry) => entry.member === binding.input)?.required !== false) continue;
-      const list = supplier.document.lists?.find((entry) => entry.records === carrier.records);
-      const condition = list?.conditions.find((entry) => entry.compare === compareModes.identity && entry.filter?.input === binding.input
-        && entry.resource !== undefined && !isGapResource(entry.resource) && entry.resource.operation === source.operation && entry.resource.records === source.records);
-      if (condition !== undefined) return { anchor, input: binding.input, record_member: condition.member };
+      if (supplier.document[KEYS.members].find((entry) => entry[KEYS.member] === binding[KEYS.input])?.[KEYS.required] !== false) continue;
+      const list = supplier.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === carrier[KEYS.records]);
+      const condition = list?.[KEYS.conditions].find((entry) => {
+        const resource = entry[KEYS.resource];
+        return entry[KEYS.compare] === compareModes.identity && entry[KEYS.filter]?.[KEYS.input] === binding[KEYS.input]
+          && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records];
+      });
+      if (condition !== undefined) return { anchor, input: binding[KEYS.input], record_member: condition[KEYS.member] };
     }
     return undefined;
   }
 
   private async identity(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
-    const source = member.source as IdentitySource;
-    const key = ref(context.key, member.member);
+    const source = member[KEYS.source] as IdentitySource;
+    const key = ref(context.key, member[KEYS.member]);
     this.identitySources.set(key, source);
     const answer = this.answer(key);
     if (answer === undefined) {
-      const usable = (source.handed_over_by ?? []).filter((entry) => (entry.unbound ?? []).length === 0);
-      const unopened = !required && (context.loaded.document.choices ?? []).some((choice) => this.dormantChoices.has(ref(context.key, choice.at)) && isUnder(member.member, choice.at));
-      const producers = this.feedsContent(context) || unopened ? [] : this.earlierProducer(context, usable.map((entry) => entry.operation));
+      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0);
+      const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
+      const producers = this.feedsContent(context) || unopened ? [] : this.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
       if (producers.length === 1) {
         const step = producers[0]!;
-        const handOver = usable.find((entry) => entry.operation === this.steps.get(step)!.operation)!;
-        this.record(this.base(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver.returns, ...(handOver.state === undefined ? {} : { state: handOver.state }) } }));
-        if (handOver.context !== undefined) this.handOverContexts.push({ consumer: context.key, producer: step, context: handOver.context });
-        this.proposals.push({ ref: key, step, returns: handOver.returns, list: source.collection, override: { match: source.match_on.map((entry) => shortMember(source.records, entry)), id: shortMember(source.records, source.identity) } });
+        const handOver = usable.find((entry) => entry[KEYS.operation] === this.steps.get(step)!.operation)!;
+        this.record(this.base(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
+        const handOverContext = handOver[KEYS.context];
+        if (handOverContext !== undefined) this.handOverContexts.push({ consumer: context.key, producer: step, context: handOverContext });
+        this.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override: { match: source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry)), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
         return;
       }
       if (producers.length > 1) {
         this.record(this.base(context, member, required, states.blocked));
-        this.block(key, member.kind, interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
+        this.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
         return;
       }
       const carried = await this.carriedParent(context, member, source);
@@ -662,29 +671,29 @@ class Planner {
       if (context.goalIndex === undefined) refuse(errors.set_not_goal, [key]);
       if (this.set !== undefined && (this.outer !== undefined || this.set.source === undefined)) refuse(errors.second_set, [key]);
       if (answer.set !== wholeSet && !("where" in answer.set)) formInvalid(key, reasons.set_not_allowed);
-      if (member.many?.fill === manyFills.named) formInvalid(key, reasons.named_only);
+      if (member[KEYS.many]?.[KEYS.fill] === manyFills.named) formInvalid(key, reasons.named_only);
       const list = await this.listOf(source);
-      this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: roles.selection });
-      const where = answer.set === wholeSet ? [] : await this.conditions(key, list?.conditions ?? [], list, answer.set.where, requireSaid(answer, key), context.depth, false);
-      const chosen: PlannedSet = { ref: key, step: context.key, fills: member.many !== undefined, source, ...(list === undefined ? {} : { list }) };
+      this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
+      const where = answer.set === wholeSet ? [] : await this.conditions(key, list?.[KEYS.conditions] ?? [], list, answer.set.where, requireSaid(answer, key), context.depth, false);
+      const chosen: PlannedSet = { ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source, ...(list === undefined ? {} : { list }) };
       if (this.set === undefined) this.set = chosen;
       else this.outer = chosen;
       this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where }, ...provenance }));
       return;
     }
     const single = answer.match !== undefined || answer.id !== undefined || answer.token !== undefined;
-    const each = answer.each ?? (member.many === undefined ? undefined : answer.elements !== undefined ? answer.elements.map((element) => this.elementAnswer(key, element, answer)) : single && !member.member.includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined);
+    const each = answer.each ?? (member[KEYS.many] === undefined ? undefined : answer.elements !== undefined ? answer.elements.map((element) => this.elementAnswer(key, element, answer)) : single && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined);
     if (each !== undefined) {
-      if (member.many === undefined) formInvalid(key, reasons.each_not_allowed);
+      if (member[KEYS.many] === undefined) formInvalid(key, reasons.each_not_allowed);
       const elements = each.map((element) => this.selectSpec(key, element, source));
       this.record(this.base(context, member, required, states.each, { binding: { kind: bindings.each, elements }, ...provenance }));
-      this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: roles.lookup });
+      this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
       return;
     }
     if (answer.match === undefined && answer.id === undefined && answer.token === undefined) formInvalid(key, reasons.identity_forms);
     const spec = this.selectSpec(key, answer, source);
     this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...provenance }));
-    if (answer.token === undefined) this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: roles.lookup });
+    if (answer.token === undefined) this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
   }
 
   private elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>, answer: Answer): Answer {
@@ -711,12 +720,12 @@ class Planner {
       return { step: key, id: answer.id };
     }
     const allowed = new Map<string, string>();
-    for (const entry of source.match_on) allowed.set(shortMember(source.records, entry), entry);
-    for (const entry of source.select_by ?? []) allowed.set(shortMember(source.records, entry.member), entry.member);
-    const supplier = this.corpus.valueSource(source.operation);
-    const typed = typedMatch(isLoaded(supplier) ? supplier.document.lists?.find((list) => list.records === source.records)?.conditions ?? [] : [], source.records);
+    for (const entry of source[KEYS.match_on]) allowed.set(shortMember(source[KEYS.records], entry), entry);
+    for (const entry of source[KEYS.select_by] ?? []) allowed.set(shortMember(source[KEYS.records], entry[KEYS.member]), entry[KEYS.member]);
+    const supplier = this.corpus.valueSource(source[KEYS.operation]);
+    const typed = typedMatch(isLoaded(supplier) ? supplier.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records])?.[KEYS.conditions] ?? [] : [], source[KEYS.records]);
     const unchecked = new Set(typed.filter((entry) => entry.compare !== compareModes.fixed_values).map((entry) => entry.member));
-    for (const entry of typed) if (!allowed.has(shortMember(source.records, entry.member))) allowed.set(shortMember(source.records, entry.member), entry.member);
+    for (const entry of typed) if (!allowed.has(shortMember(source[KEYS.records], entry.member))) allowed.set(shortMember(source[KEYS.records], entry.member), entry.member);
     const match: Record<string, JsonValue> = {};
     for (const [name, value] of Object.entries(answer.match ?? {})) {
       const full = allowed.get(name);
@@ -729,15 +738,15 @@ class Planner {
 
   private async ownList(context: StepContext, list: ListEntry): Promise<void> {
     const key = ref(context.key, refs.own_list);
-    const identity = list.records + refs.own_member_separator + refs.own_identity;
-    const source: IdentitySource = { operation: context.operation.id, collection: context.operation.path, scope: list.scope, records: list.records, identity, name: list.show[0] ?? null, match_on: [], paging: list.paging };
+    const identity = list[KEYS.records] + refs.own_member_separator + refs.own_identity;
+    const source: IdentitySource = { [KEYS.operation]: context.operation.id, [KEYS.collection]: context.operation.path, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: list[KEYS.show][0] ?? null, [KEYS.match_on]: [], [KEYS.paging]: list[KEYS.paging] };
     const listed = await this.listConditions(source, list);
     const answer = this.answer(key);
     if (answer === undefined) { this.readConditions.push({ ref: key, step: context.key, conditions_in: listed, says: texts.read_conditions_says }); return; }
     const said = requireSaid(answer, key);
     if (answer.set === undefined || answer.from !== provenances.person || answer.set !== wholeSet && !("where" in answer.set)) formInvalid(key, reasons.own_list_form);
-    const stated = answer.set === wholeSet ? [] : await this.conditions(key, list.conditions, list, answer.set.where, said, context.depth, false, context.key);
-    const where = stated.map(({ filter: _filter, ...condition }) => ({ ...condition, applied: words.applied_after_reading as SetCondition["applied"] }));
+    const stated = answer.set === wholeSet ? [] : await this.conditions(key, list[KEYS.conditions], list, answer.set.where, said, context.depth, false, context.key);
+    const where = stated.map(({ filter: _filter, ...condition }) => ({ ...condition, applied: appliedModes["after-reading"] }));
     this.steps.get(context.key)!.own = { source, list, where };
   }
 
@@ -762,13 +771,15 @@ class Planner {
   }
 
   private async listOf(source: IdentitySource): Promise<ListEntry | undefined> {
-    const entry = this.corpus.valueSource(source.operation);
-    return isLoaded(entry) ? entry.document.lists?.find((list) => list.records === source.records) : undefined;
+    const entry = this.corpus.valueSource(source[KEYS.operation]);
+    return isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records]) : undefined;
   }
 
   private async allowedValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }): Promise<readonly JsonValue[]> {
-    if (source.values !== undefined) return source.values;
-    if (source.enum_ref !== undefined) return this.corpus.enumValues(source.enum_ref);
+    const values = source[KEYS.values];
+    if (values !== undefined) return values;
+    const enumRef = source[KEYS.enum_ref];
+    if (enumRef !== undefined) return this.corpus.enumValues(enumRef);
     return [];
   }
 
@@ -784,84 +795,87 @@ class Planner {
     for (const excluded of result.filter((entry) => excludesValues(entry.alternatives?.operator))) {
       const array = arrayOf(list!, excluded);
       const beside = array === undefined ? [] : result.filter((other) => other !== excluded && other.child === undefined && arrayOf(list!, other) === array);
-      if (beside.length) formInvalid(excluded.ref, reasons.where_array_excluded + [excluded, ...beside].map((entry) => shortMember(list!.records, entry.member)).join(texts.list_separator));
+      if (beside.length) formInvalid(excluded.ref, reasons.where_array_excluded + [excluded, ...beside].map((entry) => shortMember(list![KEYS.records], entry.member)).join(texts.list_separator));
     }
     return result;
   }
 
   private async lookupSource(conditionRef: string, lookup: Lookup, beside: Beside): Promise<IdentitySource> {
-    const type = beside.offered.find((entry) => entry.member === lookup.by);
-    const name = type === undefined ? shortMember(beside.list.records, lookup.by) : conditionKey(beside.list, type);
-    const kinds = Object.keys(lookup.sources).join(texts.list_separator);
+    const type = beside.offered.find((entry) => entry[KEYS.member] === lookup[KEYS.by]);
+    const name = type === undefined ? shortMember(beside.list[KEYS.records], lookup[KEYS.by]) : conditionKey(beside.list, type);
+    const kinds = Object.keys(lookup[KEYS.sources]).join(texts.list_separator);
     const stated = Object.hasOwn(beside.where, name) ? beside.where[name]! : undefined;
-    const kind = type === undefined || stated === undefined || isObject(stated) || Array.isArray(stated) ? undefined : mapAllowedValue(stated, await this.allowedValues(type), type.meanings);
+    const kind = type === undefined || stated === undefined || isObject(stated) || Array.isArray(stated) ? undefined : mapAllowedValue(stated, await this.allowedValues(type), type[KEYS.meanings]);
     if (kind === undefined) formInvalid(conditionRef, interleave(reasons.lookup_condition_kind, [name, kinds]));
-    const source = Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
+    const source = Object.hasOwn(lookup[KEYS.sources], String(kind)) ? lookup[KEYS.sources][String(kind)] : undefined;
     if (source === undefined) formInvalid(conditionRef, interleave(reasons.lookup_no_list, [String(kind), kinds]));
-    if (!await this.corpus.lookupEnabled(source.operation)) formInvalid(conditionRef, interleave(reasons.lookup_not_enabled, [String(kind)]));
+    if (!await this.corpus.lookupEnabled(source[KEYS.operation])) formInvalid(conditionRef, interleave(reasons.lookup_not_enabled, [String(kind)]));
     return source;
   }
 
   private async condition(setRef: string, conditionRef: string, condition: ListCondition, raw: JsonValue, said: string, depth: number, child: boolean, element: boolean, beside: Beside): Promise<SetCondition> {
-    const sent = { member: condition.member, compare: condition.compare, applied: condition.applied, ref: conditionRef, ...(condition.filter === undefined ? {} : { filter: condition.filter }) };
-    const read = { member: condition.member, compare: condition.compare, applied: words.applied_after_reading as SetCondition["applied"], ref: conditionRef };
+    const sent = { member: condition[KEYS.member], compare: condition[KEYS.compare], applied: condition[KEYS.applied], ref: conditionRef, ...(condition[KEYS.filter] === undefined ? {} : { filter: condition[KEYS.filter] }) };
+    const read = { member: condition[KEYS.member], compare: condition[KEYS.compare], applied: appliedModes["after-reading"], ref: conditionRef };
     const base = element ? read : sent;
-    if (condition.child !== undefined) return this.childCondition(beside.consumer ?? setRef, conditionRef, base, condition.child, raw, said, depth);
+    const childList = condition[KEYS.child];
+    if (childList !== undefined) return this.childCondition(beside.consumer ?? setRef, conditionRef, base, childList, raw, said, depth);
     const override = this.answer(conditionRef);
     if (override?.token !== undefined) {
       if (override.from === provenances.client) formInvalid(conditionRef, reasons.token_form);
-      const listed = condition.resource !== undefined && !isGapResource(condition.resource) ? condition.resource : undefined;
-      if (condition.compare !== compareModes.identity || listed === undefined) formInvalid(conditionRef, reasons.token_no_list);
+      const declared = condition[KEYS.resource];
+      const listed = declared !== undefined && !isGapResource(declared) ? declared : undefined;
+      if (condition[KEYS.compare] !== compareModes.identity || listed === undefined) formInvalid(conditionRef, reasons.token_no_list);
       if (perRecord(condition)) formInvalid(conditionRef, reasons.token_per_record);
-      return { ...base, token: override.token, resource_step: conditionRef, resource_operation: listed.operation };
+      return { ...base, token: override.token, resource_step: conditionRef, resource_operation: listed[KEYS.operation] };
     }
     const given = override?.value ?? raw;
     const givenSaid = override === undefined ? said : requireSaid(override, conditionRef);
-    if (takesOperators(condition.compare)) return { ...base, ...parseTests(given, conditionRef, condition.compare) };
-    const absent = parseAbsent(given, conditionRef, condition.compare);
+    if (takesOperators(condition[KEYS.compare])) return { ...base, ...parseTests(given, conditionRef, condition[KEYS.compare]) };
+    const absent = parseAbsent(given, conditionRef, condition[KEYS.compare]);
     if (absent !== undefined) {
       if (element) formInvalid(conditionRef, reasons.where_absent);
       return { ...read, ...absent };
     }
-    const several = parseValues(given, conditionRef, condition.compare);
+    const several = parseValues(given, conditionRef, condition[KEYS.compare]);
     if (several !== undefined) {
-      if (element) formInvalid(conditionRef, reasons.where_values + valueOperatorsFor(condition.compare, !child).join(texts.list_separator));
+      if (element) formInvalid(conditionRef, reasons.where_values + valueOperatorsFor(condition[KEYS.compare], !child).join(texts.list_separator));
       if (child && excludesValues(several.operator)) formInvalid(conditionRef, reasons.where_child_excluded);
       if (perRecord(condition)) formInvalid(conditionRef, reasons.where_per_record);
       const of: SetCondition[] = [];
       for (const [index, value] of several.values.entries()) of.push(await this.condition(setRef, ref(conditionRef, refs.element_marker + String(index)), condition, value, givenSaid, depth, child, true, beside));
       return { ...read, alternatives: { operator: several.operator, of } };
     }
-    const fragment = fragmentOperators(condition).length ? parseFragment(given, conditionRef, condition.compare) : undefined;
+    const fragment = fragmentOperators(condition).length ? parseFragment(given, conditionRef, condition[KEYS.compare]) : undefined;
     if (fragment !== undefined) {
       const stands = fragment.tests!.map((test) => typeof test.operand === "string" ? standing(test.operand, givenSaid) : "absent");
       if (stands.includes("absent")) notStated(conditionRef);
       if (stands.includes("inside")) fragmentNotStated(conditionRef);
       return { ...base, ...fragment };
     }
-    if (isObject(given) && fragmentOperatorsFor(condition.compare).length) formInvalid(conditionRef, reasons.where_whole);
-    if (isObject(given) && condition.compare !== compareModes.identity) formInvalid(conditionRef, reasons.where_value + formsFor(condition.compare).join(texts.list_separator));
-    if (condition.compare === compareModes.fixed_values) {
+    if (isObject(given) && fragmentOperatorsFor(condition[KEYS.compare]).length) formInvalid(conditionRef, reasons.where_whole);
+    if (isObject(given) && condition[KEYS.compare] !== compareModes.identity) formInvalid(conditionRef, reasons.where_value + formsFor(condition[KEYS.compare]).join(texts.list_separator));
+    if (condition[KEYS.compare] === compareModes.fixed_values) {
       const allowed = await this.allowedValues(condition);
-      const mapped = mapAllowedValue(given, allowed, condition.meanings);
-      const stated = statedAs(given, givenSaid, mapped, condition.meanings);
+      const mapped = mapAllowedValue(given, allowed, condition[KEYS.meanings]);
+      const stated = statedAs(given, givenSaid, mapped, condition[KEYS.meanings]);
       if (!stated || mapped === undefined) {
-        const reason = !stated ? "not_stated" : fittingValues(given, allowed, condition.meanings).length > 1 ? "fits_several" : "fits_none";
-        this.questions.push({ ref: conditionRef, kind: questionKinds.condition, ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: this.clarify(name(condition), [given], givenSaid, allowed, condition.meanings, reason) });
+        const reason = !stated ? "not_stated" : fittingValues(given, allowed, condition[KEYS.meanings]).length > 1 ? "fits_several" : "fits_none";
+        this.questions.push({ ref: conditionRef, kind: questionKinds.condition, ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: this.clarify(name(condition), [given], givenSaid, allowed, condition[KEYS.meanings], reason) });
         return base;
       }
       return { ...base, value: mapped, ...(sameWritten(mapped, given) ? {} : { mapped_from: given }) };
     }
-    if (condition.compare === compareModes.value) {
+    if (condition[KEYS.compare] === compareModes.value) {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       return { ...base, value: given };
     }
-    const listed = condition.resource;
-    const resource = listed !== undefined && isGapResource(listed) && listed.lookup !== undefined && isObject(given) ? await this.lookupSource(conditionRef, listed.lookup, beside) : listed;
+    const listed = condition[KEYS.resource];
+    const lookup = listed !== undefined && isGapResource(listed) ? listed[KEYS.lookup] : undefined;
+    const resource = lookup !== undefined && isObject(given) ? await this.lookupSource(conditionRef, lookup, beside) : listed;
     if (resource === undefined || isGapResource(resource)) {
-      const gap = resource?.gap ?? "";
+      const gap = resource?.[KEYS.gap] ?? "";
       if (!gap.startsWith(words.external_gap_prefix) || typeof given !== "string") {
-        this.block(conditionRef, condition.compare, interleave(texts.blocked_resource_gap, [gap]));
+        this.block(conditionRef, condition[KEYS.compare], interleave(texts.blocked_resource_gap, [gap]));
         return base;
       }
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
@@ -872,94 +886,98 @@ class Planner {
       return { ...base, value: given };
     }
     if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
-    const named = new Set([...resource.match_on, ...(resource.select_by ?? []).map((entry) => entry.member)].map((member) => shortMember(resource.records, member)));
-    if (!Object.hasOwn(given, refs.element_forms.match) && !Object.keys(given).every((key) => named.has(key))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition.compare).join(texts.list_separator), [...named].join(texts.list_separator)]));
+    const named = new Set([...resource[KEYS.match_on], ...(resource[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member])].map((member) => shortMember(resource[KEYS.records], member)));
+    if (!Object.hasOwn(given, refs.element_forms.match) && !Object.keys(given).every((key) => named.has(key))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition[KEYS.compare]).join(texts.list_separator), [...named].join(texts.list_separator)]));
     const nested: Answer = { from: provenances.person, said: givenSaid, ...(Object.hasOwn(given, refs.element_forms.match) ? { match: (given as JsonObject)[refs.element_forms.match] as Readonly<Record<string, JsonValue>> } : { match: given }) };
     const spec = this.selectSpec(conditionRef, nested, resource);
     this.conditionMatches.set(conditionRef, spec);
     this.deferred.push({ ref: conditionRef, consumer: beside.consumer ?? setRef, depth: depth + 1, kind: valueKinds.identity, source: resource, role: roles.condition });
-    return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(resource.records, member), value])) };
+    return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(resource[KEYS.records], member), value])) };
   }
 
   private childList(child: ChildList): ListEntry | undefined {
-    const entry = this.corpus.valueSource(child.operation);
-    return isLoaded(entry) ? entry.document.lists?.find((list) => list.records === child.records) : undefined;
+    const entry = this.corpus.valueSource(child[KEYS.operation]);
+    return isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === child[KEYS.records]) : undefined;
   }
 
   private async childCondition(setRef: string, conditionRef: string, base: SetCondition, child: ChildList, raw: JsonValue, said: string, depth: number): Promise<SetCondition> {
     const list = this.childList(child);
     if (list === undefined) {
-      this.block(conditionRef, base.compare, interleave(texts.blocked_child_list, [child.operation]));
+      this.block(conditionRef, base.compare, interleave(texts.blocked_child_list, [child[KEYS.operation]]));
       return base;
     }
-    if (!child.context.some((binding) => binding.from_member !== undefined)) {
-      this.block(conditionRef, base.compare, interleave(texts.blocked_child_unbound, [child.operation]));
+    if (!child[KEYS.context].some((binding) => binding[KEYS.from_member] !== undefined)) {
+      this.block(conditionRef, base.compare, interleave(texts.blocked_child_unbound, [child[KEYS.operation]]));
       return base;
     }
-    const offered = list.conditions.filter(inChildList);
+    const offered = list[KEYS.conditions].filter(inChildList);
     const inner = parseChild(raw, conditionRef, base.compare, offered.map((condition) => conditionKey(list, condition)));
     const where = await this.conditions(conditionRef, offered, list, inner.where, said, depth + 1, true);
     this.deferred.push({ ref: conditionRef, consumer: setRef, depth: depth + 1, kind: valueKinds.identity, source: child, role: roles.child_list });
-    return { ...base, child: { step: conditionRef, operation: child.operation, records: child.records, where, ...(inner.none ? { none: true as const } : {}) } };
+    return { ...base, child: { step: conditionRef, operation: child[KEYS.operation], records: child[KEYS.records], where, ...(inner.none ? { none: true as const } : {}) } };
   }
 
   private async supplier(task: Deferred): Promise<void> {
     if (this.steps.has(task.ref)) return;
-    const found = await this.loaded(task.source.operation);
+    const found = await this.loaded(task.source[KEYS.operation]);
     if (typeof found === "string") {
-      this.block(task.ref, task.kind, interleave(texts.blocked_source, [task.source.operation, found]));
+      this.block(task.ref, task.kind, interleave(texts.blocked_source, [task.source[KEYS.operation], found]));
       return;
     }
-    const list = found.loaded.document.lists?.find((entry) => entry.records === task.source.records);
+    const list = found.loaded.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === task.source[KEYS.records]);
     this.addStep({
       key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.ref,
       ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), after: new Set(),
     });
-    await this.attachKin(task.ref, found.operation.id, task.source.records);
+    await this.attachKin(task.ref, found.operation.id, task.source[KEYS.records]);
     const probes = await this.unlisted(task);
     if (probes !== undefined) this.steps.get(task.ref)!.if_unlisted = probes;
     const consumerStep = task.consumer;
     const bound = new Map<string, Binding>();
-    for (const binding of task.source.context ?? []) {
-      if (this.unfiltered.get(task.ref)?.includes(binding.input)) continue;
-      if (binding.value !== undefined) { bound.set(binding.input, { kind: bindings.value, value: binding.value }); continue; }
-      if (binding.from_member !== undefined) { bound.set(binding.input, { kind: bindings.record_member, member: binding.from_member }); continue; }
-      if (binding.from === undefined) {
-        if (binding.when_absent === absenceRules["my-workspace"]) this.block(task.ref, task.kind, interleave(texts.why_my_workspace, [binding.input, task.ref, binding.input]));
+    for (const binding of task.source[KEYS.context] ?? []) {
+      if (this.unfiltered.get(task.ref)?.includes(binding[KEYS.input])) continue;
+      const value = binding[KEYS.value];
+      const fromMember = binding[KEYS.from_member];
+      const from = binding[KEYS.from];
+      const fallback = binding[KEYS.fallback];
+      if (value !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.value, value }); continue; }
+      if (fromMember !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.record_member, member: fromMember }); continue; }
+      if (from === undefined) {
+        if (binding[KEYS.when_absent] === absenceRules["my-workspace"]) this.block(task.ref, task.kind, interleave(texts.why_my_workspace, [binding[KEYS.input], task.ref, binding[KEYS.input]]));
         continue;
       }
-      const fromRef = ref(consumerStep, binding.from);
+      const fromRef = ref(consumerStep, from);
       const fromInput = this.byRef.get(fromRef);
       const absent = fromInput === undefined || fromInput.state === states.left_out || fromInput.state === states.not_chosen;
-      if (!absent) { bound.set(binding.input, { kind: bindings.context, ref: fromRef }); continue; }
-      switch (binding.when_absent) {
+      if (!absent) { bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef }); continue; }
+      switch (binding[KEYS.when_absent]) {
         case absenceRules.fallback:
-          if (binding.fallback !== undefined) bound.set(binding.input, { kind: bindings.context, ref: ref(consumerStep, binding.fallback) });
+          if (fallback !== undefined) bound.set(binding[KEYS.input], { kind: bindings.context, ref: ref(consumerStep, fallback) });
           break;
         case absenceRules["my-workspace"]:
           this.block(task.ref, task.kind, interleave(texts.why_my_workspace, [fromRef, task.ref, fromRef]));
-          bound.set(binding.input, { kind: bindings.context, ref: fromRef });
+          bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef });
           break;
         case absenceRules["resolve-independently"]:
           break;
         default:
-          bound.set(binding.input, { kind: bindings.context, ref: fromRef });
+          bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef });
       }
     }
-    const filter = isChildList(task.source) ? undefined : task.source.match_filter;
+    const filter = isChildList(task.source) ? undefined : task.source[KEYS.match_filter];
     if (filter !== undefined && !isChildList(task.source)) {
       const served = this.byRef.get(task.ref)?.binding;
       const text = filterText(filter, task.source, this.conditionMatches.get(task.ref)?.match ?? (served?.kind === bindings.select ? served.match : undefined));
       if (text === undefined) this.block(task.ref, task.kind, interleave(texts.blocked_unfiltered, [listLabel(task.source)]));
-      else bound.set(filter.input, { kind: bindings.value, value: text });
+      else bound.set(filter[KEYS.input], { kind: bindings.value, value: text });
     }
     const context: StepContext = { key: task.ref, operation: found.operation, loaded: found.loaded, form: found.form, bound, consumer: task.ref, depth: task.depth + 1 };
     for (const condition of task.role === roles.selection ? this.setFilters(task.ref) : []) {
       if (condition.filter === undefined) continue;
-      if (condition.resource_step !== undefined) bound.set(condition.filter.input, { kind: bindings.context, ref: condition.resource_step });
-      else if (condition.value !== undefined) bound.set(condition.filter.input, { kind: bindings.value, value: condition.value });
+      if (condition.resource_step !== undefined) bound.set(condition.filter[KEYS.input], { kind: bindings.context, ref: condition.resource_step });
+      else if (condition.value !== undefined) bound.set(condition.filter[KEYS.input], { kind: bindings.value, value: condition.value });
       else continue;
-      for (const setting of condition.filter.with ?? []) bound.set(setting.input, { kind: bindings.value, value: setting.value });
+      for (const setting of condition.filter[KEYS.with] ?? []) bound.set(setting[KEYS.input], { kind: bindings.value, value: setting[KEYS.value] });
     }
     await this.members(context);
   }
@@ -985,19 +1003,19 @@ class Planner {
     const entries: PlanKin[] = [];
     for (const read of this.corpus.kin.reads(operation, records)) {
       if (read.unavailable !== undefined) {
-        entries.push({ group: read.group, resource: read.resource, operation: read.with.operation, name: this.corpus.operation(read.with.operation)?.name ?? "", list: read.with.records, writes: [], unavailable: read.unavailable });
+        entries.push({ group: read.group, resource: read[KEYS.resource], operation: read[KEYS.with][KEYS.operation], name: this.corpus.operation(read[KEYS.with][KEYS.operation])?.name ?? "", list: read[KEYS.with][KEYS.records], writes: [], unavailable: read.unavailable });
         continue;
       }
-      const found = await this.loaded(read.with.operation);
+      const found = await this.loaded(read[KEYS.with][KEYS.operation]);
       if (typeof found === "string") continue;
       const also: string[] = [];
-      for (const input of read.inputs ?? []) {
-        if (input.and_own_source !== true) continue;
-        const source = found.loaded.document.members.find((member) => member.member === input.input)?.source;
+      for (const input of read[KEYS.inputs] ?? []) {
+        if (input[KEYS.and_own_source] !== true) continue;
+        const source = found.loaded.document[KEYS.members].find((member) => member[KEYS.member] === input[KEYS.input])?.[KEYS.source];
         if (!isIdentitySource(source)) continue;
-        if (typeof await this.loaded(source.operation) !== "string") also.push(source.operation);
+        if (typeof await this.loaded(source[KEYS.operation]) !== "string") also.push(source[KEYS.operation]);
       }
-      entries.push({ group: read.group, resource: read.resource, operation: read.with.operation, name: found.operation.name, list: read.with.records, ...(also.length ? { also_reads: also } : {}), writes: (read.writes ?? []).map((write) => write.operation) });
+      entries.push({ group: read.group, resource: read[KEYS.resource], operation: read[KEYS.with][KEYS.operation], name: found.operation.name, list: read[KEYS.with][KEYS.records], ...(also.length ? { also_reads: also } : {}), writes: (read[KEYS.writes] ?? []).map((write) => write[KEYS.operation]) });
     }
     if (!entries.length) return;
     this.steps.get(stepKey)!.in_kind = entries;
@@ -1013,45 +1031,48 @@ class Planner {
   private async identityQuestion(context: StepContext, member: ValueMember, source: IdentitySource): Promise<Question> {
     const list = await this.listOf(source);
     const goal = context.goalIndex !== undefined;
-    const named = (entry: { readonly member: string }) => list?.conditions.find((condition) => condition.member === entry.member)?.meanings;
-    const narrow = await Promise.all((source.select_by ?? []).map(async (entry) => ({ member: shortMember(source.records, entry.member), values: [...await this.corpus.enumValues(entry.enum_ref)], ...(named(entry) === undefined ? {} : { meanings: namesOf(named(entry)!) }) })));
+    const named = (entry: { readonly member: string }) => list?.[KEYS.conditions].find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
+    const narrow = await Promise.all((source[KEYS.select_by] ?? []).map(async (entry) => ({ member: shortMember(source[KEYS.records], entry[KEYS.member]), values: [...await this.corpus.enumValues(entry[KEYS.enum_ref])], ...(named(entry) === undefined ? {} : { meanings: namesOf(named(entry)!) }) })));
     const listed = goal && list !== undefined ? await this.listConditions(source, list) : undefined;
-    const candidates = this.sameAsCandidates(ref(context.key, member.member), source);
+    const candidates = this.sameAsCandidates(ref(context.key, member[KEYS.member]), source);
+    const many = member[KEYS.many];
+    const maxItems = many?.[KEYS.max_items];
+    const rules = member[KEYS.records];
     return {
-      ref: ref(context.key, member.member), kind: valueKinds.identity,
-      ask: interleave(member.many !== undefined ? texts.identity_set_ask : texts.identity_ask, [listLabel(source), this.label(context, member.member)]),
+      ref: ref(context.key, member[KEYS.member]), kind: valueKinds.identity,
+      ask: interleave(many !== undefined ? texts.identity_set_ask : texts.identity_ask, [listLabel(source), this.label(context, member[KEYS.member])]),
       why: this.why(context),
       answer_forms: {
-        match: source.match_on.map((entry) => shortMember(source.records, entry)),
+        match: source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry)),
         ...(narrow.length ? { narrow_by: narrow } : {}),
         ...this.matchAs(source, list),
-        id: shortMember(source.records, source.identity),
-        ...(goal ? { set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(member.many === undefined ? {} : { fills_list: true, ...(member.many.max_items === undefined ? {} : { max_items_per_request: member.many.max_items }) }) } } : {}),
-        ...(member.many !== undefined ? { each: true } : {}),
+        id: shortMember(source[KEYS.records], source[KEYS.identity]),
+        ...(goal ? { set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) } } : {}),
+        ...(many !== undefined ? { each: true } : {}),
         ...(candidates.length ? { same_as: candidates } : {}),
-        ...(member.records === undefined ? {} : { records_not_taken: this.recordRules(source, member.records) }),
+        ...(rules === undefined ? {} : { records_not_taken: this.recordRules(source, rules) }),
       },
     };
   }
 
   private matchAs(source: IdentitySource, list: ListEntry | undefined): JsonObject {
-    const known = new Set([...source.match_on, ...(source.select_by ?? []).map((entry) => entry.member)]);
-    const typed = typedMatch(list?.conditions ?? [], source.records).filter((entry) => !known.has(entry.member));
+    const known = new Set([...source[KEYS.match_on], ...(source[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member])]);
+    const typed = typedMatch(list?.[KEYS.conditions] ?? [], source[KEYS.records]).filter((entry) => !known.has(entry.member));
     if (!typed.length) return {};
     const by: Record<string, string[]> = {};
-    for (const entry of typed) (by[entry.compare] ??= []).push(shortMember(source.records, entry.member));
+    for (const entry of typed) (by[entry.compare] ??= []).push(shortMember(source[KEYS.records], entry.member));
     return { match_also: { ...by, says: texts.match_also_says } };
   }
 
   private async listConditions(source: IdentitySource, list: ListEntry): Promise<string> {
-    const supplier = this.corpus.valueSource(source.operation);
-    const key = isLoaded(supplier) && (supplier.document.lists ?? []).length > 1 ? ref(source.operation, source.records) : source.operation;
+    const supplier = this.corpus.valueSource(source[KEYS.operation]);
+    const key = isLoaded(supplier) && (supplier.document[KEYS.lists] ?? []).length > 1 ? ref(source[KEYS.operation], source[KEYS.records]) : source[KEYS.operation];
     if (this.lists.has(key)) return key;
     const conditions = await this.offeredConditions(list);
     const children = conditions.some((condition) => condition.compare === compareModes.child_list);
-    const several = list.conditions.some((condition) => !perRecord(condition) && valueOperatorsFor(condition.compare, true).length > 0);
-    const fragments = list.conditions.some((condition) => fragmentOperators(condition).length > 0);
-    const bounds = list.conditions.some((condition) => takesOperators(condition.compare));
+    const several = list[KEYS.conditions].some((condition) => !perRecord(condition) && valueOperatorsFor(condition[KEYS.compare], true).length > 0);
+    const fragments = list[KEYS.conditions].some((condition) => fragmentOperators(condition).length > 0);
+    const bounds = list[KEYS.conditions].some((condition) => takesOperators(condition[KEYS.compare]));
     const forms = [...(conditions.length ? [forms_.absent] : []), ...(several ? [forms_.several_values] : []), ...(fragments ? [forms_.fragment] : []), ...(bounds ? [forms_.bounds] : []), ...(children ? [forms_.child_list] : [])];
     this.lists.set(key, { list: listLabel(source), conditions: conditions as unknown as JsonValue, ...(forms.length ? { forms } : {}) });
     return key;
@@ -1064,73 +1085,77 @@ class Planner {
 
   private recordRules(source: IdentitySource, rules: RecordRules): JsonObject {
     const says = [
-      ...(rules.requires ?? []).map((rule) => interleave(texts.records_required, [shortMember(source.records, rule.member), JSON.stringify(rule.values)])),
-      ...(rules.excludes ?? []).map((rule) => interleave(texts.records_excluded, [shortMember(source.records, rule.member), JSON.stringify(rule.values)])),
+      ...(rules[KEYS.requires] ?? []).map((rule) => interleave(texts.records_required, [shortMember(source[KEYS.records], rule[KEYS.member]), JSON.stringify(rule[KEYS.values])])),
+      ...(rules[KEYS.excludes] ?? []).map((rule) => interleave(texts.records_excluded, [shortMember(source[KEYS.records], rule[KEYS.member]), JSON.stringify(rule[KEYS.values])])),
     ];
-    return { says, reason: rules.reason, effect: texts.records_effect };
+    return { says, reason: rules[KEYS.reason], effect: texts.records_effect };
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
-    const several = perRecord(condition) ? [] : [...valueOperatorsFor(condition.compare, !child), ...fragmentOperators(condition)];
+    const several = perRecord(condition) ? [] : [...valueOperatorsFor(condition[KEYS.compare], !child), ...fragmentOperators(condition)];
+    const meanings = condition[KEYS.meanings];
+    const resource = condition[KEYS.resource];
     return {
-      member: conditionKey(list, condition), compare: condition.compare,
-      ...(takesOperators(condition.compare) ? { operators: [...operatorsFor(condition.compare)], or_absent: true } : several.length ? { operators: [...several] } : {}),
-      ...(condition.compare === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(condition.meanings === undefined ? {} : { meanings: namesOf(condition.meanings) }) } : {}),
-      ...(condition.compare === compareModes.identity && condition.resource !== undefined && isGapResource(condition.resource) ? { gap: condition.resource.gap, ...await this.offeredLookup(list, condition.resource.lookup) } : {}),
+      member: conditionKey(list, condition), compare: condition[KEYS.compare],
+      ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])], or_absent: true } : several.length ? { operators: [...several] } : {}),
+      ...(condition[KEYS.compare] === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) } : {}),
+      ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { gap: resource[KEYS.gap], ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
     };
   }
 
   private async offeredLookup(list: ListEntry, lookup: Lookup | undefined): Promise<JsonObject> {
     const match: Record<string, string[]> = {};
-    for (const [kind, source] of Object.entries(lookup?.sources ?? {})) if (await this.corpus.lookupEnabled(source.operation)) match[kind] = matchNames(source);
-    return lookup === undefined || !Object.keys(match).length ? {} : { lookup: { by: shortMember(list.records, lookup.by), match, says: texts.lookup_condition_says } };
+    for (const [kind, source] of Object.entries(lookup?.[KEYS.sources] ?? {})) if (await this.corpus.lookupEnabled(source[KEYS.operation])) match[kind] = matchNames(source);
+    return lookup === undefined || !Object.keys(match).length ? {} : { lookup: { by: shortMember(list[KEYS.records], lookup[KEYS.by]), match, says: texts.lookup_condition_says } };
   }
 
   private async offeredConditions(list: ListEntry): Promise<JsonObject[]> {
     const offered: JsonObject[] = [];
-    for (const condition of list.conditions) {
-      const child = condition.child;
+    for (const condition of list[KEYS.conditions]) {
+      const child = condition[KEYS.child];
       if (child === undefined) { offered.push(await this.offeredCondition(list, condition, false)); continue; }
       const inner = this.childList(child);
       if (inner === undefined) continue;
       offered.push({
-        member: conditionKey(list, condition), compare: condition.compare, list: this.corpus.operation(child.operation)?.name ?? child.operation,
+        member: conditionKey(list, condition), compare: condition[KEYS.compare], list: this.corpus.operation(child[KEYS.operation])?.name ?? child[KEYS.operation],
       });
     }
     return offered;
   }
 
   private async fixed(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
-    const source = member.source as FixedSource;
-    const key = ref(context.key, member.member);
+    const source = member[KEYS.source] as FixedSource;
+    const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
-    if (source.fixed_value !== undefined) {
+    const fixedValue = source[KEYS.fixed_value];
+    const meanings = member[KEYS.meanings];
+    if (fixedValue !== undefined) {
       if (answer !== undefined) formInvalid(key, reasons.not_answerable);
-      this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: source.fixed_value } }));
+      this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: fixedValue } }));
       return;
     }
     const allowed = await this.allowedValues(source);
-    const instruction = context.form.instruction?.(member.member);
+    const instruction = context.form.instruction?.(member[KEYS.member]);
     const question = (): Question => ({
-      ref: key, kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [this.label(context, member.member)]),
+      ref: key, kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [this.label(context, member[KEYS.member])]),
       why: this.why(context),
-      answer_forms: { values: [...allowed], ...(member.meanings === undefined ? {} : { meanings: namesOf(member.meanings) }), ...(source.applies_to === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) },
+      answer_forms: { values: [...allowed], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) },
     });
     if (answer !== undefined) {
       const said = requireSaid(answer, key);
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       const given = answer.value;
-      const listed = (source.applies_to !== undefined || answer.per_element === true) && Array.isArray(given);
+      const listed = (source[KEYS.applies_to] !== undefined || answer.per_element === true) && Array.isArray(given);
       if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
       const items = listed ? given : [given];
-      const mapped = items.map((item) => mapAllowedValue(item, allowed, member.meanings));
-      const unstated = items.filter((item, index) => !statedAs(item, said, mapped[index], member.meanings));
+      const mapped = items.map((item) => mapAllowedValue(item, allowed, meanings));
+      const unstated = items.filter((item, index) => !statedAs(item, said, mapped[index], meanings));
       const unmapped = items.filter((_, index) => mapped[index] === undefined);
       if (unstated.length > 0 || unmapped.length > 0) {
         const open = unstated.length > 0 ? unstated : unmapped;
-        const reason = unstated.length > 0 ? "not_stated" : open.some((item) => fittingValues(item, allowed, member.meanings).length > 1) ? "fits_several" : "fits_none";
+        const reason = unstated.length > 0 ? "not_stated" : open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
         this.record(this.base(context, member, required, states.unresolved, this.provenance(answer)));
-        this.questions.push({ ...question(), why: this.why(context), answer_forms: { ...this.clarify(this.label(context, member.member), open, said, allowed, member.meanings, reason), ...(source.applies_to === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
+        this.questions.push({ ...question(), why: this.why(context), answer_forms: { ...this.clarify(this.label(context, member[KEYS.member]), open, said, allowed, meanings, reason), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       const value = listed ? mapped as JsonValue[] : mapped[0]!;
@@ -1138,12 +1163,12 @@ class Planner {
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value }, ...this.provenance(answer), ...(changed ? { mapped_from: given } : {}) }));
       return;
     }
-    if (required && allowed.length === 1 && source.applies_to === undefined) {
+    if (required && allowed.length === 1 && source[KEYS.applies_to] === undefined) {
       this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: allowed[0]! } }));
       return;
     }
     if (!required) {
-      this.fixedOptions.set(key, { values: allowed, ...(member.meanings === undefined ? {} : { meanings: member.meanings }), ...(instruction === undefined ? {} : { instruction }) });
+      this.fixedOptions.set(key, { values: allowed, ...(meanings === undefined ? {} : { meanings }), ...(instruction === undefined ? {} : { instruction }) });
       this.record(this.base(context, member, required, states.left_out));
       return;
     }
@@ -1152,33 +1177,35 @@ class Planner {
   }
 
   private personQuestion(context: StepContext, member: ValueMember, why?: string): Question {
-    const credential = context.form.credential?.(member.member);
-    const instruction = credential === undefined ? undefined : context.form.credentialInstruction?.(member.member);
+    const credential = context.form.credential?.(member[KEYS.member]);
+    const instruction = credential === undefined ? undefined : context.form.credentialInstruction?.(member[KEYS.member]);
+    const personForm = member[KEYS.form];
+    const accepts = member[KEYS.accepts];
     return {
-      ref: ref(context.key, member.member), kind: member.kind,
-      ask: credential !== undefined ? interleave(texts.credential_ask, [this.label(context, member.member)]) : interleave(texts.person_ask, [this.label(context, member.member)]) + (member.form === undefined ? "" : interleave(texts.person_ask_form, [member.form.evidence])), why: why ?? this.why(context),
+      ref: ref(context.key, member[KEYS.member]), kind: member[KEYS.kind],
+      ask: credential !== undefined ? interleave(texts.credential_ask, [this.label(context, member[KEYS.member])]) : interleave(texts.person_ask, [this.label(context, member[KEYS.member])]) + (personForm === undefined ? "" : interleave(texts.person_ask_form, [personForm[KEYS.evidence]])), why: why ?? this.why(context),
       answer_forms: {
         value: true,
         ...(credential === undefined ? {} : { credential }),
         ...(instruction === undefined ? {} : { credential_instruction: instruction }),
-        ...(context.form.sqlToken?.(member.member) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member.member)!.marker, says: context.form.sqlToken(member.member)!.says } }),
+        ...(context.form.sqlToken?.(member[KEYS.member]) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
         ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
         ...(this.takesFileSet(context, member) ? { set_of_files: texts.file_set_says } : {}),
-        ...(member.form === undefined ? {} : { form: { ...member.form } }),
-        ...(member.existing === undefined ? {} : { existing: member.existing }),
-        ...(member.accepts === undefined ? {} : { accepts: member.accepts.map((entry) => ({ ...entry })) }),
-        ...(member.kind === valueKinds.gap && member.gap !== undefined ? { gap: member.gap } : {}),
+        ...(personForm === undefined ? {} : { form: { ...personForm } }),
+        ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
+        ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),
+        ...(member[KEYS.kind] === valueKinds.gap && member[KEYS.gap] !== undefined ? { gap: member[KEYS.gap] } : {}),
       },
     };
   }
 
   private takesFile(context: StepContext, member: ValueMember): boolean {
-    const content = (context.loaded.document.content ?? []).some((entry) => isUnder(member.member, entry.input) && !context.loaded.document.members.some((other) => other.encoded !== undefined && isUnder(other.member, entry.input)));
-    return member.kind === valueKinds.person && member.existing === undefined && member.accepts === undefined && requestAddress(member.member)?.section === refs.body_section && (context.form.fileBytes?.(member.member) === true || context.form.longText?.(member.member) === true && (member.encoded !== undefined || content));
+    const content = (context.loaded.document[KEYS.content] ?? []).some((entry) => isUnder(member[KEYS.member], entry[KEYS.input]) && !context.loaded.document[KEYS.members].some((other) => other[KEYS.encoded] !== undefined && isUnder(other[KEYS.member], entry[KEYS.input])));
+    return member[KEYS.kind] === valueKinds.person && member[KEYS.existing] === undefined && member[KEYS.accepts] === undefined && requestAddress(member[KEYS.member])?.section === refs.body_section && (context.form.fileBytes?.(member[KEYS.member]) === true || context.form.longText?.(member[KEYS.member]) === true && (member[KEYS.encoded] !== undefined || content));
   }
 
   private takesFileSet(context: StepContext, member: ValueMember): boolean {
-    return context.goalIndex !== undefined && !member.member.includes(sourcesConfig.addresses.array_marker) && this.takesFile(context, member);
+    return context.goalIndex !== undefined && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) && this.takesFile(context, member);
   }
 
   private secretAnswer(form: PlanningForm, member: string, key: string, answer: Answer): void {
@@ -1187,28 +1214,31 @@ class Planner {
   }
 
   private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
-    const violations = context.form.violations?.(member.member, value) ?? [];
+    const violations = context.form.violations?.(member[KEYS.member], value) ?? [];
     if (!violations.length) return;
     const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
     const sentences = violations.map((violation) => interleave(says[violation.bound ?? violation.code] ?? says.other!, [violation.expected ?? violation.bound ?? violation.code]));
     const stated = sentences.join(texts.list_separator);
-    const credential = context.form.credential?.(member.member) !== undefined;
+    const credential = context.form.credential?.(member[KEYS.member]) !== undefined;
     if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy);
     formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy, { violations: violations.map((violation) => ({ ref: key, code: violation.code })) });
   }
 
   private checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
     const known: Readonly<Record<string, { readonly source: string; readonly flags: string }>> = planningConfig.formats.accepted_forms;
-    const forms = member.accepts ?? [];
-    if (forms.length === 0 || forms.some((entry) => !Object.hasOwn(known, entry.form))) return;
-    const unfit = stated.find((value) => typeof value !== "string" || !forms.some((entry) => pattern(known[entry.form]!).test(value)));
+    const forms = member[KEYS.accepts] ?? [];
+    if (forms.length === 0 || forms.some((entry) => !Object.hasOwn(known, entry[KEYS.form]))) return;
+    const unfit = stated.find((value) => typeof value !== "string" || !forms.some((entry) => pattern(known[entry[KEYS.form]]!).test(value)));
     if (unfit === undefined) return;
-    const listed = forms.map((entry) => entry.form + (entry.when === undefined ? "" : interleave(reasons.form_when, [entry.when]))).join(texts.list_separator);
+    const listed = forms.map((entry) => {
+      const when = entry[KEYS.when];
+      return entry[KEYS.form] + (when === undefined ? "" : interleave(reasons.form_when, [when]));
+    }).join(texts.list_separator);
     formInvalid(key, interleave(reasons.form_not_accepted, [JSON.stringify(unfit), listed]));
   }
 
   private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string): void {
-    const key = ref(context.key, member.member);
+    const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
     if (answer !== undefined) {
       const said = requireSaid(answer, key);
@@ -1241,39 +1271,40 @@ class Planner {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
       if (answer.per_element !== true && (Array.isArray(answer.value) || isObject(answer.value))) this.checkValue(context, member, key, answer.value, remedy);
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
-      if ((exact || member.existing !== undefined || member.accepts !== undefined) && stated.some((value) => !statedIn(value, said))) notStated(key);
+      if ((exact || member[KEYS.existing] !== undefined || member[KEYS.accepts] !== undefined) && stated.some((value) => !statedIn(value, said))) notStated(key);
       this.checkValue(context, member, key, answer.value, remedy);
       this.checkAccepted(member, key, stated);
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...this.provenance(answer) }));
       return;
     }
-    if (member.qualifies !== undefined) this.qualifiers.push({ ref: key, context, member });
+    if (member[KEYS.qualifies] !== undefined) this.qualifiers.push({ ref: key, context, member });
     if (!required) { this.record(this.base(context, member, required, states.left_out)); return; }
     this.record(this.base(context, member, required, states.unresolved));
-    const question = member.kind === valueKinds.gap
-      ? { ...this.personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [this.label(context, member.member), member.gap ?? ""]) }
+    const question = member[KEYS.kind] === valueKinds.gap
+      ? { ...this.personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [this.label(context, member[KEYS.member]), member[KEYS.gap] ?? ""]) }
       : this.personQuestion(context, member);
     this.personQuestions.push({ ref: key, step: context.key, question });
   }
 
   private sameRecord(context: StepContext, member: ValueMember, required: boolean): void {
-    const source = member.source as SameRecordSource;
-    const key = ref(context.key, member.member);
+    const source = member[KEYS.source] as SameRecordSource;
+    const key = ref(context.key, member[KEYS.member]);
     if (this.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
-    const anchor = this.byRef.get(ref(context.key, source.input));
+    const anchor = this.byRef.get(ref(context.key, source[KEYS.input]));
     const absent = anchor === undefined || anchor.state === states.left_out || anchor.state === states.not_chosen;
     if (absent) {
-      const rule = source.when_anchor_absent;
-      if (typeof rule === "object") { this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: rule.value } })); return; }
+      const rule = source[KEYS.when_anchor_absent];
+      if (typeof rule === "object") { this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: rule[KEYS.value] } })); return; }
       this.record(this.base(context, member, required, states.left_out));
       this.unanswerable.add(key);
       return;
     }
-    this.record(this.base(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: anchor.ref, record_member: source.record_member, ...(source.allowed === undefined ? {} : { allowed: source.allowed.enum_ref }) } }));
+    const allowed = source[KEYS.allowed];
+    this.record(this.base(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: anchor.ref, record_member: source[KEYS.record_member], ...(allowed === undefined ? {} : { allowed: allowed[KEYS.enum_ref] }) } }));
   }
 
   private option(context: StepContext, member: ValueMember, required: boolean): void {
-    const key = ref(context.key, member.member);
+    const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
     if (answer === undefined && required) { this.person(context, member, required, false); return; }
     if (answer === undefined) { this.record(this.base(context, member, required, states.left_out)); return; }
@@ -1284,26 +1315,29 @@ class Planner {
   }
 
   private runtimeValue(context: StepContext, member: ValueMember, required: boolean): void {
-    const source = member.source as RuntimeSource;
-    const key = ref(context.key, member.member);
+    const source = member[KEYS.source] as RuntimeSource;
+    const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
     if (answer !== undefined) {
       if (answer.token === undefined || answer.from === provenances.client) formInvalid(key, reasons.token_form);
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.token, token: answer.token }, ...this.provenance(answer) }));
       return;
     }
-    if (source.produced_by !== undefined && source.returns !== undefined) {
-      const producers = this.earlierProducer(context, [source.produced_by]);
+    const producedBy = source[KEYS.produced_by];
+    const returns = source[KEYS.returns];
+    if (producedBy !== undefined && returns !== undefined) {
+      const producers = this.earlierProducer(context, [producedBy]);
       if (producers.length === 1) {
-        this.record(this.base(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step: producers[0]!, returns: source.returns, ...(source.state === undefined ? {} : { state: source.state }) } }));
-        if (source.context !== undefined) this.producerContexts.push({ consumer: context.key, producer: producers[0]!, context: source.context });
+        this.record(this.base(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step: producers[0]!, returns, ...(source[KEYS.state] === undefined ? {} : { state: source[KEYS.state] }) } }));
+        const producerContext = source[KEYS.context];
+        if (producerContext !== undefined) this.producerContexts.push({ consumer: context.key, producer: producers[0]!, context: producerContext });
         return;
       }
     }
-    if (runtime.implemented_handlers.includes(source.handled_by)) { this.record(this.base(context, member, required, states.runtime, { binding: { kind: bindings.runtime, handled_by: source.handled_by } })); return; }
+    if (runtime.implemented_handlers.includes(source[KEYS.handled_by])) { this.record(this.base(context, member, required, states.runtime, { binding: { kind: bindings.runtime, handled_by: source[KEYS.handled_by] } })); return; }
     if (!required) { this.record(this.base(context, member, required, states.left_out)); this.unanswerable.add(key); return; }
     this.record(this.base(context, member, required, states.blocked));
-    this.block(key, member.kind, interleave(texts.blocked_runtime, [source.handled_by]));
+    this.block(key, member[KEYS.kind], interleave(texts.blocked_runtime, [source[KEYS.handled_by]]));
   }
 
   private async lookupKind(context: StepContext, by: string, known: Known): Promise<JsonValue | undefined> {
@@ -1311,41 +1345,41 @@ class Planner {
     if (preset !== undefined) return preset.value;
     const bound = context.bound.get(by);
     if (bound?.kind === bindings.value) return bound.value;
-    const sibling = context.loaded.document.members.find((entry) => entry.member === by);
+    const sibling = context.loaded.document[KEYS.members].find((entry) => entry[KEYS.member] === by);
     const given = this.given[ref(context.key, by)]?.value;
-    if (sibling?.kind !== valueKinds.fixed_values) return undefined;
-    const source = sibling.source as FixedSource;
-    if (source.fixed_value !== undefined) return source.fixed_value;
-    return given === undefined ? undefined : mapAllowedValue(given, await this.allowedValues(source), sibling.meanings);
+    if (sibling?.[KEYS.kind] !== valueKinds.fixed_values) return undefined;
+    const source = sibling[KEYS.source] as FixedSource;
+    if (source[KEYS.fixed_value] !== undefined) return source[KEYS.fixed_value];
+    return given === undefined ? undefined : mapAllowedValue(given, await this.allowedValues(source), sibling[KEYS.meanings]);
   }
 
   private async lookup(context: StepContext, member: ValueMember, required: boolean, lookup: Lookup, known: Known): Promise<void> {
-    const key = ref(context.key, member.member);
+    const key = ref(context.key, member[KEYS.member]);
     const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
     const named = given?.match !== undefined;
-    const by = this.label(context, lookup.by);
-    const kind = await this.lookupKind(context, lookup.by, known);
+    const by = this.label(context, lookup[KEYS.by]);
+    const kind = await this.lookupKind(context, lookup[KEYS.by], known);
     if (given !== undefined && !named) {
-      const listed = kind !== undefined && Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
-      const remedy = listed === undefined ? "" : await this.corpus.lookupEnabled(listed.operation) ? interleave(reasons.lookup_name_with_match, [matchNames(listed).join(texts.list_separator)]) : texts.sentence_separator + this.lookupOff(context, member, String(kind));
+      const listed = kind !== undefined && Object.hasOwn(lookup[KEYS.sources], String(kind)) ? lookup[KEYS.sources][String(kind)] : undefined;
+      const remedy = listed === undefined ? "" : await this.corpus.lookupEnabled(listed[KEYS.operation]) ? interleave(reasons.lookup_name_with_match, [matchNames(listed).join(texts.list_separator)]) : texts.sentence_separator + this.lookupOff(context, member, String(kind));
       this.person(context, member, required, true, undefined, remedy);
       return;
     }
     if (kind === undefined) {
       if (named) formInvalid(key, reasons.lookup_kind_first + by);
-      const sibling = context.loaded.document.members.find((entry) => entry.member === lookup.by);
-      const asked = sibling?.required === true || ["awaiting", "required"].includes(known.choices.get(lookup.by) ?? "");
+      const sibling = context.loaded.document[KEYS.members].find((entry) => entry[KEYS.member] === lookup[KEYS.by]);
+      const asked = sibling?.[KEYS.required] === true || ["awaiting", "required"].includes(known.choices.get(lookup[KEYS.by]) ?? "");
       if (required && asked) { this.record(this.base(context, member, required, states.awaiting_choice)); return; }
       this.person(context, member, required, true);
       return;
     }
-    const source = Object.hasOwn(lookup.sources, String(kind)) ? lookup.sources[String(kind)] : undefined;
+    const source = Object.hasOwn(lookup[KEYS.sources], String(kind)) ? lookup[KEYS.sources][String(kind)] : undefined;
     if (source === undefined) {
-      if (named) formInvalid(key, interleave(reasons.lookup_no_list, [String(kind), Object.keys(lookup.sources).join(texts.list_separator)]));
+      if (named) formInvalid(key, interleave(reasons.lookup_no_list, [String(kind), Object.keys(lookup[KEYS.sources]).join(texts.list_separator)]));
       this.person(context, member, required, true);
       return;
     }
-    if (!await this.corpus.lookupEnabled(source.operation)) {
+    if (!await this.corpus.lookupEnabled(source[KEYS.operation])) {
       if (named) formInvalid(key, this.lookupOff(context, member, String(kind)));
       this.person(context, member, required, true, this.lookupOff(context, member, String(kind)));
       return;
@@ -1354,45 +1388,47 @@ class Planner {
       if (!required) { this.record(this.base(context, member, required, states.left_out)); return; }
       this.record(this.base(context, member, required, states.unresolved));
       this.questions.push({
-        ref: key, kind: member.kind, ask: interleave(texts.lookup_ask, [String(kind), this.label(context, member.member), listLabel(source)]), why: this.why(context),
-        answer_forms: { match: matchNames(source), value: true, ...(member.gap === undefined ? {} : { gap: member.gap }) },
+        ref: key, kind: member[KEYS.kind], ask: interleave(texts.lookup_ask, [String(kind), this.label(context, member[KEYS.member]), listLabel(source)]), why: this.why(context),
+        answer_forms: { match: matchNames(source), value: true, ...(member[KEYS.gap] === undefined ? {} : { gap: member[KEYS.gap] }) },
       });
       return;
     }
     this.used.add(key);
     const spec = this.selectSpec(key, given, source);
     this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...this.provenance(given) }));
-    this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member.kind, source, role: roles.lookup });
+    this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
   }
 
   private lookupOff(context: StepContext, member: ValueMember, kind: string): string {
-    const taking = member.sign_in_name?.for === kind ? member.sign_in_name.operations : [];
+    const signInName = member[KEYS.sign_in_name];
+    const taking = signInName?.[KEYS.for] === kind ? signInName[KEYS.operations] : [];
     const named = taking.map((id) => interleave(texts.operation_named, [id, this.corpus.operation(id)?.name ?? ""])).join(texts.list_separator);
-    return taking.length ? interleave(texts.gap_lookup_off_by_name, [this.label(context, member.member), kind, named]) : interleave(texts.gap_lookup_off, [this.label(context, member.member), kind]);
+    return taking.length ? interleave(texts.gap_lookup_off_by_name, [this.label(context, member[KEYS.member]), kind, named]) : interleave(texts.gap_lookup_off, [this.label(context, member[KEYS.member]), kind]);
   }
 
   private async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
-    const key = ref(context.key, member.member);
-    if ((member.gap ?? "").startsWith(words.external_gap_prefix)) {
-      if (member.lookup !== undefined && !member.member.includes(sourcesConfig.addresses.array_marker)) return this.lookup(context, member, required, member.lookup, known);
+    const key = ref(context.key, member[KEYS.member]);
+    if ((member[KEYS.gap] ?? "").startsWith(words.external_gap_prefix)) {
+      const lookup = member[KEYS.lookup];
+      if (lookup !== undefined && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker)) return this.lookup(context, member, required, lookup, known);
       this.person(context, member, required, true);
       return;
     }
     if (this.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
     this.record(this.base(context, member, required, required ? states.blocked : states.left_out));
     this.unanswerable.add(key);
-    if (required) this.block(key, member.kind, interleave(texts.blocked_gap, [member.gap ?? ""]));
+    if (required) this.block(key, member[KEYS.kind], interleave(texts.blocked_gap, [member[KEYS.gap] ?? ""]));
   }
 
   private finishHandOverContexts(): void {
     const sections = new Set(Object.keys(sourcesConfig.addresses.request_sections));
     for (const entry of this.handOverContexts) {
       for (const binding of entry.context) {
-        const key = ref(entry.consumer, binding.input);
+        const key = ref(entry.consumer, binding[KEYS.input]);
         const consumer = this.byRef.get(key);
         if (consumer === undefined || consumer.state !== states.unresolved && consumer.state !== states.left_out) continue;
-        const section = binding.from_producer.slice(0, binding.from_producer.indexOf(sourcesConfig.addresses.separator));
-        const value: Binding = sections.has(section) ? { kind: bindings.context, ref: ref(entry.producer, binding.from_producer) } : { kind: bindings.hand_over, step: entry.producer, returns: binding.from_producer };
+        const section = binding[KEYS.from_producer].slice(0, binding[KEYS.from_producer].indexOf(sourcesConfig.addresses.separator));
+        const value: Binding = sections.has(section) ? { kind: bindings.context, ref: ref(entry.producer, binding[KEYS.from_producer]) } : { kind: bindings.hand_over, step: entry.producer, returns: binding[KEYS.from_producer] };
         this.replace({ ...consumer, state: value.kind === bindings.context ? states.context : states.supplied_by_step, binding: value });
         for (let index = this.questions.length - 1; index >= 0; index -= 1) if (this.questions[index]!.ref === key) this.questions.splice(index, 1);
         for (let index = this.personQuestions.length - 1; index >= 0; index -= 1) if (this.personQuestions[index]!.ref === key) this.personQuestions.splice(index, 1);
@@ -1421,9 +1457,10 @@ class Planner {
     };
     for (const entry of this.producerContexts) {
       for (const binding of entry.context) {
-        if (binding.from === undefined) continue;
-        const producerRef = ref(entry.producer, binding.input);
-        const consumerRef = ref(entry.consumer, binding.from);
+        const from = binding[KEYS.from];
+        if (from === undefined) continue;
+        const producerRef = ref(entry.producer, binding[KEYS.input]);
+        const consumerRef = ref(entry.consumer, from);
         const producer = this.byRef.get(producerRef);
         const consumer = this.byRef.get(consumerRef);
         if (producer === undefined || consumer === undefined) continue;
@@ -1440,8 +1477,8 @@ class Planner {
 
   private compatible(left: IdentitySource | undefined, right: IdentitySource | undefined): boolean {
     if (left === undefined || right === undefined) return false;
-    const inputs = (source: IdentitySource): string => (source.context ?? []).map((binding) => binding.input).sort().join(texts.list_separator);
-    return left.operation === right.operation && left.records === right.records && left.scope === right.scope && inputs(left) === inputs(right);
+    const inputs = (source: IdentitySource): string => (source[KEYS.context] ?? []).map((binding) => binding[KEYS.input]).sort().join(texts.list_separator);
+    return left[KEYS.operation] === right[KEYS.operation] && left[KEYS.records] === right[KEYS.records] && left[KEYS.scope] === right[KEYS.scope] && inputs(left) === inputs(right);
   }
 
   private sameAsCandidates(key: string, source: IdentitySource): string[] {
@@ -1465,8 +1502,8 @@ class Planner {
   }
 
   private readBy(inner: PlannedSet, outer: PlannedSet): boolean {
-    return inner.step === outer.step && (inner.source?.context ?? []).some((entry) => {
-      const bound = this.byRef.get(ref(inner.ref, entry.input))?.binding;
+    return inner.step === outer.step && (inner.source?.[KEYS.context] ?? []).some((entry) => {
+      const bound = this.byRef.get(ref(inner.ref, entry[KEYS.input]))?.binding;
       return bound?.kind === bindings.context && bound.ref === outer.ref;
     });
   }
@@ -1489,11 +1526,12 @@ class Planner {
 
   private recordMembers(set: PlannedSet): string[] {
     if (set.source === undefined) return [...planningConfig.content.file_set.members];
-    return [...new Set([...set.source.match_on, ...(set.source.name === null ? [] : [set.source.name]), ...(set.list?.show ?? [])])];
+    const name = set.source[KEYS.name];
+    return [...new Set([...set.source[KEYS.match_on], ...(name === null ? [] : [name]), ...(set.list?.[KEYS.show] ?? [])])];
   }
 
   private shortOf(set: PlannedSet, member: string): string {
-    return set.source === undefined ? member : shortMember(set.source.records, member);
+    return set.source === undefined ? member : shortMember(set.source[KEYS.records], member);
   }
 
   private finishSet(): void {
@@ -1576,7 +1614,7 @@ class Planner {
     for (const entry of this.qualifiers) {
       const input = this.byRef.get(entry.ref);
       if (input === undefined || input.state !== states.left_out) continue;
-      const supplied = (entry.member.qualifies ?? []).filter((qualified) => {
+      const supplied = (entry.member[KEYS.qualifies] ?? []).filter((qualified) => {
         const target = this.byRef.get(ref(entry.context.key, qualified));
         return target !== undefined && !([states.left_out, states.not_chosen, states.awaiting_choice, states.blocked] as readonly InputState[]).includes(target.state);
       });
@@ -1622,9 +1660,9 @@ class Planner {
       }
     }
     for (const step of this.steps.values()) {
-      for (const match of step.source?.match ?? []) {
+      for (const match of step.source?.[KEYS.match] ?? []) {
         const consumer = step.serves === undefined ? undefined : this.byRef.get(step.serves)?.step;
-        const producer = consumer === undefined ? undefined : this.producer(ref(consumer, match.equals));
+        const producer = consumer === undefined ? undefined : this.producer(ref(consumer, match[KEYS.equals]));
         if (producer !== undefined && producer !== step.key) step.after.add(producer);
       }
     }
@@ -1674,7 +1712,7 @@ class Planner {
       case bindings.value: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
-        const own = binding.kind === bindings.same_record ? this.levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - this.levelsOf(this.identitySources.get(binding.anchor)?.records ?? "", sourcesConfig.addresses.array_marker) : 0;
+        const own = binding.kind === bindings.same_record ? this.levelsOf(binding.record_member, sourcesConfig.addresses.array_marker) - this.levelsOf(this.identitySources.get(binding.anchor)?.[KEYS.records] ?? "", sourcesConfig.addresses.array_marker) : 0;
         return Math.max(own, 0) + (anchor === undefined ? 0 : this.arrayDepth(anchor, seen));
       }
       default: return 0;
@@ -1698,9 +1736,9 @@ class Planner {
     const found: string[] = [];
     for (const context of this.goalContexts) {
       if (context.operation.effect !== effects.write) continue;
-      for (const entry of context.loaded.document.content ?? []) {
-        const key = ref(context.key, entry.input);
-        const under = this.inputs.filter((input) => input.step === context.key && isUnder(input.member, entry.input));
+      for (const entry of context.loaded.document[KEYS.content] ?? []) {
+        const key = ref(context.key, entry[KEYS.input]);
+        const under = this.inputs.filter((input) => input.step === context.key && isUnder(input.member, entry[KEYS.input]));
         if (this.byRef.get(key)?.binding !== undefined || !under.length || under.some((input) => input.state !== states.left_out)) continue;
         found.push(key);
       }
@@ -1724,7 +1762,7 @@ class Planner {
     const optional = this.inputs.filter((input) => input.state === states.left_out && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       const fixed = this.fixedOptions.get(input.ref);
-      return this.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source.match_on.map((entry) => shortMember(source.records, entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      return this.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === bindings.hand_over);
     return Object.freeze({
@@ -1739,7 +1777,7 @@ class Planner {
 }
 
 function name(condition: ListCondition): string {
-  return memberName(condition.member);
+  return memberName(condition[KEYS.member]);
 }
 
 export function goalsBefore(steps: readonly PlanStep[], key: string): string[] {

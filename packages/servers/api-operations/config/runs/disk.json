@@ -10,7 +10,6 @@
   "no_process_error": "ESRCH",
   "line_end": "\n",
   "indent": 2,
-  "uncertain_outcome": "uncertain",
   "events": {
     "settled": "settled",
     "sending": "sending"

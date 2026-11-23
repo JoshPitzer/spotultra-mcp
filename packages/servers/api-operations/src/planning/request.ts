@@ -9,6 +9,7 @@ type AnswerMode = "match" | "id" | "token" | "set" | "each" | "same_as" | "value
 const forms = { ...names.modes, ...refs.element_forms, file: refs.file_key } as { readonly [K in AnswerMode]: K };
 const modes: readonly AnswerMode[] = [forms.match, forms.id, forms.token, forms.set, forms.each, forms.same_as, forms.value, forms.branch, forms.from_record, forms.file];
 const fields = errors.fields;
+const requestNames = names.request;
 
 function invalid(field: string, detail: string): never {
   throw new PlanRefusal(errors.request_invalid.code, interleave(errors.request_invalid.parts, [field, detail]));
@@ -31,7 +32,7 @@ function scalarRecord(value: unknown, ref: string): Readonly<Record<string, Json
 
 function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
   if (!isObject(value)) formInvalid(ref, errors.reasons.identity_forms);
-  const from = value[limits.answer_marker];
+  const from = value[names.from];
   if (typeof from !== "string" || !provenances.includes(from as Provenance)) formInvalid(ref, errors.reasons.identity_forms);
   const present = modes.filter((mode) => Object.hasOwn(value, mode));
   if (present.length !== 1) formInvalid(ref, errors.reasons.identity_forms);
@@ -60,7 +61,7 @@ function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
     }
     case forms.each:
       if (nested || !Array.isArray(raw) || raw.length === 0) formInvalid(ref, errors.reasons.each_not_allowed);
-      if (raw.every((element) => isObject(element) && Object.keys(element).length > 0 && !Object.hasOwn(element, limits.answer_marker))) { answer.elements = raw as Readonly<Record<string, JsonValue>>[]; break; }
+      if (raw.every((element) => isObject(element) && Object.keys(element).length > 0 && !Object.hasOwn(element, names.from))) { answer.elements = raw as Readonly<Record<string, JsonValue>>[]; break; }
       answer.each = raw.map((element) => parseAnswer(element, ref, true));
       if (answer.each.some((element) => element.match === undefined && element.id === undefined && element.token === undefined)) formInvalid(ref, errors.reasons.identity_forms);
       break;
@@ -79,7 +80,7 @@ function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
 }
 
 function parseGoal(value: unknown): Goal {
-  if (!isObject(value)) invalid(fields.goal, errors.reasons.goal_form);
+  if (!isObject(value)) invalid(requestNames.goal, errors.reasons.goal_form);
   const operations = value[names.goal.operations];
   if (!Array.isArray(operations) || operations.length === 0 || operations.length > limits.max_goal_operations || operations.some((id) => typeof id !== "string")) invalid(fields.operations, errors.reasons.goal_form);
   const need = value[names.goal.need];
@@ -89,10 +90,10 @@ function parseGoal(value: unknown): Goal {
 }
 
 export function parsePlanRequest(value: unknown): PlanRequest {
-  if (!isObject(value)) invalid(fields.goal, errors.reasons.goal_form);
-  const goal = parseGoal(value[names.request.goal]);
-  const raw = value[names.request.answers] ?? {};
-  if (!isObject(raw) || Object.keys(raw).length > limits.max_answers) invalid(fields.answers, errors.reasons.answers_form);
+  if (!isObject(value)) invalid(requestNames.goal, errors.reasons.goal_form);
+  const goal = parseGoal(value[requestNames.goal]);
+  const raw = value[requestNames.answers] ?? {};
+  if (!isObject(raw) || Object.keys(raw).length > limits.max_answers) invalid(requestNames.answers, errors.reasons.answers_form);
   const answers: Record<string, Answer> = {};
   for (const [key, entry] of Object.entries(raw)) answers[key] = parseAnswer(entry, key, false);
   return Object.freeze({ goal, answers: Object.freeze(answers) });

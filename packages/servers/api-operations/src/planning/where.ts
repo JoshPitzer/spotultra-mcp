@@ -1,4 +1,4 @@
-import { compareModes, interleave, isObject, pattern, type CompareMode, type JsonValue } from "@spotultra/server-core";
+import { KEYS, compareModes, interleave, isObject, pattern, type CompareMode, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";
@@ -232,7 +232,7 @@ export function sameReading(compare: CompareMode, recordValue: unknown, stated: 
 
 export function typedMatch(conditions: readonly { readonly member: string; readonly compare: CompareMode; readonly child?: unknown }[], records: string): { readonly member: string; readonly compare: CompareMode }[] {
   const taken: readonly string[] = where.match_as;
-  return conditions.filter((condition) => condition.child === undefined && taken.includes(condition.compare) && !condition.member.slice(records.length).includes(where.array_marker)).map((condition) => ({ member: condition.member, compare: condition.compare }));
+  return conditions.filter((condition) => condition[KEYS.child] === undefined && taken.includes(condition[KEYS.compare]) && !condition[KEYS.member].slice(records.length).includes(where.array_marker)).map((condition) => ({ member: condition[KEYS.member], compare: condition[KEYS.compare] }));
 }
 
 export function readable(compare: CompareMode, value: unknown): boolean {

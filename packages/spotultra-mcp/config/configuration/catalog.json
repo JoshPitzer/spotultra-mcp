@@ -1,6 +1,4 @@
 {
-  "kind": "microsoft",
-  "protocol": "https:",
   "prefix_marker": "/",
   "placeholder": { "source": "\\{([^}]+)\\}", "flags": "gu" },
   "user_source": "user"

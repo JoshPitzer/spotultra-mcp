@@ -1,0 +1,19 @@
+{
+  "location": {
+    "base": "https://location.invalid",
+    "placeholder": {
+      "source": "\\{([^}]+)\\}",
+      "flags": "gu"
+    },
+    "escaped": {
+      "source": "[.*+?^${}()|[\\]\\\\]",
+      "flags": "gu"
+    },
+    "escape_with": "\\$&",
+    "captured": "(.+?)",
+    "segment_start": "^",
+    "segment_end": "$",
+    "segment_flags": "iu",
+    "segment_parts": 2
+  }
+}

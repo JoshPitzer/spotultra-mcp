@@ -38,7 +38,7 @@ Inside `server-core`, folders depend only on folders earlier in this list (type-
 
 Inside `api-operations`, folders depend on `@spotultra/server-core` and only on folders earlier in this list:
 
-1. `planning/`: the offline planner that computes backward chains from the value sources, and the reader index that finds, for each identity list, the reads that can prove an ID the list does not return (settings in `config/planning/readers.json`; [0013](../decisions/0013-ids-outside-their-list.md))
+1. `planning/`: the offline planner that computes backward chains from the value sources, and the reader index that finds, for each identity list, the reads that can prove an ID the list does not return (settings in `config/planning/readers.json`; [0013](../decisions/0013-ids-outside-their-list.md)). Its configuration is the one home of the argument names only `api-operations` reads (`config/planning/arguments.json`), which `runs/` and `server/` read from it; the corpus value-source member names the planner reads are server-core's `config/sources/keys.json`, exported as `KEYS`
 2. `runs/`: the chain runner, its matcher and its in-memory run and token store. A run's modes are answers, confirm, continue, discard, read, status and cancel; a run whose plan repeats the goal for each record is carried outside the client's call on `server-core`'s work registry ([0034](../decisions/0034-runs-outside-the-call.md)); conditions on a set, on a read goal's own list and on a list read for each record all go through one matcher
 3. `composition/` and `runtime`: build the object graph from `server-core`'s assembly, the planning corpus and the runner
 4. `server/`: the MCP tool surface

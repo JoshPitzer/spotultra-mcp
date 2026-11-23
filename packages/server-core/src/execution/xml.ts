@@ -139,7 +139,7 @@ function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember,
   const members = "members" in descriptor ? descriptor.members : undefined;
   const result: Record<string, unknown> = {};
   for (const member of members ?? []) {
-    const segments = member.nameSemantics === contractsConfig.grammar.literal_name_semantics ? [member.name] : member.name.split(MEMBER_SEPARATOR);
+    const segments = member.nameSemantics === contractsConfig.grammar.name_semantics.literal ? [member.name] : member.name.split(MEMBER_SEPARATOR);
     const leaf = segments.at(-1)!;
     const memberAddress = childPath(path, member.name);
     const holder = holderOf(node, segments);

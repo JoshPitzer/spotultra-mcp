@@ -1,5 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
-import { ApiOperationsError, WorkRegistry, catalogConfig, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, ownerKey, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, runningDigest, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type OperationInvoker, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, WorkRegistry, catalogConfig, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, ownerKey, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, runningDigest, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type OperationInvoker, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
 import { absentOnly, bindings, buildPlan, provenances, readerKinds, repeatsPerRecord, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, parsePlanRequest, type Answer, type Binding, type Plan, type PlanInput, type PlanningCorpus, type PlanningForm, type PlanStep, type Question, type SetCondition } from "../planning/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
@@ -31,14 +31,15 @@ const requestNames = planningConfig.answers.request;
 
 type StopReason = (typeof stops)[keyof typeof stops] | InvocationOutcome["status"] | typeof limits.cancelled_reason | typeof limits.paused_reason;
 
-const modeNames = limits.modes;
-const runModes: readonly string[] = Object.values(modeNames);
+const toolArguments = planningConfig.arguments;
+const modeNames = toolArguments.modes;
+const runModes: readonly string[] = [requestNames.answers, ...Object.values(modeNames)];
 const running = limits.running_status;
-const ended: readonly string[] = limits.ended_statuses;
-const followed = limits.followed_outcome;
+const ended: readonly string[] = [statuses.completed, statuses.failed, statuses.stopped];
+const followed = invoked.in_progress;
 const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
 const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
-const unfitted: readonly string[] = limits.stated_bindings;
+const unfitted: readonly string[] = [bindings.value, bindings.file, bindings.files];
 const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
 const formatNames: Readonly<Record<string, string>> = texts.format_names;
 const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
@@ -46,8 +47,8 @@ const projectionKeys: readonly string[] = [argumentNames.select, argumentNames.m
 const refSeparator = planningConfig.refs.separator;
 const uncertainMessage = executionConfig.invoke.uncertain_message;
 const pathSeparator = shared.paths.separator;
-const passable: readonly string[] = limits.skip_failures.outcomes;
-const ending: readonly string[] = limits.step_end.outcomes;
+const passable: readonly string[] = [invoked.failed, invoked.refused];
+const ending: readonly string[] = [invoked.accepted];
 
 class RunStop extends Error {
   constructor(readonly reason: StopReason, readonly detail: string, readonly question?: Question, readonly outcome?: InvocationOutcome, readonly facts?: JsonObject) {
@@ -109,7 +110,7 @@ function clearFileStage(files: FileRun): void {
 }
 
 function accepted(record: unknown, records: string, requirement: RecordRequirement, taken: boolean): boolean {
-  const held = requirement.values.some((value) => value === memberValue(record, records, requirement.member));
+  const held = requirement[KEYS.values].some((value) => value === memberValue(record, records, requirement[KEYS.member]));
   return held === taken;
 }
 
@@ -308,11 +309,11 @@ class Execution {
     }
     this.run.picked.clear();
     for (const input of this.plan.inputs) {
-      const source = input.binding?.kind === bindings.select && input.binding.token !== undefined ? this.memberDocument(input)?.source : undefined;
+      const source = input.binding?.kind === bindings.select && input.binding.token !== undefined ? this.memberDocument(input)?.[KEYS.source] : undefined;
       if (input.binding?.kind !== bindings.select || input.binding.token === undefined || !isIdentitySource(source)) continue;
       const token = this.deps.store.resolve(input.binding.token, this.owner());
-      const lists = this.deps.corpus.valueSource(source.operation);
-      const list = isLoaded(lists) ? (lists.document.lists ?? []).find((entry) => entry.records === source.records) : undefined;
+      const lists = this.deps.corpus.valueSource(source[KEYS.operation]);
+      const list = isLoaded(lists) ? (lists.document[KEYS.lists] ?? []).find((entry) => entry[KEYS.records] === source[KEYS.records]) : undefined;
       if (token !== undefined && token.kind === tokenKinds.record) this.run.picked.set(input.ref, { selection: chosen(token), source, ...(list === undefined ? {} : { list }) });
     }
     for (const step of this.plan.steps) if (!this.forms.has(step.operation)) this.forms.set(step.operation, await this.deps.corpus.form(step.operation));
@@ -425,15 +426,16 @@ class Execution {
   private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
     const output: Record<string, unknown> = {};
     const unsupplied: string[] = [];
-    for (const member of join.members) {
-      let value = memberValue(record, join.with.records, member.from);
+    for (const member of join[KEYS.members]) {
+      let value = memberValue(record, join[KEYS.with][KEYS.records], member[KEYS.from]);
       if (value === undefined || value === null) continue;
-      if (member.values !== undefined) {
-        const mapped = member.values.find((entry) => entry.from === value);
-        if (mapped === undefined) { unsupplied.push(member.to); continue; }
-        value = mapped.to;
+      const mappings = member[KEYS.values];
+      if (mappings !== undefined) {
+        const mapped = mappings.find((entry) => entry[KEYS.from] === value);
+        if (mapped === undefined) { unsupplied.push(member[KEYS.to]); continue; }
+        value = mapped[KEYS.to];
       }
-      const path = recordMemberPath(join.list.records, member.to);
+      const path = recordMemberPath(join[KEYS.list][KEYS.records], member[KEYS.to]);
       if (path === undefined || path.length === 0) continue;
       let target = output;
       for (const segment of path.slice(0, -1)) {
@@ -478,46 +480,47 @@ class Execution {
   }
 
   private async joinRead(join: KinRead, base: ListRead, merged: unknown[], entries: readonly MemberValue[]): Promise<KinReport> {
-    const report: KinReport = { group: join.group, operation: join.with.operation, reads: 0, matched: 0, added: 0, differing: 0, skipped: 0, unmapped: 0, incomplete: false, failures: [] };
+    const report: KinReport = { group: join.group, operation: join[KEYS.with][KEYS.operation], reads: 0, matched: 0, added: 0, differing: 0, skipped: 0, unmapped: 0, incomplete: false, failures: [] };
     if (join.unavailable !== undefined) { report.unavailable = join.unavailable; return report; }
-    const loaded = this.deps.corpus.valueSource(join.with.operation);
-    const paging = isLoaded(loaded) ? loaded.document.lists?.find((list) => list.records === join.with.records)?.paging : undefined;
+    const loaded = this.deps.corpus.valueSource(join[KEYS.with][KEYS.operation]);
+    const paging = isLoaded(loaded) ? loaded.document[KEYS.lists]?.find((list) => list[KEYS.records] === join[KEYS.with][KEYS.records])?.[KEYS.paging] : undefined;
     if (!isLoaded(loaded) || paging === undefined) return report;
     const fixed: MemberValue[] = [];
-    const fan = (join.inputs ?? []).find((input) => input.from_records !== undefined);
-    for (const input of join.inputs ?? []) {
-      if (input.from_input === undefined) continue;
-      const value = entries.find((entry) => entry.member === input.from_input)?.value;
-      if (value !== undefined) fixed.push({ member: input.input, value });
+    const fan = (join[KEYS.inputs] ?? []).find((input) => input[KEYS.from_records] !== undefined);
+    for (const input of join[KEYS.inputs] ?? []) {
+      if (input[KEYS.from_input] === undefined) continue;
+      const value = entries.find((entry) => entry.member === input[KEYS.from_input])?.value;
+      if (value !== undefined) fixed.push({ member: input[KEYS.input], value });
     }
     let combos: MemberValue[][] = [fixed];
-    if (fan?.from_records !== undefined) {
+    const fromRecords = fan?.[KEYS.from_records];
+    if (fan !== undefined && fromRecords !== undefined) {
       const parents = new Map<string, unknown>();
       const keep = (value: unknown): void => { const key = this.kinKey(value); if (key !== undefined && !parents.has(key)) parents.set(key, value); };
-      for (const record of base.records) keep(memberValue(record, join.list.records, fan.from_records));
-      const source = fan.and_own_source === true ? loaded.document.members.find((member) => member.member === fan.input)?.source : undefined;
+      for (const record of base.records) keep(memberValue(record, join[KEYS.list][KEYS.records], fromRecords));
+      const source = fan[KEYS.and_own_source] === true ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === fan[KEYS.input])?.[KEYS.source] : undefined;
       if (isIdentitySource(source)) {
-        const own = await this.kinBase(report, source.operation, source.records, source.paging, []);
-        if (own !== undefined && own !== "refused") for (const record of own.records) keep(memberValue(record, source.records, source.identity));
+        const own = await this.kinBase(report, source[KEYS.operation], source[KEYS.records], source[KEYS.paging], []);
+        if (own !== undefined && own !== "refused") for (const record of own.records) keep(memberValue(record, source[KEYS.records], source[KEYS.identity]));
       }
       const all = [...parents.values()];
       report.skipped = Math.max(all.length - limits.in_kind_max_reads, 0);
-      combos = all.slice(0, limits.in_kind_max_reads).map((value) => [...fixed, { member: fan.input, value }]);
+      combos = all.slice(0, limits.in_kind_max_reads).map((value) => [...fixed, { member: fan[KEYS.input], value }]);
     }
     const index = new Map<string, unknown>();
-    for (const record of merged) { const key = this.kinKey(memberValue(record, join.list.records, join.list.key)); if (key !== undefined) index.set(key, record); }
-    const members = new Set(join.members.map((member) => member.to));
-    const writes = (join.writes ?? []).map((write) => write.operation);
+    for (const record of merged) { const key = this.kinKey(memberValue(record, join[KEYS.list][KEYS.records], join[KEYS.list][KEYS.key])); if (key !== undefined) index.set(key, record); }
+    const members = new Set(join[KEYS.members].map((member) => member[KEYS.to]));
+    const writes = (join[KEYS.writes] ?? []).map((write) => write[KEYS.operation]);
     const matched = new Set<string>();
     for (const [position, combo] of combos.entries()) {
-      const read = await this.kinBase(report, join.with.operation, join.with.records, paging, combo, fan?.input, fan === undefined ? undefined : combo.at(-1)?.value);
+      const read = await this.kinBase(report, join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records], paging, combo, fan?.[KEYS.input], fan === undefined ? undefined : combo.at(-1)?.value);
       if (read === "refused") { report.skipped += combos.length - position - 1; break; }
       if (read === undefined) continue;
       report.reads += 1;
       if (!read.complete) report.incomplete = true;
       for (const record of read.records) {
-        if (!(join.where ?? []).every((condition) => equalValue(memberValue(record, join.with.records, condition.member), entries.find((entry) => entry.member === condition.equals_input)?.value))) continue;
-        const key = this.kinKey(memberValue(record, join.with.records, join.with.key));
+        if (!(join[KEYS.where] ?? []).every((condition) => equalValue(memberValue(record, join[KEYS.with][KEYS.records], condition[KEYS.member]), entries.find((entry) => entry.member === condition[KEYS.equals_input])?.value))) continue;
+        const key = this.kinKey(memberValue(record, join[KEYS.with][KEYS.records], join[KEYS.with][KEYS.key]));
         if (key === undefined) continue;
         const mapped = this.mapRecord(record, join);
         const existing = index.get(key);
@@ -525,10 +528,10 @@ class Execution {
           if (this.origin(existing) !== undefined || matched.has(key)) continue;
           matched.add(key);
           report.matched += 1;
-          if (join.members.some((member) => { const left = memberValue(existing, join.list.records, member.to); const right = memberValue(mapped.record, join.list.records, member.to); return left !== undefined && left !== null && right !== undefined && !equalValue(left, right); })) report.differing += 1;
+          if (join[KEYS.members].some((member) => { const left = memberValue(existing, join[KEYS.list][KEYS.records], member[KEYS.to]); const right = memberValue(mapped.record, join[KEYS.list][KEYS.records], member[KEYS.to]); return left !== undefined && left !== null && right !== undefined && !equalValue(left, right); })) report.differing += 1;
           continue;
         }
-        this.run.origins.set(mapped.record, { group: join.group, operation: join.with.operation, key: memberValue(record, join.with.records, join.with.key) as JsonValue, record, members: mapped.unsupplied.length ? new Set([...members].filter((member) => !mapped.unsupplied.includes(member))) : members, writes });
+        this.run.origins.set(mapped.record, { group: join.group, operation: join[KEYS.with][KEYS.operation], key: memberValue(record, join[KEYS.with][KEYS.records], join[KEYS.with][KEYS.key]) as JsonValue, record, members: mapped.unsupplied.length ? new Set([...members].filter((member) => !mapped.unsupplied.includes(member))) : members, writes });
         index.set(key, mapped.record);
         merged.push(mapped.record);
         report.added += 1;
@@ -566,14 +569,16 @@ class Execution {
     let pages = 0;
     let status: number | undefined;
     let stop: ReadStop | undefined;
-    if (paging.by === pagingModes.offset && paging.top !== undefined && paging.skip !== undefined) {
-      const size = paging.page_size ?? limits.offset_page_size;
+    const top = paging[KEYS.top];
+    const skip = paging[KEYS.skip];
+    if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
+      const size = paging[KEYS.page_size] ?? limits.offset_page_size;
       const saved = this.tracksRecordSelection() ? this.run.offsetReads ??= new Map() : undefined;
       const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
       saved?.set(key, progress);
       for (;;) {
         if (saved !== undefined) this.workBudget();
-        const outcome = await this.read(operation, { ...values, ...assemble([{ member: paging.top, value: size }, { member: paging.skip, value: progress.skip }], await this.slots(operation)) }, false);
+        const outcome = await this.read(operation, { ...values, ...assemble([{ member: top, value: size }, { member: skip, value: progress.skip }], await this.slots(operation)) }, false);
         if (outcome.status !== invoked.completed) throw this.failure(operation, outcome);
         if (outcome.http_status !== undefined) progress.status = outcome.http_status;
         const page = recordsOf(outcome.body, records) ?? [];
@@ -596,11 +601,11 @@ class Execution {
       if (outcome.status !== invoked.completed && outcome.status !== invoked.in_progress) throw this.failure(operation, outcome);
       status = outcome.http_status;
       for (const record of recordsOf(outcome.body, records) ?? []) all.push(record);
-      complete = outcome.status === invoked.completed && outcome.complete !== false && paging.by !== pagingModes["first-page-only"];
+      complete = outcome.status === invoked.completed && outcome.complete !== false && paging[KEYS.by] !== pagingModes["first-page-only"];
       pages = outcome.pages ?? outcome.read_stop?.pages ?? 1;
       if (!complete && outcome.read_stop !== undefined) stop = outcome.read_stop;
     }
-    const result: ListRead = { records: all, complete, first_page_only: paging.by === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }) };
+    const result: ListRead = { records: all, complete, first_page_only: paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }) };
     this.run.reads.set(key, result);
     await this.deps.disk?.read(this.run.id, { key, read: result });
     return result;
@@ -656,7 +661,7 @@ class Execution {
         if (this.fileSet() !== undefined && binding.set === this.plan.set?.ref) return isObject(item?.record) ? item.record[binding.member] as Resolved : undefined;
         const set = this.step(binding.set);
         const record = binding.set === this.plan.set?.outer ? item?.outer?.record : item?.record;
-        return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source.records, binding.member, input.ref);
+        return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source[KEYS.records], binding.member, input.ref);
       }
       case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item), item);
       case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
@@ -695,7 +700,7 @@ class Execution {
     const found = this.anchorRecords(anchorRef, item);
     const anchor = this.input(anchorRef);
     const stepKey = anchor?.binding?.kind === bindings.set ? anchor.binding.step : anchor?.binding?.kind === bindings.select ? anchor.binding.step : anchorRef;
-    const records = this.step(stepKey)?.source?.records;
+    const records = this.step(stepKey)?.source?.[KEYS.records];
     if (found === undefined || records === undefined) return undefined;
     const values = found.records.map((record) => this.bound(record, records, recordMember, anchorRef));
     return found.many ? values : values[0];
@@ -714,8 +719,8 @@ class Execution {
     try { sent = this.memberValues(producer, item); } catch { return value; }
     let filled: Record<string, unknown> = value as Record<string, unknown>;
     for (const carry of carries) {
-      const path = carry.input.startsWith(input.member + addresses.member_separator) ? carry.input.slice(input.member.length + addresses.member_separator.length).split(addresses.member_separator) : [];
-      const given = sent.find((entry) => entry.member === carry.from_producer)?.value;
+      const path = carry[KEYS.input].startsWith(input.member + addresses.member_separator) ? carry[KEYS.input].slice(input.member.length + addresses.member_separator.length).split(addresses.member_separator) : [];
+      const given = sent.find((entry) => entry.member === carry[KEYS.from_producer])?.value;
       const present = path.length ? readPath(filled, path) : null;
       if (!path.length || given === undefined || present !== undefined && present !== null) continue;
       filled = placed(filled, path, given);
@@ -822,7 +827,7 @@ class Execution {
       throw error;
     }
     const values = assemble(entries, await this.slots(step.operation));
-    return this.unique(await this.readList(step.operation, source.records, source.paging, values, entries), source);
+    return this.unique(await this.readList(step.operation, source[KEYS.records], source[KEYS.paging], values, entries), source);
   }
 
   private async resolveStep(step: PlanStep, item?: RunItem): Promise<void> {
@@ -852,7 +857,7 @@ class Execution {
     for (const spec of specs) {
       if (spec.token !== undefined) { selected.push(this.token(spec.token, step.key, step.operation).record); continue; }
       const fit = served === undefined ? undefined : this.forms.get(this.step(served.step)?.operation ?? "")?.fit;
-      const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.meanings, fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
+      const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.[KEYS.meanings], fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
       if (candidates.length === 0 && spec.id !== undefined && (step.if_unlisted ?? []).length > 0) {
         const accepted = await this.outsideList(step, source, read, spec.id, item);
         selected.push(accepted.record);
@@ -862,9 +867,10 @@ class Execution {
       if (candidates.length !== 1 || !read.complete) throw this.matchQuestion(step, source, read, candidates, spec);
       selected.push(candidates[0]);
     }
-    if (binding?.kind === bindings.each && consumerMember?.many !== undefined) this.checkElements(served!, consumerMember.many, source, selected, this.splittable(served!));
+    const consumerMany = consumerMember?.[KEYS.many];
+    if (binding?.kind === bindings.each && consumerMany !== undefined) this.checkElements(served!, consumerMany, source, selected, this.splittable(served!));
     this.run.selections.set(step.key, {
-      records: selected, identities: selected.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
+      records: selected, identities: selected.map((record) => this.bound(record, source[KEYS.records], source[KEYS.identity], step.key) as JsonValue),
       names: selected.map((record) => this.selectedName(record, source)), read, ...(outside.length ? { outside_list: outside } : {}),
     });
   }
@@ -893,7 +899,7 @@ class Execution {
   private async probe(probe: UnlistedProbe, source: IdentitySource, values: Record<string, unknown>, id: string): Promise<{ readonly read: ProbeRead; readonly record?: unknown }> {
     if (probe.kind === readerKinds.list) {
       try {
-        const read = await this.readBase(probe.operation, probe.records ?? "", probe.paging ?? { by: pagingModes.none }, values);
+        const read = await this.readBase(probe.operation, probe.records ?? "", probe.paging ?? { [KEYS.by]: pagingModes.none }, values);
         return { read: { operation: probe.operation, kind: probe.kind, status: invoked.completed, ...(read.http_status === undefined ? {} : { http_status: read.http_status }) }, record: {} };
       } catch (error) { return { read: this.probeFailure(probe, error) }; }
     }
@@ -901,7 +907,7 @@ class Execution {
     try { outcome = await this.read(probe.operation, values, false); }
     catch (error) { return { read: this.probeFailure(probe, error) }; }
     if (outcome.status !== invoked.completed) return { read: this.probeFailure(probe, this.failure(probe.operation, outcome)) };
-    const path = recordMemberPath(source.records, source.identity);
+    const path = recordMemberPath(source[KEYS.records], source[KEYS.identity]);
     const same = path !== undefined && equalValue(readPath(outcome.body, path), id);
     const read: ProbeRead = { operation: probe.operation, kind: probe.kind, status: same ? invoked.completed : limits.different_id_status, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }) };
     return same && isObject(outcome.body) ? { read, record: outcome.body } : { read };
@@ -914,15 +920,16 @@ class Execution {
       const entries = [...parents.filter((entry) => entry.member !== probe.input), { member: probe.input, value: id }];
       const attempt = await this.probe(probe, source, assemble(entries, await this.slots(probe.operation)), id);
       if (attempt.record === undefined) { tried.push(attempt.read); continue; }
-      const path = recordMemberPath(source.records, source.identity) ?? [];
+      const path = recordMemberPath(source[KEYS.records], source[KEYS.identity]) ?? [];
       const record: object = probe.kind === readerKinds.record ? attempt.record as object : path.reduceRight<unknown>((inner, segment) => ({ [segment]: inner }), id) as object;
-      const named = probe.kind === readerKinds.record && source.name !== null ? memberValue(record, source.records, source.name) : undefined;
+      const nameMember = source[KEYS.name];
+      const named = probe.kind === readerKinds.record && nameMember !== null ? memberValue(record, source[KEYS.records], nameMember) : undefined;
       const report: OutsideList = {
-        id, list: source.operation, collection: source.collection, list_complete: read.complete,
+        id, list: source[KEYS.operation], collection: source[KEYS.collection], list_complete: read.complete,
         ...(typeof named === "string" && named.length ? { name: named } : {}), proven_by: attempt.read, tried,
       };
       this.run.unlisted.set(record, report);
-      this.run.notes.push(interleave(texts.outside_list_note, [id, source.collection, source.operation, probe.operation, this.statusText(attempt.read), tried.length ? interleave(texts.tried_first, [tried.map((entry) => this.probeText(entry)).join(texts.list_separator)]) : ""]));
+      this.run.notes.push(interleave(texts.outside_list_note, [id, source[KEYS.collection], source[KEYS.operation], probe.operation, this.statusText(attempt.read), tried.length ? interleave(texts.tried_first, [tried.map((entry) => this.probeText(entry)).join(texts.list_separator)]) : ""]));
       return { record, report };
     }
     throw this.matchQuestion(step, source, read, [], { id }, tried);
@@ -934,13 +941,14 @@ class Execution {
   }
 
   private checkElements(input: PlanInput, many: ManyInput, source: IdentitySource, selected: readonly unknown[], split: boolean): void {
-    if (many.max_items === undefined || split) return;
+    const maxItems = many[KEYS.max_items];
+    if (maxItems === undefined || split) return;
     const shared = this.sharedCount(input.step, many);
-    if (selected.length + shared > many.max_items) throw new RunStop(stops.element_limit, interleave(texts.element_limit, [String(many.max_items), [input.member, ...many.max_items_shared_with ?? []].join(texts.list_separator), String(selected.length + shared)]));
+    if (selected.length + shared > maxItems) throw new RunStop(stops.element_limit, interleave(texts.element_limit, [String(maxItems), [input.member, ...many[KEYS.max_items_shared_with] ?? []].join(texts.list_separator), String(selected.length + shared)]));
   }
 
   private sharedCount(stepKey: string, many: ManyInput, item?: RunItem): number {
-    return (many.max_items_shared_with ?? []).reduce((count, other) => {
+    return (many[KEYS.max_items_shared_with] ?? []).reduce((count, other) => {
       const otherInput = this.input(stepKey + refSeparator + other);
       if (otherInput === undefined || otherInput.binding?.kind === bindings.each && !this.run.selections.has(otherInput.ref)) return count;
       const value = this.resolveBinding(otherInput, otherInput.binding, item);
@@ -951,27 +959,28 @@ class Execution {
   private memberDocument(input: PlanInput) {
     const operation = this.step(input.step)?.operation;
     const loaded = operation === undefined ? undefined : this.deps.corpus.valueSource(operation);
-    return isLoaded(loaded) ? loaded.document.members.find((member) => member.member === input.member) : undefined;
+    return isLoaded(loaded) ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === input.member) : undefined;
   }
 
   private sourceOperation(input: PlanInput): string {
-    const source = this.memberDocument(input)?.source;
-    return isIdentitySource(source) ? source.operation : "";
+    const source = this.memberDocument(input)?.[KEYS.source];
+    return isIdentitySource(source) ? source[KEYS.operation] : "";
   }
 
   private async narrowing(source: IdentitySource): Promise<Map<string, Narrowing>> {
     const narrow = new Map<string, Narrowing>();
-    const loaded = this.deps.corpus.valueSource(source.operation);
-    const conditions = isLoaded(loaded) ? (loaded.document.lists ?? []).find((list) => list.records === source.records)?.conditions ?? [] : [];
-    for (const entry of source.select_by ?? []) {
-      const meanings = conditions.find((condition) => condition.member === entry.member)?.meanings;
-      narrow.set(entry.member, { values: await this.deps.corpus.enumValues(entry.enum_ref), ...(meanings === undefined ? {} : { meanings }) });
+    const loaded = this.deps.corpus.valueSource(source[KEYS.operation]);
+    const conditions = isLoaded(loaded) ? (loaded.document[KEYS.lists] ?? []).find((list) => list[KEYS.records] === source[KEYS.records])?.[KEYS.conditions] ?? [] : [];
+    for (const entry of source[KEYS.select_by] ?? []) {
+      const meanings = conditions.find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
+      narrow.set(entry[KEYS.member], { values: await this.deps.corpus.enumValues(entry[KEYS.enum_ref]), ...(meanings === undefined ? {} : { meanings }) });
     }
-    for (const entry of typedMatch(conditions, source.records)) {
+    for (const entry of typedMatch(conditions, source[KEYS.records])) {
       if (narrow.has(entry.member)) continue;
-      const condition = conditions.find((candidate) => candidate.member === entry.member)!;
+      const condition = conditions.find((candidate) => candidate[KEYS.member] === entry.member)!;
       if (entry.compare !== compareModes.fixed_values) { narrow.set(entry.member, { compare: entry.compare, values: [] }); continue; }
-      narrow.set(entry.member, { values: condition.values ?? (condition.enum_ref === undefined ? [] : await this.deps.corpus.enumValues(condition.enum_ref)), ...(condition.meanings === undefined ? {} : { meanings: condition.meanings }) });
+      const enumRef = condition[KEYS.enum_ref];
+      narrow.set(entry.member, { values: condition[KEYS.values] ?? (enumRef === undefined ? [] : await this.deps.corpus.enumValues(enumRef)), ...(condition[KEYS.meanings] === undefined ? {} : { meanings: condition[KEYS.meanings] }) });
     }
     return narrow;
   }
@@ -979,9 +988,9 @@ class Execution {
   private constraints(step: PlanStep, source: IdentitySource, item?: RunItem): { member: string; value: unknown }[] {
     const consumer = step.serves === undefined ? undefined : this.input(step.serves)?.step;
     if (consumer === undefined) return [];
-    return (source.match ?? []).map((entry) => {
-      const target = this.input(consumer + refSeparator + entry.equals);
-      return { member: entry.record_member, value: target === undefined ? undefined : this.resolveBinding(target, target.binding, item) };
+    return (source[KEYS.match] ?? []).map((entry) => {
+      const target = this.input(consumer + refSeparator + entry[KEYS.equals]);
+      return { member: entry[KEYS.record_member], value: target === undefined ? undefined : this.resolveBinding(target, target.binding, item) };
     });
   }
 
@@ -1006,7 +1015,7 @@ class Execution {
     const seen = new Set<string>();
     const kept: unknown[] = [];
     for (const record of read.records) {
-      const value = memberValue(record, source.records, source.identity);
+      const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
       const key = value === undefined || value === null || String(value).length === 0 ? undefined : normalized(String(value));
       if (key !== undefined && seen.has(key)) continue;
       if (key !== undefined) seen.add(key);
@@ -1014,7 +1023,7 @@ class Execution {
     }
     const dropped = read.records.length - kept.length;
     if (dropped === 0) return read;
-    this.run.notes.push(interleave(texts.duplicates_dropped, [source.collection, String(dropped)]));
+    this.run.notes.push(interleave(texts.duplicates_dropped, [source[KEYS.collection], String(dropped)]));
     return { ...read, records: kept, duplicates: dropped };
   }
 
@@ -1025,10 +1034,10 @@ class Execution {
   }
 
   private matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, unconfirmed?: readonly ProbeRead[]): RunStop {
-    const label = interleave(planningConfig.texts.list_label, [source.collection, source.operation]);
+    const label = interleave(planningConfig.texts.list_label, [source[KEYS.collection], source[KEYS.operation]]);
     const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
-      : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source.records, member), JSON.stringify(value)])).join(texts.match_joiner);
-    const qualification = (read.first_page_only ? texts.first_page_only : "") + (source.scope === listScopes.caller && candidates.length === 0 ? texts.caller_scope : "")
+      : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source[KEYS.records], member), JSON.stringify(value)])).join(texts.match_joiner);
+    const qualification = (read.first_page_only ? texts.first_page_only : "") + (source[KEYS.scope] === listScopes.caller && candidates.length === 0 ? texts.caller_scope : "")
       + (candidates.length === 0 ? this.unlistedSentence(step, source, spec, unconfirmed) : "");
     if (!read.complete && !read.first_page_only && unconfirmed === undefined) return this.incomplete(label, read);
     const everything = candidates.length === 0 && read.complete && read.records.length <= limits.max_candidates;
@@ -1038,26 +1047,26 @@ class Execution {
     const shows = shownRecords(step.list, source, shown, shown.map((record) => recordName(record, source)), used);
     const unlisted = offered.length > limits.max_candidates || candidates.length === 0 && !everything && read.records.length > 0;
     const listed = shown.map((record, index) => ({
-      token: this.issue({ kind: tokenKinds.record, operation: step.operation, value: memberValue(record, source.records, source.identity) as JsonValue, record, name: recordName(record, source) }),
-      name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null,
+      token: this.issue({ kind: tokenKinds.record, operation: step.operation, value: memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue, record, name: recordName(record, source) }),
+      name: recordName(record, source), id: memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue ?? null,
       ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
-      ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source.records, shows[index]!.naming.member) } : {}),
+      ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], shows[index]!.naming.member) } : {}),
     }));
     const ref = step.serves ?? step.key;
     const more = candidates.length > listed.length ? interleave(texts.candidates_cut, [String(candidates.length), String(listed.length)])
       : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
     const client = candidates.length > listed.length ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
-    const unreturned = candidates.length === 0 ? this.unreturned(read, source.records, used) : [];
-    const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source.records, member)).join(texts.list_separator), String(read.records.length)]) : "";
+    const unreturned = candidates.length === 0 ? this.unreturned(read, source[KEYS.records], used) : [];
+    const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
     const ask = interleave(candidates.length === 0 ? texts.zero_match : candidates.length === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (kinComplete(read) ? "" : this.kinSummary(read));
     const consumer = step.serves === undefined ? undefined : this.input(step.serves);
     const needing = consumer === undefined ? undefined : this.step(consumer.step);
     const why = needing === undefined ? interleave(texts.why_step, [step.key]) : interleave(planningConfig.texts.why_goal, [needing.operation, needing.name]);
     return new RunStop(unconfirmed !== undefined ? stops.id_not_confirmed : candidates.length === 0 ? stops.no_match : stops.several_matches, ask, {
       ref, kind: valueKinds.identity, ask, why,
-      answer_forms: { token: listed.length > 0, match: source.match_on.filter((member) => !unreturned.includes(member)).map((member) => shortMember(source.records, member)) },
+      answer_forms: { token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)) },
       facts: {
-        records_read: read.records.length, list_complete: read.complete, ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source.records, member)) } : {}), ...(client === undefined ? {} : { for_client: client, read: { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
+        records_read: read.records.length, list_complete: read.complete, ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source[KEYS.records], member)) } : {}), ...(client === undefined ? {} : { for_client: client, read: { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
         ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offered.length, candidates_cut_short: offered.length > listed.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
       },
     });
@@ -1078,7 +1087,7 @@ class Execution {
   }
 
   private async select(step: PlanStep, source: IdentitySource, read: ListRead): Promise<Selection> {
-    return this.selection(step, source, read, await this.matching(step, source, read), source.scope === listScopes.caller);
+    return this.selection(step, source, read, await this.matching(step, source, read), source[KEYS.scope] === listScopes.caller);
   }
 
   private async matching(step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[], scope?: number): Promise<Matching> {
@@ -1086,7 +1095,7 @@ class Execution {
     const stated: readonly SetCondition[] = given ?? (setInput?.binding?.kind === bindings.set ? setInput.binding.where : []);
     const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
     const keyOf = (condition: SetCondition): string => canonical([step.key, scope ?? null, condition.ref]);
-    if (!read.complete) throw this.incomplete(source.collection, read);
+    if (!read.complete) throw this.incomplete(source[KEYS.collection], read);
     const resolved = new Map<string, JsonValue>();
     for (const condition of where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
       if (condition.token !== undefined && condition.resource_step !== undefined) {
@@ -1102,7 +1111,7 @@ class Execution {
     const unsupplied = (record: unknown): boolean => { const origin = this.origin(record); return origin !== undefined && stated.some((condition) => !origin.members.has(condition.member)); };
     const undecided = read.records.filter(unsupplied).map((record) => recordName(record, source));
     const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step));
-    let records = read.records.filter((record) => !unsupplied(record)).filter((record) => satisfies(record, source.records, where.filter((entry) => !pending.includes(entry)), resolved));
+    let records = read.records.filter((record) => !unsupplied(record)).filter((record) => satisfies(record, source[KEYS.records], where.filter((entry) => !pending.includes(entry)), resolved));
     if (pending.length) {
       const perRecord = new Map<unknown, Map<string, JsonValue>>();
       const unread = new Set<SetCondition>();
@@ -1112,10 +1121,10 @@ class Execution {
         records = records.filter((record) => targets.has(record));
         for (const [record, target] of targets) perRecord.set(record, new Map([...(perRecord.get(record) ?? resolved), [condition.resource_step!, target]]));
       }
-      records = records.filter((record) => satisfies(record, source.records, where.filter((entry) => !unread.has(entry)), perRecord.get(record) ?? resolved));
+      records = records.filter((record) => satisfies(record, source[KEYS.records], where.filter((entry) => !unread.has(entry)), perRecord.get(record) ?? resolved));
     }
     for (const condition of stated) if (condition.compare === compareModes.child_list) records = await this.childMatches(source, records, condition, keyOf(condition));
-    this.unreadable(read.records, source.records, where);
+    this.unreadable(read.records, source[KEYS.records], where);
     for (const condition of stated) {
       this.run.childMatches?.delete(keyOf(condition));
       this.run.recordConditions?.delete(keyOf(condition));
@@ -1123,12 +1132,12 @@ class Execution {
     const member = setInput === undefined ? undefined : this.memberDocument(setInput);
     const selectedBy = where.map((condition) => condition.member);
     const excluded: Excluded[] = [];
-    const rules = member?.records;
-    for (const [taken, requirement] of [...(rules?.requires ?? []).map((entry) => [true, entry] as const), ...(rules?.excludes ?? []).map((entry) => [false, entry] as const)]) {
-      const keep = records.filter((record) => accepted(record, source.records, requirement, taken));
+    const rules = member?.[KEYS.records];
+    for (const [taken, requirement] of [...(rules?.[KEYS.requires] ?? []).map((entry) => [true, entry] as const), ...(rules?.[KEYS.excludes] ?? []).map((entry) => [false, entry] as const)]) {
+      const keep = records.filter((record) => accepted(record, source[KEYS.records], requirement, taken));
       const kept = new Set(keep);
       const dropped = records.filter((record) => !kept.has(record));
-      if (dropped.length) excluded.push({ member: shortMember(source.records, requirement.member), values: requirement.values, names: dropped.map((record) => recordName(record, source, selectedBy)), taken, reason: rules!.reason });
+      if (dropped.length) excluded.push({ member: shortMember(source[KEYS.records], requirement[KEYS.member]), values: requirement[KEYS.values], names: dropped.map((record) => recordName(record, source, selectedBy)), taken, reason: rules![KEYS.reason] });
       records = keep;
     }
     return { records, where, undecided, ...(excluded.length ? { excluded } : {}) };
@@ -1137,33 +1146,33 @@ class Execution {
   private selection(step: PlanStep, source: IdentitySource, read: ListRead, found: Matching, callerScoped: boolean): Selection {
     const { records, where, undecided, excluded } = found;
     const selectedBy = where.map((condition) => condition.member);
-    this.unreadableStop(source.collection);
+    this.unreadableStop(source[KEYS.collection]);
     const unreadable = this.run.unreadable.filter((entry) => entry.count > 0);
     const gone = this.run.gone;
     this.unmatchedValues(source, read, where);
     if (records.length === 0) {
       this.run.selections.set(step.key, { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) });
       const seen = where.filter((condition) => condition.value !== undefined || fragmentSays(condition) !== undefined).map((condition) => {
-        const values = [...new Set(read.records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
-        const member = shortMember(source.records, condition.member);
+        const values = [...new Set(read.records.flatMap((record) => memberValues(record, source[KEYS.records], condition.member)).filter((value) => value !== undefined && value !== null).map(String))];
+        const member = shortMember(source[KEYS.records], condition.member);
         const plain = typeof condition.value === "string" && condition.compare === compareModes.value && condition.tests === undefined ? normalized(condition.value) : "";
         const holding = plain.length ? values.filter((value) => normalized(value).includes(plain)) : [];
-        const fragments = step.list?.conditions.find((entry) => entry.member === condition.member)?.basis === undefined;
-        const hint = holding.length ? interleave(texts.part_of_text, [member, JSON.stringify(condition.value), String(read.records.filter((record) => memberValues(record, source.records, condition.member).some((value) => typeof value === "string" && normalized(value).includes(plain))).length)]) + (fragments ? texts.part_of_text_remedy : "") : "";
+        const fragments = step.list?.[KEYS.conditions].find((entry) => entry[KEYS.member] === condition.member)?.[KEYS.basis] === undefined;
+        const hint = holding.length ? interleave(texts.part_of_text, [member, JSON.stringify(condition.value), String(read.records.filter((record) => memberValues(record, source[KEYS.records], condition.member).some((value) => typeof value === "string" && normalized(value).includes(plain))).length)]) + (fragments ? texts.part_of_text_remedy : "") : "";
         const ordered = [...holding, ...values.filter((value) => !holding.includes(value))];
         return hint + (ordered.length ? interleave(texts.values_seen, [member, ordered.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "");
       }).join("");
       const left = (excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("")
         + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
-      const lacking = this.unreturned(read, source.records, where.filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).map((condition) => condition.member));
-      if (lacking.length) throw this.notReturned(source.collection, source.records, lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + left);
-      const none = interleave(texts.empty_set, [source.collection]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen;
+      const lacking = this.unreturned(read, source[KEYS.records], where.filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).map((condition) => condition.member));
+      if (lacking.length) throw this.notReturned(source[KEYS.collection], source[KEYS.records], lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + left);
+      const none = interleave(texts.empty_set, [source[KEYS.collection]]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen;
       if (this.goals().some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, none);
       this.run.notes.push(none);
       return { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) };
     }
     return {
-      records, identities: records.map((record) => this.bound(record, source.records, source.identity, step.key) as JsonValue),
+      records, identities: records.map((record) => this.bound(record, source[KEYS.records], source[KEYS.identity], step.key) as JsonValue),
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
       ...(unreadable.length ? { unreadable } : {}), ...(gone.length ? { gone: [...gone] } : {}),
     };
@@ -1172,19 +1181,19 @@ class Execution {
   private unmatchedValues(source: IdentitySource, read: ListRead, where: readonly SetCondition[]): void {
     for (const condition of where) {
       const stated = (condition.alternatives?.of ?? []).filter((alternative) => (alternative.value !== undefined || fragmentSays(alternative) !== undefined) && alternative.compare !== compareModes.fixed_values);
-      const missing = stated.filter((alternative) => !read.records.some((record) => carried(record, source.records, alternative)));
+      const missing = stated.filter((alternative) => !read.records.some((record) => carried(record, source[KEYS.records], alternative)));
       const groups = [
         { unmatched: missing.flatMap((alternative) => fragmentSays(alternative) ?? []), excluded: texts.exclusion_fragment_unmatched, included: texts.included_fragment_unmatched },
         { unmatched: missing.filter((alternative) => fragmentSays(alternative) === undefined).map((alternative) => JSON.stringify(alternative.value)), excluded: texts.exclusion_unmatched, included: texts.included_unmatched },
       ];
-      const member = shortMember(source.records, condition.member);
+      const member = shortMember(source[KEYS.records], condition.member);
       for (const group of groups.filter((entry) => entry.unmatched.length)) {
-        const stop = [source.collection, member, group.unmatched.join(texts.list_separator)];
+        const stop = [source[KEYS.collection], member, group.unmatched.join(texts.list_separator)];
         if (!excludesValues(condition.alternatives?.operator)) { this.run.notes.push(interleave(group.included, stop)); continue; }
         const local = (entry: SetCondition): boolean => entry !== condition && entry.resource_step === undefined && !(entry.alternatives?.of ?? []).some((alternative) => alternative.resource_step !== undefined);
         const others = where.filter(local);
-        const meeting = read.records.filter((record) => satisfies(record, source.records, others, new Map()));
-        const valuesOf = (records: readonly unknown[]): string[] => records.flatMap((record) => memberValues(record, source.records, condition.member)).filter((value) => value !== undefined && value !== null).map(String);
+        const meeting = read.records.filter((record) => satisfies(record, source[KEYS.records], others, new Map()));
+        const valuesOf = (records: readonly unknown[]): string[] => records.flatMap((record) => memberValues(record, source[KEYS.records], condition.member)).filter((value) => value !== undefined && value !== null).map(String);
         const values = [...new Set([...valuesOf(meeting), ...valuesOf(read.records)])];
         const seen = values.length ? interleave(texts.values_seen, [member, values.slice(0, limits.max_values_seen).join(texts.list_separator)]) : "";
         const scope = where.length > 1 ? interleave(texts.exclusion_scope_others, [String(meeting.length)]) : texts.exclusion_scope_all;
@@ -1211,8 +1220,8 @@ class Execution {
       let read: ListRead;
       try { read = await this.lookup(step, source, { index, name: owner.name, outer: owner, steps: new Map() }); }
       catch (error) {
-        if (this.parentGone(error, owner.name, owner.identity, source.collection)) continue;
-        if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source.collection, outerSource.collection, owner.name]) + error.detail, undefined, error.outcome, error.facts);
+        if (this.parentGone(error, owner.name, owner.identity, source[KEYS.collection])) continue;
+        if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source[KEYS.collection], outerSource[KEYS.collection], owner.name]) + error.detail, undefined, error.outcome, error.facts);
         throw error;
       }
       const matched = await this.matching(step, source, read, undefined, index);
@@ -1233,7 +1242,7 @@ class Execution {
       excluded.set(key, group);
     }
     const { excluded: _excluded, ...matched } = found;
-    this.run.selections.set(inner, this.selection(step, source, all, { ...matched, ...(excluded.size ? { excluded: [...excluded.values()] } : {}) }, source.scope === listScopes.caller || outerSource.scope === listScopes.caller));
+    this.run.selections.set(inner, this.selection(step, source, all, { ...matched, ...(excluded.size ? { excluded: [...excluded.values()] } : {}) }, source[KEYS.scope] === listScopes.caller || outerSource[KEYS.scope] === listScopes.caller));
     delete this.run.nestedSelection;
     return owners;
   }
@@ -1270,7 +1279,7 @@ class Execution {
     const entries: MemberValue[] = [];
     for (const input of this.plan.inputs) {
       if (input.step !== step.key) continue;
-      const value = input.binding?.kind === bindings.record_member ? this.bound(record, source.records, input.binding.member, input.ref) : this.resolveBinding(input, input.binding);
+      const value = input.binding?.kind === bindings.record_member ? this.bound(record, source[KEYS.records], input.binding.member, input.ref) : this.resolveBinding(input, input.binding);
       if (value !== undefined) entries.push({ member: input.member, value });
     }
     return { entries, values: assemble(entries, await this.slots(step.operation)) };
@@ -1280,7 +1289,7 @@ class Execution {
     const child = condition.child;
     const step = child === undefined ? undefined : this.step(child.step);
     const list = step?.list;
-    if (child === undefined || step === undefined || list === undefined || list.records !== child.records) throw new RunStop(stops.child_list_unreadable, interleave(texts.child_list_unreadable, [condition.ref]));
+    if (child === undefined || step === undefined || list === undefined || list[KEYS.records] !== child.records) throw new RunStop(stops.child_list_unreadable, interleave(texts.child_list_unreadable, [condition.ref]));
     const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
     const saved = this.tracksRecordSelection() ? this.run.childMatches ??= new Map() : undefined;
     const progress: ChildMatchProgress = saved?.get(key) ?? { cursor: 0, kept: [], seen: [], parents: [] };
@@ -1292,35 +1301,35 @@ class Execution {
       const record = records[progress.cursor];
       const { entries, values } = await this.recordValues(step, source, record);
       let read: ListRead;
-      try { read = await this.readList(step.operation, list.records, list.paging, values, entries); }
+      try { read = await this.readList(step.operation, list[KEYS.records], list[KEYS.paging], values, entries); }
       catch (error) {
         const name = recordName(record, source);
-        const id = memberValue(record, source.records, source.identity) as JsonValue ?? null;
+        const id = memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue ?? null;
         if (this.parentGone(error, name, id, collection)) continue;
         if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) {
-          throw new RunStop(error.reason, interleave(texts.child_read_stopped, [collection, source.collection, name, String(id), error.detail]), undefined, error.outcome, { ...error.facts, list: collection, parent: { name, id } });
+          throw new RunStop(error.reason, interleave(texts.child_read_stopped, [collection, source[KEYS.collection], name, String(id), error.detail]), undefined, error.outcome, { ...error.facts, list: collection, parent: { name, id } });
         }
         throw error;
       }
-      this.unreadable(read.records, list.records, child.where);
-      const parent = { name: recordName(record, source), id: memberValue(record, source.records, source.identity) as JsonValue ?? null };
+      this.unreadable(read.records, list[KEYS.records], child.where);
+      const parent = { name: recordName(record, source), id: memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue ?? null };
       for (const result of read.records) {
         seen.push(result);
         parents.push(parent);
       }
-      const meeting = child.none === true ? [] : read.records.filter((candidate) => satisfies(candidate, list.records, child.where, new Map()));
-      const met = child.none === true ? read.records.some((candidate) => satisfies(candidate, list.records, child.where, new Map())) : meeting.length > 0;
+      const meeting = child.none === true ? [] : read.records.filter((candidate) => satisfies(candidate, list[KEYS.records], child.where, new Map()));
+      const met = child.none === true ? read.records.some((candidate) => satisfies(candidate, list[KEYS.records], child.where, new Map())) : meeting.length > 0;
       if (meeting.length > 0 && record !== null && typeof record === "object") {
-        const members = [...new Set([...list.show, ...child.where.map((entry) => entry.member)])];
-        this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.list !== step.name), { list: step.name, count: meeting.length, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => recordShow(candidate, list.records, members) as JsonObject) }]);
+        const members = [...new Set([...list[KEYS.show], ...child.where.map((entry) => entry.member)])];
+        this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.list !== step.name), { list: step.name, count: meeting.length, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => recordShow(candidate, list[KEYS.records], members) as JsonObject) }]);
       }
       if (!met && !read.complete) throw this.incomplete(collection, read);
       if (met !== (child.none === true)) kept.push(record);
     }
-    const lacking = this.unreturned({ records: seen, complete: true, first_page_only: false, pages: 0 }, list.records, child.where.filter((entry) => !absentOnly(entry)).map((entry) => entry.member));
+    const lacking = this.unreturned({ records: seen, complete: true, first_page_only: false, pages: 0 }, list[KEYS.records], child.where.filter((entry) => !absentOnly(entry)).map((entry) => entry.member));
     const before = this.run.childReads.get(step.key);
     this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
-    if (lacking.length) throw this.notReturned(collection, list.records, lacking, seen.length);
+    if (lacking.length) throw this.notReturned(collection, list[KEYS.records], lacking, seen.length);
     progress.reported = true;
     return kept;
   }
@@ -1336,17 +1345,17 @@ class Execution {
     for (; progress.cursor < records.length; progress.cursor += 1) {
       this.workBudget();
       const record = records[progress.cursor];
-      if (memberValues(record, source.records, condition.member).every((value) => value === undefined || value === null)) continue;
+      if (memberValues(record, source[KEYS.records], condition.member).every((value) => value === undefined || value === null)) continue;
       const { entries, values } = await this.recordValues(step, source, record);
-      const read = this.unique(await this.readList(step.operation, resource.records, resource.paging, values, entries), resource);
+      const read = this.unique(await this.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries), resource);
       const spec = step.condition_match ?? {};
       const candidates = lookupCandidates(read.records, resource, spec, await this.narrowing(resource), []);
-      if (candidates.length === 0 && !read.complete) throw this.incomplete(resource.collection, read);
+      if (candidates.length === 0 && !read.complete) throw this.incomplete(resource[KEYS.collection], read);
       if (candidates.length === 0) continue;
       if (candidates.length > 1 || !read.complete) {
-        throw new RunStop(stops.record_condition_ambiguous, interleave(texts.record_condition_ambiguous, [recordName(record, source), resource.collection, candidates.map((candidate) => recordName(candidate, resource)).join(texts.list_separator)]));
+        throw new RunStop(stops.record_condition_ambiguous, interleave(texts.record_condition_ambiguous, [recordName(record, source), resource[KEYS.collection], candidates.map((candidate) => recordName(candidate, resource)).join(texts.list_separator)]));
       }
-      targets.set(record, memberValue(candidates[0], resource.records, resource.identity) as JsonValue);
+      targets.set(record, memberValue(candidates[0], resource[KEYS.records], resource[KEYS.identity]) as JsonValue);
     }
     return targets;
   }
@@ -1367,13 +1376,14 @@ class Execution {
     const over: { readonly input: PlanInput; readonly selection: Selection; readonly size: number }[] = [];
     for (const input of this.plan.inputs) {
       if (input.step !== goal.key || input.binding?.kind !== bindings.each) continue;
-      const many = this.memberDocument(input)?.many;
+      const many = this.memberDocument(input)?.[KEYS.many];
+      const maxItems = many?.[KEYS.max_items];
       const selection = this.run.selections.get(input.ref);
-      if (many?.max_items === undefined || selection === undefined) continue;
+      if (many === undefined || maxItems === undefined || selection === undefined) continue;
       const shared = this.sharedCount(goal.key, many);
-      if (selection.records.length + shared <= many.max_items) continue;
-      if (many.max_items - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(many.max_items)]));
-      over.push({ input, selection, size: many.max_items - shared });
+      if (selection.records.length + shared <= maxItems) continue;
+      if (maxItems - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(maxItems)]));
+      over.push({ input, selection, size: maxItems - shared });
     }
     if (over.length === 0) return single;
     if (over.length > 1) throw new RunStop(stops.element_limit, interleave(texts.element_limit, [String(over[0]!.size), over.map((entry) => entry.input.member).join(texts.list_separator), String(over.reduce((count, entry) => count + entry.selection.records.length, 0))]));
@@ -1707,9 +1717,11 @@ class Execution {
     }
     const input = this.input(set.ref);
     const member = input === undefined ? undefined : this.memberDocument(input);
-    const shared = member?.many === undefined ? 0 : this.sharedCount(set.step, member.many);
-    if (member?.many?.max_items !== undefined && member.many.max_items - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(member.many.max_items)]));
-    const size = member?.many?.max_items === undefined ? selection.records.length : member.many.max_items - shared;
+    const many = member?.[KEYS.many];
+    const maxItems = many?.[KEYS.max_items];
+    const shared = many === undefined ? 0 : this.sharedCount(set.step, many);
+    if (maxItems !== undefined && maxItems - shared < 1) throw new RunStop(stops.element_limit, interleave(texts.shared_limit_reached, [String(maxItems)]));
+    const size = maxItems === undefined ? selection.records.length : maxItems - shared;
     const kept = selection.records.map((_, index) => index).filter((index) => reasons[index] === undefined);
     const sendable: Selection = kept.length === selection.records.length ? selection : { ...selection, records: kept.map((index) => selection.records[index]), identities: kept.map((index) => selection.identities[index]!), names: kept.map((index) => selection.names[index] ?? "") };
     return this.batches(set.ref, sendable, size, kept);
@@ -1740,13 +1752,13 @@ class Execution {
   private takenRecords(goal: PlanStep, item: RunItem): void {
     for (const input of this.plan.inputs) {
       if (input.step !== goal.key || input.kind !== valueKinds.identity) continue;
-      const rules = this.memberDocument(input)?.records;
-      const source = this.memberDocument(input)?.source;
+      const rules = this.memberDocument(input)?.[KEYS.records];
+      const source = this.memberDocument(input)?.[KEYS.source];
       if (rules === undefined || !isIdentitySource(source)) continue;
       const records = this.anchorRecords(input.ref, item)?.records ?? [];
-      for (const [taken, requirement] of [...(rules.requires ?? []).map((entry) => [true, entry] as const), ...(rules.excludes ?? []).map((entry) => [false, entry] as const)]) {
-        const refused = records.filter((record) => !accepted(record, source.records, requirement, taken));
-        if (refused.length) throw new RunStop(stops.element_requirement, interleave(taken ? texts.element_requirement : texts.record_not_taken, [shortMember(source.records, requirement.member), JSON.stringify(requirement.values), refused.map((record) => recordName(record, source)).join(texts.list_separator), rules.reason]), undefined, undefined, { operation: goal.operation, input: input.ref, basis: rules.basis });
+      for (const [taken, requirement] of [...(rules[KEYS.requires] ?? []).map((entry) => [true, entry] as const), ...(rules[KEYS.excludes] ?? []).map((entry) => [false, entry] as const)]) {
+        const refused = records.filter((record) => !accepted(record, source[KEYS.records], requirement, taken));
+        if (refused.length) throw new RunStop(stops.element_requirement, interleave(taken ? texts.element_requirement : texts.record_not_taken, [shortMember(source[KEYS.records], requirement[KEYS.member]), JSON.stringify(requirement[KEYS.values]), refused.map((record) => recordName(record, source)).join(texts.list_separator), rules[KEYS.reason]]), undefined, undefined, { operation: goal.operation, input: input.ref, basis: rules[KEYS.basis] });
       }
     }
   }
@@ -1838,7 +1850,7 @@ class Execution {
           const list = this.tracked(goal) ? undefined : this.ownList(goal.operation);
           let read: ListRead | undefined;
           this.run.in_flight = { item, step: goal.key };
-          try { read = list === undefined ? undefined : await this.readList(goal.operation, list.records, list.paging, values, entries); }
+          try { read = list === undefined ? undefined : await this.readList(goal.operation, list[KEYS.records], list[KEYS.paging], values, entries); }
           catch (error) {
             delete this.run.in_flight;
             if (error instanceof RunStop && error.outcome !== undefined) {
@@ -1856,7 +1868,7 @@ class Execution {
             read = { ...read, records: [...matched.records] };
           }
           const shown = read === undefined ? undefined : read.records.map((record) => {
-            const view = selectedRecord(record, list!.records, this.selected(goal));
+            const view = selectedRecord(record, list![KEYS.records], this.selected(goal));
             const origin = this.origin(record);
             if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
             return view;
@@ -2016,7 +2028,7 @@ class Execution {
 
   private ownList(operation: string): ListEntry | undefined {
     const loaded = this.deps.corpus.valueSource(operation);
-    const lists = isLoaded(loaded) ? loaded.document.lists ?? [] : [];
+    const lists = isLoaded(loaded) ? loaded.document[KEYS.lists] ?? [] : [];
     return lists.length === 1 ? lists[0] : undefined;
   }
 
@@ -2047,18 +2059,18 @@ class Execution {
     const state = tracking?.binding?.kind === bindings.hand_over ? tracking.binding.state : undefined;
     if (tracking === undefined || state === undefined || tracking.binding?.kind !== bindings.hand_over) return this.read(goal.operation, values, true);
     const producer = tracking.binding.step;
-    const poll = state.operation === goal.operation ? values : await this.stateValues(state, producer, item);
+    const poll = state[KEYS.operation] === goal.operation ? values : await this.stateValues(state, producer, item);
     for (;;) {
-      const outcome = await this.read(state.operation, poll, state.operation === goal.operation);
+      const outcome = await this.read(state[KEYS.operation], poll, state[KEYS.operation] === goal.operation);
       if (outcome.status !== invoked.completed) return outcome;
-      const value = readPath(outcome.body, state.member.slice(state.member.indexOf(addresses.separator) + addresses.separator.length).split(addresses.member_separator));
-      if (state.succeeded.some((entry) => entry === value)) {
+      const value = readPath(outcome.body, state[KEYS.member].slice(state[KEYS.member].indexOf(addresses.separator) + addresses.separator.length).split(addresses.member_separator));
+      if (state[KEYS.succeeded].some((entry) => entry === value)) {
         const result = this.held(item, producer);
         if (result !== undefined) result.outcome = invoked.completed;
-        return state.operation === goal.operation ? outcome : this.read(goal.operation, values, true);
+        return state[KEYS.operation] === goal.operation ? outcome : this.read(goal.operation, values, true);
       }
-      if (state.failed.some((entry) => entry === value)) return { status: invoked.failed as InvocationStatus, sent: true, error: { [errorMembers.detail]: interleave(texts.state_failed, [JSON.stringify(value)]) } };
-      if (!state.pending.some((entry) => entry === value)) throw new RunStop(stops.state_undetermined, interleave(texts.state_undetermined, [JSON.stringify(value)]));
+      if (state[KEYS.failed].some((entry) => entry === value)) return { status: invoked.failed as InvocationStatus, sent: true, error: { [errorMembers.detail]: interleave(texts.state_failed, [JSON.stringify(value)]) } };
+      if (!state[KEYS.pending].some((entry) => entry === value)) throw new RunStop(stops.state_undetermined, interleave(texts.state_undetermined, [JSON.stringify(value)]));
       await this.sleep(limits.state_poll_delay_ms, this.signal);
     }
   }
@@ -2067,18 +2079,18 @@ class Execution {
     const result = this.held(item, producer);
     const sent = this.memberValues(producer, item);
     const entries: MemberValue[] = [];
-    for (const binding of state.context) {
-      const at = binding.from_producer.indexOf(addresses.separator);
-      const section = binding.from_producer.slice(0, at);
-      const path = binding.from_producer.slice(at + addresses.separator.length);
+    for (const binding of state[KEYS.context]) {
+      const at = binding[KEYS.from_producer].indexOf(addresses.separator);
+      const section = binding[KEYS.from_producer].slice(0, at);
+      const path = binding[KEYS.from_producer].slice(at + addresses.separator.length);
       let value: unknown;
       if (section === addresses.response_section) value = readPath(result?.body, path.split(addresses.member_separator));
-      else if (section === addresses.header_section) value = this.locationValue(result?.headers?.[path.toLowerCase()], state.operation, binding.input);
-      else value = sent.find((entry) => entry.member === binding.from_producer)?.value;
-      if (value === undefined || value === null) throw new RunStop(stops.state_inputs_unbound, interleave(texts.state_inputs_unbound, [producer, state.operation]));
-      entries.push({ member: binding.input, value });
+      else if (section === addresses.header_section) value = this.locationValue(result?.headers?.[path.toLowerCase()], state[KEYS.operation], binding[KEYS.input]);
+      else value = sent.find((entry) => entry.member === binding[KEYS.from_producer])?.value;
+      if (value === undefined || value === null) throw new RunStop(stops.state_inputs_unbound, interleave(texts.state_inputs_unbound, [producer, state[KEYS.operation]]));
+      entries.push({ member: binding[KEYS.input], value });
     }
-    return assemble(entries, await this.slots(state.operation));
+    return assemble(entries, await this.slots(state[KEYS.operation]));
   }
 
   private async throttle(): Promise<void> {
@@ -2141,13 +2153,13 @@ class Execution {
     for (const followUp of this.plan.follow_ups) {
       if (followUp.step !== goal.key) continue;
       for (const binding of followUp.result_context) {
-        const at = binding.from_producer.indexOf(addresses.separator);
-        const section = binding.from_producer.slice(0, at);
-        const path = binding.from_producer.slice(at + addresses.separator.length);
+        const at = binding[KEYS.from_producer].indexOf(addresses.separator);
+        const section = binding[KEYS.from_producer].slice(0, at);
+        const path = binding[KEYS.from_producer].slice(at + addresses.separator.length);
         const value = section === addresses.response_section ? readPath(result.body, path.split(addresses.member_separator))
-          : section === addresses.header_section ? this.locationValue(result.headers?.[path.toLowerCase()], followUp.result_operation, binding.input) : undefined;
+          : section === addresses.header_section ? this.locationValue(result.headers?.[path.toLowerCase()], followUp.result_operation, binding[KEYS.input]) : undefined;
         if (value === undefined || value === null) continue;
-        tokens[followUp.result_operation + refSeparator + binding.input] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
+        tokens[followUp.result_operation + refSeparator + binding[KEYS.input]] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
       }
     }
     if (Object.keys(tokens).length) result.handle_tokens = tokens;
@@ -2468,14 +2480,15 @@ export function createRunner(deps: RunnerDependencies): Runner {
   return Object.freeze({
     async handle(request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
       const owner = ownerKey(context);
-      if (typeof request.run_id !== "string") {
-        if (typeof request.plan_sha256 !== "string" || request[requestNames.goal] === undefined) refuse(errors.request_invalid);
-        const startToken = request[limits.start_token];
+      const runId = request[toolArguments.run_id];
+      if (typeof runId !== "string") {
+        if (typeof request[toolArguments.plan_sha256] !== "string" || request[requestNames.goal] === undefined) refuse(errors.request_invalid);
+        const startToken = request[toolArguments.start_token];
         if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
         const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, signal);
         if (repeated !== undefined) return view(repeated);
         const computed = await plan(request);
-        if (computed.plan.plan_sha256 !== request.plan_sha256) refuse(errors.plan_changed);
+        if (computed.plan.plan_sha256 !== request[toolArguments.plan_sha256]) refuse(errors.plan_changed);
         if (!computed.plan.runnable) refuse(errors.not_runnable);
         const projection: Record<string, unknown> = {};
         for (const key of projectionKeys) if (request[key] !== undefined) projection[key] = request[key];
@@ -2503,7 +2516,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         await deps.disk?.hold(run.id);
         return proceed(run, context, signal);
       }
-      const run = await held(request.run_id, owner, context, signal);
+      const run = await held(runId, owner, context, signal);
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
@@ -2517,7 +2530,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       }
       if (request[modeNames.cancel] !== undefined) return cancel(run);
       if (run.busy) refuse(errors.run_busy);
-      const answers = request[modeNames.answers];
+      const answers = request[requestNames.answers];
       if (answers !== undefined) {
         if (!isObject(answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
         if (run.sent) {

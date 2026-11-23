@@ -1,6 +1,6 @@
 import { createOperationCatalog, type OperationCatalog } from "../catalog/index.js";
 import { shared } from "../shared/config.js";
-import { isLoaded, loadValueSources, type ValueSourceLayer } from "../sources/index.js";
+import { isLoaded, KEYS, loadValueSources, type ValueSourceLayer } from "../sources/index.js";
 
 export interface OperationCorpusInput {
   readonly corpus_root: string;
@@ -19,7 +19,7 @@ export async function loadOperationCorpus(input: OperationCorpusInput): Promise<
   for (const entry of catalog.list()) {
     const loaded = sources.operation(entry.id);
     if (!isLoaded(loaded)) continue;
-    const meanings = [...loaded.document.members.map((member) => member.meanings), ...(loaded.document.lists ?? []).flatMap((list) => list.conditions.map((condition) => condition.meanings))];
+    const meanings = [...loaded.document[KEYS.members].map((member) => member[KEYS.meanings]), ...(loaded.document[KEYS.lists] ?? []).flatMap((list) => list[KEYS.conditions].map((condition) => condition[KEYS.meanings]))];
     for (const map of meanings) for (const [value, list] of Object.entries(map ?? {})) for (const name of list) named.set(value + shared.paths.separator + name, { name, value });
   }
   names = [...named.values()];

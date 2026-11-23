@@ -357,39 +357,15 @@
       "error_codes"
     ]
   },
-  "scalar_types": [
-    "string",
-    "integer",
-    "number",
-    "boolean"
-  ],
-  "descriptor_types": [
-    "string",
-    "integer",
-    "number",
-    "boolean",
-    "array",
-    "object",
-    "binary"
-  ],
-  "request_descriptor_types": [
-    "binary",
-    "string",
-    "integer",
-    "number",
-    "boolean",
-    "array",
-    "object"
-  ],
   "execution_identities": [
     "delegated_only",
     "application_only",
     "either"
   ],
-  "name_semantics": [
-    "literal",
-    "structural"
-  ],
+  "name_semantics": {
+    "literal": "literal",
+    "structural": "structural"
+  },
   "multipart_part_name": "file",
   "sql_token_template_token": "{sql_token}",
   "absent_lifecycle": {
@@ -444,7 +420,6 @@
     "json_text": "json_text"
   },
   "read_effect": "read",
-  "literal_name_semantics": "literal",
   "coercions": {
     "canonical_base10_integer_string": "integer",
     "canonical_boolean_string": "boolean"

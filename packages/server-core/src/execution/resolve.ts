@@ -1,5 +1,5 @@
 import { contractsConfig } from "../contracts/config.js";
-import { loadOperationContractJson, OperationContractError, type LoadedOperationContract } from "../contracts/index.js";
+import { loadOperationContractJson, OperationContractError, SCALAR_TYPES, type LoadedOperationContract } from "../contracts/index.js";
 import type { OperationExecutorInput, OperationEntry, ProviderPolicy, RequestEnum } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
@@ -61,7 +61,7 @@ export function createOperationResolver(input: OperationExecutorInput): Operatio
       const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
       const closed = object(document) ? document[enumMembers.closed] : undefined;
       const values = object(document) ? document[enumMembers.values] : undefined;
-      if (!object(document) || document[enumMembers.id] !== number || !contractsConfig.grammar.scalar_types.includes(String(document[enumMembers.type])) || typeof closed !== "boolean" || !Array.isArray(values) || values.some((value) => value !== null && !["string", "number", "boolean"].includes(typeof value))) throw new OperationExecutorError(codes.enum_invalid);
+      if (!object(document) || document[enumMembers.id] !== number || !SCALAR_TYPES.has(String(document[enumMembers.type])) || typeof closed !== "boolean" || !Array.isArray(values) || values.some((value) => value !== null && !["string", "number", "boolean"].includes(typeof value))) throw new OperationExecutorError(codes.enum_invalid);
       enums.set(number, { id: number, type: String(document[enumMembers.type]), values: values as RequestEnum["values"], closed });
     }));
     return Object.freeze({ entry, contract, enums, provider: policy });

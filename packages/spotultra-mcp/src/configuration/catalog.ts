@@ -1,8 +1,11 @@
 import { GatewayError, type UpstreamDefinition } from "@spotultra/gateway-core";
+import { streamableHttpConfig } from "@spotultra/upstream-mcp";
 import { configurationConfig } from "./config.js";
 import type { RuntimeSettings, UserProfile } from "./types.js";
 
 const { catalog, errors } = configurationConfig;
+const upstreamHttp = streamableHttpConfig.http;
+const upstreamCodes = streamableHttpConfig.errors.codes;
 const placeholder = new RegExp(catalog.placeholder.source, catalog.placeholder.flags);
 
 function admitEndpoint(server: UpstreamDefinition, settings: RuntimeSettings): void {
@@ -16,8 +19,8 @@ function admitEndpoint(server: UpstreamDefinition, settings: RuntimeSettings): v
     ? settings.endpoint_policy.public_origins
     : settings.endpoint_policy.resources[server.resource];
   const prefixes = settings.endpoint_policy.paths[endpoint.origin];
-  if (server.kind !== catalog.kind || endpoint.protocol !== catalog.protocol || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !allowed?.includes(endpoint.origin) || !prefixes?.some((prefix) => prefix.endsWith(catalog.prefix_marker) ? endpoint.pathname.startsWith(prefix) : endpoint.pathname === prefix)) {
-    throw new GatewayError(errors.endpoint_refused.code, errors.endpoint_refused.message);
+  if (server.kind !== upstreamHttp.kinds.microsoft || endpoint.protocol !== upstreamHttp.protocols.microsoft || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !allowed?.includes(endpoint.origin) || !prefixes?.some((prefix) => prefix.endsWith(catalog.prefix_marker) ? endpoint.pathname.startsWith(prefix) : endpoint.pathname === prefix)) {
+    throw new GatewayError(upstreamCodes.endpoint_refused, errors.endpoint_refused.message);
   }
   const placeholders = [...server.endpoint.matchAll(placeholder)].map((entry) => entry[1]);
   if (placeholders.some((key) => key === undefined || !server.context.includes(key)) || server.context.some((key) => !placeholders.includes(key))) {

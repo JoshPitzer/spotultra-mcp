@@ -37,14 +37,8 @@
   },
   "max_message_length": 300,
   "skip_failures": {
-    "outcomes": ["failed", "refused"],
     "max_consecutive": 3,
-    "digest_marker": "skip_failures",
-    "reason_members": ["code", "error_code", "error_message", "detail"]
-  },
-  "stated_bindings": ["value", "file", "files"],
-  "step_end": {
-    "outcomes": ["accepted"]
+    "digest_marker": "skip_failures"
   },
   "state_poll_delay_ms": 2000,
   "read_default_limit": 50,
@@ -68,24 +62,11 @@
   "stop_max_pages": "max_pages",
   "stop_max_items": "max_items",
   "running_status": "running",
-  "ended_statuses": ["completed", "failed", "stopped"],
   "records_changed_reason": "records_changed",
   "uncertain_reason": "uncertain",
   "restarted_reason": "restarted",
   "paused_reason": "paused",
-  "followed_outcome": "in_progress",
-  "in_flight_outcome": "in_progress",
   "not_started_outcome": "not_started",
   "wait_seconds": 10,
-  "cancelled_reason": "cancelled",
-  "start_token": "start_token",
-  "modes": {
-    "answers": "answers",
-    "confirm": "confirm",
-    "continue": "continue",
-    "discard": "discard",
-    "read": "read",
-    "status": "status",
-    "cancel": "cancel"
-  }
+  "cancelled_reason": "cancelled"
 }

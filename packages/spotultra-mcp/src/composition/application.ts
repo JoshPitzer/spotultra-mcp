@@ -1,7 +1,7 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
 import { createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
-import { createUpstreamProvider } from "@spotultra/upstream-mcp";
+import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { availableDataPaths } from "../data/setup.js";
@@ -47,7 +47,7 @@ export function createLocalAuthentication(configuration: ApplicationConfiguratio
 }
 
 async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  const cancelled = (): GatewayError => new GatewayError(readinessCancelled.code, readinessCancelled.message);
+  const cancelled = (): GatewayError => new GatewayError(lifecycleConfig.errors.codes.cancelled, readinessCancelled.message);
   if (signal.aborted) {
     void promise.catch(() => undefined);
     throw cancelled();

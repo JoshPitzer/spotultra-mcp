@@ -1,4 +1,4 @@
-import { interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, effects, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanStep } from "./types.js";
@@ -8,7 +8,7 @@ function stepView(step: PlanStep): JsonObject {
   return {
     step: step.key, operation: step.operation, name: step.name, effect: step.effect, role: step.role,
     ...(step.serves === undefined ? {} : { serves: step.serves }),
-    ...(step.source === undefined ? {} : { list: step.source.collection, scope: step.source.scope, paging: step.source.paging.by }),
+    ...(step.source === undefined ? {} : { list: step.source[KEYS.collection], scope: step.source[KEYS.scope], paging: step.source[KEYS.paging][KEYS.by] }),
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
     ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind as unknown as JsonValue }),
     ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })), says: planningConfig.texts.if_unlisted } }),

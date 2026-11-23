@@ -1,4 +1,4 @@
-import { isIdentitySource, isLoaded, pattern, sourcesConfig, type LoadedValueSource, type Paging, type ValueSourceFailure } from "@spotultra/server-core";
+import { KEYS, isIdentitySource, isLoaded, pattern, sourcesConfig, type LoadedValueSource, type Paging, type ValueSourceFailure } from "@spotultra/server-core";
 import { effects, readerKinds, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { ParentReader, ReaderKind } from "./types.js";
@@ -38,34 +38,34 @@ export function parentReaders(operations: readonly ReaderOperation[], valueSourc
     const loaded = valueSource(operation.id);
     if (!isLoaded(loaded)) continue;
     const own = segments(operation.path);
-    const members = loaded.document.members;
-    const extra = members.some((member) => member.required && !member.member.startsWith(prefix) && member.kind !== valueKinds.runtime);
+    const members = loaded.document[KEYS.members];
+    const extra = members.some((member) => member[KEYS.required] && !member[KEYS.member].startsWith(prefix) && member[KEYS.kind] !== valueKinds.runtime);
     if (extra) continue;
     for (const member of members) {
-      const source = member.source;
-      if (member.kind !== valueKinds.identity || !member.member.startsWith(prefix) || !isIdentitySource(source)) continue;
-      const name = member.member.slice(prefix.length);
-      const collection = segments(source.collection);
+      const source = member[KEYS.source];
+      if (member[KEYS.kind] !== valueKinds.identity || !member[KEYS.member].startsWith(prefix) || !isIdentitySource(source)) continue;
+      const name = member[KEYS.member].slice(prefix.length);
+      const collection = segments(source[KEYS.collection]);
       const head = [...collection, settings.placeholder_open + name + settings.placeholder_close];
       if (own.length < head.length || head.some((segment, at) => own[at] !== segment)) continue;
       const known = new Set(collection.map((segment) => parameter.exec(segment)?.[1]).filter((value): value is string => value !== undefined));
-      const others = members.filter((entry) => entry !== member && entry.member.startsWith(prefix)).map((entry) => entry.member.slice(prefix.length));
+      const others = members.filter((entry) => entry !== member && entry[KEYS.member].startsWith(prefix)).map((entry) => entry[KEYS.member].slice(prefix.length));
       if (others.some((other) => !known.has(other))) continue;
       const rest = own.slice(head.length);
       let reader: ParentReader | undefined;
       if (rest.length === 0) {
-        if (operation.method.toUpperCase() === settings.record_method) reader = { operation: operation.id, input: member.member, kind: readerKinds.record };
+        if (operation.method.toUpperCase() === settings.record_method) reader = { operation: operation.id, input: member[KEYS.member], kind: readerKinds.record };
       } else if (rest.every((segment) => !parameter.test(segment))) {
-        const list = loaded.document.lists?.[0];
-        if (list !== undefined) reader = { operation: operation.id, input: member.member, kind: readerKinds.list, records: list.records, paging: list.paging as Paging };
+        const list = loaded.document[KEYS.lists]?.[0];
+        if (list !== undefined) reader = { operation: operation.id, input: member[KEYS.member], kind: readerKinds.list, records: list[KEYS.records], paging: list[KEYS.paging] as Paging };
       }
       if (reader === undefined) continue;
-      const bucket = index.get(key(source.operation, source.records)) ?? [];
+      const bucket = index.get(key(source[KEYS.operation], source[KEYS.records])) ?? [];
       bucket.push(reader);
-      index.set(key(source.operation, source.records), bucket);
+      index.set(key(source[KEYS.operation], source[KEYS.records]), bucket);
     }
   }
   for (const bucket of index.values()) bucket.sort((left, right) => rank(left.kind) - rank(right.kind) || left.operation.localeCompare(right.operation, undefined, { numeric: settings.numeric_collation }));
-  const readers: ParentReaders["readers"] = (source) => index.get(key(source.operation, source.records)) ?? [];
+  const readers: ParentReaders["readers"] = (source) => index.get(key(source[KEYS.operation], source[KEYS.records])) ?? [];
   return Object.freeze({ readers });
 }
