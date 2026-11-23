@@ -1,5 +1,6 @@
 {
   "literal_bytes": { "true": 4, "false": 5, "null": 4 },
   "boolean_strings": { "true": true, "false": false },
-  "item_limit_search_divisor": 2
+  "item_limit_search_divisor": 2,
+  "match_input": { "path": "path", "equals": "equals" }
 }

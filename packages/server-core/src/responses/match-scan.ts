@@ -2,6 +2,13 @@ import type { MatchScanResult, NormalizedResponseMatch, ProjectionLimits, Projec
 import { ContractViolation, isRawJsonArray, ownEnumerableDataKeys } from "./primitives.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
+import { responsesConfig } from "./config.js";
+
+const { codes } = responsesConfig;
+const outcomes = codes.match_outcomes as Readonly<Record<keyof typeof codes.match_outcomes, ProjectionMatchOutcome>>;
+const stops = codes.stop_reasons as Readonly<Record<keyof typeof codes.stop_reasons, ProjectionMatchStopReason>>;
+const memberTypes = shared.contract.member_types;
 
 export function matchMetadata(
   matchOutcome: ProjectionMatchOutcome,
@@ -86,9 +93,9 @@ export function rawScalarForMatch(
     return { kind: "inactive" };
   }
   const value = found.value;
-  const typeMatches = match.leafType === "string" ? typeof value === "string"
-    : match.leafType === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
-    : match.leafType === "number" ? typeof value === "number" && Number.isFinite(value)
+  const typeMatches = match.leafType === memberTypes.string ? typeof value === "string"
+    : match.leafType === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
+    : match.leafType === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
     : typeof value === "boolean";
   if (!typeMatches || match.enumValues !== undefined && !match.enumValues.some((candidate) => candidate === value)) {throw new ContractViolation();}
   return { kind: "value", value: value as string | number | boolean };
@@ -109,16 +116,16 @@ export function scanResponseMatch(
     const found = readResponseMemberValue(rawResponse, match.collectionPath);
     if (found.kind === "container_mismatch") {
       if (declaredNullAt(rawResponse, match.collectionPath, "", nullableContainers)) {
-        return { kind: "result", metadata: matchMetadata("no_match", 0, true, "end_of_collection") };
+        return { kind: "result", metadata: matchMetadata(outcomes.no_match, 0, true, stops.end_of_collection) };
       }
       throw new ContractViolation();
     }
     if (found.kind === "absent") {
       if (match.collectionAlwaysPresent) {throw new ContractViolation();}
-      return { kind: "result", metadata: matchMetadata("no_match", 0, true, "end_of_collection") };
+      return { kind: "result", metadata: matchMetadata(outcomes.no_match, 0, true, stops.end_of_collection) };
     }
     if (found.value === null && (match.collectionNullable === true || nullableContainers.has(`${RESPONSE_PREFIX}${match.collectionPath}`))) {
-      return { kind: "result", metadata: matchMetadata("no_match", 0, true, "end_of_collection") };
+      return { kind: "result", metadata: matchMetadata(outcomes.no_match, 0, true, stops.end_of_collection) };
     }
     collection = found.value;
   }
@@ -130,7 +137,7 @@ export function scanResponseMatch(
   for (let index = 0; index < limit; index += 1) {
     const cost = 1 + match.leafPath.split(MEMBER_SEPARATOR).length;
     if (workUnits < cost) {
-      return { kind: "result", metadata: matchMetadata("match_incomplete", scannedItems, false, "projection_work_limit") };
+      return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, stops.projection_work_limit) };
     }
     workUnits -= cost;
     const step = readOwnDataValue(collection, String(index));
@@ -139,23 +146,23 @@ export function scanResponseMatch(
     const scalar = rawScalarForMatch(step.value, match, nullableContainers);
     if (scalar.kind === "value" && scalar.value === match.equals) {
       if (matched !== undefined) {
-        return { kind: "result", metadata: matchMetadata("multiple_matches", scannedItems, false, "second_match") };
+        return { kind: "result", metadata: matchMetadata(outcomes.multiple_matches, scannedItems, false, stops.second_match) };
       }
       matched = step.value;
     }
   }
   if (collection.length > limits.maxResponseMatchScanItems) {
-    return { kind: "result", metadata: matchMetadata("match_incomplete", scannedItems, false, "max_scan_items") };
+    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, stops.max_scan_items) };
   }
   if (!collectionComplete) {
-    return { kind: "result", metadata: matchMetadata("match_incomplete", scannedItems, false, incompleteReason) };
+    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, incompleteReason) };
   }
   if (matched === undefined) {
-    return { kind: "result", metadata: matchMetadata("no_match", scannedItems, true, "end_of_collection") };
+    return { kind: "result", metadata: matchMetadata(outcomes.no_match, scannedItems, true, stops.end_of_collection) };
   }
   return {
     kind: "unique",
     rawResponse: replaceCollection(rawResponse, match.collectionPath, matched),
-    metadata: matchMetadata("unique", scannedItems, true, "end_of_collection"),
+    metadata: matchMetadata(outcomes.unique, scannedItems, true, stops.end_of_collection),
   };
 }

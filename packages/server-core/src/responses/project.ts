@@ -1,5 +1,5 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
-import type { ProjectedCandidate, ProjectionContext, ProjectionMatchMetadata, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
+import type { ProjectedCandidate, ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
 import { BudgetExhausted, credentialWithheld, deepFreeze, refused, shapeDiagnostic, statusDiagnostic, validProjectionLimits } from "./primitives.js";
 import { NORMALIZED_MATCHES } from "./match-normalization.js";
 import { hasLoaderProvenance, utf8Bytes } from "../contracts/index.js";
@@ -11,7 +11,10 @@ import { validateResponseDiscriminators } from "./discriminators.js";
 import { responsesConfig } from "./config.js";
 import { LOCATIONS, RESPONSE_PREFIX } from "../shared/addresses.js";
 
-const { diagnostics, projection } = responsesConfig;
+const { codes, diagnostics, projection } = responsesConfig;
+const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, ProjectionRefusalCode>>;
+const outcomes = codes.outcomes as { readonly [K in keyof typeof codes.outcomes]: Extract<ProjectionResult["outcome"], K> };
+const workLimit = codes.stop_reasons.projection_work_limit as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
 
 export function projectOperationResponse(
   contract: LoadedOperationContract,
@@ -21,20 +24,20 @@ export function projectOperationResponse(
 ): ProjectionResult {
 
   if (!hasLoaderProvenance(contract)) {
-    return refused("invalid_operation_contract");
+    return refused(refusals.invalid_operation_contract);
   }
   const limits = runtime.limits;
-  if (!validProjectionLimits(limits)) {return refused("invalid_projection_request");}
+  if (!validProjectionLimits(limits)) {return refused(refusals.invalid_projection_request);}
   const normalized = normalizeProjectionRequest(request, limits, runtime.storedResult === true);
   if (normalized === null) {
-    return refused("invalid_projection_request");
+    return refused(refusals.invalid_projection_request);
   }
   const { maxItems, maxBytes } = normalized;
   const callerSelected = new Set<string>(normalized.select);
 
   const variant = contract.responseVariants.find((candidate) => candidate.status === runtime.status);
   if (variant === undefined) {
-    return refused("response_contract_violation", statusDiagnostic(runtime.status));
+    return refused(refusals.response_contract_violation, statusDiagnostic(runtime.status));
   }
   const activeRoot = variant.root;
   const activePaths = variant.selectablePaths;
@@ -44,56 +47,56 @@ export function projectOperationResponse(
 
   let matchMetadataResult: ProjectionMatchMetadata | undefined;
   if (runtime.match !== undefined) {
-    if (!NORMALIZED_MATCHES.has(runtime.match)) {return refused("invalid_projection_request");}
+    if (!NORMALIZED_MATCHES.has(runtime.match)) {return refused(refusals.invalid_projection_request);}
     try {
       const matched = scanResponseMatch(
         rawResponse,
         runtime.match,
         nullableContainers,
         runtime.matchCollectionComplete ?? true,
-        runtime.matchIncompleteReason ?? "projection_work_limit",
+        runtime.matchIncompleteReason ?? workLimit,
         limits,
       );
-      if (matched.kind === "result") {return deepFreeze({ outcome: "no_content" as const, data: null, truncated: [] as const, match: matched.metadata });}
+      if (matched.kind === "result") {return deepFreeze({ outcome: outcomes.no_content, data: null, truncated: [] as const, match: matched.metadata });}
       rawResponse = matched.rawResponse;
       matchMetadataResult = matched.metadata;
     } catch (error) {
-      return refused("response_contract_violation", shapeDiagnostic(error, rawResponse));
+      return refused(refusals.response_contract_violation, shapeDiagnostic(error, rawResponse));
     }
   }
 
   if (activeRoot === null) {
     if (callerSelected.size !== 0) {
-      return refused("invalid_projection_request");
+      return refused(refusals.invalid_projection_request);
     }
     if (rawResponse !== null && rawResponse !== undefined) {
-      return deepFreeze({ outcome: "body_set_aside" as const, data: null, truncated: [] as const });
+      return deepFreeze({ outcome: outcomes.body_set_aside, data: null, truncated: [] as const });
     }
-    return deepFreeze({ outcome: "no_content" as const, data: null, truncated: [] as const });
+    return deepFreeze({ outcome: outcomes.no_content, data: null, truncated: [] as const });
   }
 
   const root = activeRoot;
   if (isRootBinary(root)) {
     if (callerSelected.size !== 0) {
-      return refused("invalid_projection_request");
+      return refused(refusals.invalid_projection_request);
     }
-    return refused("binary_response_not_inline");
+    return refused(refusals.binary_response_not_inline);
   }
 
   const trustedDefault = runtime.contractDefaultSelection === true && callerSelected.size === 0;
 
   if (callerSelected.size === 0 && withheldPaths.length === 0 && !trustedDefault) {
-    return refused("invalid_projection_request");
+    return refused(refusals.invalid_projection_request);
   }
 
   for (const path of callerSelected) {
     if (!activePaths.includes(path)) {
-      return refused("path_not_selectable");
+      return refused(refusals.path_not_selectable);
     }
   }
 
   if (trustedDefault && activePaths.length === 0 && withheldPaths.length === 0) {
-    return refused("no_selectable_response_paths", {
+    return refused(refusals.no_selectable_response_paths, {
       path: LOCATIONS.response,
       constraint: diagnostics.no_selectable_paths.constraint,
       expected: diagnostics.no_selectable_paths.expected,
@@ -133,12 +136,12 @@ export function projectOperationResponse(
       if (error instanceof BudgetExhausted) {
         return "over_budget";
       }
-      return refused("response_contract_violation", shapeDiagnostic(error, rawResponse));
+      return refused(refusals.response_contract_violation, shapeDiagnostic(error, rawResponse));
     }
 
     if (activePaths.length === 0 && withheldPaths.length > 0) {
       return deepFreeze({
-        outcome: "credential_material_withheld" as const,
+        outcome: outcomes.credential_material_withheld,
         credentialMaterialWithheld: withheldPaths,
         truncated: [] as const,
       });
@@ -146,7 +149,7 @@ export function projectOperationResponse(
 
     const visibleTruncated = Array.from(ctx.truncatedSeen).filter((path) => !credentialWithheld(path, withheld));
     const candidate = {
-      outcome: "projected" as const,
+      outcome: outcomes.projected,
       data,
       truncated: visibleTruncated,
       ...(withheldPaths.length === 0 ? {} : { credentialMaterialWithheld: withheldPaths }),
@@ -163,7 +166,7 @@ export function projectOperationResponse(
     return deepFreeze(first.candidate);
   }
   const overBytes = first === "over_budget" ? undefined : first.byteLength;
-  const tooLarge = (): ProjectionResult => refused("projection_too_large", {
+  const tooLarge = (): ProjectionResult => refused(refusals.projection_too_large, {
     constraint: overBytes === undefined ? diagnostics.too_large.budget_constraint : diagnostics.too_large.bytes_constraint,
     limit: maxBytes,
     ...(overBytes === undefined ? {} : { observed: overBytes }),

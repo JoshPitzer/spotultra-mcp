@@ -4,8 +4,11 @@ import { isScalarLeaf } from "../contracts/index.js";
 import { ContractViolation } from "./primitives.js";
 import { contextRead, discriminatorApplies, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readOwnDataValue, readResponseMemberValue, type ScopeLookup } from "../contracts/index.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
 import { LEADING_MEMBER_SEPARATOR } from "./address.js";
 import { readCandidateWithNullableContainer } from "./members.js";
+
+const memberTypes = shared.contract.member_types;
 
 export type DiscriminatorContext = { readonly container: object; readonly elements: ReadonlyMap<string, object> } & (
   | { readonly state: "active"; readonly value: unknown }
@@ -46,7 +49,7 @@ export function discriminatedScalarType(
 }
 
 export function discriminatorDescriptor(root: ResponseDescriptor, path: string): ResponseMember | null {
-  let members = root.type === "object" ? root.members : undefined;
+  let members = root.type === memberTypes.object ? root.members : undefined;
   let remaining = path;
   while (members !== undefined) {
     const arrayBoundary = remaining.indexOf(ARRAY_SUFFIX);
@@ -55,7 +58,7 @@ export function discriminatorDescriptor(root: ResponseDescriptor, path: string):
     }
     const memberName = remaining.slice(0, arrayBoundary);
     const member = members.find((candidate) => candidate.name === memberName);
-    if (member?.type !== "array" || member.items?.type !== "object") {
+    if (member?.type !== memberTypes.array || member.items?.type !== memberTypes.object) {
       return null;
     }
     members = member.items.members;
@@ -138,10 +141,10 @@ export function branchMemberValue(rawResponse: unknown, context: DiscriminatorCo
 }
 
 export function discriminatorValueMatches(descriptor: ResponseMember, value: unknown): boolean {
-  return descriptor.type === "string" ? typeof value === "string"
-    : descriptor.type === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
-    : descriptor.type === "number" ? typeof value === "number" && Number.isFinite(value)
-    : descriptor.type === "boolean" && typeof value === "boolean";
+  return descriptor.type === memberTypes.string ? typeof value === "string"
+    : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
+    : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
+    : descriptor.type === memberTypes.boolean && typeof value === "boolean";
 }
 
 export function validateResponseDiscriminators(

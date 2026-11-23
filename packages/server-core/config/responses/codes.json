@@ -1,0 +1,29 @@
+{
+  "refusals": {
+    "invalid_operation_contract": "invalid_operation_contract",
+    "invalid_projection_request": "invalid_projection_request",
+    "path_not_selectable": "path_not_selectable",
+    "response_contract_violation": "response_contract_violation",
+    "projection_too_large": "projection_too_large",
+    "no_selectable_response_paths": "no_selectable_response_paths",
+    "binary_response_not_inline": "binary_response_not_inline"
+  },
+  "outcomes": {
+    "projected": "projected",
+    "credential_material_withheld": "credential_material_withheld",
+    "no_content": "no_content",
+    "body_set_aside": "body_set_aside"
+  },
+  "match_outcomes": {
+    "unique": "unique",
+    "no_match": "no_match",
+    "multiple_matches": "multiple_matches",
+    "match_incomplete": "match_incomplete"
+  },
+  "stop_reasons": {
+    "end_of_collection": "end_of_collection",
+    "second_match": "second_match",
+    "max_scan_items": "max_scan_items",
+    "projection_work_limit": "projection_work_limit"
+  }
+}

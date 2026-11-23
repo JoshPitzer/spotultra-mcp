@@ -1,8 +1,11 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { ResponseMember } from "../contracts/index.js";
 import type { StructuralInsertResult } from "./types.js";
 import { ContractViolation } from "./primitives.js";
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR } from "../shared/addresses.js";
+
+const literalNames = contractsConfig.grammar.literal_name_semantics;
 
 export function isSingleCollection(data: unknown, maximumContainers: number): boolean {
   if (Array.isArray(data)) {
@@ -68,7 +71,7 @@ export function emitMember(
   projected: unknown,
 ): void {
 
-  if (member.nameSemantics === "literal") {
+  if (member.nameSemantics === literalNames) {
     if (readOwnDataValue(output, member.name).present) {
       throw new ContractViolation(memberPath);
     }

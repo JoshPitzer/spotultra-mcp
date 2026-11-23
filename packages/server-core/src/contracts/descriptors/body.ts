@@ -1,6 +1,6 @@
 import { loadRequestDescriptorNode, loadRequestMemberArray } from "./request.js";
 import type { RequestBodySection } from "../model/types.js";
-import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, TYPES } from "../schema/vocabulary.js";
 import { loadPrivateMultipartFile } from "../transport/artifacts.js";
 import { loadInlineBinary, loadInlineMultipartFile } from "../transport/inline.js";
 import { loadWireFormat } from "../transport/wire.js";
@@ -30,7 +30,7 @@ export function loadRequestBodySection(
   );
   const wire = loadWireFormat(obj);
   const membersRaw = readOwnDataValue(obj, KEYS.members);
-  if (root.type === "object") {
+  if (root.type === TYPES.object) {
     if (
       !membersRaw.present ||
       !isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) ||
@@ -42,7 +42,7 @@ export function loadRequestBodySection(
       membersRaw.value,
       contractsConfig.bounds.depth.root_members,
       budget,
-      root.sensitivity?.when === "always",
+      root.sensitivity?.when === contractsConfig.grammar.sensitivity.when.always,
     );
     if (readOwnDataValue(obj, KEYS.inline_binary).present || readOwnDataValue(obj, KEYS.inline_multipart_file).present) {
       fail();

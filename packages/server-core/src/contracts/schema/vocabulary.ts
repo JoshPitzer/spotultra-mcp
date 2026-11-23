@@ -1,3 +1,4 @@
+import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
 import { contractsConfig } from "../config.js";
 
@@ -8,6 +9,8 @@ function mapEntries<T extends object, R>(source: T, build: (value: T[keyof T]) =
 }
 
 export const KEYS = contractsConfig.keys;
+
+export const TYPES = shared.contract.member_types;
 
 export const CLOSED_KEYS: Readonly<Record<keyof typeof grammar.closed_keys, ReadonlySet<string>>> = mapEntries(
   grammar.closed_keys,

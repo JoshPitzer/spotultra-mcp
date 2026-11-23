@@ -16,6 +16,7 @@ const dateText = pattern(sharedFormatPatterns.date);
 const dateTimeText = pattern(sharedFormatPatterns.date_time);
 const httpDateText = pattern(formatPatterns.http_date);
 const uriForbidden = pattern(formatPatterns.uri_forbidden);
+const memberTypes = shared.contract.member_types;
 
 function formatMatches(value: string, format: string): boolean {
   if (format === formats.uuid) return uuidText.test(value);
@@ -37,16 +38,16 @@ export function formatHolds(value: unknown, format: string): boolean {
 
 export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits): void {
   if (value === null && descriptor.nullable === true) return;
-  if (descriptor.type === "dynamic_scalar" || descriptor.type === "discriminated_scalar") {
+  if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) {
     if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push({ key, path, code: codes.wrong_type });
     return;
   }
-  const matches = descriptor.type === "string" ? typeof value === "string"
-    : descriptor.type === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
-    : descriptor.type === "number" ? typeof value === "number" && Number.isFinite(value)
-    : descriptor.type === "boolean" ? typeof value === "boolean"
-    : descriptor.type === "array" ? isPlainJsonArray(value, limits.max_value_nodes)
-    : descriptor.type === "binary" ? typeof value === "string"
+  const matches = descriptor.type === memberTypes.string ? typeof value === "string"
+    : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
+    : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
+    : descriptor.type === memberTypes.boolean ? typeof value === "boolean"
+    : descriptor.type === memberTypes.array ? isPlainJsonArray(value, limits.max_value_nodes)
+    : descriptor.type === memberTypes.binary ? typeof value === "string"
     : isPlainJsonObject(value);
   if (!matches) { violations.push({ key, path, code: codes.wrong_type }); return; }
   if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some((entry) => entry === value)) violations.push({ key, path, code: codes.value_not_permitted });

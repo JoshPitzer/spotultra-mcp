@@ -1,5 +1,6 @@
 import { pathsOverlap, requestMemberPaths } from "../controls/credentials.js";
 import type { DiscriminatorDefinition, RequestBodySection, RequestSection, RequiredWrapper, ResponseVariant } from "../model/types.js";
+import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 
 export function validatePostReadPaginationTargets(
@@ -20,7 +21,7 @@ export function validatePostReadPaginationTargets(
     if (pagination === undefined) {continue;}
     if (pagination.tokenQueryParameter !== undefined && queryNames.has(pagination.tokenQueryParameter)) {fail();}
     if (pagination.tokenBodyMember !== undefined) {
-      if (body === null || body.root.type !== "object" || body.members === undefined) {fail();}
+      if (body === null || body.root.type !== TYPES.object || body.members === undefined) {fail();}
       if ([...bodyPaths, ...controlPaths].some((path) => pathsOverlap(path, pagination.tokenBodyMember as string))) {fail();}
     }
   }

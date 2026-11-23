@@ -9,6 +9,7 @@ import { validateValue } from "./validation.js";
 const settings = requestsConfig.sql_token;
 const errors = requestsConfig.errors;
 const codes = requestsConfig.violations.codes;
+const { credential_modes: credentialModes, sql_token_encodings: tokenEncodings } = contractsConfig.grammar;
 
 export interface SqlTokenPlan {
   readonly wire: ReadonlyMap<string, unknown>;
@@ -34,7 +35,7 @@ function withPlaceholder(value: unknown): unknown {
 }
 
 function encoded(field: SqlTokenField): string {
-  return field.declaration.encoding === "token" ? settings.placeholder : JSON.stringify(withPlaceholder(field.declaration.template));
+  return field.declaration.encoding === tokenEncodings.token ? settings.placeholder : JSON.stringify(withPlaceholder(field.declaration.template));
 }
 
 function fill(field: SqlTokenField): SqlTokenFill {
@@ -73,7 +74,7 @@ export function planSqlToken(contract: LoadedOperationContract, values: Record<s
     const { sets, absent, present } = field.declaration;
     if (field.within === undefined) {
       if (found.value !== settings.marker) {
-        if (field.mode === "sql_token") refuse(errors.credential_refused, key, field.slot, codes.credential_refused);
+        if (field.mode === credentialModes.sql_token) refuse(errors.credential_refused, key, field.slot, codes.credential_refused);
         continue;
       }
       for (const name of absent) if (readOwnDataValue(values, address(LOCATIONS.body, name)).present) refuse(errors.sql_token_refused, address(LOCATIONS.body, name), name, codes.sql_token_condition);

@@ -2,8 +2,14 @@ import { requireSafeControlPath } from "../controls/paths.js";
 import type { OperationMethod, PaginationDeclaration } from "../model/types.js";
 import { fail } from "../validation/errors.js";
 import { ARRAY_SUFFIX } from "../../shared/addresses.js";
+import { shared } from "../../shared/config.js";
+import { contractsConfig } from "../config.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
 import { optionalString, requireClosedKeys, requireString } from "../validation/json.js";
+
+const PAGINATION = contractsConfig.grammar.pagination;
+
+const METHODS = shared.http.methods;
 
 export function loadPagination(obj: object, method: OperationMethod): PaginationDeclaration {
   requireClosedKeys(obj, CLOSED_KEYS.pagination);
@@ -17,7 +23,7 @@ export function loadPagination(obj: object, method: OperationMethod): Pagination
   if (uri === undefined && token === undefined) {
     fail();
   }
-  if (method === "GET") {
+  if (method === METHODS.get) {
     if (
       body !== undefined ||
       query !== undefined && token === undefined ||
@@ -26,7 +32,7 @@ export function loadPagination(obj: object, method: OperationMethod): Pagination
       fail();
     }
   }
-  if (method === "POST" && ((query === undefined) === (body === undefined) || uri !== undefined && body !== undefined)) {
+  if (method === METHODS.post && ((query === undefined) === (body === undefined) || uri !== undefined && body !== undefined)) {
     fail();
   }
   const tokenBodyMember = body === undefined ? undefined : requireSafeControlPath(body);
@@ -34,9 +40,9 @@ export function loadPagination(obj: object, method: OperationMethod): Pagination
   if (
     (continuationMode === undefined) !== (tokenTransform === undefined) ||
     continuationMode !== undefined && (
-      continuationMode !== "token_only" ||
-      tokenTransform !== "url_decode_then_single_quote" ||
-      method !== "GET" ||
+      continuationMode !== PAGINATION.continuation_mode ||
+      tokenTransform !== PAGINATION.token_transform ||
+      method !== METHODS.get ||
       token === undefined ||
       query === undefined ||
       body !== undefined
@@ -51,8 +57,8 @@ export function loadPagination(obj: object, method: OperationMethod): Pagination
     ...(query === undefined ? {} : { tokenQueryParameter: requireSafeControlPath(query) }),
     ...(tokenBodyMember === undefined ? {} : { tokenBodyMember }),
     ...(continuationMode === undefined ? {} : {
-      continuationMode: "token_only" as const,
-      tokenTransform: "url_decode_then_single_quote" as const,
+      continuationMode: PAGINATION.continuation_mode as NonNullable<PaginationDeclaration["continuationMode"]>,
+      tokenTransform: PAGINATION.token_transform as NonNullable<PaginationDeclaration["tokenTransform"]>,
     }),
   });
 }

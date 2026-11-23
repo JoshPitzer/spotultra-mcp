@@ -2,14 +2,17 @@ import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from
 import { loadSensitivity } from "./sensitivity.js";
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { MEMBER_SEPARATOR } from "../../shared/addresses.js";
-import { CLOSED_KEYS, KEYS, NAME_SEMANTICS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, NAME_SEMANTICS, TYPES } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
+import { contractsConfig } from "../config.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, optionalString, readOwnDataValue, requireBoolean, requireClosedKeys, requireString } from "../validation/json.js";
 import { registerMemberName, validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
+
+const { literal_name_semantics: LITERAL, sensitivity: SENSITIVITY } = contractsConfig.grammar;
 
 export function readBinaryFormat(obj: object): boolean {
   const format = optionalString(obj, KEYS.format);
@@ -24,7 +27,7 @@ export function loadResponseItemsDescriptor(
   inheritedAlways: boolean,
 ): ResponseDescriptor {
   const rawType = readOwnDataValue(obj, KEYS.type);
-  if (!rawType.present || rawType.value !== "dynamic_scalar_record") {
+  if (!rawType.present || rawType.value !== TYPES.dynamic_scalar_record) {
     return loadDescriptorNode(obj, allowedKeys, depth, budget, inheritedAlways);
   }
   if (inheritedAlways) {
@@ -32,7 +35,7 @@ export function loadResponseItemsDescriptor(
   }
   requireClosedKeys(obj, CLOSED_KEYS.dynamic_scalar_record);
   consumeNode(budget, depth);
-  return Object.freeze({ type: "dynamic_scalar_record", binaryFormat: false });
+  return Object.freeze({ type: TYPES.dynamic_scalar_record as ResponseDescriptor["type"], binaryFormat: false });
 }
 
 export function loadDescriptorNode(
@@ -48,14 +51,14 @@ export function loadDescriptorNode(
 
   const type = readDescriptorType(obj);
   const sensitivity = loadSensitivity(obj, "response", type, inheritedAlways);
-  const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+  const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
   const binaryFormat = readBinaryFormat(obj);
   const metadata = responseMetadata(obj);
 
   const itemsRaw = readOwnDataValue(obj, KEYS.items);
   const membersRaw = allowedKeys.has(KEYS.members) ? readOwnDataValue(obj, KEYS.members) : { present: false, value: undefined };
 
-  if (type === "array") {
+  if (type === TYPES.array) {
     if (!itemsRaw.present || !isPlainJsonObject(itemsRaw.value)) {
       fail();
     }
@@ -76,7 +79,7 @@ export function loadDescriptorNode(
     fail();
   }
 
-  if (type === "object") {
+  if (type === TYPES.object) {
     if (!membersRaw.present) {
       return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
     }
@@ -107,7 +110,7 @@ export function loadMemberArray(
       fail();
     }
     const rawType = readOwnDataValue(rawMember, KEYS.type);
-    const discriminatedScalar = rawType.present && rawType.value === "discriminated_scalar";
+    const discriminatedScalar = rawType.present && rawType.value === TYPES.discriminated_scalar;
     requireClosedKeys(
       rawMember,
       discriminatedScalar ? CLOSED_KEYS.discriminated_scalar_member : CLOSED_KEYS.response_member,
@@ -120,10 +123,10 @@ export function loadMemberArray(
 
     if (discriminatedScalar) {
       const alwaysPresent = requireBoolean(rawMember, KEYS.always_present);
-      const sensitivity = loadSensitivity(rawMember, "response", "discriminated_scalar", inheritedAlways);
+      const sensitivity = loadSensitivity(rawMember, "response", TYPES.discriminated_scalar, inheritedAlways);
       members.push(Object.freeze({
         name,
-        type: "discriminated_scalar",
+        type: TYPES.discriminated_scalar as ResponseMember["type"],
         alwaysPresent,
         binaryFormat: false,
         ...(sensitivity === undefined ? {} : { sensitivity }),
@@ -135,7 +138,7 @@ export function loadMemberArray(
 
     const type = readDescriptorType(rawMember);
     const sensitivity = loadSensitivity(rawMember, "response", type, inheritedAlways);
-    const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+    const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
     const binaryFormat = readBinaryFormat(rawMember);
     const metadata = responseMetadata(rawMember);
 
@@ -148,8 +151,8 @@ export function loadMemberArray(
       ) {
         fail();
       }
-      if (semanticsRaw.value === "literal") {
-        nameSemantics = "literal";
+      if (semanticsRaw.value === LITERAL) {
+        nameSemantics = LITERAL as NonNullable<ResponseMember["nameSemantics"]>;
       }
     }
     if (credentialAlways && readOwnDataValue(rawMember, KEYS.aliases).present) {
@@ -169,13 +172,13 @@ export function loadMemberArray(
       if (recursiveRaw.value !== true) {
         fail();
       }
-      if (type !== "array" && type !== "object") {
+      if (type !== TYPES.array && type !== TYPES.object) {
         fail();
       }
       cutAtRecursion = true;
     }
 
-    if (type === "array") {
+    if (type === TYPES.array) {
       if (cutAtRecursion) {
         if (itemsRaw.present) {
           fail();
@@ -202,7 +205,7 @@ export function loadMemberArray(
     }
     const nestedMembersRaw = readOwnDataValue(rawMember, KEYS.members);
     if (nestedMembersRaw.present) {
-      if (type !== "object" || !isPlainJsonArray(nestedMembersRaw.value, bounds().maxArrayLength)) fail();
+      if (type !== TYPES.object || !isPlainJsonArray(nestedMembersRaw.value, bounds().maxArrayLength)) fail();
       const nested = loadMemberArray(nestedMembersRaw.value, depth + 1, budget, credentialAlways);
       members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, members: Object.freeze(nested), ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
       continue;
@@ -220,7 +223,7 @@ export function loadMemberArray(
   const literalKeys = new Set<string>();
   const structuralPrefixes = new Set<string>();
   for (const member of members) {
-    if (member.nameSemantics === "literal") {
+    if (member.nameSemantics === LITERAL) {
       literalKeys.add(member.name);
       continue;
     }

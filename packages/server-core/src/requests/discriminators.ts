@@ -1,11 +1,15 @@
+import { contractsConfig } from "../contracts/config.js";
 import { contextRead, discriminatorApplies, isPlainJsonObject, membersOutsideScope, type DiscriminatorBranch, type DiscriminatorDefinition, type LoadedOperationContract, readOwnDataValue, requestDescriptorAt, type ScopeRead } from "../contracts/index.js";
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address, arrayPart, memberPath } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
 import { dotted, place } from "./json.js";
 import type { RequestEnum, RequestViolation } from "./types.js";
 import { formatHolds } from "./validation.js";
 
 const { codes, bounds } = requestsConfig.violations;
+const { ownership, required_wrapper_when: wrapperWhen } = contractsConfig.grammar;
+const memberTypes = shared.contract.member_types;
 
 interface Context {
   readonly container: Record<string, unknown>;
@@ -76,7 +80,7 @@ function branchValues(contract: LoadedOperationContract, enums: ReadonlyMap<numb
   for (const member of branch.memberTypes ?? []) {
     const found = read(member.path);
     if (!found.present) continue;
-    const matches = member.type === "integer" ? typeof found.value === "number" && Number.isSafeInteger(found.value) : member.type === "number" ? typeof found.value === "number" && Number.isFinite(found.value) : typeof found.value === member.type;
+    const matches = member.type === memberTypes.integer ? typeof found.value === "number" && Number.isSafeInteger(found.value) : member.type === memberTypes.number ? typeof found.value === "number" && Number.isFinite(found.value) : typeof found.value === member.type;
     if (!matches) violations.push({ key: address(LOCATIONS.body, member.path), path: member.path, code: codes.wrong_type });
     else if (member.format !== undefined && !formatHolds(found.value, member.format)) violations.push({ key: address(LOCATIONS.body, member.path), path: member.path, code: codes.constraint_violated, bound: bounds.format });
   }
@@ -101,8 +105,8 @@ function containerRequired(contract: LoadedOperationContract, path: string | und
   const descriptor = members === undefined ? null : requestDescriptorAt(members, path);
   if (descriptor !== null && "required" in descriptor && descriptor.required) return containerRequired(contract, parentOf(path));
   const wrapper = (contract.requiredWrappers ?? []).find((entry) => entry.path === path);
-  if (wrapper?.when === "always") return true;
-  return wrapper?.when === "parent_present" && containerRequired(contract, parentOf(path));
+  if (wrapper?.when === wrapperWhen.always) return true;
+  return wrapper?.when === wrapperWhen.parent_present && containerRequired(contract, parentOf(path));
 }
 
 function discriminatorRequired(contract: LoadedOperationContract, definition: DiscriminatorDefinition): boolean {
@@ -116,9 +120,9 @@ export function deriveDirectDiscriminators(contract: LoadedOperationContract, en
   for (const definition of definitions) {
     const key = address(LOCATIONS.body, definition.path);
     if (!known.has(key)) continue;
-    if (definition.ownership === "derived" && supplied.has(key)) violations.push({ key, path: definition.path, code: codes.unknown_member });
+    if (definition.ownership === ownership.derived && supplied.has(key)) violations.push({ key, path: definition.path, code: codes.unknown_member });
     if (!discriminatorApplies(definitions, definition, scoped)) { outsideScope(contract, definition, scoped, read, violations); continue; }
-    if (definition.ownership === "derived") {
+    if (definition.ownership === ownership.derived) {
       if (!parentPresent(definition.path, values)) continue;
       values[key] = definition.derivedValue;
     }
@@ -147,9 +151,9 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
       const read: ScopeRead = (path) => parentPath && path.startsWith(parentPath + MEMBER_SEPARATOR) ? dotted(container, path.slice(parentPath.length + MEMBER_SEPARATOR.length)) : dotted(body, path);
       const scoped = contextRead(body, elements, dotted);
       let selected = readOwnDataValue(container, leaf);
-      if (definition.ownership === "derived" && selected.present) { violations.push({ key, path: definition.path, code: codes.unknown_member }); continue; }
+      if (definition.ownership === ownership.derived && selected.present) { violations.push({ key, path: definition.path, code: codes.unknown_member }); continue; }
       if (!discriminatorApplies(definitions, definition, scoped)) { outsideScope(contract, definition, scoped, read, violations); continue; }
-      if (definition.ownership === "derived") {
+      if (definition.ownership === ownership.derived) {
         place(container, leaf, definition.derivedValue);
         selected = { present: true, value: definition.derivedValue };
       }
@@ -164,7 +168,7 @@ export function validateWrappers(contract: LoadedOperationContract, body: unknow
     const key = address(LOCATIONS.body, wrapper.path);
     const parents = containers(body, wrapper.path);
     if (!parents.length) {
-      if (wrapper.when === "always") violations.push({ key, path: wrapper.path, code: codes.missing_required });
+      if (wrapper.when === wrapperWhen.always) violations.push({ key, path: wrapper.path, code: codes.missing_required });
       continue;
     }
     const { array, name: leaf } = arrayPart(wrapper.path.split(MEMBER_SEPARATOR).at(-1)!);

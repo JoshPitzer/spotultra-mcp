@@ -2,6 +2,7 @@ import type { JsonScalar, LoadedOperationContract, ResponseDescriptor, ResponseM
 import type { NormalizedResponseMatch, ProjectionLimits } from "./types.js";
 import { deepFreeze, ownEnumerableDataKeys, readRequestValue, validProjectionLimits } from "./primitives.js";
 import { SCALAR_TYPES, hasLoaderProvenance, isPlainJsonObject, responseDescriptorAt, utf8Bytes } from "../contracts/index.js";
+import { contractsConfig } from "../contracts/config.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
 import { responsesConfig } from "./config.js";
@@ -9,6 +10,8 @@ import { ADDRESS_ROOT, ARRAY_SUFFIX, INDEX_OPEN, MEMBER_SEPARATOR, RESPONSE_PREF
 import { ARRAY_MARKERS, LEADING_MEMBER_SEPARATOR, UNCLOSED_INDEX } from "./address.js";
 
 const { formats } = responsesConfig;
+const memberTypes = shared.contract.member_types;
+const terminalLifecycle = contractsConfig.grammar.lifecycle_kinds.terminal;
 
 const formatPatterns = {
   uuid: pattern(formats.patterns.uuid),
@@ -17,9 +20,9 @@ const formatPatterns = {
   email: pattern(formats.patterns.email),
 };
 
-const MATCH_INPUT_SHAPE: Readonly<Record<keyof Pick<NormalizedResponseMatch, "path" | "equals">, true>> = { path: true, equals: true };
+const matchInput = responsesConfig.projection.match_input;
 
-const MATCH_INPUT_KEYS: readonly string[] = Object.keys(MATCH_INPUT_SHAPE);
+const MATCH_INPUT_KEYS: readonly string[] = Object.values(matchInput);
 
 export const NORMALIZED_MATCHES = new WeakSet<object>();
 
@@ -33,10 +36,10 @@ export function matchFormat(value: string | number | boolean, descriptor: Respon
   const format = descriptor.format;
   const names = shared.formats.names;
   if (format === undefined || format === names.unconstrained_string) {return true;}
-  if (descriptor.type === "integer") {
+  if (descriptor.type === memberTypes.integer) {
     return typeof value === "number" && (format === names.int32 ? value >= shared.formats.int32.minimum && value <= shared.formats.int32.maximum : format === names.int64 && Number.isSafeInteger(value));
   }
-  if (descriptor.type === "number") {return typeof value === "number" && format === names.double && Number.isFinite(value);}
+  if (descriptor.type === memberTypes.number) {return typeof value === "number" && format === names.double && Number.isFinite(value);}
   if (typeof value !== "string") {return false;}
   if (format === names.uuid) {return formatPatterns.uuid.test(value);}
   if (format === names.date) {
@@ -52,10 +55,10 @@ export function matchFormat(value: string | number | boolean, descriptor: Respon
 }
 
 function descriptorAcceptsValue(value: string | number | boolean, descriptor: ResponseDescriptor | ResponseMember): boolean {
-  return descriptor.type === "string" ? typeof value === "string"
-    : descriptor.type === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
-    : descriptor.type === "number" ? typeof value === "number" && Number.isFinite(value)
-    : descriptor.type === "boolean" && typeof value === "boolean";
+  return descriptor.type === memberTypes.string ? typeof value === "string"
+    : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
+    : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
+    : descriptor.type === memberTypes.boolean && typeof value === "boolean";
 }
 
 function pathsOrIndexesOverlap(left: string, right: string): boolean {
@@ -75,8 +78,8 @@ export function normalizeResponseMatch(
   let keys: readonly string[];
   try {keys = ownEnumerableDataKeys(input);} catch {return refused.shape;}
   if (keys.length !== MATCH_INPUT_KEYS.length || !MATCH_INPUT_KEYS.every((key) => keys.includes(key))) {return refused.shape;}
-  const pathRaw = readRequestValue(input, "path");
-  const equalsRaw = readRequestValue(input, "equals");
+  const pathRaw = readRequestValue(input, matchInput.path);
+  const equalsRaw = readRequestValue(input, matchInput.equals);
   if (!pathRaw.present || typeof pathRaw.value !== "string" || pathRaw.value.trim() !== pathRaw.value || !pathRaw.value.startsWith(RESPONSE_PREFIX) || utf8Bytes(pathRaw.value) > limits.maxPathBytes) {return refused.shape;}
   const equals = equalsRaw.value;
   if (!(typeof equals === "boolean" || typeof equals === "number" && Number.isFinite(equals) || typeof equals === "string" && utf8Bytes(equals) <= limits.maxPathBytes)) {return refused.shape;}
@@ -93,7 +96,7 @@ export function normalizeResponseMatch(
   for (const variant of variants) {
     if (
       variant.root === null ||
-      variant.lifecycle.kind !== "terminal" ||
+      variant.lifecycle.kind !== terminalLifecycle ||
       variant.pagination !== undefined && variant.pagination.collectionPath !== collectionPath ||
       !variant.selectablePaths.includes(path)
     ) {return refused.path;}
@@ -103,7 +106,7 @@ export function normalizeResponseMatch(
     const rootArray = collectionPath === ADDRESS_ROOT;
     const collection = rootArray ? variant.root : responseDescriptorAt(variant.root, collectionPath);
     const leaf = responseDescriptorAt(variant.root, logicalPath);
-    if (collection?.type !== "array" || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.binaryFormat || leaf.aliases !== undefined || leaf.coercion !== undefined || leaf.sensitivity !== undefined) {return refused.path;}
+    if (collection?.type !== memberTypes.array || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.binaryFormat || leaf.aliases !== undefined || leaf.coercion !== undefined || leaf.sensitivity !== undefined) {return refused.path;}
     if (!descriptorAcceptsValue(equals as string | number | boolean, leaf) || !matchFormat(equals as string | number | boolean, leaf)) {return refused.value;}
     const enumValues = leaf.enum_ref === undefined ? undefined : enums.get(leaf.enum_ref)?.values;
     if (leaf.enum_ref !== undefined && (enumValues === undefined || !enumValues.some((candidate) => candidate === equals))) {return refused.value;}

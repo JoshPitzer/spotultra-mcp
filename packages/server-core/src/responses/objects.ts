@@ -7,6 +7,9 @@ import { readMemberWithAliases } from "./members.js";
 import { ContractViolation, branchNeeded, credentialWithheld, projectAtPath } from "./primitives.js";
 import { emitMember } from "./structure.js";
 import { LOCATION_SEPARATOR, MEMBER_SEPARATOR } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
+
+const memberTypes = shared.contract.member_types;
 
 export type MemberProjector = (
   prefix: string,
@@ -41,7 +44,7 @@ export function projectDeclaredObject(
       continue;
     }
     if (raw.kind === "absent") {
-      if (member.type === "discriminated_scalar" && discriminatedScalarType(rawValue, member, context) === undefined) {
+      if (member.type === memberTypes.discriminated_scalar && discriminatedScalarType(rawValue, member, context) === undefined) {
         continue;
       }
       if (member.alwaysPresent === true) {

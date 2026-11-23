@@ -1,13 +1,19 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { JsonScalar, LoadedOperationContract, RequestDescriptor, RequestMember } from "../contracts/index.js";
 import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS, address } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
 import { RequestCompositionError, type RequestEnum, type RequestSlot, type RequestWirePolicy, type ResolvedDescriptor, type ResolvedMember } from "./types.js";
 
+const { credential_modes: credentialModes, ownership, sensitivity } = contractsConfig.grammar;
+const memberTypes = shared.contract.member_types;
+const policy = requestsConfig.wire.policy;
+
 function safeInput(descriptor: RequestDescriptor): boolean {
   if ((descriptor as RequestMember).credentialInput !== undefined) return true;
-  if (descriptor.sensitivity?.when === "always") return false;
-  if (descriptor.type === "array" && descriptor.items !== undefined) return safeInput(descriptor.items);
-  if (descriptor.type === "object" && descriptor.members?.length) return descriptor.members.some(safeInput);
+  if (descriptor.sensitivity?.when === sensitivity.when.always) return false;
+  if (descriptor.type === memberTypes.array && descriptor.items !== undefined) return safeInput(descriptor.items);
+  if (descriptor.type === memberTypes.object && descriptor.members?.length) return descriptor.members.some(safeInput);
   return true;
 }
 
@@ -16,7 +22,7 @@ function credentialInput(member: RequestMember): Pick<ResolvedDescriptor, "crede
   const { mode, maxDecodedBytes, sqlToken } = member.credentialInput;
   return { credential_input: {
     mode, max_decoded_bytes: maxDecodedBytes,
-    ...(mode === "opaque_binding" ? { accepts: requestsConfig.credentials.accepts } : {}),
+    ...(mode === credentialModes.opaque_binding ? { accepts: requestsConfig.credentials.accepts } : {}),
     ...(sqlToken === undefined ? {} : { sql_token: { marker: requestsConfig.sql_token.marker, says: requestsConfig.sql_token.says, ...(sqlToken.sets.length === 0 ? {} : { sets: sqlToken.sets.map((set) => ({ ...set })) }), ...(sqlToken.absent.length === 0 ? {} : { absent: [...sqlToken.absent] }), ...(sqlToken.present.length === 0 ? {} : { present: [...sqlToken.present] }) } }),
   } };
 }
@@ -40,11 +46,11 @@ function descriptor(source: RequestDescriptor, enums: ReadonlyMap<number, Reques
 
 export function resolveRequestSlots(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, _raw?: Readonly<Record<string, unknown>>, wirePolicy?: RequestWirePolicy, fixedQuery?: Readonly<Record<string, JsonScalar>>): readonly RequestSlot[] {
   const slots: RequestSlot[] = [];
-  function add(location: RequestSlot["location"], members: readonly RequestMember[] | undefined): void {
+  function add(location: string, members: readonly RequestMember[] | undefined): void {
     for (const member of members ?? []) {
       if (!safeInput(member)) continue;
       slots.push({
-        key: address(location, member.name), location, name: member.name, required: member.required,
+        key: address(location, member.name), location: location as RequestSlot["location"], name: member.name, required: member.required,
         descriptor: {
           ...descriptor(member, enums),
           ...credentialInput(member),
@@ -53,27 +59,27 @@ export function resolveRequestSlots(contract: LoadedOperationContract, enums: Re
       });
     }
   }
-  add("path", contract.pathParameters?.members);
-  add("query", contract.queryParameters?.members);
-  add("header", contract.headerParameters?.members);
-  if (contract.body && wirePolicy?.request_body !== "none") {
-    if (contract.body.root.type === "object") add("body", contract.body.members ?? contract.body.root.members);
+  add(LOCATIONS.path, contract.pathParameters?.members);
+  add(LOCATIONS.query, contract.queryParameters?.members);
+  add(LOCATIONS.header, contract.headerParameters?.members);
+  if (contract.body && wirePolicy?.request_body !== policy.request_body.none) {
+    if (contract.body.root.type === memberTypes.object) add(LOCATIONS.body, contract.body.members ?? contract.body.root.members);
     else if (safeInput(contract.body.root)) {
       const inline = contract.body.inlineBinary;
       const multipart = contract.body.inlineMultipartFile;
       const transport = inline ? { input_encoding: inline.inputEncoding, content_type: inline.contentType, ...(inline.maxDecodedBytes === undefined ? {} : { max_decoded_bytes: inline.maxDecodedBytes }) }
         : multipart ? { input_transport: requestsConfig.binary.multipart_input_transport, part_name: multipart.partName, input_encoding: multipart.inputEncoding, content_type: multipart.contentType, ...(multipart.maxDecodedBytes === undefined ? {} : { max_decoded_bytes: multipart.maxDecodedBytes }), filename_policy: { allowed_exact_names: multipart.filenamePolicy.allowedExactNames, allowed_suffixes: multipart.filenamePolicy.allowedSuffixes } }
         : wirePolicy?.binary_encoding ? { input_encoding: wirePolicy.binary_encoding, ...(wirePolicy.media_type ? { content_type: wirePolicy.media_type } : {}), ...(wirePolicy.binary_max_bytes === undefined ? {} : { max_decoded_bytes: wirePolicy.binary_max_bytes }) } : {};
-      slots.push({ key: BODY_ROOT, location: "body", name: ADDRESS_ROOT, required: contract.body.required, descriptor: { ...descriptor(contract.body.root, enums), ...transport } });
+      slots.push({ key: BODY_ROOT, location: LOCATIONS.body as RequestSlot["location"], name: ADDRESS_ROOT, required: contract.body.required, descriptor: { ...descriptor(contract.body.root, enums), ...transport } });
     }
   }
-  const derived = new Set((contract.requestDiscriminators ?? []).filter((entry) => entry.ownership === "derived").map((entry) => address(LOCATIONS.body, entry.path)));
+  const derived = new Set((contract.requestDiscriminators ?? []).filter((entry) => entry.ownership === ownership.derived).map((entry) => address(LOCATIONS.body, entry.path)));
   const controlled = new Set<string>();
   for (const variant of contract.responseVariants ?? []) {
     if (variant.pagination?.tokenQueryParameter) controlled.add(address(LOCATIONS.query, variant.pagination.tokenQueryParameter));
     if (variant.pagination?.tokenBodyMember) controlled.add(address(LOCATIONS.body, variant.pagination.tokenBodyMember));
   }
-  const result = slots.map((slot) => derived.has(slot.key) || controlled.has(slot.key) || slot.location === "query" && Object.hasOwn(fixedQuery ?? {}, slot.name) ? { ...slot, server_owned: true } : slot);
+  const result = slots.map((slot) => derived.has(slot.key) || controlled.has(slot.key) || slot.location === LOCATIONS.query && Object.hasOwn(fixedQuery ?? {}, slot.name) ? { ...slot, server_owned: true } : slot);
   if (new Set(result.map((slot) => slot.key)).size !== result.length) throw new RequestCompositionError(requestsConfig.errors.slots_invalid);
   return Object.freeze(result);
 }

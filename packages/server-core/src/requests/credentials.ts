@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import { isPlainJsonObject, type LoadedOperationContract, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import type { JsonObject } from "../shared/json.js";
@@ -17,6 +18,7 @@ const entryLists: ReadonlySet<string> = new Set(literal.entry_lists);
 const entryLabels: ReadonlySet<string> = new Set(literal.entry_labels);
 const insignificant: ReadonlySet<string> = new Set(literal.json.whitespace);
 const textEncoding = shared.text.encoding as BufferEncoding;
+const credentialModes = contractsConfig.grammar.credential_modes;
 
 export interface ResolvedCredential {
   readonly path: string;
@@ -191,7 +193,7 @@ export function credentialAccepted(value: unknown, maxBytes: number, bindings?: 
 export function resolveCredentials(contract: LoadedOperationContract, values: Record<string, unknown>, bindings?: SensitiveInputBindings, filled: ReadonlySet<string> = new Set()): readonly ResolvedCredential[] {
   const resolved: ResolvedCredential[] = [];
   for (const member of contract.body?.members ?? []) {
-    if (!member.credentialInput || filled.has(member.name) || member.credentialInput.mode !== "opaque_binding") continue;
+    if (!member.credentialInput || filled.has(member.name) || member.credentialInput.mode !== credentialModes.opaque_binding) continue;
     const found = readOwnDataValue(values, address(LOCATIONS.body, member.name));
     if (!found.present && !member.required) continue;
     const name = found.value;

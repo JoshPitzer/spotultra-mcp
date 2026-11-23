@@ -6,11 +6,11 @@ import { loadDescriptorNode, loadMemberArray, readBinaryFormat } from "../descri
 import { loadSensitivity } from "../descriptors/sensitivity.js";
 import { loadLifecycle } from "../lifecycle/loader.js";
 import { loadPagination } from "../lifecycle/pagination.js";
-import type { AbsentResponse, DiscriminatorDefinition, OperationMethod, PaginationDeclaration, Plane, ResponseDescriptor, ResponseVariant } from "../model/types.js";
+import type { AbsentResponse, DiscriminatorDefinition, OperationMethod, PaginationDeclaration, Plane, ResponseDescriptor, ResponseLifecycle, ResponseVariant } from "../model/types.js";
 import { compileResponsePaths } from "./paths.js";
 import { contractsConfig } from "../config.js";
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address } from "../../shared/addresses.js";
-import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { loadPrivateArtifactOutput } from "../transport/artifacts.js";
 import { loadResponseHeaders, loadWireFormat } from "../transport/wire.js";
 import { consumeNode } from "../validation/budget.js";
@@ -20,6 +20,10 @@ import { isNonblankString, isPlainJsonArray, isPlainJsonObject, isSuccessStatus,
 import { shared } from "../../shared/config.js";
 import { validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
+
+const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = contractsConfig.grammar;
+
+const METHODS = shared.http.methods;
 
 export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plane, method: OperationMethod, explicitRead: boolean): ResponseVariant {
   requireClosedKeys(obj, CLOSED_KEYS.response_variant);
@@ -44,7 +48,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
       fail();
     }
     const rootType = readDescriptorType(rootRaw.value);
-    if (rootType === "object") {
+    if (rootType === TYPES.object) {
       requireClosedKeys(rootRaw.value, CLOSED_KEYS.root);
       consumeNode(budget, 1);
       validateDescriptorMetadata(rootRaw.value);
@@ -56,7 +60,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
         membersRaw.value,
         contractsConfig.bounds.depth.root_members,
         budget,
-        sensitivity?.when === "always",
+        sensitivity?.when === SENSITIVITY.when.always,
       );
       root = Object.freeze({
         type: rootType,
@@ -86,20 +90,20 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
   const paginationRaw = readOwnDataValue(obj, KEYS.pagination);
   let pagination: PaginationDeclaration | undefined;
   if (paginationRaw.present) {
-    if (!isPlainJsonObject(paginationRaw.value) || (method !== "GET" && !(method === "POST" && explicitRead)) || lifecycle.kind !== "terminal" || root?.type !== "object") {
+    if (!isPlainJsonObject(paginationRaw.value) || (method !== METHODS.get && !(method === METHODS.post && explicitRead)) || lifecycle.kind !== LIFECYCLE.terminal || root?.type !== TYPES.object) {
       fail();
     }
     const loadedPagination = loadPagination(paginationRaw.value, method);
     pagination = loadedPagination;
     if (loadedPagination.collectionPath.includes(MEMBER_SEPARATOR) || loadedPagination.collectionPath.includes(ARRAY_SUFFIX)) {fail();}
     const collection = root?.members?.find((member) => member.name === loadedPagination.collectionPath);
-    if (collection?.type !== "array" || collection.items === undefined) {
+    if (collection?.type !== TYPES.array || collection.items === undefined) {
       fail();
     }
     const controls = [loadedPagination.continuationUriPath, loadedPagination.continuationTokenPath].filter((value): value is string => value !== undefined);
     if (new Set(controls).size !== controls.length || controls.includes(loadedPagination.collectionPath)) {fail();}
     for (const control of controls) {
-      if (responseDescriptorAt(root, control)?.type !== "string") {fail();}
+      if (responseDescriptorAt(root, control)?.type !== TYPES.string) {fail();}
     }
     const hidden = new Set(controls.map((control) => address(LOCATIONS.response, control)));
     selectablePaths = Object.freeze(selectablePaths.filter((path) => !hidden.has(path)));
@@ -111,9 +115,9 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     if (
       !isPlainJsonObject(resultCollectionRaw.value) ||
       pagination !== undefined ||
-      (method !== "GET" && !(method === "POST" && explicitRead)) ||
-      lifecycle.kind !== "terminal" ||
-      root?.type !== "object"
+      (method !== METHODS.get && !(method === METHODS.post && explicitRead)) ||
+      lifecycle.kind !== LIFECYCLE.terminal ||
+      root?.type !== TYPES.object
     ) {
       fail();
     }
@@ -124,7 +128,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     }
     validateName(collectionPath);
     const collection = root.members?.find((member) => member.name === collectionPath);
-    if (collection?.type !== "array" || collection.items === undefined) {
+    if (collection?.type !== TYPES.array || collection.items === undefined) {
       fail();
     }
     resultCollection = Object.freeze({ collectionPath });
@@ -178,7 +182,7 @@ function declaresAbsent(obj: object): boolean {
 function loadAbsentResponse(obj: object, method: OperationMethod): AbsentResponse {
   requireClosedKeys(obj, CLOSED_KEYS.absent_variant);
   const status = readOwnDataValue(obj, KEYS.status).value;
-  if (method !== shared.http.methods.get || typeof status !== "number" || !ABSENT.statuses.includes(status)) {
+  if (method !== METHODS.get || typeof status !== "number" || !ABSENT.statuses.includes(status)) {
     fail();
   }
   const lifecycle = readOwnDataValue(obj, KEYS.lifecycle).value as object;
@@ -225,8 +229,8 @@ export function loadResponseVariants(obj: object, plane: Plane, method: Operatio
     fail();
   }
   for (const variant of variants) {
-    if (variant.lifecycle.kind === "fabric_core_lro" && variant.lifecycle.resultStatus !== undefined) {
-      const resultStatus = variant.lifecycle.resultStatus;
+    const resultStatus = variant.lifecycle.kind === LIFECYCLE.fabric_core_lro ? (variant.lifecycle as Extract<ResponseLifecycle, { readonly kind: "fabric_core_lro" }>).resultStatus : undefined;
+    if (resultStatus !== undefined) {
       const result = variants.find((candidate) => candidate.status === resultStatus);
       if (result === undefined || result.root === null) {
         fail();

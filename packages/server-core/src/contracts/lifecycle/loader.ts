@@ -8,34 +8,36 @@ import { bounds, lifecyclePlanePermitted } from "../validation/options.js";
 
 const ACCEPTED_STATUS = contractsConfig.bounds.accepted_status;
 
+const LIFECYCLE = contractsConfig.grammar.lifecycle_kinds;
+
 export function loadLifecycle(obj: object, status: number, plane: Plane): ResponseLifecycle {
   const kind = requireString(obj, KEYS.kind);
-  if (kind === "terminal") {
+  if (kind === LIFECYCLE.terminal) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_terminal);
-    return Object.freeze({ kind });
+    return Object.freeze({ kind }) as ResponseLifecycle;
   }
-  if (kind === "fabric_core_lro") {
+  if (kind === LIFECYCLE.fabric_core_lro) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_fabric_core_lro);
     if (status !== ACCEPTED_STATUS || !lifecyclePlanePermitted(kind, plane)) {
       fail();
     }
     const resultStatusRaw = readOwnDataValue(obj, KEYS.result_status);
     if (!resultStatusRaw.present) {
-      return Object.freeze({ kind });
+      return Object.freeze({ kind }) as ResponseLifecycle;
     }
     if (!isSuccessStatus(resultStatusRaw.value)) {
       fail();
     }
-    return Object.freeze({ kind, resultStatus: resultStatusRaw.value });
+    return Object.freeze({ kind, resultStatus: resultStatusRaw.value }) as ResponseLifecycle;
   }
-  if (kind === "accepted_untrackable") {
+  if (kind === LIFECYCLE.accepted_untrackable) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_accepted_untrackable);
     if (status !== ACCEPTED_STATUS) {
       fail();
     }
-    return Object.freeze({ kind });
+    return Object.freeze({ kind }) as ResponseLifecycle;
   }
-  if (kind !== "accepted_with_reconciliation_read") {
+  if (kind !== LIFECYCLE.accepted_with_reconciliation_read) {
     fail();
   }
   requireClosedKeys(obj, CLOSED_KEYS.lifecycle_reconciliation);
@@ -81,5 +83,5 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
       ...(target === undefined ? {} : { target }),
       completion,
     }),
-  });
+  }) as ResponseLifecycle;
 }

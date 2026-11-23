@@ -1,6 +1,6 @@
 import type { RequestDescriptor, RequestMember, ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, locationPrefix, memberPrefix, stripArraySuffix } from "../../shared/addresses.js";
-import { PATTERNS } from "../schema/vocabulary.js";
+import { PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isNonblankString, utf8Bytes } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
@@ -54,13 +54,13 @@ export function resolveDescriptorReference<
     const name = segments.slice(position, last + 1).map((segment) => segment.name).join(MEMBER_SEPARATOR);
     const member = members.find((candidate) => candidate.name === name);
     if (member === undefined) {continue;}
-    const descriptor: TMember | TDescriptor | undefined = segments[last]!.array ? (member.type === "array" ? member.items : undefined) : member;
+    const descriptor: TMember | TDescriptor | undefined = segments[last]!.array ? (member.type === TYPES.array ? member.items : undefined) : member;
     if (descriptor === undefined) {continue;}
     if (last === segments.length - 1) {
       found.add(descriptor);
       continue;
     }
-    if (descriptor.type !== "object" || !("members" in descriptor) || descriptor.members === undefined) {continue;}
+    if (descriptor.type !== TYPES.object || !("members" in descriptor) || descriptor.members === undefined) {continue;}
     const deeper = resolveDescriptorReference<TMember, TDescriptor>(descriptor.members, segments, last + 1);
     if (deeper.kind === "ambiguous") {return deeper;}
     if (deeper.kind === "one") {found.add(deeper.descriptor);}
@@ -86,7 +86,7 @@ export function requiredWrapperResolves(
   const exact = resolveDescriptorReference<RequestMember, RequestDescriptor>(members, segments, 0);
   if (exact.kind === "ambiguous") {return false;}
   if (exact.kind === "one") {
-    return exact.descriptor.type === "object" || exact.descriptor.type === "array";
+    return exact.descriptor.type === TYPES.object || exact.descriptor.type === TYPES.array;
   }
 
   const terminal = segments.at(-1);
@@ -105,15 +105,15 @@ export function requiredWrapperResolves(
 
 function containerMembers(members: readonly RequestMember[], segments: readonly { readonly name: string; readonly array: boolean }[]): readonly RequestMember[] | undefined {
   const container = resolveDescriptorReference<RequestMember, RequestDescriptor>(members, segments, 0);
-  if (container.kind !== "one" || container.descriptor.type !== "object" || !("members" in container.descriptor)) {return undefined;}
+  if (container.kind !== "one" || container.descriptor.type !== TYPES.object || !("members" in container.descriptor)) {return undefined;}
   return container.descriptor.members;
 }
 
 export function responseDescriptorAt(root: ResponseDescriptor, path: string): ResponseDescriptor | ResponseMember | null {
-  if (root.type !== "object" || root.members === undefined) {return null;}
+  if (root.type !== TYPES.object || root.members === undefined) {return null;}
   const resolved = resolveDescriptorReference<ResponseMember, ResponseDescriptor>(root.members, controlSegments(path), 0);
 
-  if (resolved.kind !== "one" || resolved.descriptor.type === "dynamic_scalar_record") {
+  if (resolved.kind !== "one" || resolved.descriptor.type === TYPES.dynamic_scalar_record) {
     return null;
   }
   return resolved.descriptor;

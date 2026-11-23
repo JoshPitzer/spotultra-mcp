@@ -2,7 +2,7 @@ import type { CredentialSensitivity, JsonScalar, RequestBodySection, RequestDesc
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
 import { contractsConfig } from "../config.js";
-import { CLOSED_KEYS, KEYS, PATTERNS, SCALAR_TYPES } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, PATTERNS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
@@ -11,6 +11,7 @@ const OCTET_STREAM = shared.http.media_types.octet_stream;
 const BASE64 = shared.text.base64;
 const SAFE_FILENAME = pattern(shared.patterns.safe_filename);
 const PART_NAME = contractsConfig.grammar.multipart_part_name;
+const { credential_modes: MODES, sensitivity: SENSITIVITY, sql_token_encodings: ENCODINGS } = contractsConfig.grammar;
 
 export function requireBoundedByteCap(obj: object, key: string, ceiling: number): number {
   const { present, value } = readOwnDataValue(obj, key);
@@ -38,7 +39,7 @@ export function loadInlineBinary(
   requireClosedKeys(raw, CLOSED_KEYS.inline_binary);
   if (
     !required || membersPresent || !effectiveWrite ||
-    root.type !== "string" || root.format !== shared.formats.names.binary ||
+    root.type !== TYPES.string || root.format !== shared.formats.names.binary ||
     requireString(raw, KEYS.content_type) !== OCTET_STREAM ||
     requireString(raw, KEYS.input_encoding) !== BASE64
   ) {
@@ -62,7 +63,7 @@ export function loadInlineMultipartFile(
   requireClosedKeys(raw, CLOSED_KEYS.inline_multipart_file);
   if (
     !required || membersPresent || !effectiveWrite ||
-    root.type !== "string" || root.format !== shared.formats.names.binary ||
+    root.type !== TYPES.string || root.format !== shared.formats.names.binary ||
     requireString(raw, KEYS.part_name) !== PART_NAME ||
     requireString(raw, KEYS.content_type) !== OCTET_STREAM ||
     requireString(raw, KEYS.input_encoding) !== BASE64
@@ -140,9 +141,9 @@ function loadSqlToken(raw: unknown): SqlTokenDeclaration {
   requireClosedKeys(raw, CLOSED_KEYS.sql_token);
   const encoding = requireString(raw, KEYS.encoding);
   const template = readOwnDataValue(raw, KEYS.template);
-  if (encoding === "json_text") {
+  if (encoding === ENCODINGS.json_text) {
     if (!template.present || !isPlainJsonObject(template.value) || templateTokens(template.value) !== 1) fail();
-  } else if (encoding !== "token" || template.present) {
+  } else if (encoding !== ENCODINGS.token || template.present) {
     fail();
   }
   return Object.freeze({
@@ -165,14 +166,14 @@ export function loadCredentialInput(
   const mode = requireString(raw, KEYS.mode);
   const declared = readOwnDataValue(raw, KEYS.sql_token);
   if (
-    sensitivity?.when !== "always" || !SCALAR_TYPES.has(type) ||
-    mode === "opaque_binding" && !required ||
-    mode === "sql_token" && (!declared.present || type !== "string") ||
-    mode !== "opaque_binding" && mode !== "sql_token"
+    sensitivity?.when !== SENSITIVITY.when.always || !SCALAR_TYPES.has(type) ||
+    mode === MODES.opaque_binding && !required ||
+    mode === MODES.sql_token && (!declared.present || type !== TYPES.string) ||
+    mode !== MODES.opaque_binding && mode !== MODES.sql_token
   ) {
     fail();
   }
-  if (declared.present && type !== "string") fail();
+  if (declared.present && type !== TYPES.string) fail();
   return Object.freeze({
     mode: mode as NonNullable<RequestMember["credentialInput"]>["mode"],
     maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxCredentialDecodedBytes),

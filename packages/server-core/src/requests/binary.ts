@@ -12,6 +12,7 @@ const { base64, multipart: framing, preview_kinds: previewKinds } = requestsConf
 const errors = requestsConfig.errors;
 const { codes, bounds } = requestsConfig.violations;
 const binaryFormat = shared.formats.names.binary;
+const memberTypes = shared.contract.member_types;
 const base64Encoding = shared.text.base64 as BufferEncoding;
 const filenameText = pattern(shared.patterns.safe_filename);
 const inputFields = framing.input_fields;
@@ -24,7 +25,7 @@ export interface BinaryRequest {
 }
 
 export function isBinaryBody(body: RequestBodySection | null | undefined): boolean {
-  return Boolean(body?.inlineBinary || body?.inlineMultipartFile || body?.root.type === "binary" || body?.root.format === binaryFormat);
+  return Boolean(body?.inlineBinary || body?.inlineMultipartFile || body?.root.type === memberTypes.binary || body?.root.format === binaryFormat);
 }
 
 export function isCanonicalBase64(value: string): boolean {
@@ -91,7 +92,7 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
     };
   }
   const maximum = policy?.binary_max_bytes ?? limits.max_body_bytes;
-  if (policy?.binary_encoding !== "base64" || maximum === undefined || !policy.media_type) throw new RequestCompositionError(errors.binary_policy_required);
+  if (policy?.binary_encoding !== shared.text.base64 || maximum === undefined || !policy.media_type) throw new RequestCompositionError(errors.binary_policy_required);
   const bytes = decodeBase64(supplied, Math.min(maximum, limits.max_body_bytes ?? maximum));
   return { body: bytes, content_type: policy.media_type, preview: { kind: previewKinds.binary, encoding: policy.binary_encoding, data: supplied, decoded_bytes: sentBytes(supplied, bytes.length, shownAs) } };
 }

@@ -2,7 +2,7 @@ import { readRequestDescriptorType, requestMetadata, validateDescriptorMetadata 
 import { loadSensitivity } from "./sensitivity.js";
 import { contractsConfig } from "../config.js";
 import type { RequestDescriptor, RequestMember, RequestSection } from "../model/types.js";
-import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, TYPES } from "../schema/vocabulary.js";
 import { loadCredentialInput } from "../transport/inline.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
@@ -10,6 +10,8 @@ import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireBoolean, requireClosedKeys, requireString } from "../validation/json.js";
 import { registerMemberName, validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
+
+const { sensitivity: SENSITIVITY } = contractsConfig.grammar;
 
 export function loadRequestDescriptorNode(
   obj: object,
@@ -22,23 +24,23 @@ export function loadRequestDescriptorNode(
   requireClosedKeys(obj, allowedKeys);
   consumeNode(budget, depth);
 
-  if (readOwnDataValue(obj, KEYS.type).value === "dynamic_scalar") {
+  if (readOwnDataValue(obj, KEYS.type).value === TYPES.dynamic_scalar) {
     if (!arrayItem) {fail();}
     requireClosedKeys(obj, CLOSED_KEYS.dynamic_scalar_record);
-    return Object.freeze({ type: "dynamic_scalar" });
+    return Object.freeze({ type: TYPES.dynamic_scalar as RequestDescriptor["type"] });
   }
   validateDescriptorMetadata(obj);
   const type = readRequestDescriptorType(obj);
-  if (type === "dynamic_scalar") {fail();}
+  if (type === TYPES.dynamic_scalar) {fail();}
   const sensitivity = loadSensitivity(obj, "request", type, inheritedAlways);
-  const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+  const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
   const metadata = requestMetadata(obj);
   const itemsRaw = readOwnDataValue(obj, KEYS.items);
   const membersRaw = allowedKeys.has(KEYS.members)
     ? readOwnDataValue(obj, KEYS.members)
     : { present: false, value: undefined };
 
-  if (type === "array") {
+  if (type === TYPES.array) {
     if (!itemsRaw.present || !isPlainJsonObject(itemsRaw.value) || membersRaw.present) {
       fail();
     }
@@ -55,7 +57,7 @@ export function loadRequestDescriptorNode(
   if (itemsRaw.present) {
     fail();
   }
-  if (type === "object") {
+  if (type === TYPES.object) {
     if (!membersRaw.present) {
       return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
     }
@@ -84,7 +86,7 @@ function loadDiscriminatedScalarMember(rawMember: object, depth: number, budget:
   }
   registerMemberName(name, seenNames, seenPrefixes);
   const required = readOwnDataValue(rawMember, KEYS.required).present ? requireBoolean(rawMember, KEYS.required) : false;
-  return Object.freeze({ name, required, type: "discriminated_scalar" });
+  return Object.freeze({ name, required, type: TYPES.discriminated_scalar as RequestMember["type"] });
 }
 
 export function loadRequestMemberArray(
@@ -100,7 +102,7 @@ export function loadRequestMemberArray(
     if (!isPlainJsonObject(rawMember)) {
       fail();
     }
-    if (readOwnDataValue(rawMember, KEYS.type).value === "discriminated_scalar") {
+    if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.discriminated_scalar) {
       members.push(loadDiscriminatedScalarMember(rawMember, depth, budget, seenNames, seenPrefixes));
       continue;
     }
@@ -115,7 +117,7 @@ export function loadRequestMemberArray(
     registerMemberName(name, seenNames, seenPrefixes);
     const type = readRequestDescriptorType(rawMember);
     const sensitivity = loadSensitivity(rawMember, "request", type, inheritedAlways);
-    const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+    const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
     const metadata = requestMetadata(rawMember);
     const requiredRaw = readOwnDataValue(rawMember, KEYS.required);
     const required = requiredRaw.present ? requireBoolean(rawMember, KEYS.required) : false;
@@ -126,13 +128,13 @@ export function loadRequestMemberArray(
     }
     const itemsRaw = readOwnDataValue(rawMember, KEYS.items);
     if (recursive) {
-      if ((type !== "array" && type !== "object") || itemsRaw.present || readOwnDataValue(rawMember, KEYS.credential_input).present) {
+      if ((type !== TYPES.array && type !== TYPES.object) || itemsRaw.present || readOwnDataValue(rawMember, KEYS.credential_input).present) {
         fail();
       }
       members.push(Object.freeze({ name, required, type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), recursive: true }));
       continue;
     }
-    if (type === "array") {
+    if (type === TYPES.array) {
       if (!itemsRaw.present || !isPlainJsonObject(itemsRaw.value) || readOwnDataValue(rawMember, KEYS.credential_input).present) {
         fail();
       }
@@ -152,7 +154,7 @@ export function loadRequestMemberArray(
     }
     const nestedMembers = readOwnDataValue(rawMember, KEYS.members);
     if (nestedMembers.present) {
-      if (type !== "object" || !isPlainJsonArray(nestedMembers.value, bounds().maxArrayLength)) fail();
+      if (type !== TYPES.object || !isPlainJsonArray(nestedMembers.value, bounds().maxArrayLength)) fail();
       members.push(Object.freeze({ name, required, type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(loadRequestMemberArray(nestedMembers.value, depth + 1, budget, credentialAlways)) }));
       continue;
     }

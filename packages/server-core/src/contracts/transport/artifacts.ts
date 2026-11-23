@@ -1,7 +1,7 @@
 import type { RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
 import { shared } from "../../shared/config.js";
 import { contractsConfig } from "../config.js";
-import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { requireBoundedByteCap } from "./inline.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
@@ -56,7 +56,7 @@ export function loadPrivateMultipartFile(
   requireClosedKeys(raw, CLOSED_KEYS.private_multipart_file);
   if (
     !required || !effectiveWrite || additionalPropertiesAllowed
-    || root.type !== "object"
+    || root.type !== TYPES.object
     || members.some((member) => member.required)
     || requireString(raw, KEYS.field_name) !== contractsConfig.grammar.multipart_part_name
   ) {
@@ -88,7 +88,7 @@ export function loadPrivateArtifactOutput(
 ): NonNullable<ResponseVariant["privateArtifactOutput"]> {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.private_artifact_output);
-  if (root === null || !(root.type === "binary" || (root.type === "string" && root.binaryFormat === true))) {fail();}
+  if (root === null || !(root.type === TYPES.binary || (root.type === TYPES.string && root.binaryFormat === true))) {fail();}
   const allowedMediaTypes = readSortedUniqueStrings(raw, KEYS.allowed_media_types, bounds().maxPrivateMediaTypes, isPrivateArtifactMediaType);
   if (allowedMediaTypes.length === 0) {fail();}
   const logicalFilename = requireString(raw, KEYS.logical_filename);

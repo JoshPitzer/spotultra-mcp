@@ -2,14 +2,18 @@ import { requireSafeControlPath } from "./paths.js";
 import { loadBindings, readIdentityReference } from "../lifecycle/reconciliation.js";
 import type { EtagConcurrencyPolicy, OperationMethod, Plane } from "../model/types.js";
 import { LOCATIONS } from "../../shared/addresses.js";
+import { shared } from "../../shared/config.js";
+import { contractsConfig } from "../config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString, utf8Bytes } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
+const CONCURRENCY = contractsConfig.grammar.concurrency;
+
 export function loadConcurrency(obj: object, contractPlane: Plane, contractId: string, method: OperationMethod): EtagConcurrencyPolicy {
   requireClosedKeys(obj, CLOSED_KEYS.concurrency);
-  if (requireString(obj, KEYS.kind) !== "etag" || method === "GET") {
+  if (requireString(obj, KEYS.kind) !== CONCURRENCY.kind || method === shared.http.methods.get) {
     fail();
   }
   const readRaw = readOwnDataValue(obj, KEYS.read);
@@ -32,7 +36,7 @@ export function loadConcurrency(obj: object, contractPlane: Plane, contractId: s
   requireClosedKeys(etag, CLOSED_KEYS.etag);
   const source = requireString(etag, KEYS.source);
   let extraction: EtagConcurrencyPolicy["read"]["etag"];
-  if (source === "header") {
+  if (source === CONCURRENCY.etag_sources.header) {
     if (readOwnDataValue(etag, KEYS.path).present) {
       fail();
     }
@@ -40,29 +44,29 @@ export function loadConcurrency(obj: object, contractPlane: Plane, contractId: s
     if (!PATTERNS.control_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes) {
       fail();
     }
-    extraction = Object.freeze({ source, name });
-  } else if (source === "response") {
+    extraction = Object.freeze({ source, name }) as EtagConcurrencyPolicy["read"]["etag"];
+  } else if (source === CONCURRENCY.etag_sources.response) {
     if (readOwnDataValue(etag, KEYS.name).present) {
       fail();
     }
-    extraction = Object.freeze({ source, path: requireSafeControlPath(requireString(etag, KEYS.path), LOCATIONS.response) });
+    extraction = Object.freeze({ source, path: requireSafeControlPath(requireString(etag, KEYS.path), LOCATIONS.response) }) as EtagConcurrencyPolicy["read"]["etag"];
   } else {
     fail();
   }
   requireClosedKeys(applyRaw.value, CLOSED_KEYS.concurrency_apply);
   const location = requireString(applyRaw.value, KEYS.location);
   const name = requireString(applyRaw.value, KEYS.name);
-  if ((location !== "header" && location !== "body") || !isNonblankString(name) || utf8Bytes(name) > bounds().maxNameBytes) {
+  if ((location !== LOCATIONS.header && location !== LOCATIONS.body) || !isNonblankString(name) || utf8Bytes(name) > bounds().maxNameBytes) {
     fail();
   }
-  if (location === "header" && !PATTERNS.control_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes) {
+  if (location === LOCATIONS.header && !PATTERNS.control_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes) {
     fail();
   }
-  if (location === "body") {
+  if (location === LOCATIONS.body) {
     requireSafeControlPath(name);
   }
   return Object.freeze({
-    kind: "etag",
+    kind: CONCURRENCY.kind as EtagConcurrencyPolicy["kind"],
     read: Object.freeze({ ...identity, bindings, etag: extraction }),
     apply: Object.freeze({ location, name }) as EtagConcurrencyPolicy["apply"],
   });

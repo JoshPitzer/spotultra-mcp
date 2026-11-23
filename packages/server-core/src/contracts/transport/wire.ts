@@ -2,7 +2,7 @@ import { loadMemberArray } from "../descriptors/response.js";
 import type { ResponseMember } from "../model/types.js";
 import { shared } from "../../shared/config.js";
 import { contractsConfig } from "../config.js";
-import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { isPrivateArtifactMediaType } from "./artifacts.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
@@ -37,7 +37,7 @@ export function loadResponseHeaders(raw: { readonly present: boolean; readonly v
     normalized[KEYS.name] = HEADER_SYNTAX.member_placeholder;
     const member = loadMemberArray([normalized], 1, budget)[0];
     if (member === undefined) fail();
-    if (name.endsWith(shared.http.response_header_wildcard_suffix) && (member.type !== "object" || member.additionalPropertiesType === undefined)) fail();
+    if (name.endsWith(shared.http.response_header_wildcard_suffix) && (member.type !== TYPES.object || member.additionalPropertiesType === undefined)) fail();
     result.push(Object.freeze({ ...member, name }));
   }
   return Object.freeze(result);

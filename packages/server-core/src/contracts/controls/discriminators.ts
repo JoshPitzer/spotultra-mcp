@@ -2,7 +2,7 @@ import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves, r
 import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
 import { contractsConfig } from "../config.js";
 import { MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
-import { CLOSED_KEYS, KEYS, SCALAR_TYPES } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { CHECKS, fail } from "../validation/errors.js";
@@ -10,6 +10,8 @@ import { isJsonScalar, isNonblankString, isPlainJsonArray, isPlainJsonObject, re
 import { bounds } from "../validation/options.js";
 
 const MINIMUM_BRANCHES = contractsConfig.bounds.minimum_branches;
+
+const { ownership: OWNERSHIP, required_wrapper_when: WRAPPER_WHEN } = contractsConfig.grammar;
 
 function contextEncloses(outer: string, inner: string): boolean {
   return outer.length === 0 || outer === inner || inner.startsWith(memberPrefix(outer));
@@ -54,16 +56,16 @@ export function loadDiscriminators(
     const path = requireSafeControlPath(requireString(raw, KEYS.path));
     const ownership = requireString(raw, KEYS.ownership);
     const derivedRaw = readOwnDataValue(raw, KEYS.derived_value);
-    if ((ownership !== "person_owned" && ownership !== "derived") || (response && ownership !== "derived")) {
+    if ((ownership !== OWNERSHIP.person_owned && ownership !== OWNERSHIP.derived) || (response && ownership !== OWNERSHIP.derived)) {
       fail();
     }
-    if ((ownership === "derived" && !response) !== derivedRaw.present || (response && derivedRaw.present) || (ownership === "person_owned" && derivedRaw.present)) {
+    if ((ownership === OWNERSHIP.derived && !response) !== derivedRaw.present || (response && derivedRaw.present) || (ownership === OWNERSHIP.person_owned && derivedRaw.present)) {
       fail();
     }
     const scopeRaw = readOwnDataValue(raw, KEYS.scope);
     const scope = scopeRaw.present ? loadScope(scopeRaw.value, path, result) : undefined;
     const branchesRaw = readOwnDataValue(raw, KEYS.branches);
-    const minimumBranches = ownership === "derived" && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
+    const minimumBranches = ownership === OWNERSHIP.derived && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
     if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, bounds().maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
       fail(CHECKS.discriminator_branches_too_few, path);
     }
@@ -159,20 +161,20 @@ export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[]
     requireClosedKeys(raw, CLOSED_KEYS.required_wrapper);
     const path = requireSafeControlPath(requireString(raw, KEYS.path));
     const when = requireString(raw, KEYS.when);
-    if ((when !== "always" && when !== "parent_present") || seen.has(path)) {
+    if ((when !== WRAPPER_WHEN.always && when !== WRAPPER_WHEN.parent_present) || seen.has(path)) {
       fail();
     }
     seen.add(path);
-    result.push(Object.freeze({ path, when }));
+    result.push(Object.freeze({ path, when: when as RequiredWrapper["when"] }));
   }
   return Object.freeze(result);
 }
 
 export function scalarMatches(type: string, value: JsonScalar): boolean {
-  return type === "string" ? typeof value === "string"
-    : type === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
-    : type === "number" ? typeof value === "number" && Number.isFinite(value)
-    : type === "boolean" && typeof value === "boolean";
+  return type === TYPES.string ? typeof value === "string"
+    : type === TYPES.integer ? typeof value === "number" && Number.isSafeInteger(value)
+    : type === TYPES.number ? typeof value === "number" && Number.isFinite(value)
+    : type === TYPES.boolean && typeof value === "boolean";
 }
 
 interface ScalarShape {
@@ -184,16 +186,16 @@ interface ScalarShape {
 export function discriminatedScalarPaths(root: ScalarShape): readonly string[] {
   const paths: string[] = [];
   const walkDescriptor = (prefix: string, descriptor: ScalarShape): void => {
-    if (descriptor.type === "array" && descriptor.items !== undefined) {
+    if (descriptor.type === TYPES.array && descriptor.items !== undefined) {
       walkDescriptor(arrayItems(prefix), descriptor.items);
       return;
     }
-    if (descriptor.type === "object" && descriptor.members !== undefined) {
+    if (descriptor.type === TYPES.object && descriptor.members !== undefined) {
       for (const member of descriptor.members) {
         const path = prefix.length === 0 ? member.name : memberPath(prefix, member.name);
-        if (member.type === "discriminated_scalar") {
+        if (member.type === TYPES.discriminated_scalar) {
           paths.push(path);
-        } else if (member.type === "array" && member.items !== undefined) {
+        } else if (member.type === TYPES.array && member.items !== undefined) {
           walkDescriptor(arrayItems(path), member.items);
         }
       }
@@ -220,7 +222,7 @@ export function validateDiscriminatedScalars(
       for (const mapping of branch.memberTypes ?? []) {
         const descriptor = descriptorAt(mapping.path);
         if (
-          descriptor?.type !== "discriminated_scalar" ||
+          descriptor?.type !== TYPES.discriminated_scalar ||
           parentControlPath(mapping.path) !== parentControlPath(definition.path)
         ) {
           fail();
@@ -257,7 +259,7 @@ export function validateDiscriminatedScalars(
   for (const definition of definitions) {
     for (const branch of definition.branches) {
       for (const member of branch.members) {
-        if (descriptorAt(member)?.type === "discriminated_scalar" && !placeholderSet.has(member)) {
+        if (descriptorAt(member)?.type === TYPES.discriminated_scalar && !placeholderSet.has(member)) {
           fail();
         }
       }
@@ -286,7 +288,7 @@ export function validateSchema3RequestControls(
   discriminators: readonly DiscriminatorDefinition[],
   wrappers: readonly RequiredWrapper[],
 ): void {
-  if ((discriminators.length > 0 || wrappers.length > 0) && (body === null || body.root.type !== "object" || body.members === undefined)) {fail();}
+  if ((discriminators.length > 0 || wrappers.length > 0) && (body === null || body.root.type !== TYPES.object || body.members === undefined)) {fail();}
   if (body?.members === undefined) {return;}
   const members = body.members as readonly RequestMember[];
   validateDiscriminatorDescriptors(discriminators, (path) => requestDescriptorAt(members, path));

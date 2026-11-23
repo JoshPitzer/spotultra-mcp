@@ -1,4 +1,5 @@
 import { readOwnDataValue } from "../contracts/index.js";
+import { LOCATIONS } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { composeBody } from "./body.js";
@@ -9,7 +10,7 @@ import { RequestCompositionError, type ComposeRequestInput, type ComposedOperati
 import { placeholderCount, placeholderRefused, withSqlTokenSets } from "./sql-token.js";
 import { requestValues } from "./values.js";
 
-const { path: pathText, query: queryText, headers: headerText } = requestsConfig.wire;
+const { path: pathText, query: queryText, headers: headerText, policy } = requestsConfig.wire;
 const outgoingHeaders = shared.http.outgoing_headers;
 const errors = requestsConfig.errors;
 const textEncoding = shared.text.encoding as BufferEncoding;
@@ -31,21 +32,21 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
   for (const slot of slots) {
     const found = readOwnDataValue(values, slot.key);
     if (!found.present) continue;
-    if (slot.location === "path") {
+    if (slot.location === LOCATIONS.path) {
       const text = scalarText(found.value);
-      const segments = input.wire_policy?.path_encoding?.[slot.name] === "segments";
+      const segments = input.wire_policy?.path_encoding?.[slot.name] === policy.path_encoding.segments;
       if (isDotSegment(text) || controlCharacters.test(text)) throw new RequestCompositionError(errors.path_invalid);
       if (segments && (text.includes(pathText.forbidden_text) || controlCharacters.test(text) || text.split(shared.paths.separator).some((part) => isDotSegment(part) || !part && text.length > 0))) throw new RequestCompositionError(errors.path_invalid);
       path = path.replaceAll(pathText.placeholder_open + slot.name + pathText.placeholder_close, segments ? text.split(shared.paths.separator).map(encodeURIComponent).join(shared.paths.separator) : encodeURIComponent(text));
-    } else if (slot.location === "query") {
+    } else if (slot.location === LOCATIONS.query) {
       if (Array.isArray(found.value)) {
         const serialization = input.wire_policy?.query_serialization?.[slot.name];
         if (!serialization) throw new RequestCompositionError(errors.query_policy_required);
-        if (serialization === "repeat") for (const member of found.value) query.push([slot.name, scalarText(member)]);
-        else query.push([slot.name, serialization === "comma" ? found.value.map(scalarText).join(queryText.list_separator) : JSON.stringify(found.value)]);
+        if (serialization === policy.query_serialization.repeat) for (const member of found.value) query.push([slot.name, scalarText(member)]);
+        else query.push([slot.name, serialization === policy.query_serialization.comma ? found.value.map(scalarText).join(queryText.list_separator) : JSON.stringify(found.value)]);
       } else query.push([slot.name, scalarText(found.value)]);
     }
-    else if (slot.location === "header") {
+    else if (slot.location === LOCATIONS.header) {
       const value = scalarText(found.value);
       if (!headerName.test(slot.name) || headerValueForbidden.test(value)) throw new RequestCompositionError(errors.header_invalid);
       if (Object.keys(headers).some((key) => key.toLowerCase() === slot.name.toLowerCase())) throw new RequestCompositionError(errors.header_invalid);
@@ -71,7 +72,7 @@ export function composeRequest(input: ComposeRequestInput): ComposedOperationReq
     if (!existingName) headers[outgoingHeaders.content_type] = body.content_type;
   }
   if (body.wire !== undefined) headers[outgoingHeaders.content_length] = String(typeof body.wire === "string" ? Buffer.byteLength(body.wire, textEncoding) : body.wire.byteLength);
-  else if (input.wire_policy?.request_body === "none") headers[outgoingHeaders.content_length] = String(0);
+  else if (input.wire_policy?.request_body === policy.request_body.none) headers[outgoingHeaders.content_length] = String(0);
   return {
     method: input.contract.method, url: url.href, headers: Object.freeze(headers),
     ...(body.wire === undefined ? {} : { body: body.wire }),

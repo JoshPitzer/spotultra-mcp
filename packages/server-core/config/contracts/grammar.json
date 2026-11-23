@@ -397,5 +397,56 @@
     "statuses": [
       404
     ]
+  },
+  "lifecycle_kinds": {
+    "terminal": "terminal",
+    "fabric_core_lro": "fabric_core_lro",
+    "accepted_untrackable": "accepted_untrackable",
+    "accepted_with_reconciliation_read": "accepted_with_reconciliation_read"
+  },
+  "location_target_kind": "response_location",
+  "dispositions": {
+    "poll": "poll",
+    "accepted_untrackable": "accepted_untrackable"
+  },
+  "sensitivity": {
+    "kind": "credential",
+    "when": {
+      "always": "always",
+      "uri_has_userinfo_or_query": "uri_has_userinfo_or_query"
+    }
+  },
+  "required_wrapper_when": {
+    "always": "always",
+    "parent_present": "parent_present"
+  },
+  "ownership": {
+    "person_owned": "person_owned",
+    "derived": "derived"
+  },
+  "concurrency": {
+    "kind": "etag",
+    "etag_sources": {
+      "header": "header",
+      "response": "response"
+    }
+  },
+  "pagination": {
+    "continuation_mode": "token_only",
+    "token_transform": "url_decode_then_single_quote"
+  },
+  "credential_modes": {
+    "opaque_binding": "opaque_binding",
+    "sql_token": "sql_token"
+  },
+  "sql_token_encodings": {
+    "token": "token",
+    "json_text": "json_text"
+  },
+  "read_effect": "read",
+  "literal_name_semantics": "literal",
+  "coercions": {
+    "canonical_base10_integer_string": "integer",
+    "canonical_boolean_string": "boolean"
   }
 }

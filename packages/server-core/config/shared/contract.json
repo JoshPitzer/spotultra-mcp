@@ -3,6 +3,13 @@
   "member_types": {
     "boolean": "boolean",
     "integer": "integer",
-    "number": "number"
+    "number": "number",
+    "string": "string",
+    "array": "array",
+    "object": "object",
+    "binary": "binary",
+    "dynamic_scalar": "dynamic_scalar",
+    "dynamic_scalar_record": "dynamic_scalar_record",
+    "discriminated_scalar": "discriminated_scalar"
   }
 }

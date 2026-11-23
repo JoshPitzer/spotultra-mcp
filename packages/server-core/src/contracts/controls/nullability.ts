@@ -1,6 +1,7 @@
 import { controlSegments, requireSafeControlPath } from "./paths.js";
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { ADDRESS_ROOT, LOCATIONS, MEMBER_SEPARATOR, ROOT_ITEMS, ROOT_ITEMS_PREFIX, address, indexPrefix, memberPrefix } from "../../shared/addresses.js";
+import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isPlainJsonArray } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
@@ -31,16 +32,16 @@ export function resolveNullableContainerInMembers(
     if (segment.array) {
       if (
         position < segments.length - 1 &&
-        member.type === "array" &&
-        member.items?.type === "object" &&
+        member.type === TYPES.array &&
+        member.items?.type === TYPES.object &&
         member.items.members !== undefined
       ) {
         structured = resolveNullableContainerInMembers(member.items.members, segments, position + 1);
       }
 
     } else if (position === segments.length - 1) {
-      structured = member.type === "object" || member.type === "array" ? "one" : "none";
-    } else if (member.type === "object" && member.items === undefined) {
+      structured = member.type === TYPES.object || member.type === TYPES.array ? "one" : "none";
+    } else if (member.type === TYPES.object && member.items === undefined) {
 
       structured = "none";
     }
@@ -56,7 +57,7 @@ export function resolveNullableContainerInMembers(
     }
     const aliasConflicts = members.some((candidate) =>
       (candidate.aliases ?? []).some((alias) =>
-        alias === target && (candidate.type === "object" || candidate.type === "array") || alias.startsWith(prefix)
+        alias === target && (candidate.type === TYPES.object || candidate.type === TYPES.array) || alias.startsWith(prefix)
       )
     );
     if (aliasConflicts && (structured === "one" || implicit === "one")) {
@@ -68,13 +69,13 @@ export function resolveNullableContainerInMembers(
 
 export function nullableContainerResolves(root: ResponseDescriptor, path: string): boolean {
   if (path === ADDRESS_ROOT || path === ROOT_ITEMS) {return false;}
-  if (root.type === "object" && root.members !== undefined) {
+  if (root.type === TYPES.object && root.members !== undefined) {
     return resolveNullableContainerInMembers(root.members, controlSegments(path), 0) === "one";
   }
   const rootArrayPrefix = ROOT_ITEMS_PREFIX;
   if (
-    root.type === "array" &&
-    root.items?.type === "object" &&
+    root.type === TYPES.array &&
+    root.items?.type === TYPES.object &&
     root.items.members !== undefined &&
     path.startsWith(rootArrayPrefix)
   ) {

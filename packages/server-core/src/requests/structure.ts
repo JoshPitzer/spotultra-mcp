@@ -1,14 +1,16 @@
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { dataKeys, place } from "./json.js";
 import { MEMBER_SEPARATOR, indexPath, memberPath } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
 import { requestsConfig } from "./config.js";
 import type { RequestViolation, ResolvedDescriptor, ResolvedMember } from "./types.js";
 
 const codes = requestsConfig.violations.codes;
+const memberTypes = shared.contract.member_types;
 
 export function normalizeStructure(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[]): unknown {
-  if (descriptor.type === "dynamic_scalar" || descriptor.type === "discriminated_scalar") return value;
-  if (descriptor.type === "array" && descriptor.items && Array.isArray(value)) return value.map((entry, index) => normalizeStructure(entry, descriptor.items!, key, indexPath(path, index), violations));
+  if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) return value;
+  if (descriptor.type === memberTypes.array && descriptor.items && Array.isArray(value)) return value.map((entry, index) => normalizeStructure(entry, descriptor.items!, key, indexPath(path, index), violations));
   if (!descriptor.members || !isPlainJsonObject(value)) return value;
   const declared = new Map(descriptor.members.map((member) => [member.name, member]));
   const output = Object.create(null) as Record<string, unknown>;
@@ -17,7 +19,7 @@ export function normalizeStructure(value: unknown, descriptor: ResolvedDescripto
     const member = declared.get(name);
     const branch = descriptor.members.filter((entry) => entry.name.startsWith(name + MEMBER_SEPARATOR)).map((entry) => ({ ...entry, name: entry.name.slice(name.length + MEMBER_SEPARATOR.length) }));
     const normalized = member ? normalizeStructure(raw, member, key, memberPath(path, name), violations)
-      : branch.length && isPlainJsonObject(raw) ? normalizeStructure(raw, { type: "object", members: branch }, key, memberPath(path, name), violations) : raw;
+      : branch.length && isPlainJsonObject(raw) ? normalizeStructure(raw, { type: memberTypes.object as ResolvedDescriptor["type"], members: branch }, key, memberPath(path, name), violations) : raw;
     if (!place(output, name, normalized)) violations.push({ key, path: memberPath(path, name), code: codes.malformed_value });
   }
   return output;

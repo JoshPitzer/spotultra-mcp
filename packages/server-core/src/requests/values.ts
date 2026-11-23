@@ -46,16 +46,16 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   for (const [name, value] of Object.entries(input.fixed_query ?? {})) {
     const key = address(LOCATIONS.query, name);
     const slot = known.get(key);
-    if (!slot || slot.location !== "query") throw new RequestCompositionError(errors.fixed_query_invalid);
+    if (!slot || slot.location !== LOCATIONS.query) throw new RequestCompositionError(errors.fixed_query_invalid);
     if (supplied.includes(key)) violations.push({ key, path: name, code: codes.unknown_member });
     if (slot.descriptor.fixedValue !== undefined && slot.descriptor.fixedValue !== value) throw new RequestCompositionError(errors.fixed_query_invalid);
     values[key] = value;
   }
   deriveDirectDiscriminators(input.contract, input.enums, values, new Set(known.keys()), new Set(supplied), violations);
-  const bodyDemanded = input.contract.body?.required === true || slots.some((slot) => slot.location === "body" && readOwnDataValue(values, slot.key).present);
+  const bodyDemanded = input.contract.body?.required === true || slots.some((slot) => slot.location === LOCATIONS.body && readOwnDataValue(values, slot.key).present);
   for (const slot of slots) {
     const found = readOwnDataValue(values, slot.key);
-    if (slot.required && !found.present && (slot.location !== "body" || bodyDemanded)) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
+    if (slot.required && !found.present && (slot.location !== LOCATIONS.body || bodyDemanded)) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
     if (!found.present || binaryRoot && slot.key === BODY_ROOT) continue;
     validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits);
   }

@@ -1,14 +1,17 @@
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { LOCATIONS, RESPONSE_ROOT, RESPONSE_ROOT_ITEMS, address, arrayItems, memberPath } from "../../shared/addresses.js";
-import { SCALAR_TYPES } from "../schema/vocabulary.js";
+import { SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
+import { contractsConfig } from "../config.js";
 import { fail } from "../validation/errors.js";
+
+const ALWAYS = contractsConfig.grammar.sensitivity.when.always;
 
 export function isScalarLeaf(descriptor: ResponseDescriptor | ResponseMember): boolean {
   return SCALAR_TYPES.has(descriptor.type) && !descriptor.binaryFormat;
 }
 
 export function isBinaryRoot(root: ResponseDescriptor | null | undefined): boolean {
-  return root?.type === "binary" || root?.binaryFormat === true;
+  return root?.type === TYPES.binary || root?.binaryFormat === true;
 }
 
 export function compileResponsePaths(root: ResponseDescriptor): {
@@ -36,7 +39,7 @@ export function compileResponsePaths(root: ResponseDescriptor): {
   };
 
   const walkDescriptorAsArrayItem = (prefix: string, descriptor: ResponseDescriptor, inheritedAlways = false): void => {
-    const credentialAlways = inheritedAlways || descriptor.sensitivity?.when === "always";
+    const credentialAlways = inheritedAlways || descriptor.sensitivity?.when === ALWAYS;
     if (!inheritedAlways && credentialAlways) {
       withhold(prefix);
     }
@@ -44,11 +47,11 @@ export function compileResponsePaths(root: ResponseDescriptor): {
       return;
     }
 
-    if (descriptor.type === "dynamic_scalar_record") {
+    if (descriptor.type === TYPES.dynamic_scalar_record) {
       addPath(prefix);
       return;
     }
-    if (descriptor.type === "array" && descriptor.items) {
+    if (descriptor.type === TYPES.array && descriptor.items) {
       walkDescriptorAsArrayItem(arrayItems(prefix), descriptor.items);
       return;
     }
@@ -56,7 +59,7 @@ export function compileResponsePaths(root: ResponseDescriptor): {
       addPath(prefix);
       return;
     }
-    if (descriptor.type === "object" && descriptor.members) {
+    if (descriptor.type === TYPES.object && descriptor.members) {
       for (const member of descriptor.members) {
         walkMember(memberPath(prefix, member.name), member);
       }
@@ -64,35 +67,35 @@ export function compileResponsePaths(root: ResponseDescriptor): {
   };
 
   function walkMember(prefix: string, member: ResponseMember, inheritedAlways = false): void {
-    const credentialAlways = inheritedAlways || member.sensitivity?.when === "always";
+    const credentialAlways = inheritedAlways || member.sensitivity?.when === ALWAYS;
     if (!inheritedAlways && credentialAlways) {
       withhold(prefix);
     }
     if (credentialAlways) {
       return;
     }
-    if (member.type === "array" && member.items) {
+    if (member.type === TYPES.array && member.items) {
       walkDescriptorAsArrayItem(arrayItems(prefix), member.items);
       return;
     }
-    if (member.type === "object" && member.members !== undefined) {
+    if (member.type === TYPES.object && member.members !== undefined) {
       for (const nested of member.members) walkMember(memberPath(prefix, nested.name), nested);
       return;
     }
-    if (member.type === "discriminated_scalar" || isScalarLeaf(member)) {
+    if (member.type === TYPES.discriminated_scalar || isScalarLeaf(member)) {
       addPath(prefix);
     }
   }
 
-  const rootCredential = root.sensitivity?.when === "always";
+  const rootCredential = root.sensitivity?.when === ALWAYS;
   if (rootCredential) {
     withhold(RESPONSE_ROOT);
   } else {
-    if (root.type === "array" && root.items) {
+    if (root.type === TYPES.array && root.items) {
       walkDescriptorAsArrayItem(RESPONSE_ROOT_ITEMS, root.items);
     } else if (isScalarLeaf(root)) {
       addPath(RESPONSE_ROOT);
-    } else if (root.type === "object" && root.members) {
+    } else if (root.type === TYPES.object && root.members) {
       for (const member of root.members) {
         walkMember(address(LOCATIONS.response, member.name), member);
       }

@@ -8,6 +8,8 @@ import { fail } from "../validation/errors.js";
 import { compareUtf8, isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
+const { dispositions: DISPOSITIONS, location_target_kind: LOCATION_TARGET_KIND } = contractsConfig.grammar;
+
 export function loadIdentityReference(obj: object): OperationIdentityReference {
   requireClosedKeys(obj, CLOSED_KEYS.identity_reference);
   const plane = requireString(obj, KEYS.plane);
@@ -93,11 +95,11 @@ export function loadResponseLocationTarget(value: unknown): ResponseLocationTarg
   requireClosedKeys(value, CLOSED_KEYS.location_target);
   const { headers } = shared.http;
   const header = requireString(value, KEYS.header);
-  if (requireString(value, KEYS.kind) !== "response_location" || header.toLowerCase() !== headers.location) {fail();}
+  if (requireString(value, KEYS.kind) !== LOCATION_TARGET_KIND || header.toLowerCase() !== headers.location) {fail();}
   const retryAfterRaw = readOwnDataValue(value, KEYS.retry_after_header);
   if (retryAfterRaw.present && (typeof retryAfterRaw.value !== "string" || retryAfterRaw.value.toLowerCase() !== headers.retry_after)) {fail();}
   return Object.freeze({
-    kind: "response_location" as const,
+    kind: LOCATION_TARGET_KIND as ResponseLocationTarget["kind"],
     header,
     ...(retryAfterRaw.present ? { retryAfterHeader: retryAfterRaw.value as string } : {}),
   });
@@ -135,10 +137,10 @@ export function loadReconciliationCandidate(value: unknown): ReconciliationReadC
   const bindings = loadBindings(bindingsRaw.value, true);
   const disposition = requireString(value, KEYS.disposition);
   const completionRaw = readOwnDataValue(value, KEYS.completion);
-  if (disposition === "poll") {
+  if (disposition === DISPOSITIONS.poll) {
     if (!completionRaw.present) {fail();}
-    return Object.freeze({ ...identity, target, bindings, disposition, completion: loadReconciliationCompletion(completionRaw.value) });
+    return Object.freeze({ ...identity, target, bindings, disposition, completion: loadReconciliationCompletion(completionRaw.value) }) as ReconciliationReadCandidate;
   }
-  if (disposition !== "accepted_untrackable" || completionRaw.present) {fail();}
-  return Object.freeze({ ...identity, target, bindings, disposition });
+  if (disposition !== DISPOSITIONS.accepted_untrackable || completionRaw.present) {fail();}
+  return Object.freeze({ ...identity, target, bindings, disposition }) as ReconciliationReadCandidate;
 }

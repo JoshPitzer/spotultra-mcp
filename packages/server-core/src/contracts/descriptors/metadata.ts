@@ -1,15 +1,13 @@
 import { scalarMatches } from "../controls/discriminators.js";
 import type { DescriptorType, JsonScalar, RequestDescriptor, RequestDescriptorType, ResponseDescriptor, ScalarCoercion, ScalarType } from "../model/types.js";
-import { CLOSED_KEYS, DESCRIPTOR_TYPES, KEYS, REQUEST_DESCRIPTOR_TYPES, SCALAR_TYPES } from "../schema/vocabulary.js";
+import { contractsConfig } from "../config.js";
+import { CLOSED_KEYS, DESCRIPTOR_TYPES, KEYS, REQUEST_DESCRIPTOR_TYPES, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isFiniteNumber, isJsonScalar, isNonblankString, isNonnegativeInteger, isPlainJsonArray, optionalString, readOwnDataValue, utf8Bytes } from "../validation/json.js";
 import { validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
-const COERCED_TYPES: Readonly<Record<ScalarCoercion, ScalarType>> = {
-  canonical_base10_integer_string: "integer",
-  canonical_boolean_string: "boolean",
-};
+const COERCED_TYPES: Readonly<Record<ScalarCoercion, string>> = contractsConfig.grammar.coercions;
 
 export function validateDescriptorMetadata(obj: object): void {
   const enumRef = readOwnDataValue(obj, KEYS.enum_ref);
@@ -95,10 +93,10 @@ export function validateDescriptorMetadata(obj: object): void {
 
   const rawType = readOwnDataValue(obj, KEYS.type);
   const type = rawType.present ? rawType.value : undefined;
-  if ((minLength.present || maxLength.present) && type !== "string") {
+  if ((minLength.present || maxLength.present) && type !== TYPES.string) {
     fail();
   }
-  if ((minItems.present || maxItems.present) && type !== "array") {
+  if ((minItems.present || maxItems.present) && type !== TYPES.array) {
     fail();
   }
 }

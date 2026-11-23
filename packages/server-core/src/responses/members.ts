@@ -1,7 +1,10 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { ResponseMember } from "../contracts/index.js";
 import { ContractViolation } from "./primitives.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR } from "../shared/addresses.js";
+
+const literalNames = contractsConfig.grammar.literal_name_semantics;
 
 export type ProjectionMemberLookup =
   | ReturnType<typeof readResponseMemberValue>
@@ -70,7 +73,7 @@ export function readMemberWithAliases(
   nullableContainers: ReadonlySet<string>,
 ): ProjectionMemberLookup {
 
-  if (member.nameSemantics === "literal") {
+  if (member.nameSemantics === literalNames) {
     if (!isPlainJsonObject(container)) {return { kind: "container_mismatch" };}
     const exact = readOwnDataValue(container, member.name);
     if (!exact.present) {return { kind: "absent" };}

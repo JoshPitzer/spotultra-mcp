@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { JsonScalar, ResponseDescriptor, ResponseMember, ScalarCoercion, ScalarType } from "../contracts/index.js";
 import type { ProjectionContext } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
@@ -10,12 +11,14 @@ import { responsesConfig } from "./config.js";
 
 const canonicalBase10Integer = pattern(shared.patterns.decimal_integer);
 const booleanStrings: Readonly<Record<string, boolean>> = responsesConfig.projection.boolean_strings;
+const coercedTypes: Readonly<Record<ScalarCoercion, string>> = contractsConfig.grammar.coercions;
+const memberTypes = shared.contract.member_types;
 
 function coerced(coercion: ScalarCoercion | undefined, rawValue: unknown): unknown {
   if (coercion === undefined || typeof rawValue !== "string") {
     return rawValue;
   }
-  if (coercion === "canonical_boolean_string") {
+  if (coercedTypes[coercion] === memberTypes.boolean) {
     if (!Object.hasOwn(booleanStrings, rawValue)) {
       throw new ContractViolation();
     }
@@ -32,21 +35,21 @@ function coerced(coercion: ScalarCoercion | undefined, rawValue: unknown): unkno
 }
 
 export function projectScalarValue(type: ScalarType, value: unknown, ctx: ProjectionContext): unknown {
-  if (type === "string") {
+  if (type === memberTypes.string) {
     if (typeof value !== "string") {
       throw new ContractViolation();
     }
     accountScalar(ctx, value);
     return value;
   }
-  if (type === "boolean") {
+  if (type === memberTypes.boolean) {
     if (typeof value !== "boolean") {
       throw new ContractViolation();
     }
     accountScalar(ctx, value);
     return value;
   }
-  if (type === "integer") {
+  if (type === memberTypes.integer) {
     if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
       throw new ContractViolation();
     }

@@ -1,4 +1,5 @@
 import { shared } from "../../shared/config.js";
+import { contractsConfig } from "../config.js";
 import { loadConcurrency } from "../controls/concurrency.js";
 import { compileRequestCredentialPaths, compileSqlTokenFields, sqlTokenPaths, validateCredentialControls } from "../controls/credentials.js";
 import { loadDiscriminators, loadRequiredWrappers, validateSchema3RequestControls } from "../controls/discriminators.js";
@@ -10,7 +11,7 @@ import { freezeSourceDocument } from "./source.js";
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
 import { ARRAY_SUFFIX, LOCATIONS, address, memberPrefix } from "../../shared/addresses.js";
-import { CLOSED_KEYS, EXECUTION_IDENTITIES, KEYS, PATTERNS } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, EXECUTION_IDENTITIES, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail, failUnsupported } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString, utf8Bytes } from "../validation/json.js";
@@ -18,6 +19,7 @@ import { validateOperationPath } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
 const METHODS: ReadonlySet<string> = new Set(Object.values(shared.http.methods));
+const { lifecycle_kinds: LIFECYCLE, read_effect: READ_EFFECT } = contractsConfig.grammar;
 const RESERVED_HEADER_PARAMETERS: ReadonlySet<string> = new Set([shared.http.headers.authorization, shared.http.headers.content_type]);
 
 export function loadOperationContractUnsafe(input: unknown): LoadedOperationContract {
@@ -56,7 +58,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
 
   const effectRaw = readOwnDataValue(input, KEYS.effect);
   const explicitRead = effectRaw.present;
-  if (explicitRead && (effectRaw.value !== "read" || method !== "POST")) {
+  if (explicitRead && (effectRaw.value !== READ_EFFECT || method !== shared.http.methods.post)) {
     fail();
   }
 
@@ -102,7 +104,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     if (!isPlainJsonObject(bodyRaw.value)) {
       fail();
     }
-    body = loadRequestBodySection(bodyRaw.value, requestBudget, method !== "GET" && !explicitRead);
+    body = loadRequestBodySection(bodyRaw.value, requestBudget, method !== shared.http.methods.get && !explicitRead);
   }
 
   const responseRaw = readOwnDataValue(input, KEYS.response);
@@ -120,7 +122,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     }));
 
     if ((paginated.length > 0 && targets.size !== 1) || responseVariants.some(
-      (variant) => variant.lifecycle.kind !== "terminal" && variant.lifecycle.kind !== "fabric_core_lro",
+      (variant) => variant.lifecycle.kind !== LIFECYCLE.terminal && variant.lifecycle.kind !== LIFECYCLE.fabric_core_lro,
     )) {
       fail();
     }
@@ -181,14 +183,14 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     }
     const policy = loadConcurrency(concurrencyRaw.value, plane, spotultraId, method);
     concurrency = policy;
-    if (policy.apply.location === "header") {
+    if (policy.apply.location === LOCATIONS.header) {
       if ((headerParameters?.members ?? []).some((member) => member.name.toLowerCase() === policy.apply.name.toLowerCase())) {fail();}
     } else {
       const applyName = policy.apply.name;
       if (
         applyName.includes(ARRAY_SUFFIX) ||
         body === null ||
-        body.root.type !== "object" ||
+        body.root.type !== TYPES.object ||
         body.members === undefined ||
         body.members.some((member) => member.name === applyName || member.name.startsWith(memberPrefix(applyName)) || applyName.startsWith(memberPrefix(member.name)))
       ) {fail();}
@@ -213,7 +215,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     spotultraId,
     operation,
     method,
-    ...(explicitRead ? { effect: "read" as const } : {}),
+    ...(explicitRead ? { effect: READ_EFFECT as NonNullable<LoadedOperationContract["effect"]> } : {}),
     path,
     host,
     ...(executionIdentity === undefined ? {} : { executionIdentity }),

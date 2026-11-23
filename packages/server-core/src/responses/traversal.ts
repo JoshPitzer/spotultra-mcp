@@ -8,6 +8,9 @@ import { readOwnDataValue } from "../contracts/index.js";
 import { normalizeDescriptorScalar, projectDynamicScalarRecord, projectScalarOrNull, projectScalarValue } from "./scalars.js";
 import { projectDeclaredObject } from "./objects.js";
 import { ARRAY_SUFFIX, INDEX_CLOSE, INDEX_OPEN, RESPONSE_PREFIX, RESPONSE_ROOT } from "../shared/addresses.js";
+import { shared } from "../shared/config.js";
+
+const memberTypes = shared.contract.member_types;
 
 export function projectArray(
   arrayPath: string,
@@ -62,10 +65,10 @@ export function projectDescriptorAsElement(
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }
-  if (descriptor.type === "dynamic_scalar_record") {
+  if (descriptor.type === memberTypes.dynamic_scalar_record) {
     return projectDynamicScalarRecord(rawValue, ctx);
   }
-  if (descriptor.type === "array") {
+  if (descriptor.type === memberTypes.array) {
     if (!descriptor.items) {
       throw new ContractViolation();
     }
@@ -74,7 +77,7 @@ export function projectDescriptorAsElement(
   if (isScalarLeaf(descriptor)) {
     return normalizeDescriptorScalar(descriptor, rawValue, ctx);
   }
-  if (descriptor.type === "object" && descriptor.members) {
+  if (descriptor.type === memberTypes.object && descriptor.members) {
     return projectDeclaredObject(prefix, descriptor, rawValue, ctx, projectMember);
   }
   throw new ContractViolation();
@@ -91,7 +94,7 @@ export function projectMember(
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }
-  if (member.type === "array") {
+  if (member.type === memberTypes.array) {
     if (!member.items) {
       throw new ContractViolation();
     }
@@ -100,10 +103,10 @@ export function projectMember(
   if (isScalarLeaf(member)) {
     return projectScalarOrNull(member, rawValue, ctx);
   }
-  if (member.type === "object" && member.members !== undefined) {
+  if (member.type === memberTypes.object && member.members !== undefined) {
     return projectDeclaredObject(prefix, member, rawValue, ctx, projectMember);
   }
-  if (member.type === "discriminated_scalar") {
+  if (member.type === memberTypes.discriminated_scalar) {
     const concreteType = discriminatedScalarType(container, member, ctx);
     if (concreteType === undefined) {
       throw new ContractViolation();
@@ -125,7 +128,7 @@ export function projectRoot(root: ResponseDescriptor, rawResponse: unknown, ctx:
     addScalarBytes(ctx, NULL_JSON_BYTES);
     return null;
   }
-  if (root.type === "array") {
+  if (root.type === memberTypes.array) {
     if (!root.items) {
       throw new ContractViolation();
     }
@@ -135,12 +138,12 @@ export function projectRoot(root: ResponseDescriptor, rawResponse: unknown, ctx:
     consumeWorkUnit(ctx);
     return normalizeDescriptorScalar(root, rawResponse, ctx);
   }
-  if (root.type === "object" && root.members) {
+  if (root.type === memberTypes.object && root.members) {
     return projectDeclaredObject(RESPONSE_PREFIX, root, rawResponse, ctx, projectMember);
   }
   throw new ContractViolation();
 }
 
 export function isRootBinary(root: ResponseDescriptor): boolean {
-  return root.type === "binary" || (root.type === "string" && root.binaryFormat);
+  return root.type === memberTypes.binary || (root.type === memberTypes.string && root.binaryFormat);
 }

@@ -1,6 +1,10 @@
-import type { DiscriminatorDefinition, EtagConcurrencyPolicy, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
+import type { DiscriminatorDefinition, EtagConcurrencyPolicy, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseLifecycle, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
 import { BODY_PREFIX, BODY_ROOT, LOCATIONS, RESPONSE_PREFIX, RESPONSE_ROOT, address, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
+import { contractsConfig } from "../config.js";
+import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
+
+const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = contractsConfig.grammar;
 
 export function pathsOverlap(left: string, right: string): boolean {
   return left === right || left.startsWith(memberPrefix(right)) || right.startsWith(memberPrefix(left));
@@ -11,9 +15,9 @@ export function requestMemberPaths(members: readonly RequestMember[], prefix = "
   for (const member of members) {
     const path = prefix.length === 0 ? member.name : memberPath(prefix, member.name);
     paths.push(path);
-    const nested = member.type === "object" ? member.members : member.type === "array" && member.items?.type === "object" ? member.items.members : undefined;
+    const nested = member.type === TYPES.object ? member.members : member.type === TYPES.array && member.items?.type === TYPES.object ? member.items.members : undefined;
     if (nested !== undefined) {
-      paths.push(...requestMemberPaths(nested, member.type === "array" ? arrayItems(path) : path));
+      paths.push(...requestMemberPaths(nested, member.type === TYPES.array ? arrayItems(path) : path));
     }
   }
   return paths;
@@ -28,23 +32,23 @@ export function collectRequestCredentialDescriptor(
   inheritedAlways = false,
 ): void {
   const sensitivity = descriptor.sensitivity;
-  const credentialAlways = inheritedAlways || sensitivity?.when === "always";
+  const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
 
   const opaqueBinding = (descriptor as RequestMember).credentialInput !== undefined;
-  if (!inheritedAlways && sensitivity?.when === "always") {
+  if (!inheritedAlways && sensitivity?.when === SENSITIVITY.when.always) {
     if (!opaqueBinding) {
       unsupported.push(Object.freeze({ path, required, supported: false as const }));
     }
-  } else if (!inheritedAlways && sensitivity?.when === "uri_has_userinfo_or_query") {
+  } else if (!inheritedAlways && sensitivity?.when === SENSITIVITY.when.uri_has_userinfo_or_query) {
     conditional.push(path);
   }
   if (credentialAlways) {
     return;
   }
-  if (descriptor.type === "array" && descriptor.items !== undefined) {
+  if (descriptor.type === TYPES.array && descriptor.items !== undefined) {
     collectRequestCredentialDescriptor(descriptor.items, arrayItems(path), required, unsupported, conditional);
   }
-  if (descriptor.type === "object" && descriptor.members !== undefined) {
+  if (descriptor.type === TYPES.object && descriptor.members !== undefined) {
     for (const member of descriptor.members) {
       collectRequestCredentialDescriptor(
         member,
@@ -79,7 +83,7 @@ export function compileRequestCredentialPaths(
   if (body !== null) {
     if (body.root.sensitivity !== undefined) {
       collectRequestCredentialDescriptor(body.root, BODY_ROOT, body.required, unsupported, conditional);
-    } else if (body.root.type === "object") {
+    } else if (body.root.type === TYPES.object) {
       for (const member of body.members ?? []) {
         collectRequestCredentialDescriptor(member, address(LOCATIONS.body, member.name), body.required && member.required, unsupported, conditional);
       }
@@ -146,8 +150,9 @@ export function validateCredentialControls(
         fail();
       }
     }
-    if (variant.lifecycle.kind === "accepted_with_reconciliation_read") {
-      const reads = variant.lifecycle.reads !== undefined ? variant.lifecycle.reads : [variant.lifecycle.read];
+    if (variant.lifecycle.kind === LIFECYCLE.accepted_with_reconciliation_read) {
+      const lifecycle = variant.lifecycle as Extract<ResponseLifecycle, { readonly kind: "accepted_with_reconciliation_read" }>;
+      const reads = lifecycle.reads !== undefined ? lifecycle.reads : [lifecycle.read];
       for (const read of reads) {
         for (const binding of read.bindings) {
           if (credentialPathOverlaps(requestCredentialPaths, binding.from)) {
@@ -178,10 +183,10 @@ function declaredTokens(descriptor: RequestDescriptor): number {
 
 function scalarFits(member: RequestMember | undefined, value: SqlTokenSet["value"]): boolean {
   if (member === undefined || member.credentialInput !== undefined) return false;
-  if (member.type === "boolean") return typeof value === "boolean";
-  if (member.type === "string") return typeof value === "string";
-  if (member.type === "integer") return typeof value === "number" && Number.isSafeInteger(value);
-  if (member.type === "number") return typeof value === "number";
+  if (member.type === TYPES.boolean) return typeof value === "boolean";
+  if (member.type === TYPES.string) return typeof value === "string";
+  if (member.type === TYPES.integer) return typeof value === "number" && Number.isSafeInteger(value);
+  if (member.type === TYPES.number) return typeof value === "number";
   return false;
 }
 
@@ -208,7 +213,7 @@ export function compileSqlTokenFields(
   const fields: SqlTokenField[] = [];
   for (const member of members) {
     if (member.credentialInput?.sqlToken !== undefined) fields.push(sqlTokenField(member.name, undefined, member, members));
-    const items = member.type === "array" && member.items?.type === "object" ? member.items.members ?? [] : [];
+    const items = member.type === TYPES.array && member.items?.type === TYPES.object ? member.items.members ?? [] : [];
     for (const item of items) if (item.credentialInput?.sqlToken !== undefined) fields.push(sqlTokenField(member.name, item.name, item, items));
   }
   if (fields.length !== declared) fail();
