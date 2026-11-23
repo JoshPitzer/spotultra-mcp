@@ -1,39 +1,43 @@
 import { GatewayError, type UpstreamDefinition } from "@spotultra/gateway-core";
+import { configurationConfig } from "./config.js";
 import type { RuntimeSettings, UserProfile } from "./types.js";
+
+const { catalog, errors } = configurationConfig;
+const placeholder = new RegExp(catalog.placeholder.source, catalog.placeholder.flags);
 
 function admitEndpoint(server: UpstreamDefinition, settings: RuntimeSettings): void {
   let endpoint: URL;
   try {
     endpoint = new URL(server.endpoint);
   } catch {
-    throw new GatewayError("upstream_definition_invalid", "An upstream endpoint is invalid.");
+    throw new GatewayError(errors.endpoint_invalid.code, errors.endpoint_invalid.message);
   }
   const allowed = server.resource === null
     ? settings.endpoint_policy.public_origins
     : settings.endpoint_policy.resources[server.resource];
   const prefixes = settings.endpoint_policy.paths[endpoint.origin];
-  if (server.kind !== "microsoft" || endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !allowed?.includes(endpoint.origin) || !prefixes?.some((prefix) => prefix.endsWith("/") ? endpoint.pathname.startsWith(prefix) : endpoint.pathname === prefix)) {
-    throw new GatewayError("upstream_endpoint_refused", "An upstream endpoint does not match the maintained Microsoft resource policy.");
+  if (server.kind !== catalog.kind || endpoint.protocol !== catalog.protocol || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || !allowed?.includes(endpoint.origin) || !prefixes?.some((prefix) => prefix.endsWith(catalog.prefix_marker) ? endpoint.pathname.startsWith(prefix) : endpoint.pathname === prefix)) {
+    throw new GatewayError(errors.endpoint_refused.code, errors.endpoint_refused.message);
   }
-  const placeholders = [...server.endpoint.matchAll(/\{([^}]+)\}/gu)].map((entry) => entry[1]);
+  const placeholders = [...server.endpoint.matchAll(placeholder)].map((entry) => entry[1]);
   if (placeholders.some((key) => key === undefined || !server.context.includes(key)) || server.context.some((key) => !placeholders.includes(key))) {
-    throw new GatewayError("upstream_definition_invalid", "Upstream context fields do not match the endpoint template.");
+    throw new GatewayError(errors.context_mismatch.code, errors.context_mismatch.message);
   }
 }
 
 export function composeCatalog(shipped: readonly UpstreamDefinition[], profile: UserProfile, settings: RuntimeSettings): readonly UpstreamDefinition[] {
   const entries = [
-    ...shipped.map((entry) => ({ ...entry, source: "shipped" as const })),
-    ...(profile.additional_servers ?? []).map((entry) => ({ ...entry, source: "user" as const })),
+    ...shipped.map((entry) => ({ ...entry, source: settings.authored_composition.source })),
+    ...(profile.additional_servers ?? []).map((entry) => ({ ...entry, source: catalog.user_source as NonNullable<UpstreamDefinition["source"]> })),
   ];
   const identities = new Set<string>();
   for (const entry of entries) {
-    if (identities.has(entry.id)) throw new GatewayError("upstream_id_conflict", "An upstream identifier is declared more than once.");
+    if (identities.has(entry.id)) throw new GatewayError(errors.id_repeated.code, errors.id_repeated.message);
     identities.add(entry.id);
     admitEndpoint(entry, settings);
   }
   for (const id of profile.disabled_servers ?? []) {
-    if (!identities.has(id) && !Object.values(settings.authored_servers).some((entry) => entry.id === id)) throw new GatewayError("upstream_unknown", "A disabled upstream identifier is not registered.");
+    if (!identities.has(id) && !Object.values(settings.authored_servers).some((entry) => entry.id === id)) throw new GatewayError(errors.disabled_unknown.code, errors.disabled_unknown.message);
   }
   const disabled = new Set(profile.disabled_servers ?? []);
   return Object.freeze(entries.filter((entry) => !disabled.has(entry.id)).map((entry) => Object.freeze(entry)));

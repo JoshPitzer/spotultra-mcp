@@ -2,6 +2,9 @@ import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { GatewayError, isObject, type Gateway, type GatewayRequest, type JsonObject } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { renderPages } from "../instructions/pages.js";
+import { serverConfig } from "./config.js";
+
+const { errors, format } = serverConfig;
 
 export interface ServerServices {
   readonly instructions?: string;
@@ -12,14 +15,16 @@ export function errorResult(error: unknown): JsonObject {
   if (error instanceof GatewayError) {
     return { error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } };
   }
-  return { error: { code: "gateway_unavailable", message: "The gateway could not complete the request." } };
+  return { error: { code: errors.unavailable.code, message: errors.unavailable.message } };
 }
 
 function topicSchema(configuration: ApplicationConfiguration): JsonObject {
   const schema = structuredClone(configuration.settings.tools.instructions.input_schema);
   const properties = schema.properties;
-  if (!isObject(properties) || !isObject(properties.topic) || !isObject(properties.topics)) throw new GatewayError("configuration_invalid", "The instructions tool schema must declare topic and topics properties.");
-  properties.topic.enum = configuration.instructions.topics.map((page) => page.name);
+  const names = configuration.settings.tools.instructions.arguments;
+  const topic = isObject(properties) ? properties[names.topic] : undefined;
+  if (!isObject(properties) || !isObject(topic) || !isObject(properties[names.topics])) throw new GatewayError(errors.instructions_schema.code, errors.instructions_schema.message);
+  topic.enum = configuration.instructions.topics.map((page) => page.name);
   return schema;
 }
 
@@ -32,7 +37,7 @@ function gatewaySchema(configuration: ApplicationConfiguration): JsonObject {
     if (keys.length !== 1 || keys[0] !== tool.limit_reference) return Object.fromEntries(Object.entries(value).map(([key, member]) => [key, stated(member)]));
     const name = value[tool.limit_reference];
     const limit = typeof name === "string" && Object.hasOwn(limits, name) ? limits[name as keyof typeof limits] : undefined;
-    if (typeof limit !== "number") throw new GatewayError("configuration_invalid", "The gateway tool schema names a limit that the gateway limits do not hold.");
+    if (typeof limit !== "number") throw new GatewayError(errors.limit_unknown.code, errors.limit_unknown.message);
     return limit;
   };
   return stated(configuration.tool_schema) as JsonObject;
@@ -61,7 +66,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     annotations: pages.annotations,
   }, async (request) => {
     try {
-      return { content: [{ type: "text", text: renderPages(configuration, [...new Set([...(request.topic === undefined ? [] : [request.topic]), ...(request.topics ?? [])])]) }] };
+      const topic = request[pages.arguments.topic as "topic"];
+      const topics = request[pages.arguments.topics as "topics"];
+      return { content: [{ type: "text", text: renderPages(configuration, [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])]) }] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };
     }
@@ -74,7 +81,7 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       annotations: settings.tools.status.annotations,
     }, async () => {
       try {
-        return { content: [{ type: "text", text: JSON.stringify(await report(), null, 2) }] };
+        return { content: [{ type: "text", text: JSON.stringify(await report(), null, format.indent) }] };
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };
       }

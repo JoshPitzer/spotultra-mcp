@@ -1,0 +1,3 @@
+{
+  "placeholder": { "source": "\\{([a-z_]+)\\}", "flags": "gu" }
+}

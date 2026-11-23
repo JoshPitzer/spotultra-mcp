@@ -1,0 +1,12 @@
+{
+  "segment": {
+    "max_chars": 128,
+    "pattern": { "source": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "flags": "u" }
+  },
+  "server_id": {
+    "max_chars": 64,
+    "pattern": { "source": "^[a-z0-9][a-z0-9-]*$", "flags": "u" }
+  },
+  "corpus_directory_pattern": { "source": "^_?[A-Za-z0-9][A-Za-z0-9._-]*$", "flags": "u" },
+  "entry_in_the_way_errors": ["ENOTDIR", "EEXIST"]
+}

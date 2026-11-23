@@ -1,8 +1,9 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
+import { configurationConfig } from "../configuration/config.js";
 import type { ApplicationConfiguration, InstructionPage, InstructionSet } from "../configuration/types.js";
 
-const separator = "/";
+const separator = configurationConfig.load.topic_separator;
 
 function parentOf(topic: string): string | undefined {
   const index = topic.lastIndexOf(separator);
@@ -14,7 +15,7 @@ function childrenOf(set: InstructionSet, topic: string | undefined): readonly In
 }
 
 export function programFor(configuration: ApplicationConfiguration): string {
-  return `${configuration.settings.onboarding.server.command} ${configuration.entry_path}`;
+  return `${configuration.settings.onboarding.server.command}${configuration.settings.onboarding.program_separator}${configuration.entry_path}`;
 }
 
 function unknownTopic(configuration: ApplicationConfiguration, topic: string, unknown?: readonly string[]): GatewayError {

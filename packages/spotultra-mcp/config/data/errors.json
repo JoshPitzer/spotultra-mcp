@@ -1,0 +1,12 @@
+{
+  "layout_invalid": { "code": "data_configuration_invalid", "message": "The data-directory layout is invalid." },
+  "path_invalid": { "code": "data_path_invalid", "message": "A data-directory path must be an explicit absolute directory." },
+  "namespace_invalid": { "code": "data_namespace_invalid", "message": "A server data namespace is invalid." },
+  "codes": {
+    "home_required": "data_home_required",
+    "broken_link": "data_path_broken_link",
+    "not_directory": "data_path_not_directory",
+    "setup_failed": "data_setup_failed",
+    "location_invalid": "data_location_invalid"
+  }
+}

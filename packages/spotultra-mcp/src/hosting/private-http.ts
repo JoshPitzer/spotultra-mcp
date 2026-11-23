@@ -3,7 +3,16 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
 import { GatewayError } from "@spotultra/gateway-core";
+import { configurationConfig } from "../configuration/config.js";
 import type { RuntimeSettings } from "../configuration/types.js";
+import { hostingConfig } from "./config.js";
+
+const { errors, http } = hostingConfig;
+const lengthPattern = new RegExp(http.length_pattern.source, http.length_pattern.flags);
+
+function failure(error: { readonly code: string; readonly message: string }): GatewayError {
+  return new GatewayError(error.code, error.message);
+}
 
 export interface PrivateServerHandle {
   readonly endpoint: string;
@@ -27,18 +36,18 @@ function headerCount(request: IncomingMessage, name: string): number {
 
 function refuse(response: ServerResponse, status: number): void {
   if (response.destroyed || response.headersSent) return;
-  response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", connection: "close" });
-  response.end(JSON.stringify({ error: status === 403 ? "private_access_denied" : "private_request_refused" }));
+  response.writeHead(status, { [http.headers.content_type]: http.values.json, [http.headers.cache_control]: http.values.no_store, [http.headers.connection]: http.values.close });
+  response.end(JSON.stringify({ error: status === http.statuses.denied ? errors.refusals.denied : errors.refusals.refused }));
 }
 
 async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     void promise.catch(() => undefined);
-    throw new GatewayError("private_request_cancelled", "The private request was cancelled.");
+    throw failure(errors.cancelled);
   }
   let abort: (() => void) | undefined;
   const cancellation = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(new GatewayError("private_request_cancelled", "The private request was cancelled."));
+    abort = () => reject(failure(errors.cancelled));
     signal.addEventListener("abort", abort, { once: true });
   });
   try {
@@ -55,10 +64,10 @@ export async function hostPrivateServer(input: {
 }): Promise<PrivateServerHandle> {
   const settings = input.settings;
   if (settings.hostname !== "127.0.0.1" || !/^\/[a-z][a-z0-9/-]*$/u.test(settings.path)) {
-    throw new GatewayError("private_host_invalid", "Private hosting requires an admitted loopback endpoint.");
+    throw failure(errors.host_invalid);
   }
   const lifetime = new AbortController();
-  const handler = createMcpHandler(input.createServer, { legacy: "stateless", responseMode: "json", maxSubscriptions: 0, keepAliveMs: 0 });
+  const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0 });
   let endpoint = "";
   const server = createServer((request, response) => {
     const requestLifetime = new AbortController();
@@ -69,20 +78,20 @@ export async function hostPrivateServer(input: {
     signal.addEventListener("abort", abortRequest, { once: true });
     void (async () => {
       const url = new URL(endpoint);
-      if (request.headers.host !== url.host || headerCount(request, "host") !== 1 || request.url !== settings.path
+      if (request.headers.host !== url.host || headerCount(request, http.headers.host) !== 1 || request.url !== settings.path
         || request.headers.origin !== undefined || headerCount(request, "authorization") !== 1
         || !sameCredential(request.headers.authorization, `Bearer ${input.credential}`)) {
-        refuse(response, 403);
+        refuse(response, http.statuses.denied);
         return;
       }
-      if (request.method !== "POST") {
-        response.setHeader("allow", "POST");
-        refuse(response, 405);
+      if (request.method !== http.method) {
+        response.setHeader(http.headers.allow, http.method);
+        refuse(response, http.statuses.method_not_allowed);
         return;
       }
-      const declaredLength = request.headers["content-length"];
-      if (declaredLength !== undefined && (!/^\d+$/u.test(declaredLength) || Number(declaredLength) > settings.request_max_bytes)) {
-        refuse(response, 413);
+      const declaredLength = request.headers[http.headers.content_length as "content-length"];
+      if (declaredLength !== undefined && (!lengthPattern.test(declaredLength) || Number(declaredLength) > settings.request_max_bytes)) {
+        refuse(response, http.statuses.too_large);
         return;
       }
       const chunks: Buffer[] = [];
@@ -94,19 +103,19 @@ export async function hostPrivateServer(input: {
         const bytes = Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value);
         length += bytes.byteLength;
         if (length > settings.request_max_bytes) {
-          refuse(response, 413);
+          refuse(response, http.statuses.too_large);
           return;
         }
         chunks.push(bytes);
       }
-      const body = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+      const body = new TextDecoder(configurationConfig.files.decoder_label, { fatal: true }).decode(Buffer.concat(chunks));
       const headers = new Headers();
       for (const [key, value] of Object.entries(request.headers)) {
-        if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+        if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(http.value_separator) : value);
       }
       headers.delete("authorization");
-      headers.delete("cookie");
-      const webRequest = new Request(endpoint, { method: "POST", headers, body, signal });
+      headers.delete(http.headers.cookie);
+      const webRequest = new Request(endpoint, { method: http.method, headers, body, signal });
       const result = await limited(handler.fetch(webRequest), signal);
       const output: Uint8Array[] = [];
       let outputBytes = 0;
@@ -119,7 +128,7 @@ export async function hostPrivateServer(input: {
             outputBytes += next.value.byteLength;
             if (outputBytes > settings.response_max_bytes) {
               await reader.cancel();
-              throw new GatewayError("private_result_too_large", "The private server response exceeded its byte limit.");
+              throw failure(errors.result_too_large);
             }
             output.push(next.value);
           }
@@ -127,10 +136,10 @@ export async function hostPrivateServer(input: {
           reader.releaseLock();
         }
       }
-      if (signal.aborted) throw new GatewayError("private_request_cancelled", "The private request was cancelled.");
-      response.writeHead(result.status, { ...Object.fromEntries(result.headers), "cache-control": "no-store" });
+      if (signal.aborted) throw failure(errors.cancelled);
+      response.writeHead(result.status, { ...Object.fromEntries(result.headers), [http.headers.cache_control]: http.values.no_store });
       response.end(Buffer.concat(output));
-    })().catch(() => refuse(response, signal.aborted ? 408 : 400)).finally(() => {
+    })().catch(() => refuse(response, signal.aborted ? http.statuses.timeout : http.statuses.bad_request)).finally(() => {
       response.removeListener("close", disconnected);
       signal.removeEventListener("abort", abortRequest);
     });
@@ -142,7 +151,7 @@ export async function hostPrivateServer(input: {
     server.listen(0, settings.hostname);
     await listening;
     const address = server.address();
-    if (address === null || typeof address === "string") throw new GatewayError("private_host_unavailable", "The private server did not bind a loopback endpoint.");
+    if (address === null || typeof address === "string") throw failure(errors.host_unavailable);
     endpoint = `http://${settings.hostname}:${address.port}${settings.path}`;
   } catch (error) {
     lifetime.abort();
@@ -163,7 +172,7 @@ export async function hostPrivateServer(input: {
           await Promise.race([
             Promise.all([stopped, handler.close()]),
             new Promise<never>((_resolve, reject) => {
-              timer = setTimeout(() => reject(new GatewayError("private_shutdown_timeout", "The private server did not close within its time limit.")), settings.shutdown_timeout_ms);
+              timer = setTimeout(() => reject(failure(errors.shutdown_timeout)), settings.shutdown_timeout_ms);
             }),
           ]);
         } finally {

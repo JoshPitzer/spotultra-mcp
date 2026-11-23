@@ -7,6 +7,7 @@ This document defines maintained input ownership. The first pass includes JSON l
 | Location | Responsibility |
 | --- | --- |
 | `packages/spotultra-mcp/config/` | Application-owned configuration definitions and maintained settings for endpoint selection, transport settings, limits, and defaults. |
+| `packages/spotultra-mcp/config/<module>/` | The application's own values that are not deployment settings (codes it returns, file names, the tenant's and corpus's field names, messages), compiled into the build as JSON imports, one `config.ts` per source folder, as the authored servers do. |
 | `packages/spotultra-mcp/data/` | The shipped registry of supported upstream identities, classifications, capabilities, and reference definitions. |
 | `packages/servers/<server>/config/` | Configuration privately owned by an authored server package, compiled into the build as JSON imports. |
 | Configured corpus root outside the installed artifact | The Fabric, Power BI and OneLake reference corpus read by `api-operations`. |

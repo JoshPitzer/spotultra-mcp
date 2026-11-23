@@ -13,6 +13,10 @@ import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-
 import { cliServer } from "@spotultra/server-cli";
 import { lookupScopes, operationalStatus, statusReport } from "../onboarding/state.js";
 import { authoredInput, type AuthoredServerPackage, type CredentialFunctions, type StartedAuthoredServer } from "./authored.js";
+import { compositionConfig } from "./config.js";
+import { dataConfig } from "../data/config.js";
+
+const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
 
 export interface Application {
   readonly gateway: Gateway;
@@ -43,7 +47,7 @@ export function createLocalAuthentication(configuration: ApplicationConfiguratio
 }
 
 async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  const cancelled = (): GatewayError => new GatewayError("upstream_cancelled", "Private server readiness was cancelled or exceeded its time limit.");
+  const cancelled = (): GatewayError => new GatewayError(readinessCancelled.code, readinessCancelled.message);
   if (signal.aborted) {
     void promise.catch(() => undefined);
     throw cancelled();
@@ -145,7 +149,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
 
   async function dataRequired(): Promise<GatewayError | undefined> {
     const location = await dataLocationState(configuration);
-    return location.state === "ready" ? undefined : new GatewayError("data_folder_required", String(dataStatus(configuration, location).next_step));
+    return location.state === dataConfig.status.states.ready ? undefined : new GatewayError(codes.data_folder_required, String(dataStatus(configuration, location).next_step));
   }
 
   async function start(entry: HostedServer): Promise<StartedServer> {
@@ -153,10 +157,10 @@ export async function createApplication(configuration: ApplicationConfiguration,
     const corpusRoot = configuration.corpus_root;
     const corpusMessages = configuration.settings.corpus.messages;
     if (corpusRoot === undefined || configuration.corpus_source === "installed" && !await corpusAvailable(configuration)) {
-      throw new GatewayError("corpus_root_unconfigured", corpusInstallStep(configuration, programFor(configuration)));
+      throw new GatewayError(codes.corpus_root_unconfigured, corpusInstallStep(configuration, programFor(configuration)));
     }
     if (!await corpusAvailable(configuration)) {
-      throw new GatewayError("corpus_root_missing", fill(corpusMessages.root_missing, { path: corpusRoot, source: configuration.settings.corpus.sources[configuration.corpus_source ?? "option"] }));
+      throw new GatewayError(codes.corpus_root_missing, fill(corpusMessages.root_missing, { path: corpusRoot, source: configuration.settings.corpus.sources[configuration.corpus_source ?? "option"] }));
     }
     const selected = entry.package;
     entry.initializing ??= (async () => {
@@ -164,7 +168,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       let host: PrivateServerHandle | undefined;
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
-        if (paths === undefined) throw await dataRequired() ?? new GatewayError("data_folder_required", configuration.settings.data_messages.home_required);
+        if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
         server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid));
         if (stopped) throw refusal(failures.closing);
         const credential = randomBytes(composition.credential_bytes).toString(composition.credential_encoding as BufferEncoding);
@@ -205,7 +209,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
 
   async function selectedTarget(target: ResolvedUpstream, signal?: AbortSignal): Promise<ResolvedUpstream> {
     if (stopped) throw refusal(failures.closing);
-    if (target.definition.kind !== "spotultra") return target;
+    if (target.definition.kind !== configuration.settings.upstream_transport.private_kind) return target;
     const entry = hosted.get(target.definition.id);
     if (entry === undefined) throw refusal(failures.no_factory);
     const deadline = AbortSignal.any([AbortSignal.timeout(configuration.settings.upstream_limits.connect_timeout_ms), ...(signal ? [signal] : [])]);

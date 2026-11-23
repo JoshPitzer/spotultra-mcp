@@ -1,0 +1,14 @@
+{
+  "manifest_file": "package.json",
+  "missing_error": "ENOENT",
+  "decoder_label": "utf-8",
+  "current_segment": ".",
+  "parent_segment": "..",
+  "private_directory_mode": 448,
+  "private_file_mode": 384,
+  "name_separator": ".",
+  "pending_suffix": "pending",
+  "write_flag": "wx",
+  "indent": 2,
+  "line_end": "\n"
+}

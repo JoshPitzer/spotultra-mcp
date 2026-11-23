@@ -20,6 +20,7 @@ export interface CliSettings {
   readonly option_prefix: string;
   readonly value_separator: string;
   readonly home_shorthand: string;
+  readonly token_separator: string;
   readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "waiting", string>>;
 }
 
@@ -37,7 +38,10 @@ export interface CorpusSettings {
   readonly max_buffer_bytes: number;
   readonly ref_config_key: string;
   readonly staging_prefix: string;
+  readonly staging_bytes: number;
+  readonly staging_encoding: string;
   readonly max_listed_changes: number;
+  readonly commit_short_length: number;
   readonly checked_config_key: string;
   readonly check_interval_ms: number;
   readonly git_environment: Readonly<Record<string, string>>;
@@ -47,6 +51,7 @@ export interface CorpusSettings {
     readonly reasons: Readonly<Record<"access" | "network" | "timeout" | "other", string>>;
     readonly install_steps: Readonly<Record<"install" | "without_data" | "unconfigured", string>>;
     readonly status: Readonly<Record<CorpusStatusStep | CorpusWayForward | "separator", string>>;
+    readonly files_separator: string;
   };
 }
 
@@ -94,7 +99,7 @@ export interface RuntimeSettings {
   readonly data_messages: DataMessages;
   readonly downloads_notice: Readonly<Record<DataState, string>>;
   readonly tools: {
-    readonly instructions: ToolSettings & Readonly<Record<"next_heading" | "next_hint" | "related_heading" | "parent_label" | "first_page_label" | "unknown_topic", string>>;
+    readonly instructions: ToolSettings & Readonly<Record<"next_heading" | "next_hint" | "related_heading" | "parent_label" | "first_page_label" | "unknown_topic", string>> & { readonly arguments: Readonly<Record<"topic" | "topics", string>> };
     readonly status: ToolSettings;
   };
   readonly onboarding: {
@@ -102,6 +107,7 @@ export interface RuntimeSettings {
     readonly complete: string;
     readonly restart: string;
     readonly restart_step: string;
+    readonly program_separator: string;
     readonly section_unknown: string;
     readonly section_heading: string;
     readonly separator: string;

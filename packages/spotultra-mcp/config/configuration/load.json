@@ -1,0 +1,8 @@
+{
+  "page_extension": ".md",
+  "topic_separator": "/",
+  "remote_repository_patterns": [
+    { "source": "^[a-z][a-z0-9+.-]*:\\/\\/", "flags": "iu" },
+    { "source": "^[^/\\\\]+@[^/\\\\]+:", "flags": "u" }
+  ]
+}

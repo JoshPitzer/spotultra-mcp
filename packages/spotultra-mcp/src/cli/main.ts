@@ -11,7 +11,12 @@ import { recordTenant } from "../data/tenant.js";
 import { loadConfiguration, loadRuntimeSettings, loadSetupGuidance, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { statusReport } from "../onboarding/state.js";
 import { errorResult } from "../server/create-server.js";
+import { serverConfig } from "../server/config.js";
+import { dataConfig } from "../data/config.js";
 import { serveApplication } from "../transports/stdio/serve.js";
+
+const { indent, line_end: lineEnd } = serverConfig.format;
+const corpusStates = dataConfig.corpus.states;
 
 let loginCommand = false;
 try {
@@ -22,7 +27,7 @@ try {
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
   else {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
-    if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}\n`);
+    if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}${lineEnd}`);
     if (arguments_.command === "setup") {
       const source = dataSourceLabel(configuration);
       if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages);
@@ -45,14 +50,14 @@ try {
         program: programFor(configuration),
         settings: settings.corpus,
         inspector: corpusInspector,
-      }).catch((error: unknown): JsonObject => ({ state: "failed", ...errorResult(error) }));
-      process.stdout.write(`${JSON.stringify({ ...reply, source, recorded_in: configuration.data_location_path, corpus }, null, 2)}\n`);
+      }).catch((error: unknown): JsonObject => ({ state: corpusStates.failed, ...errorResult(error) }));
+      process.stdout.write(`${JSON.stringify({ ...reply, source, recorded_in: configuration.data_location_path, corpus }, null, indent)}${lineEnd}`);
       if (corpus.error !== undefined) process.exitCode = 1;
     } else if (arguments_.command === "corpus_check" || arguments_.command === "corpus_update") {
       const maintain = arguments_.command === "corpus_check" ? checkCorpus : updateCorpus;
       const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });
-      process.stdout.write(`${JSON.stringify(reply, null, 2)}\n`);
-      if (reply.error !== undefined || reply.state === "not_installed" || reply.state === "not_managed") process.exitCode = 1;
+      process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
+      if (reply.error !== undefined || reply.state === corpusStates.not_installed || reply.state === corpusStates.not_managed) process.exitCode = 1;
     } else if (arguments_.command === "serve") {
       const application = await createApplication(configuration, () => loadConfiguration(import.meta.url, arguments_.configuration));
       try {
@@ -61,7 +66,7 @@ try {
         await application.close();
         throw error;
       }
-      if (process.stdin.isTTY) process.stderr.write(`${settings.cli.messages.waiting}\n`);
+      if (process.stdin.isTTY) process.stderr.write(`${settings.cli.messages.waiting}${lineEnd}`);
     } else {
       const authentication = createLocalAuthentication(configuration);
       let reply;
@@ -74,11 +79,11 @@ try {
         await recordTenant(configuration, (await dataLocationState(configuration)).data_root, configuration.authentication.tenant_id);
       } else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
       else reply = await authentication.logout();
-      process.stdout.write(`${JSON.stringify(reply, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
     }
   }
 } catch (error) {
-  process.stderr.write(`${JSON.stringify(errorResult(error))}\n`);
+  process.stderr.write(`${JSON.stringify(errorResult(error))}${lineEnd}`);
   process.exitCode = 1;
   if (loginCommand) process.exit(1);
 }

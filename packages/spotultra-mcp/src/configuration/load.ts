@@ -9,7 +9,16 @@ import { renderSequence } from "../instructions/pages.js";
 import { lookupKinds, permissionApis, permissionValues } from "../instructions/permissions.js";
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
+import { configurationConfig } from "./config.js";
+import { cliConfig } from "../cli/config.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, UserProfile } from "./types.js";
+
+const { errors, files: fileSettings, load } = configurationConfig;
+const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
+
+function refusal(error: { readonly code: string; readonly message: string }): GatewayError {
+  return new GatewayError(error.code, error.message);
+}
 
 async function recordedDataHome(path: string, maxBytes: number): Promise<{ readonly root?: string; readonly invalid: boolean }> {
   let recorded: unknown;
@@ -28,28 +37,26 @@ function expandHome(value: string, shorthand: string): string {
 export async function loadRuntimeSettings(entry: string): Promise<{ readonly root: string; readonly manifest: JsonObject; readonly identity: ApplicationConfiguration["identity"]; readonly settings: RuntimeSettings }> {
   const { root, manifest } = await applicationPackage(entry);
   if (typeof manifest.name !== "string" || typeof manifest.version !== "string" || !isObject(manifest.spotultra)) {
-    throw new GatewayError("package_invalid", "Application metadata is missing its resource declarations.");
+    throw refusal(errors.resources_undeclared);
   }
   const runtimeValidator = validator(await readJson(resourcePath(root, manifest.spotultra.runtime_schema)));
   return { root, manifest, identity: { name: manifest.name, version: manifest.version }, settings: validated<RuntimeSettings>(runtimeValidator, await readJson(resourcePath(root, manifest.spotultra.runtime))) };
 }
-
-const pageExtension = ".md";
 
 async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {
   const indexPath = resourcePath(root, index_file);
   const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, files.instructions_schema))), await readJson(indexPath));
   const directory = dirname(indexPath);
   const names = new Set(index.topics.map((entry) => entry.name));
-  if (names.size !== index.topics.length) throw new GatewayError("package_invalid", "Instruction topics must be unique.");
+  if (names.size !== index.topics.length) throw refusal(errors.topics_repeated);
   for (const name of names) {
-    const cut = name.lastIndexOf("/");
-    if (cut !== -1 && !names.has(name.slice(0, cut))) throw new GatewayError("package_invalid", "An instruction topic has no parent topic.");
+    const cut = name.lastIndexOf(load.topic_separator);
+    if (cut !== -1 && !names.has(name.slice(0, cut))) throw refusal(errors.topic_without_parent);
   }
-  if (index.topics.some((entry) => entry.related?.some((name) => !names.has(name) || name === entry.name))) throw new GatewayError("package_invalid", "An instruction topic names an unknown related topic.");
+  if (index.topics.some((entry) => entry.related?.some((name) => !names.has(name) || name === entry.name))) throw refusal(errors.related_unknown);
   return {
-    content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${pageExtension}`)),
-    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${pageExtension}`)) }))),
+    content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${load.page_extension}`)),
+    topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
   };
 }
 
@@ -58,10 +65,10 @@ export async function loadSetupGuidance(entry: string, section?: string): Promis
   const files = manifest.spotultra as JsonObject;
   const permissions = permissionValues(permissionApis(await readJson(resourcePath(root, files.setup_permissions))));
   const set = await loadInstructionSet(root, files, files.setup);
-  const values = { ...permissions, program: `${settings.onboarding.server.command} ${fileURLToPath(entry)}` };
+  const values = { ...permissions, program: `${settings.onboarding.server.command}${settings.onboarding.program_separator}${fileURLToPath(entry)}` };
   if (section === undefined) return renderSequence(set, values);
   const topics = set.topics.filter((topic) => topic.name === section);
-  if (!topics.length) throw new GatewayError("setup_section_unknown", fill(settings.onboarding.section_unknown, { section, sections: set.topics.map((topic) => topic.name).join(settings.onboarding.separator) }));
+  if (!topics.length) throw new GatewayError(errors.codes.setup_section_unknown, fill(settings.onboarding.section_unknown, { section, sections: set.topics.map((topic) => topic.name).join(settings.onboarding.separator) }));
   return renderSequence({ content: fill(settings.onboarding.section_heading, { section }), topics }, values);
 }
 
@@ -74,9 +81,9 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   let home: string;
   if (homeOverride) home = resolve(homeOverride);
   else {
-    if (!platform) throw new GatewayError("platform_unsupported", "This platform has no configured protected-storage layout.");
+    if (!platform) throw refusal(errors.platform_unsupported);
     const base = platform.base === "home" ? homedir() : process.env[platform.environment ?? ""];
-    if (!base) throw new GatewayError("storage_unavailable", "The platform user-data directory is unavailable.");
+    if (!base) throw refusal(errors.storage_unavailable);
     home = resolve(base, ...platform.segments);
   }
   const profilePath = resolve(options.profile ?? process.env[environment.profile] ?? resolve(home, settings.storage.profile_file));
@@ -91,7 +98,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const lookup = settings.directory_lookup;
   const chosenLookup = options.directory_lookup === undefined ? undefined
     : options.directory_lookup === lookup.none ? [] : [...new Set(options.directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
-  if (chosenLookup?.some((kind) => !Object.hasOwn(lookupKindsOffered, kind))) throw new GatewayError("cli_argument_invalid", fill(lookup.messages.kind_unknown, { kinds: Object.keys(lookupKindsOffered).join(lookup.shown_separator) }));
+  if (chosenLookup?.some((kind) => !Object.hasOwn(lookupKindsOffered, kind))) throw new GatewayError(cliConfig.errors.argument_invalid, fill(lookup.messages.kind_unknown, { kinds: Object.keys(lookupKindsOffered).join(lookup.shown_separator) }));
   const authentication = {
     ...profile.authentication,
     ...(process.env[environment.tenant_id] ? { tenant_id: process.env[environment.tenant_id] } : {}),
@@ -104,7 +111,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   validated(profileValidator, { authentication });
   const signIn = signInSettings(settings, authentication.mode as ApplicationConfiguration["authentication"]["mode"], apis, authentication.directory_lookup ?? []);
   const toolSchema = await readJson(resourcePath(root, files.tool_schema));
-  if (!isObject(toolSchema)) throw new GatewayError("schema_invalid", "The gateway tool schema is invalid.");
+  if (!isObject(toolSchema)) throw refusal(errors.tool_schema_invalid);
   const dataLocationPath = resolve(home, settings.storage.data_location_file);
   const fromEnvironment = process.env[environment.data_home];
   let chosen: string | undefined;
@@ -126,14 +133,14 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   }
   const dataHome = chosen ? dataRootFor(chosen, settings.data) : undefined;
   const fromPackage = dataHome === undefined ? undefined : relative(root, dataHome);
-  if (fromPackage !== undefined && (fromPackage === "" || (!fromPackage.startsWith(`..${sep}`) && fromPackage !== ".." && !isAbsolute(fromPackage)))) throw new GatewayError("data_directory_invalid", "The data directory must be outside the installed application.");
+  if (fromPackage !== undefined && (fromPackage === "" || (!fromPackage.startsWith(`${fileSettings.parent_segment}${sep}`) && fromPackage !== fileSettings.parent_segment && !isAbsolute(fromPackage)))) throw refusal(errors.data_directory_inside);
   const explicitCorpus: readonly [string | undefined, CorpusSource][] = [[options.corpus_root, "option"], [process.env[environment.corpus_root], "environment"], [profile.corpus_root, "profile"]];
   const chosenCorpus = explicitCorpus.find(([value]) => value);
   const corpusRoot = chosenCorpus === undefined ? (dataHome === undefined ? undefined : join(dataHome, settings.data.corpus_directory)) : resolve(expandHome(chosenCorpus[0]!, settings.cli.home_shorthand));
   const corpusSource: CorpusSource | undefined = chosenCorpus === undefined ? (dataHome === undefined ? undefined : "installed") : chosenCorpus[1];
   const explicitRepository = options.corpus_repository || process.env[environment.corpus_repository] || profile.corpus_repository || undefined;
   const repositoryValue = explicitRepository ?? (settings.corpus.repository || undefined);
-  const corpusRepository = repositoryValue === undefined || /^[a-z][a-z0-9+.-]*:\/\//iu.test(repositoryValue) || /^[^/\\]+@[^/\\]+:/u.test(repositoryValue)
+  const corpusRepository = repositoryValue === undefined || remoteRepositories.some((pattern) => pattern.test(repositoryValue))
     ? repositoryValue : resolve(expandHome(repositoryValue, settings.cli.home_shorthand));
   return {
     package_root: root,
@@ -167,10 +174,10 @@ export async function saveDataLocation(configuration: ApplicationConfiguration, 
 }
 
 export async function saveAuthenticationProfile(configuration: ApplicationConfiguration): Promise<void> {
-  const files = await readJson(resolve(configuration.package_root, "package.json"));
-  if (!isObject(files)) throw new GatewayError("package_invalid", "Application package metadata is invalid.");
+  const files = await readJson(resolve(configuration.package_root, fileSettings.manifest_file));
+  if (!isObject(files)) throw refusal(errors.package_metadata_invalid);
   const resources = files.spotultra;
-  if (!isObject(resources)) throw new GatewayError("package_invalid", "Application resource metadata is invalid.");
+  if (!isObject(resources)) throw refusal(errors.resource_metadata_invalid);
   const validate = validator(await readJson(resourcePath(configuration.package_root, resources.profile_schema)));
   const current = validated<UserProfile>(validate, await optionalProfile(configuration.profile_path, configuration.settings.profile_max_bytes));
   const updated = { ...current, authentication: configuration.authentication };

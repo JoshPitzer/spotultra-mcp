@@ -1,0 +1,8 @@
+{
+  "readiness_cancelled": { "code": "upstream_cancelled", "message": "Private server readiness was cancelled or exceeded its time limit." },
+  "codes": {
+    "data_folder_required": "data_folder_required",
+    "corpus_root_unconfigured": "corpus_root_unconfigured",
+    "corpus_root_missing": "corpus_root_missing"
+  }
+}

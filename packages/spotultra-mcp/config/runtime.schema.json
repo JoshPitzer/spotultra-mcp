@@ -1489,6 +1489,7 @@
         "option_prefix",
         "value_separator",
         "home_shorthand",
+        "token_separator",
         "messages",
         "section_command"
       ],
@@ -1679,6 +1680,10 @@
           "type": "string",
           "minLength": 1
         },
+        "token_separator": {
+          "type": "string",
+          "minLength": 1
+        },
         "messages": {
           "type": "object",
           "additionalProperties": false,
@@ -1753,6 +1758,7 @@
         "separator",
         "pending",
         "server",
+        "program_separator",
         "restart_step",
         "actions",
         "section_unknown",
@@ -1816,6 +1822,10 @@
             }
           }
         },
+        "program_separator": {
+          "type": "string",
+          "minLength": 1
+        },
         "restart_step": {
           "type": "string",
           "minLength": 1
@@ -1874,7 +1884,8 @@
             "parent_label",
             "first_page_label",
             "unknown_topic",
-            "related_heading"
+            "related_heading",
+            "arguments"
           ],
           "properties": {
             "name": {
@@ -1935,6 +1946,24 @@
             "related_heading": {
               "type": "string",
               "minLength": 1
+            },
+            "arguments": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "topic",
+                "topics"
+              ],
+              "properties": {
+                "topic": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "topics": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
             }
           }
         },
@@ -1997,7 +2026,10 @@
         "max_buffer_bytes",
         "ref_config_key",
         "staging_prefix",
+        "staging_bytes",
+        "staging_encoding",
         "max_listed_changes",
+        "commit_short_length",
         "checked_config_key",
         "check_interval_ms",
         "git_environment",
@@ -2033,7 +2065,22 @@
           "type": "string",
           "pattern": "^\\.[a-z][a-z0-9-]*$"
         },
+        "staging_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "staging_encoding": {
+          "type": "string",
+          "enum": [
+            "hex",
+            "base64url"
+          ]
+        },
         "max_listed_changes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "commit_short_length": {
           "type": "integer",
           "minimum": 1
         },
@@ -2149,6 +2196,7 @@
             "not_managed",
             "change_summary",
             "never_checked",
+            "files_separator",
             "reasons",
             "install_steps",
             "status"
@@ -2263,6 +2311,10 @@
               "minLength": 1
             },
             "never_checked": {
+              "type": "string",
+              "minLength": 1
+            },
+            "files_separator": {
               "type": "string",
               "minLength": 1
             },

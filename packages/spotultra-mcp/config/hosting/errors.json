@@ -1,0 +1,11 @@
+{
+  "cancelled": { "code": "private_request_cancelled", "message": "The private request was cancelled." },
+  "host_invalid": { "code": "private_host_invalid", "message": "Private hosting requires an admitted loopback endpoint." },
+  "result_too_large": { "code": "private_result_too_large", "message": "The private server response exceeded its byte limit." },
+  "host_unavailable": { "code": "private_host_unavailable", "message": "The private server did not bind a loopback endpoint." },
+  "shutdown_timeout": { "code": "private_shutdown_timeout", "message": "The private server did not close within its time limit." },
+  "refusals": {
+    "denied": "private_access_denied",
+    "refused": "private_request_refused"
+  }
+}

@@ -1,7 +1,11 @@
 import type { AuthenticationSettings } from "@spotultra/authentication";
 import { GatewayError } from "@spotultra/gateway-core";
 import type { PermissionApi } from "../instructions/permissions.js";
+import { configurationConfig } from "./config.js";
+import { fill } from "./text.js";
 import type { RuntimeSettings, SignInSettings } from "./types.js";
+
+const scopesMissing = configurationConfig.errors.scopes_missing;
 
 export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSettings["sign_in_scopes"]["modes"], apis: readonly PermissionApi[], lookup: readonly string[] = []): SignInSettings {
   const named = settings.sign_in_scopes.modes[mode];
@@ -24,7 +28,7 @@ export function signInSettings(settings: RuntimeSettings, mode: keyof RuntimeSet
     }
     const scopes = api?.scopes[settings.sign_in_scopes.consent];
     if (entry === undefined || scopes === undefined || scopes.length === 0) {
-      throw new GatewayError("package_invalid", `Sign-in scopes are not configured for the authentication resource ${resource}.`);
+      throw new GatewayError(scopesMissing.code, fill(scopesMissing.message, { resource }));
     }
     resources[resource] = { scopes: scopes.map((scope) => `${entry.audience}${settings.sign_in_scopes.separator}${scope}`) };
     if (!consent.has(entry.permissions)) consent.set(entry.permissions, resources[resource].scopes);

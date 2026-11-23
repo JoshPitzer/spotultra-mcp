@@ -3,6 +3,9 @@ import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration, DataState } from "../configuration/types.js";
+import { dataConfig } from "./config.js";
+
+const states = dataConfig.status.states;
 
 export interface DataLocationState {
   readonly state: DataState;
@@ -21,17 +24,17 @@ export function dataSourceLabel(configuration: ApplicationConfiguration): string
 }
 
 export function dataLocationWarning(configuration: ApplicationConfiguration): JsonObject {
-  return { warning: { code: "data_location_invalid", message: fill(configuration.settings.data_messages.record_invalid, { record: configuration.data_location_path }) } };
+  return { warning: { code: dataConfig.errors.codes.location_invalid, message: fill(configuration.settings.data_messages.record_invalid, { record: configuration.data_location_path }) } };
 }
 
 export async function dataLocationState(configuration: ApplicationConfiguration): Promise<DataLocationState> {
   const recorded_in = configuration.data_location_path;
   const root = configuration.data_home;
   const source = dataSourceLabel(configuration);
-  if (root === undefined || source === undefined) return { state: configuration.data_location_invalid ? "record_invalid" : "not_set_up", recorded_in };
+  if (root === undefined || source === undefined) return { state: (configuration.data_location_invalid ? states.record_invalid : states.not_set_up) as DataState, recorded_in };
   const present = await stat(root).then((status) => status.isDirectory(), () => false);
-  if (!present) return { state: configuration.data_source === "record" ? "missing" : "not_created", data_root: root, source, recorded_in };
-  return { state: "ready", data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), files: join(root, configuration.settings.data.files_directory), source, recorded_in };
+  if (!present) return { state: (configuration.data_source === "record" ? states.missing : states.not_created) as DataState, data_root: root, source, recorded_in };
+  return { state: states.ready as DataState, data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), files: join(root, configuration.settings.data.files_directory), source, recorded_in };
 }
 
 function placeholders(location: DataLocationState): Readonly<Record<string, string>> {
@@ -50,7 +53,7 @@ export function downloadsNotice(configuration: ApplicationConfiguration, locatio
 
 export function dataStatus(configuration: ApplicationConfiguration, location: DataLocationState): JsonObject {
   const messages = configuration.settings.data_messages;
-  const template = location.state === "record_invalid" ? messages.record_invalid : messages.status[location.state];
+  const template = location.state === states.record_invalid ? messages.record_invalid : messages.status[location.state as Exclude<DataState, "record_invalid">];
   return {
     state: location.state,
     ...(location.data_root === undefined ? {} : { data_root: location.data_root }),

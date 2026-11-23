@@ -1,0 +1,29 @@
+{
+  "code_prefix": "corpus_",
+  "states": {
+    "installed": "installed",
+    "updated": "updated",
+    "current": "current",
+    "left_alone": "left_alone",
+    "not_installed": "not_installed",
+    "not_managed": "not_managed",
+    "up_to_date": "up_to_date",
+    "update_available": "update_available",
+    "failed": "failed",
+    "ready": "ready",
+    "missing": "missing",
+    "invalid": "invalid",
+    "plans_unavailable": "plans_unavailable",
+    "git_unavailable": "git_unavailable"
+  },
+  "blocked": {
+    "local_changes": "local_changes",
+    "local_commits": "local_commits"
+  },
+  "reasons": {
+    "access": "access",
+    "network": "network",
+    "timeout": "timeout",
+    "other": "other"
+  }
+}

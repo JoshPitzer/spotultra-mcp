@@ -2,7 +2,15 @@ import { access, constants, lstat, mkdir, readlink, realpath, stat } from "node:
 import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
+import { configurationConfig } from "../configuration/config.js";
 import type { DataMessages } from "../configuration/types.js";
+import { dataConfig } from "./config.js";
+
+const { errors, setup } = dataConfig;
+const fileSettings = configurationConfig.files;
+const segmentPattern = new RegExp(setup.segment.pattern.source, setup.segment.pattern.flags);
+const serverIdPattern = new RegExp(setup.server_id.pattern.source, setup.server_id.pattern.flags);
+const corpusDirectoryPattern = new RegExp(setup.corpus_directory_pattern.source, setup.corpus_directory_pattern.flags);
 
 export interface DataLayoutSettings {
   readonly directory: string;
@@ -44,25 +52,25 @@ function errorCode(error: unknown, code: string): boolean {
 }
 
 function segment(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(value) && value !== "." && value !== "..";
+  return typeof value === "string" && value.length <= setup.segment.max_chars && segmentPattern.test(value) && value !== fileSettings.current_segment && value !== fileSettings.parent_segment;
 }
 
 function serverId(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 64 && /^[a-z0-9][a-z0-9-]*$/u.test(value);
+  return typeof value === "string" && value.length <= setup.server_id.max_chars && serverIdPattern.test(value);
 }
 
 function checkSettings(settings: DataLayoutSettings): void {
   const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory, settings.catalog_directory, settings.runs_directory];
   const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory, settings.catalog_directory, settings.runs_directory];
-  const corpus = typeof settings.corpus_directory === "string" && /^_?[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(settings.corpus_directory);
+  const corpus = typeof settings.corpus_directory === "string" && corpusDirectoryPattern.test(settings.corpus_directory);
   if (!names.every(segment) || !corpus || new Set(top).size !== top.length) {
-    refuse("data_configuration_invalid", "The data-directory layout is invalid.");
+    refuse(errors.layout_invalid.code, errors.layout_invalid.message);
   }
 }
 
 function absolute(value: string): string {
   if (!isAbsolute(value) || value.trim() !== value || resolve(value) === parse(value).root) {
-    refuse("data_path_invalid", "A data-directory path must be an explicit absolute directory.");
+    refuse(errors.path_invalid.code, errors.path_invalid.message);
   }
   return resolve(value);
 }
@@ -73,13 +81,13 @@ export function dataRootFor(chosen: string, settings: DataLayoutSettings): strin
 }
 
 export function dataHomeRequired(messages: DataMessages): GatewayError {
-  return new GatewayError("data_home_required", messages.home_required);
+  return new GatewayError(errors.codes.home_required, messages.home_required);
 }
 
 export function serverDataPaths(root: string, id: string, settings: DataLayoutSettings): ServerDataPaths {
   checkSettings(settings);
   const directory = absolute(root);
-  if (!serverId(id)) refuse("data_namespace_invalid", "A server data namespace is invalid.");
+  if (!serverId(id)) refuse(errors.namespace_invalid.code, errors.namespace_invalid.message);
   return {
     user: join(directory, settings.user_directory, settings.servers_directory, id),
     downloads: join(directory, settings.downloads_directory),
@@ -94,7 +102,7 @@ export async function availableDataPaths(root: string | undefined, id: string, s
   if (root === undefined) return undefined;
   const paths = serverDataPaths(root, id, settings);
   try { return (await stat(root)).isDirectory() ? paths : undefined; }
-  catch (error) { if (errorCode(error, "ENOENT")) return undefined; throw error; }
+  catch (error) { if (errorCode(error, fileSettings.missing_error)) return undefined; throw error; }
 }
 
 async function existingEntry(path: string): Promise<string> {
@@ -113,21 +121,21 @@ async function existingEntry(path: string): Promise<string> {
 
 async function failure(error: unknown, path: string, messages: DataMessages, source: string): Promise<GatewayError> {
   const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "";
-  if (code === "ENOTDIR" || code === "EEXIST") {
+  if (setup.entry_in_the_way_errors.includes(code)) {
     const entry = await existingEntry(path);
     const target = await readlink(entry).then((link) => resolve(dirname(entry), link), () => undefined);
     if (target !== undefined && !(await stat(entry).then(() => true, () => false))) {
-      return new GatewayError("data_path_broken_link", fill(messages.broken_link, { path: entry, target, source }));
+      return new GatewayError(errors.codes.broken_link, fill(messages.broken_link, { path: entry, target, source }));
     }
-    return new GatewayError("data_path_not_directory", fill(messages.not_directory, { path: entry, source }));
+    return new GatewayError(errors.codes.not_directory, fill(messages.not_directory, { path: entry, source }));
   }
   const failed = error instanceof Error && "path" in error && typeof error.path === "string" ? error.path : path;
-  return new GatewayError("data_setup_failed", fill(messages.failed, { path: failed, reason: messages.reasons[code] ?? (code || String(error)) }));
+  return new GatewayError(errors.codes.setup_failed, fill(messages.failed, { path: failed, reason: messages.reasons[code] ?? (code || String(error)) }));
 }
 
 async function directory(path: string, messages: DataMessages, source: string): Promise<string> {
   try {
-    await mkdir(path, { recursive: true, mode: 0o700 });
+    await mkdir(path, { recursive: true, mode: fileSettings.private_directory_mode });
     await access(path, constants.W_OK);
     return await realpath(path);
   } catch (error) {
@@ -147,5 +155,5 @@ export async function setupDataDirectory(input: { readonly root: string; readonl
   const catalog = join(root, input.settings.catalog_directory);
   const runs = join(root, input.settings.runs_directory);
   for (const path of [...paths.map((server) => server.user), downloads, files, catalog, runs]) await directory(path, input.messages, input.source);
-  return { data_root: root, downloads, files, state: "ready", created, servers: [...input.servers].sort() };
+  return { data_root: root, downloads, files, state: dataConfig.status.states.ready as DataSetupReport["state"], created, servers: [...input.servers].sort() };
 }

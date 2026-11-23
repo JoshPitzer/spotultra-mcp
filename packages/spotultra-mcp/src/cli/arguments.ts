@@ -1,6 +1,7 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ValueOption } from "../configuration/types.js";
+import { cliConfig } from "./config.js";
 
 export interface Arguments {
   readonly command: CommandName | "serve";
@@ -12,7 +13,7 @@ export interface Arguments {
 }
 
 function invalid(message: string, token = ""): never {
-  throw new GatewayError("cli_argument_invalid", fill(message, { token }));
+  throw new GatewayError(cliConfig.errors.argument_invalid, fill(message, { token }));
 }
 
 function commandFor(positional: readonly string[], cli: CliSettings): CommandName | "serve" {
@@ -29,7 +30,7 @@ function commandFor(positional: readonly string[], cli: CliSettings): CommandNam
     }
     best = Math.max(best, matched);
   }
-  return invalid(cli.messages.unknown_command, positional.slice(0, best + 1).join(" "));
+  return invalid(cli.messages.unknown_command, positional.slice(0, best + 1).join(cli.token_separator));
 }
 
 export function parseArguments(values: readonly string[], cli: CliSettings): Arguments {

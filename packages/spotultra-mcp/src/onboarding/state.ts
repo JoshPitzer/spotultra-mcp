@@ -6,12 +6,16 @@ import { dataLocationState, dataStatus, type DataLocationState } from "../data/s
 import { corpusStatus, type CorpusInspector } from "../data/corpus.js";
 import { programFor } from "../instructions/pages.js";
 import { cliInstallStatus } from "../data/cli-install.js";
+import { dataConfig } from "../data/config.js";
+import { onboardingConfig } from "./config.js";
+
+const steps = onboardingConfig.steps;
 
 export function onboardingPending(location: DataLocationState, signIn: JsonObject): readonly OnboardingStep[] {
   const pending: OnboardingStep[] = [];
-  if (location.state !== "ready") pending.push("data");
-  if (signIn.configured !== true) pending.push("sign_in");
-  else if (signIn.account_selected !== true) pending.push("account");
+  if (location.state !== dataConfig.status.states.ready) pending.push(steps.data as OnboardingStep);
+  if (signIn.configured !== true) pending.push(steps.sign_in as OnboardingStep);
+  else if (signIn.account_selected !== true) pending.push(steps.account as OnboardingStep);
   return pending;
 }
 
@@ -58,7 +62,7 @@ export function directoryLookup(configuration: ApplicationConfiguration, signIn:
   const kinds = Object.fromEntries(Object.entries(configuration.lookup_kinds).map(([kind, scopes]) => [kind, chosen.includes(kind) && scopes.every((scope) => held.has(scope.toLowerCase()))]));
   const enabled = Object.keys(kinds).filter((kind) => kinds[kind]);
   const shown = (names: readonly string[]): string => names.length ? names.join(settings.shown_separator) : settings.messages.nothing_granted;
-  const message = configuration.authentication.mode !== "own-app" ? settings.messages.mode_unsupported
+  const message = configuration.authentication.mode !== onboardingConfig.lookup_mode ? settings.messages.mode_unsupported
     : chosen.length === 0 ? fill(settings.messages.not_chosen, { program })
       : enabled.length === chosen.length ? fill(settings.messages.enabled, { enabled: shown(enabled) })
         : fill(settings.messages.not_granted, { chosen: shown(chosen), enabled: shown(enabled), program });
@@ -119,7 +123,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     ...(signIn.account?.username ? { account: signIn.account.username } : {}),
     ...(chosen.tenant_id === undefined ? {} : { tenant_id: chosen.tenant_id }),
     ...(chosen.client_id === undefined ? {} : { client_id: chosen.client_id }),
-    ...(onboarding.pending.includes("sign_in") ? {} : { sign_in_option: chosen.mode }),
+    ...(onboarding.pending.includes(steps.sign_in as OnboardingStep) ? {} : { sign_in_option: chosen.mode }),
     data_state: data.state,
     downloads: data.downloads ?? null,
     files_to_send: data.files ?? null,

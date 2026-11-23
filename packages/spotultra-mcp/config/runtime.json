@@ -45,7 +45,11 @@
       "parent_label": "Up one level:",
       "first_page_label": "the first page (no topic)",
       "unknown_topic": "There is no instruction topic named '{topic}'. Topic names come only from pages already read; call spotultra_instructions with no topic for the first page.",
-      "related_heading": "Related topics"
+      "related_heading": "Related topics",
+      "arguments": {
+        "topic": "topic",
+        "topics": "topics"
+      }
     },
     "status": {
       "name": "spotultra_status",
@@ -327,6 +331,7 @@
       "name": "spotultra",
       "command": "node"
     },
+    "program_separator": " ",
     "restart_step": "restart",
     "actions": {
       "data": "Ask the user where the spotultra-data folder should live (a parent folder; there is no default), then run {program} setup --data-home <parent-folder>.",
@@ -471,6 +476,7 @@
     "option_prefix": "-",
     "value_separator": "=",
     "home_shorthand": "~",
+    "token_separator": " ",
     "messages": {
       "unknown_command": "Unknown command '{token}'. Run npx spotultra-mcp help to list the commands.",
       "unexpected_argument": "Unexpected argument '{token}'. Run npx spotultra-mcp help for usage.",
@@ -492,7 +498,10 @@
     "max_buffer_bytes": 16777216,
     "ref_config_key": "spotultra.ref",
     "staging_prefix": ".operations-",
+    "staging_bytes": 6,
+    "staging_encoding": "hex",
     "max_listed_changes": 20,
+    "commit_short_length": 12,
     "checked_config_key": "spotultra.checked",
     "check_interval_ms": 604800000,
     "git_environment": {
@@ -568,6 +577,7 @@
       "not_managed": "The corpus in use, {path}, comes from {source}, not from setup, so it is not checked or updated here.",
       "change_summary": "{added} operations added, {removed} removed, {changed} changed and {retired} retired by Microsoft ({operations_before} before, {operations_after} after)",
       "never_checked": "never",
+      "files_separator": ", ",
       "reasons": {
         "access": "The repository needs git credentials that this machine does not have for it, or it does not exist; GitHub answers both the same way. Setup never asks for credentials: sign git on this machine in to an account that can read the repository (for example through a git credential helper), or ask the corpus owner for access.",
         "network": "This machine could not reach it over the network: check the internet connection, proxy and firewall.",

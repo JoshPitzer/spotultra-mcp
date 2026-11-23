@@ -1,0 +1,30 @@
+{
+  "too_large": { "code": "configuration_too_large", "message": "The configuration file exceeds its configured byte limit." },
+  "json_unreadable": { "code": "configuration_invalid", "message": "A configuration file could not be read as valid UTF-8 JSON." },
+  "resource_unreadable": { "code": "package_invalid", "message": "A shipped resource could not be read." },
+  "manifest_invalid": { "code": "package_invalid", "message": "The application package metadata is invalid." },
+  "manifest_missing": { "code": "package_missing", "message": "Application package metadata was not found." },
+  "resource_path_invalid": { "code": "package_invalid", "message": "A resource path is invalid." },
+  "resource_outside": { "code": "package_invalid", "message": "A resource is outside its package." },
+  "schema_invalid": { "code": "schema_invalid", "message": "A maintained configuration schema is invalid." },
+  "schema_mismatch": { "code": "configuration_invalid", "message": "Configuration does not match its declared schema." },
+  "resources_undeclared": { "code": "package_invalid", "message": "Application metadata is missing its resource declarations." },
+  "topics_repeated": { "code": "package_invalid", "message": "Instruction topics must be unique." },
+  "topic_without_parent": { "code": "package_invalid", "message": "An instruction topic has no parent topic." },
+  "related_unknown": { "code": "package_invalid", "message": "An instruction topic names an unknown related topic." },
+  "platform_unsupported": { "code": "platform_unsupported", "message": "This platform has no configured protected-storage layout." },
+  "storage_unavailable": { "code": "storage_unavailable", "message": "The platform user-data directory is unavailable." },
+  "tool_schema_invalid": { "code": "schema_invalid", "message": "The gateway tool schema is invalid." },
+  "data_directory_inside": { "code": "data_directory_invalid", "message": "The data directory must be outside the installed application." },
+  "package_metadata_invalid": { "code": "package_invalid", "message": "Application package metadata is invalid." },
+  "resource_metadata_invalid": { "code": "package_invalid", "message": "Application resource metadata is invalid." },
+  "scopes_missing": { "code": "package_invalid", "message": "Sign-in scopes are not configured for the authentication resource {resource}." },
+  "endpoint_invalid": { "code": "upstream_definition_invalid", "message": "An upstream endpoint is invalid." },
+  "endpoint_refused": { "code": "upstream_endpoint_refused", "message": "An upstream endpoint does not match the maintained Microsoft resource policy." },
+  "context_mismatch": { "code": "upstream_definition_invalid", "message": "Upstream context fields do not match the endpoint template." },
+  "id_repeated": { "code": "upstream_id_conflict", "message": "An upstream identifier is declared more than once." },
+  "disabled_unknown": { "code": "upstream_unknown", "message": "A disabled upstream identifier is not registered." },
+  "codes": {
+    "setup_section_unknown": "setup_section_unknown"
+  }
+}

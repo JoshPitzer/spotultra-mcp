@@ -1,0 +1,8 @@
+{
+  "steps": {
+    "data": "data",
+    "sign_in": "sign_in",
+    "account": "account"
+  },
+  "lookup_mode": "own-app"
+}

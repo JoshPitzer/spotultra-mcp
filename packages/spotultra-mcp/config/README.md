@@ -10,4 +10,6 @@ Each setting must have one documented owner and purpose. Components must consume
 
 `instructions/` owns the layered guidance on the upstream servers served by `spotultra_instructions`; `setup/` owns the setup guidance printed by `npx spotultra-mcp onboarding`. Each has an `index.json` listing its topics by `name` and `description`, validated by `instructions.schema.json`; a topic's page is `<name>.md` beside the index and the first page is `index.md`. `tools` and `onboarding` in `runtime.json` own the two guidance tools' definitions, labels and status messages, including the instructions tool's `input_schema` and its limit on `topics` (`maxItems`); the allowed values of `topic` are added from `instructions/index.json` when the tool is registered. See [client agent guidance](../../../docs/development/client-agent-onboarding.md).
 
+The folders named for a source folder (`cli/`, `composition/`, `configuration/`, `data/`, `hosting/`, `onboarding/`, `server/`) hold that folder's own values that are not deployment settings, compiled into the build and read through the folder's `config.ts`; `runtime.json` keeps what a deployment may set.
+
 Keep credentials, tokens, user-specific settings, and runtime state outside tracked configuration. See [data and configuration ownership](../../../docs/architecture/data-and-configuration.md).

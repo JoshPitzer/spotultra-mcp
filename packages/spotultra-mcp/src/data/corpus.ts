@@ -4,7 +4,14 @@ import { realpath, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
+import { configurationConfig } from "../configuration/config.js";
 import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep, CorpusWayForward } from "../configuration/types.js";
+import { dataConfig } from "./config.js";
+
+const { corpus: corpusCodes, git: gitArguments } = dataConfig;
+const states = corpusCodes.states;
+const unsafeValue = new RegExp(gitArguments.unsafe_value.source, gitArguments.unsafe_value.flags);
+const directoryOption = gitArguments.directory_option;
 
 export interface CorpusInspection {
   readonly valid: boolean;
@@ -81,7 +88,7 @@ function git(settings: CorpusSettings, args: readonly string[]): Promise<string>
       env: { ...process.env, ...settings.git_environment },
     }, (error, stdout, stderr) => {
       if (error === null) { resolve(stdout.trimEnd()); return; }
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") { reject(new GitUnavailable(error.message)); return; }
+      if ((error as NodeJS.ErrnoException).code === configurationConfig.files.missing_error) { reject(new GitUnavailable(error.message)); return; }
       const output = String(stderr).trim() || error.message;
       if (settings.failure_output.git_missing.some((text) => output.includes(text))) { reject(new GitUnavailable(lastLine(output))); return; }
       reject(new GitFailure(output, error.killed === true && typeof (error as NodeJS.ErrnoException).code !== "string"));
@@ -90,7 +97,7 @@ function git(settings: CorpusSettings, args: readonly string[]): Promise<string>
 }
 
 function lastLine(output: string): string {
-  return output.split("\n").map((line) => line.trim()).filter((line) => line.length > 0).at(-1) ?? output;
+  return output.split(gitArguments.line_separator).map((line) => line.trim()).filter((line) => line.length > 0).at(-1) ?? output;
 }
 
 async function present(path: string): Promise<boolean> {
@@ -102,11 +109,15 @@ function message(settings: CorpusSettings, key: CorpusMessage, values: Values): 
 }
 
 function refused(settings: CorpusSettings, code: CorpusMessage, values: Values, details: JsonObject = {}): CorpusRefusal {
-  return new CorpusRefusal(`corpus_${code}`, message(settings, code, values), details);
+  return new CorpusRefusal(codeOf(code), message(settings, code, values), details);
+}
+
+function codeOf(key: CorpusMessage): string {
+  return `${corpusCodes.code_prefix}${key}`;
 }
 
 function unsafe(value: string | undefined): boolean {
-  return value !== undefined && (value.startsWith("-") || /[\s\0]/u.test(value));
+  return value !== undefined && (value.startsWith(gitArguments.option_prefix) || unsafeValue.test(value));
 }
 
 function orEmpty(pending: Promise<string>): Promise<string> {
@@ -116,21 +127,21 @@ function orEmpty(pending: Promise<string>): Promise<string> {
   });
 }
 
-function short(commit: string): string {
-  return commit.slice(0, 12);
+function short(settings: CorpusSettings, commit: string): string {
+  return commit.slice(0, settings.commit_short_length);
 }
 
 function readerAt(settings: CorpusSettings, directory: string, commit: string): (path: string) => Promise<string> {
-  return (path) => git(settings, ["-C", directory, "show", `${commit}:${path}`]);
+  return (path) => git(settings, [directoryOption, directory, gitArguments.show, `${commit}${gitArguments.object_separator}${path}`]);
 }
 
 async function recordCheck(settings: CorpusSettings, directory: string): Promise<void> {
-  await git(settings, ["-C", directory, "config", settings.checked_config_key, new Date().toISOString()]);
+  await git(settings, [directoryOption, directory, gitArguments.config, settings.checked_config_key, new Date().toISOString()]);
 }
 
 async function changeBetween(settings: CorpusSettings, inspector: CorpusInspector, directory: string, previous: string, after: CorpusRevision, commit: string): Promise<JsonObject> {
   const before = await inspector.revision(readerAt(settings, directory, previous));
-  const paths = (await git(settings, ["-C", directory, "diff", "--name-only", "--no-renames", "-z", previous, commit])).split("\0").filter((path) => path.length > 0);
+  const paths = (await git(settings, [directoryOption, directory, ...gitArguments.changed_paths, previous, commit])).split(gitArguments.path_separator).filter((path) => path.length > 0);
   const change = inspector.change(before, after, paths);
   const limit = settings.max_listed_changes;
   return {
@@ -151,32 +162,32 @@ function describeChange(settings: CorpusSettings, changes: JsonObject): string {
 function retrieval(settings: CorpusSettings, code: "retrieve_failed" | "fetch_failed" | "check_failed", values: Values, error: unknown): CorpusRefusal {
   if (error instanceof GitUnavailable || !(error instanceof GitFailure)) throw error;
   const reasons = settings.messages.reasons;
-  const kind = (["access", "network"] as const).find((name) => settings.failure_output[name].some((text) => error.output.includes(text)));
+  const kind = ([corpusCodes.reasons.access, corpusCodes.reasons.network] as ("access" | "network")[]).find((name) => settings.failure_output[name].some((text) => error.output.includes(text)));
   const reason = error.timed_out ? fill(reasons.timeout, { seconds: String(Math.round(settings.timeout_ms / 1000)) })
     : kind === undefined ? fill(reasons.other, { output: lastLine(error.output) }) : reasons[kind];
-  return refused(settings, code, { ...values, reason }, { reason: error.timed_out ? "timeout" : kind ?? "other", git_output: error.output });
+  return refused(settings, code, { ...values, reason }, { reason: error.timed_out ? corpusCodes.reasons.timeout : kind ?? corpusCodes.reasons.other, git_output: error.output });
 }
 
 async function resolveRef(settings: CorpusSettings, directory: string, values: Values, ref: string | undefined): Promise<{ readonly label: string; readonly commit: string }> {
   if (ref === undefined) {
-    const head = await git(settings, ["-C", directory, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).catch(() => "");
-    const label = head.startsWith("origin/") ? head.slice("origin/".length) : head;
-    if (!label) throw refused(settings, "ref_unknown", { ...values, ref: "HEAD" });
-    return { label, commit: await git(settings, ["-C", directory, "rev-parse", "--verify", "--quiet", `refs/remotes/origin/${label}^{commit}`]) };
+    const head = await git(settings, [directoryOption, directory, ...gitArguments.origin_head]).catch(() => "");
+    const label = head.startsWith(gitArguments.origin_prefix) ? head.slice(gitArguments.origin_prefix.length) : head;
+    if (!label) throw refused(settings, "ref_unknown", { ...values, ref: gitArguments.head });
+    return { label, commit: await git(settings, [directoryOption, directory, ...gitArguments.verify, `${gitArguments.remote_ref_prefix}${label}${gitArguments.commit_suffix}`]) };
   }
-  for (const candidate of [`refs/remotes/origin/${ref}^{commit}`, `refs/tags/${ref}^{commit}`, `${ref}^{commit}`]) {
-    const commit = await git(settings, ["-C", directory, "rev-parse", "--verify", "--quiet", candidate]).catch(() => "");
+  for (const candidate of [`${gitArguments.remote_ref_prefix}${ref}${gitArguments.commit_suffix}`, `${gitArguments.tag_ref_prefix}${ref}${gitArguments.commit_suffix}`, `${ref}${gitArguments.commit_suffix}`]) {
+    const commit = await git(settings, [directoryOption, directory, ...gitArguments.verify, candidate]).catch(() => "");
     if (commit) return { label: ref, commit };
   }
   throw refused(settings, "ref_unknown", { ...values, ref });
 }
 
 async function sparse(settings: CorpusSettings, directory: string, paths: readonly string[]): Promise<void> {
-  await git(settings, ["-C", directory, "sparse-checkout", "set", "--no-cone", ...paths.map((path) => `/${path}`)]);
+  await git(settings, [directoryOption, directory, ...gitArguments.sparse, ...paths.map((path) => `${gitArguments.sparse_root}${path}`)]);
 }
 
 async function checkout(settings: CorpusSettings, inspector: CorpusInspector, directory: string, commit: string): Promise<void> {
-  await git(settings, ["-C", directory, "checkout", "--quiet", "--detach", commit]);
+  await git(settings, [directoryOption, directory, ...gitArguments.checkout, commit]);
   let paths: readonly string[];
   try { paths = await inspector.content(directory); }
   catch (error) { throw new ContentUnreadable(error instanceof Error ? error.message : String(error)); }
@@ -196,22 +207,22 @@ async function usable(settings: CorpusSettings, inspector: CorpusInspector, dire
 async function install(input: CorpusSetupInput, target: string, repository: string, base: Values): Promise<JsonObject> {
   const { settings, inspector } = input;
   const values = { ...base, repository };
-  const staging = join(input.data_root, settings.staging_prefix + randomBytes(6).toString("hex"));
+  const staging = join(input.data_root, settings.staging_prefix + randomBytes(settings.staging_bytes).toString(settings.staging_encoding as BufferEncoding));
   try {
-    try { await git(settings, ["clone", "--no-checkout", "--quiet", "--", repository, staging]); }
+    try { await git(settings, [...gitArguments.clone, repository, staging]); }
     catch (error) { throw retrieval(settings, "retrieve_failed", values, error); }
-    if (!await git(settings, ["-C", staging, "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes", "refs/tags"])) throw refused(settings, "empty", values);
+    if (!await git(settings, [directoryOption, staging, ...gitArguments.any_ref])) throw refused(settings, "empty", values);
     await sparse(settings, staging, [inspector.index_file]);
     const { label, commit } = await resolveRef(settings, staging, values, input.ref);
     const revision = await inspector.revision(readerAt(settings, staging, commit));
     const problem = await usable(settings, inspector, staging, commit);
-    if (problem !== undefined) throw refused(settings, "invalid", { ...values, commit: short(commit), reason: problem });
-    await git(settings, ["-C", staging, "config", settings.ref_config_key, label]);
+    if (problem !== undefined) throw refused(settings, "invalid", { ...values, commit: short(settings, commit), reason: problem });
+    await git(settings, [directoryOption, staging, gitArguments.config, settings.ref_config_key, label]);
     await recordCheck(settings, staging);
     await rename(staging, target);
     return {
-      state: "installed", repository, ref: label, commit, operations: revision.operations.length,
-      message: message(settings, "installed", { ...values, commit: short(commit), operations: String(revision.operations.length) }),
+      state: states.installed, repository, ref: label, commit, operations: revision.operations.length,
+      message: message(settings, "installed", { ...values, commit: short(settings, commit), operations: String(revision.operations.length) }),
     };
   } finally {
     await rm(staging, { recursive: true, force: true });
@@ -225,65 +236,67 @@ interface Managed {
   readonly changes: readonly string[];
 }
 
+type Blocked = NonNullable<Managed["blocked"]>;
+
 async function managed(settings: CorpusSettings, target: string, base: Values, explicit?: string): Promise<Managed> {
-  const top = await orEmpty(git(settings, ["-C", target, "rev-parse", "--show-toplevel"]));
+  const top = await orEmpty(git(settings, [directoryOption, target, ...gitArguments.top_level]));
   if (!top || await realpath(top).catch(() => top) !== await realpath(target)) throw refused(settings, "not_repository", base);
-  const origin = await orEmpty(git(settings, ["-C", target, "config", "--get", "remote.origin.url"]));
+  const origin = await orEmpty(git(settings, [directoryOption, target, gitArguments.config, gitArguments.config_get, gitArguments.origin_url]));
   if (!origin) throw refused(settings, "not_repository", base);
   const repository = explicit ?? origin;
   if (origin !== repository) throw refused(settings, "foreign_origin", { ...base, repository, origin });
-  const changes = (await git(settings, ["-C", target, "status", "--porcelain", "--untracked-files=all"])).split("\n").filter((line) => line.length > 0).map((line) => line.slice(3));
-  const previous = await git(settings, ["-C", target, "rev-parse", "HEAD"]);
-  if (changes.length) return { repository, previous, blocked: "local_changes", changes };
-  if (Number(await git(settings, ["-C", target, "rev-list", "--count", "HEAD", "--not", "--remotes"])) > 0) return { repository, previous, blocked: "local_commits", changes };
+  const changes = (await git(settings, [directoryOption, target, ...gitArguments.status])).split(gitArguments.line_separator).filter((line) => line.length > 0).map((line) => line.slice(gitArguments.status_prefix_chars));
+  const previous = await git(settings, [directoryOption, target, ...gitArguments.head_commit]);
+  if (changes.length) return { repository, previous, blocked: corpusCodes.blocked.local_changes as Blocked, changes };
+  if (Number(await git(settings, [directoryOption, target, ...gitArguments.unpushed_count])) > 0) return { repository, previous, blocked: corpusCodes.blocked.local_commits as Blocked, changes };
   return { repository, previous, changes };
 }
 
 function blockedRefusal(settings: CorpusSettings, state: Managed, values: Values): CorpusRefusal {
-  if (state.blocked === "local_changes") {
+  if (state.blocked === corpusCodes.blocked.local_changes) {
     const files = state.changes.slice(0, settings.max_listed_changes);
-    return refused(settings, "local_changes", { ...values, files: files.join(", ") }, { files, changed: state.changes.length });
+    return refused(settings, "local_changes", { ...values, files: files.join(settings.messages.files_separator) }, { files, changed: state.changes.length });
   }
   return refused(settings, "local_commits", values);
 }
 
 async function fetched(settings: CorpusSettings, target: string, values: Values, code: "fetch_failed" | "check_failed", ref: string | undefined): Promise<{ readonly label: string; readonly commit: string }> {
-  try { await git(settings, ["-C", target, "fetch", "--quiet", "--tags", "origin"]); }
+  try { await git(settings, [directoryOption, target, ...gitArguments.fetch]); }
   catch (error) { throw retrieval(settings, code, values, error); }
   await recordCheck(settings, target);
-  const stored = await git(settings, ["-C", target, "config", "--get", settings.ref_config_key]).catch(() => "");
+  const stored = await git(settings, [directoryOption, target, gitArguments.config, gitArguments.config_get, settings.ref_config_key]).catch(() => "");
   return resolveRef(settings, target, values, ref ?? (stored || undefined));
 }
 
 async function update(input: CorpusSetupInput, target: string, base: Values): Promise<JsonObject> {
   const { settings, inspector } = input;
   const state = await managed(settings, target, base, input.repository_explicit ? input.repository : undefined);
-  const values = { ...base, repository: state.repository, commit: short(state.previous) };
+  const values = { ...base, repository: state.repository, commit: short(settings, state.previous) };
   if (state.blocked !== undefined) throw blockedRefusal(settings, state, values);
   const { previous, repository } = state;
   const { label, commit } = await fetched(settings, target, values, "fetch_failed", input.ref);
   if (commit === previous) {
-    await git(settings, ["-C", target, "config", settings.ref_config_key, label]);
-    return { state: "current", repository, ref: label, commit, message: message(settings, "current", { ...values, commit: short(commit) }) };
+    await git(settings, [directoryOption, target, gitArguments.config, settings.ref_config_key, label]);
+    return { state: states.current, repository, ref: label, commit, message: message(settings, "current", { ...values, commit: short(settings, commit) }) };
   }
   const after = await inspector.revision(readerAt(settings, target, commit));
   const changes = await changeBetween(settings, inspector, target, previous, after, commit);
   const problem = await usable(settings, inspector, target, commit);
   if (problem !== undefined) {
     await checkout(settings, inspector, target, previous);
-    throw refused(settings, "update_invalid", { ...values, commit: short(commit), previous: short(previous), reason: problem });
+    throw refused(settings, "update_invalid", { ...values, commit: short(settings, commit), previous: short(settings, previous), reason: problem });
   }
-  await git(settings, ["-C", target, "config", settings.ref_config_key, label]);
+  await git(settings, [directoryOption, target, gitArguments.config, settings.ref_config_key, label]);
   return {
-    state: "updated", repository, ref: label, commit, previous, changes,
-    message: message(settings, "updated", { ...values, previous: short(previous), commit: short(commit), summary: describeChange(settings, changes) }),
+    state: states.updated, repository, ref: label, commit, previous, changes,
+    message: message(settings, "updated", { ...values, previous: short(settings, previous), commit: short(settings, commit), summary: describeChange(settings, changes) }),
   };
 }
 
 function failure(settings: CorpusSettings, error: unknown, base: Values, target: string): JsonObject {
-  if (error instanceof GitUnavailable) return { state: "failed", path: target, error: { code: "corpus_git_unavailable", message: message(settings, "git_unavailable", { ...base, reason: error.message }) } };
-  if (error instanceof CorpusRefusal) return { state: "failed", path: target, error: { code: error.code, message: error.message, ...error.details } };
-  if (error instanceof GitFailure) return { state: "failed", path: target, error: { code: "corpus_git_failed", message: message(settings, "git_failed", { ...base, output: lastLine(error.output) }), git_output: error.output } };
+  if (error instanceof GitUnavailable) return { state: states.failed, path: target, error: { code: codeOf("git_unavailable"), message: message(settings, "git_unavailable", { ...base, reason: error.message }) } };
+  if (error instanceof CorpusRefusal) return { state: states.failed, path: target, error: { code: error.code, message: error.message, ...error.details } };
+  if (error instanceof GitFailure) return { state: states.failed, path: target, error: { code: codeOf("git_failed"), message: message(settings, "git_failed", { ...base, output: lastLine(error.output) }), git_output: error.output } };
   throw error;
 }
 
@@ -292,8 +305,8 @@ function installedTarget(input: CorpusMaintenanceInput): { readonly target?: str
   const settings = configuration.settings.corpus;
   const target = configuration.corpus_root;
   const base: Values = { program, data_root: configuration.data_home ?? settings.messages.placeholder_data_home, path: target ?? "" };
-  if (target === undefined || configuration.corpus_source === undefined) return { base, reply: { state: "not_installed", path: null, message: corpusInstallStep(configuration, program) } };
-  if (configuration.corpus_source !== "installed") return { base, reply: { state: "not_managed", path: target, message: message(settings, "not_managed", { ...base, source: settings.sources[configuration.corpus_source] }) } };
+  if (target === undefined || configuration.corpus_source === undefined) return { base, reply: { state: states.not_installed, path: null, message: corpusInstallStep(configuration, program) } };
+  if (configuration.corpus_source !== "installed") return { base, reply: { state: states.not_managed, path: target, message: message(settings, "not_managed", { ...base, source: settings.sources[configuration.corpus_source] }) } };
   return { target, base };
 }
 
@@ -301,21 +314,21 @@ export async function checkCorpus(input: CorpusMaintenanceInput): Promise<JsonOb
   const settings = input.configuration.settings.corpus;
   const { target, base, reply } = installedTarget(input);
   if (target === undefined) return reply!;
-  if (!await present(target)) return { state: "not_installed", path: target, message: corpusInstallStep(input.configuration, input.program) };
+  if (!await present(target)) return { state: states.not_installed, path: target, message: corpusInstallStep(input.configuration, input.program) };
   try {
     const state = await managed(settings, target, base);
-    const values = { ...base, repository: state.repository, previous: short(state.previous) };
+    const values = { ...base, repository: state.repository, previous: short(settings, state.previous) };
     const { label, commit } = await fetched(settings, target, values, "check_failed", undefined);
     const common = { path: target, repository: state.repository, ref: label, installed: state.previous, available: commit };
-    if (commit === state.previous) return { state: "up_to_date", ...common, message: message(settings, "up_to_date", { ...values, ref: label, commit: short(commit) }) };
-    const available = { ...values, ref: label, commit: short(commit) };
+    if (commit === state.previous) return { state: states.up_to_date, ...common, message: message(settings, "up_to_date", { ...values, ref: label, commit: short(settings, commit) }) };
+    const available = { ...values, ref: label, commit: short(settings, commit) };
     const after = await input.inspector.revision(readerAt(settings, target, commit));
     const changes = await changeBetween(settings, input.inspector, target, state.previous, after, commit);
     const summary = describeChange(settings, changes);
     if (state.blocked !== undefined) {
-      return { state: "update_available", applicable: false, blocked_by: state.blocked, ...common, changes, message: message(settings, state.blocked === "local_changes" ? "changes_blocked" : "commits_blocked", { ...available, summary }) };
+      return { state: states.update_available, applicable: false, blocked_by: state.blocked, ...common, changes, message: message(settings, state.blocked === corpusCodes.blocked.local_changes ? "changes_blocked" : "commits_blocked", { ...available, summary }) };
     }
-    return { state: "update_available", applicable: true, ...common, changes, message: message(settings, "update_available", { ...available, summary }) };
+    return { state: states.update_available, applicable: true, ...common, changes, message: message(settings, "update_available", { ...available, summary }) };
   } catch (error) {
     return failure(settings, error, base, target);
   }
@@ -325,7 +338,7 @@ export async function updateCorpus(input: CorpusMaintenanceInput): Promise<JsonO
   const settings = input.configuration.settings.corpus;
   const { target, base, reply } = installedTarget(input);
   if (target === undefined) return reply!;
-  if (!await present(target)) return { state: "not_installed", path: target, message: corpusInstallStep(input.configuration, input.program) };
+  if (!await present(target)) return { state: states.not_installed, path: target, message: corpusInstallStep(input.configuration, input.program) };
   try {
     return { path: target, ...await update({
       data_root: input.configuration.data_home ?? "", directory: "", repository_explicit: false, update: true,
@@ -343,10 +356,10 @@ export async function setupCorpus(input: CorpusSetupInput): Promise<JsonObject> 
   try {
     if (unsafe(input.repository) || unsafe(input.ref)) throw refused(settings, "ref_unknown", { ...base, repository: input.repository ?? "", ref: input.ref ?? "" });
     if (await present(target)) {
-      if (!input.update) return { state: "left_alone", path: target, message: message(settings, "left_alone", base) };
+      if (!input.update) return { state: states.left_alone, path: target, message: message(settings, "left_alone", base) };
       return { path: target, ...await update(input, target, base) };
     }
-    if (input.repository === undefined) return { state: "not_installed", path: target, message: message(settings, "not_configured", base) };
+    if (input.repository === undefined) return { state: states.not_installed, path: target, message: message(settings, "not_configured", base) };
     return { path: target, ...await install(input, target, input.repository, base) };
   } catch (error) {
     return failure(settings, error, base, target);
@@ -354,8 +367,8 @@ export async function setupCorpus(input: CorpusSetupInput): Promise<JsonObject> 
 }
 
 async function localRef(settings: CorpusSettings, root: string, ref: string): Promise<string | undefined> {
-  for (const candidate of [`refs/remotes/origin/${ref}^{commit}`, `refs/tags/${ref}^{commit}`]) {
-    const commit = await git(settings, ["-C", root, "rev-parse", "--verify", "--quiet", candidate]).catch(() => "");
+  for (const candidate of [`${gitArguments.remote_ref_prefix}${ref}${gitArguments.commit_suffix}`, `${gitArguments.tag_ref_prefix}${ref}${gitArguments.commit_suffix}`]) {
+    const commit = await git(settings, [directoryOption, root, ...gitArguments.verify, candidate]).catch(() => "");
     if (commit) return commit;
   }
   return undefined;
@@ -363,18 +376,18 @@ async function localRef(settings: CorpusSettings, root: string, ref: string): Pr
 
 async function installedDetails(settings: CorpusSettings, root: string): Promise<JsonObject | undefined> {
   try {
-    const commit = await git(settings, ["-C", root, "rev-parse", "HEAD"]);
+    const commit = await git(settings, [directoryOption, root, ...gitArguments.head_commit]);
     const [date, ref, origin, changes, checked] = await Promise.all([
-      git(settings, ["-C", root, "log", "-1", "--format=%cI"]),
-      git(settings, ["-C", root, "config", "--get", settings.ref_config_key]).catch(() => ""),
-      git(settings, ["-C", root, "config", "--get", "remote.origin.url"]).catch(() => ""),
-      git(settings, ["-C", root, "status", "--porcelain", "--untracked-files=all"]),
-      git(settings, ["-C", root, "config", "--get", settings.checked_config_key]).catch(() => ""),
+      git(settings, [directoryOption, root, ...gitArguments.commit_date]),
+      git(settings, [directoryOption, root, gitArguments.config, gitArguments.config_get, settings.ref_config_key]).catch(() => ""),
+      git(settings, [directoryOption, root, gitArguments.config, gitArguments.config_get, gitArguments.origin_url]).catch(() => ""),
+      git(settings, [directoryOption, root, ...gitArguments.status]),
+      git(settings, [directoryOption, root, gitArguments.config, gitArguments.config_get, settings.checked_config_key]).catch(() => ""),
     ]);
     const available = ref ? await localRef(settings, root, ref) : undefined;
     const age = checked ? Date.now() - Date.parse(checked) : Number.POSITIVE_INFINITY;
     return {
-      repository: origin || null, ref: ref || null, commit, commit_short: short(commit), commit_date: date, local_changes: changes.length > 0,
+      repository: origin || null, ref: ref || null, commit, commit_short: short(settings, commit), commit_date: date, local_changes: changes.length > 0,
       update: {
         last_checked: checked || null,
         available_commit: available ?? null,
@@ -398,7 +411,7 @@ export function corpusInstallStep(configuration: ApplicationConfiguration, progr
 
 export async function corpusCommit(configuration: ApplicationConfiguration): Promise<string | null> {
   if (configuration.corpus_root === undefined || configuration.corpus_source !== "installed" || !await present(configuration.corpus_root)) return null;
-  return git(configuration.settings.corpus, ["-C", configuration.corpus_root, "rev-parse", "HEAD"]).catch(() => null);
+  return git(configuration.settings.corpus, [directoryOption, configuration.corpus_root, ...gitArguments.head_commit]).catch(() => null);
 }
 
 export async function corpusAvailable(configuration: ApplicationConfiguration): Promise<boolean> {
@@ -415,7 +428,7 @@ export async function corpusStatus(configuration: ApplicationConfiguration, insp
   });
   if (root === undefined || !await present(root)) {
     const next = root !== undefined && source !== "installed" ? message(settings, "root_missing", { path: root, source: label ?? "" }) : corpusInstallStep(configuration, program);
-    return { state: "missing", root: root ?? null, source: label, ...(source === "installed" && configuration.corpus_repository !== undefined ? { repository: configuration.corpus_repository } : {}), next_step: next };
+    return { state: states.missing, root: root ?? null, source: label, ...(source === "installed" && configuration.corpus_repository !== undefined ? { repository: configuration.corpus_repository } : {}), next_step: next };
   }
   const inspection = await inspector.inspect(root);
   const details = source === "installed" ? await installedDetails(settings, root) : {};
@@ -428,15 +441,15 @@ export async function corpusStatus(configuration: ApplicationConfiguration, insp
   const update = details?.update as { readonly last_checked: string | null; readonly available_commit: string | null; readonly update_available: boolean; readonly check_due: boolean } | undefined;
   if (!inspection.valid) {
     const forward: CorpusWayForward = update === undefined ? "forward_unmanaged" : update.update_available ? "forward_update" : "forward_checked";
-    const values = { reason: inspection.problem ?? "", available: update?.available_commit == null ? "" : short(update.available_commit), last_checked: update?.last_checked ?? settings.messages.never_checked };
-    const found = state(inspection.operations_usable ? "plans_unavailable" : "invalid", base, values);
+    const values = { reason: inspection.problem ?? "", available: update?.available_commit == null ? "" : short(settings, update.available_commit), last_checked: update?.last_checked ?? settings.messages.never_checked };
+    const found = state((inspection.operations_usable ? states.plans_unavailable : states.invalid) as Exclude<CorpusState, "missing">, base, values);
     return { ...found, next_step: [found.next_step, fill(settings.messages.status[forward], { program, path: root, ...values })].join(settings.messages.status.separator) };
   }
-  if (details === undefined) return state("git_unavailable", base);
-  if (update === undefined) return state("ready", base);
+  if (details === undefined) return state(states.git_unavailable as Exclude<CorpusState, "missing">, base);
+  if (update === undefined) return state(states.ready as Exclude<CorpusState, "missing">, base);
   const values = {
-    commit: String(details.commit_short), available: update.available_commit === null ? "" : short(update.available_commit),
+    commit: String(details.commit_short), available: update.available_commit === null ? "" : short(settings, update.available_commit),
     last_checked: update.last_checked ?? settings.messages.never_checked,
   };
-  return state("ready", base, values, update.update_available ? "update_available" : update.check_due ? "check_due" : "current");
+  return state(states.ready as Exclude<CorpusState, "missing">, base, values, update.update_available ? "update_available" : update.check_due ? "check_due" : "current");
 }
