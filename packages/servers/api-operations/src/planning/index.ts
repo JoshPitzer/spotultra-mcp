@@ -1,4 +1,5 @@
 export { buildPlan, goalsBefore } from "./build.js";
+export { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, provenances, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 export { parsePlanRequest } from "./request.js";
 export { fittingValues, mapAllowedValue, sameName, statedIn, normalized } from "./words.js";
 export { absentOnly, readable, sameReading, typedMatch, excludesValues, fragmentSays, testReadings, testsMet, type TestReading } from "./where.js";

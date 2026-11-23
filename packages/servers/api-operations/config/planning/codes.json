@@ -1,0 +1,46 @@
+{
+  "states": {
+    "stated": "stated",
+    "set": "set",
+    "each": "each",
+    "same_as": "same_as",
+    "from_record": "from_record",
+    "supplied_by_step": "supplied_by_step",
+    "same_record": "same_record",
+    "fixed": "fixed",
+    "context": "context",
+    "runtime": "runtime",
+    "left_out": "left_out",
+    "not_chosen": "not_chosen",
+    "awaiting_choice": "awaiting_choice",
+    "unresolved": "unresolved",
+    "blocked": "blocked"
+  },
+  "bindings": {
+    "value": "value",
+    "select": "select",
+    "set": "set",
+    "each": "each",
+    "same_as": "same_as",
+    "from_record": "from_record",
+    "hand_over": "hand_over",
+    "same_record": "same_record",
+    "context": "context",
+    "token": "token",
+    "file": "file",
+    "files": "files",
+    "record_member": "record_member",
+    "runtime": "runtime"
+  },
+  "roles": {
+    "goal": "goal",
+    "lookup": "lookup",
+    "selection": "selection",
+    "condition": "condition",
+    "child_list": "child_list"
+  },
+  "questions": {
+    "choice": "choice",
+    "condition": "condition"
+  }
+}

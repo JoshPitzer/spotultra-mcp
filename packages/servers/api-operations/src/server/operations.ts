@@ -1,18 +1,20 @@
-import { ApiOperationsError, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
+import { ApiOperationsError, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
-const { errors } = serverConfig;
+const { arguments: names, errors } = serverConfig;
+const executorNames = executionConfig.arguments;
+const { statuses } = sourcesConfig;
 
 function refuse(error: { readonly code: string; readonly message: string }): never {
   throw new ApiOperationsError(error.code, error.message);
 }
 
 function entry(runtime: ApiOperationsRuntime, request: JsonObject): CatalogEntry {
-  const id = request.id;
+  const id = request[names.id];
   if (typeof id !== "string") refuse({ code: shared.codes.input_invalid, message: errors.field_missing.message });
   return runtime.catalog.entry(id);
 }
@@ -25,13 +27,13 @@ function live(runtime: ApiOperationsRuntime, request: JsonObject): CatalogEntry 
 
 function operation(runtime: ApiOperationsRuntime, request: JsonObject): JsonObject {
   const selected = live(runtime, request);
-  return { plane: selected.provider, id: selected.reference_id };
+  return { [executorNames.plane]: selected.provider, [executorNames.id]: selected.reference_id };
 }
 
 function pinned(runtime: ApiOperationsRuntime, request: JsonObject): JsonObject {
   const selected = live(runtime, request);
-  if (request.operation_sha256 !== selected.contract_sha256) refuse(errors.schema_changed);
-  return { plane: selected.provider, id: selected.reference_id, operation_sha256: selected.contract_sha256 };
+  if (request[executorNames.operation_sha256] !== selected.contract_sha256) refuse(errors.schema_changed);
+  return { [executorNames.plane]: selected.provider, [executorNames.id]: selected.reference_id, [executorNames.operation_sha256]: selected.contract_sha256 };
 }
 
 function executorReply(reply: CapabilityExecution): JsonObject {
@@ -54,18 +56,18 @@ async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply
   const choices = isLoaded(loaded) ? loaded.document.choices ?? [] : [];
   const mark = (member: string): JsonObject => { const when = form?.secretInput?.(member); return when === undefined ? {} : secretInputMark(when); };
   const view = valueSourceView(runtime.sources, id, choices.length && form !== undefined ? scopeDisagreement(choices, form) : undefined, mark);
-  if (view.status !== "available") return { ...reply, value_sources: view };
+  if (view.status !== statuses.available) return { ...reply, value_sources: view };
   const { instructions: _superseded, ...current } = reply;
   return { ...current, value_sources: view };
 }
 
 function withGaps(runtime: ApiOperationsRuntime, found: JsonObject): JsonObject {
-  return runtime.gaps.status === "unavailable" ? { ...found, capability_gaps_unavailable: runtime.gaps.reason ?? null } : found;
+  return runtime.gaps.status === statuses.unavailable ? { ...found, capability_gaps_unavailable: runtime.gaps.reason ?? null } : found;
 }
 
 export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_search(runtime, request) {
-    const { query, offset, limit, ...filters } = request;
+    const { [names.query]: query, [names.offset]: offset, [names.limit]: limit, ...filters } = request;
     const found = await runtime.catalog.search(query as string | undefined, offset as number | undefined, limit as number | undefined, filters as CatalogFilters);
     return withGaps(runtime, found);
   },
@@ -89,24 +91,24 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return runtime.runner.handle(request, await runtime.invocation(signal), signal);
   },
   async operation_compose(runtime, request, signal) {
-    const { id, operation_sha256, input, ...selection } = request;
-    const target = { ...pinned(runtime, request), values: input, ...selection };
+    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;
+    const target = { ...pinned(runtime, request), [executorNames.values]: input, ...selection };
     return executorReply(await runtime.executor.compose(target, await runtime.invocation(signal), signal));
   },
   async operation_send(runtime, request, signal) {
-    const { id, operation_sha256, input, digest, resume_token, ...selection } = request;
+    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, [executorNames.digest]: digest, [executorNames.resume_token]: resume_token, ...selection } = request;
     let target: JsonObject;
-    if (digest !== undefined) target = { digest };
-    else if (resume_token !== undefined) target = { resume_token };
-    else target = { ...pinned(runtime, request), ...(input === undefined ? {} : { values: input }) };
+    if (digest !== undefined) target = { [executorNames.digest]: digest };
+    else if (resume_token !== undefined) target = { [executorNames.resume_token]: resume_token };
+    else target = { ...pinned(runtime, request), ...(input === undefined ? {} : { [executorNames.values]: input }) };
     return executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal));
   },
   async operation_result(runtime, request, signal) {
     return executorReply(await runtime.executor.read(request, await runtime.invocation(signal)));
   },
   async operation_call(runtime, request, signal) {
-    const { id, operation_sha256, input, ...selection } = request;
-    const target = { ...pinned(runtime, request), values: input, ...selection };
+    const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;
+    const target = { ...pinned(runtime, request), [executorNames.values]: input, ...selection };
     return executorReply(await runtime.executor.send(target, await runtime.invocation(signal), signal));
   },
 };

@@ -1,0 +1,7 @@
+{
+  "id": "id",
+  "input": "input",
+  "query": "query",
+  "offset": "offset",
+  "limit": "limit"
+}

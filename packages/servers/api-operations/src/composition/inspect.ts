@@ -1,5 +1,7 @@
 import { corpusFile, createOperationCatalog, gapLayerView, inventoryOf, kinLayerView, loadGaps, loadKin, loadValueSources, readInventory, shared, sourcesConfig, valueSourceLayerView, type InventoryIndex, type JsonObject } from "@spotultra/server-core";
 
+const { statuses } = sourcesConfig;
+
 export interface CorpusInspection {
   readonly valid: boolean;
   readonly operations_usable: boolean;
@@ -23,14 +25,14 @@ export async function inspectCorpus(root: string): Promise<CorpusInspection> {
   let catalog;
   try { catalog = await createOperationCatalog({ root }); }
   catch (error) {
-    return { valid: false, operations_usable: false, operations: 0, value_sources: { status: "unavailable" }, problem: error instanceof Error ? error.message : String(error) };
+    return { valid: false, operations_usable: false, operations: 0, value_sources: { status: statuses.unavailable }, problem: error instanceof Error ? error.message : String(error) };
   }
   const operations = catalog.list();
   const layer = await loadValueSources(catalog.readText, operations.filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
   const kin = await loadKin(catalog.readText, operations.map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), layer);
   const gaps = await loadGaps(catalog.readText, operations.map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
-  const valid = layer.status !== "unavailable" && kin.status !== "unavailable" && gaps.status !== "unavailable";
-  const problem = layer.status === "unavailable" ? layer.reason : kin.status === "unavailable" ? kin.reason : gaps.reason;
+  const valid = layer.status !== statuses.unavailable && kin.status !== statuses.unavailable && gaps.status !== statuses.unavailable;
+  const problem = layer.status === statuses.unavailable ? layer.reason : kin.status === statuses.unavailable ? kin.reason : gaps.reason;
   return {
     valid, operations_usable: true, operations: operations.length, value_sources: valueSourceLayerView(layer), in_kind: kinLayerView(kin), capability_gaps: gapLayerView(gaps),
     ...(valid || problem === undefined ? {} : { problem }),

@@ -1,0 +1,34 @@
+{
+  "provenances": {
+    "person": "person",
+    "client": "client",
+    "run": "run"
+  },
+  "modes": {
+    "set": "set",
+    "each": "each",
+    "same_as": "same_as",
+    "value": "value",
+    "branch": "branch",
+    "from_record": "from_record"
+  },
+  "said": "said",
+  "whole_set": "all",
+  "set_forms": {
+    "where": "where",
+    "folder": "folder",
+    "files": "files"
+  },
+  "from_record": {
+    "set": "set",
+    "member": "member"
+  },
+  "request": {
+    "goal": "goal",
+    "answers": "answers"
+  },
+  "goal": {
+    "operations": "operations",
+    "need": "need"
+  }
+}

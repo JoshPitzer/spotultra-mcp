@@ -1,0 +1,59 @@
+{
+  "statuses": {
+    "needs_answer": "needs_answer",
+    "needs_confirmation": "needs_confirmation",
+    "paused": "paused",
+    "stopped": "stopped",
+    "completed": "completed",
+    "failed": "failed"
+  },
+  "outcomes": {
+    "not_sent": "not_sent",
+    "awaiting_confirmation": "awaiting_confirmation",
+    "withheld": "withheld"
+  },
+  "stop_reasons": {
+    "compose_refused": "compose_refused",
+    "token_unknown": "token_unknown",
+    "handed_value_missing": "handed_value_missing",
+    "lookup_after_write": "lookup_after_write",
+    "list_incomplete": "list_incomplete",
+    "no_match": "no_match",
+    "several_matches": "several_matches",
+    "id_not_confirmed": "id_not_confirmed",
+    "outside_list_target": "outside_list_target",
+    "value_unplaceable": "value_unplaceable",
+    "in_kind_member_unmapped": "in_kind_member_unmapped",
+    "in_kind_only": "in_kind_only",
+    "format_misfit": "format_misfit",
+    "empty_set": "empty_set",
+    "files_unavailable": "files_unavailable",
+    "exclusion_unmatched": "exclusion_unmatched",
+    "record_condition_ambiguous": "record_condition_ambiguous",
+    "child_list_unreadable": "child_list_unreadable",
+    "state_inputs_unbound": "state_inputs_unbound",
+    "state_undetermined": "state_undetermined",
+    "uncertain_earlier": "uncertain_earlier",
+    "not_allowed_copy": "not_allowed_copy",
+    "element_requirement": "element_requirement",
+    "element_limit": "element_limit",
+    "stalled": "stalled",
+    "steps_after_accepted": "steps_after_accepted",
+    "records_failed": "records_failed",
+    "failure_limit": "failure_limit",
+    "values_unreadable": "values_unreadable",
+    "member_not_returned": "member_not_returned"
+  },
+  "phases": {
+    "inventory": "inventory",
+    "review": "review",
+    "send": "send"
+  },
+  "token_kinds": {
+    "record": "record",
+    "handle": "handle"
+  },
+  "on_failure": {
+    "skip": "skip"
+  }
+}

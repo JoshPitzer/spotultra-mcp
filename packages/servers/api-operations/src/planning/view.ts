@@ -1,4 +1,5 @@
 import { interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { bindings, effects, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanStep } from "./types.js";
 import { repeatsPerRecord } from "./repeats.js";
@@ -27,7 +28,7 @@ export function conditionForms(lists: Readonly<Record<string, JsonObject>>): Jso
 function copied(plan: Plan): JsonObject {
   const groups = new Map<string, string[]>();
   for (const input of plan.inputs) {
-    if (input.binding?.kind !== "same_record") continue;
+    if (input.binding?.kind !== bindings.same_record) continue;
     groups.set(input.binding.anchor, [...groups.get(input.binding.anchor) ?? [], input.ref]);
   }
   return groups.size ? { copied_from_record: { says: planningConfig.texts.copied_from_record, groups: [...groups].map(([record_of, inputs]) => ({ record_of, inputs })) } } : {};
@@ -40,10 +41,10 @@ export function planView(plan: Plan): JsonObject {
     runnable: plan.runnable,
     goal: plan.goal as unknown as JsonValue,
     ...secretInputsNotice(plan.secret_inputs, requestsConfig.secrets.reply.ref),
-    ...(plan.set === undefined ? {} : { set: { ref: plan.set.ref, ...(plan.set.fills ? { fills_list: true } : { repeats_goal: true }), ...(plan.set.outer === undefined ? {} : { read_for_each_record_of: plan.set.outer }), ...(repeatsPerRecord(plan) ? { outside_the_call: planningConfig.texts.set_outside_the_call } : {}), ...(plan.set.once === undefined ? {} : { once: [...plan.set.once] }), ...(plan.runnable && plan.steps.some((step) => step.role === "goal" && step.effect === "write" && plan.set?.once?.includes(step.key) !== true) ? { on_failure: planningConfig.texts.set_carry_on } : {}) } }),
+    ...(plan.set === undefined ? {} : { set: { ref: plan.set.ref, ...(plan.set.fills ? { fills_list: true } : { repeats_goal: true }), ...(plan.set.outer === undefined ? {} : { read_for_each_record_of: plan.set.outer }), ...(repeatsPerRecord(plan) ? { outside_the_call: planningConfig.texts.set_outside_the_call } : {}), ...(plan.set.once === undefined ? {} : { once: [...plan.set.once] }), ...(plan.runnable && plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write && plan.set?.once?.includes(step.key) !== true) ? { on_failure: planningConfig.texts.set_carry_on } : {}) } }),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     steps: plan.steps.map(stepView),
-    inputs: plan.inputs.filter((input) => input.binding?.kind !== "same_record" && !optional.has(input.ref)).map((input) => ({
+    inputs: plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => ({
       ref: input.ref, kind: input.kind, required: input.required, state: input.state,
       ...(input.binding === undefined ? {} : { binding: input.binding as unknown as JsonValue }),
       ...(input.from === undefined ? {} : { from: input.from }),

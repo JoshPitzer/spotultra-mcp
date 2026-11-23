@@ -1,10 +1,12 @@
-import type { Plan, PlanRequest, Question, SetCondition } from "../planning/index.js";
+import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../planning/index.js";
 import type { runsConfig } from "./config.js";
 import type { ComposedInvocation, IdentitySource, InvocationContinuation, InvocationStatus, JsonObject, JsonValue, ListEntry, LocalFile, ReadStop } from "@spotultra/server-core";
 
-export type RunStatus = "needs_answer" | "needs_confirmation" | "paused" | "stopped" | "completed" | "failed" | typeof runsConfig.limits.running_status;
+export type RunStatus = (typeof runsConfig.codes.statuses)[keyof typeof runsConfig.codes.statuses] | typeof runsConfig.limits.running_status;
 
-export type StepOutcome = InvocationStatus | "not_sent" | "awaiting_confirmation" | "withheld";
+export type StepOutcome = InvocationStatus | (typeof runsConfig.codes.outcomes)[keyof typeof runsConfig.codes.outcomes];
+
+type Phase = (typeof runsConfig.codes.phases)[keyof typeof runsConfig.codes.phases];
 
 export interface KinFailure {
   readonly operation: string;
@@ -64,7 +66,7 @@ export interface Parent {
 
 export interface ProbeRead {
   readonly operation: string;
-  readonly kind: "record" | "list";
+  readonly kind: ReaderKind;
   readonly status: string;
   readonly http_status?: number;
 }
@@ -220,7 +222,7 @@ export interface ReviewedWrite {
 }
 
 export interface ReviewedStage {
-  phase: "inventory" | "review" | "send";
+  phase: Phase;
   cursor: number;
   onceDone: boolean;
   preparing?: { readonly key: string; readonly state: object };
@@ -240,7 +242,7 @@ export interface FileRun extends ReviewedStage {
 }
 
 export interface RecordRun extends ReviewedStage {
-  phase: "review" | "send";
+  phase: typeof runsConfig.codes.phases.review | typeof runsConfig.codes.phases.send;
   readonly targetItems: ReadonlyMap<number, RunItem>;
   readonly changedItems: Set<RunItem>;
   readonly evidence: string;
@@ -324,7 +326,7 @@ export interface RunState {
   chosen: Chosen[];
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;
-  on_failure?: "skip";
+  on_failure?: typeof runsConfig.codes.on_failure.skip;
   discarded?: number;
   failure_base?: number;
   questions: Question[];
@@ -344,7 +346,7 @@ export interface Pick {
 }
 
 export interface RecordToken {
-  readonly kind: "record" | "handle";
+  readonly kind: (typeof runsConfig.codes.token_kinds)[keyof typeof runsConfig.codes.token_kinds];
   readonly operation: string;
   readonly value: JsonValue;
   readonly record?: unknown;

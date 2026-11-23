@@ -19,7 +19,7 @@ export interface RunRecord {
   readonly questions?: JsonValue;
   readonly result?: JsonValue;
   readonly picks?: readonly Pick[];
-  readonly on_failure?: "skip";
+  readonly on_failure?: typeof runsConfig.codes.on_failure.skip;
   readonly failure_base?: number;
 }
 

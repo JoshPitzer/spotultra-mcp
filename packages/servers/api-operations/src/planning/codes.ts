@@ -1,0 +1,28 @@
+import { catalogConfig, sourcesConfig, type AbsenceRule, type AppliedMode, type BranchOwnership, type ChoiceApplies, type ChoiceRule, type ManyFill, type ValueKind } from "@spotultra/server-core";
+import { planningConfig } from "./config.js";
+import type { Answer, Binding, InputState, Provenance, Question, ReaderKind, StepEffect, StepRole } from "./types.js";
+
+type Named<T extends string> = { readonly [K in T]: K };
+
+function named<T extends string>(words: readonly string[]): Named<T> {
+  return Object.freeze(Object.fromEntries(words.map((word) => [word, word]))) as Named<T>;
+}
+
+const { answers, codes, readers } = planningConfig;
+const { vocabularies } = sourcesConfig.shape;
+
+export const states = codes.states as Named<InputState>;
+export const bindings = codes.bindings as Named<Binding["kind"]>;
+export const roles = codes.roles as Named<StepRole>;
+export const questionKinds = codes.questions as Named<Exclude<Question["kind"], ValueKind>>;
+export const provenances = answers.provenances as Named<Provenance>;
+export const wholeSet = answers.whole_set as Extract<Answer["set"], string>;
+export const readerKinds = named<ReaderKind>(readers.order);
+export const effects = catalogConfig.effects as Named<StepEffect>;
+export const valueKinds = named<ValueKind>(vocabularies.kind);
+export const absenceRules = named<AbsenceRule>(vocabularies.when_absent);
+export const choiceRules = named<ChoiceRule>(vocabularies.choose);
+export const ownerships = named<BranchOwnership>(vocabularies.ownership);
+export const choiceApplies = named<ChoiceApplies>(vocabularies.applies);
+export const manyFills = named<ManyFill>(vocabularies.fill);
+export const appliedModes = named<AppliedMode>(vocabularies.applied);

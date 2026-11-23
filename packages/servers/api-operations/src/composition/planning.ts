@@ -1,4 +1,4 @@
-import { credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 
@@ -9,6 +9,8 @@ const byteFormats: readonly string[] = executionConfig.files.base64.formats;
 const placeholderSegment = pattern(planningConfig.formats.location.placeholder);
 const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: segmentFlags, captured, segment_parts: segmentParts, escape_with: escapeWith } = planningConfig.formats.location;
 const escaped = pattern(planningConfig.formats.location.escaped);
+const credentialModes = contractsConfig.grammar.credential_modes;
+const executorNames = executionConfig.arguments;
 
 interface FormSlot {
   readonly key?: unknown;
@@ -89,7 +91,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
     const entry = catalog.entry(id);
-    const reply = await executor.form({ plane: entry.provider, id: entry.reference_id });
+    const reply = await executor.form({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
     const document: unknown = JSON.parse(reply.text);
     const contract = reply.outcome === "refused" ? undefined : loadOperationContractJson(await catalog.readText(entry.contract_path, shared.limits.contract_max_bytes), executorSettings.contract);
     const discriminators = contract?.requestDiscriminators ?? [];
@@ -100,7 +102,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const input = descriptor.credential_input;
       if (input === undefined) return true;
       if (input.sql_token !== undefined && value === input.sql_token.marker) return true;
-      return input.mode === "opaque_binding" && credentialAccepted(value, input.max_decoded_bytes, bindings);
+      return input.mode === credentialModes.opaque_binding && credentialAccepted(value, input.max_decoded_bytes, bindings);
     };
     const violations = (member: string, value: JsonValue): readonly ValueViolation[] => {
       const found = contractViolations(member, value);
@@ -115,7 +117,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const leaf = key === undefined ? undefined : leafOf(slot?.descriptor, within);
       if (inList && leaf?.credential_input !== undefined) {
         const given = Array.isArray(value) ? value : [value];
-        const reason = leaf.credential_input.mode === "sql_token" ? requestsConfig.sql_token.refused : requestsConfig.credentials.refused;
+        const reason = leaf.credential_input.mode === credentialModes.sql_token ? requestsConfig.sql_token.refused : requestsConfig.credentials.refused;
         return given.some((entry) => entry !== null && !credentialValueAccepted(leaf, entry)) ? [{ code: requestsConfig.violations.codes.credential_refused, expected: reason }] : [];
       }
       const descriptor = key === undefined || inList ? undefined : described(slot?.descriptor, within);
@@ -197,7 +199,8 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
   async function readEnum(ref: number): Promise<readonly JsonValue[]> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);
     const document: unknown = JSON.parse(await catalog.readText(path, executorSettings.limits.enum_max_bytes));
-    return isObject(document) && Array.isArray(document.values) ? Object.freeze([...document.values]) : [];
+    const values = isObject(document) ? document[shared.corpus.enum_members.values] : undefined;
+    return Array.isArray(values) ? Object.freeze([...values]) : [];
   }
   type Result = { state_operation: string; result_operation: string; result_context: JobState["context"]; evidence: string };
   let index: Map<string, Result[]> | undefined;
@@ -244,7 +247,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     valueSource: (id: string) => layer.operation(id),
     readOnPath(id: string) {
       const written = catalog.list().find((candidate) => candidate.id === id);
-      const read = written === undefined ? undefined : catalog.list().find((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === "read" && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
+      const read = written === undefined ? undefined : catalog.list().find((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === catalogConfig.effects.read && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
       return read === undefined ? undefined : this.operation(read.id);
     },
     readAt(location: string) {
@@ -253,7 +256,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       const actual = target.pathname.split(shared.paths.separator).filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment));
       let best: { entry: ReturnType<OperationCatalog["list"]>[number]; values: Record<string, string>; literals: number } | undefined;
       for (const entry of catalog.list()) {
-        if (entry.retired !== undefined || entry.effect !== "read" || entry.method !== shared.http.methods.get || entry.host.toLowerCase() !== target.host.toLowerCase()) continue;
+        if (entry.retired !== undefined || entry.effect !== catalogConfig.effects.read || entry.method !== shared.http.methods.get || entry.host.toLowerCase() !== target.host.toLowerCase()) continue;
         const template = entry.path.split(shared.paths.separator).filter((segment) => segment.length > 0);
         if (template.length !== actual.length) continue;
         const values: Record<string, string> = {};

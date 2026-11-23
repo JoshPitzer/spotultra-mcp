@@ -1,4 +1,5 @@
 import { isIdentitySource, isLoaded, pattern, sourcesConfig, type LoadedValueSource, type Paging, type ValueSourceFailure } from "@spotultra/server-core";
+import { effects, readerKinds, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { ParentReader, ReaderKind } from "./types.js";
 
@@ -33,16 +34,16 @@ function rank(kind: ReaderKind): number {
 export function parentReaders(operations: readonly ReaderOperation[], valueSource: (id: string) => LoadedValueSource | ValueSourceFailure | undefined): ParentReaders {
   const index = new Map<string, ParentReader[]>();
   for (const operation of operations) {
-    if (operation.effect !== "read" || operation.retired !== undefined && operation.retired !== false) continue;
+    if (operation.effect !== effects.read || operation.retired !== undefined && operation.retired !== false) continue;
     const loaded = valueSource(operation.id);
     if (!isLoaded(loaded)) continue;
     const own = segments(operation.path);
     const members = loaded.document.members;
-    const extra = members.some((member) => member.required && !member.member.startsWith(prefix) && member.kind !== "runtime");
+    const extra = members.some((member) => member.required && !member.member.startsWith(prefix) && member.kind !== valueKinds.runtime);
     if (extra) continue;
     for (const member of members) {
       const source = member.source;
-      if (member.kind !== "identity" || !member.member.startsWith(prefix) || !isIdentitySource(source)) continue;
+      if (member.kind !== valueKinds.identity || !member.member.startsWith(prefix) || !isIdentitySource(source)) continue;
       const name = member.member.slice(prefix.length);
       const collection = segments(source.collection);
       const head = [...collection, settings.placeholder_open + name + settings.placeholder_close];
@@ -53,10 +54,10 @@ export function parentReaders(operations: readonly ReaderOperation[], valueSourc
       const rest = own.slice(head.length);
       let reader: ParentReader | undefined;
       if (rest.length === 0) {
-        if (operation.method.toUpperCase() === settings.record_method) reader = { operation: operation.id, input: member.member, kind: "record" };
+        if (operation.method.toUpperCase() === settings.record_method) reader = { operation: operation.id, input: member.member, kind: readerKinds.record };
       } else if (rest.every((segment) => !parameter.test(segment))) {
         const list = loaded.document.lists?.[0];
-        if (list !== undefined) reader = { operation: operation.id, input: member.member, kind: "list", records: list.records, paging: list.paging as Paging };
+        if (list !== undefined) reader = { operation: operation.id, input: member.member, kind: readerKinds.list, records: list.records, paging: list.paging as Paging };
       }
       if (reader === undefined) continue;
       const bucket = index.get(key(source.operation, source.records)) ?? [];
@@ -64,7 +65,7 @@ export function parentReaders(operations: readonly ReaderOperation[], valueSourc
       index.set(key(source.operation, source.records), bucket);
     }
   }
-  for (const bucket of index.values()) bucket.sort((left, right) => rank(left.kind) - rank(right.kind) || left.operation.localeCompare(right.operation, undefined, { numeric: true }));
+  for (const bucket of index.values()) bucket.sort((left, right) => rank(left.kind) - rank(right.kind) || left.operation.localeCompare(right.operation, undefined, { numeric: settings.numeric_collation }));
   const readers: ParentReaders["readers"] = (source) => index.get(key(source.operation, source.records)) ?? [];
   return Object.freeze({ readers });
 }
