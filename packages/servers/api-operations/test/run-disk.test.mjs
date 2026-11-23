@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,12 @@ const deleteAll = {
   "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } },
   "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
 };
+
+function gate() {
+  let open;
+  const opened = new Promise((resolve) => { open = resolve; });
+  return { opened, open };
+}
 
 async function folder(t) {
   const root = await mkdtemp(join(tmpdir(), "run-disk-"));
@@ -129,7 +136,13 @@ async function instance(root, invoker, now) {
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, as, signal);
   }
   const call = (request, as = context) => runner.handle(request, as, signal);
-  return { runner, start, call };
+  return { runs, runner, start, call };
+}
+
+async function shutDown(server) {
+  server.runner.close();
+  await server.runner.idle();
+  await server.runs.releaseAll();
 }
 
 function hanging(invoker, when) {
@@ -160,6 +173,7 @@ test("a run that was working when the server ended is taken up by a new server's
   restore();
   assert.equal((await record(root, started.run_id)).status, running);
   const listsRead = invoker.sent.length;
+  await shutDown(first);
   const second = await instance(root, invoker);
   assert.equal((await second.start(deleteGoal, deleteAll, { start_token: "t1" })).run_id, started.run_id);
   const taken = await second.call({ run_id: started.run_id, status: true });
@@ -187,6 +201,7 @@ test("a write that was being sent when the server ended is reported as uncertain
   first.runner.close();
   await first.runner.idle();
   restore();
+  await first.runs.releaseAll();
   const second = await instance(root, invoker);
   const stopped = await second.call({ run_id: started.run_id, status: true });
   assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
@@ -206,6 +221,7 @@ test("a run that waited for its confirmation when the server ended builds a new 
   await first.runner.idle();
   const before = await first.call({ run_id: started.run_id, status: true });
   const question = await first.call({ run_id: asked.run_id, status: true });
+  await shutDown(first);
   const second = await instance(root, invoker);
   assert.equal((await second.call({ run_id: started.run_id, status: true })).status, running);
   await second.runner.idle();
@@ -240,6 +256,7 @@ test("the person's pick after a write is kept on disk, so the new server goes on
   const token = asked.questions[0].facts.candidates[1].token;
   const chosen = await first.call({ run_id: pending.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "the Test one", token } } });
   assert.equal(chosen.status, "needs_confirmation");
+  await shutDown(first);
   const second = await instance(root, invoker);
   const restarted = await second.call({ run_id: pending.run_id, status: true });
   assert.deepEqual([restarted.status, restarted.stop.reason], ["paused", limits.restarted_reason]);
@@ -261,6 +278,7 @@ test("a run's folder is read only for its own account, a plan that changed stops
   await first.runner.idle();
   const stored = await record(root, runs[1].run_id);
   await writeFile(join(root, runs[1].run_id, disk.run_file), JSON.stringify({ ...stored, plan_sha256: "0".repeat(64) }));
+  await shutDown(first);
   const second = await instance(root, invoker);
   await assert.rejects(second.call({ run_id: runs[2].run_id, status: true }, otherContext), { code: "run_unknown" });
   const changed = await second.call({ run_id: runs[1].run_id, status: true });
@@ -287,6 +305,7 @@ test("a write the service had accepted and was still running when the server end
   while (!(await lines(root, started.run_id)).some((line) => line.event === disk.events.settled && line.item === 1)) await new Promise((resolve) => setTimeout(resolve, 5));
   first.runner.close();
   await first.runner.idle();
+  await shutDown(first);
   const second = await instance(root, invoker);
   const stopped = await second.call({ run_id: started.run_id, status: true });
   assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
@@ -315,6 +334,7 @@ test("after a restart, a record passed over under the choice to carry on is not 
     await writeFile(join(root, started.run_id, disk.run_file), JSON.stringify({ ...stored, status: running, ...fields }));
   };
   await rewrite({});
+  await shutDown(first);
   const second = await instance(root, invoker);
   assert.equal((await second.call({ run_id: started.run_id, status: true })).status, running);
   await second.runner.idle();
@@ -327,6 +347,7 @@ test("after a restart, a record passed over under the choice to carry on is not 
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-2", "m-2"]);
   const { on_failure: _skip, ...plain } = stored;
   await rewrite({ ...plain, status: running, on_failure: undefined });
+  await shutDown(second);
   const third = await instance(root, invoker);
   const ended = await third.call({ run_id: started.run_id, status: true });
   assert.deepEqual([ended.status, ended.stop.reason], ["failed", "refused"]);
@@ -341,8 +362,49 @@ test("a run on disk whose hour has passed answers run_unknown and its folder is 
   const first = await instance(root, invoker, () => time);
   const started = await first.start();
   await first.runner.idle();
+  await shutDown(first);
   const second = await instance(root, invoker, () => time);
   time += limits.run_ttl_ms;
   await assert.rejects(second.call({ run_id: started.run_id, status: true }), { code: "run_unknown" });
   assert.equal((await readdir(root)).includes(started.run_id), false);
+});
+
+test("a run another live MCP process carries is not taken up by this one, its folder is never removed by this one, and once that process lets it go it is taken up here", async (t) => {
+  const root = await folder(t);
+  const held = gate();
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": async () => { await held.opened; return completed(null); } }));
+  const first = await instance(root, invoker);
+  const started = await first.start(deleteGoal, deleteAll, { start_token: "shared" });
+  await first.runner.idle();
+  const waiting = await first.call({ run_id: started.run_id, status: true });
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  const second = await instance(root, invoker);
+  await assert.rejects(second.call({ run_id: started.run_id, status: true }), { code: "run_held_elsewhere" });
+  await assert.rejects(second.start(deleteGoal, deleteAll, { start_token: "shared" }), { code: "run_held_elsewhere" });
+  for (let count = 0; count < limits.max_runs; count += 1) await second.start();
+  await second.runner.idle();
+  assert.ok((await readdir(root)).includes(started.run_id));
+  held.open();
+  await first.runner.idle();
+  assert.equal((await first.call({ run_id: started.run_id, status: true })).status, "completed");
+  first.runner.close();
+  while ((await readdir(join(root, started.run_id))).includes(disk.holder_file)) await new Promise((resolve) => setTimeout(resolve, 5));
+  const third = await instance(root, invoker);
+  assert.equal((await third.call({ run_id: started.run_id, status: true })).status, "completed");
+  assert.equal(sentTo(invoker, "power-bi/12").length, reports.length);
+});
+
+test("a run whose holder is a process that has ended is taken up by the next process that asks for it", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  await first.runner.idle();
+  const ended = spawnSync(process.execPath, ["-e", ""]).pid;
+  await writeFile(join(root, started.run_id, disk.holder_file), JSON.stringify({ pid: ended, instance: "ended" }));
+  await shutDown(first);
+  const second = await instance(root, invoker);
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).status, running);
+  const holder = JSON.parse(await readFile(join(root, started.run_id, disk.holder_file), "utf8"));
+  assert.deepEqual([holder.pid, holder.instance === "ended"], [process.pid, false]);
 });

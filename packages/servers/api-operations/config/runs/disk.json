@@ -6,6 +6,8 @@
   "read_suffix": ".json",
   "tokens_file": "tokens.json",
   "progress_file": "progress.jsonl",
+  "holder_file": "holder.json",
+  "no_process_error": "ESRCH",
   "line_end": "\n",
   "indent": 2,
   "uncertain_outcome": "uncertain",

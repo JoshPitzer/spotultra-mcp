@@ -93,7 +93,7 @@ spotultra-data/
   files/                              files the user puts there to be sent in a request body; nothing else is ever read as one
   catalog/                            the Spotultra CLI's catalog: setup creates the empty folder, and only the CLI writes inside it
   runs/<capability>/                  an authored server's runs: setup creates runs/, and api-operations is given runs/api-operations (data.runs_directory)
-  runs/api-operations/<run id>/       one run's record: run.json, reads/<nnn>.json, tokens.json and progress.jsonl; written only by api-operations
+  runs/api-operations/<run id>/       one run's record: run.json, reads/<nnn>.json, tokens.json, progress.jsonl and holder.json (the process that carries it); written only by api-operations
   tenant.json                         the profile's saved tenant ID, written by setup and auth login and read by the CLI
   _operations/                        the operations corpus, a sparse git checkout installed by setup
 ```

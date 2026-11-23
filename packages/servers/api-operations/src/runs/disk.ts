@@ -1,4 +1,4 @@
-import { createReplacingWriter, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { createReplacingWriter, isObject, randomHex, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { ListRead, Pick, RecordToken, StepResult } from "./types.js";
 
@@ -47,6 +47,23 @@ export interface RunDisk {
   remove(id: string): Promise<void>;
   records(): Promise<readonly RunRecord[]>;
   load(id: string): Promise<SavedRun | undefined>;
+  hold(id: string): Promise<boolean>;
+  release(id: string): Promise<void>;
+  releaseAll(): Promise<void>;
+}
+
+interface Holder {
+  readonly pid: number;
+  readonly instance: string;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(error instanceof Error && "code" in error && error.code === disk.no_process_error);
+  }
 }
 
 export interface SavedRun {
@@ -86,10 +103,26 @@ export function createRunDisk(root: string): RunDisk {
   const writer = createReplacingWriter(root);
   const chains = new Map<string, Promise<void>>();
   const counts = new Map<string, number>();
-  function queued(id: string, work: () => Promise<void>): Promise<void> {
+  const instance = randomHex(limits.random_bytes);
+  const holding = new Set<string>();
+  async function holderOf(id: string): Promise<Holder | undefined> {
+    const value = parsed(await writer.read([id, disk.holder_file]));
+    return isObject(value) && typeof value.pid === "number" && typeof value.instance === "string" ? { pid: value.pid, instance: value.instance } : undefined;
+  }
+  async function elsewhere(id: string): Promise<boolean> {
+    const holder = await holderOf(id);
+    return holder !== undefined && holder.instance !== instance && alive(holder.pid);
+  }
+  function release(id: string): Promise<void> {
+    return queued(id, async () => {
+      if (!holding.delete(id)) return;
+      if ((await holderOf(id))?.instance === instance) await writer.delete([id, disk.holder_file]);
+    });
+  }
+  function queued<T>(id: string, work: () => Promise<T>): Promise<T> {
     const before = chains.get(id) ?? Promise.resolve();
     const next = before.then(work, work);
-    const held = next.catch(() => undefined);
+    const held: Promise<void> = next.then(() => undefined, () => undefined);
     chains.set(id, held);
     void held.then(() => { if (chains.get(id) === held) chains.delete(id); });
     return next;
@@ -111,9 +144,28 @@ export function createRunDisk(root: string): RunDisk {
     tokens: (id: string, tokens: ReadonlyMap<string, RecordToken>) => queued(id, async () => { await writer.write([id, disk.tokens_file], text(Object.fromEntries(tokens))); }),
     progress: (id: string, line: ProgressLine) => queued(id, async () => { await writer.append([id, disk.progress_file], JSON.stringify(line) + disk.line_end); }),
     remove: (id: string) => queued(id, async () => {
+      if (await elsewhere(id)) return;
       counts.delete(id);
+      holding.delete(id);
       await writer.remove([id]);
     }),
+    hold: (id: string) => queued(id, async () => {
+      if (holding.has(id)) return true;
+      const mine = JSON.stringify({ pid: process.pid, instance });
+      if (!await writer.create([id, disk.holder_file], mine)) {
+        if (await elsewhere(id)) return false;
+        if ((await holderOf(id))?.instance !== instance) {
+          await writer.delete([id, disk.holder_file]);
+          if (!await writer.create([id, disk.holder_file], mine)) return false;
+        }
+      }
+      holding.add(id);
+      return true;
+    }),
+    release,
+    async releaseAll(): Promise<void> {
+      await Promise.all([...holding].map(release));
+    },
     async records(): Promise<readonly RunRecord[]> {
       const found: RunRecord[] = [];
       for (const id of await writer.list([])) {

@@ -5,7 +5,7 @@ import type { UnlistedProbe } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import { type RunStore } from "./store.js";
-import { expiresAt, type ProgressLine, type RunDisk, type RunRecord } from "./disk.js";
+import { expiresAt, type ProgressLine, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
 import { replay, settledResult, type Replayed } from "./replay.js";
 import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, RecordToken, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
@@ -2233,7 +2233,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     return pending;
   }
   async function startedRun(owner: string, startToken: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
-    const id = deps.store.started(owner, startToken);
+    const id = deps.store.started(owner, startToken) ?? (await deps.disk?.records() ?? []).find((record) => record.owner === owner && record.start_token === startToken)?.run_id;
     return id === undefined ? undefined : held(id, owner, context, signal);
   }
   async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
@@ -2245,6 +2245,22 @@ export function createRunner(deps: RunnerDependencies): Runner {
       await disk.remove(id);
       return undefined;
     }
+    if (!await disk.hold(id)) refuse(errors.run_held_elsewhere);
+    try {
+      const current = await disk.load(id);
+      if (current === undefined) {
+        await disk.release(id);
+        return undefined;
+      }
+      return await rebuild(current, id, owner, context, expires);
+    }
+    catch (error) {
+      await disk.release(id);
+      throw error;
+    }
+  }
+  async function rebuild(saved: SavedRun, id: string, owner: string, context: InvocationContext, expires: number): Promise<RunState> {
+    const { record } = saved;
     for (const [key, token] of Object.entries(saved.tokens)) deps.store.keep(key, token, owner);
     const computed = await plan({ goal: record.goal, answers: record.answers as JsonValue });
     const run = fresh(id, owner, record.start_token, computed, record.projection);
@@ -2446,6 +2462,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context, signal);
         if (earlier !== undefined) return view(earlier);
         const run = deps.store.create(owner, (id) => fresh(id, owner, startToken, computed, projection));
+        await deps.disk?.hold(run.id);
         return proceed(run, context, signal);
       }
       const run = await held(request.run_id, owner, context, signal);
@@ -2559,7 +2576,10 @@ export function createRunner(deps: RunnerDependencies): Runner {
       return proceed(run, context, signal);
     },
     idle: () => working.idle(),
-    close: () => working.abortAll(new Closing()),
+    close: () => {
+      working.abortAll(new Closing());
+      void working.idle().then(() => deps.disk?.releaseAll()).catch(() => undefined);
+    },
   });
 }
 

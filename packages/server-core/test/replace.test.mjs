@@ -53,3 +53,14 @@ test("append adds to the end of a file and creates it with its folders, read giv
   await assert.rejects(writer.append(["..", "x"], "x"), { code: "answer_location_invalid" });
   await assert.rejects(writer.read(["a/b"]), { code: "answer_location_invalid" });
 });
+
+test("create writes a file only when none is there, and delete removes one that is there or nothing", async (t) => {
+  const writer = createReplacingWriter(await root(t));
+  assert.equal(await writer.create(["h", "holder.json"], "one"), true);
+  assert.equal(await writer.create(["h", "holder.json"], "two"), false);
+  assert.equal(await writer.read(["h", "holder.json"]), "one");
+  await writer.delete(["h", "holder.json"]);
+  await writer.delete(["h", "holder.json"]);
+  assert.equal(await writer.read(["h", "holder.json"]), undefined);
+  await assert.rejects(writer.create(["..", "x"], "x"), { code: "answer_location_invalid" });
+});
