@@ -1,6 +1,6 @@
 # A run of many operations is carried outside the client's call
 
-Status: implemented with offline tests. Two behaviours are provisional until the owner decides them (below).
+Status: implemented with offline tests.
 
 Date: 2026-11-22.
 
@@ -32,10 +32,10 @@ The owner decided on 2026-11-21 that a run's progress is written to disk, so tha
 13. **How long.** A run's folder is removed when the run expires or is dropped from the store. At start, the folders of runs whose time has passed are removed: the hour counts from `stopped_at`, or from when the record was last written for a run recorded `running`. Closing the server leaves a working run recorded `running`.
 14. **Not built yet.** Reading a run back from its folder after a restart, and counting the runs on disk in `max_runs`. They wait on the owner's answer to what a run is rebuilt from (question 4); the owner has answered that writes confirmed but not yet sent when the process ended are confirmed by the person again (question 3).
 
-## Provisional, until the owner decides
+## Decided by the owner on 2026-11-22
 
-- An error the work does not expect (from the executor, the corpus or sign-in) makes the run `failed`, with the error's code as `stop.reason` and its message in `stop.detail` (`work_failed`). The alternative before the owner is `paused`, so that `continue` takes the run up again.
-- `cancel` on a run that is not working is refused with `run_not_running`. The alternative before the owner is to end such a run `stopped` with the reason `cancelled`.
+- **An error the work does not expect** (from the executor, the corpus or sign-in) pauses the run: the status is `paused`, `stop.reason` is the error's code (`run_work_failed` when it has none) and `stop.detail` says to put right what the error says and `continue` the run. `continue` takes the work up again; nothing already sent is sent again. The server does not retry on its own. A write whose send is cut off is still `uncertain` and stops the run, as before.
+- **`cancel` on a run that is not working** ends a run that waits for the person (`needs_answer`, `needs_confirmation`, `paused`): its confirmation's writes are released and never sent, and the run ends `stopped` with the reason `cancelled`. On a run that has ended (`completed`, `failed`, `stopped`; `ended_statuses`), `cancel` changes nothing and replies with the run's view, so a `cancel` repeated after a lost reply does no harm.
 
 ## Consequences
 

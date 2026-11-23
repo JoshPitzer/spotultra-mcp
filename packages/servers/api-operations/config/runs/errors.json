@@ -10,6 +10,5 @@
   "select_unknown": { "code": "run_select_invalid", "parts": ["select names ", ", which no goal of this plan returns, so nothing was read. Name a member by its full address, by its name within the response, or by its name within a record of the list a goal returns. The goals return: ", "."], "more": [" and ", " more"], "max_listed": 60 },
   "read_invalid": { "code": "run_read_invalid", "message": "read takes a step of this run (with records_read for the records that step read), items, not_completed or confirmation, with an optional offset and limit." },
   "runs_full": { "code": "runs_full", "message": "Every run this server holds is working, so no new run was started. Wait for a run to stop, or cancel one with cancel, then start again." },
-  "work_failed": { "code": "run_work_failed", "message": "an error the server did not expect. Plan and start the run again; writes it already sent are in its items and are not resent." },
-  "not_running": { "code": "run_not_running", "parts": ["The run is not working, so there is nothing to cancel: its status is ", "."] }
+  "work_failed": { "code": "run_work_failed", "message": "an error the server did not expect." }
 }

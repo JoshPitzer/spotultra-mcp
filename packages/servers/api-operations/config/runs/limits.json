@@ -68,6 +68,7 @@
   "stop_max_pages": "max_pages",
   "stop_max_items": "max_items",
   "running_status": "running",
+  "ended_statuses": ["completed", "failed", "stopped"],
   "wait_seconds": 10,
   "cancelled_reason": "cancelled",
   "start_token": "start_token",

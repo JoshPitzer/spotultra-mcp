@@ -160,9 +160,47 @@ test("a run whose plan does not repeat the goal for each record works inside the
   assert.equal(waiting.status, "needs_confirmation");
   assert.equal(waiting.wait_seconds, undefined);
   assert.deepEqual(await call({ run_id: waiting.run_id, status: true }), waiting);
-  await assert.rejects(call({ run_id: waiting.run_id, cancel: true }), { code: "run_not_running" });
   const done = await call({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
   assert.equal(done.status, "completed");
+  assert.deepEqual(await call({ run_id: waiting.run_id, cancel: true }), done);
+});
+
+test("cancel on a run waiting for the person ends it stopped with the reason cancelled and sends nothing, and on a run that has ended it changes nothing", async () => {
+  const { invoker, runner, start, call } = setup({ now: () => 0 });
+  const started = await start();
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  assert.equal(waiting.status, "needs_confirmation");
+  const cancelled = await call({ run_id: started.run_id, cancel: true });
+  assert.deepEqual([cancelled.status, cancelled.stop.reason, cancelled.confirmation], ["stopped", limits.cancelled_reason, undefined]);
+  await assert.rejects(call({ run_id: started.run_id, confirm: waiting.confirmation.digest }), { code: "confirmation_mismatch" });
+  assert.deepEqual(await call({ run_id: started.run_id, cancel: true }), cancelled);
+  assert.deepEqual(deleted(invoker), []);
+  const asked = await start({ ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } });
+  await runner.idle();
+  assert.equal((await call({ run_id: asked.run_id, status: true })).status, "needs_answer");
+  const ended = await call({ run_id: asked.run_id, cancel: true });
+  assert.deepEqual([ended.status, ended.stop.reason, ended.questions], ["stopped", limits.cancelled_reason, undefined]);
+});
+
+test("an error the run's work does not expect pauses the run with the error, and continue takes it up again", async () => {
+  let failing = true;
+  const { invoker, runner, start, call } = setup({ handlers: { "power-bi/11": () => { if (failing) throw new Error("sign-in expired"); return completed({ value: reports }); } } });
+  const started = await start();
+  await runner.idle();
+  const paused = await call({ run_id: started.run_id, status: true });
+  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "run_work_failed"]);
+  assert.match(paused.stop.detail, /continue the run/u);
+  failing = false;
+  const resumed = await call({ run_id: started.run_id, continue: true });
+  assert.equal(resumed.status, running);
+  await runner.idle();
+  const waiting = await call({ run_id: started.run_id, status: true });
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  await runner.idle();
+  assert.equal((await call({ run_id: started.run_id, status: true })).status, "completed");
+  assert.deepEqual(deleted(invoker), reports.map((report) => report.id));
 });
 
 test("the plan of a run that repeats its goal for each record says the run is carried outside the call, and a plan without a set says nothing of it", async () => {

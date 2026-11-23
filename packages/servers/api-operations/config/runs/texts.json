@@ -726,5 +726,5 @@
     "); it contributes nothing."
   ],
   "cancelled": "The run was cancelled with cancel. Nothing more is sent; a write that was being sent when it was cancelled is reported as uncertain and is never resent.",
-  "work_failed": "The run's work ended on an error: "
+  "work_failed": "The run paused on an error. Put right what it says (for example, the person signs in again), then continue the run; nothing it already sent is sent again. The error: "
 }

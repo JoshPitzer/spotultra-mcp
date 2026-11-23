@@ -24,6 +24,7 @@ type ProjectionKey = "select" | "max_items" | "max_bytes";
 const modeNames = limits.modes;
 const runModes: readonly string[] = Object.values(modeNames);
 const running = limits.running_status;
+const ended: readonly string[] = limits.ended_statuses;
 const pausing: readonly StopReason[] = ["paused"];
 const unfitted: readonly string[] = limits.stated_bindings;
 const limitNote = interleave(texts.not_sent_limit, [String(limits.skip_failures.max_consecutive)]);
@@ -2183,7 +2184,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
   function failedWork(run: RunState, error: unknown): void {
     const reason = error instanceof ApiOperationsError ? error.code : errors.work_failed.code;
     const detail = error instanceof ApiOperationsError ? error.message : errors.work_failed.message;
-    run.status = "failed";
+    run.status = "paused";
     run.stop = { reason, detail: texts.work_failed + detail };
   }
   function begin(run: RunState, context: InvocationContext): void {
@@ -2210,8 +2211,26 @@ export function createRunner(deps: RunnerDependencies): Runner {
     return view(run);
   }
   async function cancel(run: RunState): Promise<JsonObject> {
-    if (!working.holds(run.id)) throw new ApiOperationsError(errors.not_running.code, interleave(errors.not_running.parts, [run.status]));
-    await working.abort(run.id, new Cancelled());
+    if (working.holds(run.id)) {
+      await working.abort(run.id, new Cancelled());
+      return view(run);
+    }
+    if (run.busy || ended.includes(run.status)) return view(run);
+    for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
+    delete run.confirmation;
+    for (const write of run.confirmed.values()) deps.invoker.release(write.composed);
+    run.confirmed.clear();
+    for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === "awaiting_confirmation") { result.outcome = "not_sent"; result.note = texts.not_sent; }
+    if (run.fileRun !== undefined) clearFileStage(run.fileRun);
+    if (run.recordRun !== undefined) clearStage(run.recordRun);
+    delete run.nestedSelection;
+    delete run.childMatches;
+    delete run.recordConditions;
+    delete run.offsetReads;
+    run.questions = [];
+    run.status = "stopped";
+    run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
+    await persist(run);
     return view(run);
   }
   return Object.freeze({
