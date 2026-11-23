@@ -6,7 +6,7 @@ Date: 2026-11-21.
 
 ## Problem
 
-The Spotultra CLI (the separate Python program for developing semantic models and reports locally) carried its own sign-in, its own HTTP layer and its own lookups and changes in the tenant. That work repeats what this MCP already does, with its own sign-in, its own error handling and its own limits. The owner decided that the MCP is the one place where all network and tenant work is done: the CLI keeps its local development and, when it needs the tenant, returns an instruction that tells the client LLM which MCP tool to call. The client LLM is the go-between; the CLI and the MCP never call each other.
+The Spotultra CLI (the separate Python program for developing semantic models and reports locally) carried its own sign-in, its own HTTP layer and its own lookups and changes in the tenant. That work repeats what this MCP already does, with its own sign-in, its own error handling and its own limits. The owner decided that the MCP is the one place where all network and tenant work is done: the CLI keeps its local development and, when it needs the tenant, returns an instruction that tells the client LLM which MCP tool to call.
 
 ## Decision
 
