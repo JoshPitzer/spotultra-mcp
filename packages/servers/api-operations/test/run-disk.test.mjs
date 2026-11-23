@@ -407,6 +407,9 @@ test("a run whose holder is a process that has ended is taken up by the next pro
   assert.equal((await second.call({ run_id: started.run_id, status: true })).status, running);
   const holder = JSON.parse(await readFile(join(root, started.run_id, disk.holder_file), "utf8"));
   assert.deepEqual([holder.pid, holder.instance === "ended"], [process.pid, false]);
+  await second.runner.idle();
+  await shutDown(second);
+  await shutDown(first);
 });
 
 test("a write whose follow was cut when the server ended, the service having accepted it, stops the run as uncertain after the restart and the run goes no further", async (t) => {
