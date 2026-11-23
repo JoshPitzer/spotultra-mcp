@@ -217,7 +217,7 @@ async function stageRun(handlers) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(listHandlers({ "fabric/46": () => completed({ value: [{ id: 0, displayName: "Dev stage" }, { id: 1, displayName: "Test stage" }] }), ...handlers }));
   const sleeps = [];
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); } });
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); await new Promise((resolve) => setImmediate(resolve)); } });
   const goal = { operations: ["fabric/45"], need: { said: "show every stage" } };
   const answers = { "g1/path_parameters:stageId": { from: "person", said: "every stage", set: "all" } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
@@ -241,16 +241,25 @@ test("a read that the service answers in progress, with an operation to follow, 
   assert.ok(sleeps.filter((milliseconds) => milliseconds === limits.state_poll_delay_ms).length >= 2);
 });
 
-test("a read that the service answers in progress with nothing to follow does not repeat by itself: the run pauses for continue, which reads it again", async () => {
+test("a read that the service answers in progress with nothing to follow is read again by the run itself, after the configured wait each time, until it completes", async () => {
   let reads = 0;
-  const { invoker, runner, started, call } = await stageRun({
-    "fabric/45": () => { reads += 1; return reads <= 1 ? { status: "in_progress", sent: true, http_status: 202 } : completed({ ok: true }, { result: { response: { ok: true } } }); },
+  const { invoker, runner, sleeps, started, call } = await stageRun({
+    "fabric/45": () => { reads += 1; return reads <= 4 ? { status: "in_progress", sent: true, http_status: 202 } : completed({ ok: true }, { result: { response: { ok: true } } }); },
   });
+  assert.equal(started.status, running);
   await runner.idle();
-  const paused = await call({ run_id: started.run_id, status: true });
-  assert.deepEqual([paused.status, paused.stop.reason], ["paused", "in_progress"]);
-  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/45").length, 1);
-  assert.equal((await call({ run_id: started.run_id, continue: true })).status, running);
+  const done = await call({ run_id: started.run_id, status: true });
+  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/45").length, 6);
+  assert.ok(limits.state_poll_delay_ms > 0);
+  assert.equal(sleeps.filter((milliseconds) => milliseconds === limits.state_poll_delay_ms).length, 4);
+});
+
+
+test("a read that stays in progress is read again with no cap on how many times, and cancel stops it", async () => {
+  const { invoker, runner, started, call } = await stageRun({ "fabric/45": () => ({ status: "in_progress", sent: true, http_status: 202 }) });
+  while (invoker.sent.filter((entry) => entry.id === "fabric/45").length < 50) await new Promise((resolve) => setImmediate(resolve));
+  const cancelled = await call({ run_id: started.run_id, cancel: true });
+  assert.deepEqual([cancelled.status, cancelled.stop.reason], ["stopped", limits.cancelled_reason]);
   await runner.idle();
-  assert.equal((await call({ run_id: started.run_id, status: true })).status, "completed");
 });

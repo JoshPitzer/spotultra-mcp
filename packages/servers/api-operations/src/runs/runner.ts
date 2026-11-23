@@ -2368,9 +2368,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     });
   }
   function resumable(run: RunState): boolean {
-    if (run.stop?.reason === limits.paused_reason) return true;
-    if (run.stop?.reason !== followed) return false;
-    return [...run.once === undefined ? [] : [run.once], ...run.items ?? []].some((item) => [...item.steps.values()].some((result) => result.outcome === followed && result.continuation !== undefined));
+    return run.stop?.reason === limits.paused_reason || run.stop?.reason === followed;
   }
   async function proceed(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
     if (!repeatsPerRecord(run.plan)) return advance(run, context, signal);
