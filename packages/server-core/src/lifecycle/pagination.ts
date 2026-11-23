@@ -1,9 +1,10 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, bytes, deletePath, failureCode, LifecycleError, readPath, setPath } from "./support.js";
+import { active, bytes, deletePath, failureCode, LifecycleError, outcomes, readPath, setPath } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -16,7 +17,7 @@ function pageMetadata(body: Record<string, unknown>, declaration: PaginationDecl
 
 export async function followPagination(input: LifecycleInput): Promise<LifecycleResult> {
   const declaration = input.variant.pagination;
-  if (declaration === undefined || input.contract.method !== shared.http.methods.get && input.contract.effect !== "read") throw new LifecycleError(errors.pagination_not_permitted);
+  if (declaration === undefined || input.contract.method !== shared.http.methods.get && input.contract.effect !== contractsConfig.grammar.read_effect) throw new LifecycleError(errors.pagination_not_permitted);
   const items: unknown[] = [];
   const seen = new Set<string>();
   const collectionMember = input.variant.root?.members?.find((member) => member.name === declaration.collectionPath);
@@ -87,7 +88,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     complete,
     operation_complete: complete || finished,
     result_complete: complete,
-    outcome: complete || finished ? "completed" : "in_progress",
+    outcome: complete || finished ? outcomes.completed : outcomes.in_progress,
     stop_reason: stopReason,
     follow_up_requests: requests,
     retry_safe: false,

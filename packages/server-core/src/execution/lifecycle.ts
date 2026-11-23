@@ -1,4 +1,6 @@
 import { applyConcurrency, followPagination, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type ReconciliationTracking } from "../lifecycle/index.js";
+import { contractsConfig } from "../contracts/config.js";
+import { lifecycleConfig } from "../lifecycle/config.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { composeResolved } from "./compose.js";
@@ -11,6 +13,8 @@ import { serviceErrorCodes, unmatchedResponse } from "./service-error.js";
 
 const http = shared.http;
 const codes = executionConfig.codes;
+const kinds = contractsConfig.grammar.lifecycle_kinds;
+const outcomes = lifecycleConfig.outcomes;
 
 export function linkedServices(input: OperationExecutorInput, resolver: OperationResolver) {
   const loaded = new Map<string, ResolvedOperation>();
@@ -65,15 +69,15 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
     contract: operation.contract, variant, request, response: status === response.status ? response : { ...response, status },
     limits: input.lifecycle, dispatch, ...(options.signal ? { signal: options.signal } : {}), ...(input.sleep ? { sleep: input.sleep } : {}), ...(options.page ? { page: options.page } : {}),
   };
-  if (variant.lifecycle.kind === "fabric_core_lro") {
+  if (variant.lifecycle.kind === kinds.fabric_core_lro) {
     const policy = operation.provider.lifecycle?.[variant.lifecycle.kind];
     if (!policy || typeof policy !== "object") throw new OperationExecutorError(codes.lifecycle_configuration_required);
     return pollFabricOperation({ ...shared, policy: policy as unknown as FabricLroPolicy, ...(options.operation_id ? { operation_id: options.operation_id } : {}), ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}) });
   }
-  if (variant.lifecycle.kind === "accepted_with_reconciliation_read") {
+  if (variant.lifecycle.kind === kinds.accepted_with_reconciliation_read) {
     return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
   }
-  if (variant.lifecycle.kind === "accepted_untrackable") return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
+  if (variant.lifecycle.kind === kinds.accepted_untrackable) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
   if (variant.pagination) return followPagination(options.whole_pages ? { ...shared, whole_pages: true } : shared);
-  return { response, complete: true, operation_complete: true, result_complete: true, outcome: "completed", stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
+  return { response, complete: true, operation_complete: true, result_complete: true, outcome: outcomes.completed as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
 }

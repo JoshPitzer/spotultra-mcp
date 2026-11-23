@@ -4,6 +4,7 @@ import type { LoadedOperationContract } from "../../contracts/index.js";
 import type { FailedRequest, LifecycleResponse, LifecycleResult } from "../../lifecycle/index.js";
 import type { DownloadedFile, RequestEnum } from "../../ports/index.js";
 import type { InvocationContext } from "../../ports/index.js";
+import { lifecycleConfig } from "../../lifecycle/config.js";
 import { shared } from "../../shared/config.js";
 import { executionConfig } from "../config.js";
 import { dispositionFilename } from "../disposition.js";
@@ -196,7 +197,7 @@ function failedRequest(parts: ExecutorParts, failure: FailedRequest): Readonly<R
 function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonly<Record<string, unknown>> {
   if (result.failed_page) return { page_error: failedRequest(parts, result.failed_page) };
   if (result.failed_poll) return { poll_error: failedRequest(parts, result.failed_poll) };
-  if (result.outcome !== "failed") return {};
+  if (result.outcome !== lifecycleConfig.outcomes.failed) return {};
   const fields = errorFields(result.response, parts.input.limits.json_max_depth);
   return Object.keys(fields).length ? { operation_error: fields } : {};
 }

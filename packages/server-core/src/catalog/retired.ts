@@ -7,6 +7,7 @@ import { catalogConfig } from "./config.js";
 const { retired: settings } = catalogConfig;
 const datePattern = pattern(settings.date);
 const reasons = settings.errors.reasons;
+const keys = settings.keys;
 
 export interface RetiredReplacementRecord {
   readonly operation: string;
@@ -61,21 +62,22 @@ function text(value: unknown): value is string {
 export function parseRetired(id: string, value: unknown): RetiredRecord | undefined {
   if (value === undefined) return undefined;
   if (!plain(value) || !closed(value, settings.record_keys) || !settings.required_keys.every((key) => Object.hasOwn(value, key))
-    || (value.replaced_by === undefined) === (value.no_replacement === undefined)) invalid(id, reasons.shape);
-  const removed = value.removed_on;
+    || (value[keys.replaced_by] === undefined) === (value[keys.no_replacement] === undefined)) invalid(id, reasons.shape);
+  const removed = value[keys.removed_on];
   if (removed !== null && (typeof removed !== "string" || !datePattern.test(removed) || Number.isNaN(Date.parse(removed)))) invalid(id, reasons.removed_on);
-  if (!text(value.evidence)) invalid(id, reasons.evidence);
-  const base = { removed_on: removed as string | null, evidence: value.evidence };
-  if (value.no_replacement !== undefined) {
-    const none = value.no_replacement;
-    if (!plain(none) || !closed(none, settings.no_replacement_keys) || !text(none.reason)) invalid(id, reasons.no_replacement);
-    return Object.freeze({ ...base, no_replacement: Object.freeze({ reason: none.reason }) });
+  const evidence = value[keys.evidence];
+  if (!text(evidence)) invalid(id, reasons.evidence);
+  const base = { removed_on: removed as string | null, evidence };
+  if (value[keys.no_replacement] !== undefined) {
+    const none = value[keys.no_replacement];
+    if (!plain(none) || !closed(none, settings.no_replacement_keys) || !text(none[keys.reason])) invalid(id, reasons.no_replacement);
+    return Object.freeze({ ...base, no_replacement: Object.freeze({ reason: none[keys.reason] as string }) });
   }
-  const list = value.replaced_by;
+  const list = value[keys.replaced_by];
   if (!Array.isArray(list) || list.length === 0) invalid(id, reasons.replaced_by);
   const replacements = list.map((item: unknown) => {
-    if (!plain(item) || !closed(item, settings.replacement_keys) || !text(item.operation) || (item.when !== undefined && !text(item.when))) invalid(id, reasons.replaced_by);
-    return Object.freeze({ operation: item.operation, ...(item.when === undefined ? {} : { when: item.when as string }) });
+    if (!plain(item) || !closed(item, settings.replacement_keys) || !text(item[keys.operation]) || (item[keys.when] !== undefined && !text(item[keys.when]))) invalid(id, reasons.replaced_by);
+    return Object.freeze({ operation: item[keys.operation] as string, ...(item[keys.when] === undefined ? {} : { when: item[keys.when] as string }) });
   });
   if (new Set(replacements.map((item) => item.operation)).size !== replacements.length) invalid(id, reasons.replaced_by);
   return Object.freeze({ ...base, replaced_by: Object.freeze(replacements) });

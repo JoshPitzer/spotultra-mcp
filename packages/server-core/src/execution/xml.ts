@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
 import { MEMBER_SEPARATOR, memberPath } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
@@ -16,6 +17,7 @@ const tokenPattern = pattern(xml.patterns.token);
 const startTag = pattern(xml.patterns.start_tag);
 const attributePattern = xml.patterns.attribute;
 const decimalInteger = pattern(shared.patterns.decimal_integer);
+const types = shared.contract.member_types;
 
 interface XmlNode {
   readonly name: string;
@@ -79,16 +81,16 @@ function childPath(path: string, name: string): string {
 }
 
 function scalarText(value: string, descriptor: ResponseDescriptor | ResponseMember): unknown {
-  if (descriptor.type === "string" || descriptor.type === "binary") return value;
-  if (descriptor.type === "boolean") {
+  if (descriptor.type === types.string || descriptor.type === types.binary) return value;
+  if (descriptor.type === types.boolean) {
     if (xml.boolean.true_texts.includes(value)) return true;
     if (xml.boolean.false_texts.includes(value)) return false;
   }
-  if (descriptor.type === "integer" && decimalInteger.test(value)) {
+  if (descriptor.type === types.integer && decimalInteger.test(value)) {
     const number = Number(value);
     if (Number.isSafeInteger(number)) return number;
   }
-  if (descriptor.type === "number" && value.trim() === value && value !== "" && Number.isFinite(Number(value))) return Number(value);
+  if (descriptor.type === types.number && value.trim() === value && value !== "" && Number.isFinite(Number(value))) return Number(value);
   throw invalid();
 }
 
@@ -98,7 +100,7 @@ function scalar(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember):
 }
 
 function isContainer(descriptor: ResponseDescriptor | ResponseMember): boolean {
-  return descriptor.type === "object" || descriptor.type === "array";
+  return descriptor.type === types.object || descriptor.type === types.array;
 }
 
 function place(target: Record<string, unknown>, segments: readonly string[], value: unknown): void {
@@ -130,14 +132,14 @@ interface XmlLayout {
 
 function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember, layout: XmlLayout, path: string): unknown {
   if (!isContainer(descriptor)) return scalar(node, descriptor);
-  if (descriptor.type === "array") {
+  if (descriptor.type === types.array) {
     if (!descriptor.items) throw invalid();
     return node.children.map((child) => convert(child, descriptor.items!, layout, path));
   }
   const members = "members" in descriptor ? descriptor.members : undefined;
   const result: Record<string, unknown> = {};
   for (const member of members ?? []) {
-    const segments = member.nameSemantics === "literal" ? [member.name] : member.name.split(MEMBER_SEPARATOR);
+    const segments = member.nameSemantics === contractsConfig.grammar.literal_name_semantics ? [member.name] : member.name.split(MEMBER_SEPARATOR);
     const leaf = segments.at(-1)!;
     const memberAddress = childPath(path, member.name);
     const holder = holderOf(node, segments);
@@ -150,17 +152,17 @@ function convert(node: XmlNode, descriptor: ResponseDescriptor | ResponseMember,
     if (!matching.length) {
       const attribute = isContainer(member) ? undefined : holder?.attributes.get(leaf);
       if (attribute !== undefined) place(result, segments, scalarText(attribute, member));
-      else if (member.type === "array" && member.alwaysPresent === true) place(result, segments, []);
+      else if (member.type === types.array && member.alwaysPresent === true) place(result, segments, []);
       continue;
     }
-    if (member.type === "array") {
+    if (member.type === types.array) {
       if (!member.items) throw invalid();
       let items = matching;
       const itemName = layout.arrays[memberAddress];
       if (itemName !== undefined) {
         if (matching.length !== 1) throw invalid();
         items = matching[0]!.children.filter((child) => localName(child) === itemName);
-      } else if (matching.length === 1 && member.items.type === "object") {
+      } else if (matching.length === 1 && member.items.type === types.object) {
         const expected = new Set(member.items.members?.map((item) => item.name.split(MEMBER_SEPARATOR)[0]!) ?? []);
         const wrapper = matching[0]!;
         if (wrapper.children.length && wrapper.children.every((child) => !expected.has(localName(child)))) items = wrapper.children;

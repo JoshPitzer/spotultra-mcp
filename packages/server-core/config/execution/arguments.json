@@ -1,0 +1,29 @@
+{
+  "plane": "plane",
+  "id": "id",
+  "operation_sha256": "operation_sha256",
+  "values": "values",
+  "from_result": "from_result",
+  "from_file": "from_file",
+  "digest": "digest",
+  "resume_token": "resume_token",
+  "lro_operation_id": "lro_operation_id",
+  "wait_for_completion": "wait_for_completion",
+  "select": "select",
+  "max_items": "max_items",
+  "max_bytes": "max_bytes",
+  "match": "match",
+  "result": "result",
+  "where": "where",
+  "search": "search",
+  "offset": "offset",
+  "condition": {
+    "path": "path",
+    "contains": "contains",
+    "equals": "equals"
+  },
+  "reference": {
+    "result": "result",
+    "path": "path"
+  }
+}

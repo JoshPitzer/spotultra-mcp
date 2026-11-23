@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { catalogConfig } from "./config.js";
@@ -7,6 +8,8 @@ import { corpusFile, decodeText, readCorpusBytes } from "./reader.js";
 import type { CatalogEffect, CatalogEntry, FixedQueryValue } from "./types.js";
 
 const { derivation, markdown } = catalogConfig;
+const effects = catalogConfig.effects as { readonly [K in CatalogEffect]: K };
+const contractKeys = contractsConfig.keys as { readonly [K in keyof typeof contractsConfig.keys]: K };
 const layout = shared.corpus;
 const readMethods: readonly string[] = [shared.http.methods.get, shared.http.methods.head];
 
@@ -22,7 +25,7 @@ interface ContractHead {
 }
 
 function effectOf(contract: ContractHead): CatalogEffect {
-  return contract.effect === "read" || readMethods.includes(contract.method) ? "read" : "write";
+  return contract[contractKeys.effect] === contractsConfig.grammar.read_effect || readMethods.includes(contract[contractKeys.method]) ? effects.read : effects.write;
 }
 
 const memberTypes = shared.contract.member_types;
@@ -35,7 +38,7 @@ const fixedQueryReaders = new Map<string, (text: string) => FixedQueryValue>([
 function fixedQuery(path: string | undefined, contract: ContractHead): Record<string, FixedQueryValue> {
   const query = path?.split(shared.paths.query_delimiter)[1];
   if (query === undefined) return {};
-  const types = new Map((contract.query_parameters?.members ?? []).map((member) => [member.name, member.type]));
+  const types = new Map((contract[contractKeys.query_parameters]?.[contractKeys.members] ?? []).map((member) => [member[contractKeys.name], member[contractKeys.type]]));
   return Object.fromEntries([...new URLSearchParams(query)].map(([name, text]) => [name, (fixedQueryReaders.get(types.get(name) ?? "") ?? String)(text)]));
 }
 
@@ -51,10 +54,10 @@ export async function deriveEntry(root: string, reference: OperationReference): 
   const capability = description.fields[markdown.keys.capability] ?? "";
   const [domain = "", area = "", action = ""] = capability.split(derivation.capability_separator);
   return {
-    id, provider: reference.provider, plane: contract.plane, reference_id: reference.reference_id,
+    id, provider: reference.provider, plane: contract[contractKeys.plane], reference_id: reference.reference_id,
     domain, area, action, capability,
-    operation: contract.operation, method: contract.method, path: contract.path, host: contract.host,
-    effect: effectOf(contract), execution_identity: contract.execution_identity,
+    operation: contract[contractKeys.operation], method: contract[contractKeys.method], path: contract[contractKeys.path], host: contract[contractKeys.host],
+    effect: effectOf(contract), execution_identity: contract[contractKeys.execution_identity],
     contract_path, contract_sha256: digestHex(contractBytes),
     fixed_query: fixedQuery(description.fields[markdown.keys.path], contract),
     summary: summaryOf(description),

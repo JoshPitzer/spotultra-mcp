@@ -1,3 +1,4 @@
+import { catalogConfig } from "../../catalog/config.js";
 import type { LifecycleRequest, LifecycleResult, ReconciliationTracking } from "../../lifecycle/index.js";
 import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
@@ -36,7 +37,7 @@ async function report(parts: ExecutorParts, plan: SendPlan, status: number, resu
 
 export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, defer: boolean, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
   const operation = ticket.operation;
-  const dispatch = createOperationTransport(parts.input, context, lane(operation), observation, operation.entry.effect === "write");
+  const dispatch = createOperationTransport(parts.input, context, lane(operation), observation, operation.entry.effect === catalogConfig.effects.write);
   const values = ticket.request.bound_values;
   const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
@@ -53,5 +54,5 @@ export async function continueLifecycle(parts: ExecutorParts, plan: SendPlan, re
   const dispatch = createOperationTransport(parts.input, context, lane(plan.operation), observation, false);
   const response = { status, headers: {}, body: null };
   const result = await operationLifecycle(parts.input, parts.resolver, plan.operation, request, response, {}, dispatch, { ...continuation, ...(signal ? { signal } : {}) });
-  return report(parts, plan, status, result, context, observation, plan.operation.entry.effect === "write", signal);
+  return report(parts, plan, status, result, context, observation, plan.operation.entry.effect === catalogConfig.effects.write, signal);
 }

@@ -2,8 +2,8 @@ import { mapBounded } from "../catalog/concurrency.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
 import { sourcesConfig } from "./config.js";
-import { interleave, shapeViolations } from "./shape.js";
-import type { LoadedValueSource, ValueSourceDocument, ValueSourceFailure, ValueSourceLayer } from "./types.js";
+import { interleave, KEYS, shapeViolations } from "./shape.js";
+import type { LoadedValueSource, ValueSourceDocument, ValueSourceFailure, ValueSourceLayer, ValueSourceStatus } from "./types.js";
 
 export interface ValueSourceOperation {
   readonly id: string;
@@ -14,6 +14,7 @@ export interface ValueSourceOperation {
 export type ValueSourceReader = (relativePath: string, maxBytes: number) => Promise<string>;
 
 const { layout, errors, shape } = sourcesConfig;
+const statuses = sourcesConfig.statuses as { readonly [K in ValueSourceStatus]: K };
 
 function corpusPath(...segments: string[]): string {
   return segments.join(shared.paths.separator);
@@ -28,7 +29,7 @@ function missing(error: unknown): boolean {
 }
 
 function unavailable(code: string, reason: string, rulesFile: string): ValueSourceLayer {
-  return Object.freeze({ status: "unavailable", code, reason, rules_file: rulesFile, failures: [], operation: () => undefined });
+  return Object.freeze({ status: statuses.unavailable, code, reason, rules_file: rulesFile, failures: [], operation: () => undefined });
 }
 
 async function loadOperation(read: ValueSourceReader, operation: ValueSourceOperation): Promise<LoadedValueSource | ValueSourceFailure> {
@@ -42,7 +43,7 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
   const violations = shapeViolations(value, shape.root_shapes.operation, layout.max_violations_per_file);
   if (violations.length) return failure(errors.operation.shape, violations.join(errors.violations.separator));
   const document = value as ValueSourceDocument;
-  if (document.document !== shape.documents.operation || document.plane !== operation.plane || document.spotultra_id !== operation.reference_id || document.rules !== layout.rules_file) return failure(errors.operation.identity, file);
+  if (document[KEYS.document] !== shape.documents.operation || document[KEYS.plane] !== operation.plane || document[KEYS.spotultra_id] !== operation.reference_id || document[KEYS.rules] !== layout.rules_file) return failure(errors.operation.identity, file);
   return Object.freeze({ id: operation.id, file, sha256: digestHex(content), document });
 }
 
@@ -58,7 +59,7 @@ export async function loadValueSources(read: ValueSourceReader, operations: read
   const rules = parse(content);
   if (rules === undefined) return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]), rulesFile);
   const violations = shapeViolations(rules, shape.root_shapes.rules, layout.max_violations_per_file);
-  const documentName = (rules as { readonly document?: unknown }).document;
+  const documentName = (rules as Readonly<Record<string, unknown>>)[KEYS.document];
   if (violations.length || documentName !== shape.documents.rules) {
     return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_shape, [rulesFile, violations.join(errors.violations.separator)]), rulesFile);
   }
@@ -66,7 +67,7 @@ export async function loadValueSources(read: ValueSourceReader, operations: read
   const byId = new Map(loaded.map((entry) => [entry.id, entry]));
   const failures = loaded.filter((entry): entry is ValueSourceFailure => "problem" in entry);
   return Object.freeze({
-    status: failures.length ? "degraded" : "available",
+    status: failures.length ? statuses.degraded : statuses.available,
     rules_file: rulesFile,
     rules_sha256: digestHex(content),
     failures: Object.freeze(failures),

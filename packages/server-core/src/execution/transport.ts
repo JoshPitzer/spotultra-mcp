@@ -294,14 +294,14 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       response = await fetcher(url, sent);
     } catch {
       if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });
-      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== "GET" && request.method !== "HEAD" });
+      throw new OperationExecutorError(deadline.aborted ? codes.timeout_or_cancelled : codes.api_unavailable, { request_attempted: true, outcome_uncertain: request.method !== http.methods.get && request.method !== http.methods.head });
     } finally { await source?.return(undefined).catch(() => undefined); }
     if (streamed !== undefined && (sending.changed || !errorStatus(response.status) && sending.bytes !== streamed.bytes)) {
       await response.body?.cancel().catch(() => undefined);
       throw new OperationExecutorError(sending.changed ? shared.codes.file_changed : codes.api_unavailable, { request_attempted: true, outcome_uncertain: true, ...(sending.changed ? { message: executionConfig.files.messages.changed } : {}) });
     }
     observation.last_status = response.status;
-    if (write && request.method !== "GET" && request.method !== "HEAD" && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
+    if (write && request.method !== http.methods.get && request.method !== http.methods.head && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     const resultHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
     const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");

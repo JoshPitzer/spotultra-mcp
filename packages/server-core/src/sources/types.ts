@@ -1,4 +1,5 @@
 import type { JsonValue } from "../shared/json.js";
+import { KEYS } from "./shape.js";
 
 export type ValueKind = "identity" | "fixed_values" | "person" | "same_record" | "option" | "runtime" | "gap";
 
@@ -328,15 +329,15 @@ export interface ValueSourceLayer {
 }
 
 export function isGapResource(resource: IdentitySource | GapResource | undefined): resource is GapResource {
-  return resource !== undefined && "gap" in resource;
+  return resource !== undefined && KEYS.gap in resource;
 }
 
 export function isIdentitySource(source: ValueMember["source"]): source is IdentitySource {
-  return source !== undefined && "operation" in source && "records" in source;
+  return source !== undefined && KEYS.operation in source && KEYS.records in source;
 }
 
 export function isChildList(source: IdentitySource | ChildList): source is ChildList {
-  return !("identity" in source);
+  return !(KEYS.identity in source);
 }
 
 export function isLoaded(entry: LoadedValueSource | ValueSourceFailure | undefined): entry is LoadedValueSource {

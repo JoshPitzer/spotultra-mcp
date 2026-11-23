@@ -1,10 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { contractsConfig } from "../contracts/config.js";
+import type { LifecycleKind } from "../contracts/index.js";
 import { isObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
-import type { FailedRequest, LifecycleLimits, LifecycleServices, LifecycleResponse, LifecycleRequest } from "./types.js";
+import type { FailedRequest, LifecycleLimits, LifecycleServices, LifecycleResponse, LifecycleRequest, LifecycleResult } from "./types.js";
 
 const { errors, patterns, timing, url } = lifecycleConfig;
 const controlCharacters = pattern(shared.patterns.control_characters);
@@ -17,6 +19,10 @@ const authorityEnd = pattern(patterns.authority_end);
 const authority = pattern(patterns.authority);
 const queryOrFragment = pattern(patterns.query_or_fragment);
 const unsafePathSegment = pattern(patterns.unsafe_path_segment);
+
+export const lifecycleKinds = contractsConfig.grammar.lifecycle_kinds as { readonly [K in LifecycleKind]: K };
+
+export const outcomes = lifecycleConfig.outcomes as { readonly [K in LifecycleResult["outcome"]]: K };
 
 export class LifecycleError extends Error {
   constructor(readonly code: string) {

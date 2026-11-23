@@ -13,6 +13,22 @@
   },
   "type_separator": ":",
   "union_separator": "|",
+  "type_names": {
+    "text": "text",
+    "boolean": "boolean",
+    "integer": "integer",
+    "json": "json",
+    "scalar": "scalar",
+    "pattern": "pattern",
+    "map": "map",
+    "nullable": "nullable",
+    "list": "list",
+    "distinct": "distinct",
+    "vocabulary": "vocabulary",
+    "keys_of": "keys_of",
+    "one_of": "one_of",
+    "object": "object"
+  },
   "patterns": {
     "request_address": {
       "source": "^(?:path_parameters|query_parameters|header_parameters|body):.+$",

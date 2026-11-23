@@ -3,6 +3,12 @@
   "routing_index": "routing-index.json",
   "enum_directory": "enum",
   "enum_document": "enum.json",
+  "enum_members": {
+    "id": "id",
+    "type": "type",
+    "closed": "closed",
+    "values": "values"
+  },
   "documents": {
     "contract": "operation-contract/operation-contract.json",
     "value_directory": "operation-contract/operation-contract-value-directory.json",

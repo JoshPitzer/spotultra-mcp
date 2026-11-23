@@ -5,6 +5,7 @@ import { ARRAY_SUFFIX, BODY_PREFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX, arrayItem
 import { shared } from "../../shared/config.js";
 import { isObject } from "../../shared/json.js";
 import { pattern } from "../../shared/pattern.js";
+import { responsesConfig } from "../../responses/config.js";
 import { statusDiagnostic } from "../../responses/index.js";
 import { itemsOf, matchingItems, responseCollection, searchablePaths, withItems, type ItemCondition, type ResponseCollection } from "../collection.js";
 import { requireOperationDigest } from "../compose.js";
@@ -18,8 +19,10 @@ import { requestRecord, type ExecutorParts } from "./parts.js";
 import { inline, type StoredResponse } from "./result.js";
 
 const codes = executionConfig.codes;
+const refusals = responsesConfig.codes.refusals;
 const results = executionConfig.results;
 const references = executionConfig.references;
+const args = executionConfig.arguments;
 const handlePattern = pattern(shared.patterns.sha256_hex);
 
 type Document = Readonly<Record<string, unknown>>;
@@ -62,13 +65,16 @@ async function storedBody(parts: ExecutorParts, ticket: StoredTicket, collection
 }
 
 function conditionsOf(input: Record<string, unknown>, allowed: readonly string[]): readonly ItemCondition[] {
-  const where = input.where ?? [];
-  if (!Array.isArray(where)) throw new OperationExecutorError(codes.projection_request_invalid);
+  const where = input[args.where] ?? [];
+  if (!Array.isArray(where)) throw new OperationExecutorError(refusals.invalid_projection_request);
   return where.map((entry) => {
-    if (!isObject(entry) || typeof entry.path !== "string" || !allowed.includes(entry.path)) throw new OperationExecutorError(codes.projection_request_invalid);
-    if (typeof entry.contains === "string") return { path: entry.path, contains: entry.contains };
-    if (entry.equals === undefined) throw new OperationExecutorError(codes.projection_request_invalid);
-    return { path: entry.path, equals: entry.equals };
+    const path = isObject(entry) ? entry[args.condition.path] : undefined;
+    if (!isObject(entry) || typeof path !== "string" || !allowed.includes(path)) throw new OperationExecutorError(refusals.invalid_projection_request);
+    const contains = entry[args.condition.contains];
+    if (typeof contains === "string") return { path, contains };
+    const equals = entry[args.condition.equals];
+    if (equals === undefined) throw new OperationExecutorError(refusals.invalid_projection_request);
+    return { path, equals };
   });
 }
 
@@ -76,9 +82,9 @@ async function saved(parts: ExecutorParts, handle: unknown, context: InvocationC
   const ticket = typeof handle === "string" ? parts.results.read(handle, context) : undefined;
   if (ticket === undefined) throw new OperationExecutorError(codes.result_unknown);
   const operation = await parts.resolver.load(ticket.provider, ticket.id);
-  requireOperationDigest({ operation_sha256: ticket.source_digest }, operation);
+  requireOperationDigest({ [args.operation_sha256]: ticket.source_digest }, operation);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === ticket.status);
-  if (variant === undefined) throw new OperationExecutorError(codes.response_contract_violation, { diagnostic: statusDiagnostic(ticket.status) });
+  if (variant === undefined) throw new OperationExecutorError(refusals.response_contract_violation, { diagnostic: statusDiagnostic(ticket.status) });
   return { ticket, operation, variant };
 }
 
@@ -98,11 +104,12 @@ export async function referencedValues(parts: ExecutorParts, given: unknown, sup
   if (!isObject(given)) throw new OperationExecutorError(codes.reference_invalid, { message: references.form });
   const values: Record<string, unknown> = {};
   for (const [slot, reference] of Object.entries(given)) {
-    if (!isObject(reference) || typeof reference.result !== "string" || !handlePattern.test(reference.result) || typeof reference.path !== "string") refuseReference(slot, references.form);
+    const handle = isObject(reference) ? reference[args.reference.result] : undefined;
+    const path = isObject(reference) ? reference[args.reference.path] : undefined;
+    if (!isObject(reference) || typeof handle !== "string" || !handlePattern.test(handle) || typeof path !== "string") refuseReference(slot, references.form);
     if (!slot.startsWith(BODY_PREFIX)) refuseReference(slot, references.not_body);
     if (Object.hasOwn(supplied, slot)) refuseReference(slot, references.slot_twice);
-    const path = reference.path;
-    const { ticket, variant } = await saved(parts, reference.result, context);
+    const { ticket, variant } = await saved(parts, handle, context);
     if (!path.startsWith(RESPONSE_PREFIX) || path.includes(ARRAY_SUFFIX) || !variant.selectablePaths.some((candidate) => within(candidate, path))) refuseReference(slot, references.path);
     if ((variant.credentialMaterialWithheld ?? []).some((withheld) => within(withheld, path) || within(path, withheld))) refuseReference(slot, references.withheld);
     const body = await storedBody(parts, ticket, responseCollection(variant), continuationOf(variant));
@@ -116,18 +123,18 @@ export async function referencedValues(parts: ExecutorParts, given: unknown, sup
 export function read(parts: ExecutorParts, request: unknown, context: InvocationContext): Promise<CapabilityExecution> {
   return run(parts, request, async () => {
     const input = requestRecord(request);
-    const { ticket, operation, variant } = await saved(parts, input.result, context);
+    const { ticket, operation, variant } = await saved(parts, input[args.result], context);
     const stated = responsePolicy(input, parts.input);
     const policy = { ...stated, select: selectedPaths(operation.contract, stated.select, { status: ticket.status }) };
-    const offset = input.offset ?? 0;
-    const search = input.search;
-    if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || search !== undefined && typeof search !== "string") throw new OperationExecutorError(codes.projection_request_invalid);
+    const offset = input[args.offset] ?? 0;
+    const search = input[args.search];
+    if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || search !== undefined && typeof search !== "string") throw new OperationExecutorError(refusals.invalid_projection_request);
     const collection = responseCollection(variant);
     const body = await storedBody(parts, ticket, collection, continuationOf(variant));
     const searchable = collection === undefined ? [] : searchablePaths(variant, collection);
     const conditions = conditionsOf(input, searchable);
     const all = collection === undefined ? undefined : itemsOf(body, collection);
-    if (all === undefined && (conditions.length > 0 || search !== undefined || offset > 0)) throw new OperationExecutorError(codes.projection_request_invalid);
+    if (all === undefined && (conditions.length > 0 || search !== undefined || offset > 0)) throw new OperationExecutorError(refusals.invalid_projection_request);
     const matched = all === undefined || collection === undefined ? undefined : matchingItems(all, collection, conditions, search, searchable);
     const page = matched === undefined || collection === undefined ? body : withItems(body, collection.members, matched.slice(offset, offset + policy.maxItems));
     const wirePolicy = operation.entry.wire_policy;
@@ -136,6 +143,6 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
     const counted = all === undefined || matched === undefined || returned === undefined ? {} : {
       items: { total: all.length, matched: matched.length, offset, returned, ...(offset + returned < matched.length ? { next_offset: offset + returned } : {}) },
     };
-    return { plane: ticket.provider, id: ticket.id, result: input.result, response, ...counted, truncated: response.truncated === true };
+    return { plane: ticket.provider, id: ticket.id, result: input[args.result], response, ...counted, truncated: response.truncated === true };
   });
 }

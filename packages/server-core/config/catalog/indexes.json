@@ -1,0 +1,16 @@
+{
+  "inventory": {
+    "ids": "ids",
+    "retired": "retired"
+  },
+  "routing": {
+    "entries": "entries",
+    "plane": "plane",
+    "flag": "flag",
+    "options": "options",
+    "selector_options": "selector_options",
+    "id": "id",
+    "value": "value",
+    "conditions": "conditions"
+  }
+}

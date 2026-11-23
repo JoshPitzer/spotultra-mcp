@@ -1,3 +1,4 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { PaginationDeclaration, LoadedOperationContract } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
 import { shared } from "../shared/config.js";
@@ -8,6 +9,7 @@ import { boundedText, cleanHttps, LifecycleError, readPath, setPath, withBody } 
 
 const { continuation, errors, patterns } = lifecycleConfig;
 const quotedTokenForbidden = pattern(patterns.quoted_token_forbidden);
+const paging = contractsConfig.grammar.pagination;
 
 export interface ContinuationControls {
   readonly uri: string | null;
@@ -46,7 +48,7 @@ function admittedUri(value: string, original: URL, contract: LoadedOperationCont
 }
 
 function transformedToken(value: string, declaration: PaginationDeclaration, limits: LifecycleLimits): string {
-  if (declaration.tokenTransform !== "url_decode_then_single_quote") return value;
+  if (declaration.tokenTransform !== paging.token_transform) return value;
   let decoded: string;
   try { decoded = decodeURIComponent(value.replaceAll(continuation.form_encoded_space, continuation.decoded_space)); } catch { throw new LifecycleError(errors.invalid_continuation_token); }
   const quoted = continuation.token_quote + decoded + continuation.token_quote;
@@ -57,7 +59,7 @@ function transformedToken(value: string, declaration: PaginationDeclaration, lim
 export function nextPageRequest(controls: ContinuationControls, contract: LoadedOperationContract, declaration: PaginationDeclaration, original: LifecycleRequest, limits: LifecycleLimits): LifecycleRequest | null {
   const initial = new URL(original.url);
   let advisory: unknown;
-  if (declaration.continuationMode !== "token_only" && controls.uri !== null) {
+  if (declaration.continuationMode !== paging.continuation_mode && controls.uri !== null) {
     try {
       if (declaration.tokenBodyMember !== undefined) throw new LifecycleError(errors.unexpected_continuation_uri);
       return { ...original, url: admittedUri(controls.uri, initial, contract, declaration, limits) };
@@ -65,13 +67,13 @@ export function nextPageRequest(controls: ContinuationControls, contract: Loaded
   }
   if (controls.token === null) {
     if (advisory !== undefined) throw advisory;
-    if (declaration.continuationMode === "token_only" && controls.uri !== null) throw new LifecycleError(errors.continuation_token_missing);
+    if (declaration.continuationMode === paging.continuation_mode && controls.uri !== null) throw new LifecycleError(errors.continuation_token_missing);
     return null;
   }
   if (declaration.tokenQueryParameter !== undefined) {
     const next = new URL(original.url);
-    if (declaration.continuationMode === "token_only") {
-      if (declaration.tokenTransform !== "url_decode_then_single_quote") throw new LifecycleError(errors.invalid_continuation_transform);
+    if (declaration.continuationMode === paging.continuation_mode) {
+      if (declaration.tokenTransform !== paging.token_transform) throw new LifecycleError(errors.invalid_continuation_transform);
       next.search = "";
     }
     next.searchParams.set(declaration.tokenQueryParameter, transformedToken(controls.token, declaration, limits));

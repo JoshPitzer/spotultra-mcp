@@ -1,8 +1,9 @@
+import { contractsConfig } from "../contracts/config.js";
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleRequest, LifecycleResult, LinkedOperation, ReconciliationInput, ReconciliationTracking } from "./types.js";
-import { active, delay, failureCode, header, LifecycleError, pause, readPath, sameJson } from "./support.js";
+import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath, sameJson } from "./support.js";
 import { composeLocation, linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors, stopReasons } = lifecycleConfig;
@@ -16,12 +17,12 @@ interface SelectedRead {
 }
 
 function completion(definition: ReadDefinition): ReconciliationCompletion | undefined {
-  return "disposition" in definition && definition.disposition === "accepted_untrackable" ? undefined : definition.completion;
+  return "disposition" in definition && definition.disposition === contractsConfig.grammar.dispositions.accepted_untrackable ? undefined : definition.completion;
 }
 
 async function selectRead(input: ReconciliationInput): Promise<SelectedRead | null> {
   const lifecycle = input.variant.lifecycle;
-  if (lifecycle.kind !== "accepted_with_reconciliation_read") throw new LifecycleError(errors.reconciliation_not_declared);
+  if (lifecycle.kind !== lifecycleKinds.accepted_with_reconciliation_read) throw new LifecycleError(errors.reconciliation_not_declared);
   const definitions: readonly ReadDefinition[] = lifecycle.reads ?? [lifecycle.read];
   const selected: SelectedRead[] = [];
   for (const definition of definitions) {
@@ -55,13 +56,13 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   let selected: SelectedRead | null;
   try { selected = await selectRead(input); }
   catch {
-    return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
+    return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
   }
-  if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.location_invalid, follow_up_requests: requests, retry_safe: false };
+  if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.location_invalid, follow_up_requests: requests, retry_safe: false };
   const definition = selected.definition;
   const expected = completion(definition);
-  if (expected === undefined) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "accepted_untrackable", stop_reason: stopReasons.location_untrackable, follow_up_requests: requests, retry_safe: false, response_contract_status: input.variant.status };
-  if (!selected.operation.contract.selectablePaths.includes(expected.path)) return { response, complete: false, operation_complete: false, result_complete: false, outcome: "in_progress", stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
+  if (expected === undefined) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.location_untrackable, follow_up_requests: requests, retry_safe: false, response_contract_status: input.variant.status };
+  if (!selected.operation.contract.selectablePaths.includes(expected.path)) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
   const retryHeader = definition.target?.retryAfterHeader ?? input.retry_after_header;
   let delayMs = input.resume?.retry_after_ms ?? (definition.target?.retryAfterHeader === undefined ? input.limits.default_delay_ms : delay(input.response, input.limits, retryHeader));
   const tracking = (): ReconciliationTracking => ({
@@ -77,7 +78,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     complete: false,
     operation_complete: false,
     result_complete: false,
-    outcome: "in_progress",
+    outcome: outcomes.in_progress,
     stop_reason: reason,
     follow_up_requests: requests,
     retry_safe: false,
@@ -101,7 +102,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     } catch (error) { return pending(stopReasons.poll_unavailable, { failed_poll: failureCode(error) }); }
     const variant = selected.operation.contract.responseVariants.find((candidate) => candidate.status === response.status);
     if (variant === undefined) return pending(stopReasons.poll_refused, { failed_poll: { response } });
-    if (variant.lifecycle.kind !== "terminal") return pending(stopReasons.poll_response_invalid);
+    if (variant.lifecycle.kind !== lifecycleKinds.terminal) return pending(stopReasons.poll_response_invalid);
     const state = readPath(response.body, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);
     if (expected.pendingValues.some((value) => value === state.value)) {
@@ -119,7 +120,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
       complete: true,
       operation_complete: true,
       result_complete: true,
-      outcome: succeeded ? "completed" : "failed",
+      outcome: succeeded ? outcomes.completed : outcomes.failed,
       stop_reason: succeeded ? stopReasons.succeeded : stopReasons.operation_failed,
       follow_up_requests: requests,
       retry_safe: false,

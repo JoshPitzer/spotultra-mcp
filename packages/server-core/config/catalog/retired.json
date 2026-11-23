@@ -16,6 +16,15 @@
   "no_replacement_keys": [
     "reason"
   ],
+  "keys": {
+    "removed_on": "removed_on",
+    "evidence": "evidence",
+    "replaced_by": "replaced_by",
+    "no_replacement": "no_replacement",
+    "operation": "operation",
+    "when": "when",
+    "reason": "reason"
+  },
   "date": {
     "source": "^\\d{4}-\\d{2}-\\d{2}$",
     "flags": "u"

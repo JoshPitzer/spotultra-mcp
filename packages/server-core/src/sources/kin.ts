@@ -1,8 +1,9 @@
+import { catalogConfig } from "../catalog/config.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import { sourcesConfig } from "./config.js";
-import { interleave, shapeViolations } from "./shape.js";
+import { interleave, KEYS, shapeViolations } from "./shape.js";
 import { isIdentitySource, isLoaded, type ValueSourceLayer } from "./types.js";
 
 export type KinStatus = "absent" | "available" | "unavailable";
@@ -89,6 +90,8 @@ export type KinReader = (relativePath: string, maxBytes: number) => Promise<stri
 
 const { layout, errors, shape } = sourcesConfig;
 const reasons = errors.kin.reasons;
+const statuses = sourcesConfig.statuses as { readonly [K in KinStatus]: K };
+const effects = catalogConfig.effects;
 const none: readonly KinRead[] = Object.freeze([]);
 
 function layer(status: KinStatus, extra: Partial<KinLayer> = {}): KinLayer {
@@ -96,7 +99,7 @@ function layer(status: KinStatus, extra: Partial<KinLayer> = {}): KinLayer {
 }
 
 function unavailable(reason: string): KinLayer {
-  return layer("unavailable", { code: errors.kin.code, reason });
+  return layer(statuses.unavailable, { code: errors.kin.code, reason });
 }
 
 function missing(error: unknown): boolean {
@@ -110,52 +113,61 @@ function within(records: string, member: string): boolean {
 function problems(read: KinReadDocument, operations: ReadonlyMap<string, KinOperation>, sources: ValueSourceLayer, seen: Set<string>, degraded: string[]): string[] {
   const found: string[] = [];
   const add = (parts: readonly string[], values: readonly string[]): void => { found.push(interleave(parts, values)); };
-  const documents = [read.list, read.with].map((entry) => {
-    const operation = operations.get(entry.operation);
-    const loaded = sources.operation(entry.operation);
-    if (operation === undefined || operation.retired) { add(reasons.operation_unknown, [entry.operation]); return undefined; }
-    if (!isLoaded(loaded)) { degraded.push(interleave(reasons.value_source, [entry.operation])); return undefined; }
-    if (!(loaded.document.lists ?? []).some((list) => list.records === entry.records)) add(reasons.list_unknown, [entry.records, entry.operation]);
-    if (!within(entry.records, entry.key)) add(reasons.member_outside, [entry.key, entry.records]);
+  const list = read[KEYS.list];
+  const joined = read[KEYS.with];
+  const documents = [list, joined].map((entry) => {
+    const operation = operations.get(entry[KEYS.operation]);
+    const loaded = sources.operation(entry[KEYS.operation]);
+    if (operation === undefined || operation.retired) { add(reasons.operation_unknown, [entry[KEYS.operation]]); return undefined; }
+    if (!isLoaded(loaded)) { degraded.push(interleave(reasons.value_source, [entry[KEYS.operation]])); return undefined; }
+    if (!(loaded.document[KEYS.lists] ?? []).some((declared) => declared[KEYS.records] === entry[KEYS.records])) add(reasons.list_unknown, [entry[KEYS.records], entry[KEYS.operation]]);
+    if (!within(entry[KEYS.records], entry[KEYS.key])) add(reasons.member_outside, [entry[KEYS.key], entry[KEYS.records]]);
     return loaded.document;
   });
   const [primary, other] = documents;
   if (primary === undefined || other === undefined) return found;
-  if (operations.get(read.list.operation)?.effect === "write" || operations.get(read.with.operation)?.effect === "write") add(reasons.list_unknown, [read.list.records, read.list.operation]);
-  const pair = [read.list.operation, read.list.records, read.with.operation, read.with.records].join(shared.paths.separator);
-  if (seen.has(pair)) add(reasons.duplicate, [read.list.operation, read.with.operation]);
+  if (operations.get(list[KEYS.operation])?.effect === effects.write || operations.get(joined[KEYS.operation])?.effect === effects.write) add(reasons.list_unknown, [list[KEYS.records], list[KEYS.operation]]);
+  const pair = [list[KEYS.operation], list[KEYS.records], joined[KEYS.operation], joined[KEYS.records]].join(shared.paths.separator);
+  if (seen.has(pair)) add(reasons.duplicate, [list[KEYS.operation], joined[KEYS.operation]]);
   seen.add(pair);
-  for (const member of read.members) {
-    if (!within(read.list.records, member.to)) add(reasons.member_outside, [member.to, read.list.records]);
-    if (!within(read.with.records, member.from)) add(reasons.member_outside, [member.from, read.with.records]);
+  const members = read[KEYS.members];
+  for (const member of members) {
+    if (!within(list[KEYS.records], member[KEYS.to])) add(reasons.member_outside, [member[KEYS.to], list[KEYS.records]]);
+    if (!within(joined[KEYS.records], member[KEYS.from])) add(reasons.member_outside, [member[KEYS.from], joined[KEYS.records]]);
   }
-  if (!read.members.some((member) => member.to === read.list.key && member.from === read.with.key)) add(reasons.key_unmapped, [read.list.key, read.list.operation]);
-  const inputs = read.inputs ?? [];
-  if (inputs.filter((input) => input.from_records !== undefined).length > 1) add(reasons.fan_out, [read.with.operation]);
+  if (!members.some((member) => member[KEYS.to] === list[KEYS.key] && member[KEYS.from] === joined[KEYS.key])) add(reasons.key_unmapped, [list[KEYS.key], list[KEYS.operation]]);
+  const inputs = read[KEYS.inputs] ?? [];
+  if (inputs.filter((input) => input[KEYS.from_records] !== undefined).length > 1) add(reasons.fan_out, [joined[KEYS.operation]]);
   for (const input of inputs) {
-    const member = other.members.find((candidate) => candidate.member === input.input);
-    if (member === undefined) { add(reasons.input_unknown, [input.input, read.with.operation]); continue; }
-    if (input.from_records !== undefined && !within(read.list.records, input.from_records)) add(reasons.member_outside, [input.from_records, read.list.records]);
-    if (input.from_input !== undefined && !primary.members.some((candidate) => candidate.member === input.from_input)) add(reasons.input_unknown, [input.from_input, read.list.operation]);
-    if (input.and_own_source === true) {
-      const source = isIdentitySource(member.source) ? member.source : undefined;
-      const supplier = source === undefined ? undefined : sources.operation(source.operation);
-      const readable = source !== undefined && (source.context ?? []).length === 0 && isLoaded(supplier) && !supplier.document.members.some((candidate) => candidate.required) && operations.get(source.operation)?.retired === false;
-      if (!readable) add(reasons.own_source, [input.input, read.with.operation]);
+    const member = other[KEYS.members].find((candidate) => candidate[KEYS.member] === input[KEYS.input]);
+    if (member === undefined) { add(reasons.input_unknown, [input[KEYS.input], joined[KEYS.operation]]); continue; }
+    const fromRecords = input[KEYS.from_records];
+    const fromInput = input[KEYS.from_input];
+    if (fromRecords !== undefined && !within(list[KEYS.records], fromRecords)) add(reasons.member_outside, [fromRecords, list[KEYS.records]]);
+    if (fromInput !== undefined && !primary[KEYS.members].some((candidate) => candidate[KEYS.member] === fromInput)) add(reasons.input_unknown, [fromInput, list[KEYS.operation]]);
+    if (input[KEYS.and_own_source] === true) {
+      const declared = member[KEYS.source];
+      const source = isIdentitySource(declared) ? declared : undefined;
+      const supplier = source === undefined ? undefined : sources.operation(source[KEYS.operation]);
+      const readable = source !== undefined && (source[KEYS.context] ?? []).length === 0 && isLoaded(supplier) && !supplier.document[KEYS.members].some((candidate) => candidate[KEYS.required]) && operations.get(source[KEYS.operation])?.retired === false;
+      if (!readable) add(reasons.own_source, [input[KEYS.input], joined[KEYS.operation]]);
     }
   }
-  for (const member of other.members) {
-    if (member.required && !inputs.some((input) => input.input === member.member)) add(reasons.input_unfilled, [member.member, read.with.operation]);
+  for (const member of other[KEYS.members]) {
+    if (member[KEYS.required] && !inputs.some((input) => input[KEYS.input] === member[KEYS.member])) add(reasons.input_unfilled, [member[KEYS.member], joined[KEYS.operation]]);
   }
-  for (const condition of read.where ?? []) {
-    if (!within(read.with.records, condition.member)) add(reasons.member_outside, [condition.member, read.with.records]);
-    if (!primary.members.some((candidate) => candidate.member === condition.equals_input)) add(reasons.input_unknown, [condition.equals_input, read.list.operation]);
+  for (const condition of read[KEYS.where] ?? []) {
+    if (!within(joined[KEYS.records], condition[KEYS.member])) add(reasons.member_outside, [condition[KEYS.member], joined[KEYS.records]]);
+    if (!primary[KEYS.members].some((candidate) => candidate[KEYS.member] === condition[KEYS.equals_input])) add(reasons.input_unknown, [condition[KEYS.equals_input], list[KEYS.operation]]);
   }
-  for (const write of read.writes ?? []) {
-    const operation = operations.get(write.operation);
-    const consumes = sources.operation(write.operation);
-    const reads = isLoaded(consumes) && consumes.document.members.some((member) => isIdentitySource(member.source) && member.source.operation === read.list.operation && member.source.records === read.list.records);
-    if (operation === undefined || operation.retired || operation.effect !== "write" || !reads) add(reasons.write_unknown, [write.operation]);
+  for (const write of read[KEYS.writes] ?? []) {
+    const operation = operations.get(write[KEYS.operation]);
+    const consumes = sources.operation(write[KEYS.operation]);
+    const reads = isLoaded(consumes) && consumes.document[KEYS.members].some((member) => {
+      const source = member[KEYS.source];
+      return isIdentitySource(source) && source[KEYS.operation] === list[KEYS.operation] && source[KEYS.records] === list[KEYS.records];
+    });
+    if (operation === undefined || operation.retired || operation.effect !== effects.write || !reads) add(reasons.write_unknown, [write[KEYS.operation]]);
   }
   return found;
 }
@@ -164,32 +176,32 @@ export async function loadKin(read: KinReader, operations: readonly KinOperation
   const file = layout.kin_file;
   let content: string;
   try { content = await read(file, layout.file_max_bytes); }
-  catch (error) { return missing(error) ? layer("absent") : unavailable(interleave(errors.kin.unreadable, [file])); }
+  catch (error) { return missing(error) ? layer(statuses.absent) : unavailable(interleave(errors.kin.unreadable, [file])); }
   let value: unknown;
   try { value = JSON.parse(content) as unknown; } catch { return unavailable(interleave(errors.kin.unreadable, [file])); }
   const violations = shapeViolations(value, shape.root_shapes.kin, layout.max_violations_per_file);
   const document = value as KinDocument;
-  if (violations.length || document.document !== shape.documents.kin) return unavailable(interleave(errors.kin.shape, [file, violations.join(errors.violations.separator)]));
-  if (sources.status === "unavailable") return unavailable(interleave(errors.kin.invalid, [file, sources.reason ?? ""]));
+  if (violations.length || document[KEYS.document] !== shape.documents.kin) return unavailable(interleave(errors.kin.shape, [file, violations.join(errors.violations.separator)]));
+  if (sources.status === statuses.unavailable) return unavailable(interleave(errors.kin.invalid, [file, sources.reason ?? ""]));
   const byId = new Map(operations.map((operation) => [operation.id, operation]));
   const seen = new Set<string>();
   const entries: KinRead[] = [];
   const invalid: string[] = [];
   const groups = new Set<string>();
-  for (const group of document.groups) {
-    if (groups.has(group.id)) invalid.push(interleave(reasons.duplicate, [group.id, group.id]));
-    groups.add(group.id);
-    for (const entry of group.reads) {
+  for (const group of document[KEYS.groups]) {
+    if (groups.has(group[KEYS.id])) invalid.push(interleave(reasons.duplicate, [group[KEYS.id], group[KEYS.id]]));
+    groups.add(group[KEYS.id]);
+    for (const entry of group[KEYS.reads]) {
       const degraded: string[] = [];
       invalid.push(...problems(entry, byId, sources, seen, degraded));
-      entries.push(Object.freeze({ ...entry, group: group.id, resource: group.resource, ...(degraded.length ? { unavailable: degraded.join(errors.violations.separator) } : {}) }));
+      entries.push(Object.freeze({ ...entry, group: group[KEYS.id], resource: group[KEYS.resource], ...(degraded.length ? { unavailable: degraded.join(errors.violations.separator) } : {}) }));
     }
   }
   if (invalid.length) return unavailable(interleave(errors.kin.invalid, [file, invalid.slice(0, layout.max_violations_per_file).join(errors.violations.separator)]));
   const index = new Map<string, KinRead[]>();
   const key = (operation: string, records: string): string => [operation, records].join(shared.paths.separator);
-  for (const entry of entries) index.set(key(entry.list.operation, entry.list.records), [...index.get(key(entry.list.operation, entry.list.records)) ?? [], entry]);
-  return layer("available", { sha256: digestHex(content), count: entries.length, reads: (operation, records) => index.get(key(operation, records)) ?? none });
+  for (const entry of entries) index.set(key(entry[KEYS.list][KEYS.operation], entry[KEYS.list][KEYS.records]), [...index.get(key(entry[KEYS.list][KEYS.operation], entry[KEYS.list][KEYS.records])) ?? [], entry]);
+  return layer(statuses.available, { sha256: digestHex(content), count: entries.length, reads: (operation, records) => index.get(key(operation, records)) ?? none });
 }
 
 export function kinLayerView(kin: KinLayer): JsonObject {
@@ -197,6 +209,6 @@ export function kinLayerView(kin: KinLayer): JsonObject {
     status: kin.status, file: kin.file,
     ...(kin.code === undefined ? {} : { code: kin.code }),
     ...(kin.reason === undefined ? {} : { reason: kin.reason }),
-    ...(kin.status === "available" ? { reads: kin.count } : {}),
+    ...(kin.status === statuses.available ? { reads: kin.count } : {}),
   };
 }

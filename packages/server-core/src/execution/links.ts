@@ -1,4 +1,5 @@
-import type { OperationIdentityReference } from "../contracts/index.js";
+import { contractsConfig } from "../contracts/config.js";
+import type { OperationIdentityReference, ResponseLifecycle } from "../contracts/index.js";
 import type { ResolvedOperation, OperationResolver } from "./resolve.js";
 import { shared } from "../shared/config.js";
 import { executionConfig } from "./config.js";
@@ -15,14 +16,14 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
   const references: OperationIdentityReference[] = [];
   if (operation.contract.concurrency) references.push(operation.contract.concurrency.read);
   for (const variant of operation.contract.responseVariants ?? []) {
-    const lifecycle = variant.lifecycle;
-    if (lifecycle.kind === "accepted_with_reconciliation_read") references.push(...(lifecycle.reads ?? [lifecycle.read]));
+    const lifecycle = variant.lifecycle as Extract<ResponseLifecycle, { readonly kind: "accepted_with_reconciliation_read" }>;
+    if (lifecycle.kind === contractsConfig.grammar.lifecycle_kinds.accepted_with_reconciliation_read) references.push(...(lifecycle.reads ?? [lifecycle.read]));
   }
   const result: Record<string, string> = {};
   for (const reference of references) {
     const provider = resolver.providerForPlane(reference.plane);
     const linked = await resolver.load(provider, reference.spotultraId);
-    if (linked.contract.method !== "GET") throw new OperationExecutorError(codes.linked_read_invalid);
+    if (linked.contract.method !== shared.http.methods.get) throw new OperationExecutorError(codes.linked_read_invalid);
     result[operationKey(provider, reference.spotultraId)] = linked.entry.contract_sha256;
   }
   return Object.freeze(result);

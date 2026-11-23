@@ -1,0 +1,6 @@
+{
+  "available": "available",
+  "degraded": "degraded",
+  "unavailable": "unavailable",
+  "absent": "absent"
+}

@@ -6,6 +6,8 @@ import { corpusFile, decodeText, readCorpusBytes } from "./reader.js";
 import { parseRetired, type RetiredRecord } from "./retired.js";
 
 const { errors } = catalogConfig;
+const inventory = catalogConfig.indexes.inventory as { readonly [K in keyof typeof catalogConfig.indexes.inventory]: K };
+const routing = catalogConfig.indexes.routing as { readonly [K in keyof typeof catalogConfig.indexes.routing]: K };
 
 const layout = shared.corpus;
 
@@ -53,8 +55,8 @@ async function readIndex<T>(root: string, file: string): Promise<T> {
 }
 
 export function inventoryOf(index: InventoryIndex): InventoryReference[] {
-  return Object.entries(index.ids).flatMap(([provider, ids]) => Object.entries(ids).map(([reference_id, entry]) => ({
-    provider, reference_id, retired: (entry as { readonly retired?: unknown } | null)?.retired,
+  return Object.entries(index[inventory.ids]).flatMap(([provider, ids]) => Object.entries(ids).map(([reference_id, entry]) => ({
+    provider, reference_id, retired: (entry as Readonly<Record<string, unknown>> | null)?.[inventory.retired],
   })));
 }
 
@@ -69,13 +71,13 @@ export async function readInventory(root: string): Promise<OperationReference[]>
 export async function readSelectors(root: string, providers: ReadonlyMap<string, string>): Promise<Map<string, JsonObject>> {
   const index = await readIndex<RoutingIndex>(root, layout.routing_index);
   const selectors = new Map<string, JsonObject>();
-  for (const entry of index.entries) {
-    const provider = providers.get(entry.plane) ?? entry.plane;
-    for (const option of entry.options ?? []) {
-      selectors.set(corpusFile(provider, option.id), { flag: entry.flag ?? null, value: option.value ?? null });
+  for (const entry of index[routing.entries]) {
+    const provider = providers.get(entry[routing.plane]) ?? entry[routing.plane];
+    for (const option of entry[routing.options] ?? []) {
+      selectors.set(corpusFile(provider, option[routing.id]), { flag: entry[routing.flag] ?? null, value: option[routing.value] ?? null });
     }
-    for (const option of entry.selector_options ?? []) {
-      selectors.set(corpusFile(provider, option.id), { conditions: option.conditions ?? [] });
+    for (const option of entry[routing.selector_options] ?? []) {
+      selectors.set(corpusFile(provider, option[routing.id]), { conditions: option[routing.conditions] ?? [] });
     }
   }
   return selectors;

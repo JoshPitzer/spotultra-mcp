@@ -4,13 +4,14 @@ import { address, LOCATION_BINDING_PREFIX, LOCATIONS } from "../shared/addresses
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleLimits, LifecycleRequest, LinkedComposer, LinkedOperation } from "./types.js";
-import { cleanHttps, LifecycleError, own, sameJson } from "./support.js";
+import { cleanHttps, LifecycleError, lifecycleKinds, own, sameJson } from "./support.js";
 
 const { errors, patterns } = lifecycleConfig;
 const integerText = pattern(shared.patterns.decimal_integer);
 const numberText = pattern(patterns.number_text);
 const templateVariable = pattern(patterns.path_template_variable);
 const controlCharacters = pattern(shared.patterns.control_characters);
+const memberTypes = shared.contract.member_types;
 
 export function linkedValues(values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[]): Record<string, unknown> {
   const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
@@ -24,20 +25,20 @@ export function linkedValues(values: Readonly<Record<string, unknown>>, bindings
 }
 
 export function requireLinkedRead(contract: LoadedOperationContract): void {
-  if (contract.method !== shared.http.methods.get || contract.concurrency != null || contract.responseVariants.some((variant) => variant.lifecycle.kind !== "terminal")) throw new LifecycleError(errors.invalid_linked_read_contract);
+  if (contract.method !== shared.http.methods.get || contract.concurrency != null || contract.responseVariants.some((variant) => variant.lifecycle.kind !== lifecycleKinds.terminal)) throw new LifecycleError(errors.invalid_linked_read_contract);
 }
 
 function scalar(value: string, member: RequestMember): unknown {
-  if (member.type === "string") return value;
-  if (member.type === "boolean") {
+  if (member.type === memberTypes.string) return value;
+  if (member.type === memberTypes.boolean) {
     if (value === shared.text.true_text) return true;
     if (value === shared.text.false_text) return false;
   }
-  if (member.type === "integer" && integerText.test(value)) {
+  if (member.type === memberTypes.integer && integerText.test(value)) {
     const number = Number(value);
     if (Number.isSafeInteger(number)) return number;
   }
-  if (member.type === "number" && numberText.test(value)) {
+  if (member.type === memberTypes.number && numberText.test(value)) {
     const number = Number(value);
     if (Number.isFinite(number)) return number;
   }

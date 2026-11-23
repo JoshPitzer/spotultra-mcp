@@ -1,7 +1,6 @@
 {
   "invalid_input": "invalid_input",
   "digest_unknown": "digest_unknown_or_expired",
-  "path_not_selectable": "path_not_selectable",
   "resume_token_unknown": "resume_token_unknown_or_expired",
   "result_unknown": "result_unknown_or_expired",
   "reference_invalid": "result_reference_invalid",
@@ -16,8 +15,6 @@
   "json_too_large": "json_too_large",
   "request_too_large": "request_too_large",
   "request_header_refused": "request_header_refused",
-  "projection_request_invalid": "invalid_projection_request",
-  "response_contract_violation": "response_contract_violation",
   "api_error_response": "api_error_response",
   "api_response_media_type_refused": "api_response_media_type_refused",
   "api_response_invalid": "api_response_invalid",

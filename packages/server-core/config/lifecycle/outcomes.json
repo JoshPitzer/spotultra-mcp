@@ -1,0 +1,8 @@
+{
+  "completed": "completed",
+  "in_progress": "in_progress",
+  "failed": "failed",
+  "accepted_untrackable": "accepted_untrackable",
+  "succeeded_result_pending": "succeeded_result_pending",
+  "succeeded_result_unavailable": "succeeded_result_unavailable"
+}

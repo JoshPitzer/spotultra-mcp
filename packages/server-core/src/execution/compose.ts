@@ -12,15 +12,18 @@ import type { OperationResolver, ResolvedOperation } from "./resolve.js";
 import type { ComposedTicket } from "./state.js";
 
 const codes = executionConfig.codes;
+const args = executionConfig.arguments;
 const operationId = pattern(executionConfig.addresses.operation_id);
 
 export function operationIdentity(request: Record<string, unknown>, settings: OperationExecutorInput): { readonly provider: string; readonly id: string } {
-  if (typeof request.plane !== "string" || !Object.hasOwn(settings.providers, request.plane) || typeof request.id !== "string" || !operationId.test(request.id)) throw new OperationExecutorError(codes.invalid_input);
-  return { provider: request.plane, id: request.id };
+  const plane = request[args.plane];
+  const id = request[args.id];
+  if (typeof plane !== "string" || !Object.hasOwn(settings.providers, plane) || typeof id !== "string" || !operationId.test(id)) throw new OperationExecutorError(codes.invalid_input);
+  return { provider: plane, id };
 }
 
 export function requireOperationDigest(request: Record<string, unknown>, operation: ResolvedOperation): void {
-  if (request.operation_sha256 !== undefined && request.operation_sha256 !== operation.entry.contract_sha256) throw new OperationExecutorError(codes.contract_changed);
+  if (request[args.operation_sha256] !== undefined && request[args.operation_sha256] !== operation.entry.contract_sha256) throw new OperationExecutorError(codes.contract_changed);
 }
 
 export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): ComposedOperationRequest {
@@ -40,11 +43,12 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   const identity = operationIdentity(request, input);
   const operation = await resolver.load(identity.provider, identity.id);
   requireOperationDigest(request, operation);
-  if (!object(request.values)) throw new OperationExecutorError(codes.invalid_input);
+  const values = request[args.values];
+  if (!object(values)) throw new OperationExecutorError(codes.invalid_input);
   const stated = responsePolicy(request, input);
   const policy = { ...stated, select: selectedPaths(operation.contract, stated.select) };
   admit?.(operation);
-  const composed = withFiles(composeResolved(input, operation, request.values, shownAs, reviewKey), held);
+  const composed = withFiles(composeResolved(input, operation, values, shownAs, reviewKey), held);
   const linked = await linkedDigests(operation, resolver);
   return { operation, request: composed, policy, linked };
 }

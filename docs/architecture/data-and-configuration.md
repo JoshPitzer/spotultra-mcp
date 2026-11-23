@@ -26,7 +26,7 @@ Inside `server-core`, folders depend only on folders earlier in this list (type-
 1. `shared/`: config access, pattern builder, JSON and error primitives
 2. `contracts/`: contract model and loader
 3. `requests/`, `responses/`, `lifecycle/`: siblings that do not import each other
-4. `catalog/`: corpus indexes, search, hierarchy, describe and corpus documents (imports `shared/` only). The search takes the corpus's names of values through a function composition supplies, so `catalog/` still imports nothing above it
+4. `catalog/`: corpus indexes, search, hierarchy, describe and corpus documents (imports `shared/`, and the contract vocabulary in `contracts/`' configuration). The search takes the corpus's names of values through a function composition supplies, so `catalog/` still imports nothing above it
 5. `sources/`: the value-source layer: shape validation, loading, addresses and views
 6. `ports/`: interfaces only
 7. `execution/`: the operation executor that wires contracts, requests, responses, lifecycle and ports, including the invoker that `api-operations`' `runs/` uses. What it needs from the value sources (which text inputs a sibling encodes) reaches it through a port that composition fills, not by importing `sources/` data itself

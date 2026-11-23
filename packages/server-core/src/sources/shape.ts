@@ -18,6 +18,8 @@ const shapes: Readonly<Record<string, ObjectShape>> = shape.shapes;
 const vocabularies: Readonly<Record<string, readonly string[]>> = shape.vocabularies;
 
 export const compareModes = Object.freeze(Object.fromEntries(shape.vocabularies.compare.map((mode) => [mode, mode]))) as Readonly<Record<CompareMode, CompareMode>>;
+export const KEYS = sourcesConfig.keys as { readonly [K in keyof typeof sourcesConfig.keys]: K };
+const types = shape.type_names as { readonly [K in ShapeTypeName]: K };
 const patterns = new Map(Object.entries(shape.patterns).map(([name, entry]) => [name, pattern(entry)]));
 
 export function interleave(parts: readonly string[], values: readonly string[]): string {
@@ -60,35 +62,35 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
   if (out.full) return;
   const [head, rest] = split(type);
   switch (head) {
-    case "text":
+    case types.text:
       if (typeof value !== "string") out.add(text.wrong_type, [type, path]);
       return;
-    case "boolean":
+    case types.boolean:
       if (typeof value !== "boolean") out.add(text.wrong_type, [type, path]);
       return;
-    case "integer":
+    case types.integer:
       if (!Number.isSafeInteger(value)) out.add(text.wrong_type, [type, path]);
       return;
-    case "json":
+    case types.json:
       return;
-    case "scalar":
+    case types.scalar:
       if (!scalar(value)) out.add(text.wrong_type, [type, path]);
       return;
-    case "pattern":
+    case types.pattern:
       if (typeof value !== "string" || !patterns.get(rest)?.test(value)) out.add(text.wrong_type, [type, path]);
       return;
-    case "map":
+    case types.map:
       if (!isObject(value)) { out.add(text.wrong_type, [type, path]); return; }
       for (const [key, entry] of Object.entries(value)) checkType(entry, rest, member(path, key), out);
       return;
-    case "nullable":
+    case types.nullable:
       if (value !== null) checkType(value, rest, path, out);
       return;
-    case "list":
+    case types.list:
       if (!Array.isArray(value)) { out.add(text.wrong_type, [type, path]); return; }
       value.forEach((item, index) => checkType(item, rest, element(path, index), out));
       return;
-    case "distinct": {
+    case types.distinct: {
       if (!Array.isArray(value)) { out.add(text.wrong_type, [type, path]); return; }
       if (value.length === 0) out.add(text.empty_list, [path]);
       const seen = new Set<string>();
@@ -100,17 +102,17 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       });
       return;
     }
-    case "vocabulary":
+    case types.vocabulary:
       if (typeof value !== "string" || !vocabulary(rest).includes(value)) out.add(text.unknown_value, [JSON.stringify(value) ?? String(value), path]);
       return;
-    case "keys_of": {
+    case types.keys_of: {
       const known = vocabulary(rest);
       if (!isObject(value) || Object.values(value).some((entry) => typeof entry !== "string")) { out.add(text.wrong_type, [type, path]); return; }
       const keys = Object.keys(value);
       if (keys.length !== known.length || known.some((key) => !keys.includes(key))) out.add(text.keys_differ, [known.join(text.list_separator), path]);
       return;
     }
-    case "one_of": {
+    case types.one_of: {
       for (const option of rest.split(shape.union_separator)) {
         const trial = new Violations(out.limit);
         checkType(value, option, path, trial);
@@ -119,7 +121,7 @@ function checkType(value: unknown, type: string, path: string, out: Violations):
       out.add(text.no_shape, [path]);
       return;
     }
-    case "object":
+    case types.object:
       checkObject(value, rest, path, out);
       return;
     default:

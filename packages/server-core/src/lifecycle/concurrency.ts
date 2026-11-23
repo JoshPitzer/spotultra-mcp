@@ -1,11 +1,15 @@
+import { contractsConfig } from "../contracts/config.js";
+import type { EtagConcurrencyPolicy } from "../contracts/index.js";
+import { LOCATIONS } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { ConcurrencyInput, LifecycleRequest, LifecycleResponse } from "./types.js";
-import { active, boundedText, header, LifecycleError, readPath, setPath, withBody } from "./support.js";
+import { active, boundedText, header, LifecycleError, lifecycleKinds, readPath, setPath, withBody } from "./support.js";
 import { linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors } = lifecycleConfig;
+const etagSources = contractsConfig.grammar.concurrency.etag_sources as { readonly [K in EtagConcurrencyPolicy["read"]["etag"]["source"]]: K };
 
 export interface AppliedEtag {
   readonly etag: string;
@@ -51,11 +55,11 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
   const digest = operation.digest === undefined ? {} : { read_contract_digest: operation.digest };
   const absent = absentRead(input, operation.contract, response);
   if (absent !== undefined) return { request: input.request, requests: 1, absent, ...digest };
-  if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === "terminal")) throw new LifecycleError(errors.precondition_read_refused);
-  const etag = policy.read.etag.source === "header" ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;
+  if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === lifecycleKinds.terminal)) throw new LifecycleError(errors.precondition_read_refused);
+  const etag = policy.read.etag.source === etagSources.header ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;
   if (!boundedText(etag, input.limits.max_continuation_token_bytes)) throw new LifecycleError(errors.etag_unavailable);
   let next: LifecycleRequest;
-  if (policy.apply.location === "header") {
+  if (policy.apply.location === LOCATIONS.header) {
     if (Object.keys(input.request.headers).some((name) => name.toLowerCase() === policy.apply.name.toLowerCase())) throw new LifecycleError(errors.etag_override_refused);
     next = { ...input.request, headers: { ...input.request.headers, [policy.apply.name]: etag } };
   } else {
