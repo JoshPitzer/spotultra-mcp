@@ -332,7 +332,14 @@ export interface RunState {
   notes: string[];
   sent: boolean;
   readonly tokens: Map<string, RecordToken>;
+  readonly picks: Pick[];
   stopped_at?: number;
+}
+
+export interface Pick {
+  readonly ref: string;
+  readonly said: string;
+  readonly token: string;
 }
 
 export interface RecordToken {

@@ -1,6 +1,6 @@
 import { createReplacingWriter, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import type { ListRead, RecordToken, StepResult } from "./types.js";
+import type { ListRead, Pick, RecordToken, StepResult } from "./types.js";
 
 const { disk, limits } = runsConfig;
 
@@ -18,6 +18,7 @@ export interface RunRecord {
   readonly stop?: JsonObject;
   readonly questions?: JsonValue;
   readonly result?: JsonValue;
+  readonly picks?: readonly Pick[];
 }
 
 export interface ReadRecord {
@@ -28,6 +29,8 @@ export interface ReadRecord {
 export interface ProgressLine {
   readonly event: string;
   readonly item: number;
+  readonly name: string;
+  readonly identity?: JsonValue;
   readonly once?: boolean;
   readonly step: string;
   readonly sha256?: string;
@@ -41,13 +44,36 @@ export interface RunDisk {
   progress(id: string, line: ProgressLine): Promise<void>;
   remove(id: string): Promise<void>;
   records(): Promise<readonly RunRecord[]>;
+  load(id: string): Promise<SavedRun | undefined>;
 }
 
-export async function removeExpired(runs: RunDisk, now: number): Promise<void> {
+export interface SavedRun {
+  readonly record: RunRecord;
+  readonly tokens: Readonly<Record<string, RecordToken>>;
+  readonly reads: readonly ReadRecord[];
+  readonly lines: readonly ProgressLine[];
+}
+
+function parsed(content: string | undefined): unknown {
+  if (content === undefined) return undefined;
+  try { return JSON.parse(content); } catch { return undefined; }
+}
+
+function recordOf(id: string, value: unknown): RunRecord | undefined {
+  return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
+}
+
+export function expiresAt(record: RunRecord): number {
+  return (record.status === limits.running_status ? record.written_at : record.stopped_at ?? record.written_at) + limits.run_ttl_ms;
+}
+
+export async function removeExpired(runs: RunDisk, now: number): Promise<readonly RunRecord[]> {
+  const kept: RunRecord[] = [];
   for (const record of await runs.records()) {
-    const since = record.status === limits.running_status ? record.written_at : record.stopped_at ?? record.written_at;
-    if (since + limits.run_ttl_ms <= now) await runs.remove(record.run_id);
+    if (expiresAt(record) <= now) await runs.remove(record.run_id);
+    else kept.push(record);
   }
+  return kept.sort((first, second) => expiresAt(first) - expiresAt(second));
 }
 
 function text(value: unknown): string {
@@ -89,13 +115,24 @@ export function createRunDisk(root: string): RunDisk {
     async records(): Promise<readonly RunRecord[]> {
       const found: RunRecord[] = [];
       for (const id of await writer.list([])) {
-        const content = await writer.read([id, disk.run_file]).catch(() => undefined);
-        if (content === undefined) continue;
-        let value: unknown;
-        try { value = JSON.parse(content); } catch { continue; }
-        if (isObject(value) && value.run_id === id && typeof value.owner === "string") found.push(value as unknown as RunRecord);
+        const record = recordOf(id, parsed(await writer.read([id, disk.run_file]).catch(() => undefined)));
+        if (record !== undefined) found.push(record);
       }
       return found;
+    },
+    async load(id: string): Promise<SavedRun | undefined> {
+      const record = recordOf(id, parsed(await writer.read([id, disk.run_file]).catch(() => undefined)));
+      if (record === undefined) return undefined;
+      const tokens = parsed(await writer.read([id, disk.tokens_file]));
+      const reads: ReadRecord[] = [];
+      const names = await writer.list([id, disk.reads_folder]);
+      for (const name of names) {
+        const entry = parsed(await writer.read([id, disk.reads_folder, name]));
+        if (isObject(entry) && typeof entry.key === "string" && isObject(entry.read)) reads.push(entry as unknown as ReadRecord);
+      }
+      counts.set(id, names.length);
+      const lines = (await writer.read([id, disk.progress_file]) ?? "").split(disk.line_end).map(parsed).filter((line): line is ProgressLine => isObject(line) && typeof line.event === "string" && typeof line.item === "number" && typeof line.step === "string");
+      return { record, tokens: isObject(tokens) ? tokens as unknown as Readonly<Record<string, RecordToken>> : {}, reads, lines };
     },
   });
 }

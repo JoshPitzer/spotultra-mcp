@@ -5,8 +5,9 @@ import type { RecordOrigin, RecordToken, RunState } from "./types.js";
 const { errors, limits } = runsConfig;
 
 interface Held<T> {
-  readonly value: T;
+  value: T | undefined;
   readonly owner: string;
+  readonly tag?: string;
   expires: number;
 }
 
@@ -20,23 +21,42 @@ class Bounded<T> {
     this.dropped(key);
   }
 
+  private busy(entry: Held<T>): boolean {
+    return entry.value !== undefined && this.working(entry.value);
+  }
+
   private live(entry: Held<T>): boolean {
-    return this.working(entry.value) || entry.expires > this.now();
+    return this.busy(entry) || entry.expires > this.now();
   }
 
   private prune(): boolean {
     for (const [key, entry] of this.entries) if (!this.live(entry)) this.drop(key);
     for (const [key, entry] of this.entries) {
       if (this.entries.size < this.max) break;
-      if (!this.working(entry.value)) this.drop(key);
+      if (!this.busy(entry)) this.drop(key);
     }
     return this.entries.size < this.max;
   }
 
-  put(key: string, value: T, owner: string): boolean {
+  put(key: string, value: T, owner: string, tag?: string): boolean {
+    const held = this.entries.get(key);
+    if (held !== undefined) {
+      held.value = value;
+      held.expires = this.now() + this.ttl;
+      return true;
+    }
     if (!this.prune()) return false;
-    this.entries.set(key, { value, owner, expires: this.now() + this.ttl });
+    this.entries.set(key, { value, owner, ...(tag === undefined ? {} : { tag }), expires: this.now() + this.ttl });
     return true;
+  }
+
+  know(key: string, owner: string, expires: number, tag?: string): void {
+    if (!this.entries.has(key)) this.entries.set(key, { value: undefined, owner, ...(tag === undefined ? {} : { tag }), expires });
+  }
+
+  expire(key: string, expires: number): void {
+    const entry = this.entries.get(key);
+    if (entry !== undefined) entry.expires = expires;
   }
 
   get(key: string, owner: string): T | undefined {
@@ -51,8 +71,8 @@ class Bounded<T> {
     if (entry !== undefined) entry.expires = this.now() + this.ttl;
   }
 
-  find(owner: string, matches: (value: T) => boolean): T | undefined {
-    for (const entry of this.entries.values()) if (entry.owner === owner && this.live(entry) && matches(entry.value)) return entry.value;
+  tagged(owner: string, tag: string): string | undefined {
+    for (const [key, entry] of this.entries) if (entry.owner === owner && entry.tag === tag && this.live(entry)) return key;
     return undefined;
   }
 
@@ -65,9 +85,12 @@ export interface RunStore {
   readonly origins: WeakMap<object, RecordOrigin>;
   create(owner: string, build: (id: string) => RunState): RunState;
   run(id: string, owner: string): RunState | undefined;
-  started(owner: string, startToken: string): RunState | undefined;
+  started(owner: string, startToken: string): string | undefined;
   stopped(id: string): void;
+  known(id: string, owner: string, expires: number, startToken?: string): void;
+  adopt(run: RunState, expires: number): void;
   token(value: RecordToken, owner: string): string;
+  keep(key: string, value: RecordToken, owner: string): void;
   resolve(key: string, owner: string): RecordToken | undefined;
   clear(): void;
 }
@@ -80,17 +103,23 @@ export function createRunStore(now: () => number = Date.now, dropped: (id: strin
     create(owner: string, build: (id: string) => RunState): RunState {
       const id = randomHex(limits.random_bytes);
       const state = build(id);
-      if (!runs.put(id, state, owner)) throw new ApiOperationsError(errors.runs_full.code, errors.runs_full.message);
+      if (!runs.put(id, state, owner, state.start_token)) throw new ApiOperationsError(errors.runs_full.code, errors.runs_full.message);
       return state;
     },
     run: (id: string, owner: string) => runs.get(id, owner),
-    started: (owner: string, startToken: string) => runs.find(owner, (run) => run.start_token === startToken),
+    started: (owner: string, startToken: string) => runs.tagged(owner, startToken),
     stopped: (id: string) => runs.renew(id),
+    known: (id: string, owner: string, expires: number, startToken?: string) => runs.know(id, owner, expires, startToken),
+    adopt(run: RunState, expires: number): void {
+      if (!runs.put(run.id, run, run.owner, run.start_token)) throw new ApiOperationsError(errors.runs_full.code, errors.runs_full.message);
+      runs.expire(run.id, expires);
+    },
     token(value: RecordToken, owner: string): string {
       const key = randomHex(limits.random_bytes);
       tokens.put(key, value, owner);
       return key;
     },
+    keep: (key: string, value: RecordToken, owner: string) => { tokens.put(key, value, owner); },
     resolve: (key: string, owner: string) => tokens.get(key, owner),
     clear(): void {
       runs.clear();

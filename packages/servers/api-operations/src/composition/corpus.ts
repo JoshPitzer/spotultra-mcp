@@ -1,7 +1,7 @@
 import { createCorpusExecutor, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createPlanningCorpus } from "./planning.js";
-import { createRunDisk, createRunner, createRunStore, removeExpired, type Runner } from "../runs/index.js";
+import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner } from "../runs/index.js";
 
 export interface CorpusCompositionInput {
   readonly corpus_root: string;
@@ -48,8 +48,9 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   };
   const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
   const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root);
-  if (disk !== undefined) await removeExpired(disk, Date.now());
+  const kept = disk === undefined ? [] : await removeExpired(disk, Date.now());
   const store = createRunStore(Date.now, (id) => { void disk?.remove(id).catch(() => undefined); });
+  for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record), record.start_token);
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
     runner.close();

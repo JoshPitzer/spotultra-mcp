@@ -5,7 +5,8 @@ import type { UnlistedProbe } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
 import { type RunStore } from "./store.js";
-import type { RunDisk, RunRecord } from "./disk.js";
+import { expiresAt, type ProgressLine, type RunDisk, type RunRecord } from "./disk.js";
+import { replay, settledResult, type Replayed } from "./replay.js";
 import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, RecordToken, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { filesIn, runView } from "./view.js";
@@ -163,7 +164,11 @@ class Execution {
     const result = item.steps.get(goal.key);
     if (this.deps.disk === undefined || result === undefined) return;
     const { continuation: _continuation, ...kept } = result;
-    await this.deps.disk.progress(this.run.id, { event: disk.events.settled, item: item.index, ...(item === this.run.once ? { once: true } : {}), step: goal.key, result: kept });
+    await this.deps.disk.progress(this.run.id, { event: disk.events.settled, ...this.placeOf(item, goal), result: kept });
+  }
+
+  private placeOf(item: RunItem, goal: PlanStep): Omit<ProgressLine, "event"> {
+    return { item: item.index, name: item.name, ...(item.identity === undefined ? {} : { identity: item.identity }), ...(item === this.run.once ? { once: true } : {}), step: goal.key };
   }
 
   private interrupted(): RunStop {
@@ -216,6 +221,50 @@ class Execution {
     this.run.questions = [];
     if (this.run.items === undefined && this.run.nestedSelection === undefined && this.run.childMatches === undefined) { this.run.childReads.clear(); this.run.gone.length = 0; this.run.unreadable.length = 0; }
     delete this.run.stop;
+    await this.prepare();
+    try {
+      await this.resolve();
+      const named = this.fileSet();
+      if (named !== undefined) { await this.walkFiles(named); return; }
+      if (this.run.items === undefined) this.run.items = await this.buildItems();
+      if (this.goals().some((goal) => goal.effect === "write") && (this.plan.set !== undefined || this.run.items.some((item) => item.batch !== undefined))) {
+        await this.walkRecords(this.run.items);
+      } else await this.walk();
+    } catch (thrown) {
+      const error = !(thrown instanceof RunStop) && this.signal.reason instanceof Cancelled ? this.interrupted() : thrown;
+      if (!(error instanceof RunStop)) throw error;
+      this.halted(error);
+    }
+  }
+
+  async restore(replayed: Replayed): Promise<boolean> {
+    await this.prepare();
+    try {
+      await this.resolve();
+      const named = this.fileSet();
+      if (named !== undefined) {
+        const files = this.fileStage(named);
+        if (files.phase === "inventory") await this.inventoryFiles(files, named);
+      } else if (this.run.items === undefined) this.run.items = await this.buildItems();
+      const items = new Map((this.run.items ?? []).map((item) => [item.index, item]));
+      const placed = (line: ProgressLine): RunItem | undefined => {
+        if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
+        const item = items.get(line.item);
+        return item !== undefined && item.name === line.name && canonical(item.identity ?? null) === canonical(line.identity ?? null) ? item : undefined;
+      };
+      const lines = [...replayed.results.values(), ...replayed.unsettled];
+      if (lines.some((line) => placed(line) === undefined)) throw new RunStop(limits.records_changed_reason, texts.records_changed);
+      for (const line of replayed.results.values()) placed(line)!.steps.set(line.step, settledResult(line));
+      for (const line of replayed.unsettled) placed(line)!.steps.set(line.step, { outcome: "uncertain", note: texts.uncertain });
+    } catch (error) {
+      if (!(error instanceof RunStop)) throw error;
+      this.halted(error);
+      return false;
+    }
+    return true;
+  }
+
+  private async prepare(): Promise<void> {
     for (const input of this.plan.inputs) {
       if (input.binding?.kind === "same_record" && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
     }
@@ -229,45 +278,37 @@ class Execution {
       if (token !== undefined && token.kind === "record") this.run.picked.set(input.ref, { selection: chosen(token), source, ...(list === undefined ? {} : { list }) });
     }
     for (const step of this.plan.steps) if (!this.forms.has(step.operation)) this.forms.set(step.operation, await this.deps.corpus.form(step.operation));
-    try {
-      const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
-      for (const step of this.plan.steps) {
-        if (step.role === "goal" || step.key === inner || this.run.selections.has(step.key) || this.waited(step).length) continue;
-        try { await this.resolveStep(step); }
-        catch (error) {
-          if (!(error instanceof Waiting)) throw error;
-        }
+  }
+
+  private async resolve(): Promise<void> {
+    const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
+    for (const step of this.plan.steps) {
+      if (step.role === "goal" || step.key === inner || this.run.selections.has(step.key) || this.waited(step).length) continue;
+      try { await this.resolveStep(step); }
+      catch (error) {
+        if (!(error instanceof Waiting)) throw error;
       }
-      const named = this.fileSet();
-      if (named !== undefined) { await this.walkFiles(named); return; }
-      if (this.run.items === undefined) this.run.items = await this.buildItems();
-      if (this.goals().some((goal) => goal.effect === "write") && (this.plan.set !== undefined || this.run.items.some((item) => item.batch !== undefined))) {
-        await this.walkRecords(this.run.items);
-      } else await this.walk();
-    } catch (thrown) {
-      const error = !(thrown instanceof RunStop) && this.signal.reason instanceof Cancelled ? this.interrupted() : thrown;
-      if (error instanceof RunStop) {
-        this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
-        if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = "needs_answer"; }
-        else this.run.status = pausing.includes(error.reason) ? "paused" : "stopped";
-        if (this.run.status === "stopped" && this.run.fileRun !== undefined) {
-          clearFileStage(this.run.fileRun);
-          delete this.run.fileRun.inventory;
-          this.release(texts.not_sent);
-        }
-        if (this.run.status === "stopped" && this.run.recordRun !== undefined) {
-          clearStage(this.run.recordRun);
-          this.release(texts.not_sent);
-        }
-        if (this.run.status === "stopped") {
-          delete this.run.nestedSelection;
-          delete this.run.childMatches;
-          delete this.run.recordConditions;
-          delete this.run.offsetReads;
-        }
-        return;
-      }
-      throw error;
+    }
+  }
+
+  private halted(error: RunStop): void {
+    this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
+    if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = "needs_answer"; }
+    else this.run.status = pausing.includes(error.reason) ? "paused" : "stopped";
+    if (this.run.status === "stopped" && this.run.fileRun !== undefined) {
+      clearFileStage(this.run.fileRun);
+      delete this.run.fileRun.inventory;
+      this.release(texts.not_sent);
+    }
+    if (this.run.status === "stopped" && this.run.recordRun !== undefined) {
+      clearStage(this.run.recordRun);
+      this.release(texts.not_sent);
+    }
+    if (this.run.status === "stopped") {
+      delete this.run.nestedSelection;
+      delete this.run.childMatches;
+      delete this.run.recordConditions;
+      delete this.run.offsetReads;
     }
   }
 
@@ -1346,12 +1387,16 @@ class Execution {
     return end;
   }
 
-  private async walkFiles(named: FileSet): Promise<void> {
-    const files: FileRun = this.run.fileRun ??= {
+  private fileStage(named: FileSet): FileRun {
+    return this.run.fileRun ??= {
       phase: "inventory", inventory: { scan: this.deps.invoker.files(named), found: new Map() },
       cursor: 0, batchEnd: 0, onceDone: false, nextWriteAt: 0, digest: "", totalBytes: 0,
       reviewed: [], approved: new Map(), requestCounts: new Map(), fileSample: [], fileSampleBytes: 0,
     };
+  }
+
+  private async walkFiles(named: FileSet): Promise<void> {
+    const files = this.fileStage(named);
     if (files.phase === "inventory") await this.inventoryFiles(files, named);
     const items = this.run.items!;
     const goals = this.goals();
@@ -1808,7 +1853,7 @@ class Execution {
           }
           let outcome: InvocationOutcome;
           await this.written();
-          await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, item: item.index, ...(item === this.run.once ? { once: true } : {}), step: goal.key, sha256: composed.sha256 });
+          await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, ...this.placeOf(item, goal), sha256: composed.sha256 });
           try { outcome = await this.deps.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
           catch (error) {
             if (approved === undefined) throw error;
@@ -2135,17 +2180,93 @@ export function createRunner(deps: RunnerDependencies): Runner {
       const token = answer.token === undefined ? undefined : deps.store.resolve(answer.token, owner);
       const asked = run.questions.some((question) => question.ref === ref) && run.plan.inputs.find((input) => input.ref === ref)?.binding?.kind === "select";
       if (step === undefined || !asked || answer.from !== "person" || answer.said === undefined || token === undefined || token.kind !== "record" || token.operation !== step.operation) refuse(errors.answers_after_writes);
-      return { step: step.key, token, pick: { ref, said: answer.said, name: token.name } };
+      return { step: step.key, token, pick: { ref, said: answer.said, name: token.name }, kept: { ref, said: answer.said, token: answer.token! } };
     });
     if (run.status !== "needs_answer" || !picks.length) refuse(errors.answers_after_writes);
     for (const entry of picks) {
       run.selections.set(entry.step, chosen(entry.token));
       run.chosen.push(entry.pick);
+      run.picks.push(entry.kept);
     }
     if (run.fileRun?.phase === "review") clearFileStage(run.fileRun);
     if (run.recordRun?.phase === "review") clearStage(run.recordRun);
   }
 
+  function fresh(id: string, owner: string, startToken: string | undefined, computed: { readonly plan: Plan; readonly request: ReturnType<typeof parsePlanRequest> }, projection: Readonly<Record<string, unknown>>): RunState {
+    return {
+      id, owner, ...(startToken === undefined ? {} : { start_token: startToken }), request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
+      reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false, tokens: new Map(), picks: [],
+    };
+  }
+  const loading = new Map<string, Promise<RunState | undefined>>();
+  async function held(id: string, owner: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
+    const found = deps.store.run(id, owner);
+    if (found !== undefined || deps.disk === undefined) return found;
+    const pending = loading.get(id) ?? load(deps.disk, id, owner, context, signal).finally(() => loading.delete(id));
+    loading.set(id, pending);
+    return pending;
+  }
+  async function startedRun(owner: string, startToken: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
+    const id = deps.store.started(owner, startToken);
+    return id === undefined ? undefined : held(id, owner, context, signal);
+  }
+  async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
+    const saved = await disk.load(id);
+    if (saved === undefined || saved.record.owner !== owner) return undefined;
+    const { record } = saved;
+    for (const [key, token] of Object.entries(saved.tokens)) deps.store.keep(key, token, owner);
+    const computed = await plan({ goal: record.goal, answers: record.answers as JsonValue });
+    const run = fresh(id, owner, record.start_token, computed, record.projection);
+    for (const [key, token] of Object.entries(saved.tokens)) run.tokens.set(key, token);
+    for (const entry of saved.reads) run.reads.set(entry.key, entry.read);
+    if (record.stopped_at !== undefined) run.stopped_at = record.stopped_at;
+    const replayed = replay(saved.lines);
+    run.sent = replayed.sent;
+    deps.store.adopt(run, expiresAt(record));
+    if (computed.plan.plan_sha256 !== record.plan_sha256) {
+      run.status = "stopped";
+      run.stop = { reason: errors.plan_changed.code, detail: errors.plan_changed.message };
+      await persist(run);
+      return run;
+    }
+    for (const kept of record.picks ?? []) {
+      const step = run.plan.steps.find((candidate) => candidate.role === "lookup" && candidate.serves === kept.ref);
+      const token = deps.store.resolve(kept.token, owner);
+      if (step === undefined || token === undefined) continue;
+      run.selections.set(step.key, chosen(token));
+      run.chosen.push({ ref: kept.ref, said: kept.said, name: token.name });
+      run.picks.push(kept);
+    }
+    run.busy = true;
+    let restored: boolean;
+    try { restored = await new Execution(deps, run, context, signal, now, sleep).restore(replayed); }
+    finally { run.busy = false; }
+    settleLoaded(run, record, replayed, restored);
+    await persist(run);
+    return run;
+  }
+  function settleLoaded(run: RunState, record: RunRecord, replayed: Replayed, restored: boolean): void {
+    const stop = record.stop as unknown as RunState["stop"];
+    if (ended.includes(record.status)) {
+      run.status = record.status as RunState["status"];
+      if (stop !== undefined) run.stop = stop;
+    } else if (replayed.unsettled.length || replayed.uncertain) {
+      run.status = "stopped";
+      run.stop = { reason: limits.uncertain_reason, detail: texts.uncertain_restart };
+    } else if (!restored) return;
+    else if (record.status === running) run.status = running;
+    else if (record.status === "needs_confirmation") {
+      if (repeatsPerRecord(run.plan)) run.status = running;
+      else {
+        run.status = "paused";
+        run.stop = { reason: limits.restarted_reason, detail: texts.restarted_confirmation };
+      }
+    } else {
+      run.status = record.status as RunState["status"];
+      if (stop !== undefined) run.stop = stop;
+      if (record.status === "needs_answer" && !run.questions.length) run.questions = (record.questions ?? []) as unknown as RunState["questions"];
+    }
+  }
   function snapshot(run: RunState): RunRecord {
     const shown = runView(run, deps, now());
     return {
@@ -2156,6 +2277,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       ...(run.stop === undefined ? {} : { stop: run.stop as unknown as JsonObject }),
       ...(shown.questions === undefined ? {} : { questions: shown.questions }),
       ...(shown.result === undefined ? {} : { result: shown.result }),
+      ...(run.picks.length ? { picks: [...run.picks] } : {}),
     };
   }
   async function persist(run: RunState): Promise<void> {
@@ -2199,7 +2321,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       } finally {
         if (signal.reason instanceof Cancelled && run.status === "stopped") run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
         stopped(run);
-        if (!(signal.reason instanceof Closing)) await persist(run);
+        if (!(signal.reason instanceof Closing) || run.status !== "paused") await persist(run);
       }
     });
   }
@@ -2240,7 +2362,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (typeof request.plan_sha256 !== "string" || request.goal === undefined) refuse(errors.request_invalid);
         const startToken = request[limits.start_token];
         if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
-        const repeated = startToken === undefined ? undefined : deps.store.started(owner, startToken);
+        const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, signal);
         if (repeated !== undefined) return view(repeated);
         const computed = await plan(request);
         if (computed.plan.plan_sha256 !== request.plan_sha256) refuse(errors.plan_changed);
@@ -2264,20 +2386,23 @@ export function createRunner(deps: RunnerDependencies): Runner {
             throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator), listed.join(texts.list_separator) + more]));
           }
         }
-        const earlier = startToken === undefined ? undefined : deps.store.started(owner, startToken);
+        const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context, signal);
         if (earlier !== undefined) return view(earlier);
-        const run = deps.store.create(owner, (id) => ({
-          id, owner, ...(startToken === undefined ? {} : { start_token: startToken }), request: computed.request, plan: computed.plan, projection, expires: now() + limits.run_ttl_ms, status: "paused", busy: false,
-          reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false, tokens: new Map(),
-        }));
+        const run = deps.store.create(owner, (id) => fresh(id, owner, startToken, computed, projection));
         return proceed(run, context, signal);
       }
-      const run = deps.store.run(request.run_id, owner);
+      const run = await held(request.run_id, owner, context, signal);
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
       if (request.read !== undefined) return runView(run, deps, now(), request.read);
-      if (request[modeNames.status] !== undefined) return view(run);
+      if (request[modeNames.status] !== undefined) {
+        if (run.status === running && !run.busy) {
+          begin(run, context);
+          await persist(run);
+        }
+        return view(run);
+      }
       if (request[modeNames.cancel] !== undefined) return cancel(run);
       if (run.busy) refuse(errors.run_busy);
       if (request.answers !== undefined) {

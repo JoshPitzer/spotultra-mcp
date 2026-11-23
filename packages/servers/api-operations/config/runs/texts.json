@@ -726,5 +726,8 @@
     "); it contributes nothing."
   ],
   "cancelled": "The run was cancelled with cancel. Nothing more is sent; a write that was being sent when it was cancelled is reported as uncertain and is never resent.",
-  "work_failed": "The run paused on an error. Put right what it says (for example, the person signs in again), then continue the run; nothing it already sent is sent again. The error: "
+  "work_failed": "The run paused on an error. Put right what it says (for example, the person signs in again), then continue the run; nothing it already sent is sent again. The error: ",
+  "records_changed": "The server restarted, and the records this run had reached are no longer the ones its lists now give, so it was not carried on. Nothing was sent again. Plan the remaining work as a new run.",
+  "uncertain_restart": "The server stopped while a write of this run was being sent, so its outcome is uncertain. It is never sent again; read the current state before doing anything further.",
+  "restarted_confirmation": "The server restarted while this run waited for its confirmation, and a confirmation is not kept across a restart. Continue the run for a new confirmation and show it to the person; nothing already sent is sent again."
 }

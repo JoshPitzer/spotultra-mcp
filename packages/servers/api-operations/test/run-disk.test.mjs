@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunDisk, createRunner, createRunStore, removeExpired } from "../dist/src/runs/index.js";
-import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired } from "../dist/src/runs/index.js";
+import { completed, context, fakeInvoker, listHandlers, otherContext, planningCorpus, stages } from "./fixtures/chains.mjs";
 import { running } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
@@ -41,7 +41,8 @@ async function setup(t, { now, handlers = {} } = {}) {
 }
 
 async function lines(root, id) {
-  return (await readFile(join(root, id, disk.progress_file), "utf8")).trim().split(disk.line_end).map((line) => JSON.parse(line));
+  const content = await readFile(join(root, id, disk.progress_file), "utf8").catch(() => "");
+  return content.trim().split(disk.line_end).filter((line) => line.length > 0).map((line) => JSON.parse(line));
 }
 
 async function record(root, id) {
@@ -109,9 +110,164 @@ test("a run's folder is removed when the run is dropped for a new one, and at st
 
 test("closing the server while a run works leaves it recorded as running", async (t) => {
   const { root, invoker, runner, start } = await setup(t);
-  invoker.send = async (_entry, _as, cut) => new Promise((_, reject) => cut.addEventListener("abort", () => reject(cut.reason), { once: true }));
+  hanging(invoker, () => true);
   const started = await start();
   runner.close();
   await runner.idle();
   assert.equal((await record(root, started.run_id)).status, running);
+});
+
+async function instance(root, invoker, now) {
+  const runs = createRunDisk(root);
+  const kept = await removeExpired(runs, (now ?? Date.now)());
+  const corpus = planningCorpus();
+  const store = createRunStore(now, (id) => { void runs.remove(id); });
+  for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
+  const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
+  async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, as, signal);
+  }
+  const call = (request, as = context) => runner.handle(request, as, signal);
+  return { runner, start, call };
+}
+
+function hanging(invoker, when) {
+  const send = invoker.send;
+  invoker.send = async (entry, as, cut) => {
+    if (!when(entry)) return send(entry, as, cut);
+    return new Promise((_, reject) => {
+      if (cut.aborted) reject(cut.reason);
+      else cut.addEventListener("abort", () => reject(cut.reason), { once: true });
+    });
+  };
+  return () => { invoker.send = send; };
+}
+
+function sentTo(invoker, id) {
+  return invoker.sent.filter((entry) => entry.id === id);
+}
+
+test("a run that was working when the server ended is taken up by a new server's first status call, reads again only the list it had not finished, and finishes", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const restore = hanging(invoker, (entry) => entry.composed?.id === "11" || entry.display?.url?.includes("/reports") && entry.display?.method === "GET");
+  const started = await first.start(deleteGoal, deleteAll, { start_token: "t1" });
+  await new Promise((resolve) => setImmediate(resolve));
+  first.runner.close();
+  await first.runner.idle();
+  restore();
+  assert.equal((await record(root, started.run_id)).status, running);
+  const listsRead = invoker.sent.length;
+  const second = await instance(root, invoker);
+  assert.equal((await second.start(deleteGoal, deleteAll, { start_token: "t1" })).run_id, started.run_id);
+  const taken = await second.call({ run_id: started.run_id, status: true });
+  assert.equal(taken.status, running);
+  await second.runner.idle();
+  const waiting = await second.call({ run_id: started.run_id, status: true });
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(invoker.sent.slice(listsRead).every((entry) => entry.id === "power-bi/11"), true);
+  await second.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  await second.runner.idle();
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).status, "completed");
+  assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), reports.map((report) => report.id));
+});
+
+test("a write that was being sent when the server ended is reported as uncertain by the new server and never sent again, and the writes before it stay done", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  await first.runner.idle();
+  const waiting = await first.call({ run_id: started.run_id, status: true });
+  const restore = hanging(invoker, (entry) => entry.display?.body?.["path:reportId"] === "m-1");
+  await first.call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  while ((await lines(root, started.run_id)).filter((line) => line.event === disk.events.sending).length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+  first.runner.close();
+  await first.runner.idle();
+  restore();
+  const second = await instance(root, invoker);
+  const stopped = await second.call({ run_id: started.run_id, status: true });
+  assert.deepEqual([stopped.status, stopped.stop.reason], ["stopped", limits.uncertain_reason]);
+  await second.runner.idle();
+  assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0"]);
+  const items = await second.call({ run_id: started.run_id, read: { items: true } });
+  assert.deepEqual(items.items.map((item) => item.outcomes.g1), ["completed", "uncertain"]);
+  await assert.rejects(second.call({ run_id: started.run_id, continue: true }), { code: "run_not_waiting" });
+});
+
+test("a run that waited for its confirmation when the server ended builds a new one on the new server, and one that waited for an answer still asks it", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const started = await first.start();
+  const asked = await first.start(deleteGoal, { ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } });
+  await first.runner.idle();
+  const before = await first.call({ run_id: started.run_id, status: true });
+  const question = await first.call({ run_id: asked.run_id, status: true });
+  const second = await instance(root, invoker);
+  assert.equal((await second.call({ run_id: started.run_id, status: true })).status, running);
+  await second.runner.idle();
+  const renewed = await second.call({ run_id: started.run_id, status: true });
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.equal(renewed.confirmation.writes.length, before.confirmation.writes.length);
+  await assert.rejects(second.call({ run_id: started.run_id, confirm: "0".repeat(64) }), { code: "confirmation_mismatch" });
+  const reasked = await second.call({ run_id: asked.run_id, status: true });
+  assert.equal(reasked.status, "needs_answer");
+  const said = (questions) => questions.map((entry) => [entry.ref, entry.ask, entry.facts.candidates.map((candidate) => candidate.name)]);
+  assert.deepEqual(said(reasked.questions), said(question.questions));
+  const answered = await second.call({ run_id: asked.run_id, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"] } });
+  assert.equal(answered.status, running);
+  await second.runner.idle();
+  assert.equal((await second.call({ run_id: asked.run_id, status: true })).status, "needs_confirmation");
+  assert.equal(sentTo(invoker, "power-bi/12").length, 0);
+});
+
+test("the person's pick after a write is kept on disk, so the new server goes on with it, asks only for a new confirmation and sends nothing twice", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new", displayName: "Release" }), "fabric/9": () => completed({ value: stages }), "fabric/10": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const goal = { operations: ["fabric/8", "fabric/10"], need: { said: "create a pipeline named Release and assign workspace ABC to its Staging stage" } };
+  const answers = {
+    "g1/body:displayName": { from: "person", said: "a pipeline named Release", value: "Release" },
+    "g2/body:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
+    "g2/path_parameters:stageId": { from: "person", said: "its Staging stage", match: { displayName: "Staging" } },
+  };
+  const pending = await first.start(goal, answers);
+  const asked = await first.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(asked.status, "needs_answer");
+  const token = asked.questions[0].facts.candidates[1].token;
+  const chosen = await first.call({ run_id: pending.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "the Test one", token } } });
+  assert.equal(chosen.status, "needs_confirmation");
+  const second = await instance(root, invoker);
+  const restarted = await second.call({ run_id: pending.run_id, status: true });
+  assert.deepEqual([restarted.status, restarted.stop.reason], ["paused", limits.restarted_reason]);
+  const renewed = await second.call({ run_id: pending.run_id, continue: true });
+  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
+  assert.equal(renewed.confirmation.writes[0].shown[0].body["path:stageId"], "st-test");
+  const done = await second.call({ run_id: pending.run_id, confirm: renewed.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(sentTo(invoker, "fabric/8").length, 1);
+  assert.equal(sentTo(invoker, "fabric/10").length, 1);
+});
+
+test("a run's folder is read only for its own account, a plan that changed stops it, and the runs on disk count toward max_runs", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const runs = [];
+  for (let count = 0; count < limits.max_runs; count += 1) runs.push(await first.start());
+  await first.runner.idle();
+  const stored = await record(root, runs[1].run_id);
+  await writeFile(join(root, runs[1].run_id, disk.run_file), JSON.stringify({ ...stored, plan_sha256: "0".repeat(64) }));
+  const second = await instance(root, invoker);
+  await assert.rejects(second.call({ run_id: runs[2].run_id, status: true }, otherContext), { code: "run_unknown" });
+  const changed = await second.call({ run_id: runs[1].run_id, status: true });
+  assert.deepEqual([changed.status, changed.stop.reason], ["stopped", "plan_changed"]);
+  await second.start();
+  await second.runner.idle();
+  assert.equal((await readdir(root)).includes(runs[0].run_id), false);
+  await assert.rejects(second.call({ run_id: runs[0].run_id, status: true }), { code: "run_unknown" });
+  assert.equal((await readdir(root)).length, limits.max_runs);
 });
