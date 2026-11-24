@@ -1,7 +1,7 @@
 import { ApiOperationsError } from "../shared/errors.js";
 import type { JsonObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
-import { interleave } from "../sources/shape.js";
+import { interleave } from "../shared/interleave.js";
 import { catalogConfig } from "./config.js";
 
 const { retired: settings } = catalogConfig;

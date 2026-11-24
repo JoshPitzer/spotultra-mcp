@@ -2,8 +2,9 @@ import { catalogConfig } from "../catalog/config.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
+import { interleave } from "../shared/interleave.js";
 import { sourcesConfig } from "./config.js";
-import { interleave, KEYS, shapeViolations } from "./shape.js";
+import { KEYS, shapeViolations } from "./shape.js";
 import { isIdentitySource, isLoaded, type ValueSourceLayer } from "./types.js";
 
 export type KinStatus = "absent" | "available" | "unavailable";

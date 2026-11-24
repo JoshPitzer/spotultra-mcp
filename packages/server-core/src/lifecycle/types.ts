@@ -1,5 +1,5 @@
 import type { LoadedOperationContract, ReconciliationCompletion, ResponseVariant } from "../contracts/index.js";
-import type { SqlTokenRequest, StreamedBody } from "../requests/index.js";
+import type { SqlTokenRequest, StreamedBody } from "../shared/wire.js";
 
 export interface LifecycleRequest {
   readonly method: string;

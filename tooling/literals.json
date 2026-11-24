@@ -1,5 +1,5 @@
 {
-  "roots": ["packages/server-core/src", "packages/servers/api-operations/src", "packages/servers/cli/src"],
+  "roots": ["packages/spotultra-mcp/src", "packages/gateway-core/src", "packages/upstream-mcp/src", "packages/authentication/src", "packages/server-core/src", "packages/servers/api-operations/src", "packages/servers/cli/src"],
   "extensions": [".ts"],
   "allowedNumbers": [0, 1],
   "allowedStrings": [""],
@@ -7,7 +7,7 @@
   "valueExpressionTypes": ["TSAsExpression", "TSNonNullExpression", "TSSatisfiesExpression", "TSInstantiationExpression"],
   "valueExpressionField": "expression",
   "typePrefix": "TS",
-  "moduleDeclarationTypes": ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"],
+  "moduleDeclarationTypes": ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration", "ImportExpression"],
   "moduleDeclarationSkippedFields": ["source", "attributes"],
   "keyParents": { "ObjectProperty": "key", "ObjectMethod": "key", "ClassProperty": "key", "ClassMethod": "key", "MemberExpression": "property", "OptionalMemberExpression": "property" },
   "propertyOperators": ["in"],

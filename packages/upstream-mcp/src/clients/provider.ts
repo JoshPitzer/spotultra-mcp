@@ -42,7 +42,7 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
         const cursors = new Set<string>();
         let cursor: string | undefined;
         for (let page = 0; page < input.limits.max_catalog_pages; page += 1) {
-          const result = await client.request({ method: "tools/list", params: cursor === undefined ? {} : { cursor } }, {
+          const result = await client.request({ method: clientsConfig.methods.list_tools as "tools/list", params: cursor === undefined ? {} : { cursor } }, {
             signal: operationSignal,
             timeout: input.limits.client_library_longest_timer_ms,
             maxTotalTimeout: input.limits.client_library_longest_timer_ms,

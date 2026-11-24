@@ -1,0 +1,23 @@
+{
+  "consents": ["user", "admin"],
+  "names": {
+    "api": "{key}_api",
+    "name": "{key}_name",
+    "consent_count": "{key}_{consent}_count",
+    "consent_query": "{key}_{consent}_query",
+    "consent_names": "{key}_{consent}_names",
+    "count": "{key}_count",
+    "query": "{key}_query",
+    "kinds": "{key}_kinds",
+    "kind_names": "{key}_{kind}_names",
+    "consent_total": "{consent}_permission_count",
+    "total": "permission_count"
+  },
+  "formats": {
+    "query_item": "'{scope}'",
+    "query_separator": ",",
+    "name_item": "`{scope}`",
+    "name_separator": ", ",
+    "kind_separator": ","
+  }
+}

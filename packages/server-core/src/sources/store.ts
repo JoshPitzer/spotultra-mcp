@@ -1,8 +1,9 @@
 import { mapBounded } from "../catalog/concurrency.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
+import { interleave } from "../shared/interleave.js";
 import { sourcesConfig } from "./config.js";
-import { interleave, KEYS, shapeViolations } from "./shape.js";
+import { KEYS, shapeViolations } from "./shape.js";
 import type { LoadedValueSource, ValueSourceDocument, ValueSourceFailure, ValueSourceLayer, ValueSourceStatus } from "./types.js";
 
 export interface ValueSourceOperation {

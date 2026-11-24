@@ -2,8 +2,12 @@ import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
 import type { ApplicationConfiguration, InstructionPage, InstructionSet } from "../configuration/types.js";
+import { instructionsConfig } from "./config.js";
 
 const separator = configurationConfig.load.topic_separator;
+const { errors, pages: layout } = instructionsConfig;
+const lineEnd = configurationConfig.files.line_end;
+const blockBreak = lineEnd + lineEnd;
 
 function parentOf(topic: string): string | undefined {
   const index = topic.lastIndexOf(separator);
@@ -14,13 +18,17 @@ function childrenOf(set: InstructionSet, topic: string | undefined): readonly In
   return set.topics.filter((page) => parentOf(page.name) === topic);
 }
 
+function entries(pages: readonly InstructionPage[]): string {
+  return pages.map((page) => fill(layout.entry, { name: page.name, description: page.description })).join(lineEnd);
+}
+
 export function programFor(configuration: ApplicationConfiguration): string {
   return `${configuration.settings.onboarding.server.command}${configuration.settings.onboarding.program_separator}${configuration.entry_path}`;
 }
 
 function unknownTopic(configuration: ApplicationConfiguration, topic: string, unknown?: readonly string[]): GatewayError {
   const topics = childrenOf(configuration.instructions, undefined).map((candidate) => candidate.name);
-  return new GatewayError("instruction_topic_unknown", fill(configuration.settings.tools.instructions.unknown_topic, { topic }), unknown === undefined ? { topics } : { topics, unknown: [...unknown] });
+  return new GatewayError(errors.topic_unknown, fill(configuration.settings.tools.instructions.unknown_topic, { topic }), unknown === undefined ? { topics } : { topics, unknown: [...unknown] });
 }
 
 export function renderPage(configuration: ApplicationConfiguration, topic?: string): string {
@@ -29,16 +37,16 @@ export function renderPage(configuration: ApplicationConfiguration, topic?: stri
   const page = topic === undefined ? undefined : set.topics.find((candidate) => candidate.name === topic);
   if (topic !== undefined && page === undefined) throw unknownTopic(configuration, topic);
   const values = { program: programFor(configuration) };
-  const parts = page === undefined ? [fill(set.content, values).trim()] : [`# ${page.name}`, fill(page.content, values).trim()];
+  const parts = page === undefined ? [fill(set.content, values).trim()] : [fill(layout.title, { name: page.name }), fill(page.content, values).trim()];
   const children = childrenOf(set, topic);
-  if (children.length) parts.push(`## ${labels.next_heading}`, labels.next_hint, children.map((child) => `- \`${child.name}\`: ${child.description}`).join("\n"));
+  if (children.length) parts.push(fill(layout.heading, { text: labels.next_heading }), labels.next_hint, entries(children));
   const related = (page?.related ?? []).flatMap((name) => set.topics.filter((candidate) => candidate.name === name));
-  if (related.length) parts.push(`## ${labels.related_heading}`, related.map((entry) => `- \`${entry.name}\`: ${entry.description}`).join("\n"));
+  if (related.length) parts.push(fill(layout.heading, { text: labels.related_heading }), entries(related));
   if (page !== undefined) {
     const parent = parentOf(page.name);
-    parts.push(`${labels.parent_label} ${parent === undefined ? labels.first_page_label : `\`${parent}\``}`);
+    parts.push(fill(layout.parent, { label: labels.parent_label, parent: parent === undefined ? labels.first_page_label : fill(layout.code, { name: parent }) }));
   }
-  return `${parts.join("\n\n")}\n`;
+  return parts.join(blockBreak) + lineEnd;
 }
 
 export function renderPages(configuration: ApplicationConfiguration, topics: readonly string[]): string {
@@ -46,10 +54,10 @@ export function renderPages(configuration: ApplicationConfiguration, topics: rea
   const unknown = topics.filter((topic) => !configuration.instructions.topics.some((page) => page.name === topic));
   const [first] = unknown;
   if (first !== undefined) throw unknownTopic(configuration, first, unknown);
-  return topics.map((topic) => renderPage(configuration, topic)).join("\n");
+  return topics.map((topic) => renderPage(configuration, topic)).join(lineEnd);
 }
 
 export function renderSequence(set: InstructionSet, values: Readonly<Record<string, string>>): string {
-  const sections = set.topics.map((page) => `# ${page.name}\n\n${fill(page.content, values).trim()}`);
-  return `${[fill(set.content, values).trim(), ...sections].join("\n\n")}\n`;
+  const sections = set.topics.map((page) => fill(layout.title, { name: page.name }) + blockBreak + fill(page.content, values).trim());
+  return [fill(set.content, values).trim(), ...sections].join(blockBreak) + lineEnd;
 }

@@ -1,6 +1,6 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
+import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
@@ -20,6 +20,7 @@ import { endpointFolder } from "../data/endpoints.js";
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
+const abortEvent = contractsConfig.platform.events.abort;
 
 export interface Application {
   readonly gateway: Gateway;
@@ -58,10 +59,10 @@ async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   let abort: (() => void) | undefined;
   const cancellation = new Promise<never>((_resolve, reject) => {
     abort = () => reject(cancelled());
-    signal.addEventListener("abort", abort, { once: true });
+    signal.addEventListener(abortEvent, abort, { once: true });
   });
   try { return await Promise.race([promise, cancellation]); }
-  finally { if (abort) signal.removeEventListener("abort", abort); }
+  finally { if (abort) signal.removeEventListener(abortEvent, abort); }
 }
 
 export const corpusInspector: CorpusInspector = Object.freeze({ index_file: corpusIndexFile(), content: corpusContent, inspect: inspectCorpus, revision: corpusRevision, change: corpusChange });
@@ -78,6 +79,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const failures = composition.errors;
   const hostSettings = configuration.settings.authored_host;
   const directSettings = configuration.settings.direct_host;
+  const transportSettings = configuration.settings.upstream_transport;
+  const hostWire = { admitted_hosts: configuration.settings.endpoint_policy.private_hosts, endpoint: composition.endpoint, authorization_header: transportSettings.authorization_header, authorization_prefix: transportSettings.authorization_prefix };
   const hosted = new Map<string, HostedServer>();
   for (const selected of serverPackages) {
     const metadata = configuration.settings.authored_servers[selected.key];
@@ -177,7 +180,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;
-        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings });
+        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings, wire: hostWire });
         if (stopped) throw refusal(failures.closing);
         entry.started = { server, host, credential: key };
         return entry.started;
@@ -258,6 +261,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
           folder: endpointFolder(location.data_root, configuration.settings.data, entry.package.key),
           credential: credential(),
           settings: directSettings,
+          wire: hostWire,
           createServer() {
             const started = entry.started;
             if (started === undefined) throw refusal(failures.closing);

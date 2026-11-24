@@ -6,5 +6,5 @@ export { holdsPlaceholder } from "./sql-token.js";
 export { escaped as escapedXml } from "./xml.js";
 export { isBinaryBody, multipartBody, multipartContentType } from "./binary.js";
 export { RequestCompositionError } from "./types.js";
-export type { SqlTokenFill, SqlTokenRequest } from "./types.js";
-export type { RequestEnum, RequestSlot, RequestLimits, RequestViolation, ResolvedDescriptor, ResolvedMember, SensitiveInputBindings, RequestWirePolicy, ComposeRequestInput, ComposedOperationRequest, BodyFile, StreamedBody } from "./types.js";
+export type { RequestEnum, RequestSlot, RequestLimits, RequestViolation, ResolvedDescriptor, ResolvedMember, SensitiveInputBindings, RequestWirePolicy, ComposeRequestInput, ComposedOperationRequest } from "./types.js";
+export type { BodyFile, SqlTokenFill, SqlTokenRequest, StreamedBody } from "../shared/wire.js";

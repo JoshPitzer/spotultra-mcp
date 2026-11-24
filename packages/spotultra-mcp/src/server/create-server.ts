@@ -55,9 +55,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     try {
       const reply = await gateway.execute(request, context.mcpReq.signal);
       const upstreamError = reply.kind === replyKinds.tool_result && isObject(reply.result) && reply.result.isError === true;
-      return { isError: upstreamError, content: [{ type: "text", text: JSON.stringify(reply) }] };
+      return { isError: upstreamError, content: [{ type: format.content_type as "text", text: JSON.stringify(reply) }] };
     } catch (error) {
-      return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };
+      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const pages = settings.tools.instructions;
@@ -69,9 +69,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     try {
       const topic = request[pages.arguments.topic as "topic"];
       const topics = request[pages.arguments.topics as "topics"];
-      return { content: [{ type: "text", text: renderPages(configuration, [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])]) }] };
+      return { content: [{ type: format.content_type as "text", text: renderPages(configuration, [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])]) }] };
     } catch (error) {
-      return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };
+      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const report = services.status;
@@ -82,9 +82,9 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       annotations: settings.tools.status.annotations,
     }, async () => {
       try {
-        return { content: [{ type: "text", text: JSON.stringify(await report(), null, format.indent) }] };
+        return { content: [{ type: format.content_type as "text", text: JSON.stringify(await report(), null, format.indent) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: "text", text: JSON.stringify(errorResult(error)) }] };
+        return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
       }
     });
   }

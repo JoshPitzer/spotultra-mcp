@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import type { JsonObject } from "@spotultra/gateway-core";
 import { parseArguments } from "./arguments.js";
+import { cliConfig } from "./config.js";
 import { fill } from "../configuration/text.js";
 import { corpusInspector, createApplication, createLocalAuthentication } from "../composition/application.js";
 import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
@@ -21,7 +22,7 @@ const corpusStates = dataConfig.corpus.states;
 let loginCommand = false;
 try {
   const { settings } = await loadRuntimeSettings(import.meta.url);
-  const arguments_ = parseArguments(process.argv.slice(2), settings.cli);
+  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli);
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));

@@ -1,3 +1,4 @@
 import errors from "../../config/clients/errors.json" with { type: "json" };
+import methods from "../../config/clients/methods.json" with { type: "json" };
 
-export const clientsConfig = { errors };
+export const clientsConfig = { errors, methods };

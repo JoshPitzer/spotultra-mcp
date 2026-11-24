@@ -1,6 +1,8 @@
-import { GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
 import { refusal } from "./errors.js";
+
+const abortEvent = contractsConfig.platform.events.abort;
 
 export async function bounded<T>(operation: (assertActive: () => void, deadlineSignal: AbortSignal) => Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
   const scope = new AbortController();
@@ -24,7 +26,7 @@ export async function bounded<T>(operation: (assertActive: () => void, deadlineS
   const limit = new Promise<never>((_, reject) => {
     rejectCancellation = reject;
     timer = setTimeout(() => abort(refusal(authenticationConfig.errors.timeout)), timeoutMs);
-    signal?.addEventListener("abort", cancel, { once: true });
+    signal?.addEventListener(abortEvent, cancel, { once: true });
   });
   try {
     return await Promise.race([
@@ -39,6 +41,6 @@ export async function bounded<T>(operation: (assertActive: () => void, deadlineS
     ]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
-    signal?.removeEventListener("abort", cancel);
+    signal?.removeEventListener(abortEvent, cancel);
   }
 }

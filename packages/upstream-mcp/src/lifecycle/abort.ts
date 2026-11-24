@@ -3,7 +3,8 @@ import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { lifecycleConfig } from "./config.js";
 
 const shared = contractsConfig.errors.codes;
-const { codes, messages } = lifecycleConfig.errors;
+const { codes, messages, timeout_error_names: timeoutErrorNames } = lifecycleConfig.errors;
+const abortEvent = contractsConfig.platform.events.abort;
 
 export function deadlineSignal(timeout: number, ...signals: (AbortSignal | undefined)[]): AbortSignal {
   return AbortSignal.any([AbortSignal.timeout(timeout), ...signals.filter((signal): signal is AbortSignal => signal !== undefined)]);
@@ -20,12 +21,12 @@ export async function abortable<T>(operation: Promise<T>, signal: AbortSignal): 
   let abort: (() => void) | undefined;
   const cancelled = new Promise<never>((_resolve, reject) => {
     abort = () => reject(failure());
-    signal.addEventListener("abort", abort, { once: true });
+    signal.addEventListener(abortEvent, abort, { once: true });
   });
   try {
     return await Promise.race([operation, cancelled]);
   } finally {
-    if (abort !== undefined) signal.removeEventListener("abort", abort);
+    if (abort !== undefined) signal.removeEventListener(abortEvent, abort);
   }
 }
 
@@ -46,7 +47,7 @@ export function upstreamError(error: unknown, operation: string): GatewayError {
   if (error instanceof SdkError && error.code === SdkErrorCode.ConnectionClosed) {
     return new GatewayError(codes.connection_closed, messages.connection_closed);
   }
-  if ((error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout) || (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError"))) {
+  if ((error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout) || (error instanceof DOMException && timeoutErrorNames.includes(error.name))) {
     return new GatewayError(codes.cancelled, messages.operation_timed_out);
   }
   return new GatewayError(shared.upstream_unavailable, messages.unavailable_parts.join(operation));

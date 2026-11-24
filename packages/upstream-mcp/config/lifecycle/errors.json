@@ -39,5 +39,6 @@
     "transport": "transport",
     "connection": "connection",
     "request": "request"
-  }
+  },
+  "timeout_error_names": ["AbortError", "TimeoutError"]
 }

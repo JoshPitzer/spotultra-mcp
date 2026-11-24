@@ -1,5 +1,6 @@
 import { isObject } from "../shared/json.js";
 import { pattern } from "../shared/pattern.js";
+import { interleave } from "../shared/interleave.js";
 import { sourcesConfig } from "./config.js";
 import type { CompareMode, ShapeTypeName } from "./types.js";
 
@@ -21,10 +22,6 @@ export const compareModes = Object.freeze(Object.fromEntries(shape.vocabularies.
 export const KEYS = sourcesConfig.keys as { readonly [K in keyof typeof sourcesConfig.keys]: K };
 const types = shape.type_names as { readonly [K in ShapeTypeName]: K };
 const patterns = new Map(Object.entries(shape.patterns).map(([name, entry]) => [name, pattern(entry)]));
-
-export function interleave(parts: readonly string[], values: readonly string[]): string {
-  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
-}
 
 function member(path: string, key: string): string {
   return path + text.path_member + key;

@@ -1,6 +1,7 @@
 import type { OperationEntry, OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
+import { interleave } from "../shared/interleave.js";
 import { executionConfig } from "./config.js";
 
 const settings = executionConfig.service_errors.required_scopes;
@@ -27,10 +28,6 @@ export async function requiredScopes(input: OperationExecutorInput, entry: Opera
   if (!settings.statuses.includes(status)) return {};
   const scopes = await documentedScopes(input.catalog.readText, entry.contract_path);
   return scopes.length ? { required_scopes: scopes, scope_hint: settings.hint } : {};
-}
-
-function interleave(parts: readonly string[], values: readonly string[]): string {
-  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
 }
 
 export function scopeAdvice(details: Readonly<Record<string, unknown>>, granted: readonly string[] | undefined): Readonly<Record<string, unknown>> {

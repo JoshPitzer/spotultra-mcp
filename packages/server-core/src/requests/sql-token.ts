@@ -1,9 +1,10 @@
 import { contractsConfig } from "../contracts/config.js";
 import { isPlainJsonObject, readOwnDataValue, type LoadedOperationContract, type SqlTokenField } from "../contracts/index.js";
 import { LOCATIONS, MEMBER_SEPARATOR, address, indexPath, memberPath } from "../shared/addresses.js";
+import type { SqlTokenFill } from "../shared/wire.js";
 import { requestsConfig } from "./config.js";
 import { dotted } from "./json.js";
-import { RequestCompositionError, type RequestLimits, type RequestSlot, type RequestViolation, type SqlTokenFill } from "./types.js";
+import { RequestCompositionError, type RequestLimits, type RequestSlot, type RequestViolation } from "./types.js";
 import { validateValue } from "./validation.js";
 
 const settings = requestsConfig.sql_token;

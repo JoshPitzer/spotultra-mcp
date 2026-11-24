@@ -23,6 +23,7 @@ export { shared } from "./shared/config.js";
 export { digestHex, randomHex, runningDigest } from "./shared/digest.js";
 export { distance } from "./shared/distance.js";
 export { ApiOperationsError } from "./shared/errors.js";
+export { interleave } from "./shared/interleave.js";
 export { isObject, type JsonObject, type JsonValue } from "./shared/json.js";
 export { pattern } from "./shared/pattern.js";
 export { resolveSelect } from "./shared/select.js";

@@ -7,7 +7,9 @@ import { McpServer, fromJsonSchema } from "@modelcontextprotocol/server";
 import { hostPrivateServer } from "../dist/hosting/private-http.js";
 import { GatewayError } from "@spotultra/gateway-core";
 
-const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).authored_host;
+const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
+const settings = runtime.authored_host;
+const wire = { admitted_hosts: runtime.endpoint_policy.private_hosts, endpoint: runtime.authored_composition.endpoint, authorization_header: runtime.upstream_transport.authorization_header, authorization_prefix: runtime.upstream_transport.authorization_prefix };
 const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.json", import.meta.url), "utf8")).refusals;
 const credential = "a".repeat(64);
 
@@ -28,6 +30,7 @@ async function hosted(t, options = {}) {
   const host = await hostPrivateServer({
     credential,
     settings,
+    wire,
     ...options,
     createServer() {
       const server = new McpServer({ name: "private-host-fixture", version: "0.0.0" });

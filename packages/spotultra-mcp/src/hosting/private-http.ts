@@ -2,8 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
-import { GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
+import { fill } from "../configuration/text.js";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { hostingConfig } from "./config.js";
 
@@ -11,6 +12,7 @@ const { errors, http } = hostingConfig;
 const refusals = errors.refusals;
 const statuses = http.statuses;
 const lengthPattern = new RegExp(http.length_pattern.source, http.length_pattern.flags);
+const abortEvent = contractsConfig.platform.events.abort;
 
 interface Refusal {
   readonly code: string;
@@ -23,6 +25,13 @@ function failure(error: Refusal): GatewayError {
 
 type Bound = "request_max_bytes" | "response_max_bytes";
 export type HostSettings = Omit<RuntimeSettings["authored_host"], Bound> & Partial<Pick<RuntimeSettings["authored_host"], Bound>>;
+
+export interface HostWire {
+  readonly admitted_hosts: readonly string[];
+  readonly endpoint: string;
+  readonly authorization_header: string;
+  readonly authorization_prefix: string;
+}
 
 export interface PrivateServerHandle {
   readonly endpoint: string;
@@ -38,7 +47,7 @@ function sameCredential(value: string | undefined, expected: string): boolean {
 
 function headerCount(request: IncomingMessage, name: string): number {
   let count = 0;
-  for (let index = 0; index < request.rawHeaders.length; index += 2) {
+  for (let index = 0; index < request.rawHeaders.length; index += http.raw_header_step) {
     if (request.rawHeaders[index]?.toLowerCase() === name) count += 1;
   }
   return count;
@@ -62,12 +71,12 @@ async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   let abort: (() => void) | undefined;
   const cancellation = new Promise<never>((_resolve, reject) => {
     abort = () => reject(failure(errors.cancelled));
-    signal.addEventListener("abort", abort, { once: true });
+    signal.addEventListener(abortEvent, abort, { once: true });
   });
   try {
     return await Promise.race([promise, cancellation]);
   } finally {
-    if (abort) signal.removeEventListener("abort", abort);
+    if (abort) signal.removeEventListener(abortEvent, abort);
   }
 }
 
@@ -75,10 +84,12 @@ export async function hostPrivateServer(input: {
   readonly createServer: () => McpServer;
   readonly credential: string;
   readonly settings: HostSettings;
+  readonly wire: HostWire;
   readonly ready?: (signal: AbortSignal) => Promise<void>;
 }): Promise<PrivateServerHandle> {
   const settings = input.settings;
-  if (settings.hostname !== "127.0.0.1" || !/^\/[a-z][a-z0-9/-]*$/u.test(settings.path)) {
+  const wire = input.wire;
+  if (!wire.admitted_hosts.includes(settings.hostname)) {
     throw failure(errors.host_invalid);
   }
   const lifetime = new AbortController();
@@ -88,14 +99,15 @@ export async function hostPrivateServer(input: {
     const requestLifetime = new AbortController();
     const signal = AbortSignal.any([lifetime.signal, requestLifetime.signal]);
     const disconnected = (): void => { if (!response.writableEnded) requestLifetime.abort(); };
-    response.once("close", disconnected);
+    response.once(http.events.close, disconnected);
     const abortRequest = (): void => { if (!request.complete) request.destroy(); };
-    signal.addEventListener("abort", abortRequest, { once: true });
+    signal.addEventListener(abortEvent, abortRequest, { once: true });
     void (async () => {
       const url = new URL(endpoint);
+      const supplied = request.headers[wire.authorization_header];
       if (request.headers.host !== url.host || headerCount(request, http.headers.host) !== 1 || request.url !== settings.path
-        || request.headers.origin !== undefined || headerCount(request, "authorization") !== 1
-        || !sameCredential(request.headers.authorization, `Bearer ${input.credential}`)) {
+        || request.headers.origin !== undefined || headerCount(request, wire.authorization_header) !== 1
+        || !sameCredential(typeof supplied === "string" ? supplied : undefined, wire.authorization_prefix + input.credential)) {
         refuse(response, statuses.denied, refusals.denied);
         return;
       }
@@ -142,7 +154,7 @@ export async function hostPrivateServer(input: {
       for (const [key, value] of Object.entries(request.headers)) {
         if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(http.value_separator) : value);
       }
-      headers.delete("authorization");
+      headers.delete(wire.authorization_header);
       headers.delete(http.headers.cookie);
       const webRequest = new Request(endpoint, { method: http.method, headers, body, signal });
       const result = await limited(handler.fetch(webRequest, { parsedBody }), signal);
@@ -173,19 +185,19 @@ export async function hostPrivateServer(input: {
       if (signal.aborted) refuse(response, statuses.timeout, refusals.cancelled);
       else refuse(response, statuses.bad_request, refusals.refused);
     }).finally(() => {
-      response.removeListener("close", disconnected);
-      signal.removeEventListener("abort", abortRequest);
+      response.removeListener(http.events.close, disconnected);
+      signal.removeEventListener(abortEvent, abortRequest);
     });
   });
   server.requestTimeout = settings.no_time_limit;
   server.headersTimeout = settings.no_time_limit;
   try {
-    const listening = once(server, "listening");
+    const listening = once(server, http.events.listening);
     server.listen(0, settings.hostname);
     await listening;
     const address = server.address();
     if (address === null || typeof address === "string") throw failure(errors.host_unavailable);
-    endpoint = `http://${settings.hostname}:${address.port}${settings.path}`;
+    endpoint = fill(wire.endpoint, { hostname: settings.hostname, port: String(address.port), path: settings.path });
   } catch (error) {
     lifetime.abort();
     await handler.close();

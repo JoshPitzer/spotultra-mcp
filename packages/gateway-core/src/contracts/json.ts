@@ -3,8 +3,14 @@ import { contractsConfig } from "./config.js";
 import { GatewayError } from "./errors.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
-const { code_suffixes: suffixes, messages, digest } = contractsConfig.json;
+const { code_suffixes: suffixes, messages, digest, encoding: configuredEncoding, canonical } = contractsConfig.json;
 const digestEncoding = digest.encoding as BinaryToTextEncoding;
+const encoding = configuredEncoding as BufferEncoding;
+const quoteBytes = Buffer.byteLength(JSON.stringify(""), encoding);
+const separatorBytes = Buffer.byteLength(canonical.item_separator, encoding);
+const keySeparatorBytes = Buffer.byteLength(canonical.key_separator, encoding);
+const arrayBytes = Buffer.byteLength(canonical.array.open + canonical.array.close, encoding);
+const objectBytes = Buffer.byteLength(canonical.object.open + canonical.object.close, encoding);
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -19,9 +25,9 @@ export function assertJson(value: unknown, maxBytes: number, maxDepth: number, k
   function visit(member: unknown, depth: number): void {
     if (depth > maxDepth) throw new GatewayError(`${kind}${suffixes.too_deep}`, messages.too_deep);
     if (member === null || typeof member === "boolean") {
-      lowerBound += member === null ? 4 : member ? 4 : 5;
+      lowerBound += String(member).length;
     } else if (typeof member === "string") {
-      lowerBound += Buffer.byteLength(member, "utf8") + 2;
+      lowerBound += Buffer.byteLength(member, encoding) + quoteBytes;
     } else if (typeof member === "number" && Number.isFinite(member)) {
       lowerBound += String(member).length;
     } else if (typeof member === "object" && (Array.isArray(member) || isObject(member))) {
@@ -30,7 +36,7 @@ export function assertJson(value: unknown, maxBytes: number, maxDepth: number, k
         throw new GatewayError(`${kind}${suffixes.invalid}`, messages.symbol_properties);
       }
       ancestors.add(member);
-      lowerBound += 2;
+      lowerBound += Array.isArray(member) ? arrayBytes : objectBytes;
       const descriptors = Object.getOwnPropertyDescriptors(member);
       if (Array.isArray(member)) {
         if (Object.getPrototypeOf(member) !== Array.prototype || Object.keys(member).length !== member.length || Object.keys(descriptors).length !== member.length + 1) {
@@ -41,7 +47,7 @@ export function assertJson(value: unknown, maxBytes: number, maxDepth: number, k
           if (!descriptor || !("value" in descriptor)) {
             throw new GatewayError(`${kind}${suffixes.invalid}`, messages.accessors);
           }
-          if (index > 0) lowerBound += 1;
+          if (index > 0) lowerBound += separatorBytes;
           visit(descriptor.value, depth + 1);
         }
       } else {
@@ -50,7 +56,7 @@ export function assertJson(value: unknown, maxBytes: number, maxDepth: number, k
           if (!descriptor.enumerable || !("value" in descriptor)) {
             throw new GatewayError(`${kind}${suffixes.invalid}`, messages.object_properties);
           }
-          lowerBound += Buffer.byteLength(key, "utf8") + 3 + (index > 0 ? 1 : 0);
+          lowerBound += Buffer.byteLength(key, encoding) + quoteBytes + keySeparatorBytes + (index > 0 ? separatorBytes : 0);
           visit(descriptor.value, depth + 1);
           index += 1;
         }
@@ -63,21 +69,21 @@ export function assertJson(value: unknown, maxBytes: number, maxDepth: number, k
   }
 
   visit(value, 0);
-  if (Buffer.byteLength(JSON.stringify(value), "utf8") > maxBytes) {
+  if (Buffer.byteLength(JSON.stringify(value), encoding) > maxBytes) {
     throw new GatewayError(`${kind}${suffixes.too_large}`, messages.too_large);
   }
 }
 
 export function canonicalJson(value: JsonValue): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (Array.isArray(value)) return canonical.array.open + value.map(canonicalJson).join(canonical.item_separator) + canonical.array.close;
   if (value !== null && typeof value === "object") {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key]!)}`).join(",")}}`;
+    return canonical.object.open + Object.keys(value).sort().map((key) => JSON.stringify(key) + canonical.key_separator + canonicalJson(value[key]!)).join(canonical.item_separator) + canonical.object.close;
   }
   return JSON.stringify(value);
 }
 
 export function digestJson(value: JsonValue): string {
-  return createHash(digest.algorithm).update(canonicalJson(value), "utf8").digest(digestEncoding);
+  return createHash(digest.algorithm).update(canonicalJson(value), encoding).digest(digestEncoding);
 }
 
 export function jsonObject(value: unknown, maxBytes: number, maxDepth: number, kind: string): JsonObject {

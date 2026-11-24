@@ -1,6 +1,8 @@
-import { GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
 import { refusal } from "./errors.js";
+
+const abortEvent = contractsConfig.platform.events.abort;
 
 interface MsalOperation {
   signal: AbortSignal;
@@ -37,7 +39,7 @@ export class MsalOperationLane {
             } catch (error) {
               reject(signal.aborted ? cancellation(signal) : error);
             } finally {
-              signal.removeEventListener("abort", job.cancel);
+              signal.removeEventListener(abortEvent, job.cancel);
               this.active = undefined;
               this.drain();
             }
@@ -48,11 +50,11 @@ export class MsalOperationLane {
           const index = this.pending.indexOf(job);
           if (index !== -1) {
             this.pending.splice(index, 1);
-            signal.removeEventListener("abort", job.cancel);
+            signal.removeEventListener(abortEvent, job.cancel);
           }
         }
       };
-      signal.addEventListener("abort", job.cancel, { once: true });
+      signal.addEventListener(abortEvent, job.cancel, { once: true });
       this.pending.push(job);
       this.drain();
     });

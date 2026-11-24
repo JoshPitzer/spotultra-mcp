@@ -3,6 +3,7 @@ import type { Application } from "../../composition/application.js";
 import type { ApplicationConfiguration } from "../../configuration/types.js";
 import { createGatewayServer, errorResult } from "../../server/create-server.js";
 import { serverConfig } from "../../server/config.js";
+import { stdioConfig } from "./config.js";
 
 export function serveApplication(configuration: ApplicationConfiguration, application: Application): StdioServerHandle {
   const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status }), {
@@ -16,8 +17,7 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
     return closing;
   };
   const shutdown = (): void => { void close(); };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-  process.stdin.once("end", shutdown);
+  for (const signal of stdioConfig.signals.shutdown) process.once(signal as NodeJS.Signals, shutdown);
+  process.stdin.once(stdioConfig.signals.input_end, shutdown);
   return { close };
 }

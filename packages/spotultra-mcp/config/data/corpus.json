@@ -25,5 +25,6 @@
     "network": "network",
     "timeout": "timeout",
     "other": "other"
-  }
+  },
+  "milliseconds_per_second": 1000
 }

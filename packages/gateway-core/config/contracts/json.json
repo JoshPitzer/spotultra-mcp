@@ -18,5 +18,12 @@
   "digest": {
     "algorithm": "sha256",
     "encoding": "hex"
+  },
+  "encoding": "utf8",
+  "canonical": {
+    "array": { "open": "[", "close": "]" },
+    "object": { "open": "{", "close": "}" },
+    "item_separator": ",",
+    "key_separator": ":"
   }
 }

@@ -25,5 +25,7 @@
   },
   "length_pattern": { "source": "^\\d+$", "flags": "u" },
   "value_separator": ", ",
-  "handler": { "legacy": "stateless", "responseMode": "json" }
+  "handler": { "legacy": "stateless", "responseMode": "json" },
+  "events": { "close": "close", "listening": "listening" },
+  "raw_header_step": 2
 }

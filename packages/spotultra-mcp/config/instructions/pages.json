@@ -1,0 +1,7 @@
+{
+  "title": "# {name}",
+  "heading": "## {text}",
+  "entry": "- `{name}`: {description}",
+  "parent": "{label} {parent}",
+  "code": "`{name}`"
+}

@@ -163,7 +163,7 @@ function retrieval(settings: CorpusSettings, code: "retrieve_failed" | "fetch_fa
   if (error instanceof GitUnavailable || !(error instanceof GitFailure)) throw error;
   const reasons = settings.messages.reasons;
   const kind = ([corpusCodes.reasons.access, corpusCodes.reasons.network] as ("access" | "network")[]).find((name) => settings.failure_output[name].some((text) => error.output.includes(text)));
-  const reason = error.timed_out ? fill(reasons.timeout, { seconds: String(Math.round(settings.timeout_ms / 1000)) })
+  const reason = error.timed_out ? fill(reasons.timeout, { seconds: String(Math.round(settings.timeout_ms / corpusCodes.milliseconds_per_second)) })
     : kind === undefined ? fill(reasons.other, { output: lastLine(error.output) }) : reasons[kind];
   return refused(settings, code, { ...values, reason }, { reason: error.timed_out ? corpusCodes.reasons.timeout : kind ?? corpusCodes.reasons.other, git_output: error.output });
 }

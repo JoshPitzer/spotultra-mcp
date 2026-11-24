@@ -1,4 +1,5 @@
 import type { JsonScalar, LoadedOperationContract, RequestDescriptor } from "../contracts/index.js";
+import type { SqlTokenRequest, StreamedBody } from "../shared/wire.js";
 
 export interface RequestEnum {
   readonly id: number;
@@ -100,20 +101,6 @@ export interface ComposeRequestInput {
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
 }
 
-export interface BodyFile {
-  readonly location: string;
-  readonly bytes: number;
-  readonly sha256: string;
-  readonly written: string;
-  readonly wire_bytes: number;
-  readonly block_sha256?: readonly string[];
-}
-
-export interface StreamedBody {
-  readonly parts: readonly (Uint8Array | BodyFile)[];
-  readonly bytes: number;
-}
-
 export interface ComposedOperationRequest {
   readonly method: string;
   readonly url: string;
@@ -128,13 +115,4 @@ export interface ComposedOperationRequest {
   readonly bound_values: Readonly<Record<string, unknown>>;
   readonly slots: readonly RequestSlot[];
   readonly sql_token?: SqlTokenRequest;
-}
-
-export interface SqlTokenFill {
-  readonly overhead: number;
-  readonly limit: number;
-}
-
-export interface SqlTokenRequest {
-  readonly fills: readonly SqlTokenFill[];
 }

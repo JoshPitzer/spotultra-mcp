@@ -1,4 +1,4 @@
-import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
 import { lifecycleConfig } from "../../lifecycle/config.js";
@@ -8,6 +8,7 @@ const { codes, messages } = streamableHttpConfig.errors;
 const { kinds, protocols, headers: headerNames, patterns } = streamableHttpConfig.http;
 const cancelled = lifecycleConfig.errors.codes.cancelled;
 const CONTENT_LENGTH = new RegExp(patterns.content_length.source, patterns.content_length.flags);
+const abortEvent = contractsConfig.platform.events.abort;
 
 export type PrivateRequestAuthorizer = (target: ResolvedUpstream, signal: AbortSignal) => Promise<string>;
 
@@ -66,7 +67,7 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
   let onAbort: (() => void) | undefined;
   const finish = (): void => {
     closed = true;
-    if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+    if (onAbort !== undefined) signal.removeEventListener(abortEvent, onAbort);
   };
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -76,7 +77,7 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
         void reader.cancel().catch(() => undefined);
         controller.error(new GatewayError(cancelled, messages.response_cancelled));
       };
-      signal.addEventListener("abort", onAbort, { once: true });
+      signal.addEventListener(abortEvent, onAbort, { once: true });
       if (signal.aborted) onAbort();
     },
     async pull(controller) {

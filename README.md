@@ -53,6 +53,6 @@ The reference repositories supply context and do not constrain implementation ch
 | [test/](test/README.md) | Reserved repository-level integration and installation verification. |
 | [docs/](docs/README.md) | Architecture, development conventions, and decisions. |
 
-`npm test` builds the application and runs the local regression suite. `npm run check:boundaries` checks declared package dependencies and import boundaries. `npm run check:source` checks authored source for comments. `npm run check:literals` checks the source of the authored servers and their shared package for data literals. See [testing](docs/development/testing.md), [review remediation](docs/development/review-remediation.md), and [limitations](docs/limitations.md) for evidence and the live-service verification boundary.
+`npm test` builds the application and runs the local regression suite. `npm run check:boundaries` checks declared package dependencies and import boundaries. `npm run check:source` checks authored source for comments. `npm run check:literals` checks the source of all seven packages for data literals. See [testing](docs/development/testing.md), [review remediation](docs/development/review-remediation.md), and [limitations](docs/limitations.md) for evidence and the live-service verification boundary.
 
 Start with the [architecture documentation](docs/architecture/README.md) and [repository instructions](AGENTS.md).

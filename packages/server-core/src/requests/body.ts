@@ -2,13 +2,14 @@ import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS } from "../shared/addresses.js";
+import type { SqlTokenRequest } from "../shared/wire.js";
 import { binaryRequest, isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { resolveCredentials, validateCredentialInputs } from "./credentials.js";
 import { validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
 import { place } from "./json.js";
 import { placeholderCount, placeholderRefused, planSqlToken } from "./sql-token.js";
-import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation, type SqlTokenRequest } from "./types.js";
+import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
 import { serializeXml } from "./xml.js";
 
 const errors = requestsConfig.errors;

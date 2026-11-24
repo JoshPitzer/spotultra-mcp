@@ -1,3 +1,4 @@
 import errors from "../../config/cli/errors.json" with { type: "json" };
+import launch from "../../config/cli/launch.json" with { type: "json" };
 
-export const cliConfig = { errors };
+export const cliConfig = { errors, launch };

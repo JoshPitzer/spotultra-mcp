@@ -1,0 +1,4 @@
+{
+  "shutdown": ["SIGINT", "SIGTERM"],
+  "input_end": "end"
+}

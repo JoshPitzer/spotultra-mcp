@@ -4,5 +4,6 @@
     "sign_in": "sign_in",
     "account": "account"
   },
-  "lookup_mode": "own-app"
+  "lookup_mode": "own-app",
+  "compact_corpus_fields": ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "next_step"]
 }

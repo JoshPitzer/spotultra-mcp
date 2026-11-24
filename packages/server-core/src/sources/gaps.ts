@@ -1,7 +1,8 @@
 import { digestHex } from "../shared/digest.js";
 import type { JsonObject } from "../shared/json.js";
+import { interleave } from "../shared/interleave.js";
 import { sourcesConfig } from "./config.js";
-import { interleave, KEYS, shapeViolations } from "./shape.js";
+import { KEYS, shapeViolations } from "./shape.js";
 
 export type GapStatus = "absent" | "available" | "unavailable";
 

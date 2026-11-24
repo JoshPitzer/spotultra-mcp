@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { RuntimeSettings } from "../configuration/types.js";
 import { publishEndpoint, sweepEndpoints, withdrawEndpoint } from "../data/endpoints.js";
-import { hostPrivateServer } from "../hosting/private-http.js";
+import { hostPrivateServer, type HostWire } from "../hosting/private-http.js";
 
 export interface DirectEndpoint {
   readonly endpoint: string;
@@ -13,10 +13,11 @@ export async function openDirectEndpoint(input: {
   readonly folder: string;
   readonly credential: string;
   readonly settings: RuntimeSettings["direct_host"];
+  readonly wire: HostWire;
   readonly createServer: () => McpServer;
   readonly ready: (signal: AbortSignal) => Promise<void>;
 }): Promise<DirectEndpoint> {
-  const host = await hostPrivateServer({ createServer: input.createServer, credential: input.credential, settings: input.settings, ready: input.ready });
+  const host = await hostPrivateServer({ createServer: input.createServer, credential: input.credential, settings: input.settings, wire: input.wire, ready: input.ready });
   let file: string;
   try {
     await sweepEndpoints(input.folder, input.settings);

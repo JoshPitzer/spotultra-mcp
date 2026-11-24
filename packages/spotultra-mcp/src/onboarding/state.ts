@@ -161,7 +161,7 @@ interface CompactCorpus {
 }
 
 function compactCorpus(corpus: JsonObject): JsonObject {
-  const keep: readonly (keyof CompactCorpus)[] = ["state", "root", "source", "repository", "ref", "commit_short", "commit_date", "local_changes", "update", "next_step"];
+  const keep = onboardingConfig.compact_corpus_fields as readonly (keyof CompactCorpus)[];
   const value_sources = corpus.value_sources as JsonObject | undefined;
   const in_kind = corpus.in_kind as JsonObject | undefined;
   const capability_gaps = corpus.capability_gaps as JsonObject | undefined;
