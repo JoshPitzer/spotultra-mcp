@@ -11,7 +11,7 @@ Every server is reached through `spotultra_gateway` by its `server_id`. Choose b
 | Something about one particular Activator, Operations Agent, Data Agent or Ontology | one server per item | `servers/item-servers` |
 | How a product works or how to do something, from Microsoft's public documentation | `microsoft/learn` | `servers/learn` |
 | Work the fitting Microsoft tools do not cover in full, including sets and repeated work that may fit a REST bulk operation or plan | `spotultra/api-operations` | `servers/rest-api` |
-| The steps a Spotultra CLI command returns under `needs_mcp` | `spotultra/cli` | `servers/cli` |
+| The Spotultra CLI's tenant tools, which the CLI calls itself, when one is used directly | `spotultra/cli` | `servers/cli` |
 
 When two Microsoft rows seem to fit, prefer the more specific server. Use a live tool search and prefer a Microsoft tool when it covers the full request. For a set or repeated work, finding a tool for one item leaves the route open. Check for applicable Microsoft bulk tools and Spotultra REST bulk operations or plans before building a client-side loop. Choose an existing route whose semantics, limits, scope and review process fit the whole request. Search REST when no Microsoft row fits or when the fitting tools leave part of the request uncovered.
 

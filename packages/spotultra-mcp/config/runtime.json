@@ -423,9 +423,9 @@
       "description": "The tenant work of the Spotultra CLI: read workspaces, models, reports, data sources, refreshes and schedules, run DAX queries, deploy semantic models and reports, bind connections, refresh, schedule and delete, each given GUIDs and each saving its answers as files for the CLI.",
       "keywords": ["cli", "spotultra cli", "deploy", "semantic model", "report", "dax", "refresh", "schedule", "connections", "bind", "catalog"],
       "requirements": [
-        "Use the tools the Spotultra CLI's instruction names, with the subject, run_id, start_token and step it gives; the CLI reads the answers from the files the tools save under spotultra-data/downloads/cli.",
+        "The Spotultra CLI calls these tools itself on this server's own endpoint: run its commands and do not relay its steps. Answers are saved as files under spotultra-data/downloads/cli and only their paths are returned.",
         "Every tool takes GUIDs, never names: find a workspace, a model or a report by its name with the other servers first.",
-        "Each tool replies at once with running; wait the wait_seconds it gives, at least 10 seconds, before calling the status tool it names, and as long again before each further call. Never call a tool a second time for the same step.",
+        "Each tool called with a subject replies at once with running and names its status tool: pass hold_seconds to the status tool to have it reply as soon as the step ends, or wait the wait_seconds it gives, at least 10 seconds, between calls. Never call a tool a second time for the same step.",
         "A tool that changes the tenant acts at once: use it only under the human's authorization for the subject, and change an item the subject did not author only with the human's explicit approval.",
         "Needs the operations corpus and a prior explicit sign-in, as spotultra/api-operations does."
       ]

@@ -100,7 +100,7 @@
     },
     {
       "name": "servers/cli",
-      "description": "Spotultra's server for the tenant work of the Spotultra CLI. Load when a CLI command returns needs_mcp, or a step names spotultra/cli.",
+      "description": "Spotultra's server for the tenant work of the Spotultra CLI. The CLI calls these tools itself; load before using one directly, or when the CLI reports it found no running Spotultra MCP.",
       "related": [
         "servers/fabric-core",
         "calling/writes"
