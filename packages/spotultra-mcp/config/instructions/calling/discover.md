@@ -12,7 +12,7 @@
    { "mode": "search", "server_id": "microsoft/fabric-core", "query": "workspace" }
    ```
 
-   Results are tool summaries with the server's annotations, without input schemas. `query` filters tool names and descriptions; leave it out to see every tool. Follow `next_offset` when present.
+   Results are tool summaries with the server's annotations, without input schemas. `query` filters tool names and descriptions; on a server with its own catalog search, the reply's `catalog_search` also holds that search's first page; leave it out to see every tool. Follow `next_offset` when present.
 
 3. For a server with `required_context`, add `context` to this and every later request on it (`calling/item-context`).
 

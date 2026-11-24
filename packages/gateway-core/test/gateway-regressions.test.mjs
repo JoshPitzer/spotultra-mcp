@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createGateway, GatewayError } from "@spotultra/gateway-core";
+import { assertJson, createGateway, GatewayError } from "@spotultra/gateway-core";
 
 const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
 const catalog = JSON.parse(await readFile(new URL("../../spotultra-mcp/data/microsoft-upstreams.json", import.meta.url), "utf8"));
@@ -121,6 +121,122 @@ test("selected-server discovery returns bounded summaries and contacts only the 
   assert.equal(Object.hasOwn(reply.items[0], "inputSchema"), false);
   assert.equal(Object.hasOwn(reply.items[0], "outputSchema"), false);
   assert.equal(requests.calls.length, 0);
+});
+
+const routing = JSON.parse(await readFile(new URL("../config/routing/gateway.json", import.meta.url), "utf8"));
+const contractsJson = JSON.parse(await readFile(new URL("../config/contracts/json.json", import.meta.url), "utf8"));
+const member = routing.catalog_search_member;
+const memberOverhead = Buffer.byteLength(JSON.stringify(member) + contractsJson.canonical.key_separator + contractsJson.canonical.item_separator, contractsJson.encoding);
+const assertDepth = (value, depth) => assertJson(value, Number.MAX_SAFE_INTEGER, depth, routing.catalog_search_kind);
+const bytes = (value) => Buffer.byteLength(JSON.stringify(value), contractsJson.encoding);
+const searchTool = {
+  name: "catalog_lookup",
+  description: "Look up catalog entries.",
+  inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 32 } }, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+};
+const searching = { ...defaultDefinition, search_tool: { name: searchTool.name, query_argument: "query" } };
+const textResult = (value) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
+const catalogRequest = (extra = {}) => ({ mode: "search", server_id: defaultDefinition.id, query: "entries", ...extra });
+
+function catalogFixture({ definition = searching, tools = [cases.tool, searchTool], callTool = () => textResult({ operations: ["one"] }) } = {}) {
+  return fixture({ definitions: [definition], tools, callTool });
+}
+
+function assertCatalogError(reply, code) {
+  assert.equal(reply.kind, "tool_search");
+  assert.ok(Array.isArray(reply.items));
+  assert.equal(reply[member].tool, searchTool.name);
+  assert.equal(reply[member].error.code, code);
+  assert.equal(reply[member].error.automatic_retry, false);
+  assert.equal(Object.hasOwn(reply[member], "result"), false);
+}
+
+test("a catalog search adds exactly its member and the member key to an otherwise identical tool search reply", async () => {
+  const callTool = () => textResult({ operations: ["one", "two"], total: 2 });
+  const { gateway: withSearch } = fixture({ definitions: [searching], tools: [cases.tool, searchTool], callTool });
+  const { gateway: without } = fixture({ definitions: [defaultDefinition], tools: [cases.tool, searchTool], callTool });
+  const a = await withSearch.execute(catalogRequest());
+  const b = await without.execute(catalogRequest());
+  const { [member]: part, ...rest } = a;
+  assert.ok(part);
+  assert.deepEqual(rest, b);
+  assert.equal(bytes(a) - bytes(b), bytes(part) + memberOverhead);
+});
+
+test("a catalog search calls the declared tool once with the query and embeds its parsed answer, preferring structured content", async () => {
+  const { gateway, requests } = catalogFixture();
+  const reply = await gateway.execute(catalogRequest());
+  assert.equal(requests.calls.length, 1);
+  assert.equal(requests.calls[0].name, searchTool.name);
+  assert.deepEqual(requests.calls[0].input, { query: "entries" });
+  assert.deepEqual(reply[member], { tool: searchTool.name, result: { operations: ["one"] } });
+  const structured = catalogFixture({ callTool: () => ({ structuredContent: { preferred: true }, ...textResult({ preferred: false }) }) });
+  const preferred = await structured.gateway.execute(catalogRequest());
+  assert.deepEqual(preferred[member], { tool: searchTool.name, result: { preferred: true } });
+  const plain = catalogFixture({ callTool: () => textResult("plain words") });
+  assert.deepEqual((await plain.gateway.execute(catalogRequest()))[member], { tool: searchTool.name, result: "plain words" });
+});
+
+test("no catalog search is made without a query, with a blank query, past the first page or on a server that declares no search tool", async () => {
+  for (const [request, definition] of [[catalogRequest({ query: undefined }), searching], [catalogRequest({ query: "   " }), searching], [catalogRequest({ offset: 1 }), searching], [catalogRequest(), defaultDefinition]]) {
+    if (request.query === undefined) delete request.query;
+    const { gateway, requests } = catalogFixture({ definition });
+    const reply = await gateway.execute(request);
+    assert.equal(requests.calls.length, 0);
+    assert.equal(Object.hasOwn(reply, member), false);
+  }
+});
+
+test("a failed catalog search keeps the tool list and reports its error without automatic retry", async () => {
+  const refusal = { error: { code: "words_unknown" } };
+  const failed = await catalogFixture({ callTool: () => ({ isError: true, ...textResult(refusal) }) }).gateway.execute(catalogRequest());
+  assertCatalogError(failed, routing.codes.catalog_search_failed);
+  assert.deepEqual(failed[member].error.details, refusal);
+  const thrown = await catalogFixture({ callTool: () => { throw new Error("Connection reset."); } }).gateway.execute(catalogRequest());
+  assertCatalogError(thrown, "upstream_unavailable");
+  const gatewayError = await catalogFixture({ callTool: () => { throw new GatewayError("upstream_interaction_required", "Interaction required."); } }).gateway.execute(catalogRequest());
+  assertCatalogError(gatewayError, "upstream_interaction_required");
+  const writable = { ...searchTool, annotations: { readOnlyHint: false } };
+  const notReadOnly = catalogFixture({ tools: [cases.tool, writable] });
+  assertCatalogError(await notReadOnly.gateway.execute(catalogRequest()), routing.codes.catalog_search_refused);
+  assert.equal(notReadOnly.requests.calls.length, 0);
+  const missing = catalogFixture({ tools: [cases.tool] });
+  assertCatalogError(await missing.gateway.execute(catalogRequest()), routing.codes.catalog_search_refused);
+  assert.equal(missing.requests.calls.length, 0);
+  const invalid = catalogFixture();
+  assertCatalogError(await invalid.gateway.execute(catalogRequest({ query: "entries ".repeat(8) })), "arguments_invalid");
+  assert.equal(invalid.requests.calls.length, 0);
+});
+
+test("a catalog search answer within the depth limit on its own but not one level down is refused and the tool list is kept", async () => {
+  let nested = 0;
+  for (let level = 1; level < runtime.gateway_limits.json_max_depth; level += 1) nested = [nested];
+  const part = { tool: searchTool.name, result: nested };
+  assert.doesNotThrow(() => assertDepth(part, runtime.gateway_limits.json_max_depth));
+  assert.throws(() => assertDepth(part, runtime.gateway_limits.json_max_depth - 1));
+  const reply = await catalogFixture({ callTool: () => textResult(nested) }).gateway.execute(catalogRequest());
+  assertCatalogError(reply, `${routing.catalog_search_kind}${contractsJson.code_suffixes.too_deep}`);
+});
+
+test("a catalog search answer that fits only without the member key overhead is refused and the tool list is kept", async () => {
+  const base = await catalogFixture({ definition: defaultDefinition }).gateway.execute(catalogRequest());
+  const budget = runtime.gateway_limits.output_max_bytes - bytes(base) - memberOverhead;
+  const text = "x".repeat(budget - bytes({ tool: searchTool.name, result: "" }) + 1);
+  assert.ok(bytes({ tool: searchTool.name, result: text }) <= budget + memberOverhead);
+  const reply = await catalogFixture({ callTool: () => textResult(text) }).gateway.execute(catalogRequest());
+  assertCatalogError(reply, `${routing.catalog_search_kind}${contractsJson.code_suffixes.too_large}`);
+  const fits = "x".repeat(budget - bytes({ tool: searchTool.name, result: "" }));
+  const kept = await catalogFixture({ callTool: () => textResult(fits) }).gateway.execute(catalogRequest());
+  assert.equal(kept[member].result, fits);
+  assert.equal(bytes(kept), runtime.gateway_limits.output_max_bytes);
+});
+
+test("cancellation during the catalog search call is re-raised and no reply is returned", async () => {
+  const controller = new AbortController();
+  const { gateway, requests } = catalogFixture({ callTool: () => { controller.abort(); throw new Error("Interrupted."); } });
+  await rejectsCode(gateway.execute(catalogRequest(), controller.signal), "request_cancelled");
+  assert.equal(requests.calls.length, 1);
 });
 
 test("selected-server tool pagination preserves full search totals", async () => {

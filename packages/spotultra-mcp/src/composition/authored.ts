@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { GatewayError } from "@spotultra/gateway-core";
+import { GatewayError, type SearchToolDeclaration } from "@spotultra/gateway-core";
 import type { ServerDataPaths } from "../data/setup.js";
 
 export interface InvocationIdentity {
@@ -41,6 +41,7 @@ export interface AuthoredServerPackage {
   start(input: AuthoredServerInput): Promise<StartedAuthoredServer>;
   failure(code: string, message: string): Error;
   reason(error: unknown): { readonly code: string; readonly message: string } | undefined;
+  readonly search_tool?: SearchToolDeclaration;
 }
 
 export interface CompositionError {

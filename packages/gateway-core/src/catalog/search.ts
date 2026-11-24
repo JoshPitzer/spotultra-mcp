@@ -6,8 +6,12 @@ const { search } = catalogConfig;
 const { sources } = contractsConfig.replies;
 const TERM_SEPARATOR = new RegExp(search.term_separator.source, search.term_separator.flags);
 
+export function queryTerms(query: string | undefined): string[] {
+  return (query ?? "").normalize(search.normalization).toLowerCase().trim().split(TERM_SEPARATOR).filter(Boolean);
+}
+
 function matches(query: string | undefined, text: string): boolean {
-  const terms = (query ?? "").normalize(search.normalization).toLowerCase().trim().split(TERM_SEPARATOR).filter(Boolean);
+  const terms = queryTerms(query);
   const haystack = text.normalize(search.normalization).toLowerCase();
   return terms.every((term) => haystack.includes(term));
 }

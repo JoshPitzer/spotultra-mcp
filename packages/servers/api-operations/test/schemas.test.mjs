@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { apiOperationsServer, createApiOperationsServer } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
@@ -43,6 +43,14 @@ async function reply(call) {
   try { const result = await call(); return result.code ?? result.error?.code; }
   catch (error) { return error.code ?? error.message; }
 }
+
+test("the declared catalog search names a configured tool and one of that tool's inputs", () => {
+  const declared = apiOperationsServer.search_tool;
+  assert.ok(declared);
+  const tool = configured.find((entry) => entry.name === declared.name);
+  assert.ok(tool, declared.name);
+  assert.ok(Object.hasOwn(tool.input_schema.properties, declared.query_argument), declared.query_argument);
+});
 
 test("every limit a tool schema names is advertised as the number its owner holds, and no listed schema keeps a name in place of a number", async (t) => {
   const tools = await listed(t, await corpusRuntime(t, fakeService()));

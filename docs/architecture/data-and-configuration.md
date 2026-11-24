@@ -80,6 +80,8 @@ The profile schema allows authentication settings, the corpus root, additional M
 
 After validating those inputs, composition assigns record provenance as `shipped` or `user`. This field is runtime-owned metadata, not a user-configurable trust claim. The progressive gateway carries it into server search, live tool search, descriptions, and call results.
 
+An authored server package may declare a read-only catalog search tool and its query input in its own `config/tools.json`. Composition copies that declaration onto the server's definition as `search_tool`, which records cannot set. Gateway `search` on that server with a non-blank query at offset 0 calls that tool once, without retry, validating the arguments against the schema listed in the same request; it is the one gateway-made call, so no `schema_sha256` is checked. The gateway embeds the result's `structuredContent`, or a single text content's parsed JSON object or array, or else the text. It bounds the embedded part by the output budget left after the tool list and the member key, and by the depth limit less one. Any failure is returned in `catalog_search.error`, and the tool list is kept.
+
 User-added Microsoft upstream records must pass the same HTTPS origin, route, and resource admission policy as shipped records. They cannot introduce executable modules or trusted authored-server status. The [open decisions list](../decisions/open-decisions.md) tracks future extension and migration choices.
 
 ## Credentials and runtime state

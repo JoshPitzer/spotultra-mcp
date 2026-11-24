@@ -1,16 +1,19 @@
-import { page, searchServers, searchTools } from "../catalog/search.js";
+import { page, queryTerms, searchServers, searchTools } from "../catalog/search.js";
 import { resolveUpstream } from "../catalog/resolve.js";
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
 import { jsonObject } from "../contracts/json.js";
 import type { Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamProvider } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
+import { catalogSearch } from "./catalog-search.js";
 import { parseRequest } from "./requests.js";
 import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
 
 const shared = contractsConfig.errors.codes;
 const { kinds, sources, execution_outcomes: outcomes } = contractsConfig.replies;
-const { json_kind: jsonKind, codes, messages } = routingConfig.gateway;
+const { canonical } = contractsConfig.json;
+const encoding = contractsConfig.json.encoding as BufferEncoding;
+const { json_kind: jsonKind, catalog_search_member: catalogMember, codes, messages } = routingConfig.gateway;
 const { modes } = routingConfig.requests;
 
 export interface GatewayInput {
@@ -51,7 +54,15 @@ export function createGateway(input: GatewayInput): Gateway {
         assertActive(signal);
         if (request.mode === modes.search) {
           const items = searchTools(tools, request.query, limits.summary_chars);
-          return finish({ kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) });
+          const reply: JsonObject = { kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) };
+          const declaration = target.definition.search_tool;
+          if (request.query !== undefined && queryTerms(request.query).length > 0 && (request.offset ?? 0) === 0 && declaration !== undefined) {
+            const overhead = JSON.stringify(catalogMember) + canonical.key_separator + canonical.item_separator;
+            const budget = limits.output_max_bytes - Buffer.byteLength(JSON.stringify(reply), encoding) - Buffer.byteLength(overhead, encoding);
+            const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, max_bytes: budget, max_depth: limits.json_max_depth - 1, signal });
+            return finish({ ...reply, [catalogMember]: part });
+          }
+          return finish(reply);
         }
         const tool = tools.find((entry) => entry.name === request.tool);
         if (!tool) throw new GatewayError(codes.tool_not_found, messages.tool_not_found);

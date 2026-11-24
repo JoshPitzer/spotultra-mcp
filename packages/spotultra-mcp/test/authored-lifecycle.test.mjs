@@ -81,6 +81,27 @@ test("every authored server in the runtime settings is hosted and selected by it
   assert.ok(operations.items.some((item) => item.tool === "operation_search"));
 });
 
+test("tool search on api-operations with a query also returns its operation search's first page, and the CLI server makes no catalog search", async (t) => {
+  const { unconfigured } = await configured(t);
+  const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
+  t.after(() => application.close());
+  const routing = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/gateway.json", import.meta.url), "utf8"));
+  const member = routing.catalog_search_member;
+  const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
+  const apiId = settings.authored_servers["api-operations"].id;
+  const listing = await application.gateway.execute({ mode: "search", server_id: apiId });
+  const found = await application.gateway.execute({ mode: "search", server_id: apiId, query: "refresh history" });
+  assert.equal(found[member].tool, "operation_search", JSON.stringify(found[member]).slice(0, 400));
+  assert.ok(Array.isArray(found[member].result.items) && found[member].result.items.length > 0, JSON.stringify(found[member]).slice(0, 400));
+  const cli = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id, query: "refresh history" });
+  assert.equal(Object.hasOwn(cli, member), false);
+  const { [member]: part, ...rest } = found;
+  t.diagnostic(`(a) no-query tool search bytes: ${bytes(listing)}`);
+  t.diagnostic(`(b) refresh history reply bytes: ${bytes(found)}`);
+  t.diagnostic(`(c) catalog_search member bytes: ${bytes(part)}`);
+  t.diagnostic(`(d) reply without the member bytes: ${bytes(rest)}`);
+});
+
 test("a server turned off in the profile is left out, and the other authored server stays available", async (t) => {
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });

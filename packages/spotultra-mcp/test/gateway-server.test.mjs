@@ -91,6 +91,13 @@ test("profile cannot manufacture shipped provenance", async (t) => {
   await assert.rejects(configuration(t, { additional_servers: [{ ...learn, id: "microsoft/pretend-shipped", source: "shipped" }] }), { code: "configuration_invalid" });
 });
 
+test("profile cannot declare a catalog search tool on an added server", async (t) => {
+  const base = await configuration(t);
+  const learn = base.definitions.find((entry) => entry.resource === null);
+  assert.ok(learn);
+  await assert.rejects(configuration(t, { additional_servers: [{ ...learn, id: "microsoft/pretend-search", search_tool: { name: "search", query_argument: "query" } }] }), { code: "configuration_invalid" });
+});
+
 test("profile rejects origin, resource, and duplicate identity substitutions", async (t) => {
   const base = await configuration(t);
   const learn = base.definitions.find((entry) => entry.resource === null);

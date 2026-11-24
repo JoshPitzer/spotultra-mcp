@@ -63,9 +63,12 @@ export interface StartedAuthoredServer {
   close(): Promise<void>;
 }
 
+const catalogTool = tools.find((tool) => tool.catalog_search !== undefined);
+
 export const apiOperationsServer = Object.freeze({
   key: identity.key,
   takes: identity.takes,
+  ...(catalogTool?.catalog_search === undefined ? {} : { search_tool: { name: catalogTool.name, query_argument: catalogTool.catalog_search.query_argument } }),
   async start(input: AuthoredServerStart): Promise<StartedAuthoredServer> {
     const { downloads_root: downloads, ...rest } = input;
     if (downloads === undefined) throw new ApiOperationsError(errors.roots_missing.code, errors.roots_missing.message);

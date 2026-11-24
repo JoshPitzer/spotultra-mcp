@@ -12,6 +12,12 @@ export interface UpstreamDefinition {
   readonly context: readonly string[];
   readonly keywords: readonly string[];
   readonly requirements: readonly string[];
+  readonly search_tool?: SearchToolDeclaration;
+}
+
+export interface SearchToolDeclaration {
+  readonly name: string;
+  readonly query_argument: string;
 }
 
 export interface ResolvedUpstream {

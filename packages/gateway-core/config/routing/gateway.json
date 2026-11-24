@@ -1,9 +1,15 @@
 {
   "json_kind": "result",
+  "catalog_search_member": "catalog_search",
+  "catalog_search_kind": "catalog_search",
+  "read_only_annotation": "readOnlyHint",
+  "text_content_type": "text",
   "codes": {
     "configuration_invalid": "configuration_invalid",
     "tool_not_found": "tool_not_found",
-    "schema_changed": "schema_changed"
+    "schema_changed": "schema_changed",
+    "catalog_search_refused": "catalog_search_refused",
+    "catalog_search_failed": "catalog_search_failed"
   },
   "messages": {
     "limits_invalid": "Gateway limits must be positive integers with a valid default page size.",
@@ -12,6 +18,8 @@
     "schema_changed": "The tool definition changed or does not match. Describe it again before calling.",
     "call_interrupted": "The upstream call was interrupted; its execution outcome is not established.",
     "call_unestablished": "The upstream call did not establish an execution outcome.",
-    "upstream_failed": "The selected upstream could not complete this request."
+    "upstream_failed": "The selected upstream could not complete this request.",
+    "catalog_search_refused": "The server's declared search tool is missing or not marked read-only, so its catalog was not searched.",
+    "catalog_search_failed": "The server's catalog search refused the query; the tool list is complete."
   }
 }
