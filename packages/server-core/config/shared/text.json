@@ -4,6 +4,7 @@
   "hex": "hex",
   "base64": "base64",
   "normalization": "NFKC",
+  "name_normalization": "NFC",
   "digest_algorithm": "sha256",
   "true_text": "true",
   "false_text": "false"

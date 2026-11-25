@@ -28,7 +28,6 @@
   "max_candidates": 20,
   "max_names": 50,
   "max_given_length": 200,
-  "name_normalization": "NFC",
   "max_shown_writes": 10,
   "singular": 1,
   "max_matched_shown": 3,

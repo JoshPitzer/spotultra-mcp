@@ -1,5 +1,5 @@
 import { absentOnly, excludesValues, sameReading, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
-import { KEYS, allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
+import { KEYS, allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, sameNameKey, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Conversion, Excluded, Gone, Unreadable } from "./types.js";
 
@@ -98,7 +98,7 @@ export function shownRecords(list: ListEntry | undefined, source: IdentitySource
   const telling = [...(source[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member]), ...(list?.[KEYS.conditions] ?? []).filter((condition) => condition[KEYS.compare] === compareModes.fixed_values).map((condition) => condition[KEYS.member]), ...source[KEYS.match_on]];
   const peers = new Map<string, unknown[]>();
   records.forEach((record, index) => {
-    const key = sameKey(names[index] ?? "");
+    const key = sameNameKey(names[index] ?? "");
     const group = peers.get(key) ?? [];
     group.push(record);
     peers.set(key, group);
@@ -107,14 +107,10 @@ export function shownRecords(list: ListEntry | undefined, source: IdentitySource
   for (const [key, group] of peers) if (group.length > 1) differences.set(key, differing(source, telling, group));
   return records.map((record, index) => {
     const naming = recordNaming(record, source, used);
-    const members = [...new Set([...(list?.[KEYS.show] ?? []), ...used, ...(differences.get(sameKey(names[index] ?? "")) ?? []), ...(naming.unnamed ? source[KEYS.match_on] : [])])]
+    const members = [...new Set([...(list?.[KEYS.show] ?? []), ...used, ...(differences.get(sameNameKey(names[index] ?? "")) ?? []), ...(naming.unnamed ? source[KEYS.match_on] : [])])]
       .filter((member) => member !== source[KEYS.identity] && member !== naming.member);
     return { show: recordShow(record, source[KEYS.records], members), naming };
   });
-}
-
-function sameKey(name: string): string {
-  return name.normalize(runsConfig.limits.name_normalization as "NFC").trim().toLowerCase();
 }
 
 export function kinComplete(read: { readonly in_kind?: readonly { readonly failures: readonly unknown[]; readonly incomplete: boolean; readonly skipped: number; readonly unavailable?: string }[] }): boolean {

@@ -24,7 +24,7 @@ An authored server, the shared package `server-core` and the packages `gateway-c
 
 Inside `server-core`, folders depend only on folders earlier in this list (type-only imports included):
 
-1. `shared/`: config access, pattern builder, JSON and error primitives, text interleaving, and the wire shapes of a composed request that `requests/` builds and `lifecycle/` sends
+1. `shared/`: config access, pattern builder, JSON and error primitives, display-name comparison, text interleaving, and the wire shapes of a composed request that `requests/` builds and `lifecycle/` sends
 2. `contracts/`: contract model and loader
 3. `requests/`, `responses/`, `lifecycle/`: siblings that do not import each other
 4. `catalog/`: corpus indexes, search, hierarchy, describe and corpus documents (imports `shared/`, and the contract vocabulary in `contracts/`' configuration). The search takes the corpus's names of values through a function composition supplies, so `catalog/` still imports nothing above it

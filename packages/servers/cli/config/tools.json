@@ -148,7 +148,7 @@
     {
       "key": "find_workspaces",
       "name": "find_workspaces",
-      "description": "Find a workspace by its exact display name. It reads every workspace the sign-in can see, all pages, saves the list as list.json, and returns in values.matches each workspace whose display name equals display_name exactly, as {id, name}: none, one or several. It takes no subject and replies when the read ends. A read the tenant refuses saves the error in list.json and replies failed.",
+      "description": "Find a workspace by its display name, ignoring case. It reads every workspace the sign-in can see, all pages, saves the list as list.json, and returns in values.matches each workspace whose display name equals display_name, ignoring case, as {id, name} with name as the service spells it: none, one or several. It takes no subject and replies when the read ends. A read the tenant refuses saves the error in list.json and replies failed.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -159,7 +159,7 @@
           "display_name": {
             "type": "string",
             "minLength": 1,
-            "description": "The workspace's display name, compared exactly."
+            "description": "The workspace's display name, compared ignoring case."
           }
         }
       },
@@ -172,7 +172,7 @@
     {
       "key": "create_workspace",
       "name": "create_workspace",
-      "description": "Create a workspace with display_name unless one with that exact display name exists, and return values: {id, name, created}. It first reads every workspace the sign-in can see and saves the list as list.json: one match replies created false and sends nothing; several matches reply failed and send nothing. Otherwise it sends one create, with capacity when given, and saves the new workspace as properties.json. If the create is refused or its answer is lost, it reads the list again and never sends a second create: a match then replies with that workspace, and no match replies failed for a refusal or uncertain for a lost answer. It takes no subject and replies when the work ends. Only the Spotultra CLI calls it, under the human's authorization for that workspace name.",
+      "description": "Create a workspace with display_name unless one whose display name equals it, ignoring case, exists, and return values: {id, name, created}, with name as the service spells it. It first reads every workspace the sign-in can see and saves the list as list.json: one match replies created false and sends nothing; several matches reply failed and send nothing. Otherwise it sends one create, with capacity when given, and saves the new workspace as properties.json. If the create is refused or its answer is lost, it reads the list again and never sends a second create: a match then replies with that workspace, and no match replies failed for a refusal or uncertain for a lost answer. It takes no subject and replies when the work ends. Only the Spotultra CLI calls it, under the human's authorization for that workspace name.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -183,7 +183,7 @@
           "display_name": {
             "type": "string",
             "minLength": 1,
-            "description": "The new workspace's display name, compared exactly with the existing ones."
+            "description": "The new workspace's display name, compared ignoring case with the existing ones."
           },
           "capacity": {
             "type": "string",

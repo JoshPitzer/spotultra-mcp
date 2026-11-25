@@ -19,8 +19,8 @@ function creates(answer) {
   return { "fabric/107": answer };
 }
 
-test("find_workspaces returns the one workspace with that exact name, saves the whole list, and its reply is small", async (t) => {
-  const fake = tenant({ "fabric/106": () => page(workspace(1), workspace(2, "Sales Copy"), workspace(3, "sales")) });
+test("find_workspaces returns the one workspace that matches the whole name, saves the whole list, and its reply is small", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(workspace(1), workspace(2, "Sales Copy"), workspace(3, "Sales 2")) });
   const { call, data } = await server(t, fake);
   const reply = await call("find_workspaces", { display_name: name });
   assert.equal(reply.status, "completed", JSON.stringify(reply));
@@ -149,4 +149,39 @@ test("list_capacities with no capacity returns an empty list, and a refused read
   const refused = await call("list_capacities", {});
   assert.equal(refused.status, "failed");
   assert.ok(typeof (await readJson(capacityPlace(data))).error === "string");
+});
+
+test("find_workspaces matches a name ignoring case and returns it as the service spells it", async (t) => {
+  const { call } = await server(t, tenant({ "fabric/106": () => page(workspace(1)) }));
+  const reply = await call("find_workspaces", { display_name: "sales" });
+  assert.deepEqual(reply.values.matches, [{ id: guid(1), name: "Sales" }]);
+});
+
+test("create_workspace with a name that differs only in case finds the existing workspace, replies created false with its spelling, and sends nothing", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(workspace(1)), ...creates(() => json(bodyOf("fabric/107", 201, workspace(9)), 201)) });
+  const reply = await (await server(t, fake)).call("create_workspace", { display_name: "sales" });
+  assert.deepEqual(reply.values, { id: guid(1), name: "Sales", created: false });
+  assert.equal(fake.of("fabric/107").length, 0);
+});
+
+test("two workspaces whose names differ only in case are ambiguous, each returned in its own spelling, and nothing is sent", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(workspace(1), workspace(2, "SALES")), ...creates(() => json(bodyOf("fabric/107", 201, workspace(9)), 201)) });
+  const reply = await (await server(t, fake)).call("create_workspace", { display_name: "sales" });
+  assert.equal(reply.error.code, errors.workspace_name_ambiguous.code);
+  assert.deepEqual(reply.values.matches, [{ id: guid(1), name: "Sales" }, { id: guid(2), name: "SALES" }]);
+  assert.equal(fake.of("fabric/107").length, 0);
+});
+
+test("after a create the returned name is the created workspace's spelling", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(), ...creates(() => json(bodyOf("fabric/107", 201, workspace(9, "Sales Hub")), 201)) });
+  const reply = await (await server(t, fake)).call("create_workspace", { display_name: "sales hub" });
+  assert.deepEqual(reply.values, { id: guid(9), name: "Sales Hub", created: true });
+  assert.equal(fake.of("fabric/107").length, 1);
+});
+
+test("after an unread create and a match the returned name is the matched workspace's spelling", async (t) => {
+  const fake = tenant({ "fabric/106": lists(() => page(), () => page(workspace(5, "SALES"))), ...creates(() => json(undefined, unreadStatus)) });
+  const reply = await (await server(t, fake)).call("create_workspace", { display_name: "sales" });
+  assert.deepEqual(reply.values, { id: guid(5), name: "SALES", created: true });
+  assert.equal(fake.of("fabric/107").length, 1);
 });
