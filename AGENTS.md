@@ -47,8 +47,8 @@ Use supported bulk operations where they fit. Have Spotultra handle repeated loo
 
 - Do not hardcode values in code. Values, settings, catalogs, endpoints, defaults, limits, names, markers, patterns, and message texts come from data and configuration.
 - Give each configuration value and maintained dataset a clear owner; do not duplicate definitions across components.
-- Do not add comments to code. Place explanations, rationale, and architectural decisions in `docs/`.
-- Update architecture documentation when responsibilities, interfaces, or dependency rules change.
+- Do not add comments to code. Explanations, rationale, and architectural decisions belong in `docs/`.
+- Change or create files in `docs/` only when your specification names them. If a change alters responsibilities, interfaces, or dependency rules and the specification names no documentation update, raise it to the session that created you.
 
 ## Hygiene
 
@@ -56,7 +56,7 @@ Use supported bulk operations where they fit. Have Spotultra handle repeated loo
 - Keep credentials, tokens, user-specific settings, runtime state, generated output, and dependency installations out of version control.
 - Keep shipped application configuration and data in `packages/spotultra-mcp/config/` and `packages/spotultra-mcp/data/`, separate from source.
 - Keep user-added definitions and user runtime state outside the installed artifact. Additions remain restricted to the two approved upstream categories.
-- Maintain live unresolved decisions only in `docs/decisions/open-decisions.md`; preserve historical decision records as history.
-- Maintain known limitations in `docs/limitations.md`. Proof results from reference workspaces do not certify this implementation.
+- Live unresolved decisions are kept only in `docs/decisions/open-decisions.md`; historical decision records are preserved as history.
+- Known limitations are kept in `docs/limitations.md`. Proof results from reference workspaces do not certify this implementation.
 - Do not embed developer-specific absolute paths or machine settings in product files.
-- Develop for macOS first and document platform-specific behavior so later Windows support has an explicit boundary.
+- Develop for macOS first; platform-specific behavior is documented so later Windows support has an explicit boundary.
