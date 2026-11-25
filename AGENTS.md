@@ -8,16 +8,16 @@ Use supported bulk operations where they fit. Have Spotultra handle repeated loo
 
 ## Scope
 
-- Work only within the user's explicitly authorized scope.
+- Scope is defined only by the owner, through the Architect, in a build's requirement files. Build only what your assigned requirement and specification state; report anything beyond them instead of building it.
 - Use TypeScript on Node.js. Support client-facing stdio and Streamable HTTP.
 - The accepted architecture is recorded in `docs/decisions/0002-single-process-gateway-and-upstreams.md`.
 - The active implementation includes the stdio-first pass in `docs/decisions/0003-stdio-first-implementation.md` and local API operations/data setup in `docs/decisions/0004-local-api-operations-and-data.md`.
 - Keep the npm workspace scaffold and ECMAScript module boundaries consistent with `docs/architecture/`.
-- Stay within the authorized implementation task. Do not infer approval for live sign-in, cloud changes outside the development tenant, hosted deployment, publication, or commits.
+- Stay within the assigned task. Do not infer approval for live sign-in, cloud changes outside the development tenant, hosted deployment or publication.
 - The Power BI and Fabric tenant used for development and testing is dedicated to Spotultra MCP development. It holds no sensitive data: everything in it is synthetic. Agents may read and write in it freely, and Microsoft API calls against it need no further approval. Use the Fabric trial capacity; it has no cost.
-- Tests require explicit authorization from the owner. The owner gives it once, to a lead; it covers every session that lead creates, which runs the tests its lead assigns it without asking the owner again. Dependency preparation, compilation, and static source checks belong to the authorized implementation workflow.
-- Ask for clarification when an unresolved requirement materially affects the requested work.
-- Never fracture the application. Each repository has one `main`, one main checkout and one `spotultra-data` folder. A session works in the main checkout unless this repository's lead, the session that coordinates its sub-sessions, assigned it a git worktree and branch for parallel work; it then works only there, commits to that branch, reports only to its lead, and does not merge or push. The git coordinator merges into `main` and removes the worktree; pushing happens only on the user's word. Do not create a worktree on your own, copies of a repository, parallel data folders, or alternate data locations, and do not repoint the MCP or its data at a worktree.
+- Run only targeted tests on the code you change; never run the full suite unless explicitly told to. Dependency preparation, compilation, and static source checks belong to the implementation workflow.
+- Do not infer intent. If anything is unclear, or a choice is not settled by your requirement or specification, stop and raise it to the session that created you before any work depends on it.
+- Never fracture the application. Each repository has one `main`, one main folder and one `spotultra-data` folder. Never edit a file in the main folder; the Git coordinator controls it. A Developer creates its own working tree and branch from current `main` at `.claude/worktrees/<branch-name>`, one requirement per branch named `build-NN/req-NN/<session-name>`, after its lead passes on the Git coordinator's go-ahead. It commits only to that branch and never pushes or merges. Only the Git coordinator merges into `main`, removes the working tree, and pushes `main` after the post-merge tests pass. Do not create copies of a repository, parallel data folders, or alternate data locations, and do not repoint the MCP or its data at a working tree.
 - Add no unnecessary ceremony: do only what completing the work needs. This never excuses suboptimal or poor code.
 - This product has never been released. It is the first build, version 1, and it is completed before anything is released. Versioning is not yet implemented: do not add version numbers, schema version bumps, compatibility gates, migration paths, or support for earlier formats.
 
