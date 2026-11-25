@@ -22,6 +22,7 @@
   },
   "item_not_found": { "code": "item_not_found", "message": "The tenant answers that the item does not exist." },
   "operation_failed": { "code": "operation_failed", "message": "The tenant did not complete the request." },
+  "workspace_name_ambiguous": { "code": "workspace_name_ambiguous", "message": "Several workspaces have this exact display name, so none was chosen and nothing was created." },
   "uncertain": { "code": "outcome_uncertain", "message": "The change was sent and no answer came back, so it may or may not have been made. It was not sent again." },
   "daily_refresh_limit": { "code": "daily_refresh_limit", "message": "Power BI refused another refresh of this model now; shared (Pro) capacity allows 8 refreshes per model per day." },
   "query_failed": { "code": "query_failed", "message": "The query was refused." },

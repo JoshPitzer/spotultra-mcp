@@ -11,7 +11,7 @@ test("the server lists exactly the configured tools", async (t) => {
   const { client } = await server(t, tenant({}));
   const listed = (await client.listTools()).tools.map((tool) => tool.name).sort();
   assert.deepEqual(listed, tools.map((tool) => tool.name).sort());
-  assert.equal(listed.length, 20);
+  assert.equal(listed.length, tools.length);
 });
 
 test("read_workspace without a subject reads at once and files the workspace under lookups, with the run id in it", async (t) => {

@@ -239,6 +239,39 @@ test("cancellation during the catalog search call is re-raised and no reply is r
   assert.equal(requests.calls.length, 1);
 });
 
+async function callResult(result) {
+  const { gateway } = fixture({ callTool: () => structuredClone(result) });
+  const description = await gateway.execute(descriptionRequest());
+  return gateway.execute(callRequest(description));
+}
+
+const structured = { accepted: true, label: "ready", counts: { done: 2, left: 0 } };
+const textBlock = (value) => ({ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) });
+
+test("a call result drops its single text block when it is the exact JSON copy of structuredContent, in any key order", async (t) => {
+  const same = { structuredContent: structured, content: [textBlock(structured)] };
+  const reply = await callResult(same);
+  assert.deepEqual(reply.result, { structuredContent: structured });
+  const reordered = await callResult({ structuredContent: structured, content: [textBlock({ counts: { left: 0, done: 2 }, label: "ready", accepted: true })] });
+  assert.deepEqual(reordered.result, { structuredContent: structured });
+  const restored = { ...reply, result: same };
+  t.diagnostic(`call reply bytes with the duplicate text dropped: ${bytes(reply)}`);
+  t.diagnostic(`call reply bytes with the text block restored: ${bytes(restored)}`);
+  assert.ok(bytes(reply) < bytes(restored));
+});
+
+test("a call result whose text is not the exact copy of structuredContent is returned as the upstream sent it", async () => {
+  const kept = [
+    { structuredContent: structured, content: [textBlock({ ...structured, label: "not ready" })] },
+    { structuredContent: structured, content: [textBlock(structured), textBlock(structured)] },
+    { structuredContent: structured, content: [textBlock("not json")] },
+    { structuredContent: structured, content: [{ ...textBlock(structured), annotations: { audience: ["user"] } }] },
+    { structuredContent: structured, content: [textBlock(structured)], isError: true },
+    { content: [textBlock(structured)] },
+  ];
+  for (const result of kept) assert.deepEqual((await callResult(result)).result, result);
+});
+
 test("selected-server tool pagination preserves full search totals", async () => {
   const tools = ["first", "second", "third"].map((name) => ({ ...structuredClone(cases.tool), name }));
   const { gateway, requests } = fixture({ tools });

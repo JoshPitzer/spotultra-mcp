@@ -6,6 +6,7 @@ import { readModelShape, runQueries } from "./queries.js";
 import { readConnections, readDataSources, readModel, readRefreshHistory, readReport, readWorkspace } from "./reads.js";
 import { refreshModel, settleRefresh } from "./refresh.js";
 import { configureSchedule, readRefreshSchedule, scheduleOf, settleSchedule } from "./schedule.js";
+import { createWorkspace, findWorkspaces } from "./workspaces.js";
 
 export interface ToolHandlers extends ToolWork {
   readonly check?: (args: Readonly<Record<string, unknown>>) => void;
@@ -14,6 +15,8 @@ export interface ToolHandlers extends ToolWork {
 export const toolHandlers: Readonly<Record<string, ToolHandlers>> = {
   read_workspace: { work: readWorkspace, reads: true },
   read_connections: { work: readConnections, reads: true },
+  find_workspaces: { work: findWorkspaces, reads: true },
+  create_workspace: { work: createWorkspace, reads: false },
   read_model_shape: { work: readModelShape, reads: true },
   run_queries: { work: runQueries, reads: true },
   read_data_sources: { work: readDataSources, reads: true },

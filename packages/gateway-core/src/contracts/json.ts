@@ -82,6 +82,15 @@ export function canonicalJson(value: JsonValue): string {
   return JSON.stringify(value);
 }
 
+export function parsed(text: string): JsonValue | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === "object" ? value as JsonValue : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function digestJson(value: JsonValue): string {
   return createHash(digest.algorithm).update(canonicalJson(value), encoding).digest(digestEncoding);
 }

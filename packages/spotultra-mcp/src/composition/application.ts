@@ -98,6 +98,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   };
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   for (const { package: selected, metadata } of hosted.values()) {
+    if ("gateway" in metadata) continue;
     const sharesDownloads = Object.values(selected.takes.roots).includes(composition.shared_downloads_root);
     definitions.push({ ...metadata, requirements: sharesDownloads ? [...metadata.requirements, notice] : [...metadata.requirements], source: composition.source, kind: configuration.settings.upstream_transport.private_kind, endpoint: unboundEndpoint, resource: null, context: [], ...(selected.search_tool === undefined ? {} : { search_tool: selected.search_tool }) });
   }

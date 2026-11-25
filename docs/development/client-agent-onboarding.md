@@ -43,7 +43,7 @@ The pages live in [config/instructions/](../../packages/spotultra-mcp/config/ins
 | First page | no topic | The three tools, how to use the guidance, and the steps for any request. Kept short. |
 | Topic | `servers`, `calling`, `troubleshooting` | `servers` maps what the user wants to a `server_id` and a topic. |
 | Subtopic | `servers/power-bi`, `servers/data-engines`, `servers/item-servers`, `calling/writes` | A group of related servers and how to choose among them, or one part of calling. |
-| Leaf | `servers/power-bi/query`, `servers/data-engines/eventhouse`, `servers/item-servers/activator`, `servers/cli` | One server: observed tools, requirements, order of use, pitfalls. |
+| Leaf | `servers/power-bi/query`, `servers/data-engines/eventhouse`, `servers/item-servers/activator` | One server: observed tools, requirements, order of use, pitfalls. |
 | Guide entry | `servers/rest-api/plans` | A short entry page to planning with the REST operations server. Its 12 leaf topics are not servers but parts of the planning guide. |
 | Guide leaf | `servers/rest-api/plans/answers`, `principals`, `sets`, `sets/values`, `sets/dates-and-missing`, `sets/child-lists`, `sets/nested`, `copy-content`, `files`, `stages`, `run`, `run/outcomes` (each under `servers/rest-api/plans/`) | One part of the planning guide, loaded only when a plan or run response shows the field that calls for it. |
 

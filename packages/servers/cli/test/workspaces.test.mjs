@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import test from "node:test";
+import { bodyOf, contractOf, errors, guid, json, layout, readJson, server, tenant } from "./support/harness.mjs";
+
+const name = "Sales";
+const workspace = (number, displayName = name) => ({ id: guid(number), displayName, description: "", type: "Workspace" });
+const page = (...records) => json(bodyOf("fabric/106", 200, { value: records }));
+const listPlace = (data) => join(data.downloads, ...layout.workspace_list);
+const propertiesPlace = (data, id) => join(data.downloads, ...layout.workspaces, id, layout.workspace_file);
+const unreadStatus = [203, 206, 207, 208, 226].find((status) => !contractOf("fabric/107").response.variants.some((variant) => variant.status === status));
+
+function lists(...pages) {
+  let read = 0;
+  return () => pages[Math.min(read++, pages.length - 1)]();
+}
+
+function creates(answer) {
+  return { "fabric/107": answer };
+}
+
+test("find_workspaces returns the one workspace with that exact name, saves the whole list, and its reply is small", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(workspace(1), workspace(2, "Sales Copy"), workspace(3, "sales")) });
+  const { call, data } = await server(t, fake);
+  const reply = await call("find_workspaces", { display_name: name });
+  assert.equal(reply.status, "completed", JSON.stringify(reply));
+  assert.deepEqual(reply.values.matches, [{ id: guid(1), name }]);
+  assert.deepEqual(reply.files, [listPlace(data)]);
+  const filed = await readJson(listPlace(data));
+  assert.equal(filed.run_id, reply.run_id);
+  assert.equal(filed.answer.length, 3);
+  t.diagnostic(`find_workspaces reply bytes for one match: ${Buffer.byteLength(JSON.stringify(reply))}`);
+});
+
+test("find_workspaces returns no match and several matches as they are", async (t) => {
+  const none = await server(t, tenant({ "fabric/106": () => page(workspace(1, "Other")) }));
+  assert.deepEqual((await none.call("find_workspaces", { display_name: name })).values.matches, []);
+  const several = await server(t, tenant({ "fabric/106": () => page(workspace(1), workspace(2)) }));
+  assert.deepEqual((await several.call("find_workspaces", { display_name: name })).values.matches, [{ id: guid(1), name }, { id: guid(2), name }]);
+});
+
+test("find_workspaces files a refused read as the list's error and replies failed", async (t) => {
+  const { call, data } = await server(t, tenant({ "fabric/106": () => json({ errorCode: "Unauthorized", message: "No access." }, 401) }));
+  const reply = await call("find_workspaces", { display_name: name });
+  assert.equal(reply.status, "failed");
+  assert.ok(typeof (await readJson(listPlace(data))).error === "string");
+});
+
+test("create_workspace with an existing name replies created false with its id, files it, and sends nothing", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(workspace(1)), ...creates(() => json(bodyOf("fabric/107", 201, workspace(9)), 201)) });
+  const { call, data } = await server(t, fake);
+  const reply = await call("create_workspace", { display_name: name });
+  assert.deepEqual(reply.values, { id: guid(1), name, created: false });
+  assert.equal(fake.of("fabric/107").length, 0);
+  assert.equal((await readJson(propertiesPlace(data, guid(1)))).answer.id, guid(1));
+});
+
+test("create_workspace with a new name sends one create, with the capacity when given and without it otherwise, and replies created true", async (t) => {
+  for (const capacity of [guid(50), undefined]) {
+    const fake = tenant({ "fabric/106": () => page(workspace(1, "Other")), ...creates(() => json(bodyOf("fabric/107", 201, workspace(9)), 201)) });
+    const { call, data } = await server(t, fake);
+    const reply = await call("create_workspace", { display_name: name, ...(capacity === undefined ? {} : { capacity }) });
+    assert.equal(reply.status, "completed", JSON.stringify(reply));
+    assert.deepEqual(reply.values, { id: guid(9), name, created: true });
+    const sent = fake.of("fabric/107");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body.displayName, name);
+    assert.equal(sent[0].body.capacityId, capacity);
+    assert.equal(Object.hasOwn(sent[0].body, "capacityId"), capacity !== undefined);
+    assert.equal((await readJson(propertiesPlace(data, guid(9)))).answer.id, guid(9));
+  }
+});
+
+test("create_workspace with two existing matches replies failed and sends nothing", async (t) => {
+  const fake = tenant({ "fabric/106": () => page(workspace(1), workspace(2)), ...creates(() => json(bodyOf("fabric/107", 201, workspace(9)), 201)) });
+  const { call } = await server(t, fake);
+  const reply = await call("create_workspace", { display_name: name });
+  assert.equal(reply.status, "failed");
+  assert.equal(reply.error.code, errors.workspace_name_ambiguous.code);
+  assert.deepEqual(reply.values.matches, [{ id: guid(1), name }, { id: guid(2), name }]);
+  assert.equal(fake.of("fabric/107").length, 0);
+});
+
+test("a refused create followed by a match replies created false, and with no match replies failed, after one send", async (t) => {
+  const refused = () => json({ errorCode: "WorkspaceNameAlreadyExists", message: "The name is taken." }, 409);
+  const raced = tenant({ "fabric/106": lists(() => page(), () => page(workspace(4))), ...creates(refused) });
+  const won = await (await server(t, raced)).call("create_workspace", { display_name: name });
+  assert.deepEqual(won.values, { id: guid(4), name, created: false });
+  assert.equal(raced.of("fabric/107").length, 1);
+  const lost = tenant({ "fabric/106": () => page(), ...creates(refused) });
+  const { call, data } = await server(t, lost);
+  const failed = await call("create_workspace", { display_name: name });
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.error.message, "The name is taken.");
+  assert.equal(lost.of("fabric/107").length, 1);
+  assert.ok(Array.isArray((await readJson(listPlace(data))).answer));
+});
+
+test("an unread create reply followed by a match replies created true, and with no match replies uncertain, after one send", async (t) => {
+  const unread = () => json(undefined, unreadStatus);
+  const seen = tenant({ "fabric/106": lists(() => page(), () => page(workspace(5))), ...creates(unread) });
+  const found = await (await server(t, seen)).call("create_workspace", { display_name: name });
+  assert.deepEqual(found.values, { id: guid(5), name, created: true });
+  assert.equal(seen.of("fabric/107").length, 1);
+  const unseen = tenant({ "fabric/106": () => page(), ...creates(unread) });
+  const { call, data } = await server(t, unseen);
+  const reply = await call("create_workspace", { display_name: name });
+  assert.equal(reply.status, "uncertain");
+  assert.equal(reply.error.code, errors.uncertain.code);
+  assert.equal(unseen.of("fabric/107").length, 1);
+  assert.ok(Array.isArray((await readJson(listPlace(data))).answer));
+});
+
+test("an uncertain create followed by a match replies created true after one send", async (t) => {
+  const fake = tenant({ "fabric/106": lists(() => page(), () => page(workspace(6))), ...creates(() => { throw new Error("Connection reset after sending."); }) });
+  const reply = await (await server(t, fake)).call("create_workspace", { display_name: name });
+  assert.deepEqual(reply.values, { id: guid(6), name, created: true });
+  assert.equal(fake.of("fabric/107").length, 1);
+});

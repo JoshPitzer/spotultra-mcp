@@ -66,22 +66,31 @@ test("a corpus folder without an index fails selection without affecting other u
 
 const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
 
-test("every authored server in the runtime settings is hosted and selected by its own id, and only a server writing to the shared downloads folder carries the downloads notice", async (t) => {
+const catalogErrors = JSON.parse(await readFile(new URL("../../gateway-core/config/catalog/errors.json", import.meta.url), "utf8"));
+
+async function assertNotOffered(application, id) {
+  const servers = await application.gateway.execute({ mode: "search", query: id });
+  assert.ok(!servers.items.some((item) => item.server_id === id), JSON.stringify(servers).slice(0, 400));
+  const unknown = { code: catalogErrors.codes.server_not_found };
+  await assert.rejects(application.gateway.execute({ mode: "search", server_id: id }), unknown);
+  await assert.rejects(application.gateway.execute({ mode: "describe", server_id: id, tool: "deploy_item" }), unknown);
+  await assert.rejects(application.gateway.execute({ mode: "call", server_id: id, tool: "deploy_item", schema_sha256: "0".repeat(64), arguments: {} }), unknown);
+}
+
+test("every offered authored server is hosted and selected by its own id, a hidden one is not offered, and only a server writing to the shared downloads folder carries the downloads notice", async (t) => {
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
-  const cli = await application.gateway.execute({ mode: "search", query: settings.authored_servers.cli.name });
-  assert.equal(cli.items[0].server_id, settings.authored_servers.cli.id);
-  assert.deepEqual(cli.items[0].requirements, settings.authored_servers.cli.requirements);
+  await assertNotOffered(application, settings.authored_servers.cli.id);
+  const all = await application.gateway.execute({ mode: "search" });
+  t.diagnostic(`no-query server search bytes: ${Buffer.byteLength(JSON.stringify(all))}`);
   const api = await application.gateway.execute({ mode: "search", query: settings.authored_servers["api-operations"].name });
   assert.equal(api.items[0].requirements.length, settings.authored_servers["api-operations"].requirements.length + 1);
-  const tools = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id, query: "deploy" });
-  assert.ok(tools.items.some((item) => item.tool === "deploy_item"), JSON.stringify(tools).slice(0, 400));
   const operations = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
   assert.ok(operations.items.some((item) => item.tool === "operation_search"));
 });
 
-test("tool search on api-operations with a query also returns its operation search's first page, and the CLI server makes no catalog search", async (t) => {
+test("tool search on api-operations with a query also returns its operation search's first page, and the CLI server is not offered", async (t) => {
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option" });
   t.after(() => application.close());
@@ -93,8 +102,7 @@ test("tool search on api-operations with a query also returns its operation sear
   const found = await application.gateway.execute({ mode: "search", server_id: apiId, query: "refresh history" });
   assert.equal(found[member].tool, "operation_search", JSON.stringify(found[member]).slice(0, 400));
   assert.ok(Array.isArray(found[member].result.items) && found[member].result.items.length > 0, JSON.stringify(found[member]).slice(0, 400));
-  const cli = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id, query: "refresh history" });
-  assert.equal(Object.hasOwn(cli, member), false);
+  await assert.rejects(application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id, query: "refresh history" }), { code: catalogErrors.codes.server_not_found });
   const { [member]: part, ...rest } = found;
   t.diagnostic(`(a) no-query tool search bytes: ${bytes(listing)}`);
   t.diagnostic(`(b) refresh history reply bytes: ${bytes(found)}`);
@@ -106,9 +114,7 @@ test("a server turned off in the profile is left out, and the other authored ser
   const { unconfigured } = await configured(t);
   const application = await createApplication({ ...unconfigured, corpus_root: siblingCorpus, corpus_source: "option", profile: { ...unconfigured.profile, disabled_servers: [settings.authored_servers.cli.id] } });
   t.after(() => application.close());
-  const servers = await application.gateway.execute({ mode: "search", query: settings.authored_servers.cli.name });
-  assert.ok(!servers.items.some((item) => item.server_id === settings.authored_servers.cli.id));
-  await assert.rejects(application.gateway.execute({ mode: "search", server_id: settings.authored_servers.cli.id }));
+  await assertNotOffered(application, settings.authored_servers.cli.id);
   const api = await application.gateway.execute({ mode: "search", server_id: settings.authored_servers["api-operations"].id });
   assert.ok(api.items.length > 0);
 });

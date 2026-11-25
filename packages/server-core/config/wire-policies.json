@@ -465,9 +465,21 @@
     },
     "onelake/43": {
       "source_contract_sha256": "403a3e4da65ae7200592e33dc7cc1cb47e0b14d520f00039616a23e2d2f453b0",
+      "discrepancies": [
+        {
+          "field": "response.variants[0]",
+          "source": "Status 200 only.",
+          "documented": "A ranged read returns 206 Partial Content.",
+          "resolution": "The partial status is read as the 200 variant; the actual HTTP status must remain visible."
+        }
+      ],
       "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/storageservices/datalakestoragegen2/path/read",
         "https://learn.microsoft.com/en-us/fabric/onelake/onelake-access-api"
       ],
+      "response_status_aliases": {
+        "206": 200
+      },
       "path_encoding": {
         "itemRelativePath": "segments"
       }

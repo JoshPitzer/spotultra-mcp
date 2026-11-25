@@ -7,6 +7,7 @@ import type { Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamPr
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
 import { parseRequest } from "./requests.js";
+import { withoutDuplicateText } from "./result.js";
 import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
 
 const shared = contractsConfig.errors.codes;
@@ -93,7 +94,7 @@ export function createGateway(input: GatewayInput): Gateway {
           throw new GatewayError(shared.upstream_unavailable, messages.call_unestablished, details);
         }
         try {
-          return finish({ kind: kinds.tool_result, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, tool: tool.name, schema_sha256: digest, result });
+          return finish({ kind: kinds.tool_result, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, tool: tool.name, schema_sha256: digest, result: withoutDuplicateText(result) });
         } catch (error) {
           if (error instanceof GatewayError) {
             throw new GatewayError(error.code, error.message, { ...error.details, upstream_call_completed: true });

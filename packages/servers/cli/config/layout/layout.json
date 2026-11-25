@@ -61,6 +61,12 @@
     "connection-list",
     "list.json"
   ],
+  "workspace_list": [
+    "non-project",
+    "lookups",
+    "workspace-list",
+    "list.json"
+  ],
   "workspaces": [
     "non-project",
     "lookups",

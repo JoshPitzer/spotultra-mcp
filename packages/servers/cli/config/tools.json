@@ -146,6 +146,59 @@
       }
     },
     {
+      "key": "find_workspaces",
+      "name": "find_workspaces",
+      "description": "Find a workspace by its exact display name. It reads every workspace the sign-in can see, all pages, saves the list as list.json, and returns in values.matches each workspace whose display name equals display_name exactly, as {id, name}: none, one or several. It takes no subject and replies when the read ends. A read the tenant refuses saves the error in list.json and replies failed.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "display_name"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The workspace's display name, compared exactly."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "create_workspace",
+      "name": "create_workspace",
+      "description": "Create a workspace with display_name unless one with that exact display name exists, and return values: {id, name, created}. It first reads every workspace the sign-in can see and saves the list as list.json: one match replies created false and sends nothing; several matches reply failed and send nothing. Otherwise it sends one create, with capacity when given, and saves the new workspace as properties.json. If the create is refused or its answer is lost, it reads the list again and never sends a second create: a match then replies with that workspace, and no match replies failed for a refusal or uncertain for a lost answer. It takes no subject and replies when the work ends. Only the Spotultra CLI calls it, under the human's authorization for that workspace name.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "display_name"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The new workspace's display name, compared exactly with the existing ones."
+          },
+          "capacity": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The GUID of the capacity to assign the new workspace to. Leave it out to let the tenant choose."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
       "key": "read_model_shape",
       "name": "read_model_shape",
       "description": "Run the four DAX queries that read a deployed semantic model's tables, columns, measures and relationships, and save each answer, with the seconds it took, under the model's queries/shape/ folder. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",

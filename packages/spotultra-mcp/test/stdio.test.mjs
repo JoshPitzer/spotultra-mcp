@@ -217,7 +217,7 @@ test("real stdio client discovers one broker and pages offline server summaries"
   const first = await client.callTool({ name: tool.name, arguments: { mode: "search", limit: 2 } }, { toolDefinition: tool });
   assert.equal(first.isError, false);
   const page = JSON.parse(first.content[0].text);
-  assert.equal(page.total, catalog.upstreams.length + Object.keys(settings.authored_servers).length);
+  assert.equal(page.total, catalog.upstreams.length + Object.values(settings.authored_servers).filter((entry) => !Object.hasOwn(entry, "gateway")).length);
   assert.equal(page.items.length, 2);
   assert.equal(page.next_offset, 2);
   assert.equal(page.items.every((item) => item.source === "shipped"), true);

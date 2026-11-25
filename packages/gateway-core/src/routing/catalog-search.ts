@@ -1,6 +1,6 @@
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
-import { isObject, jsonObject } from "../contracts/json.js";
+import { isObject, jsonObject, parsed } from "../contracts/json.js";
 import type { JsonObject, JsonValue, ResolvedUpstream, SearchToolDeclaration, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { validateArguments } from "./tools.js";
@@ -27,15 +27,6 @@ function refusal(tool: string, error: unknown): JsonObject {
   return error instanceof GatewayError
     ? failure(tool, error.code, error.message)
     : failure(tool, shared.upstream_unavailable, messages.call_unestablished);
-}
-
-function parsed(text: string): JsonValue | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value !== null && typeof value === "object" ? value as JsonValue : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function embedded(result: JsonObject): JsonValue {

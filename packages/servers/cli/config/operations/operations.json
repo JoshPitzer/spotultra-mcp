@@ -79,6 +79,25 @@
         "slots": {}
       }
     },
+    "list_workspaces": {
+      "workspace": {
+        "id": "fabric/106",
+        "name": "Workspaces_ListWorkspaces",
+        "path": "/v1/workspaces",
+        "slots": {}
+      }
+    },
+    "create_workspace": {
+      "workspace": {
+        "id": "fabric/107",
+        "name": "Workspaces_CreateWorkspace",
+        "path": "/v1/workspaces",
+        "slots": {
+          "display_name": "body:displayName",
+          "capacity": "body:capacityId"
+        }
+      }
+    },
     "bind_connection": {
       "workspace": {
         "id": "fabric/585",
@@ -440,7 +459,8 @@
     "bindings": "bindings",
     "full_tables": "full_tables",
     "clear": "clear",
-    "queries": "queries"
+    "queries": "queries",
+    "capacity": "capacity"
   },
   "report_url_member": "webUrl",
   "item_id_member": "id",

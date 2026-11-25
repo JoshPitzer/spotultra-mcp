@@ -11,6 +11,19 @@ export type DataSource = "option" | "environment" | "record";
 export type OnboardingStep = "data" | "sign_in" | "account";
 export type DataState = "ready" | "not_set_up" | "missing" | "not_created" | "record_invalid";
 
+export interface OfferedServer {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly keywords: readonly string[];
+  readonly requirements: readonly string[];
+}
+
+export interface HiddenServer {
+  readonly id: string;
+  readonly gateway: false;
+}
+
 export interface CliSettings {
   readonly commands: Readonly<Record<CommandName, readonly string[]>>;
   readonly section_command: CommandName;
@@ -159,13 +172,7 @@ export interface RuntimeSettings {
     readonly credential_bytes: number;
     readonly credential_encoding: string;
   };
-  readonly authored_servers: Readonly<Record<string, {
-    readonly id: string;
-    readonly name: string;
-    readonly description: string;
-    readonly keywords: readonly string[];
-    readonly requirements: readonly string[];
-  }>>;
+  readonly authored_servers: Readonly<Record<string, OfferedServer | HiddenServer>>;
   readonly storage: {
     readonly profile_file: string;
     readonly data_location_file: string;
