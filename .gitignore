@@ -15,3 +15,6 @@ coverage/
 /.runtime/
 /local/
 /spotultra-data/
+
+# Session working trees
+.claude/worktrees/
