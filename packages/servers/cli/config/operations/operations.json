@@ -87,6 +87,14 @@
         "slots": {}
       }
     },
+    "list_capacities": {
+      "workspace": {
+        "id": "fabric/1",
+        "name": "Capacities_ListCapacities",
+        "path": "/v1/capacities",
+        "slots": {}
+      }
+    },
     "create_workspace": {
       "workspace": {
         "id": "fabric/107",

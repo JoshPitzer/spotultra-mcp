@@ -94,6 +94,10 @@ export function workspaceListPlace(): readonly string[] {
   return layout.workspace_list;
 }
 
+export function capacityListPlace(): readonly string[] {
+  return layout.capacity_list;
+}
+
 export function rawFolder(name: string): readonly string[] {
   return [layout.raw_folder, name];
 }

@@ -1,15 +1,15 @@
 import { isObject, type JsonObject } from "@spotultra/server-core";
-import { workspaceListPlace, workspacePlace } from "../layout/paths.js";
+import { capacityListPlace, workspaceListPlace, workspacePlace } from "../layout/paths.js";
 import { body, failureOf, list, read, ReplyUnread, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
-import { operationFor, operations, slotValues } from "../operations/table.js";
+import { operationFor, operations, slotValues, type Columns } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { fileAnswer, textOf } from "../work/answers.js";
 import { completed, failed, uncertain, type Final, type StepContext } from "../work/steps.js";
 import { guidArgument } from "./common.js";
 import { toolsConfig } from "./config.js";
 
-const { name_member: nameMember, reply: keys } = toolsConfig.workspaces;
+const { name_member: nameMember, capacity_members: capacityMembers, reply: keys } = toolsConfig.workspaces;
 const idMember = operationsConfig.item_id_member;
 const names = operationsConfig.arguments;
 
@@ -23,9 +23,8 @@ export function matchesOf(records: readonly unknown[], displayName: string): Jso
   return named(records, displayName).map((record) => ({ [keys.id]: record[idMember] as string, [keys.name]: displayName }));
 }
 
-async function listed(step: StepContext, call: Call, fileRefusal: boolean): Promise<Listed> {
-  const answer = await read(call, operationFor(operations.list_workspaces, false), {});
-  const place = workspaceListPlace();
+async function listed(step: StepContext, call: Call, fileRefusal: boolean, columns: Columns = operations.list_workspaces, place: readonly string[] = workspaceListPlace()): Promise<Listed> {
+  const answer = await read(call, operationFor(columns, false), {});
   const inStep = place.slice(-1);
   if (!answer.ok) {
     if (fileRefusal) await fileAnswer(step, inStep, place, { error: failureOf(answer).message });
@@ -89,5 +88,17 @@ export async function createWorkspace(step: StepContext): Promise<Final> {
     if (match !== undefined && again.length === 1) return completed(workspaceValues(match[idMember] as string, displayName, lost));
     if (lost || answer === undefined) return uncertain(stepError(errors.uncertain));
     return failed(failureOf(answer));
+  });
+}
+
+function capacityOf(record: Record<string, unknown>): JsonObject {
+  return { [keys.id]: record[idMember] as string, [keys.name]: record[nameMember] as string, ...Object.fromEntries(capacityMembers.map((member) => [member, record[member] as string])) };
+}
+
+export async function listCapacities(step: StepContext): Promise<Final> {
+  return withCall(step.environment, undefined, async (call) => {
+    const found = await listed(step, call, true, operations.list_capacities, capacityListPlace());
+    if ("refused" in found) return failed(failureOf(found.refused));
+    return completed({ [keys.capacities]: found.records.filter((record): record is Record<string, unknown> => isObject(record)).map(capacityOf) });
   });
 }

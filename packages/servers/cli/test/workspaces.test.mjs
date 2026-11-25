@@ -117,3 +117,36 @@ test("an uncertain create followed by a match replies created true after one sen
   assert.deepEqual(reply.values, { id: guid(6), name, created: true });
   assert.equal(fake.of("fabric/107").length, 1);
 });
+
+const capacity = (number) => ({ id: guid(100 + number), displayName: `Capacity ${number}`, sku: "F2", region: "East US 2", state: "Active" });
+const capacityPlace = (data) => join(data.downloads, ...layout.capacity_list);
+const shown = (number) => ({ id: guid(100 + number), name: `Capacity ${number}`, sku: "F2", region: "East US 2", state: "Active" });
+
+test("list_capacities returns each capacity with exactly its id, name, sku, region and state, and files the list", async (t) => {
+  const { call, data } = await server(t, tenant({ "fabric/1": () => json(bodyOf("fabric/1", 200, { value: [capacity(1), capacity(2)] })) }));
+  const reply = await call("list_capacities", {});
+  assert.equal(reply.status, "completed", JSON.stringify(reply));
+  assert.deepEqual(reply.values.capacities, [shown(1), shown(2)]);
+  assert.deepEqual(reply.files, [capacityPlace(data)]);
+  assert.equal((await readJson(capacityPlace(data))).answer.length, 2);
+});
+
+test("list_capacities reads every page", async (t) => {
+  const token = "next-page";
+  const fake = tenant({ "fabric/1": (request) => request.query.continuationToken === token
+    ? json(bodyOf("fabric/1", 200, { value: [capacity(2)] }))
+    : json({ value: [capacity(1)], continuationToken: token, continuationUri: `https://api.fabric.microsoft.com/v1/capacities?continuationToken=${token}` }) });
+  const reply = await (await server(t, fake)).call("list_capacities", {});
+  assert.deepEqual(reply.values.capacities, [shown(1), shown(2)]);
+  assert.equal(fake.of("fabric/1").length, 2);
+});
+
+test("list_capacities with no capacity returns an empty list, and a refused read replies failed", async (t) => {
+  const none = await (await server(t, tenant({ "fabric/1": () => json(bodyOf("fabric/1", 200, { value: [] })) }))).call("list_capacities", {});
+  assert.equal(none.status, "completed");
+  assert.deepEqual(none.values.capacities, []);
+  const { call, data } = await server(t, tenant({ "fabric/1": () => json({ errorCode: "Unauthorized", message: "No access." }, 401) }));
+  const refused = await call("list_capacities", {});
+  assert.equal(refused.status, "failed");
+  assert.ok(typeof (await readJson(capacityPlace(data))).error === "string");
+});

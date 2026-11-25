@@ -199,6 +199,21 @@
       }
     },
     {
+      "key": "list_capacities",
+      "name": "list_capacities",
+      "description": "List every capacity the sign-in can use, all pages, save the list as list.json, and return in values.capacities each one as {id, name, sku, region, state}, so the CLI can choose the capacity for a new workspace. It takes no input and replies when the read ends. A read the tenant refuses saves the error in list.json and replies failed.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
       "key": "read_model_shape",
       "name": "read_model_shape",
       "description": "Run the four DAX queries that read a deployed semantic model's tables, columns, measures and relationships, and save each answer, with the seconds it took, under the model's queries/shape/ folder. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",

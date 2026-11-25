@@ -67,6 +67,12 @@
     "workspace-list",
     "list.json"
   ],
+  "capacity_list": [
+    "non-project",
+    "lookups",
+    "capacity-list",
+    "list.json"
+  ],
   "workspaces": [
     "non-project",
     "lookups",
