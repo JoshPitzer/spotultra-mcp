@@ -1,0 +1,43 @@
+{
+  "encoding": "utf8",
+  "decoder_label": "utf-8",
+  "line_end": "\n",
+  "carriage_return": "\r",
+  "quote": "\"",
+  "escape": "\\",
+  "unicode": "u",
+  "unicode_digits": 4,
+  "hex_radix": 16,
+  "hex": { "source": "^[0-9A-Fa-f]{4}$", "flags": "u" },
+  "control_below": 32,
+  "high_surrogates": { "first": 55296, "last": 56319 },
+  "object_open": "{",
+  "object_close": "}",
+  "array_open": "[",
+  "array_close": "]",
+  "member_separator": ",",
+  "name_separator": ":",
+  "escapes": {
+    "\"": "\"",
+    "\\": "\\",
+    "/": "/",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t"
+  },
+  "messages": {
+    "cancelled": "notifications/cancelled",
+    "request_id": "requestId",
+    "closed": "The stdio transport is closed.",
+    "started": "The stdio transport is already started."
+  },
+  "events": {
+    "data": "data",
+    "error": "error",
+    "end": "end",
+    "close": "close",
+    "drain": "drain"
+  }
+}

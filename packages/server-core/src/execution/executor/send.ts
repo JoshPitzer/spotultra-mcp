@@ -40,7 +40,7 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
     const details = error instanceof OperationExecutorError ? error.details : {};
     if (uncertainOutcome(write, observation, details)) parts.uncertain.mark(context, request);
     throw error;
-  } finally { clearTicket(ticket); }
+  } finally { await clearTicket(ticket, parts.input.spool); }
 };
 
 const direct: Mode = async (parts, input, context, observation, signal) => {
@@ -49,7 +49,7 @@ const direct: Mode = async (parts, input, context, observation, signal) => {
   });
   try {
     return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion] === false, signal);
-  } finally { clearTicket(ticket); }
+  } finally { await clearTicket(ticket, parts.input.spool); }
 };
 
 const byResumeToken: Mode = async (parts, input, context, observation, signal) => {

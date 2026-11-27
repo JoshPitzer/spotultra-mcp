@@ -15,6 +15,7 @@ const settings = {
   catalog_directory: "catalog",
   runs_directory: "runs",
   endpoints_directory: "endpoints",
+  spool_directory: "spool",
   tenant_file: "tenant.json",
   tenant_key: "tenant_id",
 };
@@ -46,6 +47,7 @@ test("setup provisions user and downloads folders with private permissions", asy
   assert.equal(paths.files, join(f.root, "files"));
   assert.equal(paths.catalog, join(f.root, "catalog"));
   assert.equal(paths.runs, join(f.root, "runs", "api-operations"));
+  assert.equal(paths.spool, join(f.root, "spool", String(process.pid)));
   for (const path of [f.root, paths.user, paths.downloads, paths.files, paths.catalog, join(f.root, "runs")]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
   assert.deepEqual((await readdir(f.root)).sort(), ["catalog", "downloads", "files", "runs", "user"]);
   assert.deepEqual(await readdir(join(f.root, "runs")), []);
@@ -81,6 +83,7 @@ test("setup refuses unsafe namespace and layout segments before creating data", 
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: "../outside" }), { code: "data_configuration_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, files_directory: settings.downloads_directory }), /layout is invalid/u);
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, files_directory: settings.corpus_directory }), /layout is invalid/u);
+  assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, spool_directory: settings.files_directory }), /layout is invalid/u);
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, user_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: settings.downloads_directory }), { code: "data_configuration_invalid" });
   assert.throws(() => serverDataPaths(f.root, "valid", { ...settings, corpus_directory: "../_operations" }), { code: "data_configuration_invalid" });

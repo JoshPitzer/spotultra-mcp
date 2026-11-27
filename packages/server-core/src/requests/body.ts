@@ -56,7 +56,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const root = readOwnDataValue(values, BODY_ROOT);
   if (isBinaryBody(bodyContract)) {
     if (!root.present && !bodyContract.required) return { preview: null };
-    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.limits, input.shown_as, input.review_key);
+    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.shown_as, input.review_key);
     return { wire: encoded.body, preview: shortened(encoded.preview, input.limits.display_max_text_bytes, input.shown_as), content_type: encoded.content_type };
   }
   const preview = Object.create(null) as Record<string, unknown>;
@@ -89,7 +89,6 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
   if (token.fills.length > 0 && xml || placeholderCount(text) !== token.fills.length) placeholderRefused();
-  if (Buffer.byteLength(text, textEncoding) > (input.limits.max_body_bytes ?? input.limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
   return {
     wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
     ...(token.fills.length === 0 ? {} : { sql_token: { fills: token.fills } }),

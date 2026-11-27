@@ -104,7 +104,7 @@ export interface RuntimeSettings {
   readonly gateway_limits: GatewayLimits;
   readonly upstream_limits: UpstreamLimits;
   readonly profile_max_bytes: number;
-  readonly stdio: { readonly max_buffer_bytes: number; readonly max_subscriptions: number };
+  readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number } };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;
   readonly corpus: CorpusSettings;
@@ -142,12 +142,11 @@ export interface RuntimeSettings {
   readonly authored_host: {
     readonly hostname: string;
     readonly path: string;
-    readonly request_max_bytes: number;
     readonly response_max_bytes: number;
     readonly no_time_limit: number;
     readonly shutdown_timeout_ms: number;
   };
-  readonly direct_host: Omit<RuntimeSettings["authored_host"], "request_max_bytes" | "response_max_bytes"> & {
+  readonly direct_host: Omit<RuntimeSettings["authored_host"], "response_max_bytes"> & {
     readonly servers: readonly string[];
     readonly file_extension: string;
     readonly dead_process_error: string;
@@ -166,6 +165,7 @@ export interface RuntimeSettings {
     readonly source: NonNullable<UpstreamDefinition["source"]>;
     readonly failed_outcome: PromiseRejectedResult["status"];
     readonly shared_downloads_root: string;
+    readonly spool_root: string;
     readonly endpoint: string;
     readonly unbound_port: string;
     readonly connection_key: string;

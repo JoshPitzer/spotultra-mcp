@@ -27,7 +27,7 @@ function invalid(problem: string, field?: string, mode?: string): never {
 }
 
 export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequest {
-  assertJson(value, limits.input_max_bytes, limits.json_max_depth, requests.json_kind);
+  assertJson(value, undefined, limits.json_max_depth, requests.json_kind);
   if (!isObject(value)) return invalid(texts.not_object);
   const mode = value[names.mode];
   if (typeof mode !== "string" || !KEYS.has(mode)) return invalid(interleave(texts.mode_parts, [MODES.join(separator)]), names.mode);

@@ -2,7 +2,6 @@
   "method": "POST",
   "headers": {
     "host": "host",
-    "content_length": "content-length",
     "allow": "allow",
     "content_type": "content-type",
     "cache_control": "cache-control",
@@ -17,14 +16,13 @@
   "statuses": {
     "denied": 403,
     "method_not_allowed": 405,
-    "too_large": 413,
     "timeout": 408,
     "bad_request": 400,
     "result_too_large": 500,
     "unavailable": 503
   },
-  "length_pattern": { "source": "^\\d+$", "flags": "u" },
   "value_separator": ", ",
+  "cancellation": { "method": "notifications/cancelled", "request_id": "requestId" },
   "handler": { "legacy": "stateless", "responseMode": "json" },
   "events": { "close": "close", "listening": "listening" },
   "raw_header_step": 2

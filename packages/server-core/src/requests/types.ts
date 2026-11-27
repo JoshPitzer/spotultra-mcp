@@ -38,12 +38,9 @@ export interface RequestSlot {
 }
 
 export interface RequestLimits {
-  readonly max_value_bytes: number;
-  readonly max_values_bytes: number;
   readonly max_value_nodes: number;
   readonly max_value_depth: number;
   readonly max_slots: number;
-  readonly max_body_bytes?: number;
   readonly display_max_text_bytes?: number;
 }
 

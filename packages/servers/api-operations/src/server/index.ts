@@ -38,7 +38,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
       try {
         const signal = context.mcpReq.signal;
         signal.throwIfAborted();
-        const reply = await handler(runtime, request, signal);
+        const reply = await handler(runtime, tool.spooled === true ? request : await runtime.spool?.expand(request) as JsonObject ?? request, signal);
         return toolResult(reply, isObject(reply.error));
       } catch (error) {
         return toolResult(apiOperationsErrorResult(error), true);
@@ -53,6 +53,7 @@ export interface AuthoredServerStart {
   readonly user_root?: string;
   readonly downloads_root?: string;
   readonly files_root?: string;
+  readonly spool_root?: string;
   readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;

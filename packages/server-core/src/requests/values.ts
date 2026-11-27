@@ -26,20 +26,16 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   const known = new Map(slots.map((slot) => [slot.key, slot]));
   const violations: RequestViolation[] = [];
   const binaryRoot = isBinaryBody(input.contract.body);
-  let totalBytes = 0;
   let totalNodes = 0;
   for (const key of supplied) {
     const slot = known.get(key);
     if (!slot || slot.server_owned) { violations.push({ key, path: slot?.name ?? ADDRESS_ROOT, code: codes.unknown_member }); continue; }
     const raw = readOwnDataValue(input.values, key).value;
     if (binaryRoot && key === BODY_ROOT) { values[key] = raw; continue; }
-    const measured = measure(raw, input.limits);
-    if (measured.bytes > input.limits.max_value_bytes) violations.push({ key, path: slot.name, code: codes.constraint_violated, bound: bounds.max_value_bytes, actual: measured.bytes, limit: input.limits.max_value_bytes });
-    totalBytes += measured.bytes;
-    totalNodes += measured.nodes;
+    totalNodes += measure(raw, input.limits).nodes;
     values[key] = normalizeStructure(JSON.parse(JSON.stringify(raw)) as unknown, slot.descriptor, key, slot.name, violations);
   }
-  if (totalBytes > input.limits.max_values_bytes || totalNodes > input.limits.max_value_nodes) violations.push({ key: aggregateKey, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: totalBytes > input.limits.max_values_bytes ? bounds.max_values_bytes : bounds.max_value_nodes });
+  if (totalNodes > input.limits.max_value_nodes) violations.push({ key: aggregateKey, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_value_nodes });
   for (const slot of slots) {
     if (slot.descriptor.fixedValue !== undefined) values[slot.key] = slot.descriptor.fixedValue;
   }

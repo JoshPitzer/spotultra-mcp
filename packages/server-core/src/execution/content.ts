@@ -37,6 +37,26 @@ function base64Writer(): ContentWriter {
   };
 }
 
+function decodedBase64(text: Buffer, final: boolean): Buffer {
+  const decoded = Buffer.from(text.toString(textEncoding), base64);
+  if (!final && text.includes(files.base64.padding) || decoded.toString(base64) !== text.toString(textEncoding)) throw new OperationExecutorError(codes.file_reference_invalid, { message: files.messages.not_base64 });
+  return decoded;
+}
+
+function fromBase64Writer(): ContentWriter {
+  let carry: Buffer = Buffer.alloc(0);
+  return {
+    push(chunk) {
+      const all = Buffer.concat([carry, chunk]);
+      const held = all.length % files.base64.group_chars || files.base64.group_chars;
+      const whole = Math.max(all.length - held, 0);
+      carry = Buffer.from(all.subarray(whole));
+      return same(decodedBase64(all.subarray(0, whole), false));
+    },
+    end: () => same(decodedBase64(carry, true)),
+  };
+}
+
 function textWriter(escape: (text: string) => string): ContentWriter {
   const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true });
   const piece = (text: string): WrittenPiece => ({ text: Buffer.from(text, textEncoding), wire: Buffer.from(escape(text), textEncoding) });
@@ -51,6 +71,7 @@ function jsonText(text: string): string {
 export function contentWriter(as: string): ContentWriter {
   if (as === written.bytes) return { push: same, end: () => same(empty) };
   if (as === written.base64) return base64Writer();
+  if (as === written.from_base64) return fromBase64Writer();
   if (as === written.xml_text) return textWriter(escapedXml);
   return textWriter(jsonText);
 }

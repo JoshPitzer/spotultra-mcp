@@ -16,7 +16,7 @@ export function createOperationExecutor(input: OperationExecutorInput): Operatio
   const parts: ExecutorParts = {
     input,
     resolver: createOperationResolver(input),
-    digests: createTicketStore<ComposedTicket>({ ...settings, dispose: clearTicket }),
+    digests: createTicketStore<ComposedTicket>({ ...settings, dispose: (ticket) => { void clearTicket(ticket, input.spool); } }),
     resumes: createTicketStore<ResumeTicket>(settings),
     results: createTicketStore<StoredTicket>({ ...settings, ttl_ms: input.limits.result_ttl_ms, max_entries: input.limits.max_results }),
     uncertain: createUncertainWrites(input.now),

@@ -46,7 +46,6 @@ export interface OperationExecutorLimits {
   readonly enum_max_bytes: number;
   readonly value_directory_max_bytes: number;
   readonly response_max_bytes: number;
-  readonly request_max_bytes: number;
   readonly result_max_bytes: number;
   readonly ticket_ttl_ms: number;
   readonly result_ttl_ms: number;
@@ -94,6 +93,14 @@ export interface OperationFileReader {
   chunks(location: string, signal?: AbortSignal, start?: number, revision?: string): AsyncIterable<Uint8Array>;
 }
 
+export interface OperationSpool {
+  readonly files: OperationFileReader;
+  spooled(value: unknown): value is string;
+  claim(token: string): Promise<LocalFile>;
+  expand(value: unknown): Promise<unknown>;
+  release(location: string): Promise<void>;
+}
+
 export interface InputEncoding {
   readonly member: string;
   readonly as: string;
@@ -110,6 +117,7 @@ export interface OperationExecutorInput {
   readonly bindings?: { resolve(name: string): Uint8Array | null };
   readonly downloads: OperationDownloadWriter;
   readonly files: OperationFileReader;
+  readonly spool?: OperationSpool;
   readonly encodings?: (operation: string) => readonly InputEncoding[] | undefined;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;

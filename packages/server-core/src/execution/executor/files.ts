@@ -1,4 +1,4 @@
-import type { InputEncoding, InvocationTarget, LocalFile } from "../../ports/index.js";
+import type { InputEncoding, InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
 import { isBinaryBody, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
@@ -133,7 +133,7 @@ function addBytes(progress: FileProgress, bytes: Uint8Array): void {
   }
 }
 
-async function held(parts: ExecutorParts, slot: string, reference: string, file: LocalFile, written: string, review?: FileReview): Promise<HeldFile> {
+async function held(reader: OperationFileReader, slot: string, reference: string, file: LocalFile, written: string, review?: FileReview): Promise<HeldFile> {
   const key = JSON.stringify([slot, reference, written]);
   let progress = review?.preparation.get(key);
   if (progress === undefined) {
@@ -148,7 +148,7 @@ async function held(parts: ExecutorParts, slot: string, reference: string, file:
   if (progress.ready !== undefined) return progress.ready;
   const signal = review?.request.signal;
   try {
-    for await (const chunk of parts.input.files.chunks(file.location, signal, review === undefined ? undefined : progress.read, review === undefined ? undefined : file.revision)) {
+    for await (const chunk of reader.chunks(file.location, signal, review === undefined ? undefined : progress.read, review === undefined ? undefined : file.revision)) {
       if (review === undefined) { addBytes(progress, chunk); continue; }
       if (progress.read + chunk.byteLength > file.bytes) changed();
       for (let offset = 0; offset < chunk.byteLength;) {
@@ -161,7 +161,7 @@ async function held(parts: ExecutorParts, slot: string, reference: string, file:
       checkBudget(review);
     }
     if (review !== undefined) {
-      const found = await parts.input.files.find(reference).catch(() => changed());
+      const found = await reader.find(reference).catch(() => changed());
       if (!sameFile(file, found) || progress.read !== file.bytes) changed();
     }
     take(progress, progress.writing.end());
@@ -180,8 +180,30 @@ async function held(parts: ExecutorParts, slot: string, reference: string, file:
   return progress.ready;
 }
 
-async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues, review?: FileReview): Promise<unknown> {
-  const path = reference(value);
+async function spooledText(parts: ExecutorParts, operation: ResolvedOperation, token: string, place: Place, found: FileValues): Promise<string> {
+  const spool = parts.input.spool!;
+  const file = await spool.claim(token);
+  let content: HeldFile;
+  try {
+    const written = writtenAs(operation, place, undefined);
+    const binary = written === files.written.bytes;
+    const read = await held(spool.files, place.slot, file.location, file, binary ? files.written.from_base64 : written);
+    const limit = largest(operation, place);
+    if (limit !== undefined && read.file.wire_bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, bytes: read.file.wire_bytes, limit, message: files.messages.too_large });
+    content = { file: { ...read.file, spooled: true }, shown: { bytes: read.file.bytes, sha256: read.file.sha256, ...(binary ? { decoded_bytes: read.file.wire_bytes } : {}) } };
+  } catch (error) {
+    await spool.release(file.location);
+    throw error;
+  }
+  const placed = randomHex(files.token_bytes);
+  found.shown.set(placed, content.shown);
+  found.held.set(placed, content.file);
+  return placed;
+}
+
+async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues, review?: FileReview, spooled = false): Promise<unknown> {
+  if (spooled && parts.input.spool?.spooled(value) === true) return spooledText(parts, operation, value, place, found);
+  const path = spooled ? undefined : reference(value);
   if (path !== undefined) {
     const expected = review?.request.expectedFile;
     const file = await parts.input.files.find(path).catch((error: unknown) => {
@@ -194,7 +216,7 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     const written = writtenAs(operation, place, encodedAs(parts, operation, place));
     const limit = largest(operation, place);
     if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, file: file.path, bytes: file.bytes, limit, message: files.messages.too_large });
-    const content = await held(parts, place.slot, path, file, written, review);
+    const content = await held(parts.input.files, place.slot, path, file, written, review);
     const token = randomHex(files.token_bytes);
     found.shown.set(token, content.shown);
     found.held.set(token, content.file);
@@ -202,13 +224,41 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   }
   if (Array.isArray(value)) {
     const entries: unknown[] = [];
-    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review));
+    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review, spooled));
     return entries;
   }
   if (!isObject(value)) return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review);
+  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review, spooled);
   return output;
+}
+
+export function holdsSpooled(parts: ExecutorParts, value: unknown): boolean {
+  const spool = parts.input.spool;
+  if (spool === undefined) return false;
+  if (spool.spooled(value)) return true;
+  if (Array.isArray(value)) return value.some((entry) => holdsSpooled(parts, entry));
+  return isObject(value) && Object.values(value).some((entry) => holdsSpooled(parts, entry));
+}
+
+export async function releaseSpooled(parts: ExecutorParts, held: HeldFiles): Promise<void> {
+  const spool = parts.input.spool;
+  if (spool === undefined) return;
+  await Promise.all([...held.values()].filter((file) => file.spooled).map((file) => spool.release(file.location)));
+}
+
+export async function spoolValues(parts: ExecutorParts, operation: ResolvedOperation, given: Readonly<Record<string, unknown>>): Promise<FileValues> {
+  const found: FileValues = { values: {}, shown: new Map(), held: new Map() };
+  const spool = parts.input.spool!;
+  try {
+    for (const [slot, value] of Object.entries(given)) {
+      found.values[slot] = slot.startsWith(BODY_PREFIX) ? await filled(parts, operation, value, { slot, address: slot, siblings: given, top: true }, found, undefined, true) : await spool.expand(value);
+    }
+  } catch (error) {
+    await releaseSpooled(parts, found.held);
+    throw error;
+  }
+  return found;
 }
 
 export function encodedTexts(encodings: readonly InputEncoding[] | undefined, values: unknown): ShownFiles {

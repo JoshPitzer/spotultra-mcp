@@ -1,10 +1,11 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
+import { contractsConfig, createGateway, GatewayError, isObject, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { availableDataPaths } from "../data/setup.js";
+import { availableDataPaths, spoolFolder } from "../data/setup.js";
+import { expandSpooled } from "../data/spool.js";
 import { corpusAvailable, corpusCommit, corpusInstallStep, type CorpusInspector } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { programFor } from "../instructions/pages.js";
@@ -225,9 +226,23 @@ export async function createApplication(configuration: ApplicationConfiguration,
     return { definition: { ...target.definition, endpoint: ready.host.endpoint }, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
   }
 
+  const spooledAt = configuration.data_home === undefined ? undefined : spoolFolder(configuration.data_home, configuration.settings.data);
+  async function argumentsFor(target: ResolvedUpstream, input: JsonObject): Promise<JsonObject> {
+    const takes = hosted.get(target.definition.id)?.package.takes.roots;
+    if (spooledAt === undefined || takes !== undefined && Object.values(takes).includes(composition.spool_root)) return input;
+    return await expandSpooled(input, spooledAt) as JsonObject;
+  }
+
+  async function membersFor(request: unknown): Promise<unknown> {
+    if (spooledAt === undefined || !isObject(request)) return request;
+    const members: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(request)) members[name] = typeof value === "string" ? await expandSpooled(value, spooledAt) : value;
+    return members;
+  }
+
   const upstream: UpstreamProvider = {
     async listTools(target, signal) { return client.listTools(await selectedTarget(target, signal), signal); },
-    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, input, signal, definition); },
+    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, input), signal, definition); },
     async close() {
       stopped = true;
       const pending = [...hosted.values()].flatMap((entry) => entry.initializing === undefined ? [] : [entry.initializing.then(() => undefined, () => undefined)]);
@@ -287,7 +302,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       async execute(request, signal) {
         const refused = await dataRequired();
         if (refused !== undefined) throw refused;
-        return inner.execute(request, signal);
+        return inner.execute(await membersFor(request), signal);
       },
     };
     const directs = await openDirects();

@@ -1,0 +1,228 @@
+import type { SpoolWriter } from "../../data/spool.js";
+import { stdioConfig } from "./config.js";
+
+const grammar = stdioConfig.reader;
+const encoding = grammar.encoding as BufferEncoding;
+const byteOf = (text: string): number => Buffer.from(text, encoding)[0]!;
+const LINE = byteOf(grammar.line_end);
+const QUOTE = byteOf(grammar.quote);
+const ESCAPE = byteOf(grammar.escape);
+const UNICODE = byteOf(grammar.unicode);
+const OBJECT_OPEN = byteOf(grammar.object_open);
+const OBJECT_CLOSE = byteOf(grammar.object_close);
+const ARRAY_OPEN = byteOf(grammar.array_open);
+const ARRAY_CLOSE = byteOf(grammar.array_close);
+const MEMBER = byteOf(grammar.member_separator);
+const NAME = byteOf(grammar.name_separator);
+const ESCAPES: ReadonlyMap<number, string> = new Map(Object.entries(grammar.escapes).map(([letter, text]) => [byteOf(letter), text]));
+const HEX = new RegExp(grammar.hex.source, grammar.hex.flags);
+
+export interface ReadLine {
+  readonly text: string;
+  readonly spooled: readonly string[];
+  readonly valid: boolean;
+}
+
+export interface LineReader {
+  push(chunk: Uint8Array): Promise<ReadLine[]>;
+  clear(): Promise<void>;
+}
+
+export interface LineReaderSettings {
+  readonly threshold_bytes: number;
+  readonly chunk_bytes: number;
+}
+
+interface Spooling {
+  readonly writer: SpoolWriter;
+  readonly decoder: TextDecoder;
+  text: string;
+  escaped: boolean;
+  unicode?: number[];
+}
+
+function endsInHighSurrogate(text: string): boolean {
+  if (text.length === 0) return false;
+  const unit = text.charCodeAt(text.length - 1);
+  return unit >= grammar.high_surrogates.first && unit <= grammar.high_surrogates.last;
+}
+
+export function createLineReader(settings: LineReaderSettings, open: () => Promise<SpoolWriter | undefined>): LineReader {
+  let pieces: Uint8Array[] = [];
+  let small: Uint8Array[] = [];
+  let smallBytes = 0;
+  let inSmall = false;
+  let inKey = false;
+  let escaped = false;
+  let keyNext = false;
+  let unspoolable = false;
+  let stack: number[] = [];
+  let spooling: Spooling | undefined;
+  let spooled: string[] = [];
+  let invalid = false;
+
+  async function written(final: boolean): Promise<void> {
+    const state = spooling!;
+    const keep = !final && endsInHighSurrogate(state.text);
+    const part = keep ? state.text.slice(0, state.text.length - 1) : state.text;
+    state.text = keep ? state.text.slice(state.text.length - 1) : "";
+    if (part !== "") await state.writer.write(Buffer.from(part, encoding));
+  }
+
+  async function spoolBytes(bytes: Uint8Array, from: number): Promise<number> {
+    const state = spooling!;
+    let index = from;
+    while (index < bytes.length) {
+      const byte = bytes[index]!;
+      if (byte === LINE) return index;
+      if (state.unicode !== undefined) {
+        state.unicode.push(byte);
+        if (state.unicode.length === grammar.unicode_digits) {
+          const digits = Buffer.from(state.unicode).toString(encoding);
+          if (HEX.test(digits)) state.text += String.fromCharCode(Number.parseInt(digits, grammar.hex_radix));
+          else invalid = true;
+          delete state.unicode;
+        }
+        index += 1;
+      } else if (state.escaped) {
+        state.escaped = false;
+        if (byte === UNICODE) state.unicode = [];
+        else {
+          const text = ESCAPES.get(byte);
+          if (text === undefined) invalid = true;
+          else state.text += text;
+        }
+        index += 1;
+      } else if (byte === ESCAPE) {
+        state.text += state.decoder.decode();
+        state.escaped = true;
+        index += 1;
+      } else if (byte === QUOTE) {
+        state.text += state.decoder.decode();
+        await written(true);
+        await state.writer.end();
+        spooled.push(state.writer.path);
+        pieces.push(Buffer.from(JSON.stringify(state.writer.path), encoding));
+        spooling = undefined;
+        return index + 1;
+      } else {
+        let end = index;
+        while (end < bytes.length && bytes[end] !== QUOTE && bytes[end] !== ESCAPE && bytes[end] !== LINE && bytes[end]! >= grammar.control_below) end += 1;
+        if (end === index) {
+          invalid = true;
+          end += 1;
+        } else state.text += state.decoder.decode(bytes.subarray(index, end), { stream: true });
+        index = end;
+      }
+      if (state.text.length >= settings.chunk_bytes) await written(false);
+    }
+    return index;
+  }
+
+  async function startSpooling(): Promise<boolean> {
+    const writer = await open();
+    if (writer === undefined) return false;
+    spooling = { writer, decoder: new TextDecoder(grammar.decoder_label), text: "", escaped: false };
+    const held = Buffer.concat(small).subarray(1);
+    small = [];
+    smallBytes = 0;
+    inSmall = false;
+    escaped = false;
+    await spoolBytes(held, 0);
+    return true;
+  }
+
+  function structure(byte: number): void {
+    if (byte === OBJECT_OPEN) { stack.push(byte); keyNext = true; }
+    else if (byte === ARRAY_OPEN) { stack.push(byte); keyNext = false; }
+    else if (byte === OBJECT_CLOSE || byte === ARRAY_CLOSE) { stack.pop(); keyNext = false; }
+    else if (byte === MEMBER) keyNext = stack[stack.length - 1] === OBJECT_OPEN;
+    else if (byte === NAME) keyNext = false;
+  }
+
+  async function clear(): Promise<void> {
+    const open = spooling;
+    pieces = [];
+    small = [];
+    smallBytes = 0;
+    inSmall = false;
+    inKey = false;
+    escaped = false;
+    keyNext = false;
+    unspoolable = false;
+    stack = [];
+    spooling = undefined;
+    spooled = [];
+    invalid = false;
+    if (open !== undefined) await open.writer.discard();
+  }
+
+  async function endLine(): Promise<ReadLine> {
+    const whole = Buffer.concat([...pieces, ...small]).toString(encoding);
+    const text = whole.endsWith(grammar.carriage_return) ? whole.slice(0, whole.length - grammar.carriage_return.length) : whole;
+    const line = { text, spooled, valid: !invalid && spooling === undefined };
+    await clear();
+    return line;
+  }
+
+  async function push(chunk: Uint8Array): Promise<ReadLine[]> {
+    const lines: ReadLine[] = [];
+    let start = 0;
+    let index = 0;
+    const flush = (end: number): void => {
+      if (end <= start || spooling !== undefined) return;
+      (inSmall ? small : pieces).push(chunk.subarray(start, end));
+    };
+    while (index < chunk.length) {
+      const byte = chunk[index]!;
+      if (byte === LINE) {
+        flush(index);
+        lines.push(await endLine());
+        index += 1;
+        start = index;
+      } else if (spooling !== undefined) {
+        index = await spoolBytes(chunk, index);
+        start = index;
+      } else if (inSmall) {
+        smallBytes += 1;
+        index += 1;
+        if (escaped) escaped = false;
+        else if (byte === ESCAPE) escaped = true;
+        else if (byte === QUOTE) {
+          flush(index);
+          start = index;
+          pieces.push(...small);
+          small = [];
+          smallBytes = 0;
+          inSmall = false;
+          unspoolable = false;
+          continue;
+        }
+        if (smallBytes > settings.threshold_bytes && !unspoolable) {
+          flush(index);
+          start = index;
+          if (!await startSpooling()) unspoolable = true;
+        }
+      } else {
+        if (inKey) {
+          if (escaped) escaped = false;
+          else if (byte === ESCAPE) escaped = true;
+          else if (byte === QUOTE) { inKey = false; keyNext = false; }
+        } else if (byte === QUOTE) {
+          if (keyNext) inKey = true;
+          else {
+            flush(index);
+            start = index;
+            inSmall = true;
+            smallBytes = 0;
+          }
+        } else structure(byte);
+        index += 1;
+      }
+    }
+    flush(chunk.length);
+    return lines;
+  }
+
+  return { push, clear };
+}

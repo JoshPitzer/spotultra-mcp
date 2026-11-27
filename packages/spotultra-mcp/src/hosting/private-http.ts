@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
-import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, isObject } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { fill } from "../configuration/text.js";
 import type { RuntimeSettings } from "../configuration/types.js";
@@ -11,7 +11,6 @@ import { hostingConfig } from "./config.js";
 const { errors, http } = hostingConfig;
 const refusals = errors.refusals;
 const statuses = http.statuses;
-const lengthPattern = new RegExp(http.length_pattern.source, http.length_pattern.flags);
 const abortEvent = contractsConfig.platform.events.abort;
 
 interface Refusal {
@@ -23,8 +22,7 @@ function failure(error: Refusal): GatewayError {
   return new GatewayError(error.code, error.message);
 }
 
-type Bound = "request_max_bytes" | "response_max_bytes";
-export type HostSettings = Omit<RuntimeSettings["authored_host"], Bound> & Partial<Pick<RuntimeSettings["authored_host"], Bound>>;
+export type HostSettings = Omit<RuntimeSettings["authored_host"], "response_max_bytes"> & Partial<Pick<RuntimeSettings["authored_host"], "response_max_bytes">>;
 
 export interface HostWire {
   readonly admitted_hosts: readonly string[];
@@ -95,6 +93,7 @@ export async function hostPrivateServer(input: {
   const lifetime = new AbortController();
   const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0 });
   let endpoint = "";
+  const inFlight = new Map<unknown, Set<AbortController>>();
   const server = createServer((request, response) => {
     const requestLifetime = new AbortController();
     const signal = AbortSignal.any([lifetime.signal, requestLifetime.signal]);
@@ -116,25 +115,12 @@ export async function hostPrivateServer(input: {
         refuse(response, statuses.method_not_allowed, refusals.method_not_allowed);
         return;
       }
-      const declaredLength = request.headers[http.headers.content_length as "content-length"];
-      const limit = settings.request_max_bytes;
-      if (limit !== undefined && declaredLength !== undefined && (!lengthPattern.test(declaredLength) || Number(declaredLength) > limit)) {
-        refuse(response, statuses.too_large, refusals.request_too_large);
-        return;
-      }
       const chunks: Buffer[] = [];
-      let length = 0;
       const iterator = request[Symbol.asyncIterator]();
       while (true) {
         const chunk = await limited(iterator.next(), signal);
         if (chunk.done) break;
-        const bytes = Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value);
-        length += bytes.byteLength;
-        if (limit !== undefined && length > limit) {
-          refuse(response, statuses.too_large, refusals.request_too_large);
-          return;
-        }
-        chunks.push(bytes);
+        chunks.push(Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value));
       }
       if (input.ready !== undefined) {
         try { await limited(input.ready(signal), signal); }
@@ -149,6 +135,19 @@ export async function hostPrivateServer(input: {
       catch {
         refuse(response, statuses.bad_request, refusals.refused);
         return;
+      }
+      const message = isObject(parsedBody) ? parsedBody : undefined;
+      if (message?.method === http.cancellation.method) {
+        const params = message.params;
+        for (const controller of inFlight.get(isObject(params) ? params[http.cancellation.request_id] : undefined) ?? []) controller.abort();
+      } else if (typeof message?.id === "string" || typeof message?.id === "number") {
+        const held = inFlight.get(message.id) ?? new Set<AbortController>();
+        held.add(requestLifetime);
+        inFlight.set(message.id, held);
+        response.once(http.events.close, () => {
+          held.delete(requestLifetime);
+          if (held.size === 0 && inFlight.get(message.id) === held) inFlight.delete(message.id);
+        });
       }
       const headers = new Headers();
       for (const [key, value] of Object.entries(request.headers)) {

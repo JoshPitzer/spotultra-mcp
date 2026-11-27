@@ -68,7 +68,6 @@
     "enum_max_bytes": 16384,
     "value_directory_max_bytes": 65536,
     "response_max_bytes": 67108864,
-    "request_max_bytes": 1048576,
     "result_max_bytes": 262144,
     "ticket_ttl_ms": 900000,
     "result_ttl_ms": 3600000,
@@ -76,12 +75,9 @@
     "max_tickets": 256,
     "json_max_depth": 64,
     "requests": {
-      "max_value_bytes": 1048576,
-      "max_values_bytes": 1048576,
       "max_value_nodes": 32768,
       "max_value_depth": 32,
       "max_slots": 1024,
-      "max_body_bytes": 1048576,
       "display_max_text_bytes": 256
     },
     "projection": {

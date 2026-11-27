@@ -204,7 +204,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     },
     release(composed: ComposedInvocation): void {
       const ticket = tickets.get(composed);
-      if (ticket !== undefined) clearTicket(ticket);
+      if (ticket !== undefined) void clearTicket(ticket, parts.input.spool);
       tickets.delete(composed);
     },
   };

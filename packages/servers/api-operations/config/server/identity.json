@@ -5,6 +5,7 @@
       "user_root": "user",
       "downloads_root": "downloads",
       "files_root": "files",
+      "spool_root": "spool",
       "runs_root": "runs"
     },
     "credentials": [
