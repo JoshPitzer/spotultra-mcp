@@ -24,7 +24,7 @@ async function setup(t, reply = () => new Response(null, { status: 200 }), resou
   });
   const sha = (operation) => runtime.catalog.entry(operation).contract_sha256;
   const compose = (operation, input) => operationHandlers.operation_compose(runtime, { id: operation, operation_sha256: sha(operation), input }, signal);
-  const send = (digest) => operationHandlers.operation_send(runtime, { digest }, signal);
+  const send = (digest, options) => operationHandlers.operation_send(runtime, { digest, ...options }, signal);
   return { runtime, sent, acquired, state, compose, send };
 }
 
@@ -130,7 +130,7 @@ test("control 2: a reply that repeats the token is scrubbed, and an error carrie
   const { compose, send, state } = await setup(t, accepted);
   const exported = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
   assert.equal(exported.error, undefined, JSON.stringify(exported));
-  const reply = await send(exported.digest);
+  const reply = await send(exported.digest, { wait_for_completion: false });
   assert.equal(reply.http_status, 202);
   assert.equal(leaks(reply), false);
   state.reply = () => json({ error: { code: "Bad", message: `MICROSOFT-OWN-TEXT ${SQL}` } }, 400, { "x-echo": SQL });
@@ -264,15 +264,26 @@ const lists = {
 
 async function wireServer(t) {
   const received = [];
+  let exportStatusPath;
   const server = createServer((request, response) => {
     const chunks = [];
     const path = new URL(request.url, "http://local").pathname;
     request.on("data", (chunk) => chunks.push(chunk));
     request.on("end", () => {
       received.push({ method: request.method, path, declared: request.headers["content-length"], body: Buffer.concat(chunks) });
-      if (request.method === "GET" && lists[new URL(request.url, "http://local").pathname]) { response.writeHead(200, { "content-type": "application/json" }); response.end(JSON.stringify(lists[new URL(request.url, "http://local").pathname])); return; }
+      if (request.method === "GET") {
+        if (path === exportStatusPath || lists[path]) {
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify(lists[path] ?? { id: "job", status: "Succeeded" }));
+        } else {
+          response.writeHead(404);
+          response.end();
+        }
+        return;
+      }
       if (request.url.includes("/gateways/")) { response.writeHead(200); response.end(); return; }
       if (request.url.includes("GenerateToken")) { response.writeHead(200, { "content-type": "application/json" }); response.end(JSON.stringify({ token: "EMBED.TOKEN.VALUE", tokenId: id, expiration: "2026-01-01T00:00:00Z" })); return; }
+      exportStatusPath = path.replace(/\/ExportTo$/u, "/exports/job");
       response.writeHead(202, { "content-type": "application/json" });
       response.end(JSON.stringify({ id: "job", status: "NotStarted" }));
     });
@@ -298,9 +309,16 @@ test("item 1: the bytes written to the wire match the length declared with them,
   for (const [operation, input, read] of cases) {
     const composed = await operationHandlers.operation_compose(runtime, { id: operation, operation_sha256: sha(operation), input }, signal);
     assert.equal(composed.error, undefined, JSON.stringify(composed));
+    const before = received.length;
     const reply = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
     assert.equal(reply.error, undefined, JSON.stringify(reply));
-    const wire = received.at(-1);
+    const writes = received.slice(before).filter((entry) => entry.method !== "GET");
+    assert.equal(writes.length, 1, operation);
+    const [wire] = writes;
+    if (wire.path.endsWith("/ExportTo")) {
+      const statusPath = wire.path.replace(/\/ExportTo$/u, "/exports/job");
+      assert.ok(received.slice(before).some((entry) => entry.method === "GET" && entry.path === statusPath), operation);
+    }
     assert.equal(Number(wire.declared), wire.body.byteLength, operation);
     assert.equal(read(wire.body.toString("utf8")), SQL, operation);
     assert.equal(wire.body.toString("utf8").includes(sqlToken.placeholder), false, operation);
@@ -400,10 +418,11 @@ test("item 2: a filled failure returns Microsoft's code, message and body with e
 test("item 2: a successful reply that holds the token is scrubbed before anything reads it", async (t) => {
   const { compose, send } = await setup(t, () => json({ id: SQL, status: "NotStarted", reportName: `report ${SQL}` }, 202, { "x-echo": SQL }));
   const composed = await compose("power-bi/207", exportTo(undefined, [{ username: "user@example.com", identityBlob: { value: marker } }]));
-  const reply = await send(composed.digest);
+  const reply = await send(composed.digest, { wait_for_completion: false });
   assert.equal(reply.http_status, 202);
   assert.equal(leaks(reply), false);
-  assert.equal(reply.response.data.id, sqlTokenSend.withheld);
+  assert.equal(reply.status_read.id, "power-bi/212");
+  assert.equal(reply.status_read.input["path:exportId"], sqlTokenSend.withheld);
 });
 
 test("item 3: a plan refuses a typed value in a declared field inside a list, without repeating it, and takes the marker in either key form", async (t) => {

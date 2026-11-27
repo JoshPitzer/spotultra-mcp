@@ -172,24 +172,31 @@ export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[]
 
 export function loadMemberGroups(value: unknown): readonly MemberGroup[] {
   if (!isPlainJsonArray(value, bounds().maxMemberGroups) || value.length === 0) {
-    fail();
+    fail(CHECKS.member_groups_malformed, KEYS.member_groups);
   }
   const result: MemberGroup[] = [];
   for (const raw of value) {
     if (!isPlainJsonObject(raw)) {
-      fail();
+      fail(CHECKS.member_groups_malformed, KEYS.member_groups);
     }
-    requireClosedKeys(raw, CLOSED_KEYS.member_group);
-    const choose = requireString(raw, KEYS.choose);
+    const unknown = Object.keys(raw).find((key) => !CLOSED_KEYS.member_group.has(key));
+    if (unknown !== undefined) {
+      fail(CHECKS.member_group_key_unknown, unknown);
+    }
     const membersRaw = readOwnDataValue(raw, KEYS.members);
-    if (!Object.values(GROUP_CHOOSE).includes(choose) || !membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || membersRaw.value.length < contractsConfig.bounds.minimum_group_members) {
-      fail();
+    if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || membersRaw.value.length < contractsConfig.bounds.minimum_group_members) {
+      fail(CHECKS.member_group_members_too_few, KEYS.members);
     }
     const members = membersRaw.value.map((member) => requireSafeControlPath(member));
-    if (new Set(members).size !== members.length) {
-      fail();
+    const choose = readOwnDataValue(raw, KEYS.choose);
+    if (!choose.present || typeof choose.value !== "string" || !Object.values(GROUP_CHOOSE).includes(choose.value)) {
+      fail(CHECKS.member_group_choose_unknown, members[0]);
     }
-    result.push(Object.freeze({ members: Object.freeze(members), choose: choose as MemberGroup["choose"] }));
+    const repeated = members.find((member, at) => members.indexOf(member) !== at);
+    if (repeated !== undefined) {
+      fail(CHECKS.member_group_member_repeated, repeated);
+    }
+    result.push(Object.freeze({ members: Object.freeze(members), choose: choose.value as MemberGroup["choose"] }));
   }
   return Object.freeze(result);
 }
@@ -325,5 +332,10 @@ export function validateSchema3RequestControls(
     const parent = parentControlPath(group.members[0] as string);
     const unresolved = group.members.find((member) => parentControlPath(member) !== parent || member.endsWith(ARRAY_SUFFIX) || !requiredWrapperResolves(members, member));
     if (unresolved !== undefined) {fail(CHECKS.member_group_unresolved, unresolved);}
+    const required = group.members.find((member) => {
+      const descriptor = requestDescriptorAt(members, member);
+      return (descriptor !== null && "required" in descriptor && descriptor.required === true) || wrappers.some((wrapper) => wrapper.path === member);
+    });
+    if (required !== undefined) {fail(CHECKS.member_group_member_required, required);}
   }
 }

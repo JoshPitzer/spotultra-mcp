@@ -16,11 +16,18 @@ const names = operationsConfig.arguments;
 interface JobHandle {
   readonly after?: JsonValue;
   readonly job?: JsonValue;
+  readonly adopted?: boolean;
 }
 
 interface JobValues {
   readonly status: string;
   readonly job: JsonValue;
+  readonly adopted?: boolean;
+}
+
+interface JobType {
+  readonly job_type: string;
+  readonly parameter_type?: string;
 }
 
 interface Job {
@@ -32,48 +39,70 @@ interface Job {
 function jobOf(step: StepContext): Job {
   const on = target(step);
   const type = step.args[names.type];
-  const types: Readonly<Record<string, string>> = settings.job_types;
+  const types: Readonly<Record<string, JobType>> = settings.job_types;
   if (typeof type !== "string" || !Object.hasOwn(types, type)) refuse(errors.input_invalid, names.type);
   const given = step.args[names.parameters] ?? {};
   if (!isObject(given) || !Object.values(given).every((value) => typeof value === "string")) refuse(errors.input_invalid, names.parameters);
   const words = settings.execution;
-  const parameters = Object.fromEntries(Object.entries(given).map(([name, value]) => [name, { [words.value]: value as string, [words.type]: words.parameter_type }]));
-  return { on, jobType: types[type]!, execution: { [words.parameters]: parameters } };
+  const { job_type: jobType, parameter_type: parameterType } = types[type]!;
+  const parameters = Object.fromEntries(Object.entries(given).map(([name, value]) => [name, parameterType === undefined ? value : { [words.value]: value, [words.type]: parameterType }]));
+  return { on, jobType, execution: { [words.parameters]: parameters } };
 }
 
 function pending(instance: JsonObject): boolean {
   return settings.pending_statuses.includes(String(instance[settings.status_member]));
 }
 
-function finalOf(instance: JsonObject): Final {
+function finalOf(instance: JsonObject, adopted: boolean): Final {
   const status = String(instance[settings.status_member]);
-  const values: JsonObject = { status, job: instance[settings.id_member] ?? null } satisfies JobValues;
+  const values: JsonObject = { status, job: instance[settings.id_member] ?? null, ...(adopted ? { adopted } : {}) } satisfies JobValues;
   if (settings.completed_statuses.includes(status)) return completed(values);
   const reason = instance[settings.failure_member];
   const message = isObject(reason) ? reason[settings.failure_message_member] : undefined;
   return failed(stepError(errors.job_failed, status, typeof message === "string" ? message : ""), values);
 }
 
-async function settled(step: StepContext, on: Target, instance: JsonObject): Promise<Final> {
+async function settled(step: StepContext, on: Target, instance: JsonObject, adopted = false): Promise<Final> {
   await fileItem(step, on, places.job, { answer: instance });
-  return finalOf(instance);
+  return finalOf(instance, adopted);
 }
 
-async function awaitJob(step: StepContext, call: Call, on: Target, job: string): Promise<Final> {
+async function awaitJob(step: StepContext, call: Call, on: Target, job: string, adopted = false): Promise<Final> {
   const operation = operationFor(operations.job_instance, false);
   for (;;) {
     const answer = await read(call, operation, slotValues(operation, { ...on, job }));
     if (!answer.ok) return endOf(answer);
     const instance = await body(answer);
     if (!isObject(instance)) return uncertain(stepError(errors.uncertain));
-    if (!pending(instance)) return settled(step, on, instance);
+    if (!pending(instance)) return settled(step, on, instance, adopted);
     await sleep(lifecycleDelay());
   }
 }
 
+async function running(call: Call, on: Target): Promise<JsonObject[] | undefined> {
+  const operation = operationFor(operations.job_instances, false);
+  const answer = await read(call, operation, slotValues(operation, on));
+  if (!answer.ok) return undefined;
+  const value = await body(answer);
+  const found = isObject(value) ? value[operationsConfig.collection_member] : undefined;
+  return Array.isArray(found) ? found.filter(isObject).filter(pending) : undefined;
+}
+
 export async function runItemJob(step: StepContext): Promise<Final> {
   const job = jobOf(step);
+  const exclusive = step.args[names.exclusive];
+  if (exclusive !== undefined && typeof exclusive !== "boolean") refuse(errors.input_invalid, names.exclusive);
   return withCall(step.environment, undefined, async (call) => {
+    if (exclusive) {
+      const held = await running(call, job.on);
+      if (held === undefined || held.length > 1) return uncertain(stepError(errors.uncertain));
+      const adopted = held[0]?.[settings.id_member];
+      if (held.length) {
+        if (typeof adopted !== "string") return uncertain(stepError(errors.uncertain));
+        await step.record({ after: new Date().toISOString(), job: adopted, adopted: true } satisfies JobHandle);
+        return awaitJob(step, call, job.on, adopted, true);
+      }
+    }
     await step.record({ after: new Date().toISOString() } satisfies JobHandle);
     const operation = operationFor(operations.run_job, false);
     const answer = await write(call, operation, slotValues(operation, { ...job.on, job_type: job.jobType, execution: job.execution }));
@@ -84,10 +113,9 @@ export async function runItemJob(step: StepContext): Promise<Final> {
   });
 }
 
-function startedAfter(instance: unknown, after: string): instance is JsonObject {
-  if (!isObject(instance)) return false;
+function startOf(instance: JsonObject): number {
   const start = instance[settings.start_member];
-  return typeof start === "string" && Date.parse(start + settings.utc_suffix) >= Date.parse(after);
+  return typeof start === "string" ? Date.parse(start + settings.utc_suffix) : Number.NaN;
 }
 
 export async function settleJob(step: StepContext, ends: Ends): Promise<Final | Resume> {
@@ -101,11 +129,18 @@ export async function settleJob(step: StepContext, ends: Ends): Promise<Final | 
       const operation = operationFor(operations.job_instances, false);
       const answer = await read(call, operation, slotValues(operation, job.on));
       if (!answer.ok) return uncertain(ends.unknown);
-      const found = (await list(answer)).filter((instance) => startedAfter(instance, after));
-      if (found.length !== 1) return found.length ? uncertain(ends.unknown) : ends.unseen({});
+      const sent = Date.parse(after);
+      const listed = (await list(answer)).filter(isObject);
+      const found = listed.filter((instance) => startOf(instance) >= sent);
+      const unclear = listed.filter((instance) => {
+        const start = startOf(instance);
+        return Number.isNaN(start) || (start < sent && start >= sent - settings.start_tolerance_ms);
+      });
+      if (found.length !== 1 || unclear.length) return found.length || unclear.length ? uncertain(ends.unknown) : ends.unseen({});
       id = String(found[0]![settings.id_member]);
     }
     const known = id;
-    return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => awaitJob(resumed, again, job.on, known)) };
+    const adopted = handle.adopted === true;
+    return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => awaitJob(resumed, again, job.on, known, adopted)) };
   });
 }

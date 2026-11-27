@@ -52,6 +52,25 @@ async function runtime(calls, options = {}) {
   return { ...api, close: async () => { await close(); await rm(downloads, { recursive: true, force: true }); } };
 }
 
+test("every live operation of the corpus loads its contract and its form", async (t) => {
+  const api = await runtime([]);
+  t.after(() => api.close());
+  const signal = new AbortController().signal;
+  const index = JSON.parse(await readFile(join(corpusRoot, "index.json"), "utf8")).ids;
+  const refused = [];
+  let loaded = 0;
+  for (const [plane, entries] of Object.entries(index)) {
+    for (const [id, entry] of Object.entries(entries)) {
+      if (entry.retired !== undefined) continue;
+      const form = await operationHandlers.operation_form(api, { id: `${plane}/${id}` }, signal);
+      if (form.error === undefined) loaded += 1;
+      else refused.push(`${plane}/${id} ${form.error.code}`);
+    }
+  }
+  assert.deepEqual(refused, []);
+  assert.ok(loaded > 0);
+});
+
 const moveGoal = { operations: ["fabric/347"], need: { said: "move every report in workspace ABC into the Archive folder" } };
 const moveAnswers = {
   "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },

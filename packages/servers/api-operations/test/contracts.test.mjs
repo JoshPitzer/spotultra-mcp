@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
+import { enclosingAddress } from "../dist/src/planning/build.js";
 import { contractsConfig, executionConfig, heldBody, requestDescriptorAt, requiredWrapperResolves, responsesConfig, sourcesConfig } from "@spotultra/server-core";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -266,9 +267,36 @@ test("a member group must name sibling body members, at least two, with a known 
     assert.equal(reply.reason, checks.member_group_unresolved);
     assert.equal(reply.path, path);
   }
-  for (const groups of [[{ members: ["definition"], choose: "exactly_one" }], [{ members: ["definition", "payload"], choose: "any" }], [{ members: ["definition", "definition"], choose: "exactly_one" }], [{ members: ["definition", "payload"] }], []]) {
-    assert.equal((await refused(groups)).code, "operation_contract_invalid");
+  for (const [groups, reason, path] of [
+    [[{ members: ["definition"], choose: "exactly_one" }], checks.member_group_members_too_few, "members"],
+    [[{ members: ["definition", "payload"], choose: "any" }], checks.member_group_choose_unknown, "definition"],
+    [[{ members: ["definition", "payload"] }], checks.member_group_choose_unknown, "definition"],
+    [[{ members: ["definition", "definition"], choose: "exactly_one" }], checks.member_group_member_repeated, "definition"],
+    [[{ members: ["definition", "payload"], choose: "exactly_one", when: "always" }], checks.member_group_key_unknown, "when"],
+    [[], checks.member_groups_malformed, "member_groups"],
+  ]) {
+    const reply = await refused(groups);
+    assert.deepEqual([reply.code, reply.reason, reply.path], ["operation_contract_invalid", reason, path]);
   }
+});
+
+test("a member group may not hold a member the contract requires whenever its parent is present", async (t) => {
+  const refused = async (document) => JSON.parse((await (await runtimeFor(t, await corpus(t, document))).executor.form({ plane: "fabric", id: "70" })).text);
+  const required = await refused(grouped([{ members: ["displayName", "definition"], choose: "exactly_one" }]));
+  assert.deepEqual([required.code, required.reason, required.path], ["operation_contract_invalid", checks.member_group_member_required, "displayName"]);
+  const wrapped = grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]);
+  wrapped.body.required_wrappers.push({ path: "payload", when: "always" });
+  const wrapper = await refused(wrapped);
+  assert.deepEqual([wrapper.code, wrapper.reason, wrapper.path], ["operation_contract_invalid", checks.member_group_member_required, "payload"]);
+});
+
+test("a request with no body at all sends none of a top-level member group, and is refused when the body is optional", async (t) => {
+  const document = grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]);
+  document.body.required = false;
+  const runtime = await runtimeFor(t, await corpus(t, document));
+  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  assert.deepEqual((await compose({})).violations.map((violation) => `${violation.path} ${violation.code} ${violation.members.join(",")}`), ["definition member_group_missing definition,payload", "payload member_group_missing definition,payload"]);
+  assert.deepEqual((await compose({ "body:displayName": "Sales", "body:definition.parts": [{ path: "a" }] })).request.body, { displayName: "Sales", definition: { parts: [{ path: "a" }] } });
 });
 
 function writeContract(operation, body) {
@@ -628,4 +656,11 @@ test("a refused call names the delegated scopes Microsoft documents for the oper
   assert.equal(read.required_scopes, undefined);
   const unstated = await bodyReply(t, paged, () => new Response(null, { status: 403 }));
   assert.equal(unstated.required_scopes, undefined);
+});
+
+test("a required group's enclosing object ends after the last separator, whatever the separator's length", () => {
+  assert.equal(enclosingAddress("body:a.b", "."), "body:a.");
+  assert.equal(enclosingAddress("body:a", "."), "");
+  assert.equal(enclosingAddress("body:a::b::c", "::"), "body:a::b::");
+  assert.equal(enclosingAddress("body:a", "::"), "");
 });
