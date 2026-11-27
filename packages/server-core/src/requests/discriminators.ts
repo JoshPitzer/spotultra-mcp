@@ -163,6 +163,18 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
   }
 }
 
+export function validateMemberGroups(contract: LoadedOperationContract, body: unknown, violations: RequestViolation[]): void {
+  for (const group of contract.memberGroups ?? []) {
+    const leaves = group.members.map((member) => ({ member, leaf: member.split(MEMBER_SEPARATOR).at(-1)! }));
+    for (const parent of containers(body, group.members[0]!)) {
+      const present = leaves.filter(({ leaf }) => readOwnDataValue(parent, leaf).present);
+      if (present.length === 1) continue;
+      const code = present.length === 0 ? codes.member_group_missing : codes.members_exclusive;
+      for (const { member } of present.length === 0 ? leaves : present) violations.push({ key: address(LOCATIONS.body, member), path: member, code, members: group.members });
+    }
+  }
+}
+
 export function validateWrappers(contract: LoadedOperationContract, body: unknown, violations: RequestViolation[]): void {
   for (const wrapper of contract.requiredWrappers ?? []) {
     const key = address(LOCATIONS.body, wrapper.path);

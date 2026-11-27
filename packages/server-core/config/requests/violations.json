@@ -9,7 +9,9 @@
     "credential_refused": "credential_refused",
     "secret_refused": "secret_refused",
     "sql_token_condition": "sql_token_condition",
-    "sql_token_placeholder": "sql_token_placeholder"
+    "sql_token_placeholder": "sql_token_placeholder",
+    "members_exclusive": "members_exclusive",
+    "member_group_missing": "member_group_missing"
   },
   "bounds": {
     "not_values": "not_values",

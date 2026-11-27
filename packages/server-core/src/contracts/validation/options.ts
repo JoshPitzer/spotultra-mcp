@@ -25,6 +25,7 @@ export interface ContractLimits {
   readonly maxDiscriminatorBranches: number;
   readonly maxBranchMembers: number;
   readonly maxRequiredWrappers: number;
+  readonly maxMemberGroups: number;
   readonly maxNullableContainers: number;
   readonly maxVariants: number;
   readonly maxHeaderNameBytes: number;

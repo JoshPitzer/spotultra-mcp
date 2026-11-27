@@ -9,6 +9,7 @@
     "discriminator_branches_too_few": "The discriminator has fewer branches than the minimum.",
     "discriminator_scope_unresolved": "The discriminator's scope does not name a discriminator declared before it in the same list, at the same array level or an enclosing one, or names a value that discriminator has no branch for.",
     "member_name_repeated": "The same response member name is declared more than once.",
-    "required_wrapper_unresolved": "A required wrapper path does not resolve to a body member."
+    "required_wrapper_unresolved": "A required wrapper path does not resolve to a body member.",
+    "member_group_unresolved": "A member group names a path that does not resolve to one body member, or members that do not share one parent object."
   }
 }

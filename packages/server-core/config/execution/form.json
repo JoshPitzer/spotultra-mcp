@@ -1,0 +1,7 @@
+{
+  "member_groups": {
+    "says": {
+      "exactly_one": "Send exactly one of these members: the request is refused before anything is sent when it has none of them, or more than one."
+    }
+  }
+}

@@ -384,7 +384,7 @@ class Execution {
     if (!violations.length) return interleave(texts.compose_code, [String(error[errorMembers.code] ?? texts.no_code)]);
     return violations.slice(0, limits.max_values_seen).map((violation) => {
       const known = says[String(violation.code)];
-      const bound = typeof violation.bound === "string" ? bounds[violation.bound] ?? violation.bound : "";
+      const bound = typeof violation.bound === "string" ? bounds[violation.bound] ?? violation.bound : Array.isArray(violation.members) ? violation.members.map(String).join(texts.list_separator) : "";
       const input = String(violation.path ?? violation.key ?? "");
       return known === undefined ? interleave(says.other!, [input, String(violation.code)]) : interleave(known, [input, bound]);
     }).join(texts.sentence_separator);
