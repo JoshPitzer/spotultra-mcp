@@ -1,12 +1,5 @@
 {
   "redacted": "[redacted]",
-  "rules": {
-    "names": "A member is a credential, and its whole value is redacted, when its name, read in any casing and with separators removed, contains one of words.contains_always or equals one of words.exact_always. A member whose name contains one of words.contains_shaped or equals one of words.exact_shaped is a credential when its value is text with the secret shape (fragments.shape). A name whose last segment (split at separators and lower-to-upper case changes) is one of descriptor_segments describes a credential instead of holding one, such as tokenCount, keyColumn, credentialType or secretName, and is kept.",
-    "headers": "Every value of a header named in words.headers (Authorization, Proxy-Authorization) is redacted in text: after a scheme in words.schemes always, without a scheme when it looks doubtful (fragments.doubtful). Every value of a header named in words.cookies (Cookie, Set-Cookie) that holds a name=value pair is redacted to the end of its line.",
-    "presented": "The word after a scheme in words.presented (Basic, Bearer) is redacted wherever it appears in text when it looks doubtful, so an ordinary word after them, as in Basic authentication or Bearer token, keeps its reason.",
-    "text": "In text, a name the names rule calls a credential is read the same way: with = its value is redacted up to ; & a quote or the line end; with : only when the value looks doubtful, so ordinary sentences such as password: required keep their reason; a quoted value up to its closing quote, or to the end of text that was cut. A shaped name's value is redacted when it has the secret shape. A JWT is redacted anywhere. Text that parses as JSON is redacted as JSON, member by member.",
-    "doubt": "A doubtful value holds a digit, one of the symbols in fragments.doubtful, or an upper-case letter after its first character. A value that reads as an ordinary word is kept; any other value after a credential name, header or scheme is redacted."
-  },
   "words": {
     "contains_always": [
       "password",
@@ -30,22 +23,32 @@
       "sharedaccesskey",
       "subscriptionkey",
       "privatekey",
-      "primarykey",
-      "secondarykey",
       "signingkey",
       "sharedaccesssignature",
       "connectionstring",
-      "assertion"
+      "assertion",
+      "passcode",
+      "connstr"
     ],
     "exact_always": [
       "pwd",
       "sig",
       "token",
-      "auth"
+      "auth",
+      "pin",
+      "otp",
+      "pat",
+      "jwt",
+      "sas",
+      "pfx",
+      "dsn"
     ],
     "contains_shaped": [
       "token",
-      "key"
+      "key",
+      "signature",
+      "certificate",
+      "session"
     ],
     "exact_shaped": [
       "code"
@@ -154,7 +157,7 @@
       "flags": "gu"
     },
     {
-      "source": "(?<kept>{presented}\\s+)(?<value>{doubtful}[A-Za-z0-9._~+/-]+=*)(?![A-Za-z0-9_\"=])",
+      "source": "(?<kept>{presented}(?:\\s+|:\\s*))(?<value>{doubtful}[A-Za-z0-9._~+/-]+=*)(?![A-Za-z0-9_\"=])",
       "flags": "gu"
     },
     {
@@ -174,11 +177,11 @@
       "flags": "gu"
     },
     {
-      "source": "(?<kept>(?<name>{always})\\s*=\\s*)(?!\\\\?[\"'])(?!(?:{schemes})\\s)(?<value>[^;&\\r\\n\"'\\\\]+)",
+      "source": "(?<kept>(?<name>{always})(?:\\s*=\\s*|%3[dD]))(?!\\\\?[\"'])(?!(?:{schemes})\\s)(?<value>[^;&\\r\\n\"'\\\\]+)",
       "flags": "gu"
     },
     {
-      "source": "(?<kept>(?<name>{shaped})\\s*=\\s*)(?<value>{shape})",
+      "source": "(?<kept>(?<name>{shaped})(?:\\s*=\\s*|%3[dD]))(?<value>{shape})",
       "flags": "gu"
     },
     {
@@ -187,6 +190,18 @@
     },
     {
       "source": "(?<kept>(?<name>{shaped})\\s*:\\s*)(?<value>{shape})",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>[A-Za-z][A-Za-z0-9+.-]*://[^\\s:/@]+:)(?<value>[^\\s@/]+)(?=@)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?=-)(?<name>{always})\\s+)(?<value>[^\\s\"'-][^\\s\"']*)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s+[iI][sS]\\s+)(?<value>{doubtful}[^\\s\"',;]+)",
       "flags": "gu"
     }
   ],
@@ -201,5 +216,16 @@
   "messages": {
     "saved": "This diagnostic was shortened to fit the reply limit. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest.",
     "unsaved": "This diagnostic was shortened to fit the reply limit, and the complete diagnostic could not be saved. Repeat the read that produced it only if the operation is safe to repeat."
+  },
+  "pairs": {
+    "names": [
+      "name",
+      "key"
+    ],
+    "value": "value"
+  },
+  "ordinary_value": {
+    "source": "^(?:required|missing|null|none|empty|undefined|true|false|invalid|expired|unknown|[1-5][0-9]{2})$",
+    "flags": "iu"
   }
 }
