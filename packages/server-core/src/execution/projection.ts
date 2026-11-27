@@ -1,7 +1,7 @@
 import { contractsConfig } from "../contracts/config.js";
 import { isBinaryRoot, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
 import { responsesConfig } from "../responses/config.js";
-import { normalizeResponseMatch, projectOperationResponse, statusDiagnostic } from "../responses/index.js";
+import { normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type ProjectionResult } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
@@ -104,12 +104,7 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
   }
   const match = policy.match === undefined ? undefined : normalizeResponseMatch(contract, policy.match, enums, input.limits.projection);
   if (match !== undefined && "refused" in match) throw new OperationExecutorError(refusals.invalid_projection_request, { reason: match.refused });
-  const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
-    limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0,
-    ...(match === undefined ? {} : { match }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
-  });
-  if (result.outcome === "refused") throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
-  return {
+  const reply = (result: Exclude<ProjectionResult, { readonly outcome: "refused" }>): Readonly<Record<string, unknown>> => ({
     data: "data" in result ? result.data : null,
     ...(Object.keys(headers).length ? { headers } : {}),
     ...(absent.length ? { headers_not_sent: absent } : {}),
@@ -118,7 +113,13 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
     projection_outcome: result.outcome,
     ...("credentialMaterialWithheld" in result ? { credential_material_withheld: result.credentialMaterialWithheld } : {}),
     ...("match" in result && result.match ? { match_outcome: result.match.matchOutcome, scanned_items: result.match.scannedItems, scan_complete: result.match.scanComplete, stop_reason: result.match.stopReason } : {}),
-  };
+  });
+  const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
+    limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0, frame: reply,
+    ...(match === undefined ? {} : { match }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
+  });
+  if (result.outcome === "refused") throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
+  return reply(result);
 }
 
 export function isBinaryResponse(contract: LoadedOperationContract, status: number): boolean {
