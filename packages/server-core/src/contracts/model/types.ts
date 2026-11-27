@@ -282,6 +282,11 @@ export interface RequiredWrapper {
   readonly when: "always" | "parent_present";
 }
 
+export interface MemberGroup {
+  readonly members: readonly string[];
+  readonly choose: "exactly_one";
+}
+
 export interface ResponseVariant {
   readonly headers?: readonly ResponseMember[];
   readonly wireFormat?: string;
@@ -340,6 +345,7 @@ export interface LoadedOperationContract {
   readonly absentResponses?: readonly AbsentResponse[];
   readonly requestDiscriminators?: readonly DiscriminatorDefinition[];
   readonly requiredWrappers?: readonly RequiredWrapper[];
+  readonly memberGroups?: readonly MemberGroup[];
   readonly concurrency?: EtagConcurrencyPolicy | null;
   readonly selectablePaths: readonly string[];
   readonly unsupportedCredentialInputs?: readonly UnsupportedCredentialInput[];

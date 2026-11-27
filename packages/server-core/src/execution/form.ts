@@ -62,6 +62,7 @@ export async function operationForm(input: OperationExecutorInput, operation: Re
     operation_sha256: operation.entry.contract_sha256, method: operation.contract.method, effect: operation.entry.effect,
     execution_identity: operation.contract.executionIdentity, ...secretInputsNotice(secretInputs(operation.contract)), slots,
     required_wrappers: (operation.contract.requiredWrappers ?? []).map((wrapper) => ({ path: wrapper.path, when: wrapper.when })),
+    ...(operation.contract.memberGroups === undefined ? {} : { member_groups: operation.contract.memberGroups.map((group) => ({ members: group.members, choose: group.choose, says: executionConfig.form.member_groups.says[group.choose] })) }),
     selectable_response_paths: operation.contract.selectablePaths,
     response_variants: operation.contract.responseVariants.map((variant) => ({ status: variant.status, lifecycle: variant.lifecycle, selectable_paths: variant.selectablePaths, headers: variant.headers ?? [] })),
     file_downloads: downloadDeclarations(operation), instructions: members,

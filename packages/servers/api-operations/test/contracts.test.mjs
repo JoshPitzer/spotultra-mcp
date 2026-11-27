@@ -143,7 +143,8 @@ test("a required wrapper resolves through flattened member names at any depth", 
   assert.equal(requiredWrapperResolves(flat, "creationPayload.scope"), true);
   assert.equal(requiredWrapperResolves(flat, "creationPayload"), true);
   assert.equal(requiredWrapperResolves(flat, "creationPayload.other"), false);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type"), false);
+  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type"), true);
+  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type.kind"), false);
   const nested = [{ name: "a", type: "object", members: [{ name: "b.c", type: "string" }] }];
   assert.equal(requiredWrapperResolves(nested, "a.b"), true);
   assert.equal(requiredWrapperResolves(nested, "a.d"), false);
@@ -170,6 +171,72 @@ test("a discriminator is required only when its parent object is present or requ
   assert.deepEqual((await compose(optional, { "body:displayName": "Sales", "body:payload.reference.kind": "ById", "body:payload.reference.itemId": "i-1" })).request.body, { displayName: "Sales", payload: { reference: { kind: "ById", itemId: "i-1" } } });
   const always = await runtimeFor(t, await corpus(t, wrapped("always")));
   assert.ok((await compose(always, { "body:displayName": "Sales" })).violations.some((violation) => violation.path === "payload.reference.kind" && violation.code === "missing_required"));
+});
+
+test("a required wrapper on a scalar requires it in each object that is present, and not where the object is absent", async (t) => {
+  const contract = wrapped("parent_present");
+  contract.body.members.push({ name: "scale.enabled", type: "boolean", required: false }, { name: "scale.minimum", type: "integer", required: false }, { name: "links", type: "array", required: false, items: { type: "object", members: [{ name: "name", type: "string", required: true }, { name: "target.itemId", type: "string", required: false }, { name: "target.path", type: "string", required: false }] } });
+  contract.body.required_wrappers.push({ path: "scale.enabled", when: "parent_present" }, { path: "scale.minimum", when: "parent_present" }, { path: "links[].target.itemId", when: "parent_present" });
+  const runtime = await runtimeFor(t, await corpus(t, contract));
+  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const refused = async (values) => (await compose(values)).violations?.map((violation) => `${violation.path} ${violation.code}`);
+  assert.deepEqual((await compose({ "body:displayName": "Sales" })).request.body, { displayName: "Sales" });
+  assert.deepEqual((await compose({ "body:displayName": "Sales", "body:scale.enabled": true, "body:scale.minimum": 1 })).request.body, { displayName: "Sales", scale: { enabled: true, minimum: 1 } });
+  assert.deepEqual(await refused({ "body:displayName": "Sales", "body:scale.enabled": true }), ["scale.minimum missing_required"]);
+  const link = { name: "a", target: { itemId: "i-1", path: "p" } };
+  assert.deepEqual((await compose({ "body:displayName": "Sales", "body:links": [link, { name: "b" }] })).request.body.links, [link, { name: "b" }]);
+  assert.deepEqual(await refused({ "body:displayName": "Sales", "body:links": [link, { name: "b", target: { path: "p" } }] }), ["links[].target.itemId missing_required"]);
+});
+
+test("a required wrapper that resolves to no member, or to more than one, is still refused at load", async (t) => {
+  const refused = async (document) => JSON.parse((await (await runtimeFor(t, await corpus(t, document))).executor.form({ plane: "fabric", id: "70" })).text);
+  const missing = wrapped("parent_present");
+  missing.body.required_wrappers = [{ path: "payload.reference.name", when: "parent_present" }];
+  const reply = await refused(missing);
+  assert.equal(reply.code, "operation_contract_invalid");
+  assert.equal(reply.reason, checks.required_wrapper_unresolved);
+  assert.equal(reply.path, "payload.reference.name");
+  const twice = [{ name: "a.b", type: "string" }, { name: "a", type: "object", members: [{ name: "b", type: "string" }] }];
+  assert.equal(requiredWrapperResolves(twice, "a.b"), false);
+  assert.equal(requiredWrapperResolves(twice, "a.c"), false);
+});
+
+function grouped(groups) {
+  const contract = wrapped("parent_present");
+  contract.body.members.push({ name: "definition.format", type: "string", required: false }, { name: "definition.parts", type: "array", required: false, items: { type: "object", members: [{ name: "path", type: "string", required: true }] } });
+  contract.body.required_wrappers.push({ path: "definition.parts", when: "parent_present" });
+  contract.body.member_groups = groups;
+  return contract;
+}
+
+test("a member group lets a request send exactly one of its members, checks the one sent, and the form states the rule", async (t) => {
+  const root = await corpus(t, grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]));
+  await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
+  const runtime = await runtimeFor(t, root);
+  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const refused = async (values) => (await compose(values)).violations?.map((violation) => `${violation.path} ${violation.code} ${(violation.members ?? []).join(",")}`);
+  const definition = { "body:definition.parts": [{ path: "a" }] };
+  const reference = { "body:payload.reference.kind": "ById", "body:payload.reference.itemId": "i-1" };
+  assert.deepEqual((await compose({ "body:displayName": "Sales", ...definition })).request.body, { displayName: "Sales", definition: { parts: [{ path: "a" }] } });
+  assert.deepEqual((await compose({ "body:displayName": "Sales", ...reference })).request.body, { displayName: "Sales", payload: { reference: { kind: "ById", itemId: "i-1" } } });
+  assert.deepEqual(await refused({ "body:displayName": "Sales", ...definition, ...reference }), ["definition members_exclusive definition,payload", "payload members_exclusive definition,payload"]);
+  assert.deepEqual(await refused({ "body:displayName": "Sales" }), ["definition member_group_missing definition,payload", "payload member_group_missing definition,payload"]);
+  assert.deepEqual(await refused({ "body:displayName": "Sales", "body:definition.format": "PBIR" }), ["definition.parts missing_required "]);
+  const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
+  assert.deepEqual(form.member_groups, [{ members: ["definition", "payload"], choose: "exactly_one", says: executionConfig.form.member_groups.says.exactly_one }]);
+});
+
+test("a member group must name sibling body members, at least two, with a known choice", async (t) => {
+  const refused = async (groups) => JSON.parse((await (await runtimeFor(t, await corpus(t, grouped(groups)))).executor.form({ plane: "fabric", id: "70" })).text);
+  for (const [groups, path] of [[[{ members: ["definition", "other"], choose: "exactly_one" }], "other"], [[{ members: ["definition", "payload.reference"], choose: "exactly_one" }], "payload.reference"], [[{ members: ["definition.parts[]", "definition.format"], choose: "exactly_one" }], "definition.parts[]"]]) {
+    const reply = await refused(groups);
+    assert.equal(reply.code, "operation_contract_invalid");
+    assert.equal(reply.reason, checks.member_group_unresolved);
+    assert.equal(reply.path, path);
+  }
+  for (const groups of [[{ members: ["definition"], choose: "exactly_one" }], [{ members: ["definition", "payload"], choose: "any" }], [{ members: ["definition", "definition"], choose: "exactly_one" }], [{ members: ["definition", "payload"] }], []]) {
+    assert.equal((await refused(groups)).code, "operation_contract_invalid");
+  }
 });
 
 function writeContract(operation, body) {

@@ -1,4 +1,4 @@
-import type { DiscriminatorDefinition, EtagConcurrencyPolicy, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseLifecycle, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
+import type { DiscriminatorDefinition, EtagConcurrencyPolicy, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseLifecycle, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
 import { BODY_PREFIX, BODY_ROOT, LOCATIONS, RESPONSE_PREFIX, RESPONSE_ROOT, address, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
 import { contractsConfig } from "../config.js";
 import { TYPES } from "../schema/vocabulary.js";
@@ -114,6 +114,7 @@ export function validateCredentialControls(
   responseVariants: readonly ResponseVariant[],
   requestDiscriminators: readonly DiscriminatorDefinition[],
   requiredWrappers: readonly RequiredWrapper[],
+  memberGroups: readonly MemberGroup[],
   concurrency: EtagConcurrencyPolicy | null,
 ): void {
   for (const definition of requestDiscriminators) {
@@ -123,6 +124,11 @@ export function validateCredentialControls(
   }
   for (const wrapper of requiredWrappers) {
     if (credentialPathContains(requestCredentialPaths, address(LOCATIONS.body, wrapper.path))) {
+      fail();
+    }
+  }
+  for (const member of memberGroups.flatMap((group) => group.members)) {
+    if (credentialPathContains(requestCredentialPaths, address(LOCATIONS.body, member))) {
       fail();
     }
   }

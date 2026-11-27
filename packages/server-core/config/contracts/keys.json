@@ -93,6 +93,8 @@
   "recursive": "recursive",
   "required": "required",
   "required_wrappers": "required_wrappers",
+  "member_groups": "member_groups",
+  "choose": "choose",
   "response": "response",
   "result": "result",
   "result_collection": "result_collection",

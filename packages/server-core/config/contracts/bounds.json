@@ -4,6 +4,7 @@
     "root_members": 2,
     "discriminator_member_types": 3
   },
+  "minimum_group_members": 2,
   "minimum_branches": {
     "derived_request": 1,
     "otherwise": 1

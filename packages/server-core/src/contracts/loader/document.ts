@@ -2,13 +2,13 @@ import { shared } from "../../shared/config.js";
 import { contractsConfig } from "../config.js";
 import { loadConcurrency } from "../controls/concurrency.js";
 import { compileRequestCredentialPaths, compileSqlTokenFields, sqlTokenPaths, validateCredentialControls } from "../controls/credentials.js";
-import { loadDiscriminators, loadRequiredWrappers, validateSchema3RequestControls } from "../controls/discriminators.js";
+import { loadDiscriminators, loadMemberGroups, loadRequiredWrappers, validateSchema3RequestControls } from "../controls/discriminators.js";
 import { validateSchema3RequestIdentity } from "../controls/identity.js";
 import { loadRequestBodySection } from "../descriptors/body.js";
 import { loadRequestSection } from "../descriptors/request.js";
 import { validatePostReadPaginationTargets } from "../lifecycle/pagination-targets.js";
 import { freezeSourceDocument } from "./source.js";
-import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
+import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
 import { ARRAY_SUFFIX, LOCATIONS, address, memberPrefix } from "../../shared/addresses.js";
 import { CLOSED_KEYS, EXECUTION_IDENTITIES, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
@@ -159,6 +159,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
 
   let requestDiscriminators: readonly DiscriminatorDefinition[] = Object.freeze([]);
   let requiredWrappers: readonly RequiredWrapper[] = Object.freeze([]);
+  let memberGroups: readonly MemberGroup[] = Object.freeze([]);
   if (bodyRaw.present && isPlainJsonObject(bodyRaw.value)) {
     const discriminatorsRaw = readOwnDataValue(bodyRaw.value, KEYS.discriminators);
     if (discriminatorsRaw.present) {
@@ -168,9 +169,13 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     if (wrappersRaw.present) {
       requiredWrappers = loadRequiredWrappers(wrappersRaw.value);
     }
+    const groupsRaw = readOwnDataValue(bodyRaw.value, KEYS.member_groups);
+    if (groupsRaw.present) {
+      memberGroups = loadMemberGroups(groupsRaw.value);
+    }
   }
   validateSchema3RequestIdentity(path, pathParameters, queryParameters);
-  validateSchema3RequestControls(body, requestDiscriminators, requiredWrappers);
+  validateSchema3RequestControls(body, requestDiscriminators, requiredWrappers, memberGroups);
   if (explicitRead && responseVariants.some((variant) => variant.pagination !== undefined)) {
     validatePostReadPaginationTargets(responseVariants, queryParameters, body, requestDiscriminators, requiredWrappers);
   }
@@ -206,6 +211,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     responseVariants,
     requestDiscriminators,
     requiredWrappers,
+    memberGroups,
     concurrency,
   );
 
@@ -227,6 +233,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     ...(absentResponses.length === 0 ? {} : { absentResponses }),
     requestDiscriminators,
     requiredWrappers,
+    ...(memberGroups.length === 0 ? {} : { memberGroups }),
     concurrency,
     selectablePaths,
     ...(requestCredentialPaths.unsupported.length === 0 ? {} : { unsupportedCredentialInputs: requestCredentialPaths.unsupported }),
