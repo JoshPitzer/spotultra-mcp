@@ -33,6 +33,14 @@
       "then",
       "else"
     ],
+    "dependent_keywords": [
+      "dependentSchemas",
+      "dependentRequired",
+      "dependencies"
+    ],
+    "name_rule_keywords": [
+      "propertyNames"
+    ],
     "passing_parameter": "passingSchemas",
     "member_parameters": [
       "missingProperty"
@@ -67,7 +75,8 @@
       "several": "The supplied members match more than one accepted form. Keep the members of one form only.",
       "undeclared": "A member the schema does not declare here was supplied; its name is not repeated. members lists the names the schema declares here.",
       "undeclared_path": "A * in path stands for a member name the schema does not declare; supplied names are never repeated.",
-      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here."
+      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here.",
+      "cut": "The list is cut; violations_omitted counts the failures not listed. Correct those listed and call again to see the rest."
     }
   }
 }

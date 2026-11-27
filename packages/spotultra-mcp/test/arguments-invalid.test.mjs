@@ -259,3 +259,13 @@ test("operation_plan names a set's declared member inside its oneOf forms and ma
   free(reply, hidden, "zk_live");
   assert.equal(calls.length, 0);
 });
+
+test("a name the schema declares only through propertyNames is named, and another name beside it is not", async (t) => {
+  const plain = { name: "synthetic_named", inputSchema: { type: "object", properties: { names: { type: "object", propertyNames: { enum: ["alpha"] }, additionalProperties: { type: "integer" } } } } };
+  const { send } = await publicGateway(t, [plain], plain.name);
+  const reply = await send({ names: { alpha: "x" } });
+  assert.deepEqual(rejected(reply, plain.name).map((entry) => [entry.path, entry.rule]), [["/names/alpha", "type"]]);
+  const other = await send({ names: { [hidden]: "x" } });
+  assert.ok(rejected(other, plain.name).every((entry) => entry.path.startsWith("/names") && !entry.path.includes("zk_")));
+  free(other, hidden, "zk_live");
+});

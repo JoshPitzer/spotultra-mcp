@@ -557,3 +557,23 @@ test("a selected discovery failure leaves offline discovery available", async ()
   assert.equal(requests.lists.length, 1);
   assert.equal(requests.calls.length, 0);
 });
+
+test("a large invalid input is refused quickly, with the report cut at the configured number and the rest counted", async () => {
+  const toolsConfig = JSON.parse(await readFile(new URL("../config/routing/tools.json", import.meta.url), "utf8")).argument_diagnostics;
+  const listTool = { ...cases.tool, inputSchema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } } } };
+  const { gateway, requests } = fixture({ tools: [listTool] });
+  const description = await gateway.execute(descriptionRequest());
+  const count = Math.floor(runtime.gateway_limits.input_max_bytes / 4);
+  const started = performance.now();
+  const refused = await gateway.execute(callRequest(description, { items: Array(count).fill(1) })).then(() => undefined, (error) => error);
+  const elapsed = performance.now() - started;
+  assert.ok(refused instanceof GatewayError);
+  assert.equal(refused.code, "arguments_invalid");
+  const details = refused.details;
+  assert.equal(details.violations.length, toolsConfig.max_violations);
+  assert.equal(details.violations_omitted, count - toolsConfig.max_violations);
+  assert.equal(details.violations_note, toolsConfig.notes.cut);
+  assert.deepEqual(details.violations.slice(0, 2).map((entry) => [entry.path, entry.rule]), [["/items/0", "type"], ["/items/1", "type"]]);
+  assert.ok(elapsed < 10000, `${count} invalid items took ${Math.round(elapsed)} ms`);
+  assert.equal(requests.calls.length, 0);
+});

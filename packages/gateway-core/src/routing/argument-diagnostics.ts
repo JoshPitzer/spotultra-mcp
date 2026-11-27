@@ -53,7 +53,14 @@ function resolved(root: JsonObject, node: unknown): JsonObject | undefined {
   return isObject(current) ? current as JsonObject : undefined;
 }
 
+const variantCache = new WeakMap<object, readonly JsonObject[]>();
+const nameCache = new WeakMap<object, ReadonlySet<string>>();
+const patternCache = new Map<string, RegExp>();
+
 function variants(root: JsonObject, schema: unknown): readonly JsonObject[] {
+  if (!isObject(schema)) return [];
+  const cached = variantCache.get(schema);
+  if (cached !== undefined) return cached;
   const found: JsonObject[] = [];
   const visit = (node: unknown): void => {
     const current = resolved(root, node);
@@ -64,8 +71,13 @@ function variants(root: JsonObject, schema: unknown): readonly JsonObject[] {
       if (Array.isArray(part)) part.forEach(visit);
       else visit(part);
     }
+    for (const keyword of settings.dependent_keywords) {
+      const map = current[keyword];
+      if (isObject(map)) Object.values(map).filter(isObject).forEach(visit);
+    }
   };
   visit(schema);
+  variantCache.set(schema, found);
   return found;
 }
 
@@ -73,12 +85,31 @@ function own(container: unknown, name: string): unknown {
   return isObject(container) && Object.hasOwn(container, name) ? container[name] : undefined;
 }
 
-function declaredNames(root: JsonObject, schema: unknown): string[] {
-  const names = variants(root, schema).flatMap((node) => [
+function texts(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : typeof value === "string" ? [value] : [];
+}
+
+function declaredNames(root: JsonObject, schema: unknown): ReadonlySet<string> {
+  if (!isObject(schema)) return new Set();
+  const cached = nameCache.get(schema);
+  if (cached !== undefined) return cached;
+  const names = new Set(variants(root, schema).flatMap((node) => [
     ...(isObject(node.properties) ? Object.keys(node.properties) : []),
-    ...(Array.isArray(node.required) ? node.required.filter((name): name is string => typeof name === "string") : []),
-  ]);
-  return [...new Set(names)];
+    ...texts(node.required),
+    ...settings.dependent_keywords.flatMap((keyword) => isObject(node[keyword]) ? Object.entries(node[keyword]).flatMap(([name, value]) => [name, ...texts(value)]) : []),
+    ...settings.name_rule_keywords.flatMap((keyword) => {
+      const rule = resolved(root, node[keyword]);
+      return rule === undefined ? [] : [...texts(rule.enum), ...texts(rule.const)];
+    }),
+  ]));
+  nameCache.set(schema, names);
+  return names;
+}
+
+function matchesPattern(source: string, segment: string): boolean {
+  const known = patternCache.get(source) ?? new RegExp(source, settings.pattern_flags);
+  patternCache.set(source, known);
+  return known.test(segment);
 }
 
 function child(root: JsonObject, schema: JsonObject | undefined, data: unknown, segment: string): { readonly schema: JsonObject | undefined; readonly declared: boolean } {
@@ -90,9 +121,9 @@ function child(root: JsonObject, schema: JsonObject | undefined, data: unknown, 
   }
   const property = nodes.map((node) => own(node.properties, segment)).find(isObject);
   const patterned = nodes.flatMap((node) => isObject(node.patternProperties) ? Object.entries(node.patternProperties) : [])
-    .find(([source]) => new RegExp(source, settings.pattern_flags).test(segment))?.[1];
+    .find(([source]) => matchesPattern(source, segment))?.[1];
   const additional = nodes.map((node) => node.additionalProperties).find(isObject);
-  return { schema: resolved(root, property ?? patterned ?? additional), declared: declaredNames(root, schema).includes(segment) };
+  return { schema: resolved(root, property ?? patterned ?? additional), declared: declaredNames(root, schema).has(segment) };
 }
 
 function locate(root: JsonObject, input: JsonObject, instancePath: string): Located {
@@ -110,13 +141,32 @@ function locate(root: JsonObject, input: JsonObject, instancePath: string): Loca
   return located;
 }
 
-function within(error: ErrorObject, owner: ErrorObject): boolean {
-  return error !== owner && alternatives.has(owner.keyword) && error.schemaPath.startsWith(owner.schemaPath + pointer.separator);
+interface ErrorNode {
+  readonly error: ErrorObject;
+  readonly children: readonly ErrorNode[];
 }
 
-function violation(error: ErrorObject, errors: readonly ErrorObject[], root: JsonObject, input: JsonObject): JsonObject {
-  const located = locate(root, input, error.instancePath);
-  const member = settings.member_parameters.map((name) => error.params[name]).find((value) => typeof value === "string") as string | undefined;
+function within(error: ErrorObject, owner: ErrorObject): boolean {
+  return error.schemaPath.startsWith(owner.schemaPath + pointer.separator) && error.instancePath.startsWith(owner.instancePath);
+}
+
+function grouped(errors: readonly ErrorObject[]): readonly ErrorNode[] {
+  const stack: ErrorNode[] = [];
+  for (const error of errors) {
+    const owned: ErrorNode[] = [];
+    if (alternatives.has(error.keyword)) while (stack.length > 0 && within(stack.at(-1)!.error, error)) owned.push(stack.pop()!);
+    stack.push({ error, children: owned.reverse() });
+  }
+  return stack;
+}
+
+function memberOf(error: ErrorObject): string | undefined {
+  return settings.member_parameters.map((name) => error.params[name]).find((value) => typeof value === "string") as string | undefined;
+}
+
+function violation(node: ErrorNode, located: Located, root: JsonObject, input: JsonObject): JsonObject {
+  const { error } = node;
+  const member = memberOf(error);
   const path = member === undefined ? located.path : located.path + pointer.separator + escaped(member);
   const params = Object.fromEntries(Object.entries(error.params).filter(([name]) => !Object.hasOwn(suppliedParameters, name))) as JsonObject;
   const withheld = Object.keys(error.params).filter((name) => Object.hasOwn(suppliedParameters, name)).map((name) => noteTexts[suppliedParameters[name]!]!);
@@ -129,9 +179,10 @@ function violation(error: ErrorObject, errors: readonly ErrorObject[], root: Jso
   };
   if (alternatives.has(error.keyword) && Array.isArray(error.schema)) {
     const branches = error.schema as JsonValue[];
-    const declared = new Set([located.schema, ...branches].flatMap((branch) => declaredNames(root, branch as JsonObject)));
+    const declared = new Set([located.schema, ...branches].flatMap((branch) => [...declaredNames(root, branch)]));
     const keys = isObject(located.data) ? Object.keys(located.data) : [];
     const undeclared = keys.filter((key) => !declared.has(key)).length;
+    const branchOf = (entry: ErrorNode): string => entry.error.schemaPath.slice(error.schemaPath.length + pointer.separator.length).split(pointer.separator)[0]!;
     return {
       ...base,
       note: Array.isArray(error.params[settings.passing_parameter]) ? notes.several : notes.none,
@@ -139,7 +190,7 @@ function violation(error: ErrorObject, errors: readonly ErrorObject[], root: Jso
       ...(undeclared > 0 ? { supplied_undeclared: undeclared } : {}),
       alternatives: branches.map((branch, index) => ({
         schema: branch,
-        ...violations(errors.filter((entry) => entry.schemaPath.startsWith(error.schemaPath + pointer.separator + String(index) + pointer.separator)), root, input),
+        ...violations(node.children.filter((entry) => branchOf(entry) === String(index)), root, input),
       })),
     };
   }
@@ -151,25 +202,28 @@ function violation(error: ErrorObject, errors: readonly ErrorObject[], root: Jso
     ...base,
     constraint: error.schema as JsonValue,
     ...(accepts === undefined || accepts === root ? {} : { accepts }),
-    ...(withheld.length ? { note: withheld[0]!, members: declaredNames(root, located.schema) } : {}),
+    ...(withheld.length ? { note: withheld[0]!, members: [...declaredNames(root, located.schema)] } : {}),
   };
 }
 
-function violations(errors: readonly ErrorObject[], root: JsonObject, input: JsonObject): JsonObject {
-  const top = errors.filter((error) => !errors.some((owner) => within(error, owner)));
-  const merged = new Map<string, { readonly violation: JsonObject; count: number }>();
-  for (const error of top) {
-    const entry = violation(error, errors, root, input);
-    const key = JSON.stringify(entry);
-    const known = merged.get(key);
-    if (known === undefined) merged.set(key, { violation: entry, count: 1 });
-    else known.count += 1;
+function violations(nodes: readonly ErrorNode[], root: JsonObject, input: JsonObject): JsonObject {
+  const listed = new Map<unknown, { readonly node: ErrorNode; readonly located: Located; count: number }>();
+  let omitted = 0;
+  for (const node of nodes) {
+    const located = locate(root, input, node.error.instancePath);
+    const key = alternatives.has(node.error.keyword) ? node : JSON.stringify([located.path, node.error.schemaPath, memberOf(node.error)]);
+    const known = listed.get(key);
+    if (known !== undefined) known.count += 1;
+    else if (listed.size < settings.max_violations) listed.set(key, { node, located, count: 1 });
+    else omitted += 1;
   }
-  const distinct = [...merged.values()].map(({ violation: entry, count }) => count > 1 ? { ...entry, occurrences: count } : entry);
-  const shown = distinct.slice(0, settings.max_violations);
-  return { violations: shown, ...(distinct.length > shown.length ? { violations_omitted: distinct.length - shown.length } : {}) };
+  const shown = [...listed.values()].map(({ node, located, count }) => {
+    const entry = violation(node, located, root, input);
+    return count > 1 ? { ...entry, occurrences: count } : entry;
+  });
+  return { violations: shown, ...(omitted > 0 ? { violations_omitted: omitted, violations_note: notes.cut } : {}) };
 }
 
 export function argumentDiagnostics(tool: string, root: JsonObject, input: JsonObject, errors: readonly ErrorObject[]): JsonObject {
-  return { tool, ...violations(errors, root, input) };
+  return { tool, ...violations(grouped(errors), root, input) };
 }
