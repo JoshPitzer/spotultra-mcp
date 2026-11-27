@@ -55,26 +55,27 @@ test("real SDK HTTP server discovers and executes a tool with local credentials 
   assert.deepEqual(fixture.state.methods, ["initialize", "notifications/initialized", "tools/list", "tools/call"]);
 });
 
+const upstreamBody = "fixture-upstream-body";
+
 for (const fixtureCase of [
-  { status: 401, code: "upstream_http_error", details: { http_status: 401 } },
-  { status: 403, code: "upstream_http_error", details: { http_status: 403 } },
+  { status: 401, code: "upstream_http_error", details: { http_status: 401, response_text: upstreamBody } },
+  { status: 403, code: "upstream_http_error", details: { http_status: 403, response_text: upstreamBody } },
   { status: 403, code: "upstream_permission_required", challenge: 'Bearer error="insufficient_scope", scope="secret_scope", error_description="secret_description"' },
 ]) {
-  test(`HTTP ${fixtureCase.status}${fixtureCase.challenge ? " insufficient scope" : ""} exposes a typed sanitized failure`, async (t) => {
-    const secret = "fixture-secret-upstream-body";
+  test(`HTTP ${fixtureCase.status}${fixtureCase.challenge ? " insufficient scope" : ""} exposes a typed failure with the service's body and no challenge or endpoint`, async (t) => {
     const fixture = await localServer(t, async (_request, response) => {
       response.writeHead(fixtureCase.status, {
         "content-type": "text/plain",
         ...(fixtureCase.challenge ? { "www-authenticate": fixtureCase.challenge } : {}),
       });
-      response.end(secret);
+      response.end(upstreamBody);
     });
     const upstream = provider();
     t.after(() => upstream.close());
     await assert.rejects(upstream.listTools(target(fixture.endpoint)), (error) => {
       errorWith(fixtureCase.code, fixtureCase.details)(error);
       const exposed = JSON.stringify({ message: error.message, details: error.details });
-      assert.ok(!exposed.includes(secret));
+      assert.equal(exposed.includes(upstreamBody), fixtureCase.details !== undefined);
       assert.ok(!exposed.includes("secret_scope"));
       assert.ok(!exposed.includes("secret_description"));
       assert.ok(!exposed.includes(fixture.endpoint));
@@ -129,12 +130,17 @@ test("caller cancellation does not replay a started tool and the same session re
 });
 
 for (const fixtureCase of [
-  { name: "a protocol error after execution", response: { rpcError: { code: -32602, message: "fixture-secret-protocol-error" } }, definition: tool, protocolCode: -32602 },
+  {
+    name: "a protocol error after execution",
+    response: { rpcError: { code: -32602, message: "fixture-protocol-error", data: { reason: { nested: ["kept"] } } } },
+    definition: tool,
+    details: { protocol_code: -32602, protocol_message: "fixture-protocol-error", protocol_data: { reason: { nested: ["kept"] } } },
+  },
   {
     name: "output schema validation after execution",
     response: { content: [], structuredContent: { value: 7 } },
     definition: { ...tool, outputSchema: { type: "object", properties: { value: { type: "string" } }, required: ["value"], additionalProperties: false } },
-    protocolCode: -32602,
+    details: { protocol_code: -32602, protocol_message: "Structured content does not match the tool's output schema: data/value must be string" },
   },
 ]) {
   test(`${fixtureCase.name} executes once and retains the same session`, async (t) => {
@@ -143,8 +149,8 @@ for (const fixtureCase of [
     t.after(() => upstream.close());
     const [definition] = await upstream.listTools(fixture.target);
     await assert.rejects(upstream.callTool(fixture.target, tool.name, {}, undefined, definition), (error) => {
-      errorWith("upstream_protocol_error", { protocol_code: fixtureCase.protocolCode })(error);
-      assert.ok(!error.message.includes("fixture-secret"));
+      errorWith("upstream_protocol_error", fixtureCase.details)(error);
+      assert.ok(!error.message.includes("fixture-protocol-error"));
       return true;
     });
     assert.equal(fixture.state.calls, 1);

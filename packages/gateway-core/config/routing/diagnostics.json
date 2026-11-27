@@ -1,0 +1,231 @@
+{
+  "redacted": "[redacted]",
+  "words": {
+    "contains_always": [
+      "password",
+      "passwd",
+      "passphrase",
+      "secret",
+      "credential",
+      "authorization",
+      "cookie",
+      "accesstoken",
+      "refreshtoken",
+      "idtoken",
+      "sastoken",
+      "authtoken",
+      "bearertoken",
+      "apitoken",
+      "sessiontoken",
+      "apikey",
+      "accesskey",
+      "accountkey",
+      "sharedaccesskey",
+      "subscriptionkey",
+      "privatekey",
+      "signingkey",
+      "sharedaccesssignature",
+      "connectionstring",
+      "assertion",
+      "passcode",
+      "connstr"
+    ],
+    "exact_always": [
+      "pwd",
+      "sig",
+      "token",
+      "auth",
+      "pin",
+      "otp",
+      "pat",
+      "jwt",
+      "sas",
+      "pfx",
+      "dsn"
+    ],
+    "contains_shaped": [
+      "token",
+      "key",
+      "signature",
+      "certificate",
+      "session"
+    ],
+    "exact_shaped": [
+      "code"
+    ],
+    "headers": [
+      "authorization",
+      "proxyauthorization"
+    ],
+    "cookies": [
+      "cookie",
+      "setcookie"
+    ],
+    "schemes": [
+      "basic",
+      "bearer",
+      "digest",
+      "negotiate",
+      "ntlm",
+      "sharedkey",
+      "sharedkeylite",
+      "sharedaccesssignature"
+    ],
+    "presented": [
+      "basic",
+      "bearer"
+    ]
+  },
+  "descriptor_segments": [
+    "type",
+    "types",
+    "kind",
+    "name",
+    "names",
+    "id",
+    "ids",
+    "count",
+    "length",
+    "size",
+    "policy",
+    "expiry",
+    "expires",
+    "expiration",
+    "expired",
+    "format",
+    "scheme",
+    "required",
+    "mode",
+    "status",
+    "state",
+    "hint",
+    "column",
+    "columns",
+    "reference",
+    "input",
+    "inputs",
+    "withheld",
+    "binding",
+    "path",
+    "paths",
+    "location",
+    "url",
+    "uri",
+    "version",
+    "label",
+    "description",
+    "enabled",
+    "source"
+  ],
+  "name_segments": {
+    "source": "[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])",
+    "flags": "u"
+  },
+  "name_separators": {
+    "source": "[^a-z0-9]",
+    "flags": "gu"
+  },
+  "placeholder": {
+    "source": "\\{(\\w+)\\}",
+    "flags": "gu"
+  },
+  "fragments": {
+    "letter": "[{lower}{upper}]",
+    "word_separator": "[_-]?",
+    "alternation": "|",
+    "name_char": "[A-Za-z0-9_-]",
+    "identifier": "(?<!{name_char})(?:{name_char}*?(?:{contains}){name_char}*|(?:{exact}))(?!{name_char})",
+    "word": "(?<!{name_char})(?:{words})(?!{name_char})",
+    "shape": "(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![A-Za-z0-9._~+/=!-]))(?=[A-Za-z0-9._~+/=!-]{12,}(?![A-Za-z0-9._~+/=!-]))(?=[A-Za-z0-9._~+/=!-]*[0-9+/=!])[A-Za-z0-9._~+/=!-]+",
+    "doubtful": "(?=[^\\s\"',;\\\\]*(?:[0-9+/=!@#$%^&*~_-]|[A-Za-z][A-Z]))",
+    "anchored": {
+      "source": "^(?:{body})$",
+      "flags": "u"
+    }
+  },
+  "credential_text": [
+    {
+      "source": "(?<kept>{headers}\\\\?[\"']?\\s*[:=]\\s*\\\\?[\"']?(?:{schemes})\\s+)(?<value>[^\\s\"'\\\\,;]+)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>{headers}\\\\?[\"']?\\s*[:=]\\s*\\\\?[\"']?)(?!(?:{schemes})\\s)(?<value>{doubtful}[^\\s\"'\\\\,;]+)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>{cookies}\\\\?[\"']?\\s*:\\s*\\\\?[\"']?)(?<value>[^\\r\\n\"\\\\]*=[^\\r\\n\"\\\\]*)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>{presented}(?:\\s+|:\\s*))(?<value>{doubtful}[A-Za-z0-9._~+/-]+=*)(?![A-Za-z0-9_\"=])",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>)(?<value>(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\\\?[\"']?\\s*[=:]\\s*\\\\?\")(?<value>[^\"\\\\]*)(?=\\\\?\"|$)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{shaped})\\\\?[\"']?\\s*[=:]\\s*\\\\?\")(?<value>{shape})(?=\\\\?\")",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s*[=:]\\s*')(?<value>[^']*)(?='|$)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})(?:\\s*=\\s*|%3[dD]))(?!\\\\?[\"'])(?!(?:{schemes})\\s)(?<value>[^;&\\r\\n\"'\\\\]+)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{shaped})(?:\\s*=\\s*|%3[dD]))(?<value>{shape})",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s*:\\s*)(?!\\\\?[\"'])(?!(?:{schemes})\\s)(?<value>{doubtful}[^;&\\s\"'\\\\,]+)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{shaped})\\s*:\\s*)(?<value>{shape})",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>[A-Za-z][A-Za-z0-9+.-]*://[^\\s:/@]+:)(?<value>[^\\s@/]+)(?=@)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?=-)(?<name>{always})\\s+)(?<value>[^\\s\"'-][^\\s\"']*)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s+[iI][sS]\\s+)(?<value>{doubtful}[^\\s\"',;]+)",
+      "flags": "gu"
+    }
+  ],
+  "error_result": {
+    "isError": true
+  },
+  "members": {
+    "truncated": "diagnostic_truncated",
+    "file": "diagnostic_file",
+    "next_step": "next_step"
+  },
+  "messages": {
+    "saved": "This diagnostic was shortened to fit the reply limit. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest.",
+    "unsaved": "This diagnostic was shortened to fit the reply limit, and the complete diagnostic could not be saved. Repeat the read that produced it only if the operation is safe to repeat."
+  },
+  "pairs": {
+    "names": [
+      "name",
+      "key"
+    ],
+    "value": "value"
+  },
+  "ordinary_value": {
+    "source": "^(?:required|missing|null|none|empty|undefined|true|false|invalid|expired|unknown|[1-5][0-9]{2})$",
+    "flags": "iu"
+  }
+}

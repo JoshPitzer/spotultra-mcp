@@ -1,4 +1,4 @@
-import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, pattern, shared, type InvocationContext, type OperationCredentialSource, WorkRegistry } from "@spotultra/server-core";
+import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, pattern, shared, type InvocationContext, type JsonObject, type OperationCredentialSource, WorkRegistry } from "@spotultra/server-core";
 import identity from "../config/server/identity.json" with { type: "json" };
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/store.js";
@@ -12,6 +12,7 @@ export interface CliRuntimeInput {
   readonly user_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
+  readonly redact: (value: JsonObject) => JsonObject;
   readonly fetch?: typeof fetch;
 }
 
@@ -38,6 +39,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     corpus,
     identities,
     credentials: input.credentials,
+    redact: input.redact,
     downloads: createReplacingWriter(input.downloads_root),
     catalog: input.catalog_root,
     locks: new SubjectLocks(),
