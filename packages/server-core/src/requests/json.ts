@@ -1,5 +1,4 @@
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
-import { shared } from "../shared/config.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { RequestCompositionError, type RequestLimits } from "./types.js";

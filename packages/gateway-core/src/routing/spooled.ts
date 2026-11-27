@@ -1,5 +1,4 @@
 import type { Ajv, ErrorObject, Format } from "ajv";
-import settings from "../../config/routing/spooled.json" with { type: "json" };
 import { contractsConfig } from "../contracts/config.js";
 import { GatewayError } from "../contracts/errors.js";
 import { isObject } from "../contracts/json.js";
@@ -9,6 +8,7 @@ import { routingConfig } from "./config.js";
 import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
 import { argumentsRejected, argumentValidator } from "./tools.js";
 
+const settings = routingConfig.spooled;
 const { codes, messages } = routingConfig.tools;
 const { pointer } = routingConfig.tools.argument_diagnostics;
 const { lengths, pattern, format, constant, regexp_flags: regexpFlags } = settings.keywords;

@@ -3,7 +3,6 @@ import { requestDescriptorAt } from "../../contracts/index.js";
 import type { InputEncoding, InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
 import { binaryOverLimit, credentialRefused, isBinaryBody, RequestCompositionError, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
-import { storageConfig } from "../../storage/config.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex, randomHex, runningDigest } from "../../shared/digest.js";
@@ -218,7 +217,7 @@ async function spooledText(parts: ExecutorParts, operation: ResolvedOperation, t
     const written = writtenAs(operation, place, undefined);
     const binary = written === files.written.bytes;
     const read = await held(spool.files, place.slot, file.location, file, binary ? files.written.from_base64 : written, undefined, !binary);
-    if (read.file.sha256 !== recorded) throw new OperationExecutorError(storageConfig.errors.spooled_missing.code, { message: storageConfig.errors.spooled_missing.message });
+    if (read.file.sha256 !== recorded) throw new OperationExecutorError(shared.errors.spooled_missing.code, { message: shared.errors.spooled_missing.message });
     const limit = largest(operation, place);
     if (limit !== undefined && read.file.wire_bytes > limit) throw binaryOverLimit(read.file.wire_bytes, limit);
     content = { file: { ...read.file, spooled: true }, shown: { bytes: read.file.bytes, sha256: read.file.sha256, ...(binary ? { decoded_bytes: read.file.wire_bytes } : {}) } };

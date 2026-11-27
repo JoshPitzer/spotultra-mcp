@@ -1,8 +1,4 @@
 {
-  "spooled_missing": {
-    "code": "spooled_missing",
-    "message": "Content given in the call was set aside on disk while it arrived, and it is no longer there: the call that carried it ended or was cancelled, or it was already used by a composed request. Give the content again in a new call."
-  },
   "bindings_invalid": {
     "code": "credential_bindings_invalid",
     "message": "A credential binding must reference a named environment value and an encoding."

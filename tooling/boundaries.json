@@ -31,6 +31,21 @@
     "@spotultra/server-core": "server-core",
     "@spotultra/server-cli": "servers/cli"
   },
+  "folderOrder": {
+    "@spotultra/server-core": [
+      ["shared"],
+      ["contracts"],
+      ["requests", "responses", "lifecycle"],
+      ["catalog"],
+      ["sources"],
+      ["ports"],
+      ["execution"],
+      ["storage"],
+      ["work"],
+      ["assembly"],
+      ["index"]
+    ]
+  },
   "sourceExtensions": [
     ".ts",
     ".mts",
@@ -67,6 +82,7 @@
       "",
       ": cross-package filesystem import"
     ],
+    "folderOrder": ["", ": forbidden folder dependency ", " -> ", ""],
     "absoluteImport": [
       "",
       ": absolute filesystem imports are forbidden"
