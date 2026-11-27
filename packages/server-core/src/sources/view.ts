@@ -14,6 +14,7 @@ export function valueSourceView(layer: ValueSourceLayer, id: string, problem?: s
   const members = document[KEYS.members];
   const lists = document[KEYS.lists];
   const choices = document[KEYS.choices];
+  const refusals = document[KEYS.service_refusals];
   return {
     status: statuses.available,
     rules_file: layer.rules_file ?? "",
@@ -22,6 +23,7 @@ export function valueSourceView(layer: ValueSourceLayer, id: string, problem?: s
     members: members.map((entry) => ({ ...entry, ...mark(entry[KEYS.member]) })) as unknown as JsonValue,
     ...(lists === undefined ? {} : { lists: lists as unknown as JsonValue }),
     ...(choices === undefined ? {} : { choices: choices as unknown as JsonValue }),
+    ...(refusals === undefined ? {} : { service_refusals: refusals as unknown as JsonValue }),
   };
 }
 
