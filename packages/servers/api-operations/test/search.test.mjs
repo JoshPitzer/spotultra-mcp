@@ -133,6 +133,32 @@ test("a name the corpus gives a value is searched as that value's words, and the
   assert.equal((await typed("add a person to the workspace")).items[0].id, "fabric/15");
 });
 
+const acting = (item, action, effect) => ({ ...item, action, capability: `d/a/${action}`, effect, method: effect === "read" ? "GET" : "POST" });
+const intents = createCatalogSearch([
+  acting(entry("fabric/21", "Tables_LoadTable", "Loads a file into a table of a schema.", "/v1/lakehouses/{id}/tables/{name}/load"), "load-table-schema", "write"),
+  acting(entry("fabric/22", "Tables_ListSchemaTables", "Lists the tables of a schema.", "/v1/lakehouses/{id}/schemas/{name}/tables"), "list", "read"),
+  acting(entry("fabric/23", "Tables_ArchiveSchemaTables", "Archives the gold tables of a schema.", "/v1/lakehouses/{id}/schemas/{name}/archive"), "archive", "write"),
+  acting(entry("fabric/24", "Tables_QueryTable", "Reads rows; nothing is changed.", "/v1/lakehouses/{id}/tables/{name}/query"), "query", "read"),
+]);
+const intentIds = async (query) => (await intents(query)).items.map((item) => item.id);
+
+test("a query that asks for no change finds the operation that only reads before one that changes something and scores a little higher, and a query with a change word keeps the order of the scores", async () => {
+  for (const query of ["tables of a schema", "list the tables of a schema", "which tables are in a schema", "schema tables"]) assert.deepEqual((await intentIds(query)).slice(0, 2), ["fabric/22", "fabric/21"], query);
+  for (const query of ["load tables of a schema", "loading a table of a schema", "create tables of a schema", "list the tables of a schema then load one"]) assert.equal((await intentIds(query))[0], "fabric/21", query);
+});
+
+test("an operation that changes something and alone holds every word stays first, whatever the query asks", async () => {
+  const found = await intents("gold tables of a schema");
+  assert.equal(found.holding_every_word, 1);
+  assert.equal(found.items[0].id, "fabric/23");
+});
+
+test("across the real corpus, a request to see tables or schemas is not answered first with an operation that changes something, and a request to load, create or delete still is", async () => {
+  const first = async (query) => (await operationHandlers.operation_search(api, { query })).items[0];
+  for (const query of ["tables in schema gold of lakehouse Sales", "every table in every schema of lakehouse Sales", "schemas of a lakehouse", "show the tables under the bronze schema in my lakehouse", "full table inventory of a schema-enabled lakehouse"]) assert.equal((await first(query)).effect, "read", query);
+  for (const [query, id] of [["load a csv file into a lakehouse table", "fabric/424"], ["load data into a table in a schema", "fabric/424"], ["list the tables then load one", "fabric/424"], ["create a lakehouse", "fabric/411"], ["delete a lakehouse", "fabric/412"]]) assert.equal((await first(query)).id, id, query);
+});
+
 test("when no operation holds every word the reply names the word held by the fewest of the operations shown", async () => {
   const found = await typed("delete workspace notebook item");
   assert.equal(found.holding_every_word, 0);
