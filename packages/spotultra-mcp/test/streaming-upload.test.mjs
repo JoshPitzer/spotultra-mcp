@@ -111,13 +111,18 @@ async function filesUnder(folder) {
   return found;
 }
 
-async function harness(t, { threshold, ceiling } = {}) {
+async function harness(t, { threshold, ceiling, binding } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-streaming-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const loaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json") });
   const spoolSettings = { ...loaded.settings.stdio.spool, ...(threshold === undefined ? {} : { threshold_bytes: threshold }), ...(ceiling === undefined ? {} : { check_max_bytes: ceiling }) };
   const configuration = { ...loaded, settings: { ...loaded.settings, stdio: { ...loaded.settings.stdio, spool: spoolSettings } }, corpus_root: corpus, corpus_source: "option" };
   await mkdir(configuration.data_home);
+  if (binding) {
+    const user = join(configuration.data_home, settings.data.user_directory, settings.data.servers_directory, "api-operations");
+    await mkdir(user, { recursive: true });
+    await writeFile(join(user, "credential-bindings.json"), JSON.stringify({ bindings: { [binding]: { environment: "SPOTULTRA_FIXTURE_SPOOL_BINDING", encoding: "utf8" } } }));
+  }
   const files = join(configuration.data_home, settings.data.files_directory);
   await mkdir(files);
   const spoolAt = spoolFolder(configuration.data_home, settings.data);
@@ -859,4 +864,39 @@ test("an XML text with a control character and a binary body that is not canonic
   }
   assert.deepEqual(codes[0], ["request_xml_invalid", "request_binary_invalid"]);
   assert.deepEqual(codes[1], codes[0]);
+});
+
+test("an opaque credential literal and a named binding produce identical reviews and wire bytes at both spool thresholds", async (t) => {
+  const binding = "fixture-development-binding";
+  const literal = '{"credentialData":[]}';
+  const synthetic = "fixture-binding-value";
+  const previous = process.env.SPOTULTRA_FIXTURE_SPOOL_BINDING;
+  process.env.SPOTULTRA_FIXTURE_SPOOL_BINDING = synthetic;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SPOTULTRA_FIXTURE_SPOOL_BINDING;
+    else process.env.SPOTULTRA_FIXTURE_SPOOL_BINDING = previous;
+  });
+  for (const threshold of [undefined, 16]) {
+    const h = await harness(t, { threshold, binding });
+    const id = "power-bi/127";
+    const form = await h.upstream("operation_form", { id });
+    for (const credential of [literal, binding]) {
+      const input = { "path:gatewayId": workspaceId, "path:datasourceId": reportId,
+        "body:credentialDetails.credentials": credential, "body:credentialDetails.credentialType": "OAuth2",
+        "body:credentialDetails.encryptedConnection": "Encrypted", "body:credentialDetails.encryptionAlgorithm": "None",
+        "body:credentialDetails.privacyLevel": "Organizational", "body:credentialDetails.useCallerAADIdentity": true,
+        "body:credentialDetails.useEndUserOAuth2Credentials": true };
+      const composed = await h.upstream("operation_compose", { id, operation_sha256: form.operation_sha256, input });
+      assert.equal(composed.code, undefined, JSON.stringify(composed));
+      assert.deepEqual(composed.request.body.credentialDetails.credentials, credential === literal ? literal : { binding, redacted: true, decoded_bytes: Buffer.byteLength(synthetic) });
+      let body;
+      h.receiver.respond = (_record, request, response) => {
+        const chunks = [];
+        request.on("data", (chunk) => chunks.push(chunk));
+        request.once("end", () => { body = JSON.parse(Buffer.concat(chunks)); response.writeHead(200); response.end(); });
+      };
+      await h.upstream("operation_send", { digest: composed.digest, wait_for_completion: false });
+      assert.equal(body.credentialDetails.credentials, credential === literal ? literal : synthetic);
+    }
+  }
 });

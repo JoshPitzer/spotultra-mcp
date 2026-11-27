@@ -180,12 +180,16 @@ export function refuseSecrets(contract: LoadedOperationContract, values: object,
   throw new RequestCompositionError(errors.sensitive_input_unsupported, [found], [before, found.key, between, secrets.refused, after].join(""), secretGuidance());
 }
 
+function isBindingName(value: string): boolean {
+  return value.length <= requestsConfig.credentials.binding_name_max_bytes && bindingName.test(value);
+}
+
 function literalCredential(value: unknown, maxBytes: number): boolean {
-  return !(typeof value === "string" && bindingName.test(value)) && secretFreeCredential(value, maxBytes);
+  return !(typeof value === "string" && isBindingName(value)) && secretFreeCredential(value, maxBytes);
 }
 
 function boundCredential(value: unknown, maxBytes: number, bindings?: SensitiveInputBindings): Uint8Array | null {
-  const bytes = typeof value === "string" && bindingName.test(value) ? bindings?.resolve(value) : null;
+  const bytes = typeof value === "string" && isBindingName(value) ? bindings?.resolve(value) : null;
   return bytes?.length && bytes.length <= maxBytes ? bytes : null;
 }
 
@@ -201,6 +205,11 @@ export function credentialAccepted(value: unknown, maxBytes: number, bindings?: 
   return bytes !== null;
 }
 
+export function credentialRefused(member: string, name?: unknown): never {
+  const key = address(LOCATIONS.body, member);
+  throw new RequestCompositionError(typeof name === "string" && isBindingName(name) ? errors.credential_binding_unavailable : errors.credential_refused, [{ key, path: member, code: requestsConfig.violations.codes.credential_refused }], refusal(key));
+}
+
 export function resolveCredentials(contract: LoadedOperationContract, values: Record<string, unknown>, bindings?: SensitiveInputBindings, filled: ReadonlySet<string> = new Set()): readonly ResolvedCredential[] {
   const resolved: ResolvedCredential[] = [];
   for (const member of contract.body?.members ?? []) {
@@ -210,7 +219,7 @@ export function resolveCredentials(contract: LoadedOperationContract, values: Re
     const name = found.value;
     if (found.present && literalCredential(name, member.credentialInput.maxDecodedBytes)) continue;
     const bytes = boundCredential(name, member.credentialInput.maxDecodedBytes, bindings);
-    if (bytes === null) throw new RequestCompositionError(typeof name === "string" && bindingName.test(name) ? errors.credential_binding_unavailable : errors.credential_refused, [{ key: address(LOCATIONS.body, member.name), path: member.name, code: requestsConfig.violations.codes.credential_refused }], refusal(address(LOCATIONS.body, member.name)));
+    if (bytes === null) credentialRefused(member.name, name);
     resolved.push({ path: member.name, bytes: Uint8Array.from(bytes), binding: name as string });
   }
   return Object.freeze(resolved);

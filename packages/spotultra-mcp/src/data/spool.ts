@@ -1,12 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID, type BinaryToTextEncoding } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { open, readFile, rm } from "node:fs/promises";
+import { lstat, open, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { dataConfig } from "./config.js";
-import { cleanDirectory, openDirectory, privateDirectory, spoolDirectory } from "./spool-directory.js";
+import { cleanDirectory, directoryIdentity, openDirectory, spoolDirectory } from "./spool-directory.js";
 
 const abortEvent = contractsConfig.platform.events.abort;
 const files = configurationConfig.files;
@@ -48,7 +48,9 @@ export interface Spool {
   facts(value: string): SpooledFacts | undefined;
   read(value: string): string | undefined;
   digest(text: string): string;
-  claimed(value: string, location: string): boolean;
+  owns(location: string): boolean;
+  claim(value: string): Promise<string | undefined>;
+  release(location: string): Promise<void>;
   prepared(signal: AbortSignal): Promise<void>;
   writing(scope: SpoolScope): void;
   settle(scope: SpoolScope, delivered?: boolean): Promise<void>;
@@ -99,6 +101,17 @@ function codePoints(bytes: Uint8Array): number {
 export function createSpool(folder: string, checkMaxBytes: number): Spool {
   let opening: Promise<boolean> | undefined;
   let opened = false;
+  const held = join(folder, settings.held_directory);
+  let openingHeld: Promise<boolean> | undefined;
+  const owned = new Map<string, string>();
+  async function release(location: string): Promise<void> {
+    const identity = owned.get(location);
+    if (identity === undefined || dirname(location) !== held) return;
+    if (await spoolDirectory(folder) && await spoolDirectory(held, identity)) {
+      await rm(location, { force: true });
+      owned.delete(location);
+    }
+  }
   const pending = new Map<string, SpooledFacts>();
   const live = new Map<string, ScopeState>();
   const calls = new AsyncLocalStorage<ScopeState | undefined>();
@@ -109,12 +122,8 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
     state.stopWaiting?.();
     state.released = true;
     live.delete(state.id);
-    const paths = [...state.entries.keys()];
-    if (!delivered || state.stopWaiting === undefined) paths.push(...state.claimed);
-    if (await spoolDirectory(folder)) await Promise.allSettled(paths.map(async (path) => {
-      const parent = dirname(path);
-      if (parent === folder || (parent === join(folder, settings.held_directory) && await privateDirectory(parent))) await rm(path, { force: true });
-    }));
+    if (!delivered || state.stopWaiting === undefined) await Promise.allSettled([...state.claimed].map(release));
+    if (await spoolDirectory(folder)) await Promise.allSettled([...state.entries.keys()].map((path) => rm(path, { force: true })));
   }
   return {
     folder,
@@ -142,12 +151,25 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
       return verified(bytes, facts);
     },
     digest: (text) => digestOf(Buffer.from(text, textEncoding)),
-    claimed(value, location) {
+    owns: (location) => owned.has(location),
+    async claim(value) {
       const state = calls.getStore();
-      if (state === undefined || state.released || !state.entries.has(value)) return false;
+      if (!state || state.released || !state.entries.has(value) || dirname(value) !== folder || !await spoolDirectory(folder)) return undefined;
+      openingHeld ??= openDirectory(held);
+      let ready: boolean;
+      try { ready = await openingHeld; } finally { openingHeld = undefined; }
+      if (!ready) return undefined;
+      const identity = await directoryIdentity(held);
+      if (!await spoolDirectory(folder) || !await spoolDirectory(held, identity)) return undefined;
+      if (!await lstat(value).then((info) => info.isFile(), () => false)) return undefined;
+      const location = join(held, randomUUID());
+      await rename(value, location);
+      owned.set(location, identity);
+      if (state.released) { await release(location); return undefined; }
       state.claimed.add(location);
-      return true;
+      return location;
     },
+    release,
     async prepared(signal) {
       const state = calls.getStore();
       if (state === undefined) return;
@@ -212,6 +234,7 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
       pending.clear();
       for (const state of live.values()) { state.stopWaiting?.(); state.released = true; }
       live.clear();
+      owned.clear();
       if (opened) await cleanDirectory(folder);
     },
   };

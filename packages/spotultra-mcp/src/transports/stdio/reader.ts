@@ -189,8 +189,8 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     const completed = spooled;
     spooled = [];
     invalid = false;
-    await remove(completed);
-    if (open !== undefined) await open.writer.discard();
+    try { await remove(completed); }
+    finally { await open?.writer.discard(); }
   }
 
   async function endLine(): Promise<ReadLine> {
@@ -259,8 +259,8 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
   async function push(chunk: Uint8Array): Promise<ReadLine[]> {
     const lines: ReadLine[] = [];
     try { await scan(chunk, lines); } catch (error) {
-      await remove(lines.flatMap((line) => line.spooled));
-      await clear();
+      try { await remove(lines.flatMap((line) => line.spooled)); }
+      finally { await clear(); }
       throw error;
     }
     return lines;

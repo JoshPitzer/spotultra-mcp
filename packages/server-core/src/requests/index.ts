@@ -1,7 +1,7 @@
 export { composeRequest } from "./compose.js";
 export { resolveRequestSlots } from "./slots.js";
 export { validateValue } from "./validation.js";
-export { credentialAccepted, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, type SecretInput } from "./credentials.js";
+export { credentialAccepted, credentialRefused, secretGiven, secretGuidance, secretInputMark, secretInputs, secretInputsNotice, type SecretInput } from "./credentials.js";
 export { holdsPlaceholder } from "./sql-token.js";
 export { escaped as escapedXml } from "./xml.js";
 export { isBinaryBody, multipartBody, multipartContentType, overLimit as binaryOverLimit } from "./binary.js";

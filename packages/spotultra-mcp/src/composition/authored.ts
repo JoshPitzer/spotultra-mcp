@@ -25,7 +25,9 @@ export interface AuthoredServerRoots {
 
 export interface SpoolRegistry {
   sha256(value: string): string | undefined;
-  claimed(value: string, location: string): boolean;
+  owns(location: string): boolean;
+  claim(value: string): Promise<string | undefined>;
+  release(location: string): Promise<void>;
   readonly check_max_bytes: number;
 }
 

@@ -9,7 +9,7 @@ import { requestsConfig } from "@spotultra/server-core";
 
 const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);
-const refusedCode = (value) => typeof value === "string" && bindingShaped.test(value) ? "credential_binding_unavailable" : "credential_refused";
+const refusedCode = (value) => typeof value === "string" && value.length <= credentialsConfig.binding_name_max_bytes && bindingShaped.test(value) ? "credential_binding_unavailable" : "credential_refused";
 const gateway = "aaaaaaaa-0000-4000-8000-000000000001";
 const datasource = "bbbbbbbb-0000-4000-8000-000000000001";
 const sso = '{"credentialData":[]}';

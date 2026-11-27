@@ -1,6 +1,7 @@
+import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
 import type { InputEncoding, InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
-import { binaryOverLimit, isBinaryBody, RequestCompositionError, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
+import { binaryOverLimit, credentialRefused, isBinaryBody, RequestCompositionError, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
 import { storageConfig } from "../../storage/config.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
@@ -234,6 +235,11 @@ async function spooledText(parts: ExecutorParts, operation: ResolvedOperation, t
 async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues, review?: FileReview, literals?: ReadonlySet<string>): Promise<unknown> {
   const spool = parts.input.spool;
   if (literals !== undefined && spool?.spooled(value)) {
+    const member = place.top ? operation.contract.body?.members?.find((entry) => place.slot === BODY_PREFIX + entry.name) : undefined;
+    if (member?.credentialInput?.mode === contractsConfig.grammar.credential_modes.opaque_binding) {
+      const limit = Math.max(member.credentialInput.maxDecodedBytes, requestsConfig.credentials.binding_name_max_bytes);
+      return await spool.boundedText(value, limit) ?? credentialRefused(member.name);
+    }
     if (literals.has(spool.sha256(value)!)) return spool.expand(value);
     return spooledText(parts, operation, value, place, found);
   }

@@ -96,7 +96,9 @@ export interface OperationFileReader {
 
 export interface SpoolRegistry {
   sha256(value: string): string | undefined;
-  claimed(value: string, location: string): boolean;
+  owns(location: string): boolean;
+  claim(value: string): Promise<string | undefined>;
+  release(location: string): Promise<void>;
   readonly check_max_bytes: number;
 }
 
@@ -111,6 +113,7 @@ export interface OperationSpool {
   spooled(value: unknown): value is string;
   sha256(value: string): string | undefined;
   claim(token: string): Promise<LocalFile>;
+  boundedText(token: string, limit: number): Promise<string | undefined>;
   expand(value: unknown): Promise<unknown>;
   text(file: HeldText): string | undefined;
   release(location: string): Promise<void>;

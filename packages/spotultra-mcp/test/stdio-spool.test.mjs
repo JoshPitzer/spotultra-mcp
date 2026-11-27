@@ -372,3 +372,33 @@ test("a reader recovers from an interrupted batch and releases the unfinished ba
   const [line] = await reader.push(Buffer.from('["ok"]\n'));
   assert.deepEqual(JSON.parse(line.text), ["ok"]);
 });
+
+test("clearing the reader closes its active writer when removal reports an I/O error", async () => {
+  let discarded = false;
+  const reader = createLineReader({ threshold_bytes: 2, chunk_bytes: 2 }, async () => ({
+    path: "fixture", async write() {}, async end() {}, async discard() { discarded = true; },
+  }), async () => { throw new Error("fixture cleanup interrupted"); });
+  await reader.push(Buffer.from('["first","unfinished'));
+  await assert.rejects(reader.clear(), /fixture cleanup interrupted/);
+  assert.equal(discarded, true);
+});
+
+test("ticket disposal and cancellation release files through the same spool owner", async (t) => {
+  const spool = await spoolIn(t);
+  for (const delivered of [true, false]) {
+    const writer = await spool.open();
+    await writer.write(Buffer.from("ordinary content"));
+    await writer.end();
+    const scope = spool.scope(1, [writer.path]);
+    const location = await spool.within(scope, () => spool.claim(writer.path));
+    assert.equal(await readFile(location, "utf8"), "ordinary content");
+    assert.equal(spool.owns(location), true);
+    if (delivered) await spool.within(scope, () => spool.prepared(new AbortController().signal));
+    await spool.settle(scope, delivered);
+    assert.equal(spool.owns(location), delivered);
+    if (delivered) await spool.release(location);
+    assert.equal(spool.owns(location), false);
+    assert.deepEqual(await readdir(dirname(location)), []);
+  }
+  await spool.close();
+});
