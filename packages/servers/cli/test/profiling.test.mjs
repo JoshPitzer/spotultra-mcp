@@ -126,3 +126,67 @@ test("create_shortcut sends the target's members and replaces a shortcut of the 
   assert.equal(sent.query.shortcutConflictPolicy, "CreateOrOverwrite");
   assert.deepEqual(sent.body, { path: "Files/sources", name: connection, target });
 });
+
+function interrupted(tool, status, handle) {
+  return { run_id: "run-1", steps: { 1: { tool, status: "running", files: [], values: {}, handle, status_tool: status, wait_seconds: 10 } } };
+}
+
+test("an interrupted job is found among the item's jobs started after it was sent, waited for, and never run again", async (t) => {
+  for (const [instances, expected] of [
+    [[{ id: guid(51), status: "Completed", startTimeUtc: "2026-11-27T03:00:00.0000000" }, { id: job, status: "InProgress", startTimeUtc: "2026-11-27T03:26:28.4561641" }], "completed"],
+    [[{ id: guid(51), status: "Completed", startTimeUtc: "2026-11-27T03:00:00.0000000" }], "failed"],
+  ]) {
+    const fake = tenant({ ...jobs(["Completed"]), "fabric/367": () => json(bodyOf("fabric/367", 200, { value: instances })) });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("run_item_job", "job_status", { workspace, item: notebook, type: "Notebook", parameters: {}, after: "2026-11-27T03:26:00.000Z" }));
+    const { call, settle } = await server(t, fake, data);
+    const done = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
+    assert.equal(done.status, expected, JSON.stringify(done));
+    if (expected === "completed") assert.deepEqual(done.values, { status: "Completed", job });
+    else assert.equal(done.error.code, errors.change_not_made.code);
+    assert.equal(fake.of("fabric/370").length, 0);
+  }
+});
+
+test("an interrupted job whose id was recorded is waited for without listing the item's jobs", async (t) => {
+  const fake = tenant(jobs(["InProgress", "Completed"]));
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("run_item_job", "job_status", { workspace, item: notebook, type: "Notebook", parameters: {}, after: "2026-11-27T03:26:00.000Z", job }));
+  const { call, settle } = await server(t, fake, data);
+  const done = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.equal(fake.calls.filter((sent) => sent.id !== "fabric/368").length, 0);
+});
+
+test("an interrupted file write is completed when the lakehouse holds the payload's file and change_not_made when it holds something else", async (t) => {
+  const content = { run_id: "r1" };
+  for (const [held, expected] of [[content, "completed"], [{ run_id: "r0" }, "failed"]]) {
+    const fake = tenant({ "onelake/15": () => json(undefined, 201), "onelake/43": () => json(held) });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectWork(data, subject), "payload", "request", "request.json"), content);
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("write_onelake_file", "file_status", { workspace, item: lakehouse, path: "request.json", payload: "request" }));
+    const { call, settle } = await server(t, fake, data);
+    const done = await settle(await call("file_status", { subject, run_id: "run-1", step: 1 }), { subject });
+    assert.equal(done.status, expected, JSON.stringify(done));
+    if (expected === "failed") assert.equal(done.error.code, errors.change_not_made.code);
+    assert.equal(fake.of("onelake/15").length, 0);
+  }
+});
+
+test("an interrupted shortcut is completed when the shortcut is there and change_not_made when it is not", async (t) => {
+  const target = { adlsGen2: { location: "https://account.dfs.core.windows.net", subpath: "/container/folder", connectionId: connection } };
+  for (const [answer, expected] of [[() => json(bodyOf("fabric/381", 200, { path: "Files/sources", name: connection })), "completed"], [() => json({ errorCode: "ItemNotFound", message: "not here" }, 404), "failed"]]) {
+    const fake = tenant({ "fabric/378": () => json(undefined, 201), "fabric/381": answer });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("create_shortcut", "shortcut_status", { workspace, item: lakehouse, path: "Files/sources", name: connection, target }));
+    const { call, settle } = await server(t, fake, data);
+    const done = await settle(await call("shortcut_status", { subject, run_id: "run-1", step: 1 }), { subject });
+    assert.equal(done.status, expected, JSON.stringify(done));
+    if (expected === "failed") assert.equal(done.error.code, errors.change_not_made.code);
+    assert.equal(fake.of("fabric/378").length, 0);
+  }
+});
