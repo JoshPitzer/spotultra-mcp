@@ -202,7 +202,7 @@ A status read whose own `202` declares that it follows itself is still running a
 The state is a member of the read's body or one of its response headers (`response_header:x-ms-copy-status`). Three further declarations shape a follow:
 
 - `initial` names where the first answer itself may give that state. When it already gives a succeeded or failed value, the outcome is settled and no read is made; a pending or absent value is followed.
-- `match` names a value of the first answer that the read's answer must repeat (a copy's id). When the first answer lacks it, the request is `accepted_untrackable` (`accepted_handle_missing`). When a read's answer lacks it or gives another, the follow ends `accepted_untrackable` with `stop_reason` `tracked_identity_changed`: the read no longer describes this request, and its state is not interpreted.
+- `match` names a value of the first answer that the read's answer must repeat (a copy's id). When the first answer lacks it, the request is `accepted_untrackable` (`accepted_handle_missing`). When a read's answer lacks it or gives another, the follow ends `accepted_untrackable` with `stop_reason` `tracked_identity_changed`: the read no longer describes this request, and its state is not interpreted. That reply issues no resume token and carries `status_read` with `expects` and an instruction saying the caller may make that read and judge its answer, never send the request again.
 - the linked read may be a `GET` or a `HEAD`.
 
 A reply that is still `in_progress` on such a follow carries `status_read` (`id`, `input`, and `expects` where a `match` is declared): the read that reports the work, with the identifiers the service returned.

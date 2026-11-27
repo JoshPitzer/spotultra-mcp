@@ -107,6 +107,7 @@ export interface LifecycleResult {
   readonly truncated?: boolean;
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
+  readonly lost_tracking?: ReconciliationTracking;
   readonly next_read?: NextRead;
   readonly next_request?: NextRead;
   readonly failed_page?: FailedRequest;
