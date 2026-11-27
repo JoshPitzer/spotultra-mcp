@@ -10,6 +10,12 @@
     "discriminator_scope_unresolved": "The discriminator's scope does not name a discriminator declared before it in the same list, at the same array level or an enclosing one, or names a value that discriminator has no branch for.",
     "member_name_repeated": "The same response member name is declared more than once.",
     "required_wrapper_unresolved": "A required wrapper path does not resolve to a body member.",
-    "member_group_unresolved": "A member group names a path that does not resolve to one body member, or members that do not share one parent object."
+    "member_group_unresolved": "A member group names a path that does not resolve to one body member, or members that do not share one parent object.",
+    "member_groups_malformed": "member_groups is not a non-empty list of member groups within the bound.",
+    "member_group_key_unknown": "A member group has a key other than members and choose.",
+    "member_group_choose_unknown": "A member group's choose is missing or not a known choice.",
+    "member_group_members_too_few": "A member group does not list at least the least number of members, within the bound.",
+    "member_group_member_repeated": "A member group lists the same member more than once.",
+    "member_group_member_required": "A member group holds a member the contract requires whenever its parent object is present, so no other member of the group can be sent."
   }
 }
