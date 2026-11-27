@@ -46,6 +46,7 @@ export interface FabricLroPolicy {
 export interface LinkedOperation {
   readonly contract: LoadedOperationContract;
   readonly digest?: string;
+  readonly reference?: string;
 }
 
 export interface ResponseIntake {
@@ -80,6 +81,7 @@ export interface ReconciliationTracking {
   readonly request: LifecycleRequest;
   readonly completion: ReconciliationCompletion;
   readonly retry_after_ms: number;
+  readonly values?: Readonly<Record<string, unknown>>;
 }
 
 export interface LifecycleResult {
@@ -101,8 +103,15 @@ export interface LifecycleResult {
   readonly truncated?: boolean;
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
+  readonly next_read?: NextRead;
   readonly failed_page?: FailedRequest;
   readonly failed_poll?: FailedRequest;
+}
+
+export interface NextRead {
+  readonly reference: string;
+  readonly digest?: string;
+  readonly values: Readonly<Record<string, unknown>>;
 }
 
 export interface FailedRequest {

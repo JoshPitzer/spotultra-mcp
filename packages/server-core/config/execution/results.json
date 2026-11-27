@@ -8,6 +8,14 @@
     "media_type": "{media_type}",
     "bytes": "{bytes}"
   },
+  "result_read": {
+    "member": "result_read",
+    "id": "id",
+    "operation_sha256": "operation_sha256",
+    "input": "input",
+    "instruction": "instruction",
+    "text": "The operation succeeded and its result is fetched by a separate read. Call operation_call with id, operation_sha256 and input exactly as given here."
+  },
   "precondition": {
     "member": "precondition",
     "etag": "etag",

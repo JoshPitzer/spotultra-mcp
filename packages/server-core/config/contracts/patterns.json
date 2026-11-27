@@ -58,5 +58,9 @@
   "location_binding_source": {
     "source": "^location:(path|query):",
     "flags": "u"
+  },
+  "response_binding_source": {
+    "source": "^response:",
+    "flags": "u"
   }
 }

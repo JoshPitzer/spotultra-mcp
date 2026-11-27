@@ -203,9 +203,15 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
 }
 
 function outcomeOf(plan: SendPlan, result: LifecycleResult): Readonly<Record<string, unknown>> {
-  const { response, contract: _contract, tracking: _tracking, failed_page: _failedPage, failed_poll: _failedPoll, ...lifecycle } = result;
+  const { response, contract: _contract, tracking: _tracking, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, ...lifecycle } = result;
   const entry = plan.operation.entry;
-  return { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status, ...lifecycle, ...preconditionOf(plan) };
+  return { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...resultReadOf(next) };
+}
+
+function resultReadOf(next: LifecycleResult["next_read"]): Readonly<Record<string, unknown>> {
+  if (next === undefined) return {};
+  const names = results.result_read;
+  return { [names.member]: { [names.id]: next.reference, ...(next.digest === undefined ? {} : { [names.operation_sha256]: next.digest }), [names.input]: next.values, [names.instruction]: names.text } };
 }
 
 function preconditionOf(plan: SendPlan): Readonly<Record<string, unknown>> {

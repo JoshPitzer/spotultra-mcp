@@ -1,5 +1,5 @@
 import { requireSafeControlPath } from "../controls/paths.js";
-import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationReadCandidate, ResponseLocationTarget, SlotBinding } from "../model/types.js";
+import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, SlotBinding } from "../model/types.js";
 import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR, LOCATIONS } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
@@ -31,7 +31,7 @@ function slotPath(address: string): string {
   return address.slice(address.indexOf(LOCATION_SEPARATOR) + 1);
 }
 
-export function loadBindings(value: unknown, locationSource: boolean): readonly SlotBinding[] {
+export function loadBindings(value: unknown, locationSource: boolean, responseSource = false): readonly SlotBinding[] {
   if (!isPlainJsonArray(value, bounds().maxBindings) || value.length === 0) {
     fail();
   }
@@ -55,7 +55,7 @@ export function loadBindings(value: unknown, locationSource: boolean): readonly 
         fail();
       }
     } else {
-      if (!PATTERNS.slot_address.test(from)) {
+      if (!PATTERNS.slot_address.test(from) && !(responseSource && PATTERNS.response_binding_source.test(from))) {
         fail();
       }
       requireSafeControlPath(slotPath(from));
@@ -68,6 +68,13 @@ export function loadBindings(value: unknown, locationSource: boolean): readonly 
     result.push(Object.freeze({ from, to }));
   }
   return Object.freeze(result);
+}
+
+export function loadReconciliationResult(value: unknown): ReconciliationResult {
+  if (!isPlainJsonObject(value)) {fail();}
+  requireClosedKeys(value, CLOSED_KEYS.reconciliation_result);
+  const identity = readIdentityReference(value);
+  return Object.freeze({ ...identity, bindings: loadBindings(readOwnDataValue(value, KEYS.bindings).value, false) });
 }
 
 export function loadScalarSet(value: unknown): readonly JsonScalar[] {

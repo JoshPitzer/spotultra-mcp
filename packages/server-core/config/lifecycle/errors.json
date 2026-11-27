@@ -1,6 +1,7 @@
 {
   "location_binding_requires_response": "location_binding_requires_response",
   "invalid_linked_binding": "invalid_linked_binding",
+  "accepted_handle_missing": "accepted_handle_missing",
   "invalid_linked_read_contract": "invalid_linked_read_contract",
   "invalid_location_scalar": "invalid_location_scalar",
   "credential_linked_read_unsupported": "credential_linked_read_unsupported",
