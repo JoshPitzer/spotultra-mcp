@@ -189,7 +189,7 @@ The `operation_send` reply records the precondition beside `plane`, `id` and `ht
 
 ### Waiting for an operation to end
 
-`operation_send` follows an accepted request with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read.
+`operation_send` follows a request the service answered with success but has not finished, with the reads its contract declares: the Fabric operation status and result for a long-running operation, or the linked read of a write that is followed by another operation's read. A contract may declare that follow on any success status (a `201` whose resource is still provisioning, a `200` that carries a job's state), not only on `202`.
 
 The linked read is found in one of two ways:
 - through the `Location` header;
@@ -198,6 +198,16 @@ The linked read is found in one of two ways:
 A `Location` whose target says `origin` `contracted` only states the read's path: its scope and identifier must agree with the bindings, its host must be the read's own or match the provider's `location_hosts`, and the read is sent to the contracted host. When the bound value is missing, empty or disagrees, the request is reported `accepted_untrackable` with `stop_reason` `accepted_handle_missing`, and nothing more is sent.
 
 A status read whose own `202` declares that it follows itself is still running at that answer, whether it is the linked read or is called directly. Its state is read from the body only on the other answers; a state the contract does not name leaves the outcome `in_progress` (`poll_response_invalid`).
+
+The state is a member of the read's body or one of its response headers (`response_header:x-ms-copy-status`). Three further declarations shape a follow:
+
+- `initial` names where the first answer itself may give that state. When it already gives a succeeded or failed value, the outcome is settled and no read is made; a pending or absent value is followed.
+- `match` names a value of the first answer that the read's answer must repeat (a copy's id). When the first answer lacks it, the request is `accepted_untrackable` (`accepted_handle_missing`). When a read's answer lacks it or gives another, the follow ends `accepted_untrackable` with `stop_reason` `tracked_identity_changed`: the read no longer describes this request, and its state is not interpreted.
+- the linked read may be a `GET` or a `HEAD`.
+
+A reply that is still `in_progress` on such a follow carries `status_read` (`id`, `input`, and `expects` where a `match` is declared): the read that reports the work, with the identifiers the service returned.
+
+A `terminal` answer may declare a `continuation` (`header`, `to`). When the service returns that header, the request succeeded and the action is not complete: the outcome is `continuation_pending` (`stop_reason` `continuation_returned`, `operation_complete` false) with `next_request` (`id`, `operation_sha256`, `input` holding the request's path values and the token under `to`, `instruction`). Nothing is sent: continuing is another write, which the caller composes and sends with its original input and those values, and no resume token is issued. A run stops at that step. Without the header the answer is complete.
 
 When the contract names a separate result read and the status read reports success, the outcome is `succeeded_result_pending` with `result_read` (`id`, `operation_sha256`, `input`, `instruction`), which `operation_call` takes as given. A run counts that step as ended and lists the result read under `follow_ups`.
 

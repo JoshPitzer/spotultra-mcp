@@ -190,9 +190,21 @@ export type ReconciliationResult = OperationIdentityReference & {
   readonly bindings: readonly SlotBinding[];
 };
 
+export interface ReconciliationMatch {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface TerminalContinuation {
+  readonly header: string;
+  readonly to: string;
+}
+
 export type ReconciliationRead = OperationIdentityReference & {
   readonly completion: ReconciliationCompletion;
   readonly result?: ReconciliationResult;
+  readonly initial?: string;
+  readonly match?: ReconciliationMatch;
 } & (
   | {
       readonly target?: undefined;
@@ -219,7 +231,7 @@ export type ReconciliationReadCandidate = OperationIdentityReference & {
 );
 
 export type ResponseLifecycle =
-  | { readonly kind: "terminal" }
+  | { readonly kind: "terminal"; readonly continuation?: TerminalContinuation }
   | { readonly kind: "fabric_core_lro"; readonly resultStatus?: number }
   | { readonly kind: "accepted_untrackable" }
   | {
