@@ -186,3 +186,71 @@ test("uniqueItems, enum and const on a call that holds a spooled value cost time
   const repeated = await refused(call({ list: ["a", "b", "a"], text: spooledAs(contents, "a".repeat(900)) }));
   assert.deepEqual(repeated.details.violations.map((entry) => entry.rule), ["uniqueItems"]);
 });
+
+test("without a spooled value in the call, uniqueItems over untyped strings and over objects is decided in time linear in the input, and a duplicate is named as Ajv names it", async () => {
+  const properties = { list: { type: "array", uniqueItems: true }, records: { type: "array", uniqueItems: true }, typed: { type: "array", uniqueItems: true, items: { type: "string" } } };
+  const { call } = fixture(properties, new Map());
+  const list = Array.from({ length: 128000 }, (_, index) => `s${index}`);
+  const records = Array.from({ length: 64000 }, (_, index) => ({ id: index, tags: [index % 7], name: `r${index}` }));
+  const started = performance.now();
+  assert.equal((await call({ list, records })).result.accepted, true);
+  const repeated = await refused(call({ list: [...list, list[0]], records: [...records, { name: records[1].name, tags: records[1].tags, id: records[1].id }] }));
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 20000, `128,000 strings and 64,000 objects took ${Math.round(elapsed)} ms; compared in pairs they take minutes`);
+  assert.deepEqual(repeated.details.violations.map((entry) => [entry.path, entry.rule]), [["/list", "uniqueItems"], ["/records", "uniqueItems"]]);
+  const typed = await refused(call({ typed: ["a", "b", "a"] }));
+  assert.deepEqual(typed.details.violations.map((entry) => [entry.rule, entry.message, entry.params]), [["uniqueItems", "must NOT have duplicate items (items ## 2 and 0 are identical)", { i: 0, j: 2 }]]);
+});
+
+test("every keyword the gateway's validators know is classified, and each one that reads a text's content gives a spooled text the verdict of the same text in memory, or check unavailable past the ceiling", async () => {
+  const { Ajv } = await import("ajv");
+  const { Ajv2019 } = await import("ajv/dist/2019.js");
+  const { Ajv2020 } = await import("ajv/dist/2020.js");
+  const { default: addFormats } = await import("ajv-formats");
+  const classes = JSON.parse(await readFile(new URL("./fixtures/keywords.json", import.meta.url), "utf8"));
+  const known = new Set();
+  const formats = new Set();
+  for (const Validator of [Ajv, Ajv2019, Ajv2020]) {
+    const validator = new Validator({ strict: false });
+    addFormats(validator);
+    for (const keyword of Object.keys(validator.RULES.keywords)) known.add(keyword);
+    for (const name of Object.keys(validator.formats)) formats.add(name);
+  }
+  assert.deepEqual([...known].sort(), Object.values(classes).flat().sort());
+  const outcome = async (call, args) => {
+    try { await call(args); return ["accepted"]; } catch (error) { return [error.code, ...(error.details?.violations ?? []).map((entry) => entry.rule).sort()]; }
+  };
+  const samples = (size) => ["2026-11-27", "08:00:00Z", "2026-11-27T08:00:00Z", "P1D", "https://example.com/a", "user@example.com", "example.com", "127.0.0.1", "::1", "00000000-0000-4000-8000-000000000001", "/a/b", "0/a", "^a+$", "AAAA", "12", "1.5", `https://example.com/${"a".repeat(size)}`, "a".repeat(size), `${"0".repeat(size)}1`].filter((text) => Buffer.byteLength(text) >= 2);
+  const schemas = [
+    ...[...formats].map((name) => ({ type: "string", format: name })),
+    { type: "string", format: "date", formatMaximum: "2026-12-31", formatExclusiveMinimum: "2026-01-01" },
+    { type: "string", format: "date-time", formatMinimum: "2026-01-01T00:00:00Z", formatExclusiveMaximum: "2027-01-01T00:00:00Z" },
+    { type: "string", pattern: "^[a-z]+$" },
+    { type: "string", maxLength: 600, minLength: 3 },
+    { type: "string", contentEncoding: "base64", contentMediaType: "application/json" },
+  ];
+  let compared = 0;
+  for (const size of [400, 2000]) {
+    for (const schema of schemas) {
+      const contents = new Map();
+      const { call } = fixture({ text: schema }, contents);
+      for (const text of samples(size)) {
+        const inMemory = await outcome(call, { text });
+        const spooled = await outcome(call, { text: spooledAs(contents, text) });
+        const label = `${JSON.stringify(schema)} on ${Buffer.byteLength(text)} bytes`;
+        if (Buffer.byteLength(text) <= ceiling) assert.deepEqual(spooled, inMemory, label);
+        else if (spooled[0] !== inMemory[0]) assert.equal(spooled[0], settings.codes.unavailable, label);
+        compared += 1;
+      }
+    }
+    const contents = new Map();
+    const long = "e".repeat(size);
+    const { call } = fixture({ kind: { enum: ["one", long] }, fixed: { const: { name: long } }, list: { type: "array", uniqueItems: true } }, contents);
+    for (const args of [{ kind: long }, { kind: `${long}x` }, { fixed: { name: long } }, { fixed: { name: `${long}x` } }, { list: [long, `${long}x`] }, { list: [long, long] }, { list: [{ a: long }, { a: long }] }]) {
+      const spooledArgs = JSON.parse(JSON.stringify(args), (key, value) => typeof value === "string" && value.length >= size ? spooledAs(contents, value) : value);
+      assert.deepEqual(await outcome(call, spooledArgs), await outcome(call, args), JSON.stringify(args).slice(0, 60));
+      compared += 1;
+    }
+  }
+  assert.ok(compared > 500, `${compared} comparisons`);
+});

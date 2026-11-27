@@ -14,12 +14,13 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 const tenant = "00000000-0000-4000-8000-0000000000aa";
+const sqlToken = "eyJTUUxGQUtFIn0.c3FsLXRva2VuLWZha2UtcGF5bG9hZA.U0lHTkFUVVJFLVNRTA";
 mock.module("@spotultra/authentication", {
   namedExports: {
     createAuthentication: () => ({
       status: async () => ({}),
       context: async () => ({ tenant_id: tenant, account_id: "tester" }),
-      acquire: async () => "test-token",
+      acquire: async (resource) => resource === "sql" ? sqlToken : "test-token",
       granted: async () => undefined,
       optional: async () => ({}),
     }),
@@ -814,4 +815,48 @@ test("a compose whose review is larger than one reply carries is refused with no
     assert.equal(refused.error === undefined, layer === "server");
     assert.deepEqual(await filesUnder(h.spoolAt), [], `${count} parts left content on disk`);
   }
+});
+
+test("the Azure SQL token gets the same verdict and the same bytes on the wire whether a text beside it is held in memory or spooled, and its placeholder text inside a spooled text is refused as it is in memory", async (t) => {
+  const marker = JSON.parse(await readFile(new URL("../../server-core/config/requests/sql-token.json", import.meta.url), "utf8"));
+  const input = (customData) => ({ "path:groupId": workspaceId, "path:reportId": reportId, "body:format": "PDF", "body:paginatedReportConfiguration.identities": [{ username: "user@example.com", identityBlob: { value: marker.marker }, customData }] });
+  const outcomes = [];
+  for (const threshold of [undefined, 24]) {
+    const h = await harness(t, threshold === undefined ? {} : { threshold });
+    const bodies = [];
+    h.receiver.respond = (record, request, response) => {
+      const chunks = [];
+      request.on("data", (chunk) => chunks.push(chunk));
+      request.once("end", () => { bodies.push(Buffer.concat(chunks).toString("utf8")); response.writeHead(202, { "content-type": "application/json" }); response.end(JSON.stringify({ id: "job", status: "NotStarted" })); });
+    };
+    const sha = (await h.upstream("operation_form", { id: "power-bi/207" })).operation_sha256;
+    const composed = await h.upstream("operation_compose", { id: "power-bi/207", operation_sha256: sha, input: input("c".repeat(40)) });
+    assert.equal(composed.code, undefined, JSON.stringify(composed));
+    const sent = await h.upstream("operation_send", { digest: composed.digest, wait_for_completion: false });
+    const smuggled = await h.upstream("operation_compose", { id: "power-bi/207", operation_sha256: sha, input: input(`${marker.placeholder}${"z".repeat(20)}`) });
+    outcomes.push({ status: sent.http_status, body: bodies[0], smuggled: smuggled.code });
+    assert.deepEqual(await filesUnder(h.spoolAt), []);
+  }
+  assert.equal(outcomes[0].status, 202);
+  assert.ok(outcomes[0].body.includes(sqlToken) && !outcomes[0].body.includes(marker.placeholder));
+  assert.equal(outcomes[0].smuggled, "sql_token_refused");
+  assert.deepEqual(outcomes[1], outcomes[0]);
+});
+
+test("an XML text with a control character and a binary body that is not canonical base64 are refused with the codes they get in memory when they are spooled", async (t) => {
+  const codes = [];
+  for (const threshold of [undefined, 24]) {
+    const h = await harness(t, threshold === undefined ? {} : { threshold });
+    const compose = async (id, input) => {
+      const sha = (await h.upstream("operation_form", { id })).operation_sha256;
+      return (await h.upstream("operation_compose", { id, operation_sha256: sha, input })).code;
+    };
+    codes.push([
+      await compose("onelake/11", { "path:workspaceGUID": workspaceId, "path:itemGUID": reportId, "path:itemRelativePath": "Files/data.csv", "body:QueryType": "SQL", "body:Expression": `SELECT \u0001 ${"s".repeat(40)}` }),
+      await compose("fabric/258", { "path:workspaceId": workspaceId, "path:environmentId": reportId, "body:$root": `@@@@${"A".repeat(40)}` }),
+    ]);
+    assert.deepEqual(await filesUnder(h.spoolAt), []);
+  }
+  assert.deepEqual(codes[0], ["request_xml_invalid", "request_binary_invalid"]);
+  assert.deepEqual(codes[1], codes[0]);
 });

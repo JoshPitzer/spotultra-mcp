@@ -37,11 +37,13 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      - Lines are split on line feeds, and a trailing carriage return is removed, as before.
    - When `spotultra-data` is not ready, nothing is spooled.
 3. **The reference.**
-   - A string stands for a spooled text only if the spool registered it: the application's spool records each file it wrote and its length, and drops the record when the file is removed. Its shape alone is not enough.
+   - A string stands for a spooled text only inside the call whose ingress wrote it. The transport binds each request line's files to a call scope (`spotultra-mcp` `data/spool.ts`), and dispatches the message inside that scope through an `AsyncLocalStorage`. The SDK runs the handler and writes its answer in that same async chain. The spool answers `facts`, `read` and `spool_registry.registered` only for the scope of the call being served, so a caller's string is never a reference, even one equal to another call's path. Its shape alone is never enough.
+   - A scope keeps its paths after its files are removed. A path of an ended call is then refused as `spooled_missing` wherever it is read: at the gateway's check, when the text is put back, at the private hop, and at compose's claim. It is never sent as the string.
+   - The private hop carries the scope: the upstream client adds the call's scope id in the `spotultra-call` header (`upstream-mcp` `private_headers`), and the private host runs the authored server's handler inside that scope. A request naming a scope that has ended is refused before dispatch.
    - Composition gives the folder, and `spool_registry` (a check against the registry and the check ceiling of point 5), to the authored servers whose `takes.roots` names `spool_root` (`authored_composition.spool_root`). Today that is `api-operations` only.
    - For every other upstream, including Microsoft's MCP servers, the application puts the content back in place of each path before the call. For an authored server that takes the spool, it does so everywhere except in the member that the tool names as `spooled_member` (point 5).
 4. **Composition takes a spooled text as it takes a file** ([0023](0023-a-body-input-from-a-local-file.md)).
-   - A spooled text in a body input is claimed: it is moved into `spool/<pid>/held/`.
+   - A spooled text in a body input is claimed: it is moved into `spool/<pid>/held/` and recorded in its call's scope. A spooled text elsewhere in compose's input is put back as text.
    - It is read once, as a stream, for the review. The review shows it as `{bytes, sha256}` of the text, as a long text given in the call was shown before.
    - The ticket holds it as a file part (`spooled`), and the executor's file transport streams it.
    - How it is written:
@@ -74,7 +76,8 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
        - a spooled text is keyed by its byte length and SHA-256;
        - a text in memory is keyed by its own SHA-256 only when its byte length equals a spooled text's in the call, and otherwise by itself;
        - objects are keyed with sorted member names.
-     - So `uniqueItems` is one pass over a set of keys, and each check costs time linear in the input.
+     - So `uniqueItems` is one pass over a set of keys, and each check costs time linear in the input. `enum` keys each schema's values once.
+     - The same key-set `uniqueItems` (`routing/comparisons.ts`) serves every call, with or without a spooled value, keyed by canonical JSON, and it reports a duplicate as Ajv does. Ajv's own keyword compares untyped and object items in pairs.
      - Several checks on one spooled value read it once (the last read is kept for the next check).
      - The application's spool provides `facts` (code points, bytes and SHA-256), `read` and `digest` (`SpooledStrings`).
    - **At compose** (`server-core/src/requests/validation.ts`), the contract's checks are applied in the same way through the composition stand-ins.
@@ -99,11 +102,12 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      A kind of the third class must be listed, with a reason, in `test/fixtures/spooled-checks.json`. The test fails on an unlisted kind and on a listed kind that no longer occurs. The list says, for each kind, whether a valid value can pass the ceiling at all: for a UUID or `{1,100}` pattern it cannot. A kind that can is refused past the ceiling as unavailable.
    - Texts that are not spooled are checked exactly as before.
 6. **Spool lifetime.**
+   - A call's scope is released when the gateway tool's handler settles, when an answer is written inside the scope, or when the transport closes. A cancellation releases nothing by itself: the handler sees the abort and settles. Nothing is keyed by JSON-RPC id, so another request reusing an id cannot release a call's files.
    - A file nothing has claimed is removed:
-     - before the response to its request is written;
-     - when the client cancels the request (`notifications/cancelled`);
+     - when its call's scope is released;
      - when its line is malformed;
-     - when a notification that carried it has been dispatched.
+     - when a message that is not a request carried it.
+   - A held file is also removed when its call's scope is released, unless the call delivered its reply. A compose whose reply is refused on its way out, by the REST operations server's `result_max_bytes`, the private host's `response_max_bytes` or the gateway's `output_max_bytes`, therefore leaves nothing, and its digest is revoked or names files that are gone (send then fails with nothing sent).
    - A held file is removed:
      - when its ticket is sent, whatever the outcome, before the reply is returned;
      - when the ticket is cleared or refused as uncertain;
@@ -135,7 +139,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
 | Limit | Owner |
 | --- | --- |
 | Microsoft's documented request sizes (`max_decoded_bytes`, `binary_max_bytes`) and the service's own refusals. | Microsoft, through the corpus and `server-core/config/wire-policies.json`. |
-| Reply sizes: `gateway_limits.output_max_bytes` (256 KiB) and `authored_host.response_max_bytes` (1 MiB). These bound replies, not uploads. | `runtime.json`. |
+| Reply sizes: `gateway_limits.output_max_bytes` (256 KiB), `authored_host.response_max_bytes` (1 MiB) and the REST operations server's `result_max_bytes` (256 KiB). These bound replies, not uploads, but compose's reply is the review of the request, so they bound how many values a request can show: the review grows by about 200 bytes per shown value and not with a value's size. About 1,100 spooled definition parts are the most one compose can review. Such a compose is refused, `json_too_large` (`review_too_large`) or `result_too_large`, and keeps nothing. They remain because the review is what the client reads and binds before a write. | `runtime.json` and `server-core/config/execution/settings.json`. |
 | Counts of members rather than bytes: `gateway_limits.json_max_depth`, `limits.requests.max_value_nodes` (32768), `max_value_depth`, `max_slots`, and the contract limits. | Gateway core and `server-core` settings. |
 | Memory, though no size is refused: strings at or below the spool threshold, the structure of a message, values copied from a saved response (`from_result`), plan and run answers, content put back for Microsoft's MCP servers or for other tools, the private hop's parse of each (now small) message, and the direct endpoint ([0036](0036-cli-direct-endpoint.md)). | Each owning component. |
 | Free disk space in `spotultra-data`. | The user's machine. |
@@ -153,9 +157,12 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
   - the folder `spool/` (`data.spool_directory`), with `spool` in `ServerDataPaths`, and `spool_root` in `AuthoredServerRoots` and in `api-operations`' `takes`;
   - `stdio.spool` and `authored_composition.spool_root` in `runtime.json`;
   - the `server-core` port `OperationSpool` with `createSpool`, `BodyFile.spooled`, and the written form `from_base64`;
-  - the texts `spooled_missing` and `not_base64`, and `withCallSignal` in `upstream-mcp`;
+  - the text `spooled_missing` (code `spooled_missing`), and `withCallSignal` in `upstream-mcp`. A spooled binary body that is not canonical base64 is refused as `request_binary_invalid`, one past its documented size as `request_binary_limit`, and a spooled XML text with a forbidden character as `request_xml_invalid`, as in memory;
   - `gateway-core`'s `SpooledStrings` input to the gateway and its spool-aware argument check (`routing/spooled.ts`), and the composition stand-ins that carry a spooled text's length, SHA-256 and bounded reader to the contract checks;
   - `stdio.spool.check_max_bytes`, the code `spooled_check_unavailable` (gateway and compose), `spool_registry` in `AuthoredServerInput`, and `tools.json` `spooled_member`, exported by the package as `spooled`;
-  - the recurrence check `sweep-spooled-checks.test.mjs` and its reviewed list.
+  - the recurrence check `sweep-spooled-checks.test.mjs` and its reviewed list;
+  - the call scope (`Spool.scope`, `within`, `settle`, `claimed`, `deliver`), `spool_registry.claimed`, the gateway server's `call` services, the `spotultra-call` header (`hosting/http.json`), `private_headers` in `upstream-mcp` and the private host's `call` input, and the texts `config/data/spool.json`;
+  - the SQL token with spooled content: compose counts the placeholder text in each spooled text while it is read (`BodyFile.placeholders`), so a placeholder inside a spooled text is refused as `sql_token_refused`, as in memory. At send, the token is filled into the in-memory parts of a streamed body, and `sql_token_unavailable` names an unfilled place with its own message (`unplaced`);
+  - the recurrence checks `spooled-parity.test.mjs` (every key a live contract sets on a text member is classified, and each content check gives the in-memory verdict) and the gateway's keyword sweep (every keyword of the validators is classified, and each content keyword gives the in-memory verdict).
 - Removed: the configuration keys of the table, the hosting refusal `request_too_large` and its status, the request error `request_body_limit`, the executor code `request_too_large`, and the violation bounds `max_value_bytes` and `max_values_bytes`.
 - A spooled text written with a lone UTF-16 surrogate escape is written as U+FFFD. JSON escaping would have kept it as an escape.

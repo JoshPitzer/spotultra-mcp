@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -338,4 +338,17 @@ test("a spool path that no call of this process issued is an ordinary string, in
   await until(() => calls[0].content !== undefined);
   assert.deepEqual(calls[0].content, { value: "c".repeat(100) });
   assert.equal(spool.facts(issued), undefined);
+});
+
+test("a spool folder that is not a private real folder of this user is not used: nothing is spooled into a folder left open to others or reached through a link", async (t) => {
+  for (const prepare of [(folder) => mkdir(folder, { recursive: true, mode: 0o777 }).then(() => chmod(folder, 0o777)), async (folder) => { const elsewhere = await mkdtemp(join(tmpdir(), "spotultra-elsewhere-")); t.after(() => rm(elsewhere, { recursive: true, force: true })); await mkdir(dirname(folder), { recursive: true }); await symlink(elsewhere, folder); }]) {
+    const spool = await spoolIn(t);
+    await prepare(spool.folder);
+    assert.equal(await spool.open(), undefined);
+  }
+  const spool = await spoolIn(t);
+  const writer = await spool.open();
+  assert.notEqual(writer, undefined);
+  assert.equal((await lstat(spool.folder)).mode & 0o777, 0o700);
+  await writer.discard();
 });

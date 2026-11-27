@@ -1,0 +1,7 @@
+{
+  "content": ["const", "enum", "format", "formatExclusiveMaximum", "formatExclusiveMinimum", "formatMaximum", "formatMinimum", "maxLength", "minLength", "pattern", "uniqueItems"],
+  "annotation": ["$async", "$comment", "$id", "$schema", "$vocabulary", "contentEncoding", "contentMediaType", "contentSchema", "default", "deprecated", "description", "examples", "id", "readOnly", "title", "writeOnly"],
+  "structure": ["$defs", "$dynamicAnchor", "$dynamicRef", "$recursiveAnchor", "$recursiveRef", "$ref", "additionalItems", "allOf", "anyOf", "contains", "definitions", "else", "if", "items", "maxContains", "maxItems", "minContains", "minItems", "not", "oneOf", "prefixItems", "then", "type", "nullable", "unevaluatedItems"],
+  "member_names": ["additionalProperties", "dependencies", "dependentRequired", "dependentSchemas", "maxProperties", "minProperties", "patternProperties", "properties", "propertyNames", "required", "unevaluatedProperties"],
+  "numbers": ["exclusiveMaximum", "exclusiveMinimum", "maximum", "minimum", "multipleOf"]
+}
