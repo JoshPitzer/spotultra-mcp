@@ -155,7 +155,7 @@ export function projectOperationResponse(
       ...(withheldPaths.length === 0 ? {} : { credentialMaterialWithheld: withheldPaths }),
       ...(matchMetadataResult === undefined ? {} : { match: matchMetadataResult }),
     };
-    return { candidate, byteLength: utf8Bytes(JSON.stringify(candidate)) };
+    return { candidate, byteLength: utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate))) };
   };
 
   const first = attempt(maxItems);
@@ -172,7 +172,7 @@ export function projectOperationResponse(
     ...(overBytes === undefined ? {} : { observed: overBytes }),
   });
 
-  if (!trustedDefault || (first !== "over_budget" && !isSingleCollection(first.candidate.data, limits.maxCollectionScanContainers))) {
+  if (first !== "over_budget" && !isSingleCollection(first.candidate.data, limits.maxCollectionScanContainers)) {
     return tooLarge();
   }
 

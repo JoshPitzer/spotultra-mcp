@@ -100,9 +100,9 @@ export function jsonResponse(response, id, result, headers = {}) {
   response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
 }
 
-export function rpcFailure(response, id, code, message) {
+export function rpcFailure(response, id, code, message, data) {
   response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } }));
+  response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code, message, ...(data === undefined ? {} : { data }) } }));
 }
 
 export async function legacyFixture(t, options = {}) {
@@ -159,7 +159,7 @@ export async function legacyFixture(t, options = {}) {
       state.calls += 1;
       const result = options.call ? await options.call(message, state, signal) : { content: [{ type: "text", text: message.params.arguments?.value ?? "ok" }] };
       if (!response.destroyed) {
-        if (result.rpcError) rpcFailure(response, message.id, result.rpcError.code, result.rpcError.message);
+        if (result.rpcError) rpcFailure(response, message.id, result.rpcError.code, result.rpcError.message, result.rpcError.data);
         else jsonResponse(response, message.id, result);
       }
       return;
