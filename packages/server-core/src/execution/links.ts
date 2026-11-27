@@ -23,7 +23,7 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
   for (const reference of references) {
     const provider = resolver.providerForPlane(reference.plane);
     const linked = await resolver.load(provider, reference.spotultraId);
-    if (linked.contract.method !== shared.http.methods.get) throw new OperationExecutorError(codes.linked_read_invalid);
+    if (!shared.http.read_methods.includes(linked.contract.method)) throw new OperationExecutorError(codes.linked_read_invalid);
     result[operationKey(provider, reference.spotultraId)] = linked.entry.contract_sha256;
   }
   return Object.freeze(result);

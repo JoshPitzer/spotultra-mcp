@@ -13,7 +13,7 @@ const templateVariable = pattern(patterns.path_template_variable);
 const controlCharacters = pattern(shared.patterns.control_characters);
 const memberTypes = shared.contract.member_types;
 
-function returned(response: LifecycleResponse | undefined, from: string): { readonly present: boolean; readonly value?: unknown } {
+export function returned(response: LifecycleResponse | undefined, from: string): { readonly present: boolean; readonly value?: unknown } {
   if (response === undefined) return { present: false };
   if (from.startsWith(RESPONSE_HEADER_PREFIX)) {
     const value = header(response, from.slice(RESPONSE_HEADER_PREFIX.length));
@@ -27,6 +27,8 @@ function handle(response: LifecycleResponse | undefined, from: string): unknown 
   if (!value.present || value.value === null || value.value === "") throw new LifecycleError(errors.accepted_handle_missing);
   return value.value;
 }
+
+export const readMethod = (method: string): boolean => shared.http.read_methods.includes(method);
 
 const fromResponse = (from: string): boolean => from.startsWith(RESPONSE_PREFIX) || from.startsWith(RESPONSE_HEADER_PREFIX);
 
@@ -50,7 +52,7 @@ export function followsItself(contract: LoadedOperationContract, lifecycle: Resp
 }
 
 export function requireLinkedRead(contract: LoadedOperationContract): void {
-  if (contract.method !== shared.http.methods.get || contract.concurrency != null || contract.responseVariants.some((variant) => variant.lifecycle.kind !== lifecycleKinds.terminal && !followsItself(contract, variant.lifecycle))) throw new LifecycleError(errors.invalid_linked_read_contract);
+  if (!readMethod(contract.method) || contract.concurrency != null || contract.responseVariants.some((variant) => variant.lifecycle.kind !== lifecycleKinds.terminal && !followsItself(contract, variant.lifecycle))) throw new LifecycleError(errors.invalid_linked_read_contract);
 }
 
 function scalar(value: string, member: RequestMember): unknown {
