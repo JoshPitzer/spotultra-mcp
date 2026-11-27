@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { GatewayError, type SearchToolDeclaration } from "@spotultra/gateway-core";
+import { GatewayError, redacted, type JsonObject, type SearchToolDeclaration } from "@spotultra/gateway-core";
 import type { ServerDataPaths } from "../data/setup.js";
 
 export interface InvocationIdentity {
@@ -28,6 +28,7 @@ export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly spooled?: (value: string) => boolean;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
+  readonly redact: (value: JsonObject) => JsonObject;
 }
 
 const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, spool_root: true, catalog_root: true, runs_root: true };
@@ -74,5 +75,5 @@ export function authoredInput(selected: AuthoredServerPackage, paths: ServerData
     if (!credentialName(name, credentials)) throw new GatewayError(invalid.code, invalid.message);
     Object.assign(given, { [name]: credentials[name] });
   }
-  return { ...roots, ...(roots.spool_root === undefined || spooled === undefined ? {} : { spooled }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given } };
+  return { ...roots, ...(roots.spool_root === undefined || spooled === undefined ? {} : { spooled }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject };
 }

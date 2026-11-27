@@ -127,6 +127,35 @@ test("create_shortcut sends the target's members and replaces a shortcut of the 
   assert.deepEqual(sent.body, { path: "Files/sources", name: connection, target });
 });
 
+test("a refused shortcut carries Microsoft's status, error, body and request ids, redacted, to the reply and the saved outcome", async (t) => {
+  const credential = "Zx9QwErTy7UiOpAsDf3GhJkL";
+  const refusal = { requestId: guid(70), errorCode: "InsufficientPermissions", message: "The caller does not have permission to create a shortcut in this item.", moreDetails: [{ errorCode: "Forbidden", message: "Not allowed", relatedResource: { resourceId: lakehouse } }], clientSecret: credential, isRetriable: false };
+  const fake = tenant({ "fabric/378": () => json(refusal, 403, { "x-ms-request-id": guid(71), RequestId: guid(72) }) });
+  const subject = project();
+  const { call, settle, data } = await server(t, fake);
+  const target = { adlsGen2: { location: "https://account.dfs.core.windows.net", subpath: "/container/folder", connectionId: connection } };
+  const args = { subject, workspace, item: lakehouse, path: "Files/sources", name: connection, target, step: 1 };
+  const done = await settle(await call("create_shortcut", args), args);
+  assert.equal(done.status, "failed", JSON.stringify(done));
+  assert.equal(fake.of("fabric/378").length, 1);
+  const expected = {
+    code: errors.operation_failed.code,
+    message: refusal.message,
+    details: {
+      http_status: 403,
+      error_code: "InsufficientPermissions",
+      error_message: refusal.message,
+      error_text: JSON.stringify({ ...refusal, clientSecret: "[redacted]" }),
+      request_ids: { "x-ms-request-id": guid(71), requestid: guid(72) },
+    },
+  };
+  assert.deepEqual(done.error, expected);
+  assert.equal(JSON.stringify(done).includes(credential), false);
+  const saved = await readJson(join(projectAnswers(data, subject), "outcome.json"));
+  assert.deepEqual(saved.steps[1].error, expected);
+  assert.equal(JSON.stringify(saved).includes(credential), false);
+});
+
 function interrupted(tool, status, handle) {
   return { run_id: "run-1", steps: { 1: { tool, status: "running", files: [], values: {}, handle, status_tool: status, wait_seconds: 10 } } };
 }

@@ -1,4 +1,4 @@
-import { ApiOperationsError, interleave } from "@spotultra/server-core";
+import { ApiOperationsError, interleave, type JsonObject } from "@spotultra/server-core";
 import { sharedConfig } from "./config.js";
 
 export const errors = sharedConfig.errors;
@@ -6,6 +6,7 @@ export const errors = sharedConfig.errors;
 export type StepError = {
   readonly code: string;
   readonly message: string;
+  readonly details?: JsonObject;
 };
 
 export interface ErrorDefinition {

@@ -5,6 +5,7 @@ import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { availableDataPaths, spoolFolder } from "../data/setup.js";
+import { createDiagnosticStore } from "../data/diagnostics.js";
 import { createSpool, expandSpooled, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusCommit, corpusInstallStep, type CorpusInspector } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
@@ -291,7 +292,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
 
   try {
-    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, ...(spool === undefined ? {} : { spooled: spool }) });
+    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
     const gateway: Gateway = {
       async execute(request, signal) {
         const refused = await dataRequired();
