@@ -23,6 +23,11 @@ interface JobValues {
   readonly job: JsonValue;
 }
 
+interface JobType {
+  readonly job_type: string;
+  readonly parameter_type?: string;
+}
+
 interface Job {
   readonly on: Target;
   readonly jobType: string;
@@ -32,13 +37,14 @@ interface Job {
 function jobOf(step: StepContext): Job {
   const on = target(step);
   const type = step.args[names.type];
-  const types: Readonly<Record<string, string>> = settings.job_types;
+  const types: Readonly<Record<string, JobType>> = settings.job_types;
   if (typeof type !== "string" || !Object.hasOwn(types, type)) refuse(errors.input_invalid, names.type);
   const given = step.args[names.parameters] ?? {};
   if (!isObject(given) || !Object.values(given).every((value) => typeof value === "string")) refuse(errors.input_invalid, names.parameters);
   const words = settings.execution;
-  const parameters = Object.fromEntries(Object.entries(given).map(([name, value]) => [name, { [words.value]: value as string, [words.type]: words.parameter_type }]));
-  return { on, jobType: types[type]!, execution: { [words.parameters]: parameters } };
+  const { job_type: jobType, parameter_type: parameterType } = types[type]!;
+  const parameters = Object.fromEntries(Object.entries(given).map(([name, value]) => [name, parameterType === undefined ? value : { [words.value]: value, [words.type]: parameterType }]));
+  return { on, jobType, execution: { [words.parameters]: parameters } };
 }
 
 function pending(instance: JsonObject): boolean {
@@ -84,10 +90,9 @@ export async function runItemJob(step: StepContext): Promise<Final> {
   });
 }
 
-function startedAfter(instance: unknown, after: string): instance is JsonObject {
-  if (!isObject(instance)) return false;
+function startOf(instance: JsonObject): number {
   const start = instance[settings.start_member];
-  return typeof start === "string" && Date.parse(start + settings.utc_suffix) >= Date.parse(after);
+  return typeof start === "string" ? Date.parse(start + settings.utc_suffix) : Number.NaN;
 }
 
 export async function settleJob(step: StepContext, ends: Ends): Promise<Final | Resume> {
@@ -101,8 +106,14 @@ export async function settleJob(step: StepContext, ends: Ends): Promise<Final | 
       const operation = operationFor(operations.job_instances, false);
       const answer = await read(call, operation, slotValues(operation, job.on));
       if (!answer.ok) return uncertain(ends.unknown);
-      const found = (await list(answer)).filter((instance) => startedAfter(instance, after));
-      if (found.length !== 1) return found.length ? uncertain(ends.unknown) : ends.unseen({});
+      const sent = Date.parse(after);
+      const listed = (await list(answer)).filter(isObject);
+      const found = listed.filter((instance) => startOf(instance) >= sent);
+      const unclear = listed.filter((instance) => {
+        const start = startOf(instance);
+        return Number.isNaN(start) || (start < sent && start >= sent - settings.start_tolerance_ms);
+      });
+      if (found.length !== 1 || unclear.length) return found.length || unclear.length ? uncertain(ends.unknown) : ends.unseen({});
       id = String(found[0]![settings.id_member]);
     }
     const known = id;

@@ -431,7 +431,7 @@
     {
       "key": "deploy_item",
       "name": "deploy_item",
-      "description": "Create a semantic model or a report named display_name from the payload folder named in payload, which the CLI writes under the subject's .spotultra/payload/ folder in the catalog, or with item replace that item's definition. It sends every file in the folder as written, streamed from disk. The final reply gives the item's GUID in values.item_id, whether it was created in values.created, and for a report its address in values.url. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call deploy_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Create an item of the type given named display_name from the payload folder named in payload, which the CLI writes under the subject's .spotultra/payload/ folder in the catalog, or with item replace that item's definition. It sends every file in the folder as written, streamed from disk. The final reply gives the item's GUID in values.item_id, whether it was created in values.created, and for a report its address in values.url. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call deploy_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -498,7 +498,8 @@
               "SemanticModel",
               "Report",
               "Lakehouse",
-              "Notebook"
+              "Notebook",
+              "DataPipeline"
             ],
             "description": "The kind of item to deploy."
           },
@@ -1737,7 +1738,7 @@
     {
       "key": "run_item_job",
       "name": "run_item_job",
-      "description": "Run an item's job on demand and wait in the server until it ends: for a notebook, its notebook run with the parameters given, each passed as a string. It saves the job instance as jobs/instance.json under the item and completes with values {status, job}; a job that ends Failed or Cancelled fails with the reason the service gives. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call job_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "description": "Run an item's job on demand and wait in the server until it ends: for a notebook, its notebook run with the parameters given, each passed as a string; for a data pipeline, its pipeline run with the parameters given as the values of the pipeline's parameters of those names. It saves the job instance as jobs/instance.json under the item and completes with values {status, job}; a job that ends Failed or Cancelled fails with the reason the service gives. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call job_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1801,12 +1802,13 @@
           "item": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
-            "description": "The item's GUID: the notebook to run."
+            "description": "The item's GUID: the notebook or data pipeline to run."
           },
           "type": {
             "type": "string",
             "enum": [
-              "Notebook"
+              "Notebook",
+              "DataPipeline"
             ],
             "description": "The kind of item whose job runs."
           },
@@ -1836,7 +1838,7 @@
     {
       "key": "job_status",
       "name": "job_status",
-      "description": "Report how a run_item_job step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it finds the job by its start time and waits for it to end. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
+      "description": "Report how a run_item_job step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it finds the job by its start time and waits for it to end; when the item's jobs do not show which one it started, it replies uncertain and starts nothing: a run may be under way, so look for it among the item's jobs before starting another. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,

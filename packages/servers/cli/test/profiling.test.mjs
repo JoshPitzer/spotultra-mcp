@@ -8,14 +8,15 @@ const lakehouse = guid(30);
 const notebook = guid(40);
 const job = guid(50);
 const connection = guid(60);
+const pipeline = guid(70);
 
-function jobs(states, failure) {
+function jobs(states, failure, item = notebook) {
   let polls = 0;
   return {
-    "fabric/370": () => json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${notebook}/jobs/instances/${job}`, "retry-after": "1" }),
+    "fabric/370": () => json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${job}`, "retry-after": "1" }),
     "fabric/368": () => {
       const status = states[Math.min(polls++, states.length - 1)];
-      return json(bodyOf("fabric/368", 200, { id: job, itemId: notebook, status, startTimeUtc: "2026-11-27T03:26:28.4561641", ...(status === "Failed" ? { failureReason: { message: failure } } : {}) }), 200, { "retry-after": "1" });
+      return json(bodyOf("fabric/368", 200, { id: job, itemId: item, status, startTimeUtc: "2026-11-27T03:26:28.4561641", ...(status === "Failed" ? { failureReason: { message: failure } } : {}) }), 200, { "retry-after": "1" });
     },
   };
 }
@@ -76,6 +77,95 @@ test("run_item_job fails with the reason the service gives when the job fails", 
   assert.equal(done.error.code, errors.job_failed.code);
   assert.match(done.error.message, /Failed: Spark session could not start/u);
   assert.deepEqual(done.values, { status: "Failed", job });
+});
+
+test("deploy_item creates a data pipeline from its payload and replaces its definition when given the item", async (t) => {
+  const fake = tenant({
+    "fabric/200": () => json(bodyOf("fabric/200", 201, { id: pipeline, displayName: "pl_profiling", type: "DataPipeline" }), 201),
+    "fabric/213": () => json(undefined, 200),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectWork(data, subject), "payload", "pipeline", "pipeline-content.json"), { properties: { activities: [] } });
+  const { call, settle } = await server(t, fake, data);
+  const create = { subject, workspace, type: "DataPipeline", display_name: "pl_profiling", payload: "pipeline", step: 1 };
+  const created = await settle(await call("deploy_item", create), create);
+  assert.equal(created.status, "completed", JSON.stringify(created));
+  assert.deepEqual(created.values, { item_id: pipeline, created: true });
+  const sent = fake.of("fabric/200")[0].body;
+  assert.equal(sent.displayName, "pl_profiling");
+  assert.equal(sent.definition.format, undefined);
+  assert.deepEqual(sent.definition.parts.map((part) => [part.path, part.payloadType]), [["pipeline-content.json", "InlineBase64"]]);
+  const update = { subject, workspace, type: "DataPipeline", item: pipeline, payload: "pipeline", step: 2, run_id: created.run_id };
+  const updated = await settle(await call("deploy_item", update), update);
+  assert.equal(updated.status, "completed", JSON.stringify(updated));
+  assert.deepEqual(updated.values, { item_id: pipeline, created: false });
+  const replaced = fake.of("fabric/213")[0];
+  assert.equal(replaced.path, `/v1/workspaces/${workspace}/dataPipelines/${pipeline}/updateDefinition`);
+  assert.deepEqual(replaced.body.definition.parts.map((part) => part.path), ["pipeline-content.json"]);
+});
+
+test("run_item_job runs a data pipeline with its parameters as plain values and waits for the job to end", async (t) => {
+  const fake = tenant(jobs(["NotStarted", "InProgress", "Completed"], undefined, pipeline));
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: pipeline, type: "DataPipeline", parameters: { request_file: "Files/profiling/requests/r1.json" }, step: 1 };
+  const done = await settle(await call("run_item_job", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { status: "Completed", job });
+  const sent = fake.of("fabric/370")[0];
+  assert.equal(sent.path, `/v1/workspaces/${workspace}/items/${pipeline}/jobs/Pipeline/instances`);
+  assert.deepEqual(sent.body, { executionData: { parameters: { request_file: "Files/profiling/requests/r1.json" } } });
+  assert.equal(fake.of("fabric/368").length, 3);
+});
+
+test("run_item_job fails a data pipeline run with the reason the service gives", async (t) => {
+  const fake = tenant(jobs(["InProgress", "Failed"], "Operation on target Copy1 failed: Login failed", pipeline));
+  const subject = project();
+  const { call, settle } = await server(t, fake);
+  const args = { subject, workspace, item: pipeline, type: "DataPipeline", parameters: { run_id: "r1" }, step: 1 };
+  const done = await settle(await call("run_item_job", args), args);
+  assert.equal(done.status, "failed");
+  assert.equal(done.error.code, errors.job_failed.code);
+  assert.match(done.error.message, /Failed: Operation on target Copy1 failed: Login failed/u);
+  assert.deepEqual(done.values, { status: "Failed", job });
+  assert.equal(fake.of("fabric/370").length, 1);
+});
+
+test("an interrupted pipeline run is waited for only when the item's jobs show which one it started, and is otherwise uncertain or not made, never sent again", async (t) => {
+  const sent = "2026-11-27T03:26:00.000Z";
+  for (const [instances, expected] of [
+    [[{ id: guid(51), status: "Completed", startTimeUtc: "2026-11-27T03:00:00.0000000" }, { id: job, status: "InProgress", startTimeUtc: "2026-11-27T03:26:02.1000000" }], "completed"],
+    [[{ id: job, status: "NotStarted", startTimeUtc: null }], "uncertain"],
+    [[{ id: job, status: "InProgress", startTimeUtc: "2026-11-27T03:25:57.0000000" }], "uncertain"],
+    [[{ id: guid(51), status: "InProgress", startTimeUtc: "2026-11-27T03:26:01.0000000" }, { id: job, status: "InProgress", startTimeUtc: "2026-11-27T03:26:02.0000000" }], "uncertain"],
+    [[{ id: guid(51), status: "Completed", startTimeUtc: "2026-11-27T03:00:00.0000000" }], "failed"],
+  ]) {
+    const fake = tenant({ ...jobs(["Completed"], undefined, pipeline), "fabric/367": () => json(bodyOf("fabric/367", 200, { value: instances })) });
+    const data = await dataFolder(t);
+    const subject = project();
+    await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("run_item_job", "job_status", { workspace, item: pipeline, type: "DataPipeline", parameters: {}, after: sent }));
+    const { call, settle } = await server(t, fake, data);
+    const done = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
+    assert.equal(done.status, expected, JSON.stringify({ instances, done }));
+    if (expected === "completed") assert.deepEqual(done.values, { status: "Completed", job });
+    if (expected === "uncertain") assert.equal(done.error.code, errors.work_interrupted.code);
+    if (expected === "failed") assert.equal(done.error.code, errors.change_not_made.code);
+    assert.equal(fake.of("fabric/370").length, 0);
+  }
+});
+
+test("an interrupted pipeline run whose id was recorded is waited for without listing the item's jobs", async (t) => {
+  const fake = tenant(jobs(["InProgress", "Completed"], undefined, pipeline));
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("run_item_job", "job_status", { workspace, item: pipeline, type: "DataPipeline", parameters: {}, after: "2026-11-27T03:26:00.000Z", job }));
+  const { call, settle } = await server(t, fake, data);
+  const done = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { status: "Completed", job });
+  assert.equal(fake.calls.filter((sent) => sent.id !== "fabric/368").length, 0);
 });
 
 test("write_onelake_file uploads the payload's one file to the lakehouse path and read_onelake_file files what is there", async (t) => {
