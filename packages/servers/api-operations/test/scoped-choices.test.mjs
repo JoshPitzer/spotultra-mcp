@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { interleave, sourcesConfig } from "@spotultra/server-core";
+import { createCorpusExecutor, executionConfig, interleave, sourcesConfig } from "@spotultra/server-core";
+import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 import { settledRun } from "./support/runs.mjs";
 
 const shape = sourcesConfig.shape;
@@ -175,7 +176,7 @@ async function setup(t) {
   });
   t.after(() => runtime.close());
   return {
-    runtime, sent,
+    runtime, sent, downloads,
     plan: (request) => operationHandlers.operation_plan(runtime, request, signal),
     run: (request) => settledRun(runtime, request, signal),
     form: (id) => operationHandlers.operation_form(runtime, { id }, signal),
@@ -314,4 +315,41 @@ test("a value-source file whose choice scope is malformed is refused by the shap
     assert.equal(refused?.code, planningErrors.goal_operation_unplannable.code, id);
     assert.equal(refused.message, interleave(planningErrors.goal_operation_unplannable.parts, [id, problem]), id);
   }
+});
+
+test("an uncached plan form reads one verified contract and a changed digest yields the public refusal", async (t) => {
+  const { runtime, downloads } = await setup(t);
+  const entry = runtime.catalog.list().find((candidate) => candidate.retired === undefined);
+  let reads = 0;
+  let changed = false;
+  const catalog = {
+    ...runtime.catalog,
+    async readText(path, limit) {
+      const text = await runtime.catalog.readText(path, limit);
+      if (path !== entry.contract_path) return text;
+      reads++;
+      return changed ? text + "\n" : text;
+    },
+  };
+  const executor = createCorpusExecutor({ corpus: { catalog, sources: runtime.sources }, downloads_root: downloads, credentials: { acquire: assert.fail } });
+  t.after(() => executor.close());
+  const planning = () => createPlanningCorpus(catalog, executor, runtime.sources, runtime.planning.kin, async () => true);
+  const request = { plane: entry.provider, id: entry.reference_id };
+  const fresh = planning();
+  const form = await fresh.form(entry.id);
+  assert.equal(await fresh.form(entry.id), form);
+  assert.equal(reads, 1);
+  const publicForm = await executor.form(request);
+  assert.equal(publicForm.outcome, "succeeded");
+  assert.deepEqual([...form.slot_keys], JSON.parse(publicForm.text).slots.filter((slot) => !slot.server_owned).map((slot) => slot.key));
+  changed = true;
+  reads = 0;
+  const refused = await planning().form(entry.id);
+  assert.equal(reads, 1);
+  assert.equal(refused.slot_keys.size, 0);
+  const result = await executor.resolvedForm(request);
+  assert.equal(result.resolved, undefined);
+  const publicRefusal = await executor.form(request);
+  assert.equal(result.reply.text, publicRefusal.text);
+  assert.equal(publicRefusal.code, executionConfig.codes.contract_changed);
 });

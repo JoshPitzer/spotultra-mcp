@@ -1,9 +1,15 @@
 import type { InvocationContext, JsonObject, OperationInvoker } from "@spotultra/server-core";
-import type { PlanningCorpus } from "../planning/index.js";
+import type { PlanningCorpus, PlanningOperation } from "../planning/index.js";
 import type { RunStore } from "./store.js";
 import type { RunDisk } from "./disk.js";
 
+export interface AcceptedReads {
+  readOnPath(operation: string): PlanningOperation | undefined;
+  readAt(location: string): { readonly operation: PlanningOperation; readonly values: Readonly<Record<string, string>> } | undefined;
+}
+
 export interface RunnerDependencies {
+  readonly acceptedReads?: AcceptedReads;
   readonly corpus: PlanningCorpus;
   readonly invoker: OperationInvoker;
   readonly store: RunStore;

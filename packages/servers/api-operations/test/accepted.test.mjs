@@ -1,3 +1,4 @@
+import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
@@ -69,7 +70,8 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
   assert.equal(sent, 2);
-  const located = api.planning.readAt(`https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b`);
+  const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
+  const located = acceptedReads.readAt(`https://api.powerbi.com/v1.0/myorg/datasets/${datasets[1].id}/refreshes/ffffffff-0000-4000-8000-00000000000b`);
   assert.match(done.items[1].notes[0], new RegExp(`The service answered with the place to read it: ${located.operation.id.replace("/", "\\/")} \\(${located.operation.name}\\), with datasetId ${datasets[1].id}, refreshId ffffffff-0000-4000-8000-00000000000b\\.`, "u"));
   assert.doesNotMatch(done.items[1].notes[0], /on the same path/u);
   assert.deepEqual(done.counts.records, { accepted: 2 });
@@ -87,10 +89,11 @@ test("the accepted note names a read on the same path for the writes that have o
     return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
   });
   assert.ok(accepted.length >= 6, String(accepted.length));
-  const named = accepted.filter((entry) => api.planning.readOnPath(entry.id) !== undefined);
+  const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
+  const named = accepted.filter((entry) => acceptedReads.readOnPath(entry.id) !== undefined);
   assert.ok(named.length >= 2 && named.length < accepted.length, `${named.length} of ${accepted.length}`);
   for (const entry of named) {
-    const read = api.planning.readOnPath(entry.id);
+    const read = acceptedReads.readOnPath(entry.id);
     assert.equal(api.catalog.entry(read.id).path, entry.path);
     assert.equal(api.catalog.entry(read.id).effect, "read");
   }
@@ -112,17 +115,18 @@ test("a location is matched to the read whose path it has, with the IDs it carri
   const api = await corpusRuntime(t, async () => json(undefined, 404));
   const reads = api.catalog.list().filter((entry) => entry.retired === undefined && entry.effect === "read" && entry.method === "GET");
   let matched = 0;
+  const acceptedReads = createAcceptedReads(api.catalog, api.planning.operation);
   for (const entry of reads) {
     const values = {};
     const path = entry.path.replace(/\{([^}]+)\}/gu, (_, name) => { values[name] = `id-of-${name}`; return `id-of-${name}`; });
-    const found = api.planning.readAt(`https://${entry.host}${path}?x=1`);
+    const found = acceptedReads.readAt(`https://${entry.host}${path}?x=1`);
     assert.notEqual(found, undefined, entry.id);
     assert.equal(api.catalog.entry(found.operation.id).path.split("/").length, entry.path.split("/").length, entry.id);
     if (found.operation.id === entry.id) { assert.deepEqual(found.values, values, entry.id); matched += 1; }
   }
   assert.ok(matched >= reads.length * 0.9, `${matched} of ${reads.length}`);
-  assert.equal(api.planning.readAt("https://api.fabric.microsoft.com/v1/nothing/like/this/at/all/anywhere"), undefined);
-  assert.equal(api.planning.readAt("not a url at all ::"), undefined);
+  assert.equal(acceptedReads.readAt("https://api.fabric.microsoft.com/v1/nothing/like/this/at/all/anywhere"), undefined);
+  assert.equal(acceptedReads.readAt("not a url at all ::"), undefined);
 });
 
 test("the confirmation of every accepted-only write says the request only starts work, and that of no other write does", async (t) => {

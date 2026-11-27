@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { corpusChange, corpusRevision, createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { sourcesConfig } from "@spotultra/server-core";
+import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
 
 const shape = sourcesConfig.shape;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
@@ -100,6 +100,24 @@ test("value sources are not loaded for retired operations", async (t) => {
   const inspection = await inspectCorpus(await corpus(t));
   assert.equal(inspection.valid, true);
   assert.equal(inspection.operations, 5);
+});
+
+test("inspection reports the same layers as startup and keeps a readable catalog usable when an auxiliary layer fails", async (t) => {
+  const root = await corpus(t);
+  for (const document of [undefined, sourcesConfig.layout.kin_file, sourcesConfig.layout.gaps_file, sourcesConfig.layout.rules_file]) {
+    if (document !== undefined) await write(root, document, {});
+    const runtime = await runtimeFor(t, root);
+    const inspection = await inspectCorpus(root);
+    assert.equal(inspection.operations_usable, true);
+    assert.equal(inspection.valid, document === undefined);
+    assert.equal(inspection.operations, runtime.catalog.list().length);
+    assert.deepEqual(inspection.value_sources, valueSourceLayerView(runtime.sources));
+    assert.deepEqual(inspection.in_kind, kinLayerView(runtime.planning.kin));
+    assert.deepEqual(inspection.capability_gaps, gapLayerView(runtime.gaps));
+  }
+  const absent = join(root, "missing");
+  assert.equal((await inspectCorpus(absent)).operations_usable, false);
+  await assert.rejects(runtimeFor(t, absent));
 });
 
 test("a retirement record that is malformed or points at a missing or retired replacement refuses the corpus", async (t) => {

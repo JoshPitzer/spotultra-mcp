@@ -1,3 +1,4 @@
+import type { FileEvidence } from "./file-evidence.js";
 import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../planning/index.js";
 import type { runsConfig } from "./config.js";
 import type { ComposedInvocation, IdentitySource, InvocationContinuation, InvocationStatus, JsonObject, JsonValue, ListEntry, LocalFile, ReadStop } from "@spotultra/server-core";
@@ -216,7 +217,7 @@ export interface ReviewedWrite {
   readonly review_sha256: string;
   readonly request: JsonObject;
   readonly targetProof?: string;
-  readonly files: readonly JsonObject[];
+  readonly files: readonly FileEvidence[];
   readonly after?: string;
   readonly accepted_only?: true;
 }
