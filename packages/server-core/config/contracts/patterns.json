@@ -60,7 +60,7 @@
     "flags": "u"
   },
   "response_binding_source": {
-    "source": "^response:",
+    "source": "^(response|response_header):",
     "flags": "u"
   }
 }

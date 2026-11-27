@@ -183,6 +183,7 @@ export interface ResponseLocationTarget {
   readonly kind: "response_location";
   readonly header: string;
   readonly retryAfterHeader?: string;
+  readonly origin?: "contracted";
 }
 
 export type ReconciliationResult = OperationIdentityReference & {

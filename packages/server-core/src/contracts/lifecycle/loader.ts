@@ -71,7 +71,7 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   if (!targetRaw.present && !bindingsRaw.present) {
     fail();
   }
-  const bindings = bindingsRaw.present ? loadBindings(bindingsRaw.value, target !== undefined, target === undefined) : Object.freeze([]);
+  const bindings = bindingsRaw.present ? loadBindings(bindingsRaw.value, target !== undefined, true) : Object.freeze([]);
   const completionRaw = readOwnDataValue(read, KEYS.completion);
   if (!completionRaw.present) {fail();}
   const completion = loadReconciliationCompletion(completionRaw.value);

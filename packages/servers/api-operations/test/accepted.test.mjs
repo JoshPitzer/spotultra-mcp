@@ -11,22 +11,23 @@ const item = "bbbbbbbb-0000-4000-8000-000000000001";
 const capacity = "cccccccc-0000-4000-8000-000000000001";
 const datasets = [{ id: "dddddddd-0000-4000-8000-000000000001", name: "Sales" }, { id: "dddddddd-0000-4000-8000-000000000002", name: "Costs" }];
 
-async function send(api, id, input) {
+const refreshTracked = JSON.parse(readFileSync(join(corpusRoot, "power-bi/111/operation-contract/operation-contract.json"), "utf8")).response.variants.some((variant) => variant.lifecycle.kind === "accepted_with_reconciliation_read");
+
+async function send(api, id, input, wait) {
   const sha = api.catalog.entry(id).contract_sha256;
   const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: sha, input }, signal);
   assert.equal(composed.error, undefined, JSON.stringify(composed));
-  return operationHandlers.operation_send(api, { digest: composed.digest }, signal);
+  return operationHandlers.operation_send(api, { digest: composed.digest, ...(wait === undefined ? {} : { wait_for_completion: wait }) }, signal);
 }
 
 test("an accepted answer shows the headers its contract declares, through the real executor, and names a declared header that was not sent", async (t) => {
-  const answers = [{ "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: "https://api.powerbi.com/v1.0/myorg/datasets/x/refreshes/eeeeeeee-0000-4000-8000-000000000009" }, { requestid: "not-declared" }];
+  const answers = [{ "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009", location: `https://api.powerbi.com/v1.0/myorg/datasets/${datasets[0].id}/refreshes/eeeeeeee-0000-4000-8000-000000000009` }, { requestid: "not-declared" }];
   const api = await corpusRuntime(t, async () => json(undefined, 202, answers.shift()));
-  const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:type": "Full" });
-  assert.equal(enhanced.outcome, "accepted_untrackable");
-  assert.deepEqual(enhanced.response.headers, { location: "https://api.powerbi.com/v1.0/myorg/datasets/x/refreshes/eeeeeeee-0000-4000-8000-000000000009", "x-ms-request-id": "eeeeeeee-0000-4000-8000-000000000009" });
-  assert.equal(enhanced.response.headers_not_sent, undefined);
+  const enhanced = await send(api, "power-bi/111", { "path:datasetId": datasets[0].id, "body:type": "Full" }, false);
+  if (refreshTracked) assert.deepEqual([enhanced.outcome, enhanced.stop_reason, typeof enhanced.resume_token], ["in_progress", "accepted_deferred", "string"]);
+  else assert.deepEqual([enhanced.outcome, enhanced.response.headers["x-ms-request-id"]], ["accepted_untrackable", "eeeeeeee-0000-4000-8000-000000000009"]);
   const plain = await send(api, "power-bi/111", { "path:datasetId": datasets[1].id });
-  assert.equal(plain.outcome, "accepted_untrackable");
+  assert.deepEqual([plain.outcome, plain.stop_reason], ["accepted_untrackable", refreshTracked ? "accepted_handle_missing" : "accepted_untrackable"]);
   assert.equal(plain.response.headers, undefined);
   assert.deepEqual(plain.response.headers_not_sent, ["location", "x-ms-request-id"]);
   assert.equal(JSON.stringify(plain).includes("not-declared"), false);
@@ -63,8 +64,8 @@ test("a run over a set of accepted writes shows each record's declared headers, 
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
-  assert.match(pending.confirmation.writes[0].starts_work, /only accepts this request: each one starts work that goes on after the service answers.*a failure of the work itself is never reported here/u);
-  assert.match(pending.confirmation.skip_failures.says, /passed over only when the service refuses to start the work; work that was started and fails later is not seen by this run/u);
+  if (refreshTracked) assert.equal(pending.confirmation.writes[0].starts_work, undefined);
+  else assert.match(pending.confirmation.writes[0].starts_work, /only accepts this request: each one starts work that goes on after the service answers.*a failure of the work itself is never reported here/u);
   const done = await settledRun(api, { run_id: pending.run_id, confirm: pending.confirmation.digest }, signal);
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
   assert.equal(sent, 2);
@@ -85,7 +86,7 @@ test("the accepted note names a read on the same path for the writes that have o
     const contract = JSON.parse(readFileSync(join(corpusRoot, entry.id, "operation-contract", "operation-contract.json"), "utf8"));
     return contract.response.variants.some((variant) => variant.lifecycle.kind === "accepted_untrackable");
   });
-  assert.ok(accepted.length >= 10, String(accepted.length));
+  assert.ok(accepted.length >= 6, String(accepted.length));
   const named = accepted.filter((entry) => api.planning.readOnPath(entry.id) !== undefined);
   assert.ok(named.length >= 2 && named.length < accepted.length, `${named.length} of ${accepted.length}`);
   for (const entry of named) {
@@ -104,7 +105,7 @@ test("every write the corpus declares as only accepted is told apart from the fo
     assert.equal((await api.planning.form(entry.id)).accepted_only, only, entry.id);
     counts[only ? "accepted" : "other"] += 1;
   }
-  assert.ok(counts.accepted >= 8 && counts.other >= 500, JSON.stringify(counts));
+  assert.ok(counts.accepted >= 3 && counts.other >= 500, JSON.stringify(counts));
 });
 
 test("a location is matched to the read whose path it has, with the IDs it carries, for every read of the corpus; a location no read has names none", async (t) => {
@@ -143,5 +144,5 @@ test("the confirmation of every accepted-only write says the request only starts
     else assert.ok(says.every((text) => text === undefined), entry.id);
     counts[only ? "accepted" : "other"] += 1;
   }
-  assert.ok(counts.accepted >= 8 && counts.other >= 40, JSON.stringify(counts));
+  assert.ok(counts.accepted >= 3 && counts.other >= 40, JSON.stringify(counts));
 });

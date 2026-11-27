@@ -45,6 +45,7 @@ function statusOf(result: LifecycleResult): InvocationStatus {
   switch (result.outcome) {
     case outcomes.completed: return (result.complete ? statuses.completed : statuses.in_progress) as InvocationStatus;
     case outcomes.succeeded_result_unavailable: return statuses.completed as InvocationStatus;
+    case outcomes.succeeded_result_pending: return (result.next_read === undefined ? statuses.in_progress : statuses.completed) as InvocationStatus;
     case outcomes.accepted_untrackable: return statuses.accepted as InvocationStatus;
     case outcomes.failed: return statuses.failed as InvocationStatus;
     default: return statuses.in_progress as InvocationStatus;

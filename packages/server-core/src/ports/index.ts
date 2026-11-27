@@ -40,6 +40,7 @@ export interface ProviderPolicy {
   readonly origins: readonly string[];
   readonly optional?: boolean;
   readonly lifecycle?: Readonly<Record<string, unknown>>;
+  readonly location_hosts?: readonly { readonly source: string; readonly flags: string }[];
 }
 
 export interface OperationExecutorLimits {

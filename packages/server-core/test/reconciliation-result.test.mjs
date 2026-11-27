@@ -54,11 +54,15 @@ function accept(contract, body, answers, calls, extra = {}) {
   return reconcileAccepted({ contract, variant, request: { method: "POST", url: origin + "/v1.0/myorg/groups/g/jobs", headers: {} }, response: { status: 202, headers: {}, body }, limits: lifecycleLimits, values: { "path:groupId": "g" }, retry_after_header: "retry-after", ...services(answers, calls), ...extra });
 }
 
-test("a read may take a value from the accepted response body only when it is not followed through a Location header", () => {
+test("a read may take a value from the accepted body or a response header, and a result read only without a Location target", () => {
   assert.ok(load(documents.start()));
   const target = { kind: "response_location", header: "Location" };
-  assert.throws(() => load(documents.start(read({ target, result: undefined }))));
-  assert.throws(() => load(documents.start({ ...read(), target, bindings: [{ from: "location:path:groupId", to: "path:groupId" }] })));
+  const { result: _result, ...unresulted } = read();
+  assert.ok(load(documents.start({ ...unresulted, target, bindings: [bound("groupId"), { from: "response_header:x-ms-request-id", to: "path:jobId" }] })));
+  assert.ok(load(documents.start({ ...unresulted, target: { ...target, origin: "contracted" } })));
+  assert.throws(() => load(documents.start({ ...unresulted, target: { ...target, origin: "anywhere" } })));
+  assert.throws(() => load(documents.start(read({ target }))));
+  assert.throws(() => load(documents.start({ ...unresulted, bindings: [{ from: "request_header:x", to: "path:jobId" }] })));
 });
 
 test("a result read binds only the status read's own request inputs", () => {
@@ -96,5 +100,46 @@ test("an accepted body without the bound value is untrackable, sends nothing mor
     const calls = [];
     const result = await accept(load(documents.start()), body, [], calls);
     assert.deepEqual([result.outcome, result.stop_reason, result.tracking, calls.length], [outcomes.accepted_untrackable, stopReasons.accepted_handle_missing, undefined, 0], JSON.stringify(body));
+  }
+});
+
+const refresh = {
+  start: {
+    document: "operation-contract", plane: "PowerBI", spotultra_id: "4", operation: "Refresh_Start", method: "POST", path: "/v1.0/myorg/groups/{groupId}/refreshes", host, execution_identity: "either",
+    path_parameters: pathMembers(["groupId"]),
+    response: { variants: [{ status: 202, lifecycle: { kind: "accepted_with_reconciliation_read", read: { plane: "PowerBI", spotultra_id: "5", target: { kind: "response_location", header: "Location", origin: "contracted" }, bindings: [bound("groupId"), { from: "response_header:x-ms-request-id", to: "path:refreshId" }], completion: { path: "response:status", pending_values: [], succeeded_values: ["Completed"], failed_values: ["Failed"] } } }, headers: { members: [{ name: "location", type: "string", always_present: false }, { name: "x-ms-request-id", type: "string", always_present: false }] } }] },
+  },
+  status: {
+    document: "operation-contract", plane: "PowerBI", spotultra_id: "5", operation: "Refresh_Get", method: "GET", path: "/v1.0/myorg/groups/{groupId}/refreshes/{refreshId}", host, execution_identity: "either",
+    path_parameters: pathMembers(["groupId", "refreshId"]),
+    response: { variants: [
+      { status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: statusMembers },
+      { status: 202, lifecycle: { kind: "accepted_with_reconciliation_read", read: { plane: "PowerBI", spotultra_id: "5", bindings: [bound("groupId"), bound("refreshId")], completion: { path: "response:status", pending_values: [], succeeded_values: ["Completed"], failed_values: ["Failed"] } } }, root: { type: "object" }, members: statusMembers },
+    ] },
+  },
+};
+loaded[5] = load(refresh.status);
+const regional = /^wabi-[a-z0-9-]+-redirect\.analysis\.windows\.net$/u;
+
+function acceptRefresh(headers, answers, calls) {
+  const contract = load(refresh.start);
+  const base = services(answers, calls);
+  const resolve = async (plane, id) => ({ ...(await base.resolve(plane, id)), locationHosts: [regional] });
+  return reconcileAccepted({ contract, variant: contract.responseVariants[0], request: { method: "POST", url: origin + "/v1.0/myorg/groups/g/refreshes", headers: {} }, response: { status: 202, headers, body: null }, limits: lifecycleLimits, values: { "path:groupId": "g" }, retry_after_header: "retry-after", ...base, resolve });
+}
+
+test("a contracted Location on an allowed regional host is read on the contracted host, and the read's own 202 is pending", async () => {
+  const calls = [];
+  const answers = [{ status: 202, headers: {}, body: { status: "Unknown" } }, { status: 200, headers: {}, body: { status: "Completed" } }];
+  const result = await acceptRefresh({ location: "https://wabi-west-redirect.analysis.windows.net/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r1" }, answers, calls);
+  assert.deepEqual([result.outcome, result.stop_reason, result.polls_fetched], [outcomes.completed, stopReasons.succeeded, 2]);
+  assert.deepEqual(calls, ["GET /v1.0/myorg/groups/g/refreshes/r1", "GET /v1.0/myorg/groups/g/refreshes/r1"]);
+});
+
+test("a contracted Location that is missing, on another host, in another scope or with another id than the header leaves the job untrackable", async () => {
+  for (const headers of [{ "x-ms-request-id": "r1" }, { location: "https://example.com/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/h/refreshes/r1", "x-ms-request-id": "r1" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1", "x-ms-request-id": "r2" }, { location: origin + "/v1.0/myorg/groups/g/refreshes/r1" }]) {
+    const calls = [];
+    const result = await acceptRefresh(headers, [], calls);
+    assert.deepEqual([result.outcome, result.stop_reason, result.tracking, calls.length], [outcomes.accepted_untrackable, stopReasons.accepted_handle_missing, undefined, 0], JSON.stringify(headers));
   }
 });

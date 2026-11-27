@@ -10,7 +10,7 @@ const settings = executionConfig.settings;
 const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
 const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
 const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);
-const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined);
+const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined && contractOf(id).method !== "GET");
 const statusPath = policy.status_path_template.replace(policy.operation_id_placeholder, guid(7));
 const quick = settings.lifecycle.min_delay_ms;
 
@@ -89,15 +89,17 @@ function acceptedFor(read) {
   return Object.keys(body).length ? body : undefined;
 }
 
+const returnedHeaders = (read) => Object.fromEntries(read.bindings.filter((entry) => entry.from.startsWith("response_header:")).map((entry) => [entry.from.slice("response_header:".length), guid(9)]));
+
 function locationFor(read, input) {
   const contract = readContractOf(read);
-  const accepted = acceptedFor(read) ?? {};
-  const value = (from) => from.startsWith("response:") ? accepted[from.slice("response:".length)] : input[from];
+  const accepted = { ...acceptedFor(read), ...Object.fromEntries(Object.entries(returnedHeaders(read)).map(([name, value]) => [`header ${name}`, value])) };
+  const value = (from) => from.startsWith("response_header:") ? accepted[`header ${from.slice("response_header:".length)}`] : from.startsWith("response:") ? accepted[from.slice("response:".length)] : input[from];
   const bound = Object.fromEntries(read.bindings.filter((binding) => binding.to.startsWith("path:") && value(binding.from) !== undefined).map((binding) => [binding.to.slice("path:".length), value(binding.from)]));
   return `https://${contract.host}${contract.path.replace(/\{([^}]+)\}/gu, (_whole, name) => encodeURIComponent(bound[name] ?? guid(9)))}`;
 }
 
-const acceptedAnswer = (state) => state.accepted === undefined ? json(undefined, 202, { location: state.location, "retry-after": "1" }) : json(state.accepted, 202);
+const acceptedAnswer = (state) => state.accepted === undefined ? json(undefined, 202, { location: state.location, "retry-after": "1", ...state.headers }) : json(state.accepted, 202, state.headers);
 
 test("a write followed by a read of another operation: sent with wait_for_completion false it is not followed, and resumed with it false it is read exactly once, for every such write the corpus declares", async (t) => {
   assert.ok(reconciled.length >= 10, `${reconciled.length} writes are followed by a read`);
@@ -108,8 +110,8 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     calls.push(`${init.method} ${new URL(url).pathname}`);
     if (init.method !== "GET") return acceptedAnswer(state);
     const body = await (await service(url, init)).json();
-    setDotted(body, state.path, state.value);
-    return json(body, 200, { "retry-after": "1" });
+    if (state.value !== undefined) setDotted(body, state.path, state.value);
+    return json(body, state.value === undefined ? 202 : 200, { "retry-after": "1" });
   });
   const proven = [];
   const skipped = [];
@@ -117,10 +119,10 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     const read = readOf(id);
     const form = await operationHandlers.operation_form(api, { id });
     const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
+    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
     if (read === undefined || composed.digest === undefined) { skipped.push(id); continue; }
-    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
     const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) { skipped.push(id); continue; }
@@ -167,10 +169,10 @@ test("a write followed by a read that ends failed reports the code and message t
     if (read === undefined || !read.completion.failed_values?.length || !JSON.stringify(readContractOf(read)).includes("failureReason")) continue;
     const form = await operationHandlers.operation_form(api, { id });
     const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
+    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
     if (composed.digest === undefined) continue;
-    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
+    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
     const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
     const ended = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
@@ -199,11 +201,11 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
     if (read === undefined) continue;
     const form = await operationHandlers.operation_form(api, { id });
     const input = {};
-    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = sample(slot.descriptor, slot.name);
+    for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     const entry = api.catalog.entry(id);
     const attempt = await api.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: input });
     if (!("composed" in attempt)) continue;
-    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     controller = new AbortController();
     const reply = await api.executor.invoker.send(attempt.composed, context, controller.signal, {});
     if (!reply.sent) continue;

@@ -3,6 +3,7 @@ import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
+import { pattern } from "../shared/pattern.js";
 import { composeResolved } from "./compose.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
@@ -22,7 +23,7 @@ export function linkedServices(input: OperationExecutorInput, resolver: Operatio
     const provider = resolver.providerForPlane(plane);
     const operation = await resolver.load(provider, id);
     loaded.set(operationKey(plane, id), operation);
-    return { contract: operation.contract, digest: operation.entry.contract_sha256, reference: operationKey(provider, id) };
+    return { contract: operation.contract, digest: operation.entry.contract_sha256, reference: operationKey(provider, id), locationHosts: (operation.provider?.location_hosts ?? []).map(pattern) };
   }
   function compose(operation: LinkedOperation, values: Readonly<Record<string, unknown>>): LifecycleRequest {
     const resolved = loaded.get(operationKey(operation.contract.plane, operation.contract.spotultraId));

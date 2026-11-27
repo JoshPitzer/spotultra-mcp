@@ -1,10 +1,12 @@
 import { contractsConfig } from "../contracts/config.js";
+
+const contracted = contractsConfig.grammar.location_target_origins.contracted;
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleRequest, LifecycleResult, LinkedOperation, NextRead, ReconciliationInput, ReconciliationTracking } from "./types.js";
 import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath, sameJson } from "./support.js";
-import { composeLocation, linkedValues, requireLinkedRead } from "./bindings.js";
+import { composeLocation, followsItself, linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors, stopReasons } = lifecycleConfig;
 
@@ -38,11 +40,13 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
     }
     if (definition.target !== undefined) {
       const location = header(input.response, definition.target.header);
-      const request = location === undefined ? null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose);
+      const scoped = definition.target.origin === contracted;
+      const request = location === undefined ? null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose, { response: input.response, contracted: scoped });
+      if (request === null && scoped) throw new LifecycleError(errors.accepted_handle_missing);
       if (request !== null) selected.push({ definition, operation, request });
       continue;
     }
-    const values = linkedValues(input.values, definition.bindings, input.response.body);
+    const values = linkedValues(input.values, definition.bindings, input.response);
     const request = await input.compose(operation, values);
     if (request.method !== shared.http.methods.get) throw new LifecycleError(errors.invalid_linked_read_contract);
     selected.push({ definition, operation, request, values });
@@ -106,7 +110,8 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   });
   if (input.defer_polling === true) return pending(stopReasons.accepted_deferred);
   const once = input.single_poll === true;
-  let wait = !once && (input.resume !== undefined || definition.target !== undefined);
+  const itself = selected.operation.contract.plane === input.contract.plane && selected.operation.contract.spotultraId === input.contract.spotultraId;
+  let wait = !once && (input.resume !== undefined || definition.target !== undefined || itself);
   for (;;) {
     try {
       if (wait) await pause(delayMs, input);
@@ -119,6 +124,12 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     } catch (error) { return pending(stopReasons.poll_unavailable, { failed_poll: failureCode(error) }); }
     const variant = selected.operation.contract.responseVariants.find((candidate) => candidate.status === response.status);
     if (variant === undefined) return pending(stopReasons.poll_refused, { failed_poll: { response } });
+    if (followsItself(selected.operation.contract, variant.lifecycle)) {
+      delayMs = delay(response, input.limits, retryHeader);
+      if (once) return pending(stopReasons.checked_once);
+      wait = true;
+      continue;
+    }
     if (variant.lifecycle.kind !== lifecycleKinds.terminal) return pending(stopReasons.poll_response_invalid);
     const state = readPath(response.body, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);
