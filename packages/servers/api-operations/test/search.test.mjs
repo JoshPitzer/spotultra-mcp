@@ -133,6 +133,38 @@ test("a name the corpus gives a value is searched as that value's words, and the
   assert.equal((await typed("add a person to the workspace")).items[0].id, "fabric/15");
 });
 
+const read = (item) => ({ ...item, method: "GET", effect: "read", provider: "power-bi", plane: "PowerBI", host: "api.powerbi.com" });
+const twinned = createCatalogSearch([
+  read(entry("power-bi/1", "Reports_GetDatasources", "Returns the data sources of a paginated report in My workspace.", "/v1.0/myorg/reports/{reportId}/datasources", ["sources behind my own report"])),
+  read(entry("power-bi/2", "Reports_GetDatasourcesInGroup", "Returns the data sources of a paginated report in a workspace.", "/v1.0/myorg/groups/{groupId}/reports/{reportId}/datasources")),
+  read(entry("power-bi/3", "Datasets_GetDatasetsAsAdmin", "Returns the datasets of the organization.", "/v1.0/myorg/admin/datasets")),
+  read(entry("power-bi/4", "Datasets_GetDatasetsInGroupAsAdmin", "Returns the datasets of a workspace.", "/v1.0/myorg/admin/groups/{groupId}/datasets")),
+  read(entry("power-bi/5", "Dashboards_GetDashboards", "Returns the dashboards of My workspace.", "/v1.0/myorg/dashboards")),
+  { ...read(entry("power-bi/6", "Dashboards_GetDashboardsInGroup", "Returns the dashboards of a workspace.", "/v1.0/myorg/groups/{groupId}/dashboards")), method: "POST" },
+]);
+const twinIds = async (query) => (await twinned(query)).items.map((item) => item.id);
+
+test("of an operation and its workspace-scoped twin, found by the same method and the same path but for the workspace segment, the workspace one comes first unless the query says My workspace", async () => {
+  assert.deepEqual((await twinIds("data sources of a paginated report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
+  assert.deepEqual((await twinIds("sources behind this report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
+  assert.deepEqual((await twinIds("data sources of a paginated report in my workspace")).slice(0, 2), ["power-bi/1", "power-bi/2"]);
+  assert.deepEqual((await twinIds("data sources of a paginated report in a workspace of my team")).slice(0, 2), ["power-bi/1", "power-bi/2"]);
+  assert.deepEqual((await twinIds("data sources of my paginated report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
+});
+
+test("operations that only resemble twins keep their order: another prefix before the workspace segment, and another method", async () => {
+  assert.deepEqual(await twinIds("datasets"), ["power-bi/3", "power-bi/4"]);
+  assert.deepEqual(await twinIds("dashboards"), ["power-bi/5", "power-bi/6"]);
+});
+
+test("across the real corpus, a paginated report's data sources are found at the workspace operation first, and at the My workspace one when the query says so", async () => {
+  const first = async (query) => (await operationHandlers.operation_search(api, { query })).items[0].id;
+  assert.equal(await first("Which data sources does this paginated report use?"), "power-bi/211");
+  assert.equal(await first("Which data sources does this paginated report in my workspace use?"), "power-bi/283");
+  assert.equal(await first("refresh a dataset now"), "power-bi/184");
+  assert.equal(await first("refresh a dataset in my workspace now"), "power-bi/111");
+});
+
 test("when no operation holds every word the reply names the word held by the fewest of the operations shown", async () => {
   const found = await typed("delete workspace notebook item");
   assert.equal(found.holding_every_word, 0);

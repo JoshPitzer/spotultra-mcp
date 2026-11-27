@@ -70,6 +70,16 @@
     "max_share": 0.34
   },
   "action_separator": "-",
+  "twins": {
+    "scoped_path": {
+      "source": "^(/v1\\.0/myorg)/groups/\\{[^}]+\\}(/.+)$",
+      "flags": "u"
+    },
+    "own_path": "$1$2",
+    "own_scope_phrases": [
+      "my workspace"
+    ]
+  },
   "texts": {
     "suggested": "This is only a suggestion: no operation holds the word as written, and this is the nearest word of the catalogue by spelling. It was not searched; the results come from the query's other words. Search again with it only if it is what the user meant.",
     "least_held": "No operation holds every word. This word is in the fewest of the operations shown; try another word for it, or leave it out."
