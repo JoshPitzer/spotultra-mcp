@@ -2,7 +2,7 @@ import { contractsConfig } from "../contracts/config.js";
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
-import type { LifecycleRequest, LifecycleResult, LinkedOperation, ReconciliationInput, ReconciliationTracking } from "./types.js";
+import type { LifecycleRequest, LifecycleResult, LinkedOperation, NextRead, ReconciliationInput, ReconciliationTracking } from "./types.js";
 import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath, sameJson } from "./support.js";
 import { composeLocation, linkedValues, requireLinkedRead } from "./bindings.js";
 
@@ -14,6 +14,7 @@ interface SelectedRead {
   readonly definition: ReadDefinition;
   readonly operation: LinkedOperation;
   readonly request: LifecycleRequest;
+  readonly values?: Readonly<Record<string, unknown>>;
 }
 
 function completion(definition: ReadDefinition): ReconciliationCompletion | undefined {
@@ -32,21 +33,35 @@ async function selectRead(input: ReconciliationInput): Promise<SelectedRead | nu
       const resume = input.resume;
       if (resume.plane !== definition.plane || resume.id !== definition.spotultraId) continue;
       if (resume.contract_digest !== undefined && resume.contract_digest !== operation.digest || !sameJson(resume.completion, completion(definition)) || resume.request.method !== shared.http.methods.get) throw new LifecycleError(errors.resume_binding_changed);
-      selected.push({ definition, operation, request: resume.request });
+      selected.push({ definition, operation, request: resume.request, ...(resume.values === undefined ? {} : { values: resume.values }) });
       continue;
     }
-    let request: LifecycleRequest | null;
     if (definition.target !== undefined) {
       const location = header(input.response, definition.target.header);
-      request = location === undefined ? null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose);
-    } else {
-      request = await input.compose(operation, linkedValues(input.values, definition.bindings));
-      if (request.method !== shared.http.methods.get) throw new LifecycleError(errors.invalid_linked_read_contract);
+      const request = location === undefined ? null : await composeLocation(operation, location, input.values, definition.bindings, input.limits, input.compose);
+      if (request !== null) selected.push({ definition, operation, request });
+      continue;
     }
-    if (request !== null) selected.push({ definition, operation, request });
+    const values = linkedValues(input.values, definition.bindings, input.response.body);
+    const request = await input.compose(operation, values);
+    if (request.method !== shared.http.methods.get) throw new LifecycleError(errors.invalid_linked_read_contract);
+    selected.push({ definition, operation, request, values });
   }
   if (selected.length > 1) throw new LifecycleError(errors.ambiguous_reconciliation_target);
   return selected[0] ?? null;
+}
+
+async function nextRead(input: ReconciliationInput, selected: SelectedRead): Promise<NextRead | null | undefined> {
+  const result = "result" in selected.definition ? selected.definition.result : undefined;
+  if (result === undefined) return undefined;
+  try {
+    const values = linkedValues(selected.values ?? {}, result.bindings);
+    const operation = await input.resolve(result.plane, result.spotultraId);
+    requireLinkedRead(operation.contract);
+    const request = await input.compose(operation, values);
+    if (request.method !== shared.http.methods.get || operation.reference === undefined) return null;
+    return { reference: operation.reference, ...(operation.digest === undefined ? {} : { digest: operation.digest }), values };
+  } catch { return null; }
 }
 
 export async function reconcileAccepted(input: ReconciliationInput): Promise<LifecycleResult> {
@@ -55,7 +70,8 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   let polls = 0;
   let selected: SelectedRead | null;
   try { selected = await selectRead(input); }
-  catch {
+  catch (error) {
+    if (error instanceof LifecycleError && error.code === errors.accepted_handle_missing) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable, stop_reason: stopReasons.accepted_handle_missing, follow_up_requests: requests, retry_safe: false, response_contract_status: input.variant.status };
     return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.reconciliation_contract_unavailable, follow_up_requests: requests, retry_safe: false };
   }
   if (selected === null) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.in_progress, stop_reason: stopReasons.location_invalid, follow_up_requests: requests, retry_safe: false };
@@ -72,6 +88,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     request: selected.request,
     completion: expected,
     retry_after_ms: delayMs,
+    ...(selected.values === undefined ? {} : { values: selected.values }),
   });
   const pending = (reason: string, extra: Partial<LifecycleResult> = {}): LifecycleResult => ({
     response,
@@ -114,6 +131,23 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     const succeeded = expected.succeededValues.some((value) => value === state.value);
     const failed = expected.failedValues.some((value) => value === state.value);
     if (!succeeded && !failed) return pending(stopReasons.poll_response_invalid);
+    const next = succeeded ? await nextRead(input, selected) : undefined;
+    if (next !== undefined) {
+      return {
+        response,
+        contract: selected.operation.contract,
+        complete: false,
+        operation_complete: true,
+        result_complete: false,
+        outcome: next === null ? outcomes.succeeded_result_unavailable : outcomes.succeeded_result_pending,
+        stop_reason: next === null ? stopReasons.result_contract_unavailable : stopReasons.succeeded,
+        follow_up_requests: requests,
+        retry_safe: false,
+        polls_fetched: polls,
+        retry_after_ms: 0,
+        ...(next === null ? {} : { next_read: next }),
+      };
+    }
     return {
       response,
       contract: selected.operation.contract,

@@ -17,7 +17,7 @@ export async function linkedDigests(operation: ResolvedOperation, resolver: Oper
   if (operation.contract.concurrency) references.push(operation.contract.concurrency.read);
   for (const variant of operation.contract.responseVariants ?? []) {
     const lifecycle = variant.lifecycle as Extract<ResponseLifecycle, { readonly kind: "accepted_with_reconciliation_read" }>;
-    if (lifecycle.kind === contractsConfig.grammar.lifecycle_kinds.accepted_with_reconciliation_read) references.push(...(lifecycle.reads ?? [lifecycle.read]));
+    if (lifecycle.kind === contractsConfig.grammar.lifecycle_kinds.accepted_with_reconciliation_read) references.push(...(lifecycle.reads ?? [lifecycle.read, ...(lifecycle.read.result ? [lifecycle.read.result] : [])]));
   }
   const result: Record<string, string> = {};
   for (const reference of references) {

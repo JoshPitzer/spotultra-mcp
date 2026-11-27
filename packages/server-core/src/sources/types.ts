@@ -296,6 +296,16 @@ export interface ValueSourceDocument {
   readonly lists?: readonly ListEntry[];
   readonly choices?: readonly Choice[];
   readonly content?: readonly ContentEntry[];
+  readonly service_refusals?: readonly ServiceRefusal[];
+}
+
+export interface ServiceRefusal {
+  readonly member: string;
+  readonly values: readonly (string | number | boolean)[];
+  readonly http_status: number;
+  readonly error_code: string;
+  readonly correction: string;
+  readonly evidence?: string;
 }
 
 export interface ContentEntry {

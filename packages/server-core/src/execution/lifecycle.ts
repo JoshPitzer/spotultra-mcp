@@ -19,9 +19,10 @@ const outcomes = lifecycleConfig.outcomes;
 export function linkedServices(input: OperationExecutorInput, resolver: OperationResolver) {
   const loaded = new Map<string, ResolvedOperation>();
   async function resolve(plane: string, id: string): Promise<LinkedOperation> {
-    const operation = await resolver.load(resolver.providerForPlane(plane), id);
+    const provider = resolver.providerForPlane(plane);
+    const operation = await resolver.load(provider, id);
     loaded.set(operationKey(plane, id), operation);
-    return { contract: operation.contract, digest: operation.entry.contract_sha256 };
+    return { contract: operation.contract, digest: operation.entry.contract_sha256, reference: operationKey(provider, id) };
   }
   function compose(operation: LinkedOperation, values: Readonly<Record<string, unknown>>): LifecycleRequest {
     const resolved = loaded.get(operationKey(operation.contract.plane, operation.contract.spotultraId));

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createCliRuntime, createCliServer } from "../../dist/src/index.js";
+import { redacted } from "@spotultra/gateway-core";
 
 const settings = JSON.parse(readFileSync(new URL("./settings.json", import.meta.url), "utf8"));
 export const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, import.meta.url));
@@ -105,7 +106,7 @@ export async function dataFolder(t) {
 
 export async function server(t, fake, folder) {
   const data = folder ?? await dataFolder(t);
-  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: fake.fetch });
+  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact: redacted, fetch: fake.fetch });
   const client = new Client({ name: "cli-test", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const mcp = createCliServer(runtime);
