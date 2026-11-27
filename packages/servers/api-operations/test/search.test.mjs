@@ -157,6 +157,8 @@ test("across the real corpus, a request to see tables or schemas is not answered
   const first = async (query) => (await operationHandlers.operation_search(api, { query })).items[0];
   for (const query of ["tables in schema gold of lakehouse Sales", "every table in every schema of lakehouse Sales", "schemas of a lakehouse", "show the tables under the bronze schema in my lakehouse", "full table inventory of a schema-enabled lakehouse"]) assert.equal((await first(query)).effect, "read", query);
   for (const [query, id] of [["load a csv file into a lakehouse table", "fabric/424"], ["load data into a table in a schema", "fabric/424"], ["list the tables then load one", "fabric/424"], ["create a lakehouse", "fabric/411"], ["delete a lakehouse", "fabric/412"]]) assert.equal((await first(query)).id, id, query);
+});
+
 const read = (item) => ({ ...item, method: "GET", effect: "read", provider: "power-bi", plane: "PowerBI", host: "api.powerbi.com" });
 const twinned = createCatalogSearch([
   read(entry("power-bi/1", "Reports_GetDatasources", "Returns the data sources of a paginated report in My workspace.", "/v1.0/myorg/reports/{reportId}/datasources", ["sources behind my own report"])),
