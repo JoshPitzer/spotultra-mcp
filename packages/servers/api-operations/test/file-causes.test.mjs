@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import * as real from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -455,4 +455,44 @@ test("an absolute reference in the configured or the real spelling of the folder
     assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"], name);
     assert.deepEqual(fetched, []);
   }
+});
+
+function aliased(dataRoot) {
+  mkdirSync(join(dataRoot, "real-parent", "files"), { recursive: true });
+  symlinkSync(join(dataRoot, "real-parent"), join(dataRoot, "alias-parent"));
+  symlinkSync(join(dataRoot, "real-parent", "files"), join(dataRoot, "shortcut"));
+  mkdirSync(join(dataRoot, "other", "files"), { recursive: true });
+  return realpathSync(join(dataRoot, "real-parent", "files"));
+}
+
+test("an absolute reference in a third spelling of the folder, through an aliased parent or another link to the folder itself, composes or reports its inside cause: each proper prefix is stat-ed and the first whose device and inode are the folder's is taken as the folder", async (t) => {
+  const { compose, fetched, files, dataRoot } = await setup(t, aliased);
+  await write(files, "cover.bin", "cover bytes");
+  for (const spelling of [files, join(dataRoot, "real-parent", "files"), join(dataRoot, "alias-parent", "files"), join(dataRoot, "shortcut")]) {
+    const reply = await compose(join(spelling, "cover.bin"));
+    assert.equal(reply.error, undefined, `${spelling}: ${JSON.stringify(reply)}`);
+    assert.equal(reply.request.body.cover.file, "cover.bin", spelling);
+    const missing = refusal(await compose(join(spelling, "absent.bin")));
+    assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"], spelling);
+  }
+  assert.deepEqual(fetched, []);
+});
+
+test("an absolute reference whose prefix is another folder of the same name is refused as outside whether its file exists or not, with the same calls and none on the file: a prefix is the folder only by device and inode, never by name", async (t) => {
+  const { compose, fetched, dataRoot } = await setup(t, aliased);
+  await write(join(dataRoot, "other", "files"), "cover.bin", "not the folder for files to send");
+  const sequences = [];
+  const replies = [];
+  for (const name of ["cover.bin", "absent.bin"]) {
+    const reference = join(dataRoot, "other", "files", name);
+    calls.length = 0;
+    replies.push(refusal(await compose(reference)));
+    const mine = calls.filter((call) => call.path.startsWith(dataRoot) || call.path.startsWith(realpathSync(dataRoot)));
+    assert.equal(mine.some((call) => call.path === reference || call.path.endsWith(join("other", "files", name))), false, JSON.stringify(mine));
+    sequences.push(mine.map((call) => `${call.name} ${call.path}`));
+  }
+  sameOutsideRefusal(replies);
+  replies.forEach(noCause);
+  assert.deepEqual(sequences[1], sequences[0]);
+  assert.deepEqual(fetched, []);
 });

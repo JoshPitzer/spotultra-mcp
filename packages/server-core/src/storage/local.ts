@@ -87,11 +87,19 @@ export function createFileReader(root: string | undefined): OperationFileReader 
     if (root === undefined) refused(resolution.root, resolution.unconfigured);
     return attempt(resolution.root, () => realpath(root));
   }
-  function remainder(folder: string, path: string): string[] | undefined {
-    return [steps(folder), ...configured].map((head) => after(head, steps(path))).find((rest) => rest !== undefined);
+  async function remainder(folder: string, path: string): Promise<string[] | undefined> {
+    const given = steps(path);
+    const spelled = [steps(folder), ...configured].map((head) => after(head, given)).find((rest) => rest !== undefined);
+    if (spelled !== undefined) return spelled;
+    const own = await attempt(resolution.root, () => stat(folder, { bigint: true }));
+    for (let length = 1; length < given.length; length += 1) {
+      const facts = await stat(join(sep, ...given.slice(0, length)), { bigint: true }).catch(() => undefined);
+      if (facts !== undefined && facts.dev === own.dev && facts.ino === own.ino) return given.slice(length);
+    }
+    return undefined;
   }
   async function placed(folder: string, path: string, target: Target): Promise<Placed> {
-    const pending = remainder(folder, path) ?? outside();
+    const pending = await remainder(folder, path) ?? outside();
     const seen: Seen[] = [];
     let at = folder;
     let hops = 0;
@@ -117,7 +125,7 @@ export function createFileReader(root: string | undefined): OperationFileReader 
         pending.unshift(...steps(link));
         continue;
       }
-      const inner = remainder(folder, link) ?? await left(seen);
+      const inner = await remainder(folder, link) ?? await left(seen);
       seen.length = 0;
       at = folder;
       pending.unshift(...inner);
