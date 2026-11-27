@@ -10,6 +10,10 @@
     "patch": "PATCH",
     "delete": "DELETE"
   },
+  "read_methods": [
+    "GET",
+    "HEAD"
+  ],
   "headers": {
     "accept": "accept",
     "authorization": "authorization",

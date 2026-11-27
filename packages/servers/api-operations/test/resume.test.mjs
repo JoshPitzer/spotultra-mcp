@@ -10,7 +10,9 @@ const settings = executionConfig.settings;
 const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
 const lifecycleOf = (id, kind) => contractOf(id).response.variants.find((variant) => variant.lifecycle.kind === kind);
 const followed = liveOperations.filter((id) => lifecycleOf(id, "fabric_core_lro") !== undefined);
-const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined && contractOf(id).method !== "GET");
+const followedRead = (lifecycle) => lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && candidate.disposition === undefined);
+const bodyState = (lifecycle) => followedRead(lifecycle)?.completion.path.startsWith("response:") !== false;
+const reconciled = liveOperations.filter((id) => lifecycleOf(id, "accepted_with_reconciliation_read") !== undefined && contractOf(id).method !== "GET" && bodyState(lifecycleOf(id, "accepted_with_reconciliation_read").lifecycle));
 const statusPath = policy.status_path_template.replace(policy.operation_id_placeholder, guid(7));
 const quick = settings.lifecycle.min_delay_ms;
 
@@ -77,8 +79,10 @@ test("without the flag, and with it true, a resume keeps reading until the opera
 
 function readOf(id) {
   const lifecycle = lifecycleOf(id, "accepted_with_reconciliation_read").lifecycle;
-  return lifecycle.read ?? lifecycle.reads.find((candidate) => candidate.completion !== undefined && candidate.disposition === undefined);
+  return followedRead(lifecycle);
 }
+
+const followedStatus = (id) => lifecycleOf(id, "accepted_with_reconciliation_read").status;
 
 const directoryOf = (plane) => Object.entries(settings.providers).find(([, provider]) => provider.plane === plane)[0];
 const readContractOf = (read) => contractOf(`${directoryOf(read.plane)}/${read.spotultra_id}`);
@@ -99,7 +103,7 @@ function locationFor(read, input) {
   return `https://${contract.host}${contract.path.replace(/\{([^}]+)\}/gu, (_whole, name) => encodeURIComponent(bound[name] ?? guid(9)))}`;
 }
 
-const acceptedAnswer = (state) => state.accepted === undefined ? json(undefined, 202, { location: state.location, "retry-after": "1", ...state.headers }) : json(state.accepted, 202, state.headers);
+const acceptedAnswer = (state) => state.accepted === undefined ? json(undefined, state.status, { location: state.location, "retry-after": "1", ...state.headers }) : json(state.accepted, state.status, state.headers);
 
 test("a write followed by a read of another operation: sent with wait_for_completion false it is not followed, and resumed with it false it is read exactly once, for every such write the corpus declares", async (t) => {
   assert.ok(reconciled.length >= 10, `${reconciled.length} writes are followed by a read`);
@@ -122,7 +126,7 @@ test("a write followed by a read of another operation: sent with wait_for_comple
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
     if (read === undefined || composed.digest === undefined) { skipped.push(id); continue; }
-    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     calls.length = 0;
     const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) { skipped.push(id); continue; }
@@ -172,7 +176,7 @@ test("a write followed by a read that ends failed reports the code and message t
     for (const slot of form.slots) if (slot.required && !slot.server_owned) input[slot.key] = /Id$/u.test(slot.name) ? guid(5) : sample(slot.descriptor, slot.name);
     const composed = await operationHandlers.operation_compose(api, { id, operation_sha256: form.operation_sha256, input }, signal);
     if (composed.digest === undefined) continue;
-    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
+    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.failed_values[0] });
     const sent = await operationHandlers.operation_send(api, { digest: composed.digest, wait_for_completion: false }, signal);
     if (sent.resume_token === undefined) continue;
     const ended = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
@@ -205,7 +209,7 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
     const entry = api.catalog.entry(id);
     const attempt = await api.executor.invoker.compose({ plane: entry.provider, id: entry.reference_id, values: input });
     if (!("composed" in attempt)) continue;
-    Object.assign(state, { location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
+    Object.assign(state, { status: followedStatus(id), location: locationFor(read, input), accepted: acceptedFor(read), headers: returnedHeaders(read), path: read.completion.path.slice("response:".length), value: read.completion.pending_values[0] });
     controller = new AbortController();
     const reply = await api.executor.invoker.send(attempt.composed, context, controller.signal, {});
     if (!reply.sent) continue;

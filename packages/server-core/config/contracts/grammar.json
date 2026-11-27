@@ -290,7 +290,12 @@
       "when"
     ],
     "lifecycle_terminal": [
-      "kind"
+      "kind",
+      "continuation"
+    ],
+    "lifecycle_continuation": [
+      "header",
+      "to"
     ],
     "lifecycle_fabric_core_lro": [
       "kind",
@@ -310,7 +315,13 @@
       "target",
       "bindings",
       "completion",
-      "result"
+      "result",
+      "initial",
+      "match"
+    ],
+    "reconciliation_match": [
+      "from",
+      "to"
     ],
     "reconciliation_result": [
       "plane",

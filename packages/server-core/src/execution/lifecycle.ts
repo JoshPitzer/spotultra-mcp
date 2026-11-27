@@ -1,7 +1,8 @@
-import { applyConcurrency, followPagination, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type ReconciliationTracking } from "../lifecycle/index.js";
+import { applyConcurrency, followPagination, header, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type ReconciliationTracking } from "../lifecycle/index.js";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { OperationExecutorInput } from "../ports/index.js";
+import { locationPrefix, LOCATIONS } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { composeResolved } from "./compose.js";
@@ -16,6 +17,7 @@ const http = shared.http;
 const codes = executionConfig.codes;
 const kinds = contractsConfig.grammar.lifecycle_kinds;
 const outcomes = lifecycleConfig.outcomes;
+const pathPrefix = locationPrefix(LOCATIONS.path);
 
 export function linkedServices(input: OperationExecutorInput, resolver: OperationResolver) {
   const loaded = new Map<string, ResolvedOperation>();
@@ -80,6 +82,13 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
     return reconcileAccepted({ ...shared, ...linkedServices(input, resolver), values, retry_after_header: http.headers.retry_after, ...(options.defer ? { defer_polling: true } : {}), ...(options.once ? { single_poll: true } : {}), ...(options.resume ? { resume: options.resume } : {}) });
   }
   if (variant.lifecycle.kind === kinds.accepted_untrackable) return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.accepted_untrackable as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
+  const continuation = "continuation" in variant.lifecycle ? variant.lifecycle.continuation : undefined;
+  const token = continuation === undefined ? undefined : header(response, continuation.header);
+  if (continuation !== undefined && token) {
+    const scope = Object.fromEntries(Object.entries(values).filter(([slot]) => slot.startsWith(pathPrefix)));
+    const next = { reference: operationKey(operation.entry.provider, operation.entry.reference_id), digest: operation.entry.contract_sha256, values: { ...scope, [continuation.to]: token } };
+    return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.continuation_pending as LifecycleResult["outcome"], stop_reason: lifecycleConfig.stopReasons.continuation_returned, follow_up_requests: 0, retry_safe: false, response_contract_status: status, next_request: next };
+  }
   if (variant.pagination) return followPagination(options.whole_pages ? { ...shared, whole_pages: true } : shared);
   return { response, complete: true, operation_complete: true, result_complete: true, outcome: outcomes.completed as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
 }

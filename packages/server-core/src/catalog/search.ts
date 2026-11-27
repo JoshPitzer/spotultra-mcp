@@ -37,6 +37,41 @@ function words(value: string): string[] {
   return spoken(value).map(stem);
 }
 
+const scopedPath = pattern(search.twins.scoped_path);
+const ownScopePhrases = search.twins.own_scope_phrases.map((phrase) => ({ words: words(phrase), fused: stem(spoken(phrase).reduce((whole, part) => whole + part)) }));
+
+function namesOwnScope(said: readonly string[]): boolean {
+  const sequence = said.map(stem);
+  return ownScopePhrases.some((phrase) => sequence.includes(phrase.fused)
+    || sequence.some((_, start) => phrase.words.every((word, offset) => sequence[start + offset] === word)));
+}
+
+interface Twin {
+  readonly scoped: string;
+  readonly own: string;
+}
+
+function twinsOf(entries: readonly CatalogEntry[]): readonly Twin[] {
+  const route = (entry: CatalogEntry, path: string): string => [entry.provider, entry.host, entry.method, path].join(search.token_joiner);
+  const routes = new Map(entries.map((entry) => [route(entry, entry.path), entry.id]));
+  return entries.flatMap((entry) => {
+    if (!scopedPath.test(entry.path)) return [];
+    const own = routes.get(route(entry, entry.path.replace(scopedPath, search.twins.own_path)));
+    return own === undefined ? [] : [{ scoped: entry.id, own }];
+  });
+}
+
+function twinsInOrder(ordered: readonly CatalogEntry[], twins: readonly Twin[], ownScope: boolean): readonly CatalogEntry[] {
+  const result = [...ordered];
+  for (const twin of twins) {
+    const wanted = result.findIndex((entry) => entry.id === (ownScope ? twin.own : twin.scoped));
+    const other = result.findIndex((entry) => entry.id === (ownScope ? twin.scoped : twin.own));
+    if (wanted < other || other < 0) continue;
+    result.splice(other, 0, ...result.splice(wanted, 1));
+  }
+  return result;
+}
+
 export function filterCatalog(entries: readonly CatalogEntry[], filters: CatalogFilters = {}): readonly CatalogEntry[] {
   return entries.filter((entry) => (filters.provider === undefined || entry.provider === filters.provider)
     && (filters.domain === undefined || entry.domain === filters.domain)
@@ -139,6 +174,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
   const counts = new Map<string, number>();
   for (const entry of text.values()) for (const word of entry.all) counts.set(word, (counts.get(word) ?? 0) + 1);
   const vocabulary = [...counts.keys()];
+  const twins = twinsOf(entries);
   let known: { readonly from: readonly ValueName[]; readonly pairs: readonly { readonly left: readonly string[]; readonly right: readonly string[] }[] } | undefined;
   const pairs = (): readonly { readonly left: readonly string[]; readonly right: readonly string[] }[] => {
     const from = names();
@@ -192,7 +228,8 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
       const two = ranks.get(right.id)!;
       return Number(two.share === 1) - Number(one.share === 1) || two.score - one.score || two.share - one.share || two.focus - one.focus || one.index - two.index;
     });
-    const matched = [...ordered.filter((entry) => entry.retired === undefined), ...ordered.filter((entry) => entry.retired !== undefined)];
+    const placed = twinsInOrder(ordered, twins, namesOwnScope(said));
+    const matched = [...placed.filter((entry) => entry.retired === undefined), ...placed.filter((entry) => entry.retired !== undefined)];
     const page = matched.slice(offset, offset + limit);
     const items = page.map(catalogSummary);
     const next = offset + items.length;
