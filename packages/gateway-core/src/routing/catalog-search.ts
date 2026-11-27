@@ -57,7 +57,8 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
   try {
     validateArguments(tool, parameters);
   } catch (error) {
-    return fitted(input, refusal(name, error));
+    const plain = refusal(name, error);
+    return fitted(input, error instanceof GatewayError ? failure(name, error.code, error.message, error.details) : plain, plain);
   }
   let result: JsonObject;
   try {
