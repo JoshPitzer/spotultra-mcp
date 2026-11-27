@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import * as real from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { mock, test } from "node:test";
+
+const failures = new Map();
+const { default: realDefault, ...realNamed } = real;
+mock.module("node:fs/promises", {
+  defaultExport: realDefault,
+  namedExports: {
+    ...realNamed,
+    realpath: async (path, ...rest) => {
+      const code = failures.get(String(path));
+      if (code !== undefined) throw Object.assign(new Error(`${code}: refused by the test fixture`), { code });
+      return real.realpath(path, ...rest);
+    },
+  },
+});
+const { sourcesConfig } = await import("@spotultra/server-core");
+const { createApiOperationsRuntime } = await import("../dist/src/index.js");
+const { operationHandlers } = await import("../dist/src/server/operations.js");
+
+const shape = sourcesConfig.shape;
+const signal = new AbortController().signal;
+const workspace = "00000000-0000-4000-8000-000000000001";
+const lines = ["rule"];
+const rules = {
+  document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+  choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, same_record: lines, person: lines, content: lines, basis: "basis",
+};
+const contract = {
+  document: "operation-contract", plane: "Fabric", spotultra_id: "344", operation: "Items_CreateItem", method: "POST", path: "/v1/workspaces/{workspaceId}/items", host: "api.fabric.microsoft.com", execution_identity: "delegated_only",
+  path_parameters: { members: [{ name: "workspaceId", type: "string", required: true, format: "uuid" }] },
+  body: { required: true, root: { type: "object" }, additional_properties_allowed: false, members: [{ name: "displayName", type: "string", required: true }, { name: "cover", type: "string", required: false, format: "byte" }] },
+  response: { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
+};
+
+async function write(root, path, content) {
+  await real.mkdir(dirname(join(root, path)), { recursive: true });
+  await real.writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
+}
+
+async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
+  const corpus = await real.mkdtemp(join(tmpdir(), "file-causes-corpus-"));
+  const downloads = await real.mkdtemp(join(tmpdir(), "file-causes-downloads-"));
+  const dataRoot = await real.mkdtemp(join(tmpdir(), "file-causes-data-"));
+  const outside = await real.mkdtemp(join(tmpdir(), "file-causes-outside-"));
+  await real.mkdir(join(dataRoot, "files"));
+  t.after(async () => {
+    failures.clear();
+    await real.chmod(join(dataRoot, "files"), 0o700).catch(() => {});
+    await real.chmod(join(dataRoot, "files", "locked"), 0o700).catch(() => {});
+    await Promise.all([corpus, downloads, dataRoot, outside].map((path) => real.rm(path, { recursive: true, force: true })));
+  });
+  await write(corpus, "index.json", { ids: { fabric: { 344: { path: "spec.json", last_updated: "2026-01-01T00:00:00Z" } } } });
+  await write(corpus, "fabric/344/operation-contract/operation-contract.json", contract);
+  await write(corpus, "fabric/344/what-it-does.md", `---\ncapability: items/item/create\npath: ${contract.path}\n---\n\n## What it does\n\nCreates an item.\n`);
+  await write(corpus, "fabric/344/search-terms.md", "## Search terms\n\n1. create an item\n");
+  await write(corpus, "routing-index.json", { entries: [] });
+  await write(corpus, "value-source-rules.json", rules);
+  const files = folder(dataRoot);
+  const fetched = [];
+  const runtime = await createApiOperationsRuntime({
+    corpus_root: corpus, downloads_root: downloads, ...(files === undefined ? {} : { files_root: files }),
+    invocation: async () => ({ tenant_id: "00000000-0000-4000-8000-000000000000", account_id: "tester" }), credentials: { acquire: async () => "test-token" },
+    fetch: async (url) => { fetched.push(String(url)); return new Response(JSON.stringify({ id: "new" }), { status: 201, headers: { "content-type": "application/json" } }); },
+  });
+  t.after(() => runtime.close());
+  const compose = (file) => operationHandlers.operation_compose(runtime, {
+    id: "fabric/344", operation_sha256: runtime.catalog.entry("fabric/344").contract_sha256, input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
+  }, signal);
+  return { compose, fetched, data: join(dataRoot, "files"), dataRoot, outside };
+}
+
+function refusal(reply) {
+  return { code: reply.error?.code ?? reply.code, reason: reply.reason, filesystem_code: reply.filesystem_code, message: reply.message ?? reply.error?.message, text: JSON.stringify(reply) };
+}
+
+const setupAdvice = /setup/u;
+
+test("an existing, accessible file in the folder for files to send composes, and nothing is sent", async (t) => {
+  const { compose, fetched, data } = await setup(t);
+  await write(data, "cover.bin", "cover bytes");
+  const reply = await compose("cover.bin");
+  assert.equal(reply.error, undefined, JSON.stringify(reply));
+  assert.equal(reply.request.body.cover.sha256, createHash("sha256").update(Buffer.from("cover bytes").toString("base64")).digest("hex"));
+  assert.deepEqual(fetched, []);
+});
+
+test("a missing file and a missing folder for files to send are reported as not found with ENOENT, before any Microsoft request", async (t) => {
+  const missingFile = await setup(t);
+  const file = refusal(await missingFile.compose("absent.bin"));
+  assert.deepEqual([file.code, file.reason, file.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"]);
+  assert.match(file.message, /does not exist in the folder for files to send/u);
+  assert.doesNotMatch(file.message, setupAdvice);
+  assert.deepEqual(missingFile.fetched, []);
+  const missingFolder = await setup(t, (dataRoot) => join(dataRoot, "never-created"));
+  const folder = refusal(await missingFolder.compose("absent.bin"));
+  assert.deepEqual([folder.code, folder.reason, folder.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"]);
+  assert.match(folder.message, /folder for files to send does not exist/u);
+  assert.deepEqual(missingFolder.fetched, []);
+});
+
+test("a process without a configured folder for files to send is told so, distinguishable from a missing folder", async (t) => {
+  const { compose, fetched } = await setup(t, () => undefined);
+  const reply = refusal(await compose("cover.bin"));
+  assert.deepEqual([reply.code, reply.reason, reply.filesystem_code], ["file_reference_invalid", "not_configured", undefined]);
+  assert.match(reply.message, /No folder for files to send is configured/u);
+  assert.deepEqual(fetched, []);
+});
+
+test("denied resolution of the existing folder for files to send is reported as access denied with EPERM or EACCES kept, without setup advice or the path", async (t) => {
+  for (const code of ["EPERM", "EACCES"]) {
+    const { compose, fetched, data } = await setup(t);
+    await write(data, "cover.bin", "cover bytes");
+    failures.set(data, code);
+    const reply = refusal(await compose("cover.bin"));
+    failures.clear();
+    assert.deepEqual([reply.code, reply.reason, reply.filesystem_code], ["file_reference_invalid", "access_denied", code]);
+    assert.match(reply.message, /denied access while resolving the folder for files to send/u);
+    assert.doesNotMatch(reply.message, setupAdvice);
+    assert.doesNotMatch(reply.text, /does not exist/u);
+    assert.equal(reply.text.includes(data), false);
+    assert.deepEqual(fetched, []);
+  }
+});
+
+test("denied resolution of an existing file is reported as access denied with EPERM or EACCES kept, without setup advice or the path", async (t) => {
+  for (const code of ["EPERM", "EACCES"]) {
+    const { compose, fetched, data } = await setup(t);
+    await write(data, "cover.bin", "cover bytes");
+    const location = join(await real.realpath(data), "cover.bin");
+    failures.set(location, code);
+    const reply = refusal(await compose("cover.bin"));
+    failures.clear();
+    assert.deepEqual([reply.code, reply.reason, reply.filesystem_code], ["file_reference_invalid", "access_denied", code]);
+    assert.match(reply.message, /denied access while resolving the file/u);
+    assert.doesNotMatch(reply.message, setupAdvice);
+    assert.equal(reply.text.includes(location), false);
+    assert.deepEqual(fetched, []);
+  }
+});
+
+test("any other filesystem failure keeps its code as an unresolved cause and is never reported as missing", async (t) => {
+  for (const code of ["ELOOP", "EIO"]) {
+    const { compose, fetched, data } = await setup(t);
+    await write(data, "cover.bin", "cover bytes");
+    failures.set(join(await real.realpath(data), "cover.bin"), code);
+    const reply = refusal(await compose("cover.bin"));
+    failures.clear();
+    assert.deepEqual([reply.code, reply.reason, reply.filesystem_code], ["file_reference_invalid", "unresolved", code]);
+    assert.doesNotMatch(reply.message, /does not exist/u);
+    assert.doesNotMatch(reply.message, setupAdvice);
+    assert.deepEqual(fetched, []);
+  }
+});
+
+test("a folder the process may not search, made with real permissions, is reported as access denied with EACCES", { skip: process.getuid?.() === 0 }, async (t) => {
+  const { compose, fetched, data } = await setup(t);
+  await write(data, "locked/cover.bin", "cover bytes");
+  await real.chmod(join(data, "locked"), 0o000);
+  const reply = refusal(await compose("locked/cover.bin"));
+  assert.deepEqual([reply.code, reply.reason, reply.filesystem_code], ["file_reference_invalid", "access_denied", "EACCES"]);
+  assert.deepEqual(fetched, []);
+});
+
+test("outside the folder for files to send, a missing, an existing and a denied path all get the same refusal, so no cause reveals what exists there", async (t) => {
+  const { compose, fetched, outside } = await setup(t);
+  await write(outside, "present.bin", "present");
+  await write(outside, "denied.bin", "denied");
+  failures.set(join(outside, "denied.bin"), "EACCES");
+  const replies = [];
+  for (const name of ["absent.bin", "present.bin", "denied.bin"]) replies.push(refusal(await compose(join(outside, name))));
+  for (const reply of replies) {
+    assert.equal(reply.code, "file_reference_invalid");
+    assert.match(reply.message, /outside the folder for files to send/u);
+    assert.equal(reply.reason, undefined);
+    assert.equal(reply.filesystem_code, undefined);
+  }
+  assert.equal(new Set(replies.map((reply) => reply.message)).size, 1);
+  assert.deepEqual(fetched, []);
+});
