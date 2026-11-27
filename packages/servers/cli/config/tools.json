@@ -3,7 +3,7 @@
     {
       "key": "read_workspace",
       "name": "read_workspace",
-      "description": "Read a workspace by its GUID and save it as properties.json, the source of its name and of whether it is the personal workspace. With subject it works as every step of a CLI run does. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. With no subject it reads at once and replies when the read ends. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Read a workspace by its GUID and save it as properties.json, the source of its name and of whether it is the personal workspace. With subject it works as every step of a CLI run does. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. With no subject it reads at once and replies when the read ends. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -53,12 +53,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -79,7 +74,7 @@
     {
       "key": "read_connections",
       "name": "read_connections",
-      "description": "List every connection the signed-in user can see in the tenant, all pages, and save the list as list.json. With subject it works as every step of a CLI run does. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. With no subject it reads at once and replies when the read ends. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "List every connection the signed-in user can see in the tenant, all pages, and save the list as list.json. With subject it works as every step of a CLI run does. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. With no subject it reads at once and replies when the read ends. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -129,12 +124,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          }
+          "step": {}
         },
         "required": []
       },
@@ -216,7 +206,7 @@
     {
       "key": "read_model_shape",
       "name": "read_model_shape",
-      "description": "Run the four DAX queries that read a deployed semantic model's tables, columns, measures and relationships, and save each answer, with the seconds it took, under the model's queries/shape/ folder. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Run the four DAX queries that read a deployed semantic model's tables, columns, measures and relationships, and save each answer, with the seconds it took, under the model's queries/shape/ folder. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -266,12 +256,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -299,7 +284,7 @@
     {
       "key": "run_queries",
       "name": "run_queries",
-      "description": "Run the DAX queries given in queries against a semantic model, and save each answer, with the seconds it took, at the place under the model's queries/ folder that its file names; the folders named in clear are emptied first. A query that fails has its error saved in its place, and its fallback queries are run. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Run the DAX queries given in queries against a semantic model, and save each answer, with the seconds it took, at the place under the model's queries/ folder that its file names; the folders named in clear are emptied first. A query that fails has its error saved in its place, and its fallback queries are run. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -349,12 +334,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -431,7 +411,7 @@
     {
       "key": "deploy_item",
       "name": "deploy_item",
-      "description": "Create an item of the type given named display_name from the payload folder named in payload, which the CLI writes under the subject's .spotultra/payload/ folder in the catalog, or with item replace that item's definition. It sends every file in the folder as written, streamed from disk. The final reply gives the item's GUID in values.item_id, whether it was created in values.created, and for a report its address in values.url. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call deploy_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Create an item of the type given named display_name from the payload folder named in payload, which the CLI writes under the subject's .spotultra/payload/ folder in the catalog, or with item replace that item's definition. It sends every file in the folder as written, streamed from disk. The final reply gives the item's GUID in values.item_id, whether it was created in values.created, and for a report its address in values.url. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call deploy_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -481,12 +461,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -587,12 +562,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -614,7 +584,7 @@
     {
       "key": "read_data_sources",
       "name": "read_data_sources",
-      "description": "List a semantic model's data sources and save the list as the model's data-sources/list.json, and list the model's connections, each data source's type and path in the form a bind takes with the connection bound to it, and save them as the model's data-sources/connections.json. When the data sources cannot be listed, list.json holds the error in place of the list and the connections are still listed: the step fails only when the connections cannot be listed. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "List a semantic model's data sources and save the list as the model's data-sources/list.json, and list the model's connections, each data source's type and path in the form a bind takes with the connection bound to it, and save them as the model's data-sources/connections.json. When the data sources cannot be listed, list.json holds the error in place of the list and the connections are still listed: the step fails only when the connections cannot be listed. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -664,12 +634,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -697,7 +662,7 @@
     {
       "key": "bind_connections",
       "name": "bind_connections",
-      "description": "Bind each data source of a semantic model to the connection given for it in bindings, in order, and save the bindings made as the model's data-sources/bindings.json. It stops at the first binding that fails; values.bound lists the bindings made. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call bind_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Bind each data source of a semantic model to the connection given for it in bindings, in order, and save the bindings made as the model's data-sources/bindings.json. It stops at the first binding that fails; values.bound lists the bindings made. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call bind_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -747,12 +712,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -860,12 +820,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -887,7 +842,7 @@
     {
       "key": "refresh_model",
       "name": "refresh_model",
-      "description": "Start a refresh of a semantic model and wait, in the server, for this run's own refresh to end. Its status is saved under the model's refresh/runs/ folder; values.status gives how it ended. It first reads the model. A model the service reports as not refreshable (isRefreshable false) is still sent the refresh, without its refresh history being read first, because a Direct Lake table in such a model is framed only by a refresh. When the service refuses it as not a model-based dataset (a model that reads its data only in DirectQuery and answers queries without a refresh), no run is saved and the step completes with values.status NotRefreshable. When it accepts it, the step waits for it as for any refresh. When full_tables names tables (tables with an incremental refresh policy whose columns or query changed), and this refresh completes, it then refreshes those tables in full with their policy not applied (Microsoft's enhanced refresh: type Full, applyRefreshPolicy false, the tables as objects), which reloads every partition of each, and waits for that too; its run is saved beside the first, values.status is its status and values.full_tables lists the tables. Microsoft supports that refresh on Premium, Premium per user and Fabric capacity only. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call refresh_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Start a refresh of a semantic model and wait, in the server, for this run's own refresh to end. Its status is saved under the model's refresh/runs/ folder; values.status gives how it ended. It first reads the model. A model the service reports as not refreshable (isRefreshable false) is still sent the refresh, without its refresh history being read first, because a Direct Lake table in such a model is framed only by a refresh. When the service refuses it as not a model-based dataset (a model that reads its data only in DirectQuery and answers queries without a refresh), no run is saved and the step completes with values.status NotRefreshable. When it accepts it, the step waits for it as for any refresh. When full_tables names tables (tables with an incremental refresh policy whose columns or query changed), and this refresh completes, it then refreshes those tables in full with their policy not applied (Microsoft's enhanced refresh: type Full, applyRefreshPolicy false, the tables as objects), which reloads every partition of each, and waits for that too; its run is saved beside the first, values.status is its status and values.full_tables lists the tables. Microsoft supports that refresh on Premium, Premium per user and Fabric capacity only. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call refresh_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -937,12 +892,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1028,12 +978,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -1055,7 +1000,7 @@
     {
       "key": "read_refresh_history",
       "name": "read_refresh_history",
-      "description": "Read a semantic model's five most recent refreshes and save them as the model's refresh/history.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Read a semantic model's five most recent refreshes and save them as the model's refresh/history.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1105,12 +1050,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1138,7 +1078,7 @@
     {
       "key": "read_refresh_schedule",
       "name": "read_refresh_schedule",
-      "description": "Read a semantic model's refresh schedule and save it as the model's refresh/schedule.json. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule for a model the service reports as not refreshable (isRefreshable false), the refresh schedule for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it read. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Read a semantic model's refresh schedule and save it as the model's refresh/schedule.json. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule for a model the service reports as not refreshable (isRefreshable false), the refresh schedule for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it read. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1188,12 +1128,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1221,7 +1156,7 @@
     {
       "key": "configure_refresh_schedule",
       "name": "configure_refresh_schedule",
-      "description": "Set a semantic model's refresh schedule to one time on the given days in a time zone, then read it back and save it as the model's refresh/schedule.json. time is HH:00 or HH:30 and defaults to 06:30; days default to Monday through Friday. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule, which has no enabled setting, for a model the service reports as not refreshable (isRefreshable false); the refresh schedule, enabled, for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it set. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call schedule_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Set a semantic model's refresh schedule to one time on the given days in a time zone, then read it back and save it as the model's refresh/schedule.json. time is HH:00 or HH:30 and defaults to 06:30; days default to Monday through Friday. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule, which has no enabled setting, for a model the service reports as not refreshable (isRefreshable false); the refresh schedule, enabled, for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it set. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call schedule_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1271,12 +1206,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1385,12 +1315,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -1412,7 +1337,7 @@
     {
       "key": "read_model",
       "name": "read_model",
-      "description": "Read a deployed semantic model as the tenant reports it, the source of its name, and save it as the model's model/properties.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Read a deployed semantic model as the tenant reports it, the source of its name, and save it as the model's model/properties.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1462,12 +1387,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1495,7 +1415,7 @@
     {
       "key": "read_report",
       "name": "read_report",
-      "description": "Read a deployed report as the tenant reports it, with its address (webUrl) and the model it is bound to (datasetId), and save it as the report's report/properties.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Read a deployed report as the tenant reports it, with its address (webUrl) and the model it is bound to (datasetId), and save it as the report's report/properties.json. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1545,12 +1465,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1578,7 +1493,7 @@
     {
       "key": "delete_model",
       "name": "delete_model",
-      "description": "Delete a semantic model. It saves nothing. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call delete_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "description": "Delete a semantic model. It saves nothing. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call delete_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1628,12 +1543,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1711,12 +1621,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -1738,7 +1643,7 @@
     {
       "key": "run_item_job",
       "name": "run_item_job",
-      "description": "Run an item's job on demand and wait in the server until it ends: for a notebook, its notebook run with the parameters given, each passed as a string; for a data pipeline, its pipeline run with the parameters given as the values of the pipeline's parameters of those names. It saves the job instance as jobs/instance.json under the item and completes with values {status, job}, and adopted true when exclusive made it wait on a job already under way; a job that ends Failed or Cancelled fails with the reason the service gives. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call job_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "description": "Run an item's job on demand and wait in the server until it ends: for a notebook, its notebook run with the parameters given, each passed as a string; for a data pipeline, its pipeline run with the parameters given as the values of the pipeline's parameters of those names. It saves the job instance as jobs/instance.json under the item and completes with values {status, job}, and adopted true when exclusive made it wait on a job already under way; a job that ends Failed or Cancelled fails with the reason the service gives. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call job_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1788,12 +1693,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -1892,12 +1792,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -1919,7 +1814,7 @@
     {
       "key": "write_onelake_file",
       "name": "write_onelake_file",
-      "description": "Write one file to a lakehouse path in OneLake, replacing a file already there: the single file in the payload folder the subject's .spotultra/payload/ holds under payload. It completes with values {path}. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call file_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "description": "Write one file to a lakehouse path in OneLake, replacing a file already there: the single file in the payload folder the subject's .spotultra/payload/ holds under payload. It completes with values {path}. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call file_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1969,12 +1864,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -2066,12 +1956,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -2093,7 +1978,7 @@
     {
       "key": "read_onelake_file",
       "name": "read_onelake_file",
-      "description": "Read one file from a lakehouse path in OneLake and save it as files/read.json under the item: its content as JSON when it parses, otherwise as text, with no size limit. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "description": "Read one file from a lakehouse path in OneLake and save it as files/read.json under the item: its content as JSON when it parses, otherwise as text, with no size limit. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -2143,12 +2028,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -2184,7 +2064,7 @@
     {
       "key": "create_shortcut",
       "name": "create_shortcut",
-      "description": "Create a OneLake shortcut in a lakehouse, replacing a shortcut of the same name at the same path. target is the shortcut's target as the service takes it, for example {\"adlsGen2\": {\"location\": \"https://<account>.dfs.core.windows.net\", \"subpath\": \"/<container>/<folder>\", \"connectionId\": \"<connection guid>\"}}. It completes with values {path, name}. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call shortcut_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "description": "Create a OneLake shortcut in a lakehouse, replacing a shortcut of the same name at the same path. target is the shortcut's target as the service takes it, for example {\"adlsGen2\": {\"location\": \"https://<account>.dfs.core.windows.net\", \"subpath\": \"/<container>/<folder>\", \"connectionId\": \"<connection guid>\"}}. It completes with values {path, name}. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call shortcut_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -2234,12 +2114,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "workspace": {
             "type": "string",
             "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
@@ -2337,12 +2212,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
@@ -2414,12 +2284,7 @@
             "maxLength": 128,
             "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
           },
-          "step": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 999,
-            "description": "The step's number in the run. Defaults to 1."
-          },
+          "step": {},
           "hold_seconds": {
             "type": "integer",
             "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."

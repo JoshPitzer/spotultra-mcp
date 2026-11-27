@@ -17,6 +17,14 @@ export function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === files.missing_error;
 }
 
+export function privateJsonEncoding(): BufferEncoding {
+  let encoding: string;
+  try { encoding = new TextDecoder(files.decoder_label).encoding; }
+  catch { throw refusal(errors.json_encoding_unsupported); }
+  if (!Buffer.isEncoding(encoding)) throw refusal(errors.json_encoding_unsupported);
+  return encoding;
+}
+
 export async function readJson(path: string, maxBytes?: number): Promise<unknown> {
   try {
     if (maxBytes !== undefined && (await stat(path)).size > maxBytes) {
@@ -89,8 +97,9 @@ export async function optionalProfile(path: string, maxBytes: number): Promise<u
 }
 
 export async function writePrivateJson(path: string, value: unknown): Promise<void> {
+  const encoding = privateJsonEncoding();
   await mkdir(dirname(path), { recursive: true, mode: files.private_directory_mode });
   const temporary = [path, randomUUID(), files.pending_suffix].join(files.name_separator);
-  await writeFile(temporary, `${JSON.stringify(value, null, files.indent)}${files.line_end}`, { flag: files.write_flag, mode: files.private_file_mode });
+  await writeFile(temporary, `${JSON.stringify(value, null, files.indent)}${files.line_end}`, { encoding, flag: files.write_flag, mode: files.private_file_mode });
   await rename(temporary, path);
 }

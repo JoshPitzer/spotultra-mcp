@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { GatewayError } from "@spotultra/gateway-core";
 
-const runtime = JSON.parse(await readFile(new URL("../../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
+import settings from "./settings.json" with { type: "json" };
 export const timeouts = JSON.parse(await readFile(new URL("./timeouts.json", import.meta.url), "utf8"));
 
 export function authenticationInput(overrides = {}) {
@@ -11,7 +11,7 @@ export function authenticationInput(overrides = {}) {
     client_id: "22222222-2222-4222-8222-222222222222",
     mode: "own-app",
     settings: {
-      ...structuredClone(runtime.authentication),
+      ...structuredClone(settings),
       token_timeout_ms: timeouts.token_timeout_ms,
       login_timeout_ms: timeouts.login_timeout_ms,
       ...overrides,

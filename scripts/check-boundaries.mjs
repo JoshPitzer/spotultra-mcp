@@ -1,3 +1,4 @@
+import { interleave } from "./diagnostic-text.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,10 +9,6 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const messages = policy.messages;
 const packages = new Map();
 const failures = [];
-
-function interleave(parts, values) {
-  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
-}
 
 async function sourceFiles(directory) {
   const files = [];
@@ -41,6 +38,7 @@ for (const [name, info] of packages) {
   }
   const sourceRoot = join(info.path, policy.sourceFolder);
   const order = policy.folderOrder[name];
+  const wiring = policy.sameTierWiring[name];
   function layer(path) {
     const local = relative(sourceRoot, path);
     if (local === ".." || local.startsWith(`..${sep}`)) return undefined;
@@ -60,6 +58,9 @@ for (const [name, info] of packages) {
         if (node.arguments.length !== 1 || node.arguments[0].type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [relative(root, file)]));
         else specifier = node.arguments[0].value;
       }
+      if (specifier !== undefined && policy.importFreeFolders[name]?.includes(layer(file))) {
+        failures.push(interleave(messages.importFree, [relative(root, file), specifier]));
+      }
       if (specifier?.startsWith(".")) {
         const target = resolve(dirname(file), specifier);
         if (order) {
@@ -68,7 +69,9 @@ for (const [name, info] of packages) {
           if (to !== undefined && from !== to) {
             const fromRank = order.findIndex((tier) => tier.includes(from));
             const toRank = order.findIndex((tier) => tier.includes(to));
-            if (fromRank < 0 || toRank < 0 || toRank >= fromRank) failures.push(interleave(messages.folderOrder, [relative(root, file), from, to]));
+            const peers = wiring?.[relative(sourceRoot, file).split(sep).join("/")];
+            const wired = toRank === fromRank && peers?.includes(relative(sourceRoot, target).split(sep).join("/"));
+            if (fromRank < 0 || toRank < 0 || (toRank >= fromRank && !wired)) failures.push(interleave(messages.folderOrder, [relative(root, file), from, to]));
           }
         }
         const outside = relative(info.path, target);

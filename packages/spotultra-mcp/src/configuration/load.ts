@@ -6,12 +6,10 @@ import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from
 import { applicationPackage, missing, optionalProfile, readJson, readText, resourcePath, validated, validator, writePrivateJson } from "./files.js";
 import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "../data/setup.js";
-import { renderSequence } from "../instructions/pages.js";
-import { lookupKinds, permissionApis, permissionValues } from "../instructions/permissions.js";
+import { lookupKinds, permissionApis, UnknownLookupKind } from "./permissions.js";
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
-import { cliConfig } from "../cli/config.js";
 import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, UserProfile } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
@@ -44,7 +42,7 @@ export async function loadRuntimeSettings(entry: string): Promise<{ readonly roo
   return { root, manifest, identity: { name: manifest.name, version: manifest.version }, settings: validated<RuntimeSettings>(runtimeValidator, await readJson(resourcePath(root, manifest.spotultra.runtime))) };
 }
 
-async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {
+export async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {
   const indexPath = resourcePath(root, index_file);
   const index = validated<{ topics: { name: string; description: string; related?: string[] }[] }>(validator(await readJson(resourcePath(root, files.instructions_schema))), await readJson(indexPath));
   const directory = dirname(indexPath);
@@ -59,18 +57,6 @@ async function loadInstructionSet(root: string, files: JsonObject, index_file: u
     content: await readText(resourcePath(directory, `${basename(indexPath, extname(indexPath))}${load.page_extension}`)),
     topics: await Promise.all(index.topics.map(async (entry) => ({ name: entry.name, description: entry.description, related: entry.related ?? [], content: await readText(resourcePath(directory, `${entry.name}${load.page_extension}`)) }))),
   };
-}
-
-export async function loadSetupGuidance(entry: string, section?: string): Promise<string> {
-  const { root, manifest, settings } = await loadRuntimeSettings(entry);
-  const files = manifest.spotultra as JsonObject;
-  const permissions = permissionValues(permissionApis(await readJson(resourcePath(root, files.setup_permissions))));
-  const set = await loadInstructionSet(root, files, files.setup);
-  const values = { ...permissions, program: `${settings.onboarding.server.command}${settings.onboarding.program_separator}${fileURLToPath(entry)}` };
-  if (section === undefined) return renderSequence(set, values);
-  const topics = set.topics.filter((topic) => topic.name === section);
-  if (!topics.length) throw new GatewayError(errors.codes.setup_section_unknown, fill(settings.onboarding.section_unknown, { section, sections: set.topics.map((topic) => topic.name).join(settings.onboarding.separator) }));
-  return renderSequence({ content: fill(settings.onboarding.section_heading, { section }), topics }, values);
 }
 
 export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
@@ -97,9 +83,8 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const apis = permissionApis(await readJson(resourcePath(root, files.setup_permissions)));
   const lookupKindsOffered = lookupKinds(apis, settings.directory_lookup.permissions);
   const lookup = settings.directory_lookup;
-  const chosenLookup = options.directory_lookup === undefined ? undefined
-    : options.directory_lookup === lookup.none ? [] : [...new Set(options.directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
-  if (chosenLookup?.some((kind) => !Object.hasOwn(lookupKindsOffered, kind))) throw new GatewayError(cliConfig.errors.argument_invalid, fill(lookup.messages.kind_unknown, { kinds: Object.keys(lookupKindsOffered).join(lookup.shown_separator) }));
+  const chosenLookup = options.directory_lookup;
+  if (chosenLookup?.some((kind) => !Object.hasOwn(lookupKindsOffered, kind))) throw new UnknownLookupKind(fill(lookup.messages.kind_unknown, { kinds: Object.keys(lookupKindsOffered).join(lookup.shown_separator) }));
   const authentication = {
     ...profile.authentication,
     ...(process.env[environment.tenant_id] ? { tenant_id: process.env[environment.tenant_id] } : {}),

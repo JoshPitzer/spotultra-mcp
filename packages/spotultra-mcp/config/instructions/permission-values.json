@@ -1,5 +1,4 @@
 {
-  "consents": ["user", "admin"],
   "names": {
     "api": "{key}_api",
     "name": "{key}_name",

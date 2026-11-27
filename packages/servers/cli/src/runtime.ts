@@ -1,5 +1,4 @@
-import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, pattern, shared, type InvocationContext, type JsonObject, type OperationCredentialSource, WorkRegistry } from "@spotultra/server-core";
-import { serverConfig } from "./server/config.js";
+import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, validInvocationContext, type InvocationContext, type JsonObject, type OperationCredentialSource, WorkRegistry } from "@spotultra/server-core";
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/store.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
@@ -21,14 +20,6 @@ export interface CliRuntime {
   close(): Promise<void>;
 }
 
-const tenantId = pattern(shared.patterns.uuid);
-const controlCharacters = pattern(shared.patterns.control_characters);
-
-function validContext(context: InvocationContext | undefined): context is InvocationContext {
-  return !!context && typeof context.tenant_id === "string" && tenantId.test(context.tenant_id) && typeof context.account_id === "string"
-    && context.account_id.length > 0 && context.account_id.length <= serverConfig.identity.account_id_max_length && !controlCharacters.test(context.account_id);
-}
-
 export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRuntime> {
   if (input.catalog_root === undefined || input.downloads_root === undefined) refuse(errors.roots_missing);
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
@@ -48,7 +39,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     async invocation() {
       if (closed) refuse(errors.closed);
       const context = await input.invocation();
-      if (!validContext(context)) {
+      if (!validInvocationContext(context)) {
         const error = stepError(errors.identity_invalid);
         throw new ApiOperationsError(error.code, error.message);
       }

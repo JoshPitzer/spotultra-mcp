@@ -3,10 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
 
-const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
-const catalog = JSON.parse(await readFile(new URL("../../spotultra-mcp/data/microsoft-upstreams.json", import.meta.url), "utf8"));
+import limitsFixture from "./fixtures/limits.json" with { type: "json" };
+import definitions from "./fixtures/catalog.json" with { type: "json" };
+
 const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json", import.meta.url), "utf8"));
-const definition = catalog.upstreams.find((entry) => entry.context.length === 0);
+const definition = definitions.find((entry) => entry.context.length === 0);
 const marker = "[redacted]";
 
 function gateway({ callTool, save = async () => "/saved/diagnostic.json", limits = {} }) {
@@ -17,7 +18,7 @@ function gateway({ callTool, save = async () => "/saved/diagnostic.json", limits
     async close() {},
   };
   const diagnostics = { async save(diagnostic) { saved.push(structuredClone(diagnostic)); return save(diagnostic); } };
-  return { gateway: createGateway({ definitions: [definition], limits: { ...runtime.gateway_limits, ...limits }, upstream, diagnostics }), saved };
+  return { gateway: createGateway({ definitions: [definition], limits: { ...limitsFixture, ...limits }, upstream, diagnostics }), saved };
 }
 
 async function call(selected) {

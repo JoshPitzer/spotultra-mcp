@@ -1,6 +1,6 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ValueOption } from "../configuration/types.js";
+import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, RuntimeSettings, ValueOption } from "../configuration/types.js";
 import { cliConfig } from "./config.js";
 
 export interface Arguments {
@@ -33,7 +33,7 @@ function commandFor(positional: readonly string[], cli: CliSettings): CommandNam
   return invalid(cli.messages.unknown_command, positional.slice(0, best + 1).join(cli.token_separator));
 }
 
-export function parseArguments(values: readonly string[], cli: CliSettings): Arguments {
+export function parseArguments(values: readonly string[], cli: CliSettings, lookup: RuntimeSettings["directory_lookup"]): Arguments {
   const optionNames = new Map(Object.entries(cli.options).map(([key, name]) => [name, key as ValueOption]));
   const flagNames = new Map(Object.entries(cli.flags).map(([key, name]) => [name, key as FlagOption]));
   const strings: Partial<Record<ValueOption, string>> = {};
@@ -71,7 +71,9 @@ export function parseArguments(values: readonly string[], cli: CliSettings): Arg
   if (command !== "help" && (flags.has("consent") || strings.resource || strings.directory_lookup) && command !== "login") invalid(cli.messages.login_only);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
-  const { resource, ...configuration } = strings;
+  const { resource, directory_lookup, ...configuration } = strings;
+  const selected = directory_lookup === undefined ? undefined : directory_lookup === lookup.none ? []
+    : [...new Set(directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
   const section = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
   return {
     command,
@@ -79,6 +81,6 @@ export function parseArguments(values: readonly string[], cli: CliSettings): Arg
     consent: flags.has("consent"),
     update_corpus: flags.has("update_corpus"),
     ...(resource ? { resource } : {}),
-    configuration,
+    configuration: selected === undefined ? configuration : { ...configuration, directory_lookup: selected },
   };
 }

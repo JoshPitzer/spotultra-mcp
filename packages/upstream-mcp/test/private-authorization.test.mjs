@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import transportSettings from "./fixtures/transport.json" with { type: "json" };
 import test from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
 import { Agent } from "undici";
 import { admittedEndpoint, createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
 
 const limits = { response_max_bytes: 1024 };
-const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
 const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 test.after(() => dispatcher.close());
 
@@ -34,7 +33,7 @@ function transport(target, overrides = {}) {
     endpoint: new URL(target.endpoint),
     credentials: { acquire: async () => { throw new Error("Unexpected Microsoft credential request"); } },
     limits,
-    transport: runtime.upstream_transport,
+    transport: transportSettings,
     dispatcher,
     lifetime: new AbortController().signal,
     ...overrides,

@@ -214,6 +214,9 @@ test("an unreadable data-location record leaves the product working with one war
 
 test("real stdio client discovers one broker and pages offline server summaries", async (t) => {
   const { client, tool, home } = await clientFor(t);
+  assert.equal(Object.hasOwn(settings.gateway_limits, "input_max_bytes"), false);
+  const authoring = await client.callTool({ name: tool.name, arguments: { mode: "search", query: "ＰＯＷＥＲ ＢＩ authoring" } }, { toolDefinition: tool });
+  assert.deepEqual(JSON.parse(authoring.content[0].text).items.map((entry) => entry.server_id), ["microsoft/powerbi-authoring"]);
   const first = await client.callTool({ name: tool.name, arguments: { mode: "search", limit: 2 } }, { toolDefinition: tool });
   assert.equal(first.isError, false);
   const page = JSON.parse(first.content[0].text);

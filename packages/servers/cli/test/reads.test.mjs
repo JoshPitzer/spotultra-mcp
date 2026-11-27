@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, context, dataFolder, errors, guid, json, outcome, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
+import { bodyOf, context, dataFolder, errors, guid, json, work, project, projectAnswers, readJson, server, tenant, tools, writeJson } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -306,18 +306,18 @@ test("a status call whose hold ends while the step still runs replies running, a
   assert.equal((await settle(first, { subject })).status, "completed");
 });
 
-test("every status tool states the hold_seconds minimum of the outcome configuration, and no maximum", async (t) => {
+test("every status tool states the hold_seconds minimum of the work configuration, and no maximum", async (t) => {
   const { client } = await server(t, tenant({}));
   const statusTools = new Set(tools.filter((tool) => tool.status_tool !== undefined).map((tool) => tool.status_tool));
   const listed = (await client.listTools()).tools.filter((tool) => statusTools.has(tool.name));
   assert.equal(listed.length, statusTools.size);
   for (const tool of listed) {
     const hold = tool.inputSchema.properties.hold_seconds;
-    assert.deepEqual([hold.minimum, hold.maximum], [outcome.hold_seconds.minimum, undefined], tool.name);
+    assert.deepEqual([hold.minimum, hold.maximum], [work.hold_seconds.minimum, undefined], tool.name);
   }
 });
 
-for (const hold of [outcome.hold_seconds.minimum - 1, 1.5]) {
+for (const hold of [work.hold_seconds.minimum - 1, 1.5]) {
   test(`a status tool refuses hold_seconds ${hold} at its input schema`, async (t) => {
     const { client } = await server(t, tenant({}));
     const refused = await client.callTool({ name: "read_status", arguments: { subject: project(), run_id: "run-1", step: 1, hold_seconds: hold } });
@@ -325,3 +325,30 @@ for (const hold of [outcome.hold_seconds.minimum - 1, 1.5]) {
     assert.match(refused.content[0].text, /hold_seconds/);
   });
 }
+
+test("changed work settings agree across SDK guidance, schemas and step execution", async (t) => {
+  const { workConfig } = await import("../dist/src/work/config.js");
+  const original = { ...workConfig };
+  t.after(() => Object.assign(workConfig, original));
+  Object.assign(workConfig, { default_step: 3, wait_seconds: 4, hold_seconds: { minimum: 2 } });
+  const fake = tenant({ "fabric/113": () => json(group(false)), "power-bi/164": () => json(bodyOf("power-bi/164", 200, { id: model, name: "Demo" })) });
+  const { call, client, settle } = await server(t, fake);
+  const listed = (await client.listTools()).tools;
+  assert.match(client.getInstructions(), /at least 4 seconds/);
+  for (const tool of listed) {
+    const { step, hold_seconds } = tool.inputSchema.properties;
+    if (step) {
+      assert.equal(step.minimum, 3);
+      assert.match(step.description, /Defaults to 3/);
+    }
+    if (hold_seconds) assert.equal(hold_seconds.minimum, 2);
+    if (tool.description.includes("wait the wait_seconds it gives")) assert.match(tool.description, /at least 4 seconds/);
+  }
+  assert.match(listed.find((tool) => tool.name === "read_model").description, /at least 4 seconds/);
+  const args = { workspace, item: model, subject: project() };
+  const invalid = await client.callTool({ name: "read_model", arguments: { ...args, step: 1 } });
+  assert.equal(invalid.isError, true);
+  const first = await call("read_model", args);
+  assert.deepEqual([first.step, first.wait_seconds], [3, 4]);
+  assert.equal((await settle(first, { ...args, step: 3 })).status, "completed");
+});

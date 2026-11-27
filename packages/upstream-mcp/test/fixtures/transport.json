@@ -1,0 +1,44 @@
+{
+  "private_kind": "spotultra",
+  "authorization_header": "authorization",
+  "removed_headers": [
+    "proxy-authorization",
+    "cookie"
+  ],
+  "authorization_prefix": "Bearer ",
+  "private_token": {
+    "max_chars": 128,
+    "pattern": "^[A-Za-z0-9._~+\\/-]+=*$",
+    "flags": "u"
+  },
+  "request": {
+    "redirect": "error",
+    "credentials": "omit"
+  },
+  "errors": {
+    "credential_binding_refused": {
+      "code": "upstream_credential_binding_refused",
+      "message": "Fixture credential_binding_refused"
+    },
+    "private_auth_required": {
+      "code": "upstream_private_auth_required",
+      "message": "Fixture private_auth_required"
+    },
+    "private_cancelled": {
+      "code": "upstream_cancelled",
+      "message": "Fixture private_cancelled"
+    },
+    "private_auth_unavailable": {
+      "code": "upstream_private_auth_unavailable",
+      "message": "Fixture private_auth_unavailable"
+    },
+    "private_auth_invalid": {
+      "code": "upstream_private_auth_invalid",
+      "message": "Fixture private_auth_invalid"
+    },
+    "response_endpoint_refused": {
+      "code": "upstream_endpoint_refused",
+      "message": "Fixture response_endpoint_refused"
+    }
+  }
+}

@@ -1,11 +1,10 @@
 import { retiredError } from "../catalog/retired.js";
 import { createOperationExecutor as assembleExecutor, executorSettings } from "../execution/index.js";
-import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver } from "../ports/index.js";
+import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationFileReader, OperationSpool } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { isLoaded, KEYS, refusedValues, requestMember } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
-import type { OperationSpool } from "../ports/index.js";
 import { assemblyConfig } from "./config.js";
 import type { OperationCorpus } from "./corpus.js";
 
@@ -13,6 +12,7 @@ export interface CorpusExecutorInput {
   readonly corpus: OperationCorpus;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly files?: OperationFileReader;
   readonly spool?: OperationSpool;
   readonly credentials: OperationCredentialSource;
   readonly bindings?: NonNullable<OperationExecutorInput["bindings"]>;
@@ -42,7 +42,7 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     },
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),
-    files: createFileReader(input.files_root),
+    files: input.files ?? createFileReader(input.files_root),
     ...(input.spool === undefined ? {} : { spool: input.spool }),
     encodings: (id) => {
       const loaded = sources.operation(id);

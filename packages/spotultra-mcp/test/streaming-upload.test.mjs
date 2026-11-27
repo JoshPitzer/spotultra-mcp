@@ -40,11 +40,10 @@ setFlagsFromString("--expose-gc");
 const collect = runInNewContext("gc");
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
-const executor = JSON.parse(await readFile(new URL("../../server-core/config/execution/settings.json", import.meta.url), "utf8"));
-const chunkBytes = JSON.parse(await readFile(new URL("../../server-core/config/storage/local.json", import.meta.url), "utf8")).chunk_bytes;
+const maxUploadPieceBytes = 128 * 1024;
 const fixture = JSON.parse(await readFile(new URL("./fixtures/report-definition.json", import.meta.url), "utf8"));
 const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
-const providerOrigins = new Set(Object.values(executor.providers).flatMap((provider) => provider.origins));
+const providerOrigins = new Set(["https://api.fabric.microsoft.com", "https://api.powerbi.com", "https://api.onelake.fabric.microsoft.com", "https://onelake.table.fabric.microsoft.com", "https://graph.microsoft.com"]);
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const reportId = "00000000-0000-4000-8000-000000000002";
 const operation = "fabric/573";
@@ -342,6 +341,23 @@ async function digestOf(segments) {
 const spooledParts = fixture.parts.filter((part) => part.payload.length > settings.stdio.spool.threshold_bytes).length;
 const fixturePayloads = () => new Map(fixture.parts.map((part) => [sha256(part.payload), JSON.stringify(part.payload)]));
 
+test("the gateway describes and calls the authored file upload planner with its schema digest", async (t) => {
+  const h = await harness(t);
+  const tool = "operation_plan";
+  assert.match(await h.schemaOf(tool), /^[a-f0-9]{64}$/u);
+  const plan = await h.upstream(tool, { goal: { operations: ["onelake/15"], need: { said: "Upload the files in a folder" } }, answers: {} });
+  assert.equal(plan.runnable, false);
+  assert.ok(plan.questions.length > 0);
+  for (const set of [{ folder: "picked", files: ["picked/a.csv"] }, {}, { files: [] }, { files: [7] }, { folder: "" }, { folder: "picked", extra: true }]) {
+    const goal = { operations: ["onelake/15"], need: { said: "Upload the files in a folder" } };
+    const answers = { "g1/body:$root": { from: "person", said: "Upload the folder picked and the file picked/a.csv", set } };
+    for (const [name, args] of [["operation_plan", { goal, answers }], ["operation_run", { goal, answers, plan_sha256: "a".repeat(64) }]]) {
+      const reply = await h.called(name, args);
+      assert.equal(reply.error?.code, "arguments_invalid", JSON.stringify([name, set, reply]));
+    }
+  }
+});
+
 test("the original unminified report definition, refused before at the 256 KiB gateway ceiling, is composed and sent through the public gateway inline and from files, and the receiver gets the exact bytes the review binds", async (t) => {
   const h = await harness(t);
   const args = inlineArguments(h, fixture.parts);
@@ -362,7 +378,7 @@ test("the original unminified report definition, refused before at the 256 KiB g
   const filedWire = checkWire(filed, fixturePayloads()).join("");
   assert.equal(filed.record.sha256, sha256(filedWire));
   assert.equal(filed.record.sha256, inline.record.sha256, "inline and file-backed input send the same bytes");
-  assert.ok(filed.handed.largest <= 2 * chunkBytes, `a piece of ${filed.handed.largest} bytes was handed to the connection`);
+  assert.ok(filed.handed.largest <= maxUploadPieceBytes, `a piece of ${filed.handed.largest} bytes was handed to the connection`);
   for (const line of h.written) assert.equal(JSON.parse(line).jsonrpc, "2.0");
 });
 
@@ -502,7 +518,7 @@ test("a long string in a gateway member other than the call's arguments reaches 
 });
 
 const gatewaySpooled = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/spooled.json", import.meta.url), "utf8"));
-const contractSpooled = JSON.parse(await readFile(new URL("../../server-core/config/requests/spooled.json", import.meta.url), "utf8")).unavailable;
+const contractSpooled = "A text in this request was set aside on disk as it arrived, and it is larger than Spotultra reads back into memory to check a member's pattern or format, so that check could not be made (spooled_check_unavailable). This does not mean the value is invalid; the request is refused because the check is unavailable. A value checked this way must be smaller than that ceiling.";
 const threshold = settings.stdio.spool.threshold_bytes;
 const lakehouseId = "00000000-0000-4000-8000-000000000003";
 const period = (length, last = "0") => `${"0".repeat(length - 10)}7:01:00:0${last}`;
@@ -823,7 +839,7 @@ test("a compose whose review is larger than one reply carries is refused with no
 });
 
 test("the Azure SQL token gets the same verdict and the same bytes on the wire whether a text beside it is held in memory or spooled, and its placeholder text inside a spooled text is refused as it is in memory", async (t) => {
-  const marker = JSON.parse(await readFile(new URL("../../server-core/config/requests/sql-token.json", import.meta.url), "utf8"));
+  const marker = { marker: "spotultra:sql-token", placeholder: "spotultra-sql-token-placeholder" };
   const input = (customData) => ({ "path:groupId": workspaceId, "path:reportId": reportId, "body:format": "PDF", "body:paginatedReportConfiguration.identities": [{ username: "user@example.com", identityBlob: { value: marker.marker }, customData }] });
   const outcomes = [];
   for (const threshold of [undefined, marker.marker.length - 1]) {
@@ -899,4 +915,78 @@ test("an opaque credential literal and a named binding produce identical reviews
       assert.equal(body.credentialDetails.credentials, credential === literal ? literal : synthetic);
     }
   }
+});
+
+test("the gateway pages the review and confirms one upload run for 265 files", { timeout: 60000 }, async (t) => {
+  const h = await harness(t);
+  const folder = "many";
+  await mkdir(join(h.files, folder));
+  const expected = [];
+  for (let index = 0; index < 265; index++) {
+    const file = folder + "/" + String(index).padStart(3, "0") + ".csv";
+    const bytes = Buffer.from("file " + index);
+    await writeFile(join(h.files, file), bytes);
+    expected.push({ file, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+  }
+  const received = [];
+  h.receiver.respond = (record, request, response) => {
+    if (record.method === "GET") {
+      const workspace = { id: workspaceId, displayName: "Fixture", description: "Fixture workspace", type: "Workspace" };
+      const item = { id: workspaceId, workspaceId, displayName: "Fixture lakehouse", description: "Fixture item", type: "Lakehouse" };
+      const path = new URL(record.path, "http://localhost").pathname;
+      if (!["/v1/workspaces", "/v1/workspaces/" + workspaceId + "/items"].includes(path)) {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ value: [path === "/v1/workspaces" ? workspace : item] }));
+      return;
+    }
+    const hash = createHash("sha256");
+    request.on("data", (bytes) => hash.update(bytes));
+    request.on("end", () => {
+      received.push({ file: decodeURIComponent(new URL(record.path, "http://localhost").pathname).split("/").slice(3).join("/"), sha256: hash.digest("hex") });
+      response.writeHead(201, { "x-ms-content-crc64": "AAAAAAAAAAA=" });
+      response.end();
+    });
+  };
+  const said = "upload every file in the folder many under its own path";
+  const goal = { operations: ["onelake/15"], need: { said } };
+  const root = "g1/body:$root";
+  const identity = { from: "person", said: "use " + workspaceId, id: workspaceId };
+  const answers = {
+    [root]: { from: "person", said, set: { folder } },
+    "g1/path_parameters:itemRelativePath": { from: "person", said, from_record: { set: root, member: "path" } },
+    "g1/path_parameters:workspaceGUID": identity,
+    "g1/path_parameters:itemGUID": identity,
+  };
+  const plan = await h.upstream("operation_plan", { goal, answers });
+  assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
+  async function run(args) {
+    let reply = await h.upstream("operation_run", args);
+    while (reply.status === "running") {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      reply = await h.upstream("operation_run", { run_id: reply.run_id, status: true });
+    }
+    return reply;
+  }
+  const waiting = await run({ goal, answers, plan_sha256: plan.plan_sha256 });
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.confirmation.requests, expected.length);
+  const reviewed = [];
+  while (reviewed.length < expected.length) {
+    const offset = reviewed.length;
+    const page = await h.upstream("operation_run", { run_id: waiting.run_id, read: { confirmation: true, offset, limit: 100 } });
+    assert.equal(page.offset, offset);
+    assert.equal(page.total, expected.length);
+    assert.ok(page.writes.length > 0 && page.writes.length <= 100);
+    reviewed.push(...page.writes.flatMap((write) => write.files));
+    if (reviewed.length < expected.length) assert.equal(page.next_offset, reviewed.length);
+  }
+  assert.deepEqual(reviewed, expected);
+  assert.deepEqual(received, []);
+  const done = await run({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.deepEqual([done.run_id, done.status, done.counts?.records.completed], [waiting.run_id, "completed", expected.length], JSON.stringify(done.stop));
+  assert.deepEqual(received, expected.map(({ file, sha256 }) => ({ file, sha256 })));
 });

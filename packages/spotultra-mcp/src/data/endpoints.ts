@@ -1,9 +1,10 @@
+import { alive } from "./process.js";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { configurationConfig } from "../configuration/config.js";
 import { writePrivateJson } from "../configuration/files.js";
 import type { RuntimeSettings } from "../configuration/types.js";
-import type { DataLayoutSettings } from "./setup.js";
+import type { DataLayoutSettings } from "../configuration/data.js";
 
 type DirectSettings = RuntimeSettings["direct_host"];
 
@@ -31,22 +32,13 @@ function processOf(name: string, settings: DirectSettings): number | undefined {
   return Number.isSafeInteger(pid) && pid > 0 && String(pid) === stem ? pid : undefined;
 }
 
-export function alive(pid: number, settings: DirectSettings): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(error instanceof Error && "code" in error && error.code === settings.dead_process_error);
-  }
-}
-
 export async function sweepEndpoints(folder: string, settings: DirectSettings): Promise<void> {
   let names: string[];
   try { names = await readdir(folder); }
   catch { return; }
   for (const name of names) {
     const pid = processOf(name, settings);
-    if (pid !== undefined && pid !== process.pid && !alive(pid, settings)) await rm(join(folder, name), { force: true });
+    if (pid !== undefined && pid !== process.pid && !alive(pid)) await rm(join(folder, name), { force: true });
   }
 }
 

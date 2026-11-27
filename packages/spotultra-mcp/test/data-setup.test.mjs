@@ -171,3 +171,60 @@ test("an explicit alias to the data home gives ingress and server storage the ca
   assert.equal(reloaded.data_home, canonical);
   assert.equal(serverDataPaths(config.data_home, "api-operations", config.settings.data).spool, join(canonical, "spool", String(process.pid)));
 });
+
+test("tenant JSON uses the private JSON encoding and preserves an identical record", async (t) => {
+  const { configurationConfig } = await import("../dist/configuration/config.js");
+  const { recordTenant } = await import("../dist/data/tenant.js");
+  const root = await mkdtemp(join(tmpdir(), "tenant-encoding-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const policy = configurationConfig.files;
+  const original = { decoder_label: policy.decoder_label, text_encoding: policy.text_encoding };
+  t.after(() => Object.assign(policy, original));
+  Object.assign(policy, { decoder_label: "utf-16le", text_encoding: "utf16le" });
+  const data = { tenant_file: "tenant.json", tenant_key: "tenant" };
+  const path = join(root, data.tenant_file);
+  const record = (id) => recordTenant({ settings: { data } }, root, id);
+  await record("first");
+  assert.deepEqual(JSON.parse(await readFile(path, "utf16le")), { tenant: "first" });
+  const before = await lstat(path, { bigint: true });
+  await record("first");
+  const after = await lstat(path, { bigint: true });
+  assert.deepEqual([after.ino, after.mtimeNs], [before.ino, before.mtimeNs]);
+  await record("second");
+  assert.deepEqual(JSON.parse(await readFile(path, "utf16le")), { tenant: "second" });
+});
+
+test("JSON encoding aliases round-trip and unsupported policies leave storage intact", async (t) => {
+  const { configurationConfig } = await import("../dist/configuration/config.js");
+  const { readJson, writePrivateJson } = await import("../dist/configuration/files.js");
+  const { recordTenant } = await import("../dist/data/tenant.js");
+  const root = await mkdtemp(join(tmpdir(), "tenant-alias-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const files = configurationConfig.files;
+  const original = files.decoder_label;
+  t.after(() => { files.decoder_label = original; });
+  const data = { tenant_file: "tenant.json", tenant_key: "tenant" };
+  const path = join(root, data.tenant_file);
+  const record = (id) => recordTenant({ settings: { data } }, root, id);
+  for (const [alias, encoding] of [["utf-8", "utf8"], ["unicode-1-1-utf-8", "utf8"], ["utf-16le", "utf16le"], ["utf-16", "utf16le"]]) {
+    files.decoder_label = alias;
+    await record(alias);
+    assert.deepEqual(JSON.parse(await readFile(path, encoding)), { tenant: alias });
+    assert.deepEqual(await readJson(path), { tenant: alias });
+    const before = await lstat(path, { bigint: true });
+    await record(alias);
+    assert.equal((await lstat(path, { bigint: true })).ino, before.ino);
+  }
+  const bytes = await readFile(path);
+  files.decoder_label = "windows-1252";
+  const legacy = join(root, "read-only.json");
+  await writeFile(legacy, Buffer.from('{"value":"café"}', "latin1"));
+  assert.deepEqual(await readJson(legacy), { value: "café" });
+  for (const label of ["windows-1252", "unknown-json-encoding"]) {
+    files.decoder_label = label;
+    await assert.rejects(record("changed"), { code: "configuration_invalid" });
+    await assert.rejects(writePrivateJson(join(root, "absent", "nested.json"), {}), { code: "configuration_invalid" });
+    assert.deepEqual(await readFile(path), bytes);
+    assert.deepEqual((await readdir(root)).sort(), ["read-only.json", data.tenant_file]);
+  }
+});

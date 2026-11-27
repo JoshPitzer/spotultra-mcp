@@ -1,12 +1,10 @@
 import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
+import type { InvocationContext } from "../shared/identity.js";
 import type { LifecycleLimits } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import type { RequestLimits, RequestEnum } from "../requests/index.js";
 
-export interface InvocationContext {
-  readonly tenant_id: string;
-  readonly account_id: string;
-}
+export type { InvocationContext } from "../shared/identity.js";
 
 export interface OperationEntry {
   readonly id: string;

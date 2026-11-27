@@ -1,5 +1,5 @@
 import { loadApiLayers } from "./layers.js";
-import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
+import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
@@ -10,6 +10,7 @@ export interface CorpusCompositionInput {
   readonly user_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly files?: OperationFileReader;
   readonly spool_root?: string;
   readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
@@ -36,6 +37,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const executor = createCorpusExecutor({
     corpus,
     downloads_root: input.downloads_root,
+    ...(input.files === undefined ? {} : { files: input.files }),
     ...(input.files_root === undefined ? {} : { files_root: input.files_root }),
     ...(spool === undefined ? {} : { spool }),
     credentials: input.credentials,

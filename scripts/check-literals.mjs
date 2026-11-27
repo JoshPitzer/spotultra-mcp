@@ -1,3 +1,4 @@
+import { interleave } from "./diagnostic-text.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +16,6 @@ const propertyOperators = new Set(policy.propertyOperators);
 const sources = [];
 const tags = new Set();
 const findings = [];
-
-function interleave(parts, values) {
-  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
-}
 
 async function collect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {

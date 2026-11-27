@@ -279,7 +279,7 @@ test("a refused shortcut carries Microsoft's status, error, body and request ids
   const refusal = { requestId: guid(70), errorCode: "InsufficientPermissions", message: "The caller does not have permission to create a shortcut in this item.", moreDetails: [{ errorCode: "Forbidden", message: "Not allowed", relatedResource: { resourceId: lakehouse } }], clientSecret: credential, isRetriable: false };
   const fake = tenant({ "fabric/378": () => json(refusal, 403, { "x-ms-request-id": guid(71), RequestId: guid(72) }) });
   const subject = project();
-  const { call, settle, data } = await server(t, fake);
+  const { call, settle, data } = await server(t, fake, undefined, (value) => JSON.parse(JSON.stringify(value).replaceAll(credential, "[redacted]")));
   const target = { adlsGen2: { location: "https://account.dfs.core.windows.net", subpath: "/container/folder", connectionId: connection } };
   const args = { subject, workspace, item: lakehouse, path: "Files/sources", name: connection, target, step: 1 };
   const done = await settle(await call("create_shortcut", args), args);

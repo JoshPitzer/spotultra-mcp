@@ -22,7 +22,7 @@ export function callServices(spool: Spool | undefined): { readonly call?: CallSe
 export function serveApplication(configuration: ApplicationConfiguration, application: Application): StdioServerHandle {
   const settings = configuration.settings;
   const spool = application.spool;
-  if (spool !== undefined) void sweepSpool(spool.folder, settings.direct_host).catch(() => undefined);
+  if (spool !== undefined) void sweepSpool(spool.folder).catch(() => undefined);
   const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(spool) }), {
     transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,

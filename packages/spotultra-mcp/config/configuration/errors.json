@@ -1,5 +1,7 @@
 {
+  "permissions_invalid": { "code": "package_invalid", "message": "The setup permissions file is not valid." },
   "too_large": { "code": "configuration_too_large", "message": "The configuration file exceeds its configured byte limit." },
+  "json_encoding_unsupported": { "code": "configuration_invalid", "message": "The configured JSON encoding is unsupported for private file writes." },
   "json_unreadable": { "code": "configuration_invalid", "message": "A configuration file could not be read as valid UTF-8 JSON." },
   "resource_unreadable": { "code": "package_invalid", "message": "A shipped resource could not be read." },
   "manifest_invalid": { "code": "package_invalid", "message": "The application package metadata is invalid." },

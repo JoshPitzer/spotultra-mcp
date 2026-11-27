@@ -1,3 +1,4 @@
 {
+  "account_id_max_length": 1024,
   "contract_max_bytes": 1048576
 }
