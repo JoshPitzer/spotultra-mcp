@@ -96,6 +96,7 @@ export interface ComposeRequestInput {
   readonly wire_policy?: RequestWirePolicy;
   readonly review_key?: string;
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
+  readonly stand_ins?: ReadonlyMap<string, number>;
 }
 
 export interface ComposedOperationRequest {

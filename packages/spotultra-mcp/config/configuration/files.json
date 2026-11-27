@@ -10,5 +10,6 @@
   "pending_suffix": "pending",
   "write_flag": "wx",
   "indent": 2,
-  "line_end": "\n"
+  "line_end": "\n",
+  "utf8_continuation": { "mask": 192, "value": 128 }
 }

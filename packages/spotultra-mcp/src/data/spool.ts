@@ -17,6 +17,7 @@ export interface SpoolWriter {
 export interface Spool {
   readonly folder: string;
   open(): Promise<SpoolWriter | undefined>;
+  characters(value: string): number | undefined;
   remove(paths: readonly string[]): Promise<void>;
   close(): Promise<void>;
 }
@@ -49,10 +50,18 @@ export async function sweepSpool(folder: string, settings: RuntimeSettings["dire
   }
 }
 
+function codePoints(bytes: Uint8Array): number {
+  let count = 0;
+  for (const byte of bytes) if ((byte & files.utf8_continuation.mask) !== files.utf8_continuation.value) count += 1;
+  return count;
+}
+
 export function createSpool(folder: string): Spool {
   const dataRoot = dirname(dirname(folder));
+  const lengths = new Map<string, number>();
   return {
     folder,
+    characters: (value) => lengths.get(value),
     async open() {
       const ready = await stat(dataRoot).then((facts) => facts.isDirectory(), () => false);
       if (!ready) return undefined;
@@ -60,6 +69,7 @@ export function createSpool(folder: string): Spool {
       const path = join(folder, randomUUID());
       const handle = await open(path, files.write_flag, files.private_file_mode);
       let closed = false;
+      let characters = 0;
       const finish = async (): Promise<void> => {
         if (closed) return;
         closed = true;
@@ -67,8 +77,14 @@ export function createSpool(folder: string): Spool {
       };
       return {
         path,
-        async write(bytes) { await handle.appendFile(bytes); },
-        end: finish,
+        async write(bytes) {
+          characters += codePoints(bytes);
+          await handle.appendFile(bytes);
+        },
+        async end() {
+          await finish();
+          lengths.set(path, characters);
+        },
         async discard() {
           await finish().catch(() => undefined);
           await rm(path, { force: true });
@@ -76,9 +92,11 @@ export function createSpool(folder: string): Spool {
       };
     },
     async remove(paths) {
+      for (const path of paths) lengths.delete(path);
       await Promise.allSettled(paths.map((path) => rm(path, { force: true })));
     },
     async close() {
+      lengths.clear();
       await rm(folder, { recursive: true, force: true });
     },
   };

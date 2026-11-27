@@ -50,8 +50,16 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      - A binary body takes it as base64 and decodes it as it is sent (`from_base64`). This covers `inline_binary`, the multipart `data` field and a raw binary body.
      - Canonical base64 is checked while the text is read. The review adds `decoded_bytes`.
    - `Content-Length` is the sum of the parts, as before. A documented size is checked against the decoded size.
-   - A spooled text outside a body input is put back as text. The contract's text constraints (`maxLength`, `pattern`) are not checked against a spooled text, as they are not checked against a file.
-5. **Spool lifetime.**
+   - A spooled text outside a body input is put back as text.
+5. **Declared constraints still hold for a spooled text** (amended 2026-11-27 at the owner's direction).
+   - The ingress counts a spooled text's characters as it writes it, and the application owns the spool, so the gateway can ask a spooled text's length.
+   - When a call's arguments hold a spooled text, the gateway validates them against the tool's input schema with a validator that checks `maxLength` and `minLength` against that length. A text that does not fit is refused with `arguments_invalid` as before.
+   - A spooled text in a field whose schema gives a `pattern` or `format` is refused with `arguments_invalid` and its own message (`gateway-core/config/routing/spooled.json`), with the `path` and `keyword`. A pattern is never evaluated against a text on disk, and the value never passes unchecked.
+   - Composition counts a spooled body text's UTF-16 length while it reads the text for the review. The contract's `min_length` and `max_length` are checked against that length, with the same violation as before.
+   - A spooled body text for a member whose contract gives a `pattern` or `format` is refused with `compose_refused`, the violation code `spooled_text_not_checked` and its own message (`server-core/config/requests/spooled.json`).
+   - In the corpus, every body text with a `pattern` or `format` is an identifier, a name, a date-time or a URI. None takes a text near the 64 KiB threshold.
+   - Texts that are not spooled are checked exactly as before.
+6. **Spool lifetime.**
    - A file nothing has claimed is removed:
      - before the response to its request is written;
      - when the client cancels the request (`notifications/cancelled`);
@@ -63,11 +71,11 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      - when the ticket expires, at the next access to the ticket store;
      - when composition fails or is cancelled.
    - The whole folder is removed when stdin ends or the transport closes. At start, the folder of a process that has ended is removed.
-6. **Cancellation crosses the private hop.**
+7. **Cancellation crosses the private hop.**
    - The gateway's upstream client speaks the 2025 protocol to the stateless private host, so it sends a cancellation as a separate `notifications/cancelled` POST.
    - The private host now aborts the in-flight request with that id. The abort reaches the authored server's tool, and the executor ends the outbound request.
    - The method and member names are in `config/hosting/http.json` (`cancellation`).
-7. **Unchanged.**
+8. **Unchanged.**
    - One logical request is sent, with no replay.
    - A changed file is still refused with `file_changed`.
    - The digest and the review still bind what is sent.
@@ -107,6 +115,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
   - `stdio.spool` and `authored_composition.spool_root` in `runtime.json`;
   - the `server-core` port `OperationSpool` with `createSpool`, `BodyFile.spooled`, and the written form `from_base64`;
   - the texts `spooled_missing` and `not_base64`, and the hosting `cancellation` names;
+  - `gateway-core`'s `SpooledStrings` input to the gateway and its spool-aware argument check (`routing/spooled.ts`), and the composition stand-ins that carry a spooled text's length to the contract checks;
   - `tools.json` `spooled`.
 - Removed: the configuration keys of the table, the hosting refusal `request_too_large` and its status, the request error `request_body_limit`, the executor code `request_too_large`, and the violation bounds `max_value_bytes` and `max_values_bytes`.
 - A spooled text written with a lone UTF-16 surrogate escape is written as U+FFFD. JSON escaping would have kept it as an escape.

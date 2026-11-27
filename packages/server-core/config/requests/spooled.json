@@ -1,0 +1,3 @@
+{
+  "unchecked": "A text in this request is longer than Spotultra holds in memory, so it was set aside on disk as it arrived, and the operation's contract gives a pattern or format for the member it fills (spooled_text_not_checked). A member with a pattern or format cannot take a text set aside this way; give a value that fits the member."
+}

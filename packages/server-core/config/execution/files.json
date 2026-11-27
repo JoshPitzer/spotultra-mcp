@@ -28,6 +28,7 @@
     "member": "."
   },
   "token_bytes": 24,
+  "utf8": { "continuation_mask": 192, "continuation": 128, "four_byte_lead": 240 },
   "json_quote": "\"",
   "written": {
     "bytes": "bytes",

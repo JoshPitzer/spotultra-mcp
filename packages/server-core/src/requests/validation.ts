@@ -36,7 +36,7 @@ export function formatHolds(value: unknown, format: string): boolean {
   return true;
 }
 
-export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits): void {
+export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits, standIns?: ReadonlyMap<string, number>): void {
   if (value === null && descriptor.nullable === true) return;
   if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) {
     if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push({ key, path, code: codes.wrong_type });
@@ -53,13 +53,18 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some((entry) => entry === value)) violations.push({ key, path, code: codes.value_not_permitted });
   if (descriptor.not_values?.some((entry) => entry === value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.not_values });
   if (typeof value === "string") {
-    if (descriptor.min_length !== undefined && value.length < descriptor.min_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_length });
-    if (descriptor.max_length !== undefined && value.length > descriptor.max_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_length });
-    if (descriptor.pattern !== undefined) {
+    const standIn = standIns?.get(value);
+    const length = standIn ?? value.length;
+    if (descriptor.min_length !== undefined && length < descriptor.min_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_length });
+    if (descriptor.max_length !== undefined && length > descriptor.max_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_length });
+    if (standIn !== undefined) {
+      if (descriptor.pattern !== undefined) violations.push({ key, path, code: codes.spooled_unchecked, bound: bounds.pattern });
+      if (descriptor.format) violations.push({ key, path, code: codes.spooled_unchecked, bound: bounds.format });
+    } else if (descriptor.pattern !== undefined) {
       try { if (!new RegExp(descriptor.pattern, requestsConfig.formats.contract_pattern_flags).test(value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.pattern }); }
       catch { violations.push({ key, path, code: codes.malformed_value }); }
     }
-    if (descriptor.format && !formatMatches(value, descriptor.format)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.format });
+    if (standIn === undefined && descriptor.format && !formatMatches(value, descriptor.format)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.format });
   }
   if (typeof value === "number") {
     if (descriptor.minimum !== undefined && (descriptor.exclusive_minimum ? value <= descriptor.minimum : value < descriptor.minimum)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.minimum });
@@ -69,13 +74,13 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (Array.isArray(value)) {
     if (descriptor.min_items !== undefined && value.length < descriptor.min_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_items });
     if (descriptor.max_items !== undefined && value.length > descriptor.max_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_items });
-    if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, limits);
+    if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, limits, standIns);
   }
   if (isPlainJsonObject(value) && descriptor.members) {
     for (const member of descriptor.members) {
       const found = dotted(value, member.name);
       if (member.required && !found.present) violations.push({ key, path: memberPath(path, member.name), code: codes.missing_required });
-      else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, limits);
+      else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, limits, standIns);
     }
     validateUnknownMembers(value, descriptor.members, key, path, violations);
   }

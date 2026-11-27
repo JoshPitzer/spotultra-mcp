@@ -5,7 +5,7 @@ import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { availableDataPaths, spoolFolder } from "../data/setup.js";
-import { expandSpooled } from "../data/spool.js";
+import { createSpool, expandSpooled, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusCommit, corpusInstallStep, type CorpusInspector } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { programFor } from "../instructions/pages.js";
@@ -27,6 +27,7 @@ export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
   readonly instructions: string;
+  readonly spool?: Spool;
   status(): Promise<JsonObject>;
   close(): Promise<void>;
 }
@@ -226,7 +227,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
     return { definition: { ...target.definition, endpoint: ready.host.endpoint }, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
   }
 
-  const spooledAt = configuration.data_home === undefined ? undefined : spoolFolder(configuration.data_home, configuration.settings.data);
+  const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data));
+  const spooledAt = spool?.folder;
   async function argumentsFor(target: ResolvedUpstream, input: JsonObject): Promise<JsonObject> {
     const takes = hosted.get(target.definition.id)?.package.takes.roots;
     if (spooledAt === undefined || takes !== undefined && Object.values(takes).includes(composition.spool_root)) return input;
@@ -297,7 +299,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
 
   try {
-    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream });
+    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, ...(spool === undefined ? {} : { spooled: spool }) });
     const gateway: Gateway = {
       async execute(request, signal) {
         const refused = await dataRequired();
@@ -310,7 +312,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       closing ??= Promise.allSettled(directs.map((direct) => direct.close())).then(() => upstream.close());
       return closing;
     };
-    return { gateway, authentication, instructions, status, close };
+    return { gateway, authentication, instructions, ...(spool === undefined ? {} : { spool }), status, close };
   } catch (error) {
     await upstream.close();
     throw error;

@@ -53,8 +53,8 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     const found = readOwnDataValue(values, slot.key);
     if (slot.required && !found.present && (slot.location !== LOCATIONS.body || bodyDemanded)) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
     if (!found.present || binaryRoot && slot.key === BODY_ROOT) continue;
-    validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits);
+    validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits, input.stand_ins);
   }
-  if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations));
+  if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations), violations.some((entry) => entry.code === codes.spooled_unchecked) ? requestsConfig.spooled.unchecked : undefined);
   return values;
 }

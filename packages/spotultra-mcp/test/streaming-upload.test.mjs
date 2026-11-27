@@ -31,7 +31,6 @@ const { loadConfiguration } = await import("../dist/configuration/load.js");
 const { createApplication } = await import("../dist/composition/application.js");
 const { createGatewayServer } = await import("../dist/server/create-server.js");
 const { SpoolingStdioTransport } = await import("../dist/transports/stdio/transport.js");
-const { createSpool } = await import("../dist/data/spool.js");
 const { spoolFolder } = await import("../dist/data/setup.js");
 
 setFlagsFromString("--expose-gc");
@@ -109,7 +108,7 @@ async function filesUnder(folder) {
   return found;
 }
 
-async function harness(t) {
+async function harness(t, { threshold } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-streaming-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const loaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json") });
@@ -162,7 +161,7 @@ async function harness(t) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status }), {
-    transport: new SpoolingStdioTransport(stdin, stdout, createSpool(spoolAt), settings.stdio.spool),
+    transport: new SpoolingStdioTransport(stdin, stdout, application.spool, threshold === undefined ? settings.stdio.spool : { ...settings.stdio.spool, threshold_bytes: threshold }),
     maxSubscriptions: settings.stdio.max_subscriptions,
   });
   t.after(async () => { stdin.end(); await handle.close(); await application.close(); });
@@ -202,14 +201,17 @@ async function harness(t) {
     const body = JSON.parse(reply.result.content[0].text);
     return body;
   }
-  async function upstream(tool, args, pieces) {
+  async function called(tool, args, pieces) {
     if (!digests.has(tool)) digests.set(tool, (await gateway({ mode: "describe", server_id: "spotultra/api-operations", tool })).schema_sha256);
-    const body = await gateway({ mode: "call", server_id: "spotultra/api-operations", tool, schema_sha256: digests.get(tool), arguments: args }, pieces);
+    return gateway({ mode: "call", server_id: "spotultra/api-operations", tool, schema_sha256: digests.get(tool), arguments: args }, pieces);
+  }
+  async function upstream(tool, args, pieces) {
+    const body = await called(tool, args, pieces);
     assert.equal(body.error, undefined, JSON.stringify(body.error));
     return JSON.parse(body.result.content[0].text);
   }
   const form = await upstream("operation_form", { id: operation });
-  return { configuration, files, spoolAt, records, receiver, handed, written, gateway, upstream, send, write, stdin, operation_sha256: form.operation_sha256 };
+  return { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, operation_sha256: form.operation_sha256 };
 }
 
 function inlineArguments(h, parts) {
@@ -453,4 +455,43 @@ test("a long string in a gateway member other than the call's arguments reaches 
   const plain = await h.gateway({ mode: "search", query: "report definition" });
   assert.equal(servers.kind, plain.kind);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+const gatewaySpooled = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/spooled.json", import.meta.url), "utf8")).messages;
+const contractSpooled = JSON.parse(await readFile(new URL("../../server-core/config/requests/spooled.json", import.meta.url), "utf8")).unchecked;
+
+test("a spooled argument is held to the tool schema's maxLength by its length, and a spooled argument in a patterned field is refused with its own diagnostic", async (t) => {
+  const h = await harness(t, { threshold: 64 });
+  const fits = await h.called("operation_search", { query: "lakehouse ".repeat(20) });
+  assert.equal(fits.error, undefined, JSON.stringify(fits.error));
+  const long = await h.called("operation_search", { query: "lakehouse ".repeat(30) });
+  assert.equal(long.error.code, "arguments_invalid");
+  assert.equal(long.error.message, gatewaySpooled.length);
+  assert.equal(long.error.details.keyword, "maxLength");
+  assert.equal(long.error.details.path, "/query");
+  const patterned = await h.called("operation_describe", { id: `fabric/${"4".repeat(80)}` });
+  assert.equal(patterned.error.code, "arguments_invalid");
+  assert.equal(patterned.error.message, gatewaySpooled.unchecked);
+  assert.equal(patterned.error.details.keyword, "pattern");
+  assert.equal(patterned.error.details.path, "/id");
+  assert.equal(h.records.length, 0);
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+test("a spooled body text is held to its contract's max_length as a text given in the call is, and one for a member with a pattern is refused as not checked", async (t) => {
+  const h = await harness(t, { threshold: 64 });
+  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  const compose = (input) => h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
+  const within = await compose({ "body:description": "d".repeat(200) });
+  assert.equal(within.error, undefined, JSON.stringify(within.error ?? within.violations));
+  assert.deepEqual(within.request.body.description, { bytes: 200, sha256: sha256("d".repeat(200)) });
+  const over = await compose({ "body:description": "d".repeat(300) });
+  assert.equal(over.error.code, "compose_refused");
+  assert.deepEqual(over.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:description", "constraint_violated", "max_length"]]);
+  const patterned = await compose({ "body:displayName": "s".repeat(100) });
+  assert.equal(patterned.error.code, "compose_refused");
+  assert.equal(patterned.error.message, contractSpooled);
+  assert.deepEqual(patterned.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "spooled_text_not_checked", "pattern"]]);
+  assert.equal(h.records.length, 0);
+  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 1, "only the composed request's text is held");
 });

@@ -6,6 +6,7 @@ export interface BodyFile {
   readonly wire_bytes: number;
   readonly block_sha256?: readonly string[];
   readonly spooled?: true;
+  readonly characters?: number;
 }
 
 export interface StreamedBody {
