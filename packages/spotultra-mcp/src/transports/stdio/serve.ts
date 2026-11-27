@@ -1,7 +1,8 @@
 import { serveStdio, type StdioServerHandle } from "@modelcontextprotocol/server/stdio";
 import type { Application } from "../../composition/application.js";
 import type { ApplicationConfiguration } from "../../configuration/types.js";
-import { sweepSpool, type Spool } from "../../data/spool.js";
+import { sweepSpool } from "../../data/spool-directory.js";
+import type { Spool } from "../../data/spool.js";
 import { createGatewayServer, errorResult, type CallServices } from "../../server/create-server.js";
 import { serverConfig } from "../../server/config.js";
 import { stdioConfig } from "./config.js";
@@ -10,7 +11,7 @@ import { SpoolingStdioTransport } from "./transport.js";
 export function callServices(spool: Spool | undefined): { readonly call?: CallServices } {
   if (spool === undefined) return {};
   return { call: {
-    delivered: () => spool.deliver(),
+    prepared: (signal) => spool.prepared(signal),
     async ended() {
       const scope = spool.current();
       if (scope !== undefined) await spool.settle(scope);

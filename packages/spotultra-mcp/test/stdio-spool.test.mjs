@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { createLineReader } from "../dist/transports/stdio/reader.js";
 import { SpoolingStdioTransport } from "../dist/transports/stdio/transport.js";
 import { createSpool, expandSpooled } from "../dist/data/spool.js";
 import { loadConfiguration } from "../dist/configuration/load.js";
@@ -351,4 +352,23 @@ test("a spool folder that is not a private real folder of this user is not used:
   assert.notEqual(writer, undefined);
   assert.equal((await lstat(spool.folder)).mode & 0o777, 0o700);
   await writer.discard();
+});
+
+test("a reader recovers from an interrupted batch and releases the unfinished batch's writers", async () => {
+  const active = new Set();
+  let opened = 0;
+  const reader = createLineReader({ threshold_bytes: 2, chunk_bytes: 2 }, async () => {
+    const path = String(++opened);
+    active.add(path);
+    return {
+      path,
+      async write() { if (opened === 3) throw new Error("fixture write interrupted"); },
+      async end() {},
+      async discard() { active.delete(path); },
+    };
+  }, async (paths) => { for (const path of paths) active.delete(path); });
+  await assert.rejects(reader.push(Buffer.from('["first"]\n["second","third"]\n')), /fixture write interrupted/);
+  assert.equal(active.size, 0);
+  const [line] = await reader.push(Buffer.from('["ok"]\n'));
+  assert.deepEqual(JSON.parse(line.text), ["ok"]);
 });

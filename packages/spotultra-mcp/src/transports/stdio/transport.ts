@@ -22,7 +22,7 @@ export class SpoolingStdioTransport implements Transport {
   private closed = false;
 
   constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Spool | undefined, settings: LineReaderSettings, private readonly gatewayTool: string) {
-    this.reader = createLineReader(settings, async () => spool?.open());
+    this.reader = createLineReader(settings, async () => spool?.open(), (paths) => this.remove(paths));
   }
 
   private readonly ondata = (chunk: Buffer): void => {
@@ -127,6 +127,7 @@ export class SpoolingStdioTransport implements Transport {
     this.stdin.off(events.end, this.onstdinclose);
     this.stdin.off(events.close, this.onstdinclose);
     if (this.stdin.listenerCount(events.data) === 0) this.stdin.pause();
+    await this.queue.catch(() => undefined);
     await this.reader.clear().catch(() => undefined);
     await this.spool?.close().catch(() => undefined);
     this.onclose?.();
@@ -135,22 +136,16 @@ export class SpoolingStdioTransport implements Transport {
   async send(message: JSONRPCMessage): Promise<void> {
     if (this.closed) throw new Error(messages.closed);
     const scope = this.spool?.current();
-    if (scope !== undefined && (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id === scope.request) await this.spool!.settle(scope);
-    if (this.closed) throw new Error(messages.closed);
-    return new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const finish = (error?: Error): void => {
-        if (settled) return;
-        settled = true;
-        this.stdout.off(events.error, finish);
-        this.stdout.off(events.drain, drained);
-        if (error) reject(error);
-        else resolve();
-      };
-      const drained = (): void => finish();
-      this.stdout.once(events.error, finish);
-      if (this.stdout.write(JSON.stringify(message) + lineEnd)) finish();
-      else if (!settled) this.stdout.once(events.drain, drained);
-    });
+    const reply = scope !== undefined && (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id === scope.request;
+    if (reply) this.spool!.writing(scope);
+    let delivered = false;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.stdout.write(JSON.stringify(message) + lineEnd, (error) => { if (error) reject(error); else resolve(); });
+      });
+      delivered = isJSONRPCResultResponse(message);
+    } finally {
+      if (reply) await this.spool!.settle(scope, delivered);
+    }
   }
 }

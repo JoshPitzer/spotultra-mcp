@@ -1,4 +1,9 @@
 {
+  "identity_suffix": ".identity",
+  "exists_code": "EEXIST",
+  "held_directory": "held",
+  "ingress_name": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+  "claimed_name": "^[0-9a-f]{32}$",
   "call_id_bytes": 16,
   "call_id_encoding": "hex",
   "missing": {

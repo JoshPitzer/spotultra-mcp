@@ -8,7 +8,7 @@ import { canonicalJson, digestJson, jsonObject } from "../contracts/json.js";
 import type { GatewayLimits, JsonObject, JsonValue, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { argumentDiagnostics } from "./argument-diagnostics.js";
-import { keyedUniqueItems } from "./comparisons.js";
+import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
 
 const addFormats = addFormatsModule as unknown as Plugin<FormatsPluginOptions>;
 const shared = contractsConfig.errors.codes;
@@ -57,7 +57,9 @@ export function argumentValidator(schema: JsonObject): Ajv {
       ? new Ajv2019(options)
       : new Ajv(options);
   addFormats(validator);
-  keyedUniqueItems(validator, (value) => canonicalJson(value as JsonValue));
+  const key = (value: unknown): string => canonicalJson(value as JsonValue);
+  keyedUniqueItems(validator, key);
+  keyedEnum(validator, key);
   return validator;
 }
 

@@ -8,7 +8,7 @@ const { errors, format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
 
 export interface CallServices {
-  delivered(): void;
+  prepared(signal: AbortSignal): Promise<void>;
   ended(): Promise<void>;
 }
 
@@ -62,12 +62,12 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       const reply = await gateway.execute(request, context.mcpReq.signal);
       const upstreamError = reply.kind === replyKinds.tool_result && isObject(reply.result) && reply.result.isError === true;
       const text = JSON.stringify(reply);
-      if (!upstreamError && !context.mcpReq.signal.aborted) services.call?.delivered();
+      if (upstreamError || context.mcpReq.signal.aborted) await services.call?.ended();
+      else await services.call?.prepared(context.mcpReq.signal);
       return { isError: upstreamError, content: [{ type: format.content_type as "text", text }] };
     } catch (error) {
-      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
-    } finally {
       await services.call?.ended();
+      return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });
   const pages = settings.tools.instructions;

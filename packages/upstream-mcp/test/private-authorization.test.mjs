@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
 import { Agent } from "undici";
-import { createUpstreamFetch } from "../dist/transports/streamable-http/fetch.js";
+import { createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
 
 const limits = { response_max_bytes: 1024 };
 const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
@@ -136,4 +136,29 @@ test("Microsoft and public upstreams never use the private credential supplier",
   await transport(anonymous, overrides)(anonymous.endpoint);
   assert.deepEqual(resources, ["fabric"]);
   assert.equal(privateAuthorizations, 0);
+});
+
+test("two active private calls keep independent cancellation signals", async (t) => {
+  const target = selected();
+  const entered = Promise.withResolvers();
+  const responses = [];
+  t.mock.method(globalThis, "fetch", (_request, init) => {
+    const response = Promise.withResolvers();
+    responses.push({ signal: init.signal, response });
+    if (responses.length === 2) entered.resolve();
+    return response.promise;
+  });
+  const request = transport(target, { authorize_private_request: async () => "fixture-token" });
+  const first = new AbortController();
+  const second = new AbortController();
+  const start = (signal) => withCallSignal(signal, () => request(target.endpoint));
+  const cancelled = assert.rejects(start(first.signal));
+  const completed = start(second.signal);
+  await entered.promise;
+  first.abort();
+  await cancelled;
+  assert.deepEqual(responses.map(({ signal }) => signal.aborted), [true, false]);
+  responses[0].response.resolve(new Response(null, { status: 204 }));
+  responses[1].response.resolve(new Response("second response"));
+  assert.equal(await (await completed).text(), "second response");
 });

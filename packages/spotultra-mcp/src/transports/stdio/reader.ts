@@ -55,7 +55,7 @@ function escapedBytes(unit: number, afterHigh: boolean): number {
   return grammar.decoded_bytes.other;
 }
 
-export function createLineReader(settings: LineReaderSettings, open: () => Promise<SpoolWriter | undefined>): LineReader {
+export function createLineReader(settings: LineReaderSettings, open: () => Promise<SpoolWriter | undefined>, remove: (paths: readonly string[]) => Promise<void>): LineReader {
   let pieces: Uint8Array[] = [];
   let small: Uint8Array[] = [];
   let decodedBytes = 0;
@@ -76,7 +76,8 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     const keep = !final && endsInHighSurrogate(state.text);
     const part = keep ? state.text.slice(0, state.text.length - 1) : state.text;
     state.text = keep ? state.text.slice(state.text.length - 1) : "";
-    if (part !== "") await state.writer.write(Buffer.from(part, encoding));
+    const bytes = Buffer.from(part, encoding);
+    for (let start = 0; start < bytes.length; start += settings.chunk_bytes) await state.writer.write(bytes.subarray(start, start + settings.chunk_bytes));
   }
 
   async function spoolBytes(bytes: Uint8Array, from: number): Promise<number> {
@@ -117,7 +118,8 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
         return index + 1;
       } else {
         let end = index;
-        while (end < bytes.length && bytes[end] !== QUOTE && bytes[end] !== ESCAPE && bytes[end] !== LINE && bytes[end]! >= grammar.control_below) end += 1;
+        const limit = Math.min(bytes.length, index + settings.chunk_bytes);
+        while (end < limit && bytes[end] !== QUOTE && bytes[end] !== ESCAPE && bytes[end] !== LINE && bytes[end]! >= grammar.control_below) end += 1;
         if (end === index) {
           invalid = true;
           end += 1;
@@ -184,8 +186,10 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     unspoolable = false;
     stack = [];
     spooling = undefined;
+    const completed = spooled;
     spooled = [];
     invalid = false;
+    await remove(completed);
     if (open !== undefined) await open.writer.discard();
   }
 
@@ -193,12 +197,12 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     const whole = Buffer.concat([...pieces, ...small]).toString(encoding);
     const text = whole.endsWith(grammar.carriage_return) ? whole.slice(0, whole.length - grammar.carriage_return.length) : whole;
     const line = { text, spooled, valid: !invalid && spooling === undefined };
-    await clear();
+    spooled = [];
+    try { await clear(); } catch (error) { await remove(line.spooled); throw error; }
     return line;
   }
 
-  async function push(chunk: Uint8Array): Promise<ReadLine[]> {
-    const lines: ReadLine[] = [];
+  async function scan(chunk: Uint8Array, lines: ReadLine[]): Promise<void> {
     let start = 0;
     let index = 0;
     const flush = (end: number): void => {
@@ -250,6 +254,15 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
       }
     }
     flush(chunk.length);
+  }
+
+  async function push(chunk: Uint8Array): Promise<ReadLine[]> {
+    const lines: ReadLine[] = [];
+    try { await scan(chunk, lines); } catch (error) {
+      await remove(lines.flatMap((line) => line.spooled));
+      await clear();
+      throw error;
+    }
     return lines;
   }
 

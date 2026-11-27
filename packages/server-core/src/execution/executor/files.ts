@@ -1,3 +1,4 @@
+import { requestDescriptorAt } from "../../contracts/index.js";
 import type { InputEncoding, InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
 import { binaryOverLimit, isBinaryBody, RequestCompositionError, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
@@ -230,9 +231,13 @@ async function spooledText(parts: ExecutorParts, operation: ResolvedOperation, t
   return placed;
 }
 
-async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues, review?: FileReview, spooled = false): Promise<unknown> {
-  if (spooled && parts.input.spool?.spooled(value) === true) return spooledText(parts, operation, value, place, found);
-  const path = spooled ? undefined : reference(value);
+async function filled(parts: ExecutorParts, operation: ResolvedOperation, value: unknown, place: Place, found: FileValues, review?: FileReview, literals?: ReadonlySet<string>): Promise<unknown> {
+  const spool = parts.input.spool;
+  if (literals !== undefined && spool?.spooled(value)) {
+    if (literals.has(spool.sha256(value)!)) return spool.expand(value);
+    return spooledText(parts, operation, value, place, found);
+  }
+  const path = literals === undefined ? reference(value) : undefined;
   if (path !== undefined) {
     const expected = review?.request.expectedFile;
     const file = await parts.input.files.find(path).catch((error: unknown) => {
@@ -253,12 +258,12 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
   }
   if (Array.isArray(value)) {
     const entries: unknown[] = [];
-    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review, spooled));
+    for (const entry of value) entries.push(await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.element, siblings: {}, top: false }, found, review, literals));
     return entries;
   }
   if (!isObject(value)) return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review, spooled);
+  for (const [name, entry] of Object.entries(value)) output[name] = await filled(parts, operation, entry, { slot: place.slot, address: place.address + files.address.member + name, siblings: value, top: false }, found, review, literals);
   return output;
 }
 
@@ -276,12 +281,31 @@ export async function releaseSpooled(parts: ExecutorParts, held: HeldFiles): Pro
   await Promise.all([...held.values()].filter((file) => file.spooled).map((file) => spool.release(file.location)));
 }
 
+function literalDigests(parts: ExecutorParts, operation: ResolvedOperation): ReadonlySet<string> {
+  const literals: unknown[] = [requestsConfig.sql_token.marker, ...(parts.input.refusalValues?.(operation.entry.id) ?? [])];
+  for (const field of operation.contract.sqlTokenFields ?? []) {
+    for (const set of field.declaration.sets) literals.push(set.value);
+  }
+  for (const definition of operation.contract.requestDiscriminators ?? []) {
+    literals.push(definition.derivedValue, ...(definition.scope?.values ?? []));
+    const members = operation.contract.body?.members;
+    const reference = members && requestDescriptorAt(members, definition.path)?.enum_ref;
+    if (reference !== undefined) {
+      for (const value of operation.enums.get(reference)?.values ?? []) literals.push(value);
+    }
+    for (const branch of definition.branches) literals.push(branch.value);
+  }
+  for (const encoding of parts.input.encodings?.(operation.entry.id) ?? []) literals.push(...encoding.when.values);
+  return new Set(literals.filter((literal): literal is string => typeof literal === "string").map((literal) => digestHex(literal)));
+}
+
 export async function spoolValues(parts: ExecutorParts, operation: ResolvedOperation, given: Readonly<Record<string, unknown>>): Promise<FileValues> {
   const found: FileValues = { values: {}, shown: new Map(), held: new Map() };
   const spool = parts.input.spool!;
+  const literals = literalDigests(parts, operation);
   try {
     for (const [slot, value] of Object.entries(given)) {
-      found.values[slot] = slot.startsWith(BODY_PREFIX) ? await filled(parts, operation, value, { slot, address: slot, siblings: given, top: true }, found, undefined, true) : await spool.expand(value);
+      found.values[slot] = slot.startsWith(BODY_PREFIX) ? await filled(parts, operation, value, { slot, address: slot, siblings: given, top: true }, found, undefined, literals) : await spool.expand(value);
     }
   } catch (error) {
     await releaseSpooled(parts, found.held);

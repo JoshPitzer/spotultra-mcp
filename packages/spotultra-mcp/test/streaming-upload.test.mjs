@@ -7,7 +7,7 @@ import fsPromises, { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writ
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
@@ -628,7 +628,7 @@ test("around the shipping threshold a spooled value is checked as the same value
 
 async function watchedSpool(t, folder) {
   const watched = { writes: [], reads: [] };
-  const inSpool = (path) => typeof path === "string" && path.startsWith(folder);
+  const inSpool = (path) => typeof path === "string" && path.startsWith(folder + sep);
   const probePath = join(dirname(dirname(folder)), "probe");
   const probe = await open(probePath, "w");
   const handles = Object.getPrototypeOf(probe);
@@ -669,7 +669,7 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
     assert.equal(watched.writes.reduce((total, bytes) => total + bytes, 0), length, "the spool holds the whole value on disk");
   }
   t.diagnostic(JSON.stringify(measured));
-  const pieceBound = 2 * settings.stdio.spool.chunk_bytes + threshold;
+  const pieceBound = settings.stdio.spool.chunk_bytes;
   for (const entry of measured) assert.ok(entry.largest_write <= pieceBound, `a piece of ${entry.largest_write} bytes for a value of ${entry.length}`);
   assert.equal(measured.at(-1).largest_write, measured[1].largest_write, "the largest piece grew with the value");
   const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
@@ -821,7 +821,7 @@ test("the Azure SQL token gets the same verdict and the same bytes on the wire w
   const marker = JSON.parse(await readFile(new URL("../../server-core/config/requests/sql-token.json", import.meta.url), "utf8"));
   const input = (customData) => ({ "path:groupId": workspaceId, "path:reportId": reportId, "body:format": "PDF", "body:paginatedReportConfiguration.identities": [{ username: "user@example.com", identityBlob: { value: marker.marker }, customData }] });
   const outcomes = [];
-  for (const threshold of [undefined, 24]) {
+  for (const threshold of [undefined, marker.marker.length - 1]) {
     const h = await harness(t, threshold === undefined ? {} : { threshold });
     const bodies = [];
     h.receiver.respond = (record, request, response) => {

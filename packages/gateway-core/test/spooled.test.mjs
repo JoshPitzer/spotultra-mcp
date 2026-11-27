@@ -254,3 +254,16 @@ test("every keyword the gateway's validators know is classified, and each one th
   }
   assert.ok(compared > 500, `${compared} comparisons`);
 });
+
+test("ordinary enum values retain object equality and the same diagnostic as a spooled comparison", async () => {
+  const values = [{ name: "north", active: true }, { name: "south", active: false }];
+  const properties = { region: { enum: values }, note: { type: "string" } };
+  const contents = new Map();
+  const { call } = fixture(properties, contents);
+  const accepted = await call({ region: { active: true, name: "north" }, note: "ok" });
+  assert.equal(accepted.result.accepted, true);
+  const ordinary = await refused(call({ region: {}, note: "ok" }));
+  const streamed = await refused(call({ region: {}, note: spooledAs(contents, "ok") }));
+  assert.deepEqual(ordinary.details.violations, streamed.details.violations);
+  assert.equal(ordinary.details.violations[0].rule, "enum");
+});

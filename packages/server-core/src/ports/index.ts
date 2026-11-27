@@ -133,6 +133,7 @@ export interface OperationExecutorInput {
   readonly downloads: OperationDownloadWriter;
   readonly files: OperationFileReader;
   readonly spool?: OperationSpool;
+  readonly refusalValues?: (operation: string) => readonly unknown[];
   readonly encodings?: (operation: string) => readonly InputEncoding[] | undefined;
   readonly refusals?: (operation: string, values: unknown) => Readonly<Record<string, unknown>> | undefined;
   readonly fetch?: typeof fetch;

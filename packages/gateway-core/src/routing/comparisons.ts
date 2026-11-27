@@ -1,7 +1,7 @@
 import type { Ajv, ErrorObject } from "ajv";
 import { routingConfig } from "./config.js";
 
-const { unique, duplicate } = routingConfig.comparisons;
+const { unique, duplicate, enumeration } = routingConfig.comparisons;
 const arrayType = routingConfig.comparisons.array_type as "array";
 const booleanType = routingConfig.comparisons.boolean_type as "boolean";
 
@@ -24,4 +24,21 @@ export function keyedUniqueItems(validator: Ajv, keyOf: (value: unknown) => stri
   validate.errors = [] as Partial<ErrorObject>[];
   validator.removeKeyword(unique);
   validator.addKeyword({ keyword: unique, type: arrayType, schemaType: booleanType, errors: true, validate });
+}
+
+export function keyedEnum(validator: Ajv, keyOf: (value: unknown) => string): void {
+  const cache = new WeakMap<readonly unknown[], ReadonlySet<string>>();
+  const validate = (allowed: readonly unknown[], data: unknown): boolean => {
+    let keys = cache.get(allowed);
+    if (keys === undefined) {
+      keys = new Set(allowed.map(keyOf));
+      cache.set(allowed, keys);
+    }
+    if (keys.has(keyOf(data))) return true;
+    validate.errors = [{ keyword: enumeration.keyword, message: enumeration.message, params: { [enumeration.allowed]: allowed } }];
+    return false;
+  };
+  validate.errors = [] as Partial<ErrorObject>[];
+  validator.removeKeyword(enumeration.keyword);
+  validator.addKeyword({ keyword: enumeration.keyword, schemaType: arrayType, errors: true, validate });
 }

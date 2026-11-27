@@ -47,6 +47,10 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
         return encoded === undefined ? [] : [{ member: member[KEYS.member], as: encoded[KEYS.as], when: { member: encoded[KEYS.when][KEYS.member], values: encoded[KEYS.when][KEYS.values] } }];
       }) : undefined;
     },
+    refusalValues: (id) => {
+      const loaded = sources.operation(id);
+      return isLoaded(loaded) ? (loaded.document[KEYS.service_refusals] ?? []).flatMap((rule) => rule[KEYS.values]) : [];
+    },
     refusals: (id, values) => {
       const loaded = sources.operation(id);
       return isLoaded(loaded) ? refusedValues(loaded.document, values) : undefined;

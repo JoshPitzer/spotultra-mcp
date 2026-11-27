@@ -86,11 +86,11 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const wireBody = bodyContract.root.type === memberTypes.object ? wire : rootBody;
   const violations: RequestViolation[] = [];
   const known = new Set(slots.map((slot) => slot.key));
-  validateNestedDiscriminators(input.contract, input.enums, wireBody, known, violations);
-  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations);
+  validateNestedDiscriminators(input.contract, input.enums, wireBody, known, violations, input.stand_ins);
+  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations, input.stand_ins);
   validateWrappers(input.contract, wireBody, violations);
   validateMemberGroups(input.contract, wireBody, violations);
-  if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations);
+  if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);

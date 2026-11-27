@@ -33,8 +33,13 @@ function formatMatches(value: string, format: string): boolean {
   return formatChecks.get(format)?.(value) ?? true;
 }
 
-export function formatHolds(value: unknown, format: string): boolean {
-  if (typeof value === "string") return formatMatches(value, format);
+export function formatHolds(value: unknown, format: string, standIn?: StandIn): boolean | undefined {
+  if (typeof value === "string") {
+    const check = formatChecks.get(format);
+    if (check === undefined) return true;
+    const text = standIn === undefined ? value : standIn.text();
+    return text === undefined ? undefined : check(text);
+  }
   if (typeof value === "number" && format === formats.int32) return Number.isInteger(value) && value >= int32.minimum && value <= int32.maximum;
   return true;
 }

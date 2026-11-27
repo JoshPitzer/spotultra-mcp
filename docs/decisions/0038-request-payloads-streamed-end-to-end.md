@@ -43,7 +43,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
    - Composition gives the folder, and `spool_registry` (a check against the registry and the check ceiling of point 5), to the authored servers whose `takes.roots` names `spool_root` (`authored_composition.spool_root`). Today that is `api-operations` only.
    - For every other upstream, including Microsoft's MCP servers, the application puts the content back in place of each path before the call. For an authored server that takes the spool, it does so everywhere except in the member that the tool names as `spooled_member` (point 5).
 4. **Composition takes a spooled text as it takes a file** ([0023](0023-a-body-input-from-a-local-file.md)).
-   - A spooled text in a body input is claimed: it is moved into `spool/<pid>/held/` and recorded in its call's scope. A spooled text elsewhere in compose's input is put back as text.
+   - A spooled body value whose verified digest matches a configured SQL marker or an operation's selector or refusal literal is restored for the ordinary comparison. Other spooled body text is claimed: it is moved into `spool/<pid>/held/` and recorded in its call's scope. A spooled text elsewhere in compose's input is put back as text.
    - It is read once, as a stream, for the review. The review shows it as `{bytes, sha256}` of the text, as a long text given in the call was shown before.
    - The ticket holds it as a file part (`spooled`), and the executor's file transport streams it.
    - How it is written:
@@ -102,7 +102,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      A kind of the third class must be listed, with a reason, in `test/fixtures/spooled-checks.json`. The test fails on an unlisted kind and on a listed kind that no longer occurs. The list says, for each kind, whether a valid value can pass the ceiling at all: for a UUID or `{1,100}` pattern it cannot. A kind that can is refused past the ceiling as unavailable.
    - Texts that are not spooled are checked exactly as before.
 6. **Spool lifetime.**
-   - A call's scope is released when the gateway tool's handler settles, when an answer is written inside the scope, or when the transport closes. A cancellation releases nothing by itself: the handler sees the abort and settles. Nothing is keyed by JSON-RPC id, so another request reusing an id cannot release a call's files.
+   - When the handler prepares a successful reply, it releases its ingress files. The claimed files transfer to the ticket after the stdio write callback confirms delivery. An unsuccessful handler, cancellation after preparation, a failed write or transport close releases the corresponding files. Nothing is keyed by JSON-RPC id, so another request reusing an id cannot release a call's files.
    - A file nothing has claimed is removed:
      - when its call's scope is released;
      - when its line is malformed;
@@ -113,7 +113,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      - when the ticket is cleared or refused as uncertain;
      - when the ticket expires, by a timer set when it is issued;
      - when composition fails or is cancelled.
-   - The whole folder is removed when stdin ends or the transport closes. At start, the folder of a process that has ended is removed.
+   - On close and during the stale-process sweep, cleanup checks private directory ownership and modes and a sibling identity record containing the process directory’s device and inode. It removes identified payload files and then empty directories. Unrecognized contents are left in place.
 7. **Cancellation crosses the private hop.**
    - The gateway's upstream client speaks the 2025 protocol to the stateless private host, so the SDK client sends a cancellation as a separate `notifications/cancelled` POST, which a stateless host cannot match to the request it cancels.
    - The upstream client therefore gives each call's own abort signal to the HTTP request that carries that call (`upstream-mcp`, `withCallSignal`). A cancelled call ends its own POST. The host already aborts a request whose connection closes, which reaches the authored server's tool, and the executor ends the outbound request.
@@ -161,7 +161,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
   - `gateway-core`'s `SpooledStrings` input to the gateway and its spool-aware argument check (`routing/spooled.ts`), and the composition stand-ins that carry a spooled text's length, SHA-256 and bounded reader to the contract checks;
   - `stdio.spool.check_max_bytes`, the code `spooled_check_unavailable` (gateway and compose), `spool_registry` in `AuthoredServerInput`, and `tools.json` `spooled_member`, exported by the package as `spooled`;
   - the recurrence check `sweep-spooled-checks.test.mjs` and its reviewed list;
-  - the call scope (`Spool.scope`, `within`, `settle`, `claimed`, `deliver`), `spool_registry.claimed`, the gateway server's `call` services, the `spotultra-call` header (`hosting/http.json`), `private_headers` in `upstream-mcp` and the private host's `call` input, and the texts `config/data/spool.json`;
+  - the call scope (`Spool.scope`, `within`, `settle`, `claimed`, `prepared`), `spool_registry.claimed`, the gateway server's `call` services, the `spotultra-call` header (`hosting/http.json`), `private_headers` in `upstream-mcp` and the private host's `call` input, and the texts `config/data/spool.json`;
   - the SQL token with spooled content: compose counts the placeholder text in each spooled text while it is read (`BodyFile.placeholders`), so a placeholder inside a spooled text is refused as `sql_token_refused`, as in memory. At send, the token is filled into the in-memory parts of a streamed body, and `sql_token_unavailable` names an unfilled place with its own message (`unplaced`);
   - the recurrence checks `spooled-parity.test.mjs` (every key a live contract sets on a text member is classified, and each content check gives the in-memory verdict) and the gateway's keyword sweep (every keyword of the validators is classified, and each content keyword gives the in-memory verdict).
 - Removed: the configuration keys of the table, the hosting refusal `request_too_large` and its status, the request error `request_body_limit`, the executor code `request_too_large`, and the violation bounds `max_value_bytes` and `max_values_bytes`.

@@ -6,15 +6,14 @@ import { isObject } from "../contracts/json.js";
 import type { JsonObject, UpstreamTool } from "../contracts/types.js";
 import { argumentDiagnostics } from "./argument-diagnostics.js";
 import { routingConfig } from "./config.js";
-import { keyedUniqueItems } from "./comparisons.js";
+import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
 import { argumentsRejected, argumentValidator } from "./tools.js";
 
 const { codes, messages } = routingConfig.tools;
 const { pointer } = routingConfig.tools.argument_diagnostics;
-const { lengths, pattern, format, enumerated, constant, regexp_flags: regexpFlags } = settings.keywords;
+const { lengths, pattern, format, constant, regexp_flags: regexpFlags } = settings.keywords;
 const stringType = settings.string_type as "string";
 const numberType = settings.number_type as "number";
-const arrayType = settings.array_type as "array";
 const encoding = contractsConfig.json.encoding as BufferEncoding;
 
 export interface SpooledFacts {
@@ -112,16 +111,7 @@ function spoolAware(validator: Ajv, spooled: SpooledStrings, keyOf: (value: unkn
     missed({ value: data, keyword: pattern, schema: source, parentSchema: parent });
     return false;
   } });
-  const enumerations = new WeakMap<readonly unknown[], ReadonlySet<string>>();
-  validator.removeKeyword(enumerated);
-  validator.addKeyword({ keyword: enumerated, schemaType: arrayType, validate: (values: readonly unknown[], data: unknown) => {
-    let keys = enumerations.get(values);
-    if (keys === undefined) {
-      keys = new Set(values.map(keyOf));
-      enumerations.set(values, keys);
-    }
-    return keys.has(keyOf(data));
-  } });
+  keyedEnum(validator, keyOf);
   validator.removeKeyword(constant);
   validator.addKeyword({ keyword: constant, validate: (value: unknown, data: unknown) => keyOf(value) === keyOf(data) });
   keyedUniqueItems(validator, keyOf);

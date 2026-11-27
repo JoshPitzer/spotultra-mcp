@@ -47,7 +47,7 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     if (slot.descriptor.fixedValue !== undefined && slot.descriptor.fixedValue !== value) throw new RequestCompositionError(errors.fixed_query_invalid);
     values[key] = value;
   }
-  deriveDirectDiscriminators(input.contract, input.enums, values, new Set(known.keys()), new Set(supplied), violations);
+  deriveDirectDiscriminators(input.contract, input.enums, values, new Set(known.keys()), new Set(supplied), violations, input.stand_ins);
   const bodyDemanded = input.contract.body?.required === true || slots.some((slot) => slot.location === LOCATIONS.body && readOwnDataValue(values, slot.key).present);
   for (const slot of slots) {
     const found = readOwnDataValue(values, slot.key);
