@@ -1823,7 +1823,7 @@ class Execution {
           if (this.unsigned(outcome)) throw this.signInPause(outcome);
           this.record(item, goal, outcome);
           await this.settle(item, goal);
-          if (outcome.continuation === undefined && (goal.effect === effects.read || stage !== undefined)) this.deps.invoker.release(current.continuation.composed);
+          if (outcome.continuation === undefined) this.deps.invoker.release(current.continuation.composed);
           if (this.ends(goal, outcome)) continue;
           if (outcome.status !== invoked.completed) { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
@@ -1933,7 +1933,7 @@ class Execution {
           }
           this.run.sent = true;
           this.run.confirmed.delete(key);
-          if (stage === undefined || outcome.continuation === undefined) this.deps.invoker.release(composed);
+          if (outcome.continuation === undefined) this.deps.invoker.release(composed);
           if (outcome.retry_after_ms !== undefined) this.nextWriteAt = this.now() + outcome.retry_after_ms;
           this.record(item, goal, outcome);
           await this.settle(item, goal);
