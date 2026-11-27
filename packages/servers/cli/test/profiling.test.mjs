@@ -168,6 +168,63 @@ test("an interrupted pipeline run whose id was recorded is waited for without li
   assert.equal(fake.calls.filter((sent) => sent.id !== "fabric/368").length, 0);
 });
 
+test("an exclusive pipeline run adopts a job already queued or in progress, waits for it as its own and sends no run", async (t) => {
+  for (const status of ["NotStarted", "InProgress"]) {
+    const fake = tenant({
+      ...jobs(["InProgress", "Completed"], undefined, pipeline),
+      "fabric/367": () => json(bodyOf("fabric/367", 200, { value: [{ id: guid(51), status: "Completed", startTimeUtc: "2026-11-27T03:00:00.0000000" }, { id: job, status, startTimeUtc: "2026-11-27T03:26:02.0000000" }] })),
+    });
+    const subject = project();
+    const { call, settle } = await server(t, fake);
+    const args = { subject, workspace, item: pipeline, type: "DataPipeline", parameters: { run_id: "r1" }, exclusive: true, step: 1 };
+    const done = await settle(await call("run_item_job", args), args);
+    assert.equal(done.status, "completed", JSON.stringify(done));
+    assert.deepEqual(done.values, { status: "Completed", job, adopted: true });
+    assert.equal(fake.of("fabric/370").length, 0);
+    assert.equal(done.handle.job, job);
+  }
+});
+
+test("an exclusive pipeline run starts its own job when none is under way, and is uncertain when the item's jobs cannot be read", async (t) => {
+  for (const [list, expected, sent] of [
+    [() => json(bodyOf("fabric/367", 200, { value: [{ id: guid(51), status: "Completed", startTimeUtc: "2026-11-27T03:00:00.0000000" }] })), "completed", 1],
+    [() => json({ errorCode: "InternalError", message: "busy" }, 500), "uncertain", 0],
+    [() => json({}), "uncertain", 0],
+  ]) {
+    const fake = tenant({ ...jobs(["InProgress", "Completed"], undefined, pipeline), "fabric/367": list });
+    const subject = project();
+    const { call, settle } = await server(t, fake);
+    const args = { subject, workspace, item: pipeline, type: "DataPipeline", parameters: { run_id: "r1" }, exclusive: true, step: 1 };
+    const done = await settle(await call("run_item_job", args), args);
+    assert.equal(done.status, expected, JSON.stringify(done));
+    if (expected === "completed") assert.deepEqual(done.values, { status: "Completed", job });
+    assert.equal(fake.of("fabric/370").length, sent);
+  }
+});
+
+test("without exclusive the shared notebook runs twice at once, with no read of its jobs", async (t) => {
+  const fake = tenant(jobs(["InProgress", "Completed"]));
+  const { call, settle } = await server(t, fake);
+  const runs = [project("semantic-models", 1), project("semantic-models", 2)].map(async (subject) => {
+    const args = { subject, workspace, item: notebook, type: "Notebook", parameters: {}, step: 1 };
+    return settle(await call("run_item_job", args), args);
+  });
+  for (const done of await Promise.all(runs)) assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.equal(fake.of("fabric/370").length, 2);
+  assert.equal(fake.of("fabric/367").length, 0);
+});
+
+test("an adopted job whose wait was interrupted is waited for again by its recorded id and still reported adopted", async (t) => {
+  const fake = tenant(jobs(["InProgress", "Completed"], undefined, pipeline));
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("run_item_job", "job_status", { workspace, item: pipeline, type: "DataPipeline", parameters: {}, exclusive: true, after: "2026-11-27T03:26:00.000Z", job, adopted: true }));
+  const { call, settle } = await server(t, fake, data);
+  const done = await settle(await call("job_status", { subject, run_id: "run-1", step: 1 }), { subject });
+  assert.deepEqual(done.values, { status: "Completed", job, adopted: true });
+  assert.equal(fake.of("fabric/370").length, 0);
+});
+
 test("write_onelake_file uploads the payload's one file to the lakehouse path and read_onelake_file files what is there", async (t) => {
   const content = { run_id: "r1", sources: [{ name: "crm", path: "abfss://x" }] };
   const fake = tenant({

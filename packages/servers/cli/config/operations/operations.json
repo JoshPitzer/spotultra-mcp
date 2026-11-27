@@ -634,7 +634,8 @@
     "path": "path",
     "name": "name",
     "target": "target",
-    "parameters": "parameters"
+    "parameters": "parameters",
+    "exclusive": "exclusive"
   },
   "report_url_member": "webUrl",
   "item_id_member": "id",
