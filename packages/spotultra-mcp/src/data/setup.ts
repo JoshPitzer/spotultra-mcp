@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
-import type { DataMessages } from "../configuration/types.js";
+import type { DataLayoutSettings, DataMessages } from "../configuration/data.js";
 import { dataConfig } from "./config.js";
 
 const { errors, setup } = dataConfig;
@@ -11,21 +11,6 @@ const fileSettings = configurationConfig.files;
 const segmentPattern = new RegExp(setup.segment.pattern.source, setup.segment.pattern.flags);
 const serverIdPattern = new RegExp(setup.server_id.pattern.source, setup.server_id.pattern.flags);
 const corpusDirectoryPattern = new RegExp(setup.corpus_directory_pattern.source, setup.corpus_directory_pattern.flags);
-
-export interface DataLayoutSettings {
-  readonly directory: string;
-  readonly user_directory: string;
-  readonly servers_directory: string;
-  readonly downloads_directory: string;
-  readonly files_directory: string;
-  readonly corpus_directory: string;
-  readonly catalog_directory: string;
-  readonly runs_directory: string;
-  readonly endpoints_directory: string;
-  readonly spool_directory: string;
-  readonly tenant_file: string;
-  readonly tenant_key: string;
-}
 
 export interface DataSetupReport {
   readonly data_root: string;

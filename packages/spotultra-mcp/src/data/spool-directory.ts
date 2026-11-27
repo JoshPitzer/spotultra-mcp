@@ -1,9 +1,8 @@
 import { lstat, mkdir, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { configurationConfig } from "../configuration/config.js";
-import type { RuntimeSettings } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
-import { alive } from "./endpoints.js";
+import { alive } from "./process.js";
 
 const files = configurationConfig.files;
 const settings = dataConfig.spool;
@@ -68,11 +67,11 @@ export async function cleanDirectory(folder: string): Promise<void> {
   if (await rmdir(folder).then(() => true, () => false)) await rm(marker(folder), { force: true });
 }
 
-export async function sweepSpool(folder: string, runtime: RuntimeSettings["direct_host"]): Promise<void> {
+export async function sweepSpool(folder: string): Promise<void> {
   const parent = dirname(folder);
   if (!await privateDirectory(parent)) return;
   for (const name of await readdir(parent)) {
     const pid = Number(name);
-    if (Number.isSafeInteger(pid) && pid > 0 && String(pid) === name && pid !== process.pid && !alive(pid, runtime)) await cleanDirectory(join(parent, name));
+    if (Number.isSafeInteger(pid) && pid > 0 && String(pid) === name && pid !== process.pid && !alive(pid)) await cleanDirectory(join(parent, name));
   }
 }

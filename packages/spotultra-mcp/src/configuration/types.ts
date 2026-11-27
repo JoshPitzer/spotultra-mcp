@@ -1,6 +1,6 @@
 import type { ApplicationAuthenticationConfiguration, AuthenticationSettings } from "@spotultra/authentication";
 import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } from "@spotultra/gateway-core";
-import type { DataLayoutSettings } from "../data/setup.js";
+import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
 
 export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "login" | "logout" | "onboarding" | "help";
 export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup";
@@ -9,7 +9,6 @@ export type CorpusSource = "option" | "environment" | "profile" | "installed";
 export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
 export type DataSource = "option" | "environment" | "record";
 export type OnboardingStep = "data" | "sign_in" | "account";
-export type DataState = "ready" | "not_set_up" | "missing" | "not_created" | "record_invalid";
 
 export interface OfferedServer {
   readonly id: string;
@@ -66,17 +65,6 @@ export interface CorpusSettings {
     readonly status: Readonly<Record<CorpusStatusStep | CorpusWayForward | "separator", string>>;
     readonly files_separator: string;
   };
-}
-
-export interface DataMessages {
-  readonly home_required: string;
-  readonly not_directory: string;
-  readonly broken_link: string;
-  readonly failed: string;
-  readonly reasons: Readonly<Record<string, string>>;
-  readonly record_invalid: string;
-  readonly recorded_source: string;
-  readonly status: Readonly<Record<Exclude<DataState, "record_invalid">, string>>;
 }
 
 export interface ToolSettings {
@@ -149,7 +137,6 @@ export interface RuntimeSettings {
   readonly direct_host: Omit<RuntimeSettings["authored_host"], "response_max_bytes"> & {
     readonly servers: readonly string[];
     readonly file_extension: string;
-    readonly dead_process_error: string;
   };
   readonly cli_install: {
     readonly scaffold_file: string;

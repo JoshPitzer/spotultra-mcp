@@ -1095,8 +1095,7 @@
         "no_time_limit",
         "shutdown_timeout_ms",
         "servers",
-        "file_extension",
-        "dead_process_error"
+        "file_extension"
       ],
       "properties": {
         "hostname": {
@@ -1126,10 +1125,6 @@
         "file_extension": {
           "type": "string",
           "pattern": "^\\.[a-z]+$"
-        },
-        "dead_process_error": {
-          "type": "string",
-          "minLength": 1
         }
       }
     },

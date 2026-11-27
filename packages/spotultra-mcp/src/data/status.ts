@@ -2,7 +2,8 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { ApplicationConfiguration, DataState } from "../configuration/types.js";
+import type { DataState } from "../configuration/data.js";
+import type { ApplicationConfiguration } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
 
 const states = dataConfig.status.states;

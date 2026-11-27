@@ -359,8 +359,7 @@
     "no_time_limit": 0,
     "shutdown_timeout_ms": 5000,
     "servers": ["cli"],
-    "file_extension": ".json",
-    "dead_process_error": "ESRCH"
+    "file_extension": ".json"
   },
   "cli_install": {
     "scaffold_file": "scaffold.json",
