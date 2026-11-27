@@ -54,6 +54,7 @@ for (const [name, info] of packages) {
       if (Array.isArray(node)) { for (const child of node) inspect(child); return; }
       let specifier;
       if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration", "ImportExpression", "TSImportType"].includes(node.type) && node.source?.type === "StringLiteral") specifier = node.source.value;
+      if (node.type === "TSExternalModuleReference" && node.expression.type === "StringLiteral") specifier = node.expression.value;
       if (node.type === "ImportExpression" && node.source?.type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [relative(root, file)]));
       if (node.type === "CallExpression" && (node.callee.type === "Import" || (node.callee.type === "Identifier" && node.callee.name === "require"))) {
         if (node.arguments.length !== 1 || node.arguments[0].type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [relative(root, file)]));
