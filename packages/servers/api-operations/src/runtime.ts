@@ -1,4 +1,4 @@
-import runtimeConfig from "../config/runtime.json" with { type: "json" };
+import { runtimeConfig } from "./config.js";
 import { ApiOperationsError, pattern, shared, type GapLayer, type InvocationContext, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import { createCorpusComposition } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";

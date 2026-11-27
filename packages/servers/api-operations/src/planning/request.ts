@@ -112,3 +112,7 @@ export function fragmentNotStated(ref: string): never {
 export function notStated(ref: string): never {
   throw new PlanRefusal(errors.not_in_said.code, interleave(errors.not_in_said.parts, [ref]));
 }
+
+export function refuse(entry: { readonly code: string; readonly parts: readonly string[] }, values: readonly string[]): never {
+  throw new PlanRefusal(entry.code, interleave(entry.parts, values));
+}

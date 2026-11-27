@@ -1,14 +1,15 @@
-import { KEYS, catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, pattern, readPath, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RecordRules, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
-import { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, provenances, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
+import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, untiedIdentityQuestion, listLabel, lookupQuestion, matchNames, selectSpec } from "./identity-inputs.js";
+import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
+import { ref, type StepContext } from "./step-context.js";
+import { KEYS, catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, ownerships, provenances, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
-import { formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
-import {
-  PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm,
-  type OwnList, type PlanningOperation, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe,
-} from "./types.js";
-import { typedMatch, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
+import { refuse, formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
+import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe } from "./types.js";
+import { excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedAs, statedIn, type ValueNames } from "./words.js";
+import { CredentialInputs } from "./credential-inputs.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
 const reasons = errors.reasons;
@@ -31,17 +32,6 @@ interface Beside {
 const writable: readonly string[] = [valueKinds.person, valueKinds.fixed_values, valueKinds.option];
 const contentChoiceKind: ValueMember["kind"] = valueKinds.fixed_values;
 const contentKind: ValueMember["kind"] = valueKinds.person;
-
-interface StepContext {
-  readonly key: string;
-  readonly operation: PlanningOperation;
-  readonly loaded: LoadedValueSource;
-  readonly form: PlanningForm;
-  readonly goalIndex?: number;
-  readonly bound: ReadonlyMap<string, Binding>;
-  readonly consumer?: string;
-  readonly depth: number;
-}
 
 interface MutableStep {
   key: string;
@@ -108,32 +98,16 @@ function resourceSteps(condition: SetCondition): string[] {
   return [condition, ...condition.alternatives?.of ?? []].flatMap((entry) => entry.resource_step === undefined ? [] : [entry.resource_step]);
 }
 
-function ref(...parts: string[]): string {
-  return parts.join(refs.separator);
-}
-
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value !== null && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical((value as Record<string, unknown>)[key])]));
   return value;
 }
 
-function refuse(entry: { readonly code: string; readonly parts: readonly string[] }, values: readonly string[]): never {
-  throw new PlanRefusal(entry.code, interleave(entry.parts, values));
-}
-
-function listLabel(source: { readonly collection: string; readonly operation: string }): string {
-  return interleave(texts.list_label, [source[KEYS.collection], source[KEYS.operation]]);
-}
-
 function filterText(filter: MatchFilter, source: IdentitySource, match: Readonly<Record<string, JsonValue>> | undefined): string | undefined {
   const pairs = Object.entries(match ?? {});
   if (!pairs.length || pairs.some(([, value]) => typeof value !== "string")) return undefined;
   return pairs.map(([member, value]) => shortMember(source[KEYS.records], member) + filter[KEYS.between] + filter[KEYS.escape].reduce((text, entry) => text.split(entry[KEYS.text]).join(entry[KEYS.as]), value as string) + filter[KEYS.after]).join(filter[KEYS.join]);
-}
-
-function matchNames(source: IdentitySource): string[] {
-  return source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry));
 }
 
 class Planner {
@@ -161,13 +135,12 @@ class Planner {
   private readonly proposals: ProposedBinding[] = [];
   private readonly dormantChoices = new Set<string>();
   private readonly unanswerable = new Set<string>();
-  private readonly secrets = new Map<string, string>();
-  private readonly secretChoices = new Map<string, readonly string[]>();
   private readonly unfiltered = new Map<string, string[]>();
   private kinUsed = false;
   private readonly lists = new Map<string, JsonObject>();
   private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: ValueNames; readonly instruction?: string }>();
 
+  private readonly credentials: CredentialInputs;
   private readonly given: Record<string, Answer>;
   private readonly writtenLists: WrittenList[] = [];
   private readonly goalContexts: StepContext[] = [];
@@ -175,47 +148,7 @@ class Planner {
 
   constructor(private readonly corpus: PlanningCorpus, private readonly request: PlanRequest) {
     this.given = { ...request.answers };
-  }
-
-  private sqlTokenSiblings(context: StepContext): void {
-    for (const member of context.loaded.document[KEYS.members]) {
-      const fill = context.form.sqlToken?.(member[KEYS.member]);
-      if (fill === undefined) continue;
-      const key = ref(context.key, member[KEYS.member]);
-      const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
-      if (given === undefined) continue;
-      const marker = sourcesConfig.addresses.array_marker + sourcesConfig.addresses.member_separator;
-      const at = member[KEYS.member].lastIndexOf(marker);
-      const scope = at < 0 ? member[KEYS.member].slice(0, member[KEYS.member].indexOf(sourcesConfig.addresses.separator) + sourcesConfig.addresses.separator.length) : member[KEYS.member].slice(0, at + marker.length);
-      const filled = (given.per_element === true && Array.isArray(given.value) ? given.value : [given.value]).map((value) => value === fill.marker);
-      const siblingAt = (name: string, index: number): boolean => {
-        const sibling = Object.hasOwn(this.given, ref(context.key, scope + name)) ? this.given[ref(context.key, scope + name)]! : undefined;
-        if (sibling === undefined) return false;
-        const values = sibling.per_element === true && Array.isArray(sibling.value) ? sibling.value : [sibling.value];
-        return values[index] !== undefined && values[index] !== null;
-      };
-      filled.forEach((isFilled, index) => {
-        if (!isFilled) return;
-        for (const name of fill.absent ?? []) if (siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_absent, [name]), { violations: [{ ref: ref(context.key, scope + name), code: errors.sql_token_condition_code }] });
-        for (const name of fill.present ?? []) if (!siblingAt(name, index)) formInvalid(ref(context.key, scope + name), interleave(reasons.sql_token_present, [name]), { violations: [{ ref: ref(context.key, scope + name), code: errors.sql_token_condition_code }] });
-      });
-    }
-  }
-
-  private sqlTokenSets(context: StepContext, presets: Map<string, { value: JsonValue; answer?: Answer }>): void {
-    for (const member of context.loaded.document[KEYS.members]) {
-      const fill = context.form.sqlToken?.(member[KEYS.member]);
-      const address = requestAddress(member[KEYS.member]);
-      if (fill?.sets === undefined || address === undefined || member[KEYS.member].includes(sourcesConfig.addresses.array_marker)) continue;
-      const key = ref(context.key, member[KEYS.member]);
-      if (!Object.hasOwn(this.given, key) || this.given[key]!.value !== fill.marker) continue;
-      for (const set of fill.sets) {
-        const target = address.section + sourcesConfig.addresses.separator + set.member;
-        const stated = Object.hasOwn(this.given, ref(context.key, target)) ? this.given[ref(context.key, target)] : undefined;
-        if (stated !== undefined && stated.value !== set.value) formInvalid(ref(context.key, target), interleave(reasons.sql_token_condition, [String(set.value)]), { violations: [{ ref: ref(context.key, target), code: errors.sql_token_condition_code }] });
-        if (stated === undefined) presets.set(target, { value: set.value });
-      }
-    }
+    this.credentials = new CredentialInputs(this.given);
   }
 
   private answer(key: string): Answer | undefined {
@@ -238,16 +171,6 @@ class Planner {
 
   private block(key: string, reason: string, detail: string): void {
     this.blocked.push({ ref: key, reason, detail });
-  }
-
-  private why(context: StepContext): string {
-    if (context.consumer === undefined) return interleave(texts.why_goal, [context.operation.id, context.operation.name]);
-    return interleave(texts.why_supplier, [context.operation.id, context.operation.name, context.consumer]);
-  }
-
-  private label(context: StepContext, member: string): string {
-    const path = requestAddress(member)?.path ?? memberName(member);
-    return interleave(texts.input_label, [path.length ? path : texts.whole_body_label, context.operation.name]);
   }
 
   private base(context: StepContext, member: ValueMember, required: boolean, state: InputState, extra: Partial<PlanInput> = {}): PlanInput {
@@ -353,8 +276,8 @@ class Planner {
           for (const member of all) mark(member, "awaiting");
           if (discriminator !== undefined) mark(discriminator[KEYS.member], "awaiting");
           this.questions.push({
-            ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [this.label(context, choice[KEYS.at])]), why: this.why(context),
-            answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], required: [...branch[KEYS.required]] })), clarify: this.clarify(this.label(context, choice[KEYS.at]), [branchAnswer.branch ?? null], said, kinds, undefined, stated ? "fits_none" : "not_stated").clarify as JsonObject },
+            ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [inputLabel(context, choice[KEYS.at])]), why: inputReason(context),
+            answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], required: [...branch[KEYS.required]] })), clarify: this.clarify(inputLabel(context, choice[KEYS.at]), [branchAnswer.branch ?? null], said, kinds, undefined, stated ? "fits_none" : "not_stated").clarify as JsonObject },
           });
           continue;
         }
@@ -382,7 +305,7 @@ class Planner {
         for (const member of all) mark(member, "awaiting");
         if (discriminator !== undefined) mark(discriminator[KEYS.member], "awaiting");
         this.questions.push({
-          ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [this.label(context, choice[KEYS.at])]), why: this.why(context),
+          ref: choiceRef, kind: questionKinds.choice, ask: interleave(texts.choice_ask, [inputLabel(context, choice[KEYS.at])]), why: inputReason(context),
           answer_forms: { branch: choice[KEYS.branches].map((branch) => ({ ...(branch[KEYS.name] === undefined ? {} : { name: branch[KEYS.name] }), ...(branch[KEYS.value] === undefined ? {} : { value: branch[KEYS.value] }), members: [...branch[KEYS.members]], required: [...branch[KEYS.required]] })) },
         });
         continue;
@@ -401,53 +324,19 @@ class Planner {
     return mapped === undefined ? -1 : names.findIndex((name) => name === mapped);
   }
 
-  private branchNames(choice: Choice): string {
-    return choice[KEYS.branches].map((branch) => String(branch[KEYS.name] ?? branch[KEYS.value])).join(texts.list_separator);
-  }
-
-  private secretInputs(context: StepContext): void {
-    const found = context.loaded.document[KEYS.members].flatMap((member) => {
-      const when = context.form.secretInput?.(member[KEYS.member]);
-      return when === undefined ? [] : [{ member: member[KEYS.member], key: ref(context.key, member[KEYS.member]), when }];
-    });
-    for (const entry of found) this.secrets.set(entry.key, entry.when);
-    for (const choice of context.loaded.document[KEYS.choices] ?? []) {
-      const opened = found.filter((entry) => choice[KEYS.branches].some((branch) => branch[KEYS.members].some((member) => isUnder(entry.member, member)))).map((entry) => entry.key);
-      if (!opened.length) continue;
-      const selectedBy = choice[KEYS.selected_by];
-      const asked = [ref(context.key, refs.choice_marker + choice[KEYS.at]), ...(typeof selectedBy === "object" ? [ref(context.key, selectedBy[KEYS.member])] : [])];
-      for (const key of asked) this.secretChoices.set(key, [...new Set([...this.secretChoices.get(key) ?? [], ...opened])]);
-    }
-  }
-
-  private secretNotice(key: string): JsonObject {
-    const opened = this.secretChoices.get(key) ?? [];
-    const concerned = [...this.secrets].filter(([secret]) => isUnder(secret, key) || opened.includes(secret)).map(([secret, when]) => ({ key: secret, when }));
-    return secretInputsNotice(concerned, requestsConfig.secrets.reply.ref);
-  }
-
-  private withSecretNotice<T extends { readonly ref: string }>(entry: T): T {
-    return { ...entry, ...this.secretNotice(entry.ref) };
-  }
-
-  private questionWithSecretNotice(question: Question): Question {
-    const { ref: key, kind, ask, why, ...rest } = question;
-    return { ref: key, kind, ask, why, ...this.secretNotice(key), ...rest };
-  }
-
   private async members(context: StepContext): Promise<void> {
     if (context.depth > limits.max_depth) throw new PlanRefusal(errors.plan_too_large.code, errors.plan_too_large.message);
-    this.secretInputs(context);
+    this.credentials.secretInputs(context);
     if (context.goalIndex !== undefined) { this.goalContexts.push(context); this.elementLists(context); }
     const presets = new Map<string, { value: JsonValue; answer?: Answer }>();
     const choices = this.choiceStatus(context, presets);
     const supplier = context.consumer !== undefined;
-    const carried = this.content(context, choices, presets);
-    this.sqlTokenSets(context, presets);
-    this.sqlTokenSiblings(context);
+    const carried = this.content(context, presets);
+    this.credentials.sqlTokenSets(context, presets);
+    this.credentials.sqlTokenSiblings(context);
     for (const member of context.loaded.document[KEYS.members]) {
       const key = ref(context.key, member[KEYS.member]);
-      if (Object.hasOwn(this.given, key)) this.secretAnswer(context.form, member[KEYS.member], key, this.given[key]!);
+      if (Object.hasOwn(this.given, key)) this.credentials.secretAnswer(context.form, member[KEYS.member], key, this.given[key]!);
       if (carried.has(member[KEYS.member])) continue;
       const choice = choices.get(member[KEYS.member]) ?? "free";
       const required = member[KEYS.required] || choice === "required";
@@ -497,7 +386,7 @@ class Planner {
     const short = (list: string, member: ValueMember): string => member[KEYS.member].slice(list.length + marker.length);
     for (const [list, members] of written) {
       const key = ref(context.key, list);
-      const files = members.filter((member) => this.takesFile(context, member));
+      const files = members.filter((member) => takesFile(context, member));
       const answer = Object.hasOwn(this.request.answers, key) ? this.request.answers[key] : undefined;
       if (answer === undefined) {
         this.writtenLists.push({ ref: key, members: members.map((member) => short(list, member)), ...(files.length ? { files: files.map((member) => short(list, member)) } : {}) });
@@ -543,13 +432,13 @@ class Planner {
       const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member.startsWith(parent) && given(member));
       if (!needed) continue;
       const key = ref(context.key, refs.required_marker + group.address);
-      const label = this.label(context, group.address);
+      const label = inputLabel(context, group.address);
       if (!under.length) { this.block(key, contentKind, interleave(texts.blocked_required_group, [label])); continue; }
-      this.questions.push({ ref: key, kind: questionKinds.choice, ask: interleave(texts.required_group_ask, [label]), why: this.why(context), answer_forms: { one_of: under.map((member) => ref(context.key, member)) } });
+      this.questions.push({ ref: key, kind: questionKinds.choice, ask: interleave(texts.required_group_ask, [label]), why: inputReason(context), answer_forms: { one_of: under.map((member) => ref(context.key, member)) } });
     }
   }
 
-  private content(context: StepContext, choices: ReadonlyMap<string, ChoiceStatus>, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
+  private content(context: StepContext, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
     const carried = new Set<string>();
     if (context.goalIndex === undefined) return carried;
     for (const entry of context.loaded.document[KEYS.content] ?? []) {
@@ -646,7 +535,7 @@ class Planner {
         this.record(this.base(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
         const handOverContext = handOver[KEYS.context];
         if (handOverContext !== undefined) this.handOverContexts.push({ consumer: context.key, producer: step, context: handOverContext });
-        this.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override: { match: source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry)), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
+        this.proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
         return;
       }
       if (producers.length > 1) {
@@ -662,84 +551,36 @@ class Planner {
       }
       if (!required) { this.record(this.base(context, member, required, states.left_out)); return; }
       this.record(this.base(context, member, required, states.unresolved));
-      this.questions.push(await this.identityQuestion(context, member, source));
+      const list = this.listOf(source);
+      const enumValues = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.corpus.enumValues(entry[KEYS.enum_ref])));
+      const listed = context.goalIndex !== undefined && list !== undefined ? await this.listConditions(source, list) : undefined;
+      const candidates = this.sameAsCandidates(key, source);
+      this.questions.push(identityQuestion(context, member, source, { list, enumValues, listed, candidates }));
       return;
     }
     const provenance = this.provenance(answer);
-    if (answer.same_as !== undefined) {
-      requireSaid(answer, key);
-      this.sameAs.push({ ref: key, target: answer.same_as });
-      this.record(this.base(context, member, required, states.same_as, { binding: { kind: bindings.same_as, ref: answer.same_as }, ...provenance }));
+    const binding = identityAnswer(context, member, source, answer, this.set !== undefined && (this.outer !== undefined || this.set.source === undefined), (source) => this.listOf(source));
+    if (binding.kind === bindings.same_as) {
+      this.sameAs.push({ ref: key, target: binding.ref });
+      this.record(this.base(context, member, required, states.same_as, { binding, ...provenance }));
       return;
     }
-    if (answer.set !== undefined) {
-      requireSaid(answer, key);
-      if (context.goalIndex === undefined) refuse(errors.set_not_goal, [key]);
-      if (this.set !== undefined && (this.outer !== undefined || this.set.source === undefined)) refuse(errors.second_set, [key]);
-      if (answer.set !== wholeSet && !("where" in answer.set)) formInvalid(key, reasons.set_not_allowed);
-      if (member[KEYS.many]?.[KEYS.fill] === manyFills.named) formInvalid(key, reasons.named_only);
+    if (binding.kind === bindings.set) {
       const list = await this.listOf(source);
       this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
-      const where = answer.set === wholeSet ? [] : await this.conditions(key, list?.[KEYS.conditions] ?? [], list, answer.set.where, requireSaid(answer, key), context.depth, false);
+      const where = binding.where === undefined ? [] : await this.conditions(key, list?.[KEYS.conditions] ?? [], list, binding.where, binding.said, context.depth, false);
       const chosen: PlannedSet = { ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source, ...(list === undefined ? {} : { list }) };
       if (this.set === undefined) this.set = chosen;
       else this.outer = chosen;
       this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where }, ...provenance }));
       return;
     }
-    const single = answer.match !== undefined || answer.id !== undefined || answer.token !== undefined;
-    const each = answer.each ?? (member[KEYS.many] === undefined ? undefined : answer.elements !== undefined ? answer.elements.map((element) => this.elementAnswer(key, element, answer)) : single && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined);
-    if (each !== undefined) {
-      if (member[KEYS.many] === undefined) formInvalid(key, reasons.each_not_allowed);
-      const elements = each.map((element) => this.selectSpec(key, element, source));
-      this.record(this.base(context, member, required, states.each, { binding: { kind: bindings.each, elements }, ...provenance }));
-      this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
-      return;
-    }
-    if (answer.match === undefined && answer.id === undefined && answer.token === undefined) formInvalid(key, reasons.identity_forms);
-    const spec = this.selectSpec(key, answer, source);
-    this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...provenance }));
-    if (answer.token === undefined) this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
-  }
-
-  private elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>, answer: Answer): Answer {
-    const forms = Object.keys(element);
-    const form = forms.length === 1 ? forms[0] : undefined;
-    const shared = { from: answer.from, ...(answer.said === undefined ? {} : { said: answer.said }) };
-    if (form === refs.element_forms.match && isObject(element[form]) && Object.keys(element[form]).length > 0) return { ...shared, match: element[form] as Readonly<Record<string, JsonValue>> };
-    if ((form === refs.element_forms.id || form === refs.element_forms.token) && typeof element[form] === "string" && element[form].length > 0) return { ...shared, [form]: element[form] };
-    return formInvalid(key, reasons.identity_forms);
+    this.record(this.base(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding, ...provenance }));
+    if (binding.kind === bindings.each || binding.token === undefined) this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
   }
 
   private provenance(answer: Answer): { readonly from: Provenance; readonly said?: string } {
     return { from: answer.from, ...(answer.said === undefined ? {} : { said: answer.said }) };
-  }
-
-  private selectSpec(key: string, answer: Answer, source: IdentitySource): SelectSpec {
-    if (answer.token !== undefined) {
-      if (answer.from === provenances.client) formInvalid(key, reasons.token_form);
-      return { step: key, token: answer.token };
-    }
-    const said = requireSaid(answer, key);
-    if (answer.id !== undefined) {
-      if (!statedIn(answer.id, said)) notStated(key);
-      return { step: key, id: answer.id };
-    }
-    const allowed = new Map<string, string>();
-    for (const entry of source[KEYS.match_on]) allowed.set(shortMember(source[KEYS.records], entry), entry);
-    for (const entry of source[KEYS.select_by] ?? []) allowed.set(shortMember(source[KEYS.records], entry[KEYS.member]), entry[KEYS.member]);
-    const supplier = this.corpus.valueSource(source[KEYS.operation]);
-    const typed = typedMatch(isLoaded(supplier) ? supplier.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records])?.[KEYS.conditions] ?? [] : [], source[KEYS.records]);
-    const unchecked = new Set(typed.filter((entry) => entry.compare !== compareModes.fixed_values).map((entry) => entry.member));
-    for (const entry of typed) if (!allowed.has(shortMember(source[KEYS.records], entry.member))) allowed.set(shortMember(source[KEYS.records], entry.member), entry.member);
-    const match: Record<string, JsonValue> = {};
-    for (const [name, value] of Object.entries(answer.match ?? {})) {
-      const full = allowed.get(name);
-      if (full === undefined) formInvalid(key, reasons.match_members + [...allowed.keys()].join(texts.list_separator));
-      if (unchecked.has(full) ? isObject(value) || Array.isArray(value) : !statedIn(value, said)) notStated(key);
-      match[full] = value;
-    }
-    return { step: key, match };
   }
 
   private async ownList(context: StepContext, list: ListEntry): Promise<void> {
@@ -776,7 +617,7 @@ class Planner {
     };
   }
 
-  private async listOf(source: IdentitySource): Promise<ListEntry | undefined> {
+  private listOf(source: IdentitySource): ListEntry | undefined {
     const entry = this.corpus.valueSource(source[KEYS.operation]);
     return isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records]) : undefined;
   }
@@ -827,12 +668,7 @@ class Planner {
     if (childList !== undefined) return this.childCondition(beside.consumer ?? setRef, conditionRef, base, childList, raw, said, depth);
     const override = this.answer(conditionRef);
     if (override?.token !== undefined) {
-      if (override.from === provenances.client) formInvalid(conditionRef, reasons.token_form);
-      const declared = condition[KEYS.resource];
-      const listed = declared !== undefined && !isGapResource(declared) ? declared : undefined;
-      if (condition[KEYS.compare] !== compareModes.identity || listed === undefined) formInvalid(conditionRef, reasons.token_no_list);
-      if (perRecord(condition)) formInvalid(conditionRef, reasons.token_per_record);
-      return { ...base, token: override.token, resource_step: conditionRef, resource_operation: listed[KEYS.operation] };
+      return { ...base, ...conditionToken(conditionRef, override, condition, perRecord(condition)) };
     }
     const given = override?.value ?? raw;
     const givenSaid = override === undefined ? said : requireSaid(override, conditionRef);
@@ -891,11 +727,7 @@ class Planner {
       if (!statedIn(given, givenSaid)) notStated(conditionRef);
       return { ...base, value: given };
     }
-    if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
-    const named = new Set([...resource[KEYS.match_on], ...(resource[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member])].map((member) => shortMember(resource[KEYS.records], member)));
-    if (!Object.hasOwn(given, refs.element_forms.match) && !Object.keys(given).every((key) => named.has(key))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition[KEYS.compare]).join(texts.list_separator), [...named].join(texts.list_separator)]));
-    const nested: Answer = { from: provenances.person, said: givenSaid, ...(Object.hasOwn(given, refs.element_forms.match) ? { match: (given as JsonObject)[refs.element_forms.match] as Readonly<Record<string, JsonValue>> } : { match: given }) };
-    const spec = this.selectSpec(conditionRef, nested, resource);
+    const spec = conditionSelection(conditionRef, given, givenSaid, resource, condition, (source) => this.listOf(source));
     this.conditionMatches.set(conditionRef, spec);
     this.deferred.push({ ref: conditionRef, consumer: beside.consumer ?? setRef, depth: depth + 1, kind: valueKinds.identity, source: resource, role: roles.condition });
     return { ...base, resource_step: spec.step, match: Object.fromEntries(Object.entries(spec.match ?? {}).map(([member, value]) => [shortMember(resource[KEYS.records], member), value])) };
@@ -1034,42 +866,6 @@ class Planner {
     return input.binding.where.filter((condition) => condition.applied === appliedModes.filter && condition.compare !== compareModes.value && condition.tests === undefined && condition.filter !== undefined && (condition.value !== undefined || condition.resource_step !== undefined));
   }
 
-  private async identityQuestion(context: StepContext, member: ValueMember, source: IdentitySource): Promise<Question> {
-    const list = await this.listOf(source);
-    const goal = context.goalIndex !== undefined;
-    const named = (entry: { readonly member: string }) => list?.[KEYS.conditions].find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
-    const narrow = await Promise.all((source[KEYS.select_by] ?? []).map(async (entry) => ({ member: shortMember(source[KEYS.records], entry[KEYS.member]), values: [...await this.corpus.enumValues(entry[KEYS.enum_ref])], ...(named(entry) === undefined ? {} : { meanings: namesOf(named(entry)!) }) })));
-    const listed = goal && list !== undefined ? await this.listConditions(source, list) : undefined;
-    const candidates = this.sameAsCandidates(ref(context.key, member[KEYS.member]), source);
-    const many = member[KEYS.many];
-    const maxItems = many?.[KEYS.max_items];
-    const rules = member[KEYS.records];
-    return {
-      ref: ref(context.key, member[KEYS.member]), kind: valueKinds.identity,
-      ask: interleave(many !== undefined ? texts.identity_set_ask : texts.identity_ask, [listLabel(source), this.label(context, member[KEYS.member])]),
-      why: this.why(context),
-      answer_forms: {
-        match: source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry)),
-        ...(narrow.length ? { narrow_by: narrow } : {}),
-        ...this.matchAs(source, list),
-        id: shortMember(source[KEYS.records], source[KEYS.identity]),
-        ...(goal ? { set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) } } : {}),
-        ...(many !== undefined ? { each: true } : {}),
-        ...(candidates.length ? { same_as: candidates } : {}),
-        ...(rules === undefined ? {} : { records_not_taken: this.recordRules(source, rules) }),
-      },
-    };
-  }
-
-  private matchAs(source: IdentitySource, list: ListEntry | undefined): JsonObject {
-    const known = new Set([...source[KEYS.match_on], ...(source[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member])]);
-    const typed = typedMatch(list?.[KEYS.conditions] ?? [], source[KEYS.records]).filter((entry) => !known.has(entry.member));
-    if (!typed.length) return {};
-    const by: Record<string, string[]> = {};
-    for (const entry of typed) (by[entry.compare] ??= []).push(shortMember(source[KEYS.records], entry.member));
-    return { match_also: { ...by, says: texts.match_also_says } };
-  }
-
   private async listConditions(source: IdentitySource, list: ListEntry): Promise<string> {
     const supplier = this.corpus.valueSource(source[KEYS.operation]);
     const key = isLoaded(supplier) && (supplier.document[KEYS.lists] ?? []).length > 1 ? ref(source[KEYS.operation], source[KEYS.records]) : source[KEYS.operation];
@@ -1087,14 +883,6 @@ class Planner {
   private referencedLists(): Record<string, JsonObject> {
     const used = new Set([...this.questions.map((question) => (question.answer_forms.set as JsonObject | undefined)?.conditions_in).filter((key): key is string => typeof key === "string"), ...this.readConditions.map((entry) => entry.conditions_in)]);
     return Object.fromEntries([...this.lists].filter(([key]) => used.has(key)));
-  }
-
-  private recordRules(source: IdentitySource, rules: RecordRules): JsonObject {
-    const says = [
-      ...(rules[KEYS.requires] ?? []).map((rule) => interleave(texts.records_required, [shortMember(source[KEYS.records], rule[KEYS.member]), JSON.stringify(rule[KEYS.values])])),
-      ...(rules[KEYS.excludes] ?? []).map((rule) => interleave(texts.records_excluded, [shortMember(source[KEYS.records], rule[KEYS.member]), JSON.stringify(rule[KEYS.values])])),
-    ];
-    return { says, reason: rules[KEYS.reason], effect: texts.records_effect };
   }
 
   private async offeredCondition(list: ListEntry, condition: ListCondition, child: boolean): Promise<JsonObject> {
@@ -1143,8 +931,8 @@ class Planner {
     const allowed = await this.allowedValues(source);
     const instruction = context.form.instruction?.(member[KEYS.member]);
     const question = (): Question => ({
-      ref: key, kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [this.label(context, member[KEYS.member])]),
-      why: this.why(context),
+      ref: key, kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [inputLabel(context, member[KEYS.member])]),
+      why: inputReason(context),
       answer_forms: { values: [...allowed], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) },
     });
     if (answer !== undefined) {
@@ -1161,7 +949,7 @@ class Planner {
         const open = unstated.length > 0 ? unstated : unmapped;
         const reason = unstated.length > 0 ? "not_stated" : open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
         this.record(this.base(context, member, required, states.unresolved, this.provenance(answer)));
-        this.questions.push({ ...question(), why: this.why(context), answer_forms: { ...this.clarify(this.label(context, member[KEYS.member]), open, said, allowed, meanings, reason), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
+        this.questions.push({ ...question(), why: inputReason(context), answer_forms: { ...this.clarify(inputLabel(context, member[KEYS.member]), open, said, allowed, meanings, reason), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       const value = listed ? mapped as JsonValue[] : mapped[0]!;
@@ -1182,67 +970,6 @@ class Planner {
     this.questions.push(question());
   }
 
-  private personQuestion(context: StepContext, member: ValueMember, why?: string): Question {
-    const credential = context.form.credential?.(member[KEYS.member]);
-    const instruction = credential === undefined ? undefined : context.form.credentialInstruction?.(member[KEYS.member]);
-    const personForm = member[KEYS.form];
-    const accepts = member[KEYS.accepts];
-    return {
-      ref: ref(context.key, member[KEYS.member]), kind: member[KEYS.kind],
-      ask: credential !== undefined ? interleave(texts.credential_ask, [this.label(context, member[KEYS.member])]) : interleave(texts.person_ask, [this.label(context, member[KEYS.member])]) + (personForm === undefined ? "" : interleave(texts.person_ask_form, [personForm[KEYS.evidence]])), why: why ?? this.why(context),
-      answer_forms: {
-        value: true,
-        ...(credential === undefined ? {} : { credential }),
-        ...(instruction === undefined ? {} : { credential_instruction: instruction }),
-        ...(context.form.sqlToken?.(member[KEYS.member]) === undefined ? {} : { sql_token: { marker: context.form.sqlToken(member[KEYS.member])!.marker, says: context.form.sqlToken(member[KEYS.member])!.says } }),
-        ...(this.takesFile(context, member) ? { file: texts.file_says } : {}),
-        ...(this.takesFileSet(context, member) ? { set_of_files: texts.file_set_says } : {}),
-        ...(personForm === undefined ? {} : { form: { ...personForm } }),
-        ...(member[KEYS.existing] === undefined ? {} : { existing: member[KEYS.existing] }),
-        ...(accepts === undefined ? {} : { accepts: accepts.map((entry) => ({ ...entry })) }),
-        ...(member[KEYS.kind] === valueKinds.gap && member[KEYS.gap] !== undefined ? { gap: member[KEYS.gap] } : {}),
-      },
-    };
-  }
-
-  private takesFile(context: StepContext, member: ValueMember): boolean {
-    const content = (context.loaded.document[KEYS.content] ?? []).some((entry) => isUnder(member[KEYS.member], entry[KEYS.input]) && !context.loaded.document[KEYS.members].some((other) => other[KEYS.encoded] !== undefined && isUnder(other[KEYS.member], entry[KEYS.input])));
-    return member[KEYS.kind] === valueKinds.person && member[KEYS.existing] === undefined && member[KEYS.accepts] === undefined && requestAddress(member[KEYS.member])?.section === refs.body_section && (context.form.fileBytes?.(member[KEYS.member]) === true || context.form.longText?.(member[KEYS.member]) === true && (member[KEYS.encoded] !== undefined || content));
-  }
-
-  private takesFileSet(context: StepContext, member: ValueMember): boolean {
-    return context.goalIndex !== undefined && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) && this.takesFile(context, member);
-  }
-
-  private secretAnswer(form: PlanningForm, member: string, key: string, answer: Answer): void {
-    if (form.secret?.(member, answer.value ?? null) !== true) return;
-    formInvalid(key, requestsConfig.secrets.refused, { violations: [{ ref: key, code: requestsConfig.violations.codes.secret_refused }], ...secretGuidance() });
-  }
-
-  private checkValue(context: StepContext, member: ValueMember, key: string, value: JsonValue, remedy = ""): void {
-    const violations = context.form.violations?.(member[KEYS.member], value) ?? [];
-    if (!violations.length) return;
-    const says: Readonly<Record<string, readonly string[]>> = reasons.value_violations;
-    const sentences = violations.map((violation) => interleave(says[violation.bound ?? violation.code] ?? says.other!, [violation.expected ?? violation.bound ?? violation.code]));
-    const stated = sentences.join(texts.list_separator);
-    const credential = context.form.credential?.(member[KEYS.member]) !== undefined;
-    if (!credential && !violations.some((violation) => violation.withheld === true)) formInvalid(key, interleave(reasons.value_contract, [JSON.stringify(value), stated]) + remedy);
-    formInvalid(key, interleave(credential ? reasons.credential_contract : reasons.value_withheld, [stated]) + remedy, { violations: violations.map((violation) => ({ ref: key, code: violation.code })) });
-  }
-
-  private checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {
-    const known: Readonly<Record<string, { readonly source: string; readonly flags: string }>> = planningConfig.formats.accepted_forms;
-    const forms = member[KEYS.accepts] ?? [];
-    if (forms.length === 0 || forms.some((entry) => !Object.hasOwn(known, entry[KEYS.form]))) return;
-    const unfit = stated.find((value) => typeof value !== "string" || !forms.some((entry) => pattern(known[entry[KEYS.form]]!).test(value)));
-    if (unfit === undefined) return;
-    const listed = forms.map((entry) => {
-      const when = entry[KEYS.when];
-      return entry[KEYS.form] + (when === undefined ? "" : interleave(reasons.form_when, [when]));
-    }).join(texts.list_separator);
-    formInvalid(key, interleave(reasons.form_not_accepted, [JSON.stringify(unfit), listed]));
-  }
-
   private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string): void {
     const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
@@ -1255,7 +982,7 @@ class Planner {
       }
       if (answer.set !== undefined) {
         const named = answer.set;
-        if (named === wholeSet || "where" in named || exact || !this.takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
+        if (named === wholeSet || "where" in named || exact || !takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
         if (this.set !== undefined) refuse(errors.second_set, [key]);
         if (("folder" in named ? [named.folder] : named.files).some((path) => !statedIn(path, said))) notStated(key);
         this.set = { ref: key, step: context.key, fills: false };
@@ -1263,23 +990,23 @@ class Planner {
         return;
       }
       if (answer.files !== undefined) {
-        if (exact || !this.takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
+        if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
         if (answer.files.some((path) => !statedIn(path, said))) notStated(key);
         this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.files, paths: [...answer.files] }, ...this.provenance(answer) }));
         return;
       }
       if (answer.file !== undefined) {
-        if (exact || !this.takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
+        if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
         if (!statedIn(answer.file, said)) notStated(key);
         this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.file, path: answer.file }, ...this.provenance(answer) }));
         return;
       }
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
-      if (answer.per_element !== true && (Array.isArray(answer.value) || isObject(answer.value))) this.checkValue(context, member, key, answer.value, remedy);
+      if (answer.per_element !== true && (Array.isArray(answer.value) || isObject(answer.value))) checkValue(context, member, key, answer.value, remedy);
       const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
       if ((exact || member[KEYS.existing] !== undefined || member[KEYS.accepts] !== undefined) && stated.some((value) => !statedIn(value, said))) notStated(key);
-      this.checkValue(context, member, key, answer.value, remedy);
-      this.checkAccepted(member, key, stated);
+      checkValue(context, member, key, answer.value, remedy);
+      checkAccepted(member, key, stated);
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...this.provenance(answer) }));
       return;
     }
@@ -1287,8 +1014,8 @@ class Planner {
     if (!required) { this.record(this.base(context, member, required, states.left_out)); return; }
     this.record(this.base(context, member, required, states.unresolved));
     const question = member[KEYS.kind] === valueKinds.gap
-      ? { ...this.personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [this.label(context, member[KEYS.member]), member[KEYS.gap] ?? ""]) }
-      : this.personQuestion(context, member);
+      ? { ...personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [inputLabel(context, member[KEYS.member]), member[KEYS.gap] ?? ""]) }
+      : personQuestion(context, member);
     this.personQuestions.push({ ref: key, step: context.key, question });
   }
 
@@ -1316,7 +1043,7 @@ class Planner {
     if (answer === undefined) { this.record(this.base(context, member, required, states.left_out)); return; }
     if (context.consumer !== undefined) requireSaid(answer, key);
     if (answer.value === undefined) formInvalid(key, reasons.value_required);
-    this.checkValue(context, member, key, answer.value);
+    checkValue(context, member, key, answer.value);
     this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...this.provenance(answer) }));
   }
 
@@ -1325,8 +1052,7 @@ class Planner {
     const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
     if (answer !== undefined) {
-      if (answer.token === undefined || answer.from === provenances.client) formInvalid(key, reasons.token_form);
-      this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.token, token: answer.token }, ...this.provenance(answer) }));
+      this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.token, token: answerToken(key, answer) }, ...this.provenance(answer) }));
       return;
     }
     const producedBy = source[KEYS.produced_by];
@@ -1363,7 +1089,7 @@ class Planner {
     const key = ref(context.key, member[KEYS.member]);
     const given = Object.hasOwn(this.given, key) ? this.given[key]! : undefined;
     const named = given?.match !== undefined;
-    const by = this.label(context, lookup[KEYS.by]);
+    const by = inputLabel(context, lookup[KEYS.by]);
     const kind = await this.lookupKind(context, lookup[KEYS.by], known);
     if (given !== undefined && !named) {
       const listed = kind !== undefined && Object.hasOwn(lookup[KEYS.sources], String(kind)) ? lookup[KEYS.sources][String(kind)] : undefined;
@@ -1393,14 +1119,11 @@ class Planner {
     if (given === undefined) {
       if (!required) { this.record(this.base(context, member, required, states.left_out)); return; }
       this.record(this.base(context, member, required, states.unresolved));
-      this.questions.push({
-        ref: key, kind: member[KEYS.kind], ask: interleave(texts.lookup_ask, [String(kind), this.label(context, member[KEYS.member]), listLabel(source)]), why: this.why(context),
-        answer_forms: { match: matchNames(source), value: true, ...(member[KEYS.gap] === undefined ? {} : { gap: member[KEYS.gap] }) },
-      });
+      this.questions.push(lookupQuestion(context, member, kind, source));
       return;
     }
     this.used.add(key);
-    const spec = this.selectSpec(key, given, source);
+    const spec = selectSpec(key, given, source, (source) => this.listOf(source));
     this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...this.provenance(given) }));
     this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
   }
@@ -1409,7 +1132,7 @@ class Planner {
     const signInName = member[KEYS.sign_in_name];
     const taking = signInName?.[KEYS.for] === kind ? signInName[KEYS.operations] : [];
     const named = taking.map((id) => interleave(texts.operation_named, [id, this.corpus.operation(id)?.name ?? ""])).join(texts.list_separator);
-    return taking.length ? interleave(texts.gap_lookup_off_by_name, [this.label(context, member[KEYS.member]), kind, named]) : interleave(texts.gap_lookup_off, [this.label(context, member[KEYS.member]), kind]);
+    return taking.length ? interleave(texts.gap_lookup_off_by_name, [inputLabel(context, member[KEYS.member]), kind, named]) : interleave(texts.gap_lookup_off, [inputLabel(context, member[KEYS.member]), kind]);
   }
 
   private async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
@@ -1494,9 +1217,8 @@ class Planner {
   private finishSameAs(): void {
     for (const entry of this.sameAs) {
       const target = this.byRef.get(entry.target);
-      const valid = target !== undefined && target.kind === valueKinds.identity && target.ref !== entry.ref && ([states.stated, states.set, states.each, states.same_as, states.supplied_by_step] as readonly InputState[]).includes(target.state)
-        && this.compatible(this.identitySources.get(entry.ref), this.identitySources.get(entry.target));
-      if (!valid) formInvalid(entry.ref, reasons.same_as_target + this.sameAsCandidates(entry.ref, this.identitySources.get(entry.ref)!).join(texts.list_separator));
+      const source = this.identitySources.get(entry.ref)!;
+      checkSameAsTarget(entry.ref, target, this.compatible(source, this.identitySources.get(entry.target)), () => this.sameAsCandidates(entry.ref, source));
     }
   }
 
@@ -1565,9 +1287,8 @@ class Planner {
           const index = this.questions.findIndex((question) => question.ref === input.ref);
           const question = this.questions[index];
           if (question === undefined) continue;
-          const candidates = Array.isArray(question.answer_forms.same_as) ? question.answer_forms.same_as : [];
-          const offered = set.source !== undefined && this.compatible(this.identitySources.get(input.ref), set.source) ? [set.ref, ...candidates.filter((candidate) => candidate !== set.ref)] : candidates;
-          this.questions[index] = { ...question, why: question.why + texts.sentence_separator + interleave(errors.goal_not_tied.parts, [key]) + this.contentReads(key), answer_forms: { ...question.answer_forms, ...(offered.length ? { same_as: offered } : {}) } };
+          const related = set.source !== undefined && this.compatible(this.identitySources.get(input.ref), set.source) ? set.ref : undefined;
+          this.questions[index] = untiedIdentityQuestion(question, key, related, this.contentReads(key));
         }
       }
       repeating.add(key);
@@ -1626,7 +1347,7 @@ class Planner {
       });
       if (!supplied.length) continue;
       this.replace({ ...input, state: states.unresolved });
-      this.personQuestions.push({ ref: entry.ref, step: entry.context.key, question: this.personQuestion(entry.context, entry.member, interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)])) });
+      this.personQuestions.push({ ref: entry.ref, step: entry.context.key, question: personQuestion(entry.context, entry.member, interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)])) });
     }
   }
 
@@ -1686,22 +1407,6 @@ class Planner {
     };
     for (const step of this.steps.values()) visit(step);
     return result;
-  }
-
-  private elements(input: PlanInput, seen = new Set<string>()): boolean {
-    const binding = input.binding;
-    if (binding === undefined || seen.has(input.ref)) return false;
-    seen.add(input.ref);
-    switch (binding.kind) {
-      case bindings.each: return true;
-      case bindings.set: return this.set?.ref === input.ref && this.set.fills;
-      case bindings.value: return Array.isArray(binding.value);
-      case bindings.same_record: case bindings.same_as: {
-        const anchor = this.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
-        return anchor !== undefined && this.elements(anchor, seen);
-      }
-      default: return false;
-    }
   }
 
   private levelsOf(member: string, marker: string): number {
@@ -1768,13 +1473,13 @@ class Planner {
     const optional = this.inputs.filter((input) => input.state === states.left_out && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       const fixed = this.fixedOptions.get(input.ref);
-      return this.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry)) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      return this.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: matchNames(source) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === bindings.hand_over);
     return Object.freeze({
-      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(this.referencedLists()), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze(this.writtenLists.map((entry) => this.withSecretNotice(entry))), without_content: Object.freeze(this.withoutContent()),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.questionWithSecretNotice(question))), blocked: Object.freeze(this.blocked.map((entry) => this.withSecretNotice(entry))),
-      secret_inputs: Object.freeze([...this.secrets].map(([key, when]) => ({ key, when }))),
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(this.referencedLists()), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze(this.writtenLists.map((entry) => this.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.withoutContent()),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.blocked.map((entry) => this.credentials.withSecretNotice(entry))),
+      secret_inputs: Object.freeze(this.credentials.secretInputsForPlan()),
       ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }), ...(this.once.length ? { once: this.once } : {}) } }),
       follow_ups: this.followUps(),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,

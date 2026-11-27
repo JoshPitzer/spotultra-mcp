@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { GatewayError } from "@spotultra/gateway-core";
 import { Agent } from "undici";
-import { createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
+import { admittedEndpoint, createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
 
 const limits = { response_max_bytes: 1024 };
 const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
@@ -18,6 +18,15 @@ function selected(kind = "spotultra", resource = null) {
     definition: { id: "fixture", kind, resource, endpoint, name: "Fixture", description: "Fixture", context: [], keywords: [], requirements: [] },
   };
 }
+
+test("endpoint admission uses the private kind supplied by composition", () => {
+  const privateKind = "fixture-private-kind";
+  const target = selected();
+  const configured = { ...target, definition: { ...target.definition, kind: privateKind } };
+  const hosts = new Set([new URL(target.endpoint).hostname]);
+  assert.equal(admittedEndpoint(configured, new Set(), hosts, privateKind).href, target.endpoint);
+  assert.throws(() => admittedEndpoint(target, new Set(), hosts, privateKind), GatewayError);
+});
 
 function transport(target, overrides = {}) {
   return createUpstreamFetch({

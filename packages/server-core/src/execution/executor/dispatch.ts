@@ -4,7 +4,7 @@ import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
 import { contractStatus, operationLifecycle, preconditionRequest } from "../lifecycle.js";
 import { isBinaryResponse, isFinalResponse } from "../projection.js";
-import type { ResolvedOperation } from "../resolve.js";
+import { executionLane } from "../identity.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
 import { followedWrite } from "../uncertain.js";
@@ -18,10 +18,6 @@ export interface Continuation {
   readonly resume?: ReconciliationTracking;
   readonly once?: boolean;
   readonly follow?: boolean;
-}
-
-function lane(operation: ResolvedOperation): "delegated" | "application" {
-  return operation.contract.executionIdentity === "application_only" ? "application" : "delegated";
 }
 
 async function report(parts: ExecutorParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, observation: TransportObservation, accepted: boolean, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<Readonly<Record<string, unknown>>> {
@@ -38,7 +34,7 @@ async function report(parts: ExecutorParts, plan: SendPlan, status: number, resu
 
 export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, wait: unknown, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
   const operation = ticket.operation;
-  const dispatch = createOperationTransport(parts.input, context, lane(operation), observation, operation.entry.effect === catalogConfig.effects.write);
+  const dispatch = createOperationTransport(parts.input, context, executionLane(operation), observation, operation.entry.effect === catalogConfig.effects.write);
   const values = ticket.request.bound_values;
   const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
@@ -52,7 +48,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
 }
 
 export async function continueLifecycle(parts: ExecutorParts, plan: SendPlan, request: LifecycleRequest, status: number, continuation: Continuation, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
-  const dispatch = createOperationTransport(parts.input, context, lane(plan.operation), observation, false);
+  const dispatch = createOperationTransport(parts.input, context, executionLane(plan.operation), observation, false);
   const response = { status, headers: {}, body: null };
   const result = await operationLifecycle(parts.input, parts.resolver, plan.operation, request, response, {}, dispatch, { ...continuation, ...(signal ? { signal } : {}) });
   return report(parts, plan, status, result, context, observation, plan.operation.entry.effect === catalogConfig.effects.write, signal);

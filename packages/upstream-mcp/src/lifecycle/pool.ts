@@ -97,7 +97,7 @@ export class ConnectionPool {
       return existing;
     }
     if (existing !== undefined) this.entries.delete(existing.key);
-    const endpoint = admittedEndpoint(target, this.allowedOrigins, this.allowedLoopbackHosts);
+    const endpoint = admittedEndpoint(target, this.allowedOrigins, this.allowedLoopbackHosts, this.input.transport.private_kind);
     let previous = Promise.resolve();
     if (this.entries.size >= this.input.limits.max_connections) {
       const idle = [...this.entries.values()].filter((entry) => entry.active === 0).sort((left, right) => left.last_used - right.last_used)[0];

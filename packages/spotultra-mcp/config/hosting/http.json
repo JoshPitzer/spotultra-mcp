@@ -23,7 +23,7 @@
     "unavailable": 503
   },
   "value_separator": ", ",
-  "handler": { "legacy": "stateless", "responseMode": "json" },
+  "handler": { "legacy": "stateless", "responseMode": "json", "maxSubscriptions": 0, "keepAliveMs": 0 },
   "events": { "close": "close", "listening": "listening" },
   "raw_header_step": 2
 }

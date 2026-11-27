@@ -1,4 +1,4 @@
-import { readPath, requestAddress, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
+import { isObject, readPath, requestAddress, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonValue } from "@spotultra/server-core";
 
 const { addresses } = sourcesConfig;
 
@@ -96,4 +96,9 @@ export function assemble(entries: readonly MemberValue[], slotKeys: ReadonlySet<
   }
   for (const entry of spread) write(entry.container, entry.key, entry.rest, entry.value, entry.member, undefined, unplaced);
   return values;
+}
+
+export function canonical(value: unknown): string {
+  const sort = (item: unknown): unknown => Array.isArray(item) ? item.map(sort) : isObject(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort(item[key])])) : item;
+  return JSON.stringify(sort(value));
 }

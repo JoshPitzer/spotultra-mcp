@@ -1,7 +1,7 @@
 import { isBinaryRoot } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
-import type { FabricLroPolicy, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
+import type { FabricLroPolicy, LifecycleInput, LifecycleResult } from "./types.js";
 import { active, cleanHttps, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath } from "./support.js";
 
 const { errors, fabric, stopReasons, timing } = lifecycleConfig;

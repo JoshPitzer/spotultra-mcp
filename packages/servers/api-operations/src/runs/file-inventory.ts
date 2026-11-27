@@ -1,0 +1,59 @@
+import { RunStop } from "./run-errors.js";
+import { ApiOperationsError, catalogConfig, shared, type FileSet, type OperationInvoker } from "@spotultra/server-core";
+import type { PlanStep } from "../planning/index.js";
+import { runsConfig } from "./config.js";
+import type { FileRun, RunItem, RunState } from "./types.js";
+
+const { codes, limits, texts } = runsConfig;
+const stops = codes.stop_reasons;
+const phases = codes.phases;
+const effects = catalogConfig.effects;
+
+export function fileStage(run: RunState, invoker: OperationInvoker, named: FileSet): FileRun {
+  return run.fileRun ??= {
+    phase: phases.inventory, inventory: { scan: invoker.files(named), found: new Map() },
+    cursor: 0, batchEnd: 0, onceDone: false, nextWriteAt: 0, digest: "", totalBytes: 0,
+    reviewed: [], approved: new Map(), requestCounts: new Map(), fileSample: [], fileSampleBytes: 0,
+  };
+}
+
+export async function inventoryFiles(run: RunState, files: FileRun, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
+  const inventory = files.inventory!;
+  for (;;) {
+    checkBudget();
+    const next = await inventory.scan.next().catch((error: unknown) => {
+      throw new RunStop(stops.files_unavailable, error instanceof ApiOperationsError ? error.message : texts.files_unavailable);
+    });
+    if (next.done) break;
+    if (next.value !== undefined && !inventory.found.has(next.value.path)) inventory.found.set(next.value.path, next.value);
+  }
+  delete files.inventory;
+  const paths = [...inventory.found.keys()];
+  if ("folder" in named) paths.sort();
+  if (paths.length === 0 && goals.some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, texts.no_files);
+  const separator = shared.paths.separator;
+  const records = paths.map((path) => {
+    const at = path.lastIndexOf(separator);
+    return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes: inventory.found.get(path)!.bytes };
+  });
+  const read = { records, complete: true, first_page_only: false, pages: 0 };
+  run.selections.set(run.plan.set!.ref, { records, identities: paths, names: paths, read });
+  files.totalBytes = records.reduce((total, record) => total + record.bytes, 0);
+  run.items = records.map((record, index) => ({ index, name: record.path, record, identity: record.path, localFile: inventory.found.get(record.path)!, steps: new Map() }));
+  files.phase = phases.review;
+}
+
+export function batchEnd(items: readonly RunItem[], start: number, stepsPerItem: number): number {
+  const { work_bytes, file_overhead_bytes } = limits.file_batch;
+  const steps = Math.max(1, stepsPerItem);
+  let work = 0;
+  let end = start;
+  while (end < items.length) {
+    const item = items[end]!;
+    const bytes = (item.localFile!.bytes + Buffer.byteLength(item.name) + file_overhead_bytes) * steps;
+    if (end > start && work + bytes > work_bytes) break;
+    work += bytes;
+    end += 1;
+  }
+  return end;
+}

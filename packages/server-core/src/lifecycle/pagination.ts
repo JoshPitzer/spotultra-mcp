@@ -3,7 +3,7 @@ import type { PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
-import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
+import type { FailedRequest, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
 import { active, bytes, deletePath, failureCode, LifecycleError, outcomes, readPath, setPath } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 
