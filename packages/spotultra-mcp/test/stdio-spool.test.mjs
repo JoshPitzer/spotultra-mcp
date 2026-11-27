@@ -177,7 +177,7 @@ test("a long value outside the gateway's call arguments reaches the message as i
   const path = received[2].params.arguments.arguments.value;
   assert.equal(dirname(path), spool.folder);
   assert.equal(await readFile(path, "utf8"), long);
-  assert.equal(spool.characters(path), 100);
+  assert.equal(spool.facts(path)?.characters, 100);
   assert.deepEqual(await readdir(spool.folder), [path.slice(spool.folder.length + 1)]);
   await transport.close();
 });
@@ -202,7 +202,7 @@ test("a spooled string is written to a file only the user can read and is remove
   await written;
   await assert.rejects(stat(path));
   await sending;
-  assert.equal(spool.characters(path), undefined);
+  assert.equal(spool.facts(path), undefined);
   await transport.close();
   await assert.rejects(stat(spool.folder));
 });
