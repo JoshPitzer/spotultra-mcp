@@ -1,0 +1,25 @@
+{
+  "job_types": {
+    "Notebook": "RunNotebook"
+  },
+  "execution": {
+    "parameters": "parameters",
+    "value": "value",
+    "type": "type",
+    "parameter_type": "string"
+  },
+  "status_member": "status",
+  "id_member": "id",
+  "start_member": "startTimeUtc",
+  "pending_statuses": [
+    "NotStarted",
+    "InProgress"
+  ],
+  "completed_statuses": [
+    "Completed",
+    "Deduped"
+  ],
+  "failure_member": "failureReason",
+  "failure_message_member": "message",
+  "utc_suffix": "Z"
+}

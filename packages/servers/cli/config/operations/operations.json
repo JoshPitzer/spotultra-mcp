@@ -390,6 +390,132 @@
           "include_nulls": "body:serializerSettings.includeNulls"
         }
       }
+    },
+    "create_lakehouse": {
+      "workspace": {
+        "id": "fabric/411",
+        "name": "Items_CreateLakehouse",
+        "path": "/v1/workspaces/{workspaceId}/lakehouses",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "display_name": "body:displayName"
+        }
+      }
+    },
+    "create_notebook": {
+      "workspace": {
+        "id": "fabric/509",
+        "name": "Items_CreateNotebook",
+        "path": "/v1/workspaces/{workspaceId}/notebooks",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "display_name": "body:displayName",
+          "format": "body:definition.format",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "update_notebook": {
+      "workspace": {
+        "id": "fabric/519",
+        "name": "Items_UpdateNotebookDefinition",
+        "path": "/v1/workspaces/{workspaceId}/notebooks/{notebookId}/updateDefinition",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:notebookId",
+          "format": "body:definition.format",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "run_job": {
+      "workspace": {
+        "id": "fabric/370",
+        "name": "JobScheduler_RunOnDemandItemJob",
+        "path": "/v1/workspaces/{workspaceId}/items/{itemId}/jobs/{jobType}/instances",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:itemId",
+          "job_type": "path:jobType",
+          "execution": "body:executionData"
+        }
+      }
+    },
+    "job_instances": {
+      "workspace": {
+        "id": "fabric/367",
+        "name": "JobScheduler_ListItemJobInstances",
+        "path": "/v1/workspaces/{workspaceId}/items/{itemId}/jobs/instances",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:itemId"
+        }
+      }
+    },
+    "job_instance": {
+      "workspace": {
+        "id": "fabric/368",
+        "name": "JobScheduler_GetItemJobInstance",
+        "path": "/v1/workspaces/{workspaceId}/items/{itemId}/jobs/instances/{jobInstanceId}",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:itemId",
+          "job": "path:jobInstanceId"
+        }
+      }
+    },
+    "upload_file": {
+      "workspace": {
+        "id": "onelake/15",
+        "name": "BlockBlob_Upload",
+        "path": "/{workspaceGUID}/{itemGUID}/{itemRelativePath}",
+        "slots": {
+          "workspace": "path:workspaceGUID",
+          "item": "path:itemGUID",
+          "path": "path:itemRelativePath",
+          "content": "body:$root"
+        }
+      }
+    },
+    "read_file": {
+      "workspace": {
+        "id": "onelake/43",
+        "name": "Path_Read",
+        "path": "/{workspaceGUID}/{itemGUID}/{itemRelativePath}",
+        "slots": {
+          "workspace": "path:workspaceGUID",
+          "item": "path:itemGUID",
+          "path": "path:itemRelativePath"
+        }
+      }
+    },
+    "create_shortcut": {
+      "workspace": {
+        "id": "fabric/378",
+        "name": "OneLakeShortcuts_CreateShortcut",
+        "path": "/v1/workspaces/{workspaceId}/items/{itemId}/shortcuts",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:itemId",
+          "conflict": "query:shortcutConflictPolicy",
+          "path": "body:path",
+          "name": "body:name",
+          "target": "body:target"
+        }
+      }
+    },
+    "read_shortcut": {
+      "workspace": {
+        "id": "fabric/381",
+        "name": "OneLakeShortcuts_GetShortcut",
+        "path": "/v1/workspaces/{workspaceId}/items/{itemId}/shortcuts/{shortcutPath}/{shortcutName}",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:itemId",
+          "path": "path:shortcutPath",
+          "name": "path:shortcutName"
+        }
+      }
     }
   },
   "deploy_types": {
@@ -400,6 +526,14 @@
     "Report": {
       "create": "create_report",
       "update": "update_report"
+    },
+    "Lakehouse": {
+      "create": "create_lakehouse"
+    },
+    "Notebook": {
+      "create": "create_notebook",
+      "update": "update_notebook",
+      "format": "ipynb"
     }
   },
   "schedules": {
@@ -468,7 +602,11 @@
     "full_tables": "full_tables",
     "clear": "clear",
     "queries": "queries",
-    "capacity": "capacity"
+    "capacity": "capacity",
+    "path": "path",
+    "name": "name",
+    "target": "target",
+    "parameters": "parameters"
   },
   "report_url_member": "webUrl",
   "item_id_member": "id",

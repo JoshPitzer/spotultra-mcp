@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import test from "node:test";
+import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+
+const workspace = guid(10);
+const lakehouse = guid(30);
+const notebook = guid(40);
+const job = guid(50);
+const connection = guid(60);
+
+function jobs(states, failure) {
+  let polls = 0;
+  return {
+    "fabric/370": () => json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${notebook}/jobs/instances/${job}`, "retry-after": "1" }),
+    "fabric/368": () => {
+      const status = states[Math.min(polls++, states.length - 1)];
+      return json(bodyOf("fabric/368", 200, { id: job, itemId: notebook, status, startTimeUtc: "2026-11-27T03:26:28.4561641", ...(status === "Failed" ? { failureReason: { message: failure } } : {}) }), 200, { "retry-after": "1" });
+    },
+  };
+}
+
+test("deploy_item creates a lakehouse without a definition and needs no payload", async (t) => {
+  const fake = tenant({ "fabric/411": () => json(bodyOf("fabric/411", 201, { id: lakehouse, displayName: "lh_profiling" }), 201) });
+  const subject = project();
+  const { call, settle } = await server(t, fake);
+  const args = { subject, workspace, type: "Lakehouse", display_name: "lh_profiling", step: 1 };
+  const done = await settle(await call("deploy_item", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { item_id: lakehouse, created: true });
+  assert.deepEqual(fake.of("fabric/411")[0].body, { displayName: "lh_profiling" });
+});
+
+test("deploy_item creates a notebook from its payload with the definition format its type names, and a lakehouse is never updated", async (t) => {
+  const fake = tenant({ "fabric/509": () => json(bodyOf("fabric/509", 201, { id: notebook, displayName: "nb_profiling" }), 201) });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectWork(data, subject), "payload", "notebook", "artifact.content.ipynb"), { nbformat: 4, cells: [] });
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, type: "Notebook", display_name: "nb_profiling", payload: "notebook", step: 1 };
+  const done = await settle(await call("deploy_item", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const sent = fake.of("fabric/509")[0].body;
+  assert.equal(sent.definition.format, "ipynb");
+  assert.deepEqual(sent.definition.parts.map((part) => [part.path, part.payloadType]), [["artifact.content.ipynb", "InlineBase64"]]);
+  const refused = await call("deploy_item", { subject, workspace, type: "Lakehouse", item: lakehouse, step: 2, run_id: done.run_id });
+  assert.equal(refused.error.code, errors.input_invalid.code);
+});
+
+test("run_item_job runs a notebook with string parameters, waits for the job to end and files the job instance", async (t) => {
+  const fake = tenant(jobs(["InProgress", "Completed"]));
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: notebook, type: "Notebook", parameters: { request_file: "abfss://w@onelake/l/Files/request.json" }, step: 1 };
+  const first = await call("run_item_job", args);
+  assert.equal(first.status_tool, "job_status");
+  const done = await settle(first, args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { status: "Completed", job });
+  const sent = fake.of("fabric/370")[0];
+  assert.equal(sent.path, `/v1/workspaces/${workspace}/items/${notebook}/jobs/RunNotebook/instances`);
+  assert.deepEqual(sent.body, { executionData: { parameters: { request_file: { value: "abfss://w@onelake/l/Files/request.json", type: "string" } } } });
+  const filed = await readJson(join(projectAnswers(data, subject), notebook, "jobs", "instance.json"));
+  assert.equal(filed.answer.status, "Completed");
+  assert.equal(done.handle.job, job);
+});
+
+test("run_item_job fails with the reason the service gives when the job fails", async (t) => {
+  const fake = tenant(jobs(["Failed"], "Spark session could not start"));
+  const subject = project();
+  const { call, settle } = await server(t, fake);
+  const args = { subject, workspace, item: notebook, type: "Notebook", parameters: {}, step: 1 };
+  const done = await settle(await call("run_item_job", args), args);
+  assert.equal(done.status, "failed");
+  assert.equal(done.error.code, errors.job_failed.code);
+  assert.match(done.error.message, /Failed: Spark session could not start/u);
+  assert.deepEqual(done.values, { status: "Failed", job });
+});
+
+test("write_onelake_file uploads the payload's one file to the lakehouse path and read_onelake_file files what is there", async (t) => {
+  const content = { run_id: "r1", sources: [{ name: "crm", path: "abfss://x" }] };
+  const fake = tenant({
+    "onelake/15": () => json(undefined, 201),
+    "onelake/43": () => json(content),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectWork(data, subject), "payload", "request", "request.json"), content);
+  const { call, settle } = await server(t, fake, data);
+  const write = { subject, workspace, item: lakehouse, path: "request.json", payload: "request", step: 1 };
+  const written = await settle(await call("write_onelake_file", write), write);
+  assert.equal(written.status, "completed", JSON.stringify(written));
+  assert.deepEqual(written.values, { path: "request.json" });
+  const upload = fake.of("onelake/15")[0];
+  assert.equal(upload.path, `/${workspace}/${lakehouse}/request.json`);
+  assert.deepEqual(upload.body, content);
+  const read = { subject, workspace, item: lakehouse, path: "request.json", step: 2, run_id: written.run_id };
+  const found = await settle(await call("read_onelake_file", read), read);
+  assert.equal(found.status, "completed", JSON.stringify(found));
+  const filed = await readJson(join(projectAnswers(data, subject), lakehouse, "files", "read.json"));
+  assert.deepEqual(filed.answer, content);
+});
+
+test("write_onelake_file refuses a payload folder that does not hold exactly one file", async (t) => {
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectWork(data, subject), "payload", "two", "a.json"), {});
+  await writeJson(join(projectWork(data, subject), "payload", "two", "b.json"), {});
+  const { call, settle } = await server(t, tenant({}), data);
+  const args = { subject, workspace, item: lakehouse, path: "request.json", payload: "two", step: 1 };
+  const done = await settle(await call("write_onelake_file", args), args);
+  assert.equal(done.status, "failed");
+  assert.equal(done.error.code, errors.payload_invalid.code);
+});
+
+test("create_shortcut sends the target's members and replaces a shortcut of the same name", async (t) => {
+  const fake = tenant({ "fabric/378": () => json(bodyOf("fabric/378", 201, { path: "Files/sources", name: connection }), 201) });
+  const subject = project();
+  const { call, settle } = await server(t, fake);
+  const target = { adlsGen2: { location: "https://account.dfs.core.windows.net", subpath: "/container/folder", connectionId: connection } };
+  const args = { subject, workspace, item: lakehouse, path: "Files/sources", name: connection, target, step: 1 };
+  const done = await settle(await call("create_shortcut", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  const sent = fake.of("fabric/378")[0];
+  assert.equal(sent.query.shortcutConflictPolicy, "CreateOrOverwrite");
+  assert.deepEqual(sent.body, { path: "Files/sources", name: connection, target });
+});
