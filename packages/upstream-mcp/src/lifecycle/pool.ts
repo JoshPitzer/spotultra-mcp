@@ -1,22 +1,13 @@
-import { Agent } from "undici";
-import { Client, ProtocolError, StreamableHTTPClientTransport, type StreamableHTTPClientTransportOptions } from "@modelcontextprotocol/client";
-import { GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
-import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer, type UpstreamTransportSettings } from "../transports/streamable-http/fetch.js";
+import { ProtocolError, type Client, type Transport } from "@modelcontextprotocol/client";
+import { GatewayError, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import { abortable, deadlineSignal, upstreamError } from "./abort.js";
 import { lifecycleConfig } from "./config.js";
 
 const { codes, messages, operations } = lifecycleConfig.errors;
-const insufficientScope = lifecycleConfig.pool.insufficient_scope as NonNullable<StreamableHTTPClientTransportOptions["onInsufficientScope"]>;
 
-export interface UpstreamProviderInput {
-  readonly identity: { readonly name: string; readonly version: string };
-  readonly credentials: CredentialProvider;
-  readonly authorize_private_request?: PrivateRequestAuthorizer;
-  readonly private_headers?: () => Readonly<Record<string, string>>;
-  readonly limits: UpstreamLimits;
-  readonly transport: UpstreamTransportSettings;
-  readonly allowed_origins: readonly string[];
-  readonly allowed_loopback_hosts: readonly string[];
+interface ConnectionFactory {
+  prepare(target: ResolvedUpstream): (lifetime: AbortSignal) => { client: Client; transport: Transport };
+  close(): Promise<void>;
 }
 
 interface Connection {
@@ -39,21 +30,17 @@ interface Connection {
 export class ConnectionPool {
   private readonly entries = new Map<string, Connection>();
   private readonly retiring = new Set<Promise<void>>();
-  private readonly allowedOrigins: ReadonlySet<string>;
-  private readonly allowedLoopbackHosts: ReadonlySet<string>;
   private active = 0;
   private closed = false;
   private cleanupFailures = 0;
   private closing: Promise<void> | undefined;
-  private readonly dispatcher: Agent;
+  private readonly factory: ConnectionFactory;
 
-  constructor(private readonly input: UpstreamProviderInput) {
-    if (!Object.values(input.limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
+  constructor(private readonly limits: UpstreamLimits, factory: () => ConnectionFactory) {
+    if (!Object.values(limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
       throw new GatewayError(codes.limits_invalid, messages.limits_invalid);
     }
-    this.dispatcher = new Agent({ headersTimeout: input.transport.no_time_limit, bodyTimeout: input.transport.no_time_limit });
-    this.allowedOrigins = new Set(input.allowed_origins);
-    this.allowedLoopbackHosts = new Set(input.allowed_loopback_hosts);
+    this.factory = factory();
   }
 
   private dispose(entry: Connection): Promise<void> {
@@ -63,7 +50,7 @@ export class ConnectionPool {
     entry.disposal = Promise.resolve().then(async () => {
       try {
         entry.lifetime.abort(entry.failure ?? new GatewayError(codes.closed, messages.closed_by_gateway));
-        await abortable(entry.client.close(), AbortSignal.timeout(this.input.limits.connect_timeout_ms));
+        await abortable(entry.client.close(), AbortSignal.timeout(this.limits.connect_timeout_ms));
       } catch {
         this.cleanupFailures += 1;
       }
@@ -97,21 +84,22 @@ export class ConnectionPool {
       return existing;
     }
     if (existing !== undefined) this.entries.delete(existing.key);
-    const endpoint = admittedEndpoint(target, this.allowedOrigins, this.allowedLoopbackHosts, this.input.transport.private_kind);
+    const create = this.factory.prepare(target);
     let previous = Promise.resolve();
-    if (this.entries.size >= this.input.limits.max_connections) {
+    if (this.entries.size >= this.limits.max_connections) {
       const idle = [...this.entries.values()].filter((entry) => entry.active === 0).sort((left, right) => left.last_used - right.last_used)[0];
       if (idle === undefined) {
         throw new GatewayError(codes.capacity_reached, messages.capacity_reached);
       }
       previous = this.retire(idle);
     }
-    const client = new Client(this.input.identity, { capabilities: {} });
+    const lifetime = new AbortController();
+    const { client, transport } = create(lifetime.signal);
     const entry: Connection = {
       key: target.connection_key,
       signature,
       client,
-      lifetime: new AbortController(),
+      lifetime,
       ready: Promise.resolve(),
       connected: false,
       active: 1,
@@ -119,20 +107,6 @@ export class ConnectionPool {
       closed: false,
       unhealthy: false,
     };
-    const transport = new StreamableHTTPClientTransport(endpoint, {
-      fetch: createUpstreamFetch({
-        target,
-        endpoint,
-        credentials: this.input.credentials,
-        ...(this.input.authorize_private_request === undefined ? {} : { authorize_private_request: this.input.authorize_private_request }),
-        ...(this.input.private_headers === undefined ? {} : { private_headers: this.input.private_headers }),
-        limits: this.input.limits,
-        transport: this.input.transport,
-        dispatcher: this.dispatcher,
-        lifetime: entry.lifetime.signal,
-      }),
-      onInsufficientScope: insufficientScope,
-    });
     client.onerror = (error) => {
       entry.transport_error = upstreamError(error, operations.transport);
     };
@@ -151,12 +125,12 @@ export class ConnectionPool {
     };
     this.entries.set(entry.key, entry);
     entry.ready = previous.then(async () => {
-      const signal = deadlineSignal(this.input.limits.connect_timeout_ms, entry.lifetime.signal);
+      const signal = deadlineSignal(this.limits.connect_timeout_ms, entry.lifetime.signal);
       signal.throwIfAborted();
       await abortable(client.connect(transport, {
         signal,
-        timeout: this.input.limits.connect_timeout_ms,
-        maxTotalTimeout: this.input.limits.connect_timeout_ms,
+        timeout: this.limits.connect_timeout_ms,
+        maxTotalTimeout: this.limits.connect_timeout_ms,
       }), signal);
       entry.connected = true;
       if (entry.closed) throw entry.failure ?? new GatewayError(codes.connection_closed, messages.closed_during_initialization);
@@ -173,7 +147,7 @@ export class ConnectionPool {
   async use<T>(target: ResolvedUpstream, signal: AbortSignal | undefined, operation: (client: Client, signal: AbortSignal) => Promise<T>): Promise<T> {
     if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
     if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
-    if (this.active >= this.input.limits.max_concurrent_requests) {
+    if (this.active >= this.limits.max_concurrent_requests) {
       throw new GatewayError(codes.busy, messages.busy);
     }
     this.active += 1;
@@ -204,7 +178,7 @@ export class ConnectionPool {
             void this.retire(entry);
           } else {
             const idleEntry = entry;
-            entry.idle_timer = setTimeout(() => { void this.retire(idleEntry); }, this.input.limits.idle_timeout_ms);
+            entry.idle_timer = setTimeout(() => { void this.retire(idleEntry); }, this.limits.idle_timeout_ms);
             entry.idle_timer.unref();
           }
         }
@@ -218,7 +192,7 @@ export class ConnectionPool {
     const entries = [...this.entries.values()];
     this.entries.clear();
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);
-    this.closing = Promise.all(disposals).then(() => this.dispatcher.close()).then(() => {
+    this.closing = Promise.all(disposals).then(() => this.factory.close()).then(() => {
       if (this.cleanupFailures > 0) {
         throw new GatewayError(codes.cleanup_failed, messages.cleanup_failed);
       }

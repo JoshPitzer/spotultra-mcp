@@ -1,8 +1,13 @@
-import { isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
+import { Client, isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
 import { contractsConfig, GatewayError, type JsonObject, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
-import { ConnectionPool, type UpstreamProviderInput } from "../lifecycle/pool.js";
+import { ConnectionPool } from "../lifecycle/pool.js";
+import { httpConnections, type HttpTransportInput } from "../transports/streamable-http/connections.js";
 import { withCallSignal } from "../transports/streamable-http/fetch.js";
 import { clientsConfig } from "./config.js";
+
+export interface UpstreamProviderInput extends HttpTransportInput {
+  readonly identity: { readonly name: string; readonly version: string };
+}
 
 const shared = contractsConfig.errors.codes;
 const { codes, messages } = clientsConfig.errors;
@@ -34,7 +39,16 @@ function descriptor(tool: Tool): UpstreamTool {
 }
 
 export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamProvider {
-  const pool = new ConnectionPool(input);
+  const pool = new ConnectionPool(input.limits, () => {
+    const http = httpConnections(input);
+    return {
+      prepare(target) {
+        const transport = http.prepare(target);
+        return (lifetime) => ({ transport: transport(lifetime), client: new Client(input.identity, { capabilities: {} }) });
+      },
+      close: http.close,
+    };
+  });
   return {
     async listTools(target, signal) {
       return pool.use(target, signal, async (client, operationSignal) => {
