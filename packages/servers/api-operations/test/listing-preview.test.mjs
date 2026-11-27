@@ -14,12 +14,13 @@ function listing(count, name = (index) => `${lakehouse}/Tables/table_${String(in
   return Array.from({ length: count }, (_, index) => ({ name: name(index), isDirectory: index % 3 === 0 ? "true" : "false", contentLength: "1024", lastModified: "Thu, 26 Nov 2026 00:00:00 GMT", etag: "0x0", owner: "owner", group: "group", permissions: "rwxr-x---" }));
 }
 
-async function read(t, paths, limits, selection = select) {
+async function read(t, paths, limits, selection = select, headers = continuation) {
   const requests = [];
-  const api = await corpusRuntime(t, async (url) => { requests.push(String(url)); return json({ paths }, 200, continuation); });
+  const api = await corpusRuntime(t, async (url) => { requests.push(String(url)); return json({ paths }, 200, headers); });
   const result = await operationHandlers.operation_call(api, { id, operation_sha256: api.catalog.entry(id).contract_sha256, input: { "path:workspaceGUID": workspace, "query:directory": `${lakehouse}/Tables`, "query:recursive": true }, ...(selection.length === 0 ? {} : { select: selection }), ...limits }, signal);
   assert.equal(result.code, undefined, JSON.stringify(result));
-  return { result, requests, api, bytes: Buffer.byteLength(JSON.stringify(result.response), "utf8"), returned: result.response.data.paths.length };
+  const preview = JSON.stringify(result.response);
+  return { result, requests, api, bytes: Buffer.byteLength(preview, "utf8"), characters: preview.length, returned: result.response.data.paths.length };
 }
 
 function selected(paths, count) {
@@ -27,11 +28,11 @@ function selected(paths, count) {
 }
 
 for (const [owner, count] of [["ERP", 1240], ["Financial", 881]]) {
-  test(`a ${owner}-sized listing with an explicit selection fits max_items and max_bytes on the first read, with the whole listing saved`, async (t) => {
+  test(`a ${owner}-sized listing with an explicit selection returns, on one read, a preview (the reply's response member with its headers) within max_items and max_bytes, and saves the whole listing`, async (t) => {
     const paths = listing(count);
     const { result, requests, api, bytes, returned } = await read(t, paths, { max_items: 100, max_bytes: 1000 });
     assert.equal(requests.length, 1);
-    assert.ok(bytes <= 1000, `preview of ${bytes} bytes`);
+    assert.ok(bytes <= 1000, `response member of ${bytes} bytes`);
     assert.ok(returned > 0 && returned <= 100);
     assert.deepEqual(result.response.data.paths, selected(paths, returned));
     assert.deepEqual(result.items, { total: count, returned });
@@ -46,6 +47,7 @@ for (const [owner, count] of [["ERP", 1240], ["Financial", 881]]) {
 
 async function boundary(t, paths) {
   const sized = await read(t, paths, { max_items: 5, max_bytes: 32768 });
+  assert.deepEqual(sized.result.response.headers, continuation);
   const exact = await read(t, paths, { max_items: 100, max_bytes: sized.bytes });
   assert.equal(exact.returned, 5);
   assert.equal(exact.bytes, sized.bytes);
@@ -54,15 +56,16 @@ async function boundary(t, paths) {
   assert.ok(under.bytes < sized.bytes);
 }
 
-test("a preview whose entries fill max_bytes exactly keeps them, and one byte less keeps one entry fewer", async (t) => {
+test("a preview whose serialized response member, headers included, fills max_bytes exactly keeps its entries, and one byte less keeps one entry fewer", async (t) => {
   await boundary(t, listing(40));
 });
 
-test("multibyte names are counted in UTF-8 bytes at the boundary", async (t) => {
+test("multibyte names are counted in UTF-8 bytes, not characters, at the boundary", async (t) => {
   const paths = listing(40, (index) => `${lakehouse}/Tables/販売_ü_${index}/_delta_log/00000000000000000000.json`);
   await boundary(t, paths);
-  const { bytes } = await read(t, paths, { max_items: 100, max_bytes: 1000 });
+  const { bytes, characters, returned } = await read(t, paths, { max_items: 100, max_bytes: 1000 });
   assert.ok(bytes <= 1000);
+  assert.ok(returned > 0 && bytes > characters, `${bytes} bytes for ${characters} characters`);
 });
 
 test("a first entry larger than max_bytes gives an empty preview with returned 0 and the saved reference", async (t) => {
@@ -76,7 +79,7 @@ test("a first entry larger than max_bytes gives an empty preview with returned 0
   assert.equal(JSON.parse(await readFile(result.download.path, "utf8")).paths.length, 11);
 });
 
-test("the preview the caller receives, headers and wrapper included, stays within max_bytes on the default selection too", async (t) => {
+test("on the default selection too, the reply's response member, headers and wrapper included, stays within max_bytes", async (t) => {
   for (const maxBytes of [1000, 2048, 4096]) {
     const { result, requests, bytes, returned } = await read(t, listing(881), { max_items: 100, max_bytes: maxBytes }, []);
     assert.equal(requests.length, 1);
@@ -84,4 +87,22 @@ test("the preview the caller receives, headers and wrapper included, stays withi
     assert.deepEqual(result.items, { total: 881, returned });
     assert.deepEqual(result.response.headers, continuation);
   }
+});
+
+test("a header too long to fit beside even an empty preview is left out and named, and the read keeps its saved result", async (t) => {
+  const long = { "x-ms-continuation": "c".repeat(600) };
+  const paths = listing(30);
+  const { result, requests, api, bytes, returned } = await read(t, paths, { max_items: 100, max_bytes: 500 }, select, long);
+  assert.equal(requests.length, 1);
+  assert.ok(bytes <= 500, `response member of ${bytes} bytes`);
+  assert.equal(result.response.headers, undefined);
+  assert.deepEqual(result.response.headers_left_out, ["x-ms-continuation"]);
+  assert.equal(typeof result.response.headers_left_out_reason, "string");
+  assert.deepEqual(result.response.data.paths, selected(paths, returned));
+  assert.deepEqual(result.items, { total: 30, returned });
+  assert.match(result.result, /^[0-9a-f]{64}$/u);
+  assert.equal(JSON.parse(await readFile(result.download.path, "utf8")).paths.length, 30);
+  const saved = await operationHandlers.operation_result(api, { result: result.result, select, max_items: 1, max_bytes: 2048 }, signal);
+  assert.deepEqual(saved.response.headers, long);
+  assert.equal(requests.length, 1);
 });

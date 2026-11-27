@@ -11,5 +11,6 @@
   "absent_headers_named_for": [
     "accepted_untrackable",
     "accepted_with_reconciliation_read"
-  ]
+  ],
+  "headers_left_out": "These response headers did not fit max_bytes beside the preview, so they are left out of it. The saved result keeps them: call operation_result with this reply's result handle and a larger max_bytes to read them."
 }
