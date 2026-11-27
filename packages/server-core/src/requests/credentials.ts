@@ -6,7 +6,7 @@ import { pattern } from "../shared/pattern.js";
 import { ARRAY_SUFFIX, LOCATIONS, LOCATION_SEPARATOR, MEMBER_SEPARATOR, address, arrayPart, indexPrefix } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
-import { RequestCompositionError, type HeldContent, type RequestViolation, type SensitiveInputBindings, type StandIn } from "./types.js";
+import { RequestCompositionError, type RequestViolation, type SensitiveInputBindings, type StandIn } from "./types.js";
 
 const errors = requestsConfig.errors;
 const secrets = requestsConfig.secrets;
@@ -103,23 +103,21 @@ export function secretFreeCredential(value: unknown, maxBytes: number): boolean 
   });
 }
 
-export function heldContent(standIns: ReadonlyMap<string, StandIn> | undefined): HeldContent {
-  return (value) => {
-    const standIn = typeof value === "string" ? standIns?.get(value) : undefined;
-    return standIn === undefined ? value : standIn.text();
-  };
+function heldContent(value: unknown, standIns: ReadonlyMap<string, StandIn> | undefined): unknown {
+  const standIn = typeof value === "string" ? standIns?.get(value) : undefined;
+  return standIn === undefined ? value : standIn.text();
 }
 
 function unavailable(path: string): RequestViolation {
   return { key: path, path: path.slice(path.indexOf(LOCATION_SEPARATOR) + LOCATION_SEPARATOR.length), code: requestsConfig.violations.codes.spooled_unavailable };
 }
 
-export function validateCredentialInputs(contract: LoadedOperationContract, values: Record<string, unknown>, content: HeldContent): void {
+export function validateCredentialInputs(contract: LoadedOperationContract, values: Record<string, unknown>, standIns?: ReadonlyMap<string, StandIn>): void {
   const unsupported = contract.unsupportedCredentialInputs ?? [];
   if (unsupported.some((entry) => entry.required || pathValues(values, entry.path).length > 0)) throw new RequestCompositionError(errors.sensitive_input_unsupported);
   for (const path of contract.conditionalCredentialInputPaths ?? []) {
     for (const given of pathValues(values, path)) {
-      const value = content(given);
+      const value = heldContent(given, standIns);
       if (value === undefined) throw new RequestCompositionError(errors.compose_refused, [unavailable(path)], requestsConfig.spooled.unavailable);
       if (typeof value !== "string" || value !== value.trim() || controlCharacters.test(value)) throw new RequestCompositionError(errors.sensitive_input_unsupported);
       try {
@@ -138,9 +136,9 @@ function uriCarriesSecret(value: unknown): boolean {
   } catch { return false; }
 }
 
-export function secretGiven(contract: LoadedOperationContract, values: object, content: HeldContent = (value) => value): RequestViolation | undefined {
+export function secretGiven(contract: LoadedOperationContract, values: object, standIns?: ReadonlyMap<string, StandIn>): RequestViolation | undefined {
   const withheld = (contract.unsupportedCredentialInputs ?? []).map((entry) => entry.path).filter((path) => pathValues(values, path).length > 0);
-  const conditional = (contract.conditionalCredentialInputPaths ?? []).filter((path) => pathValues(values, path).flat().map(content).some(uriCarriesSecret));
+  const conditional = (contract.conditionalCredentialInputPaths ?? []).filter((path) => pathValues(values, path).flat().map((value) => heldContent(value, standIns)).some(uriCarriesSecret));
   const key = [...withheld, ...conditional][0];
   return key === undefined ? undefined : { key, path: key.slice(key.indexOf(LOCATION_SEPARATOR) + LOCATION_SEPARATOR.length), code: requestsConfig.violations.codes.secret_refused };
 }
@@ -175,8 +173,8 @@ export function secretInputMark(when: string): JsonObject {
   return { [reply.secret_input]: { [reply.when]: when, [reply.says]: inputs.marked.join(reply.secret_inputs) } };
 }
 
-export function refuseSecrets(contract: LoadedOperationContract, values: object, content: HeldContent): void {
-  const found = secretGiven(contract, values, content);
+export function refuseSecrets(contract: LoadedOperationContract, values: object, standIns?: ReadonlyMap<string, StandIn>): void {
+  const found = secretGiven(contract, values, standIns);
   if (found === undefined) return;
   const [before, between, after] = secrets.refused_message;
   throw new RequestCompositionError(errors.sensitive_input_unsupported, [found], [before, found.key, between, secrets.refused, after].join(""), secretGuidance());

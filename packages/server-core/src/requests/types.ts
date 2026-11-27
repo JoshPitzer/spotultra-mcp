@@ -43,8 +43,6 @@ export interface StandIn {
   text(): string | undefined;
 }
 
-export type HeldContent = (value: unknown) => unknown;
-
 export interface RequestLimits {
   readonly max_value_nodes: number;
   readonly max_value_depth: number;

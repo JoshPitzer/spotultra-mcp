@@ -1,4 +1,8 @@
 {
+  "spooled_missing": {
+    "code": "file_reference_invalid",
+    "message": "Content given in the call was set aside on disk while it arrived, and it is no longer there: the call that carried it ended or was cancelled, or it was already used by a composed request. Give the content again in a new call."
+  },
   "bindings_invalid": {
     "code": "credential_bindings_invalid",
     "message": "A credential binding must reference a named environment value and an encoding."
@@ -31,9 +35,5 @@
   "folder_missing": {
     "code": "file_reference_invalid",
     "message": "The folder does not exist in the folder for files to send, or is not a folder. Give its path inside that folder; spotultra_status shows the folder under files_to_send."
-  },
-  "spooled_missing": {
-    "code": "file_reference_invalid",
-    "message": "Content given in the call was set aside on disk while it arrived, and it is no longer there: the call that carried it ended or was cancelled, or it was already used by a composed request. Give the content again in a new call."
   }
 }

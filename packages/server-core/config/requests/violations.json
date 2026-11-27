@@ -3,14 +3,14 @@
     "wrong_type": "wrong_type",
     "value_not_permitted": "value_not_permitted",
     "constraint_violated": "constraint_violated",
+    "spooled_unavailable": "spooled_check_unavailable",
     "missing_required": "missing_required",
     "unknown_member": "unknown_member",
     "malformed_value": "malformed_value",
     "credential_refused": "credential_refused",
     "secret_refused": "secret_refused",
     "sql_token_condition": "sql_token_condition",
-    "sql_token_placeholder": "sql_token_placeholder",
-    "spooled_unavailable": "spooled_check_unavailable"
+    "sql_token_placeholder": "sql_token_placeholder"
   },
   "bounds": {
     "not_values": "not_values",
