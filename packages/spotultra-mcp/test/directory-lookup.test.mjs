@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { cliEnvironment } from "./corpus-fixture.mjs";
 import { signInSettings } from "../dist/configuration/sign-in.js";
-import { lookupKinds, permissionApis, permissionValues } from "../dist/instructions/permissions.js";
+import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
+import { permissionValues } from "../dist/instructions/permissions.js";
 import { directoryLookup, lookupScopes } from "../dist/onboarding/state.js";
 
 const run = promisify(execFile);

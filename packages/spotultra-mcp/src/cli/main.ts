@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-import type { JsonObject } from "@spotultra/gateway-core";
+import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
 import { parseArguments } from "./arguments.js";
 import { cliConfig } from "./config.js";
 import { fill } from "../configuration/text.js";
 import { corpusInspector, createApplication, createLocalAuthentication } from "../composition/application.js";
 import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
+import { UnknownLookupKind } from "../configuration/permissions.js";
+import { loadSetupGuidance } from "../instructions/setup.js";
 import { programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
 import { recordTenant } from "../data/tenant.js";
-import { loadConfiguration, loadRuntimeSettings, loadSetupGuidance, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { loadConfiguration, loadRuntimeSettings, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { statusReport } from "../onboarding/state.js";
 import { errorResult } from "../server/create-server.js";
 import { serverConfig } from "../server/config.js";
@@ -22,7 +24,7 @@ const corpusStates = dataConfig.corpus.states;
 let loginCommand = false;
 try {
   const { settings } = await loadRuntimeSettings(import.meta.url);
-  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli);
+  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, settings.directory_lookup);
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
@@ -84,7 +86,7 @@ try {
     }
   }
 } catch (error) {
-  process.stderr.write(`${JSON.stringify(errorResult(error))}${lineEnd}`);
+  process.stderr.write(`${JSON.stringify(errorResult(error instanceof UnknownLookupKind ? new GatewayError(cliConfig.errors.argument_invalid, error.message) : error))}${lineEnd}`);
   process.exitCode = 1;
   if (loginCommand) process.exit(1);
 }

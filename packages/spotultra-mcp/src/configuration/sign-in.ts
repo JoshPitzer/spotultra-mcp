@@ -1,6 +1,6 @@
 import type { AuthenticationSettings } from "@spotultra/authentication";
 import { GatewayError } from "@spotultra/gateway-core";
-import type { PermissionApi } from "../instructions/permissions.js";
+import type { PermissionApi } from "./permissions.js";
 import { configurationConfig } from "./config.js";
 import { fill } from "./text.js";
 import type { RuntimeSettings, SignInSettings } from "./types.js";

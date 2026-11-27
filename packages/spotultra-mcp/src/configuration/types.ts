@@ -218,7 +218,7 @@ export interface ConfigurationOptions {
   readonly tenant_id?: string;
   readonly client_id?: string;
   readonly auth_mode?: string;
-  readonly directory_lookup?: string;
+  readonly directory_lookup?: readonly string[];
 }
 
 export interface ApplicationConfiguration {

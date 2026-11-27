@@ -1,4 +1,3 @@
 {
-  "topic_unknown": "instruction_topic_unknown",
-  "permissions_invalid": { "code": "package_invalid", "message": "The setup permissions file is not valid." }
+  "topic_unknown": "instruction_topic_unknown"
 }
