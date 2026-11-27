@@ -906,6 +906,6 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: worded(run, run.stop.detail), ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
     ...(result === undefined ? {} : { result }),
     ...(run.notes.length ? { notes: [...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
-    ...(run.plan.follow_ups.length ? { follow_ups: json(run.plan.follow_ups) } : {}),
+    ...(run.plan.follow_ups.length ? { follow_ups: json(run.plan.follow_ups.map((entry) => ({ ...entry, [texts.follow_up_reads.member]: texts.follow_up_reads.text }))) } : {}),
   };
 }
