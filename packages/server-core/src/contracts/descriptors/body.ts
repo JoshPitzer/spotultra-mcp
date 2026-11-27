@@ -8,7 +8,7 @@ import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireBoolean, requireClosedKeys } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
-import { contractsConfig } from "../config.js";
+import { descriptorsConfig } from "./config.js";
 
 export function loadRequestBodySection(
   obj: object,
@@ -40,9 +40,9 @@ export function loadRequestBodySection(
     }
     const members = loadRequestMemberArray(
       membersRaw.value,
-      contractsConfig.bounds.depth.root_members,
+      descriptorsConfig.bounds.depth.root_members,
       budget,
-      root.sensitivity?.when === contractsConfig.grammar.sensitivity.when.always,
+      root.sensitivity?.when === descriptorsConfig.grammar.sensitivity.when.always,
     );
     if (readOwnDataValue(obj, KEYS.inline_binary).present || readOwnDataValue(obj, KEYS.inline_multipart_file).present) {
       fail();

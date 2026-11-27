@@ -3,11 +3,11 @@ import type { OperationMethod, PaginationDeclaration } from "../model/types.js";
 import { fail } from "../validation/errors.js";
 import { ARRAY_SUFFIX } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { lifecycleConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
 import { optionalString, requireClosedKeys, requireString } from "../validation/json.js";
 
-const PAGINATION = contractsConfig.grammar.pagination;
+const PAGINATION = lifecycleConfig.grammar.pagination;
 
 const METHODS = shared.http.methods;
 

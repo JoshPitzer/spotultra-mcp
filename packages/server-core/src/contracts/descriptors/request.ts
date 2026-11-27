@@ -1,6 +1,6 @@
 import { readRequestDescriptorType, requestMetadata, validateDescriptorMetadata } from "./metadata.js";
 import { loadSensitivity } from "./sensitivity.js";
-import { contractsConfig } from "../config.js";
+import { descriptorsConfig } from "./config.js";
 import type { RequestDescriptor, RequestMember, RequestSection } from "../model/types.js";
 import { CLOSED_KEYS, KEYS, TYPES } from "../schema/vocabulary.js";
 import { loadCredentialInput } from "../transport/inline.js";
@@ -11,7 +11,7 @@ import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireBoolean, 
 import { registerMemberName, validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
-const { sensitivity: SENSITIVITY } = contractsConfig.grammar;
+const { sensitivity: SENSITIVITY } = descriptorsConfig.grammar;
 
 export function loadRequestDescriptorNode(
   obj: object,
@@ -81,7 +81,7 @@ function loadDiscriminatedScalarMember(rawMember: object, depth: number, budget:
   consumeNode(budget, depth);
   const name = requireString(rawMember, KEYS.name);
   validateName(name);
-  if (name.includes(contractsConfig.syntax.request_member_forbidden_character)) {
+  if (name.includes(descriptorsConfig.syntax.request_member_forbidden_character)) {
     fail();
   }
   registerMemberName(name, seenNames, seenPrefixes);
@@ -111,7 +111,7 @@ export function loadRequestMemberArray(
     validateDescriptorMetadata(rawMember);
     const name = requireString(rawMember, KEYS.name);
     validateName(name);
-    if (name.includes(contractsConfig.syntax.request_member_forbidden_character)) {
+    if (name.includes(descriptorsConfig.syntax.request_member_forbidden_character)) {
       fail();
     }
     registerMemberName(name, seenNames, seenPrefixes);

@@ -1,74 +1,15 @@
+import { loadBindings, readIdentityReference, slotPath } from "../controls/bindings.js";
 import { requireSafeControlPath } from "../controls/paths.js";
-import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, SlotBinding, TerminalContinuation } from "../model/types.js";
-import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR, LOCATIONS, RESPONSE_HEADER_PREFIX } from "../../shared/addresses.js";
+import type { JsonScalar, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, TerminalContinuation } from "../model/types.js";
+import { LOCATIONS, RESPONSE_HEADER_PREFIX } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { lifecycleConfig } from "./config.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
-const { dispositions: DISPOSITIONS, location_target_kind: LOCATION_TARGET_KIND, location_target_origins: LOCATION_TARGET_ORIGINS } = contractsConfig.grammar;
-
-export function loadIdentityReference(obj: object): OperationIdentityReference {
-  requireClosedKeys(obj, CLOSED_KEYS.identity_reference);
-  const plane = requireString(obj, KEYS.plane);
-  const spotultraId = requireString(obj, KEYS.spotultra_id);
-  if (!PATTERNS.plane.test(plane) || !PATTERNS.spotultra_id.test(spotultraId)) {
-    fail();
-  }
-  return Object.freeze({ plane, spotultraId });
-}
-
-export function readIdentityReference(obj: object): OperationIdentityReference {
-  return loadIdentityReference(Object.assign(Object.create(null), {
-    [KEYS.plane]: readOwnDataValue(obj, KEYS.plane).value,
-    [KEYS.spotultra_id]: readOwnDataValue(obj, KEYS.spotultra_id).value,
-  }) as object);
-}
-
-function slotPath(address: string): string {
-  return address.slice(address.indexOf(LOCATION_SEPARATOR) + 1);
-}
-
-export function loadBindings(value: unknown, locationSource: boolean, responseSource = false): readonly SlotBinding[] {
-  if (!isPlainJsonArray(value, bounds().maxBindings) || value.length === 0) {
-    fail();
-  }
-  const result: SlotBinding[] = [];
-  const seenFrom = new Set<string>();
-  const seenTo = new Set<string>();
-  for (const raw of value) {
-    if (!isPlainJsonObject(raw)) {
-      fail();
-    }
-    requireClosedKeys(raw, CLOSED_KEYS.binding);
-    const from = requireString(raw, KEYS.from);
-    const to = requireString(raw, KEYS.to);
-    if (!PATTERNS.slot_address.test(to)) {
-      fail();
-    }
-    requireSafeControlPath(slotPath(to));
-    if (locationSource && PATTERNS.location_binding_source.test(from)) {
-      const slot = from.slice(LOCATION_BINDING_PREFIX.length);
-      if (slot !== to || !PATTERNS.safe_name_segment.test(slotPath(slot))) {
-        fail();
-      }
-    } else {
-      if (!PATTERNS.slot_address.test(from) && !(responseSource && PATTERNS.response_binding_source.test(from))) {
-        fail();
-      }
-      requireSafeControlPath(slotPath(from));
-    }
-    if (seenFrom.has(from) || seenTo.has(to)) {
-      fail();
-    }
-    seenFrom.add(from);
-    seenTo.add(to);
-    result.push(Object.freeze({ from, to }));
-  }
-  return Object.freeze(result);
-}
+const { dispositions: DISPOSITIONS, location_target_kind: LOCATION_TARGET_KIND, location_target_origins: LOCATION_TARGET_ORIGINS } = lifecycleConfig.grammar;
 
 export function loadReconciliationResult(value: unknown): ReconciliationResult {
   if (!isPlainJsonObject(value)) {fail();}
@@ -152,7 +93,7 @@ export function loadReconciliationCompletion(value: unknown): ReconciliationComp
 
 export function canonicalControlJson(value: unknown): string {
   if (value === null || typeof value !== "object") {return JSON.stringify(value);}
-  const syntax = contractsConfig.syntax.json;
+  const syntax = lifecycleConfig.syntax.json;
   if (Array.isArray(value)) {return `${syntax.array_open}${value.map((entry) => canonicalControlJson(entry)).join(syntax.value_separator)}${syntax.array_close}`;}
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record).sort(compareUtf8);

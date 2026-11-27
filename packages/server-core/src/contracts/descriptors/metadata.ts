@@ -1,13 +1,13 @@
-import { scalarMatches } from "../controls/discriminators.js";
+import { scalarMatches } from "../schema/scalar.js";
 import type { DescriptorType, JsonScalar, RequestDescriptor, RequestDescriptorType, ResponseDescriptor, ScalarCoercion, ScalarType } from "../model/types.js";
-import { contractsConfig } from "../config.js";
+import { descriptorsConfig } from "./config.js";
 import { CLOSED_KEYS, DESCRIPTOR_TYPES, KEYS, REQUEST_DESCRIPTOR_TYPES, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isFiniteNumber, isJsonScalar, isNonblankString, isNonnegativeInteger, isPlainJsonArray, optionalString, readOwnDataValue, utf8Bytes } from "../validation/json.js";
 import { validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
-const COERCED_TYPES: Readonly<Record<ScalarCoercion, string>> = contractsConfig.grammar.coercions;
+const COERCED_TYPES: Readonly<Record<ScalarCoercion, string>> = descriptorsConfig.grammar.coercions;
 
 export function validateDescriptorMetadata(obj: object): void {
   const enumRef = readOwnDataValue(obj, KEYS.enum_ref);

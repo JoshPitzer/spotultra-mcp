@@ -1,12 +1,12 @@
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { validationConfig } from "./config.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, memberPath } from "../../shared/addresses.js";
 import { PATTERNS } from "../schema/vocabulary.js";
 import { CHECKS, fail } from "./errors.js";
 import { utf8Bytes } from "./json.js";
 import { bounds } from "./options.js";
 
-const OPERATION_PATH = contractsConfig.syntax.operation_path;
+const OPERATION_PATH = validationConfig.syntax.operation_path;
 
 export function validateOperationPath(path: string): void {
   if (!path.startsWith(shared.paths.separator) || utf8Bytes(path) > bounds().maxPathBytes) {

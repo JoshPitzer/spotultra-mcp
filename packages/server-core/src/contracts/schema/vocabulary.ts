@@ -1,14 +1,14 @@
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
-import { contractsConfig } from "../config.js";
+import { schemaConfig } from "./config.js";
 
-const { grammar, patterns } = contractsConfig;
+const { grammar, patterns } = schemaConfig;
 
 function mapEntries<T extends object, R>(source: T, build: (value: T[keyof T]) => R): Record<keyof T, R> {
   return Object.fromEntries(Object.entries(source).map(([name, value]) => [name, build(value as T[keyof T])])) as Record<keyof T, R>;
 }
 
-export const KEYS = contractsConfig.keys;
+export const KEYS = schemaConfig.keys;
 
 export const TYPES = shared.contract.member_types;
 

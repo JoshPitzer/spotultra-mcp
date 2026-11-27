@@ -1,6 +1,6 @@
 import type { RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { requireBoundedByteCap } from "./inline.js";
 import { fail } from "../validation/errors.js";
@@ -58,7 +58,7 @@ export function loadPrivateMultipartFile(
     !required || !effectiveWrite || additionalPropertiesAllowed
     || root.type !== TYPES.object
     || members.some((member) => member.required)
-    || requireString(raw, KEYS.field_name) !== contractsConfig.grammar.multipart_part_name
+    || requireString(raw, KEYS.field_name) !== transportConfig.grammar.multipart_part_name
   ) {
     fail();
   }
@@ -74,7 +74,7 @@ export function loadPrivateMultipartFile(
   const allowedMediaTypes = readSortedUniqueStrings(raw, KEYS.allowed_media_types, bounds().maxPrivateMediaTypes, isPrivateArtifactMediaType);
   if (allowedMediaTypes.length === 0) {fail();}
   return Object.freeze({
-    fieldName: contractsConfig.grammar.multipart_part_name as "file",
+    fieldName: transportConfig.grammar.multipart_part_name as "file",
     maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, bounds().maxPrivateArtifactBytes),
     allowedFilenames,
     allowedExtensions,

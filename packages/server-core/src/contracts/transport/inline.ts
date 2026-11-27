@@ -1,7 +1,7 @@
 import type { CredentialSensitivity, JsonScalar, RequestBodySection, RequestDescriptor, RequestDescriptorType, RequestMember, SqlTokenDeclaration, SqlTokenSet } from "../model/types.js";
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
-import { contractsConfig } from "../config.js";
+import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
@@ -10,8 +10,8 @@ import { bounds } from "../validation/options.js";
 const OCTET_STREAM = shared.http.media_types.octet_stream;
 const BASE64 = shared.text.base64;
 const SAFE_FILENAME = pattern(shared.patterns.safe_filename);
-const PART_NAME = contractsConfig.grammar.multipart_part_name;
-const { credential_modes: MODES, sensitivity: SENSITIVITY, sql_token_encodings: ENCODINGS } = contractsConfig.grammar;
+const PART_NAME = transportConfig.grammar.multipart_part_name;
+const { credential_modes: MODES, sensitivity: SENSITIVITY, sql_token_encodings: ENCODINGS } = transportConfig.grammar;
 
 export function requireBoundedByteCap(obj: object, key: string, ceiling: number): number {
   const { present, value } = readOwnDataValue(obj, key);
@@ -70,7 +70,7 @@ export function loadInlineMultipartFile(
   ) {
     fail();
   }
-  const suffixPrefix = contractsConfig.syntax.filename.suffix_prefix;
+  const suffixPrefix = transportConfig.syntax.filename.suffix_prefix;
   const policyRaw = readOwnDataValue(raw, KEYS.filename_policy);
   if (!policyRaw.present || !isPlainJsonObject(policyRaw.value)) {fail();}
   requireClosedKeys(policyRaw.value, CLOSED_KEYS.filename_policy);
@@ -130,7 +130,7 @@ function sets(raw: object): readonly SqlTokenSet[] {
 }
 
 function templateTokens(value: unknown): number {
-  if (value === contractsConfig.grammar.sql_token_template_token) return 1;
+  if (value === transportConfig.grammar.sql_token_template_token) return 1;
   if (Array.isArray(value)) return value.reduce((total: number, entry) => total + templateTokens(entry), 0);
   if (isPlainJsonObject(value)) return Object.values(value).reduce((total: number, entry) => total + templateTokens(entry), 0);
   return 0;

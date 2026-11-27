@@ -1,3 +1,4 @@
+import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { DiscriminatorDefinition, JsonScalar, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
 import type { ProjectionContext, ProjectionLimits } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
@@ -140,13 +141,6 @@ export function branchMemberValue(rawResponse: unknown, context: DiscriminatorCo
   return readResponseMemberValue(rawResponse, memberPath);
 }
 
-export function discriminatorValueMatches(descriptor: ResponseMember, value: unknown): boolean {
-  return descriptor.type === memberTypes.string ? typeof value === "string"
-    : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
-    : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
-    : descriptor.type === memberTypes.boolean && typeof value === "boolean";
-}
-
 export function validateResponseDiscriminators(
   rawResponse: unknown,
   root: ResponseDescriptor,
@@ -183,7 +177,7 @@ export function validateResponseDiscriminators(
         }
         continue;
       }
-      if (!discriminatorValueMatches(descriptor, context.value)) {
+      if (!scalarMatches(descriptor.type, context.value)) {
         throw new ContractViolation();
       }
       const branch = definition.branches.find((candidate) => candidate.value === context.value);

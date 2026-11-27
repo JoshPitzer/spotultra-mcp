@@ -1,15 +1,15 @@
 import { requireSafeControlPath } from "./paths.js";
-import { loadBindings, readIdentityReference } from "../lifecycle/reconciliation.js";
+import { loadBindings, readIdentityReference } from "./bindings.js";
 import type { EtagConcurrencyPolicy, OperationMethod, Plane } from "../model/types.js";
 import { LOCATIONS } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { controlsConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString, utf8Bytes } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
-const CONCURRENCY = contractsConfig.grammar.concurrency;
+const CONCURRENCY = controlsConfig.grammar.concurrency;
 
 export function loadConcurrency(obj: object, contractPlane: Plane, contractId: string, method: OperationMethod): EtagConcurrencyPolicy {
   requireClosedKeys(obj, CLOSED_KEYS.concurrency);

@@ -1,10 +1,10 @@
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { LOCATIONS, RESPONSE_ROOT, RESPONSE_ROOT_ITEMS, address, arrayItems, memberPath } from "../../shared/addresses.js";
 import { SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
-import { contractsConfig } from "../config.js";
+import { responseConfig } from "./config.js";
 import { fail } from "../validation/errors.js";
 
-const ALWAYS = contractsConfig.grammar.sensitivity.when.always;
+const ALWAYS = responseConfig.grammar.sensitivity.when.always;
 
 export function isScalarLeaf(descriptor: ResponseDescriptor | ResponseMember): boolean {
   return SCALAR_TYPES.has(descriptor.type) && !descriptor.binaryFormat;

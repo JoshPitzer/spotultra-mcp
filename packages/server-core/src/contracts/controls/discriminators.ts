@@ -1,6 +1,7 @@
+import { scalarMatches } from "../schema/scalar.js";
 import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves } from "./paths.js";
 import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
-import { contractsConfig } from "../config.js";
+import { controlsConfig } from "./config.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { consumeNode } from "../validation/budget.js";
@@ -9,9 +10,9 @@ import { CHECKS, fail } from "../validation/errors.js";
 import { isJsonScalar, isNonblankString, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
-const MINIMUM_BRANCHES = contractsConfig.bounds.minimum_branches;
+const MINIMUM_BRANCHES = controlsConfig.bounds.minimum_branches;
 
-const { ownership: OWNERSHIP, required_wrapper_when: WRAPPER_WHEN, member_group_choose: GROUP_CHOOSE } = contractsConfig.grammar;
+const { ownership: OWNERSHIP, required_wrapper_when: WRAPPER_WHEN, member_group_choose: GROUP_CHOOSE } = controlsConfig.grammar;
 
 function contextEncloses(outer: string, inner: string): boolean {
   return outer.length === 0 || outer === inner || inner.startsWith(memberPrefix(outer));
@@ -108,7 +109,7 @@ export function loadDiscriminators(
             fail();
           }
           requireClosedKeys(rawMapping, CLOSED_KEYS.member_type);
-          consumeNode(budget, contractsConfig.bounds.depth.discriminator_member_types);
+          consumeNode(budget, controlsConfig.bounds.depth.discriminator_member_types);
           const mappingPath = requireSafeControlPath(requireString(rawMapping, KEYS.path));
           const mappingType = requireString(rawMapping, KEYS.type);
           if (!SCALAR_TYPES.has(mappingType) || mappedPaths.has(mappingPath) || !members.includes(mappingPath)) {
@@ -184,7 +185,7 @@ export function loadMemberGroups(value: unknown): readonly MemberGroup[] {
       fail(CHECKS.member_group_key_unknown, unknown);
     }
     const membersRaw = readOwnDataValue(raw, KEYS.members);
-    if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || membersRaw.value.length < contractsConfig.bounds.minimum_group_members) {
+    if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || membersRaw.value.length < controlsConfig.bounds.minimum_group_members) {
       fail(CHECKS.member_group_members_too_few, KEYS.members);
     }
     const members = membersRaw.value.map((member) => requireSafeControlPath(member));
@@ -199,13 +200,6 @@ export function loadMemberGroups(value: unknown): readonly MemberGroup[] {
     result.push(Object.freeze({ members: Object.freeze(members), choose: choose.value as MemberGroup["choose"] }));
   }
   return Object.freeze(result);
-}
-
-export function scalarMatches(type: string, value: JsonScalar): boolean {
-  return type === TYPES.string ? typeof value === "string"
-    : type === TYPES.integer ? typeof value === "number" && Number.isSafeInteger(value)
-    : type === TYPES.number ? typeof value === "number" && Number.isFinite(value)
-    : type === TYPES.boolean && typeof value === "boolean";
 }
 
 interface ScalarShape {
@@ -282,7 +276,7 @@ export function validateDiscriminatedScalars(
         fail();
       }
     }
-    if (concreteTypes.size < contractsConfig.bounds.minimum_discriminated_scalar_types) {
+    if (concreteTypes.size < controlsConfig.bounds.minimum_discriminated_scalar_types) {
       fail();
     }
   }
