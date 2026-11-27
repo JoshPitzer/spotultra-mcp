@@ -37,9 +37,10 @@ async function fixture(t, refusals) {
   await cp(join(corpusRoot, "value-source-rules.json"), join(root, "value-source-rules.json"));
   await writeFile(join(root, "index.json"), JSON.stringify({ ids }));
   await writeFile(join(root, "routing-index.json"), JSON.stringify({ entries: [] }));
-  if (refusals !== undefined) {
-    const path = join(root, "fabric/679", files[1]);
-    await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, "utf8")), service_refusals: refusals }));
+  for (const id of operations) {
+    const path = join(root, id, files[1]);
+    const { service_refusals: _published, ...source } = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(path, JSON.stringify(id === "fabric/679" && refusals !== undefined ? { ...source, service_refusals: refusals } : source));
   }
   const sent = [];
   const runtime = await createApiOperationsRuntime({
