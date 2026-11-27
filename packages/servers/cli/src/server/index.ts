@@ -1,7 +1,7 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
 import { operationsConfig } from "../operations/config.js";
-import { outcomesConfig } from "../outcomes/config.js";
+import { workConfig } from "../work/config.js";
 import type { Entry } from "../outcomes/store.js";
 import { createCliRuntime, type CliRuntime } from "../runtime.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
@@ -31,9 +31,9 @@ function argumentsOf(entry: Entry): JsonObject {
 
 function schemaOf(schema: JsonObject): JsonObject {
   const properties = schema.properties;
-  const hold = isObject(properties) ? properties[outcomesConfig.controls.hold_seconds] : undefined;
+  const hold = isObject(properties) ? properties[workConfig.controls.hold_seconds] : undefined;
   if (!isObject(properties) || !isObject(hold)) return schema;
-  return { ...schema, properties: { ...properties, [outcomesConfig.controls.hold_seconds]: { ...hold, ...outcomesConfig.hold_seconds } } };
+  return { ...schema, properties: { ...properties, [workConfig.controls.hold_seconds]: { ...hold, ...workConfig.hold_seconds } } };
 }
 
 function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {

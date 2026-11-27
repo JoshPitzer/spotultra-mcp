@@ -4,19 +4,5 @@
     "running": "running",
     "failed": "failed",
     "uncertain": "uncertain"
-  },
-  "wait_seconds": 10,
-  "default_step": 1,
-  "run_id_bytes": 16,
-  "controls": {
-    "subject": "subject",
-    "run_id": "run_id",
-    "start_token": "start_token",
-    "step": "step",
-    "hold_seconds": "hold_seconds"
-  },
-  "second_ms": 1000,
-  "hold_seconds": {
-    "minimum": 1
   }
 }

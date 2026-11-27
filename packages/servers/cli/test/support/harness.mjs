@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createCliRuntime, createCliServer } from "../../dist/src/index.js";
-import { redacted } from "@spotultra/gateway-core";
 
 const settings = JSON.parse(readFileSync(new URL("./settings.json", import.meta.url), "utf8"));
 export const corpusRoot = process.env[settings.corpus_environment_variable] ?? fileURLToPath(new URL(settings.sibling_corpus, import.meta.url));
@@ -14,7 +13,7 @@ if (!existsSync(join(corpusRoot, "index.json"))) throw new Error(settings.missin
 export const tools = JSON.parse(readFileSync(new URL("../../config/tools.json", import.meta.url), "utf8")).tools;
 export const errors = JSON.parse(readFileSync(new URL("../../config/shared/errors.json", import.meta.url), "utf8"));
 export const layout = JSON.parse(readFileSync(new URL("../../config/layout/layout.json", import.meta.url), "utf8"));
-export const outcome = JSON.parse(readFileSync(new URL("../../config/outcomes/outcome.json", import.meta.url), "utf8"));
+export const work = JSON.parse(readFileSync(new URL("../../config/work/steps.json", import.meta.url), "utf8"));
 export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 export const guid = (number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 
@@ -104,9 +103,9 @@ export async function dataFolder(t) {
   return { root, catalog, downloads };
 }
 
-export async function server(t, fake, folder) {
+export async function server(t, fake, folder, redact = (value) => value) {
   const data = folder ?? await dataFolder(t);
-  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact: redacted, fetch: fake.fetch });
+  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact, fetch: fake.fetch });
   const client = new Client({ name: "cli-test", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const mcp = createCliServer(runtime);
