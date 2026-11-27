@@ -7,9 +7,15 @@ import { serverConfig } from "./config.js";
 const { errors, format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
 
+export interface CallServices {
+  prepared(signal: AbortSignal): Promise<void>;
+  ended(): Promise<void>;
+}
+
 export interface ServerServices {
   readonly instructions?: string;
   readonly status?: () => Promise<JsonObject>;
+  readonly call?: CallServices;
 }
 
 export function errorResult(error: unknown): JsonObject {
@@ -55,8 +61,12 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     try {
       const reply = await gateway.execute(request, context.mcpReq.signal);
       const upstreamError = reply.kind === replyKinds.tool_result && isObject(reply.result) && reply.result.isError === true;
-      return { isError: upstreamError, content: [{ type: format.content_type as "text", text: JSON.stringify(reply) }] };
+      const text = JSON.stringify(reply);
+      if (upstreamError || context.mcpReq.signal.aborted) await services.call?.ended();
+      else await services.call?.prepared(context.mcpReq.signal);
+      return { isError: upstreamError, content: [{ type: format.content_type as "text", text }] };
     } catch (error) {
+      await services.call?.ended();
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }
   });

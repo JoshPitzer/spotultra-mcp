@@ -1,0 +1,21 @@
+{
+  "descriptor_keys": {
+    "string:type": "The value's JSON type, the same for a spooled value, which is a string, as for its text.",
+    "string:name": "The member's address, not a check of the value.",
+    "string:required": "Presence, not content.",
+    "string:enum_ref": "Content: permitted_values, compared by SHA-256 for a spooled value.",
+    "string:format": "Content: read back within the ceiling and checked by the same function, unavailable past it.",
+    "string:pattern": "Content: read back within the ceiling and matched by the same expression, unavailable past it.",
+    "string:max_length": "Content: compared with the UTF-16 length counted while the value was spooled.",
+    "string:min_length": "Content: compared with the UTF-16 length counted while the value was spooled.",
+    "string:credential_input": "Content: a sql_token marker is compared as given, and every marker is shorter than threshold_bytes, so a spooled value is never the marker either way; a conditional credential URI is read back within the ceiling (heldContent).",
+    "string:sensitivity": "Content: a secret in a URI is looked for in the text read back within the ceiling (heldContent), and past it the input is refused as unavailable.",
+    "binary:type": "Not a text: base64 decoded while streaming, refused with request_binary_invalid as in memory.",
+    "binary:format": "Not a text: base64 decoded while streaming, refused with request_binary_invalid as in memory.",
+    "discriminated_scalar:type": "Compared with the declared discriminator values, every one shorter than threshold_bytes.",
+    "discriminated_scalar:name": "The member's address, not a check of the value.",
+    "discriminated_scalar:required": "Presence, not content.",
+    "dynamic_scalar:type": "The value's JSON type only."
+  },
+  "formats": ["binary", "byte", "date-time", "uri", "uuid"]
+}

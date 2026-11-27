@@ -14,7 +14,6 @@
   "origin_invalid": "request_origin_invalid",
   "content_type_invalid": "request_content_type_invalid",
   "body_invalid": "request_body_invalid",
-  "body_limit": "request_body_limit",
   "binary_invalid": "request_binary_invalid",
   "binary_limit": "request_binary_limit",
   "binary_policy_required": "request_binary_policy_required",

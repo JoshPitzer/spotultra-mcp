@@ -68,7 +68,6 @@
     }
   },
   "gateway_limits": {
-    "input_max_bytes": 262144,
     "output_max_bytes": 262144,
     "json_max_depth": 48,
     "search_results": 10,
@@ -104,8 +103,12 @@
   },
   "profile_max_bytes": 1048576,
   "stdio": {
-    "max_buffer_bytes": 1048576,
-    "max_subscriptions": 0
+    "max_subscriptions": 0,
+    "spool": {
+      "threshold_bytes": 65536,
+      "chunk_bytes": 65536,
+      "check_max_bytes": 1048576
+    }
   },
   "default_auth_mode": "own-app",
   "environment": {
@@ -284,6 +287,7 @@
     "catalog_directory": "catalog",
     "runs_directory": "runs",
     "endpoints_directory": "endpoints",
+    "spool_directory": "spool",
     "tenant_file": "tenant.json",
     "tenant_key": "tenant_id"
   },
@@ -345,7 +349,6 @@
   "authored_host": {
     "hostname": "127.0.0.1",
     "path": "/mcp",
-    "request_max_bytes": 1048576,
     "response_max_bytes": 1048576,
     "no_time_limit": 0,
     "shutdown_timeout_ms": 5000
@@ -389,6 +392,7 @@
     "source": "shipped",
     "failed_outcome": "rejected",
     "shared_downloads_root": "downloads",
+    "spool_root": "spool",
     "endpoint": "http://{hostname}:{port}{path}",
     "unbound_port": "0",
     "connection_key": "{key}:{endpoint}",

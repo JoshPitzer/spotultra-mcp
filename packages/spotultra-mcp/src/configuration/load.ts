@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -131,7 +132,8 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
       dataSource = "record";
     }
   }
-  const dataHome = chosen ? dataRootFor(chosen, settings.data) : undefined;
+  const configuredRoot = chosen && dataSource !== "record" ? dataRootFor(chosen, settings.data) : chosen;
+  const dataHome = configuredRoot === undefined ? undefined : await realpath(configuredRoot).catch(() => configuredRoot);
   const fromPackage = dataHome === undefined ? undefined : relative(root, dataHome);
   if (fromPackage !== undefined && (fromPackage === "" || (!fromPackage.startsWith(`${fileSettings.parent_segment}${sep}`) && fromPackage !== fileSettings.parent_segment && !isAbsolute(fromPackage)))) throw refusal(errors.data_directory_inside);
   const explicitCorpus: readonly [string | undefined, CorpusSource][] = [[options.corpus_root, "option"], [process.env[environment.corpus_root], "environment"], [profile.corpus_root, "profile"]];

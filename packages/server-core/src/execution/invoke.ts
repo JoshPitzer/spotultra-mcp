@@ -15,7 +15,7 @@ import type { ExecutorParts, SendPlan } from "./executor/parts.js";
 import { createPager, finish, store } from "./executor/result.js";
 import { contractStatus, operationLifecycle, preconditionRequest, type AppliedPrecondition } from "./lifecycle.js";
 import { isBinaryResponse, isFinalResponse, responsePolicy, selectedPaths, type ResponsePolicy } from "./projection.js";
-import { clearTicket, type ComposedTicket } from "./state.js";
+import type { ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
 import { responseOverlay } from "./wire.js";
 import { verifyLinkedDigests } from "./links.js";
@@ -205,7 +205,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     },
     release(composed: ComposedInvocation): void {
       const ticket = tickets.get(composed);
-      if (ticket !== undefined) clearTicket(ticket);
+      if (ticket !== undefined) void parts.release(ticket);
       tickets.delete(composed);
     },
   };

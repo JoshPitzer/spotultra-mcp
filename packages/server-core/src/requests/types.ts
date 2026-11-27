@@ -37,13 +37,17 @@ export interface RequestSlot {
   readonly server_owned?: boolean;
 }
 
+export interface StandIn {
+  readonly characters: number;
+  readonly placeholders: number;
+  readonly sha256: string;
+  text(): string | undefined;
+}
+
 export interface RequestLimits {
-  readonly max_value_bytes: number;
-  readonly max_values_bytes: number;
   readonly max_value_nodes: number;
   readonly max_value_depth: number;
   readonly max_slots: number;
-  readonly max_body_bytes?: number;
   readonly display_max_text_bytes?: number;
 }
 
@@ -100,6 +104,7 @@ export interface ComposeRequestInput {
   readonly wire_policy?: RequestWirePolicy;
   readonly review_key?: string;
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
+  readonly stand_ins?: ReadonlyMap<string, StandIn>;
 }
 
 export interface ComposedOperationRequest {

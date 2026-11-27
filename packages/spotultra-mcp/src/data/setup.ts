@@ -22,6 +22,7 @@ export interface DataLayoutSettings {
   readonly catalog_directory: string;
   readonly runs_directory: string;
   readonly endpoints_directory: string;
+  readonly spool_directory: string;
   readonly tenant_file: string;
   readonly tenant_key: string;
 }
@@ -42,6 +43,7 @@ export interface ServerDataPaths {
   readonly files: string;
   readonly catalog: string;
   readonly runs: string;
+  readonly spool: string;
 }
 
 function refuse(code: string, message: string): never {
@@ -61,8 +63,8 @@ function serverId(value: unknown): value is string {
 }
 
 function checkSettings(settings: DataLayoutSettings): void {
-  const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory, settings.catalog_directory, settings.runs_directory, settings.endpoints_directory];
-  const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory, settings.catalog_directory, settings.runs_directory, settings.endpoints_directory];
+  const names = [settings.directory, settings.user_directory, settings.servers_directory, settings.downloads_directory, settings.files_directory, settings.catalog_directory, settings.runs_directory, settings.endpoints_directory, settings.spool_directory];
+  const top = [settings.user_directory, settings.downloads_directory, settings.files_directory, settings.corpus_directory, settings.catalog_directory, settings.runs_directory, settings.endpoints_directory, settings.spool_directory];
   const corpus = typeof settings.corpus_directory === "string" && corpusDirectoryPattern.test(settings.corpus_directory);
   if (!names.every(segment) || !corpus || new Set(top).size !== top.length) {
     refuse(errors.layout_invalid.code, errors.layout_invalid.message);
@@ -85,6 +87,10 @@ export function dataHomeRequired(messages: DataMessages): GatewayError {
   return new GatewayError(errors.codes.home_required, messages.home_required);
 }
 
+export function spoolFolder(root: string, settings: DataLayoutSettings): string {
+  return join(absolute(root), settings.spool_directory, String(process.pid));
+}
+
 export function serverDataPaths(root: string, id: string, settings: DataLayoutSettings): ServerDataPaths {
   checkSettings(settings);
   const directory = absolute(root);
@@ -96,6 +102,7 @@ export function serverDataPaths(root: string, id: string, settings: DataLayoutSe
     files: join(directory, settings.files_directory),
     catalog: join(directory, settings.catalog_directory),
     runs: join(directory, settings.runs_directory, id),
+    spool: spoolFolder(directory, settings),
   };
 }
 

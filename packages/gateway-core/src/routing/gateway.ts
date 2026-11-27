@@ -9,6 +9,7 @@ import { catalogSearch } from "./catalog-search.js";
 import { diagnosticError, diagnosticReply } from "./diagnostics.js";
 import { parseRequest } from "./requests.js";
 import { withoutDuplicateText } from "./result.js";
+import { validatedSpooled, type SpooledStrings } from "./spooled.js";
 import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
 
 const shared = contractsConfig.errors.codes;
@@ -22,6 +23,7 @@ export interface GatewayInput {
   readonly definitions: readonly UpstreamDefinition[];
   readonly limits: GatewayLimits;
   readonly upstream: UpstreamProvider;
+  readonly spooled?: SpooledStrings;
   readonly diagnostics: DiagnosticStore;
 }
 
@@ -75,7 +77,7 @@ export function createGateway(input: GatewayInput): Gateway {
       if (request.schema_sha256 !== digest) {
         throw new GatewayError(codes.schema_changed, messages.schema_changed);
       }
-      validateArguments(tool, request.arguments!);
+      if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);
       assertActive(signal);
       let result: JsonObject;
       try {

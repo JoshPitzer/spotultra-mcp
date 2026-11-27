@@ -22,10 +22,11 @@ export function ownerKey(context: InvocationContext): string {
 export function createTicketStore<T>(input: { readonly ttl_ms: number; readonly max_entries: number; readonly now?: () => number; readonly dispose?: (value: T) => void }): TicketStore<T> {
   if (!Number.isSafeInteger(input.ttl_ms) || input.ttl_ms < 1 || !Number.isSafeInteger(input.max_entries) || input.max_entries < 1) throw new Error(codes.ticket_settings_invalid);
   const clock = input.now ?? Date.now;
-  const entries = new Map<string, { readonly value: T; readonly owner: string; readonly expires: number }>();
+  const entries = new Map<string, { readonly value: T; readonly owner: string; readonly expires: number; readonly timer: NodeJS.Timeout }>();
   let closed = false;
   function remove(token: string): void {
     const entry = entries.get(token);
+    if (entry !== undefined) clearTimeout(entry.timer);
     entries.delete(token);
     if (entry) input.dispose?.(entry.value);
   }
@@ -52,12 +53,17 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number; readonly 
         remove(oldest);
       }
       const token = randomHex(executionConfig.tickets.token_bytes);
-      entries.set(token, { value, owner: ownerKey(context), expires: now + input.ttl_ms });
+      const owner = ownerKey(context);
+      const timer = setTimeout(() => { if (!closed) prune(clock()); }, input.ttl_ms).unref();
+      entries.set(token, { value, owner, expires: now + input.ttl_ms, timer });
       return token;
     },
     consume(token: string, context: InvocationContext): T | undefined {
       const value = owned(token, context);
-      if (value !== undefined) entries.delete(token);
+      if (value !== undefined) {
+        clearTimeout(entries.get(token)!.timer);
+        entries.delete(token);
+      }
       return value;
     },
     read: owned,

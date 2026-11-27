@@ -50,7 +50,6 @@ export interface CredentialProvider {
 }
 
 export interface GatewayLimits {
-  readonly input_max_bytes: number;
   readonly output_max_bytes: number;
   readonly json_max_depth: number;
   readonly search_results: number;

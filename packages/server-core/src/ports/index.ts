@@ -47,7 +47,6 @@ export interface OperationExecutorLimits {
   readonly enum_max_bytes: number;
   readonly value_directory_max_bytes: number;
   readonly response_max_bytes: number;
-  readonly request_max_bytes: number;
   readonly result_max_bytes: number;
   readonly ticket_ttl_ms: number;
   readonly result_ttl_ms: number;
@@ -95,6 +94,31 @@ export interface OperationFileReader {
   chunks(location: string, signal?: AbortSignal, start?: number, revision?: string): AsyncIterable<Uint8Array>;
 }
 
+export interface SpoolRegistry {
+  sha256(value: string): string | undefined;
+  owns(location: string): boolean;
+  claim(value: string): Promise<string | undefined>;
+  release(location: string): Promise<void>;
+  readonly check_max_bytes: number;
+}
+
+export interface HeldText {
+  readonly location: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+export interface OperationSpool {
+  readonly files: OperationFileReader;
+  spooled(value: unknown): value is string;
+  sha256(value: string): string | undefined;
+  claim(token: string): Promise<LocalFile>;
+  boundedText(token: string, limit: number): Promise<string | undefined>;
+  expand(value: unknown): Promise<unknown>;
+  text(file: HeldText): string | undefined;
+  release(location: string): Promise<void>;
+}
+
 export interface InputEncoding {
   readonly member: string;
   readonly as: string;
@@ -111,6 +135,8 @@ export interface OperationExecutorInput {
   readonly bindings?: { resolve(name: string): Uint8Array | null };
   readonly downloads: OperationDownloadWriter;
   readonly files: OperationFileReader;
+  readonly spool?: OperationSpool;
+  readonly refusalValues?: (operation: string) => readonly unknown[];
   readonly encodings?: (operation: string) => readonly InputEncoding[] | undefined;
   readonly refusals?: (operation: string, values: unknown) => Readonly<Record<string, unknown>> | undefined;
   readonly fetch?: typeof fetch;

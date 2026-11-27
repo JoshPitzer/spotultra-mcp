@@ -164,7 +164,7 @@ test("every input of a goal operation that takes a file's bytes as the whole bod
 
 test("a folder of files is sent in one run, one request for each file: the confirmation lists every file by path, size and SHA-256 before anything is sent, and each file's bytes go to the place taken from its own path", async (t) => {
   const files = {};
-  for (let index = 0; index < 70; index += 1) files[`Files/crm/${index % 7 === 0 ? "archive/" : ""}table-${String(index).padStart(2, "0")}.csv`] = content(index === 3 ? 0 : index === 5 ? settings.limits.requests.max_body_bytes + 5 : 900 + index, index);
+  for (let index = 0; index < 70; index += 1) files[`Files/crm/${index % 7 === 0 ? "archive/" : ""}table-${String(index).padStart(2, "0")}.csv`] = content(index === 3 ? 0 : index === 5 ? 1048576 + 5 : 900 + index, index);
   files["Files/other/left.csv"] = content(10, 1);
   const calls = [];
   const api = await corpusRuntime(t, service(calls), { files_root: await folder(t, files) });

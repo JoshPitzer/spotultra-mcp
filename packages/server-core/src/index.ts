@@ -34,5 +34,6 @@ export { readCredentialBindings } from "./storage/bindings.js";
 export { storageConfig } from "./storage/config.js";
 export { createDownloadWriter } from "./storage/downloads.js";
 export { createFileReader } from "./storage/local.js";
+export { createSpool } from "./storage/spool.js";
 export { createReplacingWriter, type ReplacingWriter } from "./storage/replace.js";
 export { WorkRegistry } from "./work/registry.js";

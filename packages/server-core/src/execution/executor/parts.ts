@@ -9,6 +9,7 @@ import type { TicketStore } from "../tickets.js";
 import type { UncertainWrites } from "../uncertain.js";
 
 export interface ExecutorParts {
+  readonly release: (ticket: ComposedTicket) => Promise<void>;
   readonly input: OperationExecutorInput;
   readonly resolver: OperationResolver;
   readonly digests: TicketStore<ComposedTicket>;

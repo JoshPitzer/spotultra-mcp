@@ -1,0 +1,13 @@
+{
+  "enumeration": { "keyword": "enum", "allowed": "allowedValues", "message": "must be equal to one of the allowed values" },
+  "unique": "uniqueItems",
+  "array_type": "array",
+  "boolean_type": "boolean",
+  "duplicate": {
+    "message": "must NOT have duplicate items (items ## {j} and {i} are identical)",
+    "first": "i",
+    "second": "j",
+    "first_mark": "{i}",
+    "second_mark": "{j}"
+  }
+}

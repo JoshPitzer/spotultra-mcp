@@ -18,7 +18,7 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-export function assertJson(value: unknown, maxBytes: number, maxDepth: number, kind: string): asserts value is JsonValue {
+export function assertJson(value: unknown, maxBytes: number | undefined, maxDepth: number, kind: string): asserts value is JsonValue {
   let lowerBound = 0;
   const ancestors = new Set<object>();
 
@@ -65,11 +65,11 @@ export function assertJson(value: unknown, maxBytes: number, maxDepth: number, k
     } else {
       throw new GatewayError(`${kind}${suffixes.invalid}`, messages.value);
     }
-    if (lowerBound > maxBytes) throw new GatewayError(`${kind}${suffixes.too_large}`, messages.too_large);
+    if (maxBytes !== undefined && lowerBound > maxBytes) throw new GatewayError(`${kind}${suffixes.too_large}`, messages.too_large);
   }
 
   visit(value, 0);
-  if (Buffer.byteLength(JSON.stringify(value), encoding) > maxBytes) {
+  if (maxBytes !== undefined && Buffer.byteLength(JSON.stringify(value), encoding) > maxBytes) {
     throw new GatewayError(`${kind}${suffixes.too_large}`, messages.too_large);
   }
 }

@@ -18,18 +18,28 @@ export interface AuthoredServerRoots {
   readonly user_root?: string;
   readonly downloads_root?: string;
   readonly files_root?: string;
+  readonly spool_root?: string;
   readonly catalog_root?: string;
   readonly runs_root?: string;
 }
 
+export interface SpoolRegistry {
+  sha256(value: string): string | undefined;
+  owns(location: string): boolean;
+  claim(value: string): Promise<string | undefined>;
+  release(location: string): Promise<void>;
+  readonly check_max_bytes: number;
+}
+
 export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly corpus_root: string;
+  readonly spool_registry?: SpoolRegistry;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
   readonly redact: (value: JsonObject) => JsonObject;
 }
 
-const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, catalog_root: true, runs_root: true };
+const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, spool_root: true, catalog_root: true, runs_root: true };
 
 export interface StartedAuthoredServer {
   createServer(): McpServer;
@@ -43,6 +53,7 @@ export interface AuthoredServerPackage {
   failure(code: string, message: string): Error;
   reason(error: unknown): { readonly code: string; readonly message: string } | undefined;
   readonly search_tool?: SearchToolDeclaration;
+  readonly spooled?: Readonly<Record<string, string>>;
 }
 
 export interface CompositionError {
@@ -62,7 +73,7 @@ function rootField(field: string): field is keyof AuthoredServerRoots {
   return Object.hasOwn(rootFields, field);
 }
 
-export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError): AuthoredServerInput {
+export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, spoolRegistry?: SpoolRegistry): AuthoredServerInput {
   const roots: { -readonly [field in keyof AuthoredServerRoots]?: string } = {};
   for (const [field, kind] of Object.entries(selected.takes.roots)) {
     if (!rootField(field) || !rootKind(kind, paths)) throw new GatewayError(invalid.code, invalid.message);
@@ -73,5 +84,5 @@ export function authoredInput(selected: AuthoredServerPackage, paths: ServerData
     if (!credentialName(name, credentials)) throw new GatewayError(invalid.code, invalid.message);
     Object.assign(given, { [name]: credentials[name] });
   }
-  return { ...roots, corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject };
+  return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject };
 }

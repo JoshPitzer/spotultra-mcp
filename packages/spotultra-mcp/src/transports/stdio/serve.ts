@@ -1,14 +1,31 @@
-import { serveStdio, StdioServerTransport, type StdioServerHandle } from "@modelcontextprotocol/server/stdio";
+import { serveStdio, type StdioServerHandle } from "@modelcontextprotocol/server/stdio";
 import type { Application } from "../../composition/application.js";
 import type { ApplicationConfiguration } from "../../configuration/types.js";
-import { createGatewayServer, errorResult } from "../../server/create-server.js";
+import { sweepSpool } from "../../data/spool-directory.js";
+import type { Spool } from "../../data/spool.js";
+import { createGatewayServer, errorResult, type CallServices } from "../../server/create-server.js";
 import { serverConfig } from "../../server/config.js";
 import { stdioConfig } from "./config.js";
+import { SpoolingStdioTransport } from "./transport.js";
+
+export function callServices(spool: Spool | undefined): { readonly call?: CallServices } {
+  if (spool === undefined) return {};
+  return { call: {
+    prepared: (signal) => spool.prepared(signal),
+    async ended() {
+      const scope = spool.current();
+      if (scope !== undefined) await spool.settle(scope);
+    },
+  } };
+}
 
 export function serveApplication(configuration: ApplicationConfiguration, application: Application): StdioServerHandle {
-  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status }), {
-    transport: new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: configuration.settings.stdio.max_buffer_bytes }),
-    maxSubscriptions: configuration.settings.stdio.max_subscriptions,
+  const settings = configuration.settings;
+  const spool = application.spool;
+  if (spool !== undefined) void sweepSpool(spool.folder, settings.direct_host).catch(() => undefined);
+  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(spool) }), {
+    transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, settings.tool.name),
+    maxSubscriptions: settings.stdio.max_subscriptions,
     onerror: () => process.stderr.write(`${JSON.stringify(errorResult(undefined))}${serverConfig.format.line_end}`),
   });
   let closing: Promise<void> | undefined;

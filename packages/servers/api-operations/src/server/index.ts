@@ -1,6 +1,6 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { createApiOperationsRuntime, type ApiOperationsRuntime } from "../runtime.js";
-import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
+import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource, type SpoolRegistry } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
@@ -53,6 +53,8 @@ export interface AuthoredServerStart {
   readonly user_root?: string;
   readonly downloads_root?: string;
   readonly files_root?: string;
+  readonly spool_root?: string;
+  readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
@@ -69,6 +71,7 @@ export const apiOperationsServer = Object.freeze({
   key: identity.key,
   takes: identity.takes,
   ...(catalogTool?.catalog_search === undefined ? {} : { search_tool: { name: catalogTool.name, query_argument: catalogTool.catalog_search.query_argument } }),
+  spooled: Object.freeze(Object.fromEntries(tools.flatMap((tool) => tool.spooled_member === undefined ? [] : [[tool.name, tool.spooled_member]]))),
   async start(input: AuthoredServerStart): Promise<StartedAuthoredServer> {
     const { downloads_root: downloads, ...rest } = input;
     if (downloads === undefined) throw new ApiOperationsError(errors.roots_missing.code, errors.roots_missing.message);

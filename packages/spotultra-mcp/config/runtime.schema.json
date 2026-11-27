@@ -87,7 +87,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "input_max_bytes",
         "output_max_bytes",
         "json_max_depth",
         "search_results",
@@ -95,11 +94,6 @@
         "summary_chars"
       ],
       "properties": {
-        "input_max_bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
         "output_max_bytes": {
           "type": "integer",
           "minimum": 1,
@@ -845,19 +839,40 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "max_buffer_bytes",
-        "max_subscriptions"
+        "max_subscriptions",
+        "spool"
       ],
       "properties": {
-        "max_buffer_bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
         "max_subscriptions": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "spool": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "threshold_bytes",
+            "chunk_bytes",
+            "check_max_bytes"
+          ],
+          "properties": {
+            "threshold_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "chunk_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "check_max_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
         }
       }
     },
@@ -874,6 +889,7 @@
         "catalog_directory",
         "runs_directory",
         "endpoints_directory",
+        "spool_directory",
         "tenant_file",
         "tenant_key"
       ],
@@ -911,6 +927,10 @@
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
         "endpoints_directory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "spool_directory": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9.-]*$"
         },
@@ -1038,7 +1058,6 @@
       "required": [
         "hostname",
         "path",
-        "request_max_bytes",
         "response_max_bytes",
         "no_time_limit",
         "shutdown_timeout_ms"
@@ -1050,11 +1069,6 @@
         "path": {
           "type": "string",
           "pattern": "^/[a-z][a-z0-9/-]*$"
-        },
-        "request_max_bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
         },
         "response_max_bytes": {
           "type": "integer",
@@ -1169,6 +1183,7 @@
         "source",
         "failed_outcome",
         "shared_downloads_root",
+        "spool_root",
         "endpoint",
         "unbound_port",
         "connection_key",
@@ -1478,6 +1493,10 @@
           "const": "rejected"
         },
         "shared_downloads_root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spool_root": {
           "type": "string",
           "minLength": 1
         },

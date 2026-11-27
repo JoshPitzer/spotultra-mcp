@@ -1,4 +1,4 @@
-import { createCorpusExecutor, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type ValueSourceLayer } from "@spotultra/server-core";
+import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createPlanningCorpus } from "./planning.js";
 import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner } from "../runs/index.js";
@@ -8,6 +8,8 @@ export interface CorpusCompositionInput {
   readonly user_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly spool_root?: string;
+  readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
@@ -27,11 +29,13 @@ export interface CorpusComposition {
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
   const { catalog, sources } = corpus;
+  const spool = createSpool(input.spool_root, input.spool_registry);
   const bindings = input.user_root === undefined ? undefined : await readCredentialBindings(input.user_root);
   const executor = createCorpusExecutor({
     corpus,
     downloads_root: input.downloads_root,
     ...(input.files_root === undefined ? {} : { files_root: input.files_root }),
+    ...(spool === undefined ? {} : { spool }),
     credentials: input.credentials,
     ...(bindings === undefined ? {} : { bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { contractsConfig, GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
@@ -9,6 +10,12 @@ const { kinds, protocols, headers: headerNames, patterns } = streamableHttpConfi
 const cancelled = lifecycleConfig.errors.codes.cancelled;
 const CONTENT_LENGTH = new RegExp(patterns.content_length.source, patterns.content_length.flags);
 const abortEvent = contractsConfig.platform.events.abort;
+
+const callSignals = new AsyncLocalStorage<AbortSignal>();
+
+export function withCallSignal<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  return callSignals.run(signal, run);
+}
 
 export type PrivateRequestAuthorizer = (target: ResolvedUpstream, signal: AbortSignal) => Promise<string>;
 
@@ -122,6 +129,7 @@ export function createUpstreamFetch(input: {
   readonly endpoint: URL;
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
+  readonly private_headers?: () => Readonly<Record<string, string>>;
   readonly limits: UpstreamLimits;
   readonly transport: UpstreamTransportSettings;
   readonly dispatcher: Agent;
@@ -136,7 +144,7 @@ export function createUpstreamFetch(input: {
     if (requestUrl.href !== input.endpoint.href) {
       throw new GatewayError(codes.endpoint_refused, messages.endpoint_left);
     }
-    const signal = requestSignal(input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined);
+    const signal = requestSignal(input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined, callSignals.getStore());
     const headers = new Headers(request instanceof Request ? request.headers : undefined);
     new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
     headers.delete(settings.authorization_header);
@@ -160,6 +168,7 @@ export function createUpstreamFetch(input: {
         throw transportError(errors.private_auth_invalid);
       }
       headers.set(settings.authorization_header, settings.authorization_prefix + token);
+      for (const [name, value] of Object.entries(input.private_headers?.() ?? {})) headers.set(name, value);
     } else if (input.target.definition.resource !== null) {
       const token = await abortable(input.credentials.acquire(input.target.definition.resource, signal), signal);
       headers.set(settings.authorization_header, settings.authorization_prefix + token);

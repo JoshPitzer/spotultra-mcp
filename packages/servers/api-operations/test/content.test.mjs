@@ -155,16 +155,16 @@ test("a saved value that does not fit the input's declared shape is refused", as
   assert.deepEqual(refused.violations.map((violation) => [violation.key, violation.code]), [["body:definition.parts", "wrong_type"]]);
 });
 
-test("a definition over the request size limit stops with the size and the limit", async (t) => {
-  const { state, read, compose, whole } = await setup(t, limits.max_value_bytes);
+test("a definition past the former 1 MiB request limit is composed and sent whole", async (t) => {
+  const { state, read, compose, whole, runtime } = await setup(t, 2 * 1048576);
   const { result } = await read();
-  const refused = await compose(whole(result));
-  assert.equal(refused.error.code, "compose_refused");
-  const violation = refused.violations.find((entry) => entry.key === "body:definition.parts" && entry.bound === "max_value_bytes");
-  assert.equal(violation.code, "constraint_violated");
-  assert.equal(violation.limit, limits.max_value_bytes);
-  assert.ok(violation.actual > limits.max_value_bytes);
-  assert.equal(JSON.stringify(refused).includes(state.definition.parts[0].payload), false);
+  const composed = await compose(whole(result));
+  assert.equal(composed.error, undefined);
+  assert.equal(JSON.stringify(composed).includes(state.definition.parts[1].payload), false);
+  assert.equal(Object.hasOwn(limits, "max_value_bytes"), false);
+  const sent = await operationHandlers.operation_send(runtime, { digest: composed.digest }, signal);
+  assert.equal(sent.error, undefined);
+  assert.deepEqual(state.sent[0].body.definition, state.definition);
 });
 
 test("a reference is refused when its slot is given twice, is not a body input, or its path is not a path of the saved response", async (t) => {

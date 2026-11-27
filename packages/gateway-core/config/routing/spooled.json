@@ -1,0 +1,26 @@
+{
+  "keywords": {
+    "lengths": [
+      {
+        "keyword": "maxLength",
+        "at_most": true
+      },
+      {
+        "keyword": "minLength",
+        "at_most": false
+      }
+    ],
+    "pattern": "pattern",
+    "format": "format",
+    "regexp_flags": "u",
+    "constant": "const"
+  },
+  "string_type": "string",
+  "number_type": "number",
+  "messages": {
+    "unavailable": "A text in the arguments was set aside on disk as it arrived, and it is larger than Spotultra reads back into memory to check it against the tool's input schema, so a pattern or format check on it could not be made (spooled_check_unavailable). This does not mean the value is invalid; the call is refused because the check is unavailable. A value checked this way must be smaller than that ceiling."
+  },
+  "codes": {
+    "unavailable": "spooled_check_unavailable"
+  }
+}

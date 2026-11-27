@@ -4,13 +4,15 @@ import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonOb
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { availableDataPaths } from "../data/setup.js";
+import { availableDataPaths, spoolFolder } from "../data/setup.js";
 import { createDiagnosticStore } from "../data/diagnostics.js";
+import { createSpool, expandSpooled, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusCommit, corpusInstallStep, type CorpusInspector } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { programFor } from "../instructions/pages.js";
 import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
+import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { lookupScopes, operationalStatus, statusReport } from "../onboarding/state.js";
 import { authoredInput, type AuthoredServerPackage, type CredentialFunctions, type StartedAuthoredServer } from "./authored.js";
@@ -27,6 +29,7 @@ export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
   readonly instructions: string;
+  readonly spool?: Spool;
   status(): Promise<JsonObject>;
   close(): Promise<void>;
 }
@@ -83,6 +86,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const transportSettings = configuration.settings.upstream_transport;
   const hostWire = { admitted_hosts: configuration.settings.endpoint_policy.private_hosts, endpoint: composition.endpoint, authorization_header: transportSettings.authorization_header, authorization_prefix: transportSettings.authorization_prefix };
   const hosted = new Map<string, HostedServer>();
+  const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data), configuration.settings.stdio.spool.check_max_bytes);
   for (const selected of serverPackages) {
     const metadata = configuration.settings.authored_servers[selected.key];
     if (metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id)) hosted.set(metadata.id, { package: selected, metadata });
@@ -106,6 +110,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   let stopped = false;
   let closing: Promise<void> | undefined;
   const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
+  const unknownCall = (): never => { throw refusal(dataConfig.spool.unknown_call); };
 
   function serverError(selected: AuthoredServerPackage, error: unknown): never {
     if (error instanceof GatewayError) throw selected.failure(error.code, error.message);
@@ -178,11 +183,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;
-        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings, wire: hostWire });
+        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings, wire: hostWire, ...(spool === undefined ? {} : { call: (id, run) => spool.within(id === undefined ? undefined : spool.find(id) ?? unknownCall(), run) }) });
         if (stopped) throw refusal(failures.closing);
         entry.started = { server, host, credential: key };
         return entry.started;
@@ -209,6 +214,10 @@ export async function createApplication(configuration: ApplicationConfiguration,
     transport: configuration.settings.upstream_transport,
     allowed_origins: [...new Set([...Object.values(configuration.settings.endpoint_policy.resources).flat(), ...configuration.settings.endpoint_policy.public_origins])],
     allowed_loopback_hosts: configuration.settings.endpoint_policy.private_hosts,
+    ...(spool === undefined ? {} : { private_headers: (): Readonly<Record<string, string>> => {
+      const scope = spool.current();
+      return scope === undefined ? {} : { [hostingConfig.http.headers.call]: scope.id };
+    } }),
     async authorize_private_request(target) {
       const started = hosted.get(target.definition.id)?.started;
       if (started === undefined || target.endpoint !== started.host.endpoint) throw refusal(failures.no_authority);
@@ -226,9 +235,18 @@ export async function createApplication(configuration: ApplicationConfiguration,
     return { definition: { ...target.definition, endpoint: ready.host.endpoint }, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
   }
 
+  async function argumentsFor(target: ResolvedUpstream, tool: string, input: JsonObject): Promise<JsonObject> {
+    if (spool === undefined) return input;
+    const selected = hosted.get(target.definition.id)?.package;
+    const member = selected !== undefined && Object.values(selected.takes.roots).includes(composition.spool_root) ? selected.spooled?.[tool] : undefined;
+    if (member === undefined || !Object.hasOwn(input, member)) return await expandSpooled(input, spool) as JsonObject;
+    const { [member]: carried, ...rest } = input;
+    return { ...await expandSpooled(rest, spool) as JsonObject, [member]: carried! };
+  }
+
   const upstream: UpstreamProvider = {
     async listTools(target, signal) { return client.listTools(await selectedTarget(target, signal), signal); },
-    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, input, signal, definition); },
+    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition); },
     async close() {
       stopped = true;
       const pending = [...hosted.values()].flatMap((entry) => entry.initializing === undefined ? [] : [entry.initializing.then(() => undefined, () => undefined)]);
@@ -283,7 +301,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
 
   try {
-    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration) });
+    const inner = createGateway({ definitions, limits: configuration.settings.gateway_limits, upstream, diagnostics: createDiagnosticStore(configuration), ...(spool === undefined ? {} : { spooled: spool }) });
     const gateway: Gateway = {
       async execute(request, signal) {
         const refused = await dataRequired();
@@ -296,7 +314,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       closing ??= Promise.allSettled(directs.map((direct) => direct.close())).then(() => upstream.close());
       return closing;
     };
-    return { gateway, authentication, instructions, status, close };
+    return { gateway, authentication, instructions, ...(spool === undefined ? {} : { spool }), status, close };
   } catch (error) {
     await upstream.close();
     throw error;

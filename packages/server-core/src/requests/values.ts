@@ -21,25 +21,21 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   if (!isPlainJsonObject(input.values)) throw new RequestCompositionError(errors.values_invalid);
   const supplied = dataKeys(input.values);
   if (supplied.length > input.limits.max_slots || slots.length > input.limits.max_slots) throw new RequestCompositionError(errors.slots_limit);
-  refuseSecrets(input.contract, input.values);
+  refuseSecrets(input.contract, input.values, input.stand_ins);
   const values = Object.create(null) as Record<string, unknown>;
   const known = new Map(slots.map((slot) => [slot.key, slot]));
   const violations: RequestViolation[] = [];
   const binaryRoot = isBinaryBody(input.contract.body);
-  let totalBytes = 0;
   let totalNodes = 0;
   for (const key of supplied) {
     const slot = known.get(key);
     if (!slot || slot.server_owned) { violations.push({ key, path: slot?.name ?? ADDRESS_ROOT, code: codes.unknown_member }); continue; }
     const raw = readOwnDataValue(input.values, key).value;
     if (binaryRoot && key === BODY_ROOT) { values[key] = raw; continue; }
-    const measured = measure(raw, input.limits);
-    if (measured.bytes > input.limits.max_value_bytes) violations.push({ key, path: slot.name, code: codes.constraint_violated, bound: bounds.max_value_bytes, actual: measured.bytes, limit: input.limits.max_value_bytes });
-    totalBytes += measured.bytes;
-    totalNodes += measured.nodes;
+    totalNodes += measure(raw, input.limits).nodes;
     values[key] = normalizeStructure(JSON.parse(JSON.stringify(raw)) as unknown, slot.descriptor, key, slot.name, violations);
   }
-  if (totalBytes > input.limits.max_values_bytes || totalNodes > input.limits.max_value_nodes) violations.push({ key: aggregateKey, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: totalBytes > input.limits.max_values_bytes ? bounds.max_values_bytes : bounds.max_value_nodes });
+  if (totalNodes > input.limits.max_value_nodes) violations.push({ key: aggregateKey, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_value_nodes });
   for (const slot of slots) {
     if (slot.descriptor.fixedValue !== undefined) values[slot.key] = slot.descriptor.fixedValue;
   }
@@ -51,14 +47,14 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     if (slot.descriptor.fixedValue !== undefined && slot.descriptor.fixedValue !== value) throw new RequestCompositionError(errors.fixed_query_invalid);
     values[key] = value;
   }
-  deriveDirectDiscriminators(input.contract, input.enums, values, new Set(known.keys()), new Set(supplied), violations);
+  deriveDirectDiscriminators(input.contract, input.enums, values, new Set(known.keys()), new Set(supplied), violations, input.stand_ins);
   const bodyDemanded = input.contract.body?.required === true || slots.some((slot) => slot.location === LOCATIONS.body && readOwnDataValue(values, slot.key).present);
   for (const slot of slots) {
     const found = readOwnDataValue(values, slot.key);
     if (slot.required && !found.present && (slot.location !== LOCATIONS.body || bodyDemanded)) violations.push({ key: slot.key, path: slot.name, code: codes.missing_required });
     if (!found.present || binaryRoot && slot.key === BODY_ROOT) continue;
-    validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits);
+    validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits, input.stand_ins);
   }
-  if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations));
+  if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations), violations.some((entry) => entry.code === codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   return values;
 }

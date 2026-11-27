@@ -60,7 +60,7 @@ Load `servers/rest-api/plans/run` before starting a run.
 - A plan selects one set, or one set inside another (see `servers/rest-api/plans/sets/nested`). Any other second `set` answer, and any third, is refused with `plan_set_limit`: plan it as its own run.
 - When a plan has a set, every goal operation must act on the set's records or run once before them and hand a value on (see `servers/rest-api/plans/stages`). An operation acts on the set's records when one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over; content such an operation returns ties the operation that takes it in the same way. Any other operation is refused with `goal_not_tied`: plan it separately.
 - A set, a condition, or a lookup after an operation that repeats over a set cannot use a value an earlier operation of the same plan returns; it is blocked. Run that operation first, then plan the rest.
-- Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see `servers/rest-api/plans/copy-content`). Changing part of it on the way, and a request body over 1 MB, are not possible.
+- Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see `servers/rest-api/plans/copy-content`). Changing part of it on the way is not possible.
 - At most 8 goal operations per plan; a set of files is one goal operation however many files it holds. Runs live in memory, for an hour after their work last stopped (a run that is working does not expire), and are lost when the server restarts.
 
 ## Loading the detail

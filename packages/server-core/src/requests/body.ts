@@ -52,11 +52,11 @@ function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs):
 export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
   if (!input.contract.body || input.wire_policy?.request_body === policy.request_body.none) return { preview: null };
   const bodyContract = input.contract.body;
-  validateCredentialInputs(input.contract, values);
+  validateCredentialInputs(input.contract, values, input.stand_ins);
   const root = readOwnDataValue(values, BODY_ROOT);
   if (isBinaryBody(bodyContract)) {
     if (!root.present && !bodyContract.required) return { preview: null };
-    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.limits, input.shown_as, input.review_key);
+    const encoded = binaryRequest(input.contract, root.value, input.wire_policy, input.shown_as, input.review_key);
     return { wire: encoded.body, preview: shortened(encoded.preview, input.limits.display_max_text_bytes, input.shown_as), content_type: encoded.content_type };
   }
   const preview = Object.create(null) as Record<string, unknown>;
@@ -86,16 +86,16 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   const wireBody = bodyContract.root.type === memberTypes.object ? wire : rootBody;
   const violations: RequestViolation[] = [];
   const known = new Set(slots.map((slot) => slot.key));
-  validateNestedDiscriminators(input.contract, input.enums, wireBody, known, violations);
-  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations);
+  validateNestedDiscriminators(input.contract, input.enums, wireBody, known, violations, input.stand_ins);
+  if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations, input.stand_ins);
   validateWrappers(input.contract, wireBody, violations);
   validateMemberGroups(input.contract, wireBody, violations);
-  if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations);
+  if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations, violations.some((entry) => entry.code === requestsConfig.violations.codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
-  if (token.fills.length > 0 && xml || placeholderCount(text) !== token.fills.length) placeholderRefused();
-  if (Buffer.byteLength(text, textEncoding) > (input.limits.max_body_bytes ?? input.limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
+  const spooledPlaceholders = [...input.stand_ins?.values() ?? []].reduce((total, standIn) => total + standIn.placeholders, 0);
+  if (token.fills.length > 0 && xml || placeholderCount(text) + spooledPlaceholders !== token.fills.length) placeholderRefused();
   return {
     wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
     ...(token.fills.length === 0 ? {} : { sql_token: { fills: token.fills } }),

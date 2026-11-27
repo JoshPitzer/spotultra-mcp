@@ -5,6 +5,7 @@ import { shared } from "../shared/config.js";
 import { isLoaded, KEYS, refusedValues } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
+import type { OperationSpool } from "../ports/index.js";
 import { assemblyConfig } from "./config.js";
 import type { OperationCorpus } from "./corpus.js";
 
@@ -12,6 +13,7 @@ export interface CorpusExecutorInput {
   readonly corpus: OperationCorpus;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly spool?: OperationSpool;
   readonly credentials: OperationCredentialSource;
   readonly bindings?: NonNullable<OperationExecutorInput["bindings"]>;
   readonly lifecycle?: OperationExecutorInput["lifecycle"];
@@ -37,12 +39,17 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     credentials: input.credentials,
     downloads: createDownloadWriter(input.downloads_root),
     files: createFileReader(input.files_root),
+    ...(input.spool === undefined ? {} : { spool: input.spool }),
     encodings: (id) => {
       const loaded = sources.operation(id);
       return isLoaded(loaded) ? loaded.document[KEYS.members].flatMap((member) => {
         const encoded = member[KEYS.encoded];
         return encoded === undefined ? [] : [{ member: member[KEYS.member], as: encoded[KEYS.as], when: { member: encoded[KEYS.when][KEYS.member], values: encoded[KEYS.when][KEYS.values] } }];
       }) : undefined;
+    },
+    refusalValues: (id) => {
+      const loaded = sources.operation(id);
+      return isLoaded(loaded) ? (loaded.document[KEYS.service_refusals] ?? []).flatMap((rule) => rule[KEYS.values]) : [];
     },
     refusals: (id, values) => {
       const loaded = sources.operation(id);

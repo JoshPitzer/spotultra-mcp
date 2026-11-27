@@ -7,7 +7,9 @@
       "byte",
       "binary"
     ],
-    "group_bytes": 3
+    "group_bytes": 3,
+    "group_chars": 4,
+    "padding": "="
   },
   "messages": {
     "form": "from_file must be an object keyed by body input slot keys of this operation. Each entry is that input's value, in which a text is given as {\"file\": \"<path>\"}: a file in the folder for files to send (spotultra_status shows it under files_to_send), by its path inside that folder. An entry must hold at least one such reference.",
@@ -16,6 +18,7 @@
     "not_text": "The file is not valid UTF-8 text, and this input takes text as it is. Only an input whose contract asks for base64 content takes other bytes.",
     "encoding_unknown": "This input takes text, and whether a file's bytes must be written in another encoding for it is stated by the corpus's value sources, which are unavailable for this operation. Give the content in input, already in the form the operation asks for.",
     "too_large": "The file is larger than Microsoft documents for one request of this operation.",
+    "review_too_large": "The review of this composed request is larger than one reply of the REST operations server carries, so no digest was issued and nothing was kept: the review grows with the number of values it shows, not with the size of their content. Send the content in fewer, larger parts, or in several requests.",
     "unreadable": "The file could not be read.",
     "not_sent": "A file given for this input has no place in the request the operation sends.",
     "changed": "A file changed after it was shown for review, so the request was not completed. Compose the request again."
@@ -25,11 +28,13 @@
     "member": "."
   },
   "token_bytes": 24,
+  "utf8": { "continuation_mask": 192, "continuation": 128, "four_byte_lead": 240 },
   "json_quote": "\"",
   "written": {
     "bytes": "bytes",
     "base64": "base64",
     "json_text": "json_text",
-    "xml_text": "xml_text"
+    "xml_text": "xml_text",
+    "from_base64": "from_base64"
   }
 }

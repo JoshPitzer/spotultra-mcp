@@ -5,7 +5,6 @@ import { requestsConfig } from "./config.js";
 import { RequestCompositionError, type RequestLimits } from "./types.js";
 
 const errors = requestsConfig.errors;
-const textEncoding = shared.text.encoding as BufferEncoding;
 
 export function dataKeys(value: object): readonly string[] {
   const keys = Reflect.ownKeys(value);
@@ -15,7 +14,7 @@ export function dataKeys(value: object): readonly string[] {
   return keys as string[];
 }
 
-export function measure(value: unknown, limits: RequestLimits): { bytes: number; nodes: number; depth: number } {
+export function measure(value: unknown, limits: RequestLimits): { nodes: number; depth: number } {
   const seen = new Set<object>();
   let nodes = 0;
   let depth = 0;
@@ -34,7 +33,7 @@ export function measure(value: unknown, limits: RequestLimits): { bytes: number;
     seen.delete(member);
   }
   inspect(value, 1);
-  return { bytes: Buffer.byteLength(JSON.stringify(value), textEncoding), nodes, depth };
+  return { nodes, depth };
 }
 
 export function dotted(value: unknown, name: string): { present: boolean; value: unknown } {

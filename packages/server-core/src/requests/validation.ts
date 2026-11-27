@@ -1,12 +1,13 @@
 import { isPlainJsonArray, isPlainJsonObject } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
+import { digestHex } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import { indexPath, memberPath } from "../shared/addresses.js";
 import { isCanonicalBase64 } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { dotted } from "./json.js";
 import { validateUnknownMembers } from "./structure.js";
-import type { RequestLimits, RequestViolation, ResolvedDescriptor } from "./types.js";
+import type { RequestLimits, RequestViolation, ResolvedDescriptor, StandIn } from "./types.js";
 
 const { names: formats, patterns: sharedFormatPatterns, int32 } = shared.formats;
 const formatPatterns = requestsConfig.formats.patterns;
@@ -17,26 +18,41 @@ const dateTimeText = pattern(sharedFormatPatterns.date_time);
 const httpDateText = pattern(formatPatterns.http_date);
 const uriForbidden = pattern(formatPatterns.uri_forbidden);
 const memberTypes = shared.contract.member_types;
+const formatChecks: ReadonlyMap<string, (value: string) => boolean> = new Map([
+  [formats.uuid, (value) => uuidText.test(value)],
+  [formats.date, (value) => dateText.test(value) && Number.isFinite(Date.parse(value))],
+  [formats.date_time, (value) => dateTimeText.test(value) && Number.isFinite(Date.parse(value))],
+  [formats.http_date, (value) => httpDateText.test(value) && Number.isFinite(Date.parse(value))],
+  [formats.byte, isCanonicalBase64],
+  [formats.uri, (value) => {
+    try { return new URL(value).href.length > 0 && !uriForbidden.test(value); } catch { return false; }
+  }],
+]);
 
 function formatMatches(value: string, format: string): boolean {
-  if (format === formats.uuid) return uuidText.test(value);
-  if (format === formats.date) return dateText.test(value) && Number.isFinite(Date.parse(value));
-  if (format === formats.date_time) return dateTimeText.test(value) && Number.isFinite(Date.parse(value));
-  if (format === formats.http_date) return httpDateText.test(value) && Number.isFinite(Date.parse(value));
-  if (format === formats.byte) return isCanonicalBase64(value);
-  if (format === formats.uri) {
-    try { return new URL(value).href.length > 0 && !uriForbidden.test(value); } catch { return false; }
-  }
-  return true;
+  return formatChecks.get(format)?.(value) ?? true;
 }
 
-export function formatHolds(value: unknown, format: string): boolean {
-  if (typeof value === "string") return formatMatches(value, format);
+export function formatHolds(value: unknown, format: string, standIn?: StandIn): boolean | undefined {
+  if (typeof value === "string") {
+    const check = formatChecks.get(format);
+    if (check === undefined) return true;
+    const text = standIn === undefined ? value : standIn.text();
+    return text === undefined ? undefined : check(text);
+  }
   if (typeof value === "number" && format === formats.int32) return Number.isInteger(value) && value >= int32.minimum && value <= int32.maximum;
   return true;
 }
 
-export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits): void {
+function contentViolations(text: string, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[]): void {
+  if (descriptor.pattern !== undefined) {
+    try { if (!new RegExp(descriptor.pattern, requestsConfig.formats.contract_pattern_flags).test(text)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.pattern }); }
+    catch { violations.push({ key, path, code: codes.malformed_value }); }
+  }
+  if (descriptor.format && !formatMatches(text, descriptor.format)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.format });
+}
+
+export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits, standIns?: ReadonlyMap<string, StandIn>): void {
   if (value === null && descriptor.nullable === true) return;
   if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) {
     if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push({ key, path, code: codes.wrong_type });
@@ -50,16 +66,23 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
     : descriptor.type === memberTypes.binary ? typeof value === "string"
     : isPlainJsonObject(value);
   if (!matches) { violations.push({ key, path, code: codes.wrong_type }); return; }
-  if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some((entry) => entry === value)) violations.push({ key, path, code: codes.value_not_permitted });
-  if (descriptor.not_values?.some((entry) => entry === value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.not_values });
+  const standIn = typeof value === "string" ? standIns?.get(value) : undefined;
+  const same = (entry: unknown): boolean => standIn === undefined ? entry === value : typeof entry === "string" && digestHex(entry) === standIn.sha256;
+  if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some(same)) violations.push({ key, path, code: codes.value_not_permitted });
+  if (descriptor.not_values?.some(same)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.not_values });
   if (typeof value === "string") {
-    if (descriptor.min_length !== undefined && value.length < descriptor.min_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_length });
-    if (descriptor.max_length !== undefined && value.length > descriptor.max_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_length });
-    if (descriptor.pattern !== undefined) {
-      try { if (!new RegExp(descriptor.pattern, requestsConfig.formats.contract_pattern_flags).test(value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.pattern }); }
-      catch { violations.push({ key, path, code: codes.malformed_value }); }
+    const length = standIn?.characters ?? value.length;
+    const short = descriptor.min_length !== undefined && length < descriptor.min_length;
+    const long = descriptor.max_length !== undefined && length > descriptor.max_length;
+    if (short) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_length });
+    if (long) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_length });
+    const checked = descriptor.pattern !== undefined || descriptor.format !== undefined && formatChecks.has(descriptor.format);
+    const text = standIn === undefined ? value : checked ? standIn.text() : undefined;
+    if (text !== undefined) contentViolations(text, descriptor, key, path, violations);
+    else if (checked && !short && !long) {
+      if (descriptor.pattern !== undefined) violations.push({ key, path, code: codes.spooled_unavailable, bound: bounds.pattern });
+      if (descriptor.format !== undefined && formatChecks.has(descriptor.format)) violations.push({ key, path, code: codes.spooled_unavailable, bound: bounds.format });
     }
-    if (descriptor.format && !formatMatches(value, descriptor.format)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.format });
   }
   if (typeof value === "number") {
     if (descriptor.minimum !== undefined && (descriptor.exclusive_minimum ? value <= descriptor.minimum : value < descriptor.minimum)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.minimum });
@@ -69,13 +92,13 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (Array.isArray(value)) {
     if (descriptor.min_items !== undefined && value.length < descriptor.min_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_items });
     if (descriptor.max_items !== undefined && value.length > descriptor.max_items) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_items });
-    if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, limits);
+    if (descriptor.items) for (const [index, entry] of value.entries()) validateValue(entry, descriptor.items, key, indexPath(path, index), violations, limits, standIns);
   }
   if (isPlainJsonObject(value) && descriptor.members) {
     for (const member of descriptor.members) {
       const found = dotted(value, member.name);
       if (member.required && !found.present) violations.push({ key, path: memberPath(path, member.name), code: codes.missing_required });
-      else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, limits);
+      else if (found.present) validateValue(found.value, member, key, memberPath(path, member.name), violations, limits, standIns);
     }
     validateUnknownMembers(value, descriptor.members, key, path, violations);
   }

@@ -1,15 +1,15 @@
 import { Agent } from "undici";
 import { setTimeout as wait } from "node:timers/promises";
 import { statedThrottle, type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
-import type { OperationExecutorInput, OperationExecutorLimits, ProviderPolicy } from "../ports/index.js";
-import type { StreamedBody } from "../requests/index.js";
+import type { OperationExecutorInput, OperationExecutorLimits, OperationFileReader, ProviderPolicy } from "../ports/index.js";
+import type { BodyFile, StreamedBody } from "../requests/index.js";
 import { requestsConfig } from "../requests/config.js";
 import { shared } from "../shared/config.js";
 import { digestHex, runningDigest } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
-import { contentWriter, isStreamed } from "./content.js";
+import { contentWriter, isStreamed, markCount, withMarksFilled } from "./content.js";
 import { active, OperationExecutorError } from "./errors.js";
 import { errorStatus, refusedServiceError } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
@@ -170,6 +170,12 @@ async function* verifiedBlocks(chunks: AsyncIterable<Uint8Array>, size: number, 
   if (block.byteLength) yield block;
 }
 
+function readerOf(input: OperationExecutorInput, part: BodyFile): OperationFileReader {
+  if (part.spooled !== true) return input.files;
+  if (input.spool === undefined) throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
+  return input.spool.files;
+}
+
 async function* fileBody(input: OperationExecutorInput, body: StreamedBody, sending: Sending, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   for (const part of body.parts) {
     if (part instanceof Uint8Array) { sending.bytes += part.byteLength; yield part; continue; }
@@ -178,7 +184,7 @@ async function* fileBody(input: OperationExecutorInput, body: StreamedBody, send
     let read = 0;
     let last: Uint8Array | undefined;
     try {
-      const chunks = input.files.chunks(part.location, signal);
+      const chunks = readerOf(input, part).chunks(part.location, signal);
       const source = part.block_sha256 === undefined ? chunks : verifiedBlocks(chunks, part.bytes, part.block_sha256, sending);
       for await (const chunk of source) {
         read += chunk.byteLength;
@@ -208,7 +214,7 @@ function streamOf(source: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array
 async function unchanged(input: OperationExecutorInput, body: StreamedBody): Promise<void> {
   for (const part of body.parts) {
     if (part instanceof Uint8Array) continue;
-    const found = await input.files.find(part.location).catch(() => undefined);
+    const found = await readerOf(input, part).find(part.location).catch(() => undefined);
     if (found === undefined || found.bytes !== part.bytes || found.location !== part.location) throw new OperationExecutorError(shared.codes.file_changed, { message: executionConfig.files.messages.changed });
   }
 }
@@ -262,20 +268,19 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     let body = request.body;
     if (fill !== undefined) {
       if (lane !== "delegated") refuseToken(codes.sql_token_identity_refused, sqlToken.messages.identity_refused);
-      if (typeof body !== "string" || body.split(placeholder).length - 1 !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
+      if (markCount(body, placeholder) !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unplaced);
       try { filledToken = await input.credentials.acquire(sqlToken.resource, context, signal); } catch { filledToken = undefined; }
       if (typeof filledToken !== "string" || !sqlTokenPattern.test(filledToken)) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
       const size = Buffer.byteLength(filledToken);
       if (fill.fills.some((entry) => entry.overhead + size > entry.limit)) refuseToken(codes.sql_token_too_large, sqlToken.messages.too_large);
-      body = (body as string).split(placeholder).join(filledToken);
-      headers.set(http.headers.content_length, String(Buffer.byteLength(body)));
+      const filledBody = withMarksFilled(body as string | StreamedBody, placeholder, filledToken);
+      body = filledBody;
+      headers.set(http.headers.content_length, String(typeof filledBody === "string" ? Buffer.byteLength(filledBody) : filledBody.bytes));
     }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
     if (!headers.has(http.headers.accept)) headers.set(http.headers.accept, http.media_types.json);
     const streamed = isStreamed(body) ? body : undefined;
-    const memory = streamed === undefined ? body === undefined ? 0 : Buffer.byteLength(body as string | Uint8Array) : streamed.parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : 0), 0);
-    if (memory > input.limits.request_max_bytes) throw new OperationExecutorError(codes.request_too_large);
     if (streamed !== undefined) await unchanged(input, streamed);
     const sending: Sending = { changed: false, bytes: 0 };
     const bounds = AbortSignal.any(signal ? [signal] : []);

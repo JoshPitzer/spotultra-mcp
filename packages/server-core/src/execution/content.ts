@@ -1,4 +1,6 @@
-import { escapedXml, type BodyFile, type ComposedOperationRequest } from "../requests/index.js";
+import { escapedXml, RequestCompositionError, type BodyFile, type ComposedOperationRequest } from "../requests/index.js";
+import { requestsConfig } from "../requests/config.js";
+import type { StreamedBody } from "../shared/wire.js";
 import { shared } from "../shared/config.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
@@ -37,8 +39,28 @@ function base64Writer(): ContentWriter {
   };
 }
 
+function decodedBase64(text: Buffer, final: boolean): Buffer {
+  const decoded = Buffer.from(text.toString(textEncoding), base64);
+  if (!final && text.includes(files.base64.padding) || decoded.toString(base64) !== text.toString(textEncoding)) throw new RequestCompositionError(requestsConfig.errors.binary_invalid);
+  return decoded;
+}
+
+function fromBase64Writer(): ContentWriter {
+  let carry: Buffer = Buffer.alloc(0);
+  return {
+    push(chunk) {
+      const all = Buffer.concat([carry, chunk]);
+      const held = all.length % files.base64.group_chars || files.base64.group_chars;
+      const whole = Math.max(all.length - held, 0);
+      carry = Buffer.from(all.subarray(whole));
+      return same(decodedBase64(all.subarray(0, whole), false));
+    },
+    end: () => same(decodedBase64(carry, true)),
+  };
+}
+
 function textWriter(escape: (text: string) => string): ContentWriter {
-  const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true });
+  const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true, ignoreBOM: true });
   const piece = (text: string): WrittenPiece => ({ text: Buffer.from(text, textEncoding), wire: Buffer.from(escape(text), textEncoding) });
   return { push: (chunk) => piece(decoder.decode(chunk, { stream: true })), end: () => piece(decoder.decode()) };
 }
@@ -51,12 +73,25 @@ function jsonText(text: string): string {
 export function contentWriter(as: string): ContentWriter {
   if (as === written.bytes) return { push: same, end: () => same(empty) };
   if (as === written.base64) return base64Writer();
+  if (as === written.from_base64) return fromBase64Writer();
   if (as === written.xml_text) return textWriter(escapedXml);
   return textWriter(jsonText);
 }
 
 export function isStreamed(body: ComposedOperationRequest["body"]): body is Exclude<ComposedOperationRequest["body"], string | Uint8Array | undefined> {
   return typeof body === "object" && !(body instanceof Uint8Array);
+}
+
+export function markCount(body: ComposedOperationRequest["body"], mark: string): number {
+  if (typeof body === "string") return body.split(mark).length - 1;
+  if (!isStreamed(body)) return -1;
+  return body.parts.reduce((total, part) => part instanceof Uint8Array ? total + Buffer.from(part).toString(textEncoding).split(mark).length - 1 : total, 0);
+}
+
+export function withMarksFilled(body: string | StreamedBody, mark: string, filled: string): string | StreamedBody {
+  if (typeof body === "string") return body.split(mark).join(filled);
+  const parts = body.parts.map((part) => part instanceof Uint8Array ? Buffer.from(Buffer.from(part).toString(textEncoding).split(mark).join(filled), textEncoding) : part);
+  return { parts, bytes: parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : part.wire_bytes), 0) };
 }
 
 export function withFiles(request: ComposedOperationRequest, held: ReadonlyMap<string, BodyFile> | undefined): ComposedOperationRequest {

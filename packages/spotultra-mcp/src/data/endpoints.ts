@@ -31,7 +31,7 @@ function processOf(name: string, settings: DirectSettings): number | undefined {
   return Number.isSafeInteger(pid) && pid > 0 && String(pid) === stem ? pid : undefined;
 }
 
-function alive(pid: number, settings: DirectSettings): boolean {
+export function alive(pid: number, settings: DirectSettings): boolean {
   try {
     process.kill(pid, 0);
     return true;

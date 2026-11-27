@@ -6,9 +6,13 @@
   "parent_segment": "..",
   "private_directory_mode": 448,
   "private_file_mode": 384,
+  "permission_bits": 511,
   "name_separator": ".",
   "pending_suffix": "pending",
   "write_flag": "wx",
   "indent": 2,
-  "line_end": "\n"
+  "line_end": "\n",
+  "utf8_continuation": { "mask": 192, "value": 128 },
+  "text_encoding": "utf8",
+  "digest": { "algorithm": "sha256", "encoding": "hex" }
 }

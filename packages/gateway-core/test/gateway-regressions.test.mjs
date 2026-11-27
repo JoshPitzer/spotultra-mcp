@@ -433,24 +433,14 @@ for (const source of [undefined, "shipped", "user"]) {
   });
 }
 
-test("request byte limits count exact UTF-8 bytes at the configured boundary", async () => {
+test("the gateway sets no size of its own on a request: one past the former 256 KiB ceiling, escaped or not, is served", async () => {
   const { gateway, requests } = fixture();
-  const overhead = Buffer.byteLength(JSON.stringify({ mode: "search", query: "" }), "utf8");
-  const available = runtime.gateway_limits.input_max_bytes - overhead;
-  const query = "é".repeat(Math.floor(available / 2)) + "a".repeat(available % 2);
-  const request = { mode: "search", query };
-  assert.equal(Buffer.byteLength(JSON.stringify(request), "utf8"), runtime.gateway_limits.input_max_bytes);
-  assert.equal((await gateway.execute(request)).total, 0);
-  await rejectsCode(gateway.execute({ ...request, query: `${query}a` }), "request_too_large");
-  assert.equal(requests.lists.length, 0);
-});
-
-test("request byte limits include JSON escaping costs", async () => {
-  const { gateway, requests } = fixture();
-  const request = { mode: "search", query: "\n".repeat(Math.floor(runtime.gateway_limits.input_max_bytes / 2)) };
-  assert.ok(Buffer.byteLength(request.query, "utf8") < runtime.gateway_limits.input_max_bytes);
-  assert.ok(Buffer.byteLength(JSON.stringify(request), "utf8") > runtime.gateway_limits.input_max_bytes);
-  await rejectsCode(gateway.execute(request), "request_too_large");
+  assert.equal(Object.hasOwn(runtime.gateway_limits, "input_max_bytes"), false);
+  for (const query of ["é".repeat(262144), "\n".repeat(262144)]) {
+    const request = { mode: "search", query };
+    assert.ok(Buffer.byteLength(JSON.stringify(request), "utf8") > 262144);
+    assert.equal(Number.isSafeInteger((await gateway.execute(request)).total), true);
+  }
   assert.equal(requests.lists.length, 0);
 });
 
@@ -563,7 +553,7 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   const listTool = { ...cases.tool, inputSchema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } } } };
   const { gateway, requests } = fixture({ tools: [listTool] });
   const description = await gateway.execute(descriptionRequest());
-  const count = Math.floor(runtime.gateway_limits.input_max_bytes / 4);
+  const count = 65536;
   const started = performance.now();
   const refused = await gateway.execute(callRequest(description, { items: Array(count).fill(1) })).then(() => undefined, (error) => error);
   const elapsed = performance.now() - started;

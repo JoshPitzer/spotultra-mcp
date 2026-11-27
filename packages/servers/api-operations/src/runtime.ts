@@ -1,5 +1,5 @@
 import runtimeConfig from "../config/runtime.json" with { type: "json" };
-import { ApiOperationsError, pattern, shared, type GapLayer, type InvocationContext, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, pattern, shared, type GapLayer, type InvocationContext, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import { createCorpusComposition } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
@@ -9,6 +9,8 @@ export interface ApiOperationsRuntimeInput {
   readonly user_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly spool_root?: string;
+  readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;

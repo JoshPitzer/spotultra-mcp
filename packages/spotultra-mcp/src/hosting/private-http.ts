@@ -11,7 +11,6 @@ import { hostingConfig } from "./config.js";
 const { errors, http } = hostingConfig;
 const refusals = errors.refusals;
 const statuses = http.statuses;
-const lengthPattern = new RegExp(http.length_pattern.source, http.length_pattern.flags);
 const abortEvent = contractsConfig.platform.events.abort;
 
 interface Refusal {
@@ -23,8 +22,7 @@ function failure(error: Refusal): GatewayError {
   return new GatewayError(error.code, error.message);
 }
 
-type Bound = "request_max_bytes" | "response_max_bytes";
-export type HostSettings = Omit<RuntimeSettings["authored_host"], Bound> & Partial<Pick<RuntimeSettings["authored_host"], Bound>>;
+export type HostSettings = Omit<RuntimeSettings["authored_host"], "response_max_bytes"> & Partial<Pick<RuntimeSettings["authored_host"], "response_max_bytes">>;
 
 export interface HostWire {
   readonly admitted_hosts: readonly string[];
@@ -86,6 +84,7 @@ export async function hostPrivateServer(input: {
   readonly settings: HostSettings;
   readonly wire: HostWire;
   readonly ready?: (signal: AbortSignal) => Promise<void>;
+  readonly call?: <T>(id: string | undefined, run: () => Promise<T>) => Promise<T>;
 }): Promise<PrivateServerHandle> {
   const settings = input.settings;
   const wire = input.wire;
@@ -116,25 +115,12 @@ export async function hostPrivateServer(input: {
         refuse(response, statuses.method_not_allowed, refusals.method_not_allowed);
         return;
       }
-      const declaredLength = request.headers[http.headers.content_length as "content-length"];
-      const limit = settings.request_max_bytes;
-      if (limit !== undefined && declaredLength !== undefined && (!lengthPattern.test(declaredLength) || Number(declaredLength) > limit)) {
-        refuse(response, statuses.too_large, refusals.request_too_large);
-        return;
-      }
       const chunks: Buffer[] = [];
-      let length = 0;
       const iterator = request[Symbol.asyncIterator]();
       while (true) {
         const chunk = await limited(iterator.next(), signal);
         if (chunk.done) break;
-        const bytes = Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value);
-        length += bytes.byteLength;
-        if (limit !== undefined && length > limit) {
-          refuse(response, statuses.too_large, refusals.request_too_large);
-          return;
-        }
-        chunks.push(bytes);
+        chunks.push(Buffer.isBuffer(chunk.value) ? chunk.value : Buffer.from(chunk.value));
       }
       if (input.ready !== undefined) {
         try { await limited(input.ready(signal), signal); }
@@ -156,8 +142,21 @@ export async function hostPrivateServer(input: {
       }
       headers.delete(wire.authorization_header);
       headers.delete(http.headers.cookie);
+      const call = request.headers[http.headers.call];
+      headers.delete(http.headers.call);
+      if (headerCount(request, http.headers.call) > 1) {
+        refuse(response, statuses.bad_request, refusals.refused);
+        return;
+      }
       const webRequest = new Request(endpoint, { method: http.method, headers, body, signal });
-      const result = await limited(handler.fetch(webRequest, { parsedBody }), signal);
+      const fetched = (): Promise<Response> => handler.fetch(webRequest, { parsedBody });
+      let result: Response;
+      try { result = await limited(input.call === undefined ? fetched() : input.call(typeof call === "string" ? call : undefined, fetched), signal); }
+      catch (error) {
+        if (!(error instanceof GatewayError) || signal.aborted) throw error;
+        refuse(response, statuses.unavailable, refusalOf(error));
+        return;
+      }
       const output: Uint8Array[] = [];
       let outputBytes = 0;
       if (result.body !== null) {

@@ -13,7 +13,6 @@
   "json_too_deep": "json_too_deep",
   "json_invalid": "invalid_json",
   "json_too_large": "json_too_large",
-  "request_too_large": "request_too_large",
   "request_header_refused": "request_header_refused",
   "api_error_response": "api_error_response",
   "api_response_media_type_refused": "api_response_media_type_refused",

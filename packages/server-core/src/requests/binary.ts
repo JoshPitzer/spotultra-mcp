@@ -6,7 +6,7 @@ import { digestHex, randomHex } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import { requestsConfig } from "./config.js";
 import { dataKeys } from "./json.js";
-import { RequestCompositionError, type RequestLimits, type RequestWirePolicy } from "./types.js";
+import { RequestCompositionError, type RequestWirePolicy } from "./types.js";
 
 const { base64, multipart: framing, preview_kinds: previewKinds } = requestsConfig.binary;
 const errors = requestsConfig.errors;
@@ -32,16 +32,16 @@ export function isCanonicalBase64(value: string): boolean {
   return Buffer.from(value, base64Encoding).toString(base64Encoding) === value;
 }
 
-function overLimit(actual: number, limit: number): RequestCompositionError {
+export function overLimit(actual: number, limit: number): RequestCompositionError {
   return new RequestCompositionError(errors.binary_limit, [{ key: BODY_ROOT, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_decoded_bytes, actual, limit }]);
 }
 
-export function decodeBase64(value: unknown, maximum: number): Uint8Array {
+export function decodeBase64(value: unknown, maximum: number | undefined): Uint8Array {
   if (typeof value !== "string") throw new RequestCompositionError(errors.binary_invalid);
-  if (value.length > Math.ceil(maximum / base64.quantum_bytes) * base64.quantum_chars) throw overLimit(Buffer.byteLength(value, base64Encoding), maximum);
+  if (maximum !== undefined && value.length > Math.ceil(maximum / base64.quantum_bytes) * base64.quantum_chars) throw overLimit(Buffer.byteLength(value, base64Encoding), maximum);
   const decoded = Buffer.from(value, base64Encoding);
   if (decoded.toString(base64Encoding) !== value) throw new RequestCompositionError(errors.binary_invalid);
-  if (decoded.length > maximum) throw overLimit(decoded.length, maximum);
+  if (maximum !== undefined && decoded.length > maximum) throw overLimit(decoded.length, maximum);
   return Uint8Array.from(decoded);
 }
 
@@ -58,14 +58,10 @@ export function multipartContentType(boundary: string): string {
   return shared.http.media_types.multipart_form + framing.boundary_parameter + boundary;
 }
 
-function givenInCall(stated: number | undefined, limits: RequestLimits): number {
-  const held = limits.max_body_bytes ?? limits.max_values_bytes;
-  return stated === undefined ? held : Math.min(stated, held);
-}
-
 function sentBytes(data: unknown, decoded: number, shownAs: ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined): number {
-  const shown = typeof data === "string" ? shownAs?.get(data)?.file_bytes : undefined;
-  return typeof shown === "number" ? shown : decoded;
+  const shown = typeof data === "string" ? shownAs?.get(data) : undefined;
+  const bytes = shown?.decoded_bytes ?? shown?.file_bytes;
+  return typeof bytes === "number" ? bytes : decoded;
 }
 
 interface BinaryPreview {
@@ -85,10 +81,10 @@ interface MultipartFilePreview {
   readonly decoded_bytes: number;
 }
 
-export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, limits: RequestLimits, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): BinaryRequest {
+export function binaryRequest(contract: LoadedOperationContract, supplied: unknown, policy: RequestWirePolicy | undefined, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): BinaryRequest {
   const inline = contract.body?.inlineBinary;
   if (inline) {
-    const bytes = decodeBase64(supplied, givenInCall(inline.maxDecodedBytes, limits));
+    const bytes = decodeBase64(supplied, inline.maxDecodedBytes);
     return { body: bytes, content_type: inline.contentType, preview: { kind: previewKinds.binary, encoding: inline.inputEncoding, data: supplied } satisfies BinaryPreview };
   }
   const multipart = contract.body?.inlineMultipartFile;
@@ -98,18 +94,16 @@ export function binaryRequest(contract: LoadedOperationContract, supplied: unkno
     const policyMatch = typeof filename === "string" && filenameText.test(filename) && (multipart.filenamePolicy.allowedExactNames.includes(filename) || multipart.filenamePolicy.allowedSuffixes.some((suffix) => filename.length > suffix.length && filename.endsWith(suffix)));
     if (!policyMatch || readOwnDataValue(supplied, inputFields.content_type).value !== multipart.contentType || readOwnDataValue(supplied, inputFields.encoding).value !== multipart.inputEncoding) throw new RequestCompositionError(errors.multipart_invalid);
     const data = readOwnDataValue(supplied, inputFields.data).value;
-    const bytes = decodeBase64(data, givenInCall(multipart.maxDecodedBytes, limits));
+    const bytes = decodeBase64(data, multipart.maxDecodedBytes);
     const suffix = reviewKey === undefined ? randomHex(framing.boundary_random_bytes) : digestHex(reviewKey, framing.boundary_random_bytes);
     const boundary = framing.boundary_prefix + suffix;
     const body = multipartBody(boundary, multipart.partName, filename, multipart.contentType, bytes);
-    if (body.length > (limits.max_body_bytes ?? limits.max_values_bytes)) throw new RequestCompositionError(errors.body_limit);
     return {
       body, content_type: multipartContentType(boundary),
       preview: { kind: previewKinds.multipart_file, part_name: multipart.partName, filename, content_type: multipart.contentType, encoding: multipart.inputEncoding, data, decoded_bytes: sentBytes(data, bytes.length, shownAs) } satisfies MultipartFilePreview,
     };
   }
-  const maximum = policy?.binary_max_bytes ?? limits.max_body_bytes;
-  if (policy?.binary_encoding !== shared.text.base64 || maximum === undefined || !policy.media_type) throw new RequestCompositionError(errors.binary_policy_required);
-  const bytes = decodeBase64(supplied, Math.min(maximum, limits.max_body_bytes ?? maximum));
+  if (policy?.binary_encoding !== shared.text.base64 || !policy.media_type) throw new RequestCompositionError(errors.binary_policy_required);
+  const bytes = decodeBase64(supplied, policy.binary_max_bytes);
   return { body: bytes, content_type: policy.media_type, preview: { kind: previewKinds.binary, encoding: policy.binary_encoding, data: supplied, decoded_bytes: sentBytes(supplied, bytes.length, shownAs) } satisfies BinaryPreview };
 }

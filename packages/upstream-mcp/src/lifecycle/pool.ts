@@ -12,6 +12,7 @@ export interface UpstreamProviderInput {
   readonly identity: { readonly name: string; readonly version: string };
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
+  readonly private_headers?: () => Readonly<Record<string, string>>;
   readonly limits: UpstreamLimits;
   readonly transport: UpstreamTransportSettings;
   readonly allowed_origins: readonly string[];
@@ -124,6 +125,7 @@ export class ConnectionPool {
         endpoint,
         credentials: this.input.credentials,
         ...(this.input.authorize_private_request === undefined ? {} : { authorize_private_request: this.input.authorize_private_request }),
+        ...(this.input.private_headers === undefined ? {} : { private_headers: this.input.private_headers }),
         limits: this.input.limits,
         transport: this.input.transport,
         dispatcher: this.dispatcher,

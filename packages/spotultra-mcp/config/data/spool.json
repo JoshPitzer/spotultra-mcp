@@ -1,0 +1,16 @@
+{
+  "identity_suffix": ".identity",
+  "exists_code": "EEXIST",
+  "held_directory": "held",
+  "ingress_name": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+  "call_id_bytes": 16,
+  "call_id_encoding": "hex",
+  "missing": {
+    "code": "spooled_missing",
+    "message": "Content given in this call was set aside on disk while it arrived, and it is no longer there, so nothing was sent: the call ended or its content was already used by a composed request. Give the content again in a new call."
+  },
+  "unknown_call": {
+    "code": "spooled_missing",
+    "message": "The call that carried content set aside on disk has already ended, so nothing was sent. Give the content again in a new call."
+  }
+}

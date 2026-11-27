@@ -57,7 +57,7 @@ test("private hosting refuses absent or wrong credentials, origins, wrong paths 
   }
 });
 
-test("private hosting accepts a real SDK connection with its own credential and enforces body bounds", async (t) => {
+test("private hosting accepts a real SDK connection with its own credential and sets no size on a request", async (t) => {
   const host = await hosted(t);
   const client = new Client({ name: "private-host-client", version: "0.0.0" });
   t.after(() => client.close());
@@ -65,9 +65,14 @@ test("private hosting accepts a real SDK connection with its own credential and 
   const listed = await client.listTools();
   const result = await client.callTool({ name: "echo", arguments: { value: "isolated" } }, { toolDefinition: listed.tools[0] });
   assert.equal(result.content[0].text, "isolated");
-  const oversized = await rawRequest(host.endpoint, { Authorization: `Bearer ${credential}`, "content-length": String(settings.request_max_bytes + 1) }, "");
-  assert.equal(oversized.status, 413);
-  assert.deepEqual(JSON.parse(oversized.body), { error: refusals.request_too_large });
+  assert.equal(Object.hasOwn(settings, "request_max_bytes"), false);
+  const { response_max_bytes: _bounded, ...unbounded } = settings;
+  const open = await hosted(t, { settings: unbounded });
+  const large = "x".repeat(2 * 1048576);
+  const echoed = await rawRequest(open.endpoint, { Authorization: `Bearer ${credential}`, accept: "application/json, text/event-stream" }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "echo", arguments: { value: large } } }));
+  assert.equal(echoed.status, 200);
+  const data = echoed.body.split("\n").find((line) => line.startsWith("data: "));
+  assert.equal(JSON.parse(data.slice("data: ".length)).result.content[0].text, large);
 });
 
 const call = (value) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "echo", arguments: { value } } });
