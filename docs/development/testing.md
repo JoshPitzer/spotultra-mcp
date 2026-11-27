@@ -37,7 +37,7 @@ It also covers a contract's `max_length` and pattern on a spooled text, a byte-o
 - every content check past the ceiling refused as unavailable before dispatch, and a value proven too long refused as invalid;
 - texts that were not spooled checked as before.
 
-`packages/servers/api-operations/test/sweep-spooled-checks.test.mjs` is the recurrence check of point 5 of 0038, over the corpus and the tool schemas of every authored server.
+`packages/servers/api-operations/test/sweep-spooled-checks.test.mjs` is the recurrence check of point 5 of 0038, over the corpus and the tool schemas of every authored server. `packages/servers/api-operations/test/contracts.test.mjs` also checks that a request-body member group is decided by the presence of spooled members, with none of them read back.
 
 Since [0005](../decisions/0005-corpus-driven-api-operations.md) the `api-operations` package had no tests. On 2026-11-13, with the planned chains of [0008](../decisions/0008-planned-operation-chains.md), it gained 62, under `packages/servers/api-operations/test/`:
 

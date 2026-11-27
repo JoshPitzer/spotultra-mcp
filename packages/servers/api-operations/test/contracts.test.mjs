@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -224,6 +227,35 @@ test("a member group lets a request send exactly one of its members, checks the 
   assert.deepEqual(await refused({ "body:displayName": "Sales", "body:definition.format": "PBIR" }), ["definition.parts missing_required "]);
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   assert.deepEqual(form.member_groups, [{ members: ["definition", "payload"], choose: "exactly_one", says: executionConfig.form.member_groups.says.exactly_one }]);
+});
+
+test("a member group is decided on a body whose members were spooled, by their presence, without reading them back", async (t) => {
+  const root = await corpus(t, grouped([{ members: ["definition", "payload"], choose: "exactly_one" }]));
+  await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
+  const spool = await mkdtemp(join(tmpdir(), "contract-spool-"));
+  t.after(() => rm(spool, { recursive: true, force: true }));
+  const registered = new Set();
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, spool_root: spool, spool_registry: { registered: (value) => registered.has(value), check_max_bytes: 1048576 }, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => { throw new Error("no network in this test"); } });
+  t.after(() => runtime.close());
+  const spooled = async (text) => {
+    const path = join(spool, String(registered.size));
+    await writeFile(path, text);
+    registered.add(path);
+    return path;
+  };
+  const reads = [];
+  const readSync = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (path, ...rest) => { if (String(path).startsWith(spool)) reads.push(path); return readSync(path, ...rest); });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const format = "f".repeat(70000);
+  const taken = await compose({ "body:displayName": "Sales", "body:definition.format": await spooled(format), "body:definition.parts": [{ path: "a" }] });
+  assert.equal(taken.error, undefined, JSON.stringify(taken.violations));
+  assert.deepEqual(taken.request.body.definition.format, { bytes: format.length, sha256: createHash("sha256").update(format).digest("hex") });
+  const both = await compose({ "body:displayName": "Sales", "body:definition.format": await spooled(format), "body:definition.parts": [{ path: "a" }], "body:payload.reference.kind": "ById", "body:payload.reference.itemId": await spooled("i".repeat(70000)) });
+  assert.deepEqual(both.violations.map((violation) => `${violation.path} ${violation.code}`), ["definition members_exclusive", "payload members_exclusive"]);
+  assert.deepEqual(reads, [], "no spooled member is read back to decide the group");
 });
 
 test("a member group must name sibling body members, at least two, with a known choice", async (t) => {
