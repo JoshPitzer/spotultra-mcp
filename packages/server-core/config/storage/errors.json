@@ -15,14 +15,6 @@
     "code": "download_write_failed",
     "message": "The downloaded file could not be written to the spotultra-data downloads folder."
   },
-  "file_folder_missing": {
-    "code": "file_reference_invalid",
-    "message": "The folder for files to send does not exist. A request body is filled from a file only out of that one folder inside spotultra-data, which setup creates: run npx spotultra-mcp setup again with the same data location; spotultra_status then shows the folder under files_to_send."
-  },
-  "file_missing": {
-    "code": "file_reference_invalid",
-    "message": "The file does not exist in the folder for files to send, or cannot be read. Give its path inside that folder, relative to it or absolute; spotultra_status shows the folder under files_to_send."
-  },
   "file_changed": "The staged file changed while it was being opened.",
   "file_outside": {
     "code": "file_reference_invalid",
@@ -32,8 +24,65 @@
     "code": "file_reference_invalid",
     "message": "The path names a folder or another kind of entry, not a file."
   },
-  "folder_missing": {
-    "code": "file_reference_invalid",
-    "message": "The folder does not exist in the folder for files to send, or is not a folder. Give its path inside that folder; spotultra_status shows the folder under files_to_send."
+  "resolution": {
+    "causes": {
+      "not_found": [
+        "ENOENT",
+        "ENOTDIR"
+      ],
+      "access_denied": [
+        "EPERM",
+        "EACCES"
+      ]
+    },
+    "fallback": "unresolved",
+    "unconfigured": "not_configured",
+    "absent": "not_found",
+    "root": {
+      "not_configured": {
+        "code": "file_reference_invalid",
+        "message": "No folder for files to send is configured for this process, so a request body cannot be filled from a file. Setup creates and configures that folder inside spotultra-data: run npx spotultra-mcp setup with the data location; spotultra_status then shows the folder under files_to_send."
+      },
+      "not_found": {
+        "code": "file_reference_invalid",
+        "message": "The folder for files to send does not exist. A request body is filled from a file only out of that one folder inside spotultra-data, which setup creates: run npx spotultra-mcp setup again with the same data location; spotultra_status then shows the folder under files_to_send."
+      },
+      "access_denied": {
+        "code": "file_reference_invalid",
+        "message": "The operating system denied access while resolving the folder for files to send; filesystem_code gives its error code. The folder may exist. Give this process read and search access to the folder and to each folder above it, for example in the sandbox or security profile it runs under; spotultra_status shows the folder under files_to_send."
+      },
+      "unresolved": {
+        "code": "file_reference_invalid",
+        "message": "The folder for files to send could not be resolved; filesystem_code gives the operating system's error code. This does not mean the folder is missing: check the folder and the folders above it for that error; spotultra_status shows the folder under files_to_send."
+      }
+    },
+    "file": {
+      "not_found": {
+        "code": "file_reference_invalid",
+        "message": "The file does not exist in the folder for files to send. Give its path inside that folder, relative to it or absolute; spotultra_status shows the folder under files_to_send."
+      },
+      "access_denied": {
+        "code": "file_reference_invalid",
+        "message": "The operating system denied access while resolving the file in the folder for files to send; filesystem_code gives its error code. The file may exist: give this process read access to the file and search access to each folder above it, for example in the sandbox or security profile it runs under."
+      },
+      "unresolved": {
+        "code": "file_reference_invalid",
+        "message": "The file in the folder for files to send could not be resolved; filesystem_code gives the operating system's error code. This does not mean the file is missing: check the file and the folders above it for that error."
+      }
+    },
+    "folder": {
+      "not_found": {
+        "code": "file_reference_invalid",
+        "message": "The folder does not exist in the folder for files to send, or is not a folder. Give its path inside that folder; spotultra_status shows the folder under files_to_send."
+      },
+      "access_denied": {
+        "code": "file_reference_invalid",
+        "message": "The operating system denied access while resolving the folder named inside the folder for files to send; filesystem_code gives its error code. The folder may exist: give this process read and search access to it and to each folder above it, for example in the sandbox or security profile it runs under."
+      },
+      "unresolved": {
+        "code": "file_reference_invalid",
+        "message": "The folder named inside the folder for files to send could not be resolved; filesystem_code gives the operating system's error code. This does not mean the folder is missing: check it and the folders above it for that error."
+      }
+    }
   }
 }

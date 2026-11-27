@@ -25,8 +25,8 @@ export interface FileValues {
   readonly held: HeldFiles;
 }
 
-function refuse(slot: string, message: string): never {
-  throw new OperationExecutorError(codes.file_reference_invalid, { slot, message });
+function refuse(slot: string, message: string, details: Readonly<Record<string, unknown>> = {}): never {
+  throw new OperationExecutorError(codes.file_reference_invalid, { ...details, slot, message });
 }
 
 function reference(value: unknown): string | undefined {
@@ -220,7 +220,7 @@ async function filled(parts: ExecutorParts, operation: ResolvedOperation, value:
     const expected = review?.request.expectedFile;
     const file = await parts.input.files.find(path).catch((error: unknown) => {
       if (path === expected?.path) throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
-      return refuse(place.slot, error instanceof ApiOperationsError ? error.message : files.messages.form);
+      return error instanceof ApiOperationsError ? refuse(place.slot, error.message, error.details) : refuse(place.slot, files.messages.form);
     });
     if (expected !== undefined && path === expected.path && (file.location !== expected.location || file.path !== expected.path || file.bytes !== expected.bytes)) {
       throw new OperationExecutorError(shared.codes.file_changed, { message: files.messages.changed });
