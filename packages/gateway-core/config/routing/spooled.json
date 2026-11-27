@@ -1,17 +1,28 @@
 {
   "keywords": {
     "lengths": [
-      { "keyword": "maxLength", "at_most": true },
-      { "keyword": "minLength", "at_most": false }
+      {
+        "keyword": "maxLength",
+        "at_most": true
+      },
+      {
+        "keyword": "minLength",
+        "at_most": false
+      }
     ],
     "pattern": "pattern",
     "format": "format",
-    "regexp_flags": "u"
+    "regexp_flags": "u",
+    "enumerated": "enum",
+    "constant": "const",
+    "unique": "uniqueItems"
   },
   "string_type": "string",
   "number_type": "number",
   "messages": {
     "length": "A text in the arguments is longer or shorter than the tool's input schema allows for it. It was set aside on disk as it arrived, because it is longer than Spotultra holds in memory, and its length is checked as the length of any text given in the call is.",
-    "unchecked": "A text in the arguments is longer than Spotultra holds in memory, so it was set aside on disk as it arrived, and the tool's input schema gives a pattern or format for it. A field with a pattern or format cannot take a text set aside this way; give a value that fits the field."
-  }
+    "unchecked": "A text in the arguments is longer than Spotultra holds in memory, so it was set aside on disk as it arrived, and the tool's input schema checks it against a pattern, a format or another value of the same length. Such a check is not made against a text set aside this way, so the call is refused; give a value that the field takes without that check."
+  },
+  "array_type": "array",
+  "boolean_type": "boolean"
 }

@@ -6,7 +6,7 @@ import { isCanonicalBase64 } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { dotted } from "./json.js";
 import { validateUnknownMembers } from "./structure.js";
-import type { RequestLimits, RequestViolation, ResolvedDescriptor } from "./types.js";
+import type { RequestLimits, RequestViolation, ResolvedDescriptor, StandIn } from "./types.js";
 
 const { names: formats, patterns: sharedFormatPatterns, int32 } = shared.formats;
 const formatPatterns = requestsConfig.formats.patterns;
@@ -36,7 +36,7 @@ export function formatHolds(value: unknown, format: string): boolean {
   return true;
 }
 
-export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits, standIns?: ReadonlyMap<string, number>): void {
+export function validateValue(value: unknown, descriptor: ResolvedDescriptor, key: string, path: string, violations: RequestViolation[], limits: RequestLimits, standIns?: ReadonlyMap<string, StandIn>): void {
   if (value === null && descriptor.nullable === true) return;
   if (descriptor.type === memberTypes.dynamic_scalar || descriptor.type === memberTypes.discriminated_scalar) {
     if (!(value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))) violations.push({ key, path, code: codes.wrong_type });
@@ -50,16 +50,19 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
     : descriptor.type === memberTypes.binary ? typeof value === "string"
     : isPlainJsonObject(value);
   if (!matches) { violations.push({ key, path, code: codes.wrong_type }); return; }
-  if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some((entry) => entry === value)) violations.push({ key, path, code: codes.value_not_permitted });
-  if (descriptor.not_values?.some((entry) => entry === value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.not_values });
+  const standIn = typeof value === "string" ? standIns?.get(value) : undefined;
+  const tied = (entries: readonly unknown[]): boolean => standIn !== undefined && entries.some((entry) => typeof entry === "string" && entry.length === standIn.characters);
+  if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some((entry) => entry === value)) violations.push({ key, path, code: tied(descriptor.permitted_values) ? codes.spooled_unchecked : codes.value_not_permitted });
+  if (descriptor.not_values !== undefined && tied(descriptor.not_values)) violations.push({ key, path, code: codes.spooled_unchecked, bound: bounds.not_values });
+  else if (descriptor.not_values?.some((entry) => entry === value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.not_values });
   if (typeof value === "string") {
-    const standIn = standIns?.get(value);
-    const length = standIn ?? value.length;
+    const length = standIn?.characters ?? value.length;
     if (descriptor.min_length !== undefined && length < descriptor.min_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.min_length });
     if (descriptor.max_length !== undefined && length > descriptor.max_length) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.max_length });
     if (standIn !== undefined) {
       if (descriptor.pattern !== undefined) violations.push({ key, path, code: codes.spooled_unchecked, bound: bounds.pattern });
-      if (descriptor.format) violations.push({ key, path, code: codes.spooled_unchecked, bound: bounds.format });
+      if (descriptor.format === formats.byte && !standIn.canonical_base64) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.format });
+      else if (descriptor.format && descriptor.format !== formats.byte) violations.push({ key, path, code: codes.spooled_unchecked, bound: bounds.format });
     } else if (descriptor.pattern !== undefined) {
       try { if (!new RegExp(descriptor.pattern, requestsConfig.formats.contract_pattern_flags).test(value)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.pattern }); }
       catch { violations.push({ key, path, code: codes.malformed_value }); }

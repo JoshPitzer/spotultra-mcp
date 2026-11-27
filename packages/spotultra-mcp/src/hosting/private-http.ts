@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
-import { contractsConfig, GatewayError, isObject } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
 import { fill } from "../configuration/text.js";
 import type { RuntimeSettings } from "../configuration/types.js";
@@ -93,7 +93,6 @@ export async function hostPrivateServer(input: {
   const lifetime = new AbortController();
   const handler = createMcpHandler(input.createServer, { legacy: http.handler.legacy as "stateless", responseMode: http.handler.responseMode as "json", maxSubscriptions: 0, keepAliveMs: 0 });
   let endpoint = "";
-  const inFlight = new Map<unknown, Set<AbortController>>();
   const server = createServer((request, response) => {
     const requestLifetime = new AbortController();
     const signal = AbortSignal.any([lifetime.signal, requestLifetime.signal]);
@@ -135,19 +134,6 @@ export async function hostPrivateServer(input: {
       catch {
         refuse(response, statuses.bad_request, refusals.refused);
         return;
-      }
-      const message = isObject(parsedBody) ? parsedBody : undefined;
-      if (message?.method === http.cancellation.method) {
-        const params = message.params;
-        for (const controller of inFlight.get(isObject(params) ? params[http.cancellation.request_id] : undefined) ?? []) controller.abort();
-      } else if (typeof message?.id === "string" || typeof message?.id === "number") {
-        const held = inFlight.get(message.id) ?? new Set<AbortController>();
-        held.add(requestLifetime);
-        inFlight.set(message.id, held);
-        response.once(http.events.close, () => {
-          held.delete(requestLifetime);
-          if (held.size === 0 && inFlight.get(message.id) === held) inFlight.delete(message.id);
-        });
       }
       const headers = new Headers();
       for (const [key, value] of Object.entries(request.headers)) {

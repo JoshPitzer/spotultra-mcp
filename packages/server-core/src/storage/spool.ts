@@ -11,11 +11,11 @@ import { createFileReader } from "./local.js";
 const { spool: settings, errors } = storageConfig;
 const textEncoding = shared.text.encoding as BufferEncoding;
 
-export function createSpool(root: string | undefined): OperationSpool | undefined {
-  if (root === undefined) return undefined;
+export function createSpool(root: string | undefined, registered: ((value: string) => boolean) | undefined): OperationSpool | undefined {
+  if (root === undefined || registered === undefined) return undefined;
   const files = createFileReader(root);
   const held = join(root, settings.held_directory);
-  const spooled = (value: unknown): value is string => typeof value === "string" && dirname(value) === root;
+  const spooled = (value: unknown): value is string => typeof value === "string" && dirname(value) === root && registered(value);
   async function claim(token: string): Promise<LocalFile> {
     const facts = await lstat(token).catch(() => refuse(errors.spooled_missing));
     if (!facts.isFile()) refuse(errors.spooled_missing);

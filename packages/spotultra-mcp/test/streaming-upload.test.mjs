@@ -161,7 +161,7 @@ async function harness(t, { threshold } = {}) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status }), {
-    transport: new SpoolingStdioTransport(stdin, stdout, application.spool, threshold === undefined ? settings.stdio.spool : { ...settings.stdio.spool, threshold_bytes: threshold }),
+    transport: new SpoolingStdioTransport(stdin, stdout, application.spool, threshold === undefined ? settings.stdio.spool : { ...settings.stdio.spool, threshold_bytes: threshold }, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,
   });
   t.after(async () => { stdin.end(); await handle.close(); await application.close(); });
@@ -494,4 +494,45 @@ test("a spooled body text is held to its contract's max_length as a text given i
   assert.deepEqual(patterned.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "spooled_text_not_checked", "pattern"]]);
   assert.equal(h.records.length, 0);
   assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 1, "only the composed request's text is held");
+});
+
+test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
+  const h = await harness(t, { threshold: 64 });
+  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  const description = `\ufeff${"d".repeat(100)}\ufeff${"e".repeat(50)}`;
+  const composed = await h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", "body:description": description } });
+  assert.equal(composed.error, undefined, JSON.stringify(composed.error ?? composed.violations));
+  assert.deepEqual(composed.request.body.description, { bytes: Buffer.byteLength(description), sha256: sha256(description) });
+  h.receiver.respond = (record, request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.once("end", () => {
+      record.body = Buffer.concat(chunks);
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end(JSON.stringify({ id: "00000000-0000-4000-8000-000000000411" }));
+    });
+  };
+  const sent = await h.upstream("operation_send", { digest: composed.digest });
+  assert.ok(sent.http_status === 201 || sent.http_status === 200, JSON.stringify(sent));
+  assert.equal(JSON.parse(h.records[0].body.toString("utf8")).description, description);
+  assert.ok(h.records[0].body.includes(Buffer.from("\ufeff")));
+  const topic = "t".repeat(200);
+  const reply = await h.send("tools/call", { name: settings.tools.instructions.name, arguments: { topic } }).answered;
+  const text = JSON.stringify(reply);
+  assert.equal(text.includes(h.spoolAt), false, text.slice(0, 300));
+  assert.equal(reply.result.isError, true);
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+test("a spooled text for a member with format byte is checked as base64 while it is read, and taken when it is canonical", async (t) => {
+  const h = await harness(t, { threshold: 64 });
+  const form = await h.upstream("operation_form", { id: "onelake/23" });
+  const input = {};
+  for (const slot of form.slots) if (slot.required && slot.server_owned !== true && slot.location !== "body") input[slot.key] = slot.name === "itemRelativePath" ? "Files/large.bin" : workspaceId;
+  const block = Buffer.alloc(60, 7).toString("base64");
+  const taken = await h.upstream("operation_compose", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [block] } });
+  assert.equal(taken.error, undefined, JSON.stringify(taken.error ?? taken.violations));
+  const refused = await h.upstream("operation_compose", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [`${block.slice(0, 40)}!${block.slice(41)}`] } });
+  assert.equal(refused.error.code, "compose_refused");
+  assert.deepEqual(refused.violations.map((entry) => [entry.code, entry.bound]), [["constraint_violated", "format"]]);
 });

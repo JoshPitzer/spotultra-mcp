@@ -9,6 +9,7 @@ export interface CorpusCompositionInput {
   readonly downloads_root: string;
   readonly files_root?: string;
   readonly spool_root?: string;
+  readonly spooled?: (value: string) => boolean;
   readonly runs_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
@@ -29,7 +30,7 @@ export interface CorpusComposition {
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
   const { catalog, sources } = corpus;
-  const spool = createSpool(input.spool_root);
+  const spool = createSpool(input.spool_root, input.spooled);
   const bindings = input.user_root === undefined ? undefined : await readCredentialBindings(input.user_root);
   const executor = createCorpusExecutor({
     corpus,

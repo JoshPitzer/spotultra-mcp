@@ -122,7 +122,7 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
   async function startSpooling(): Promise<boolean> {
     const writer = await open();
     if (writer === undefined) return false;
-    spooling = { writer, decoder: new TextDecoder(grammar.decoder_label), text: "", escaped: false };
+    spooling = { writer, decoder: new TextDecoder(grammar.decoder_label, { ignoreBOM: true }), text: "", escaped: false };
     const held = Buffer.concat(small).subarray(1);
     small = [];
     smallBytes = 0;

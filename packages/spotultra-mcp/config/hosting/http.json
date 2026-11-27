@@ -22,7 +22,6 @@
     "unavailable": 503
   },
   "value_separator": ", ",
-  "cancellation": { "method": "notifications/cancelled", "request_id": "requestId" },
   "handler": { "legacy": "stateless", "responseMode": "json" },
   "events": { "close": "close", "listening": "listening" },
   "raw_header_step": 2

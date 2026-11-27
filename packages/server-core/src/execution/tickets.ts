@@ -53,6 +53,7 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number; readonly 
       }
       const token = randomHex(executionConfig.tickets.token_bytes);
       entries.set(token, { value, owner: ownerKey(context), expires: now + input.ttl_ms });
+      setTimeout(() => { if (!closed) prune(clock()); }, input.ttl_ms).unref();
       return token;
     },
     consume(token: string, context: InvocationContext): T | undefined {

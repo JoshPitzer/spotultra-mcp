@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { contractsConfig, GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
@@ -9,6 +10,12 @@ const { kinds, protocols, headers: headerNames, patterns } = streamableHttpConfi
 const cancelled = lifecycleConfig.errors.codes.cancelled;
 const CONTENT_LENGTH = new RegExp(patterns.content_length.source, patterns.content_length.flags);
 const abortEvent = contractsConfig.platform.events.abort;
+
+const callSignals = new AsyncLocalStorage<AbortSignal>();
+
+export function withCallSignal<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  return callSignals.run(signal, run);
+}
 
 export type PrivateRequestAuthorizer = (target: ResolvedUpstream, signal: AbortSignal) => Promise<string>;
 
@@ -136,7 +143,7 @@ export function createUpstreamFetch(input: {
     if (requestUrl.href !== input.endpoint.href) {
       throw new GatewayError(codes.endpoint_refused, messages.endpoint_left);
     }
-    const signal = requestSignal(input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined);
+    const signal = requestSignal(input.lifetime, init?.signal ?? undefined, request instanceof Request ? request.signal : undefined, callSignals.getStore());
     const headers = new Headers(request instanceof Request ? request.headers : undefined);
     new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
     headers.delete(settings.authorization_header);

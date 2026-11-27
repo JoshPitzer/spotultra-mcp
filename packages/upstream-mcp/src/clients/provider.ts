@@ -1,6 +1,7 @@
 import { isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
 import { contractsConfig, GatewayError, type JsonObject, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
 import { ConnectionPool, type UpstreamProviderInput } from "../lifecycle/pool.js";
+import { withCallSignal } from "../transports/streamable-http/fetch.js";
 import { clientsConfig } from "./config.js";
 
 const shared = contractsConfig.errors.codes;
@@ -72,13 +73,13 @@ export function createUpstreamProvider(input: UpstreamProviderInput): UpstreamPr
         throw new GatewayError(codes.tool_definition_required, messages.tool_definition_required);
       }
       return pool.use(target, signal, async (client, operationSignal) => {
-        const result = await client.callTool({ name: tool, arguments: arguments_ }, {
+        const result = await withCallSignal(operationSignal, () => client.callTool({ name: tool, arguments: arguments_ }, {
           signal: operationSignal,
           timeout: input.limits.client_library_longest_timer_ms,
           maxTotalTimeout: input.limits.client_library_longest_timer_ms,
           toolDefinition: toolDefinition as Tool,
           allowInputRequired: true,
-        });
+        }));
         if (isInputRequiredResult(result)) {
           throw new GatewayError(codes.interaction_required, messages.interaction_required);
         }

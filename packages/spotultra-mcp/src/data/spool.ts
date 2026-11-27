@@ -18,24 +18,25 @@ export interface Spool {
   readonly folder: string;
   open(): Promise<SpoolWriter | undefined>;
   characters(value: string): number | undefined;
+  take(path: string): Promise<string>;
   remove(paths: readonly string[]): Promise<void>;
   close(): Promise<void>;
 }
 
-function spooledIn(folder: string, value: unknown): value is string {
-  return typeof value === "string" && dirname(value) === folder;
+async function contentOf(path: string): Promise<string> {
+  return new TextDecoder(files.decoder_label, { ignoreBOM: true }).decode(await readFile(path));
 }
 
-export async function expandSpooled(value: unknown, folder: string): Promise<unknown> {
-  if (spooledIn(folder, value)) return new TextDecoder(files.decoder_label).decode(await readFile(value));
+export async function expandSpooled(value: unknown, spool: Spool): Promise<unknown> {
+  if (typeof value === "string" && spool.characters(value) !== undefined) return contentOf(value);
   if (Array.isArray(value)) {
     const entries: unknown[] = [];
-    for (const entry of value) entries.push(await expandSpooled(entry, folder));
+    for (const entry of value) entries.push(await expandSpooled(entry, spool));
     return entries;
   }
   if (value === null || typeof value !== "object") return value;
   const output: Record<string, unknown> = {};
-  for (const [name, entry] of Object.entries(value)) output[name] = await expandSpooled(entry, folder);
+  for (const [name, entry] of Object.entries(value)) output[name] = await expandSpooled(entry, spool);
   return output;
 }
 
@@ -90,6 +91,12 @@ export function createSpool(folder: string): Spool {
           await rm(path, { force: true });
         },
       };
+    },
+    async take(path) {
+      const text = await contentOf(path);
+      lengths.delete(path);
+      await rm(path, { force: true });
+      return text;
     },
     async remove(paths) {
       for (const path of paths) lengths.delete(path);

@@ -58,7 +58,7 @@ function fromBase64Writer(): ContentWriter {
 }
 
 function textWriter(escape: (text: string) => string): ContentWriter {
-  const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true });
+  const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true, ignoreBOM: true });
   const piece = (text: string): WrittenPiece => ({ text: Buffer.from(text, textEncoding), wire: Buffer.from(escape(text), textEncoding) });
   return { push: (chunk) => piece(decoder.decode(chunk, { stream: true })), end: () => piece(decoder.decode()) };
 }

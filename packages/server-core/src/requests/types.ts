@@ -37,6 +37,11 @@ export interface RequestSlot {
   readonly server_owned?: boolean;
 }
 
+export interface StandIn {
+  readonly characters: number;
+  readonly canonical_base64: boolean;
+}
+
 export interface RequestLimits {
   readonly max_value_nodes: number;
   readonly max_value_depth: number;
@@ -96,7 +101,7 @@ export interface ComposeRequestInput {
   readonly wire_policy?: RequestWirePolicy;
   readonly review_key?: string;
   readonly shown_as?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
-  readonly stand_ins?: ReadonlyMap<string, number>;
+  readonly stand_ins?: ReadonlyMap<string, StandIn>;
 }
 
 export interface ComposedOperationRequest {

@@ -46,17 +46,21 @@ export function toolDigest(tool: UpstreamTool): string {
   return digestJson(tool as unknown as JsonObject);
 }
 
+export function argumentValidator(schema: JsonObject): Ajv {
+  const dialect = schema.$schema;
+  const options = { strict: false, allErrors: false, coerceTypes: false, useDefaults: false, removeAdditional: false, ownProperties: true, addUsedSchema: false } as const;
+  const validator = typeof dialect === "string" && dialect.includes(dialects.draft_2020_12)
+    ? new Ajv2020(options)
+    : typeof dialect === "string" && dialect.includes(dialects.draft_2019_09)
+      ? new Ajv2019(options)
+      : new Ajv(options);
+  addFormats(validator);
+  return validator;
+}
+
 export function validateArguments(tool: UpstreamTool, input: JsonObject): void {
   try {
-    const dialect = tool.inputSchema.$schema;
-    const options = { strict: false, allErrors: false, coerceTypes: false, useDefaults: false, removeAdditional: false, ownProperties: true, addUsedSchema: false } as const;
-    const validator = typeof dialect === "string" && dialect.includes(dialects.draft_2020_12)
-      ? new Ajv2020(options)
-      : typeof dialect === "string" && dialect.includes(dialects.draft_2019_09)
-        ? new Ajv2019(options)
-        : new Ajv(options);
-    addFormats(validator);
-    const validate = validator.compile(tool.inputSchema);
+    const validate = argumentValidator(tool.inputSchema).compile(tool.inputSchema);
     if (!validate(input)) {
       throw new GatewayError(codes.arguments_invalid, messages.arguments_invalid);
     }

@@ -7,6 +7,7 @@ export interface BodyFile {
   readonly block_sha256?: readonly string[];
   readonly spooled?: true;
   readonly characters?: number;
+  readonly canonical_base64?: boolean;
 }
 
 export interface StreamedBody {

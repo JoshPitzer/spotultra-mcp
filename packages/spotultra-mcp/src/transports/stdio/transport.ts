@@ -4,9 +4,15 @@ import type { Spool } from "../../data/spool.js";
 import { stdioConfig } from "./config.js";
 import { createLineReader, type LineReader, type LineReaderSettings } from "./reader.js";
 
-const { messages, events, line_end: lineEnd } = stdioConfig.reader;
+const { messages, events, carried, line_end: lineEnd } = stdioConfig.reader;
 
 type RequestId = string | number;
+
+function member(value: unknown, path: readonly string[]): unknown {
+  let current = value;
+  for (const name of path) current = current !== null && typeof current === "object" && !Array.isArray(current) ? (current as Record<string, unknown>)[name] : undefined;
+  return current;
+}
 
 function cancelledRequest(message: JSONRPCMessage): RequestId | undefined {
   if (!isJSONRPCNotification(message) || message.method !== messages.cancelled) return undefined;
@@ -24,7 +30,7 @@ export class SpoolingStdioTransport implements Transport {
   private started = false;
   private closed = false;
 
-  constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Spool | undefined, settings: LineReaderSettings) {
+  constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Spool | undefined, settings: LineReaderSettings, private readonly gatewayTool: string) {
     this.reader = createLineReader(settings, async () => spool?.open());
   }
 
@@ -41,10 +47,41 @@ export class SpoolingStdioTransport implements Transport {
     void this.close().catch(() => undefined);
   };
 
-  private readonly onstdinclose = (): void => { void this.close().catch(() => undefined); };
+  private readonly onstdinclose = (): void => { void this.queue.then(() => this.close()).catch(() => undefined); };
 
   private async remove(paths: readonly string[]): Promise<void> {
     if (paths.length) await this.spool?.remove(paths);
+  }
+
+  private async carriedOnly(value: unknown, spooled: readonly string[]): Promise<readonly string[]> {
+    if (!spooled.length || this.spool === undefined) return spooled;
+    const spool = this.spool;
+    const candidates = new Set(spooled);
+    for (const path of [carried.name, [carried.method_member]]) {
+      const named = member(value, path);
+      const owner = member(value, path.slice(0, path.length - 1));
+      if (typeof named !== "string" || !candidates.has(named) || owner === null || typeof owner !== "object") continue;
+      candidates.delete(named);
+      (owner as Record<string, unknown>)[path[path.length - 1]!] = await spool.take(named);
+    }
+    const region = member(value, carried.name) === this.gatewayTool && member(value, [carried.method_member]) === carried.method ? member(value, carried.arguments) : undefined;
+    const kept: string[] = [];
+    const walk = async (entry: unknown, inside: boolean): Promise<unknown> => {
+      if (typeof entry === "string") {
+        if (!candidates.has(entry)) return entry;
+        candidates.delete(entry);
+        if (inside) { kept.push(entry); return entry; }
+        return spool.take(entry);
+      }
+      if (entry === null || typeof entry !== "object") return entry;
+      const within = inside || entry === region;
+      const container = entry as Record<string, unknown>;
+      for (const key of Object.keys(container)) container[key] = await walk(container[key], within);
+      return entry;
+    };
+    await walk(value, false);
+    await spool.remove([...candidates]);
+    return kept;
   }
 
   private async take(chunk: Buffer): Promise<void> {
@@ -58,20 +95,23 @@ export class SpoolingStdioTransport implements Transport {
     for (const line of lines) {
       if (this.closed) { await this.remove(line.spooled); continue; }
       let message: JSONRPCMessage;
+      let spooled: readonly string[] = line.spooled;
       try {
         if (!line.valid) throw new SyntaxError();
-        message = parseJSONRPCMessage(JSON.parse(line.text));
+        const value: unknown = JSON.parse(line.text);
+        spooled = await this.carriedOnly(value, line.spooled);
+        message = parseJSONRPCMessage(value);
       } catch (error) {
-        await this.remove(line.spooled);
+        await this.remove(spooled);
         if (!(error instanceof SyntaxError)) this.onerror?.(error instanceof Error ? error : new Error(String(error)));
         continue;
       }
       const cancelled = cancelledRequest(message);
       if (cancelled !== undefined) await this.release(cancelled);
-      if (line.spooled.length && isJSONRPCRequest(message)) this.held.set(message.id, line.spooled);
+      if (spooled.length && isJSONRPCRequest(message)) this.held.set(message.id, spooled);
       try { this.onmessage?.(message); }
       catch (error) { this.onerror?.(error instanceof Error ? error : new Error(String(error))); }
-      if (line.spooled.length && !isJSONRPCRequest(message)) setImmediate(() => { void this.remove(line.spooled); });
+      if (spooled.length && !isJSONRPCRequest(message)) setImmediate(() => { void this.remove(spooled); });
     }
   }
 

@@ -1,6 +1,6 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { contractsConfig, createGateway, GatewayError, isObject, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
+import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus, type InvocationContext } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
@@ -84,6 +84,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const transportSettings = configuration.settings.upstream_transport;
   const hostWire = { admitted_hosts: configuration.settings.endpoint_policy.private_hosts, endpoint: composition.endpoint, authorization_header: transportSettings.authorization_header, authorization_prefix: transportSettings.authorization_prefix };
   const hosted = new Map<string, HostedServer>();
+  const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data));
   for (const selected of serverPackages) {
     const metadata = configuration.settings.authored_servers[selected.key];
     if (metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id)) hosted.set(metadata.id, { package: selected, metadata });
@@ -179,7 +180,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : (value) => spool.characters(value) !== undefined));
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;
@@ -227,19 +228,10 @@ export async function createApplication(configuration: ApplicationConfiguration,
     return { definition: { ...target.definition, endpoint: ready.host.endpoint }, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
   }
 
-  const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data));
-  const spooledAt = spool?.folder;
   async function argumentsFor(target: ResolvedUpstream, input: JsonObject): Promise<JsonObject> {
     const takes = hosted.get(target.definition.id)?.package.takes.roots;
-    if (spooledAt === undefined || takes !== undefined && Object.values(takes).includes(composition.spool_root)) return input;
-    return await expandSpooled(input, spooledAt) as JsonObject;
-  }
-
-  async function membersFor(request: unknown): Promise<unknown> {
-    if (spooledAt === undefined || !isObject(request)) return request;
-    const members: Record<string, unknown> = {};
-    for (const [name, value] of Object.entries(request)) members[name] = typeof value === "string" ? await expandSpooled(value, spooledAt) : value;
-    return members;
+    if (spool === undefined || takes !== undefined && Object.values(takes).includes(composition.spool_root)) return input;
+    return await expandSpooled(input, spool) as JsonObject;
   }
 
   const upstream: UpstreamProvider = {
@@ -304,7 +296,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       async execute(request, signal) {
         const refused = await dataRequired();
         if (refused !== undefined) throw refused;
-        return inner.execute(await membersFor(request), signal);
+        return inner.execute(request, signal);
       },
     };
     const directs = await openDirects();

@@ -31,7 +31,7 @@ export function composeResolved(input: OperationExecutorInput, operation: Resolv
   if (refused !== undefined) throw new OperationExecutorError(codes.value_refused_by_service, refused);
   const encoded = encodedTexts(input.encodings?.(operation.entry.id), values);
   const shown = encoded.size === 0 ? shownAs : new Map([...encoded, ...shownAs ?? []]);
-  const standIns = new Map([...held ?? []].flatMap(([token, file]) => file.characters === undefined ? [] : [[token, file.characters] as const]));
+  const standIns = new Map([...held ?? []].flatMap(([token, file]) => file.characters === undefined ? [] : [[token, { characters: file.characters, canonical_base64: file.canonical_base64 === true }] as const]));
   return composeRequest({
     contract: operation.contract, raw: operation.contract.sourceDocument, values, enums: operation.enums, limits: input.limits.requests,
     ...(shown === undefined ? {} : { shown_as: shown }),
