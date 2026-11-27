@@ -47,6 +47,7 @@ export interface LinkedOperation {
   readonly contract: LoadedOperationContract;
   readonly digest?: string;
   readonly reference?: string;
+  readonly locationHosts?: readonly RegExp[];
 }
 
 export interface ResponseIntake {

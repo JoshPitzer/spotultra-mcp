@@ -91,6 +91,7 @@
   "required_wrappers": "required_wrappers",
   "response": "response",
   "result": "result",
+  "origin": "origin",
   "result_collection": "result_collection",
   "result_status": "result_status",
   "retry_after_header": "retry_after_header",
