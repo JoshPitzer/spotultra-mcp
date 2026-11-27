@@ -86,6 +86,7 @@ export interface AuthoredServerStart {
   readonly catalog_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
+  readonly redact: (value: JsonObject) => JsonObject;
 }
 
 export interface StartedAuthoredServer {

@@ -47,7 +47,7 @@ async function runQuery(call: Call, operation: ConfiguredOperation, on: Target, 
   const started = performance.now();
   const answer = await read(call, operation, slotValues(operation, { ...on, queries: [{ [operationsConfig.query_body.query]: query }], include_nulls: operationsConfig.query_body.include_nulls }));
   if (!answer.ok) {
-    const text = typeof answer.document.error_text === "string" ? answer.document.error_text : JSON.stringify(answer.document);
+    const text = typeof answer.failure.error_text === "string" ? answer.failure.error_text : JSON.stringify(answer.failure);
     return { answer: daxFailure(text, text), seconds: elapsed(started) };
   }
   const value = await body(answer);

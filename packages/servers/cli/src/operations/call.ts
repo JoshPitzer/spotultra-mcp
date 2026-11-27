@@ -7,7 +7,7 @@ import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation, OperationIdentities, OperationIdentity } from "./table.js";
 
-const { executor: outcomes, item_not_found: notFound, collection_member: collection } = operationsConfig;
+const { executor: outcomes, item_not_found: notFound, collection_member: collection, failure_details: failureDetails } = operationsConfig;
 const encoding = layoutConfig.encoding as BufferEncoding;
 
 export interface CallEnvironment {
@@ -16,6 +16,7 @@ export interface CallEnvironment {
   readonly invocation: () => Promise<InvocationContext>;
   readonly downloads: ReplacingWriter;
   readonly identities: OperationIdentities;
+  readonly redact: (value: JsonObject) => JsonObject;
   readonly fetch?: typeof fetch;
 }
 
@@ -23,6 +24,7 @@ export interface Call {
   readonly executor: OperationExecutor;
   readonly context: InvocationContext;
   readonly identities: OperationIdentities;
+  readonly redact: (value: JsonObject) => JsonObject;
 }
 
 export interface Reply {
@@ -30,6 +32,7 @@ export interface Reply {
   readonly in_progress: boolean;
   readonly uncertain: boolean;
   readonly document: JsonObject;
+  readonly failure: JsonObject;
 }
 
 export class ReplyUnread extends Error {
@@ -49,7 +52,7 @@ export async function withCall<T>(environment: CallEnvironment, filesRoot: strin
     credentials: environment.credentials,
     ...(environment.fetch === undefined ? {} : { fetch: environment.fetch }),
   });
-  try { return await work({ executor, context: await environment.invocation(), identities: environment.identities }); }
+  try { return await work({ executor, context: await environment.invocation(), identities: environment.identities, redact: environment.redact }); }
   finally {
     await executor.close();
     await environment.downloads.remove(raw);
@@ -74,35 +77,38 @@ function unread(document: JsonObject): JsonObject {
   return { ...(code === undefined ? {} : { code }), ...(status === undefined ? {} : { http_status: status }), ...(isObject(diagnostic) ? { diagnostic } : {}) };
 }
 
-function reply(outcome: string, text: string): Reply {
+function reply(call: Call, outcome: string, text: string): Reply {
   const document = parsed(text);
   if (outcome !== outcomes.succeeded && document.successful_write_response === true) throw new ReplyUnread(unread(document));
   const lifecycle = document.outcome;
+  const ok = outcome === outcomes.succeeded && lifecycle !== outcomes.failed && lifecycle !== outcomes.in_progress;
+  const inProgress = outcome === outcomes.succeeded && lifecycle === outcomes.in_progress;
   return {
-    ok: outcome === outcomes.succeeded && lifecycle !== outcomes.failed && lifecycle !== outcomes.in_progress,
-    in_progress: outcome === outcomes.succeeded && lifecycle === outcomes.in_progress,
+    ok,
+    in_progress: inProgress,
     uncertain: document.outcome_uncertain === true,
     document,
+    failure: ok || inProgress ? {} : call.redact(document),
   };
 }
 
 export async function read(call: Call, operation: ConfiguredOperation, values: Readonly<Record<string, unknown>>): Promise<Reply> {
   const sent = await call.executor.send({ ...target(call, operation), values }, call.context);
-  return reply(sent.outcome, sent.text);
+  return reply(call, sent.outcome, sent.text);
 }
 
 export async function write(call: Call, operation: ConfiguredOperation, values: Readonly<Record<string, unknown>>, fromFile?: JsonObject, deferred = false): Promise<Reply> {
   const composed = await call.executor.compose({ ...target(call, operation), values, ...(fromFile === undefined ? {} : { from_file: fromFile }) }, call.context);
-  const composition = reply(composed.outcome, composed.text);
+  const composition = reply(call, composed.outcome, composed.text);
   if (composed.outcome !== outcomes.succeeded || typeof composition.document.digest !== "string") return { ...composition, ok: false, in_progress: false };
   const sent = await call.executor.send({ digest: composition.document.digest, ...(deferred ? { wait_for_completion: false } : {}) }, call.context);
-  return reply(sent.outcome, sent.text);
+  return reply(call, sent.outcome, sent.text);
 }
 
 export async function waitOperation(call: Call, operation: ConfiguredOperation, operationId: string): Promise<Reply> {
   for (;;) {
     const sent = await call.executor.send({ ...target(call, operation), lro_operation_id: operationId }, call.context);
-    const answer = reply(sent.outcome, sent.text);
+    const answer = reply(call, sent.outcome, sent.text);
     if (!answer.in_progress) return answer;
   }
 }
@@ -140,18 +146,23 @@ export function notFoundReply(answer: Reply): boolean {
 }
 
 export function tenantMessage(answer: Reply): string | undefined {
-  const document = answer.document;
+  const document = answer.failure;
   const nested = isObject(document.operation_error) ? document.operation_error : isObject(document.poll_error) ? document.poll_error : undefined;
   const candidates = [document.error_message, nested?.error_message, document.message];
   const found = candidates.find((value): value is string => typeof value === "string" && value.length > 0);
   return found;
 }
 
+function withDetails(error: StepError, answer: Reply): StepError {
+  const details = Object.fromEntries(failureDetails.flatMap((name) => answer.failure[name] === undefined ? [] : [[name, answer.failure[name]!]]));
+  return Object.keys(details).length === 0 ? error : { ...error, details };
+}
+
 export function failureOf(answer: Reply): StepError {
-  if (answer.uncertain) return stepError(errors.uncertain);
-  if (notFoundReply(answer)) return stepError(errors.item_not_found);
+  if (answer.uncertain) return withDetails(stepError(errors.uncertain), answer);
+  if (notFoundReply(answer)) return withDetails(stepError(errors.item_not_found), answer);
   const failed = stepError(errors.operation_failed);
-  return { code: failed.code, message: tenantMessage(answer) ?? failed.message };
+  return withDetails({ code: failed.code, message: tenantMessage(answer) ?? failed.message }, answer);
 }
 
 export function lroPolicy(): { readonly pending_values: readonly string[]; readonly succeeded_values: readonly string[]; readonly failed_values: readonly string[]; readonly state_path: string } {
