@@ -1,4 +1,4 @@
-import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves, responseDescriptorAt } from "./paths.js";
+import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves } from "./paths.js";
 import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
 import { contractsConfig } from "../config.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";

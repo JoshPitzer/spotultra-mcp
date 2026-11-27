@@ -1,4 +1,13 @@
 {
+  "sections": {
+    "writes": "writes",
+    "records": "records",
+    "results": "results",
+    "items": "items",
+    "not_completed": "not_completed",
+    "targets": "targets",
+    "evidence": "evidence"
+  },
   "error": {
     "http_status": "http_status",
     "code": "code",

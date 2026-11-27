@@ -52,7 +52,7 @@ export function projectDeclaredObject(
       }
       continue;
     }
-    const projected = projectAtPath(memberPrefix, raw.value, () => projectMember(memberPrefix, member, raw.value, rawValue, context));
+    const projected = projectAtPath(memberPrefix, () => projectMember(memberPrefix, member, raw.value, rawValue, context));
     if (!credentialWithheld(memberPrefix, context.withheld)) {
       emitMember(output, member, memberPrefix, projected);
     }

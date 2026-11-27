@@ -1,6 +1,5 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
-import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleRequest, LifecycleResult, LinkedOperation, NextRead, ReconciliationInput, ReconciliationTracking } from "./types.js";
 import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, sameJson } from "./support.js";

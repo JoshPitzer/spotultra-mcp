@@ -1,7 +1,6 @@
 import { encodedTexts } from "./executor/files.js";
 import { composeRequest, type BodyFile, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
-import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { withFiles } from "./content.js";

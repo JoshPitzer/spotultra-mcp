@@ -2,7 +2,7 @@ import type { CredentialSensitivity, JsonScalar, RequestBodySection, RequestDesc
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
 import { contractsConfig } from "../config.js";
-import { CLOSED_KEYS, KEYS, PATTERNS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
+import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";

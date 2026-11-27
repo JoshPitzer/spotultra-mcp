@@ -401,10 +401,6 @@ class Planner {
     return mapped === undefined ? -1 : names.findIndex((name) => name === mapped);
   }
 
-  private branchNames(choice: Choice): string {
-    return choice[KEYS.branches].map((branch) => String(branch[KEYS.name] ?? branch[KEYS.value])).join(texts.list_separator);
-  }
-
   private secretInputs(context: StepContext): void {
     const found = context.loaded.document[KEYS.members].flatMap((member) => {
       const when = context.form.secretInput?.(member[KEYS.member]);
@@ -442,7 +438,7 @@ class Planner {
     const presets = new Map<string, { value: JsonValue; answer?: Answer }>();
     const choices = this.choiceStatus(context, presets);
     const supplier = context.consumer !== undefined;
-    const carried = this.content(context, choices, presets);
+    const carried = this.content(context, presets);
     this.sqlTokenSets(context, presets);
     this.sqlTokenSiblings(context);
     for (const member of context.loaded.document[KEYS.members]) {
@@ -549,7 +545,7 @@ class Planner {
     }
   }
 
-  private content(context: StepContext, choices: ReadonlyMap<string, ChoiceStatus>, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
+  private content(context: StepContext, presets: ReadonlyMap<string, unknown>): ReadonlySet<string> {
     const carried = new Set<string>();
     if (context.goalIndex === undefined) return carried;
     for (const entry of context.loaded.document[KEYS.content] ?? []) {
@@ -1686,22 +1682,6 @@ class Planner {
     };
     for (const step of this.steps.values()) visit(step);
     return result;
-  }
-
-  private elements(input: PlanInput, seen = new Set<string>()): boolean {
-    const binding = input.binding;
-    if (binding === undefined || seen.has(input.ref)) return false;
-    seen.add(input.ref);
-    switch (binding.kind) {
-      case bindings.each: return true;
-      case bindings.set: return this.set?.ref === input.ref && this.set.fills;
-      case bindings.value: return Array.isArray(binding.value);
-      case bindings.same_record: case bindings.same_as: {
-        const anchor = this.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
-        return anchor !== undefined && this.elements(anchor, seen);
-      }
-      default: return false;
-    }
   }
 
   private levelsOf(member: string, marker: string): number {

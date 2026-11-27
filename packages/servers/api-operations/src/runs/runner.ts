@@ -8,7 +8,7 @@ import { type Narrowing, recordShow, carried, convertedSays, equalValue, exclude
 import { type RunStore } from "./store.js";
 import { expiresAt, type ProgressLine, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
 import { replay, settledResult, type Replayed } from "./replay.js";
-import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, Parent, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, RecordToken, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, RecordToken, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { filesIn, runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
@@ -868,7 +868,7 @@ class Execution {
       selected.push(candidates[0]);
     }
     const consumerMany = consumerMember?.[KEYS.many];
-    if (binding?.kind === bindings.each && consumerMany !== undefined) this.checkElements(served!, consumerMany, source, selected, this.splittable(served!));
+    if (binding?.kind === bindings.each && consumerMany !== undefined) this.checkElements(served!, consumerMany, selected, this.splittable(served!));
     this.run.selections.set(step.key, {
       records: selected, identities: selected.map((record) => this.bound(record, source[KEYS.records], source[KEYS.identity], step.key) as JsonValue),
       names: selected.map((record) => this.selectedName(record, source)), read, ...(outside.length ? { outside_list: outside } : {}),
@@ -940,7 +940,7 @@ class Execution {
     return this.plan.set === undefined && goals.length === 1 && goals[0]!.key === input.step;
   }
 
-  private checkElements(input: PlanInput, many: ManyInput, source: IdentitySource, selected: readonly unknown[], split: boolean): void {
+  private checkElements(input: PlanInput, many: ManyInput, selected: readonly unknown[], split: boolean): void {
     const maxItems = many[KEYS.max_items];
     if (maxItems === undefined || split) return;
     const shared = this.sharedCount(input.step, many);
@@ -2276,7 +2276,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     };
   }
   const loading = new Map<string, Promise<RunState | undefined>>();
-  async function held(id: string, owner: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
+  async function held(id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
     const found = deps.store.run(id, owner);
     if (found !== undefined || deps.disk === undefined) return found;
     const key = JSON.stringify([owner, id]);
@@ -2284,9 +2284,9 @@ export function createRunner(deps: RunnerDependencies): Runner {
     loading.set(key, pending);
     return pending;
   }
-  async function startedRun(owner: string, startToken: string, context: InvocationContext, signal: AbortSignal): Promise<RunState | undefined> {
+  async function startedRun(owner: string, startToken: string, context: InvocationContext): Promise<RunState | undefined> {
     const id = deps.store.started(owner, startToken) ?? (await deps.disk?.records() ?? []).find((record) => record.owner === owner && record.start_token === startToken)?.run_id;
-    return id === undefined ? undefined : held(id, owner, context, signal);
+    return id === undefined ? undefined : held(id, owner, context);
   }
   async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
     const saved = await disk.load(id);
@@ -2488,7 +2488,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (typeof request[toolArguments.plan_sha256] !== "string" || request[requestNames.goal] === undefined) refuse(errors.request_invalid);
         const startToken = request[toolArguments.start_token];
         if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
-        const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, signal);
+        const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context);
         if (repeated !== undefined) return view(repeated);
         const computed = await plan(request);
         if (computed.plan.plan_sha256 !== request[toolArguments.plan_sha256]) refuse(errors.plan_changed);
@@ -2513,13 +2513,13 @@ export function createRunner(deps: RunnerDependencies): Runner {
             throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator), listed.join(texts.list_separator) + more]));
           }
         }
-        const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context, signal);
+        const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context);
         if (earlier !== undefined) return view(earlier);
         const run = deps.store.create(owner, (id) => fresh(id, owner, startToken, computed, projection));
         await deps.disk?.hold(run.id);
         return proceed(run, context, signal);
       }
-      const run = await held(runId, owner, context, signal);
+      const run = await held(runId, owner, context);
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);

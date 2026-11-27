@@ -1,3 +1,4 @@
+import { executionLane } from "./resolve.js";
 import { catalogConfig } from "../catalog/config.js";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
@@ -29,10 +30,6 @@ const statuses = settings.statuses;
 const args = executionConfig.arguments;
 const outcomes = lifecycleConfig.outcomes;
 const effects = catalogConfig.effects;
-
-function lane(ticket: ComposedTicket): "delegated" | "application" {
-  return ticket.operation.contract.executionIdentity === "application_only" ? "application" : "delegated";
-}
 
 function errorDetails(error: unknown): Readonly<Record<string, unknown>> {
   const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : codes.executor_failure;
@@ -167,7 +164,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     send(composed, context, signal, options) {
       return attempt(composed, context, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
-        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation, operation.entry.effect === effects.write);
+        const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, operation.entry.effect === effects.write);
         const values = ticket.request.bound_values;
         const { request: prepared, precondition } = await preconditionRequest(local.input, local.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
         const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
@@ -182,7 +179,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
     resume(continuation, context, signal, options) {
       return attempt(continuation.composed, context, options, signal, async (local, ticket, observation) => {
         const operation = ticket.operation;
-        const dispatch = createOperationTransport(local.input, context, lane(ticket), observation, false);
+        const dispatch = createOperationTransport(local.input, context, executionLane(ticket.operation), observation, false);
         const tracking = continuation.tracking as ReconciliationTracking | undefined;
         const request = tracking?.request ?? { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
         const response = { status: continuation.status, headers: {}, body: null };

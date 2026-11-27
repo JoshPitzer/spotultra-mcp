@@ -1,5 +1,5 @@
 import { ApiOperationsError, createReplacingWriter, loadOperationCorpus, pattern, shared, type InvocationContext, type JsonObject, type OperationCredentialSource, WorkRegistry } from "@spotultra/server-core";
-import identity from "../config/server/identity.json" with { type: "json" };
+import { serverConfig } from "./server/config.js";
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/store.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
@@ -26,7 +26,7 @@ const controlCharacters = pattern(shared.patterns.control_characters);
 
 function validContext(context: InvocationContext | undefined): context is InvocationContext {
   return !!context && typeof context.tenant_id === "string" && tenantId.test(context.tenant_id) && typeof context.account_id === "string"
-    && context.account_id.length > 0 && context.account_id.length <= identity.account_id_max_length && !controlCharacters.test(context.account_id);
+    && context.account_id.length > 0 && context.account_id.length <= serverConfig.identity.account_id_max_length && !controlCharacters.test(context.account_id);
 }
 
 export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRuntime> {

@@ -65,7 +65,7 @@ export function shapeDiagnostic(error: unknown, rawResponse: unknown): Projectio
   };
 }
 
-export function projectAtPath<T>(path: string, value: unknown, work: () => T): T {
+export function projectAtPath<T>(path: string, work: () => T): T {
   try {return work();}
   catch (error) {
     if (error instanceof ContractViolation && error.path === undefined) {
