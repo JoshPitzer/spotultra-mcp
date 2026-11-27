@@ -133,8 +133,9 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     ...extra,
   });
   if (input.defer_polling === true) return pending(stopReasons.accepted_deferred);
-  const once = input.single_poll === true;
   const itself = selected.operation.contract.plane === input.contract.plane && selected.operation.contract.spotultraId === input.contract.spotultraId;
+  const once = input.single_poll === true || (itself && input.follow_itself !== true);
+  if (itself && once && input.resume === undefined) return pending(stopReasons.checked_once);
   let wait = !once && (input.resume !== undefined || definition.target !== undefined || itself);
   for (;;) {
     if (polls >= timing.max_polls_per_wait) return pending(stopReasons.poll_limit);

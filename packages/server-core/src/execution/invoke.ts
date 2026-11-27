@@ -175,7 +175,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
         const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
-        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page: pager.page, ...(signal ? { signal } : {}) });
+        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page: pager.page, follow: true, ...(signal ? { signal } : {}) });
         return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files, precondition);
       });
     },
@@ -187,7 +187,7 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const request = tracking?.request ?? { method: operation.contract.method, url: shared.http.origin_prefix + operation.contract.host, headers: {} };
         const response = { status: continuation.status, headers: {}, body: null };
         const result = await operationLifecycle(local.input, local.resolver, operation, request, response, {}, dispatch, {
-          ...(signal ? { signal } : {}), ...(continuation.operation_id === undefined ? {} : { operation_id: continuation.operation_id }), ...(tracking === undefined ? {} : { resume: tracking }),
+          follow: true, ...(signal ? { signal } : {}), ...(continuation.operation_id === undefined ? {} : { operation_id: continuation.operation_id }), ...(tracking === undefined ? {} : { resume: tracking }),
         });
         try { return await complete(local, ticket, continuation.composed, continuation.status, result, context, options, signal); }
         catch (error) {

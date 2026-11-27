@@ -130,6 +130,7 @@ export interface ReconciliationInput extends LifecycleInput {
   readonly compose: LinkedComposer;
   readonly defer_polling?: boolean;
   readonly single_poll?: boolean;
+  readonly follow_itself?: boolean;
   readonly resume?: ReconciliationTracking;
   readonly retry_after_header: string;
 }

@@ -35,7 +35,7 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
     const entry = ticket.operation.entry;
     requireOperationDigest({ [args.operation_sha256]: entry.contract_sha256 }, await parts.resolver.load(entry.provider, entry.reference_id));
     await verifyLinkedDigests(ticket.linked, parts.resolver);
-    return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion] === false, signal);
+    return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal);
   } catch (error) {
     const details = error instanceof OperationExecutorError ? error.details : {};
     if (uncertainOutcome(write, observation, details)) parts.uncertain.mark(context, request);
@@ -48,7 +48,7 @@ const direct: Mode = async (parts, input, context, observation, signal) => {
     if (operation.entry.effect !== catalogConfig.effects.read) throw new OperationExecutorError(codes.write_requires_compose);
   });
   try {
-    return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion] === false, signal);
+    return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal);
   } finally { clearTicket(ticket); }
 };
 
@@ -59,7 +59,7 @@ const byResumeToken: Mode = async (parts, input, context, observation, signal) =
   requireOperationDigest({ [args.operation_sha256]: ticket.source_digest }, operation);
   await verifyLinkedDigests(ticket.linked, parts.resolver);
   const plan = { operation, policy: ticket.policy, linked: ticket.linked };
-  return continueLifecycle(parts, plan, ticket.tracking.request, ticket.variant_status, { resume: ticket.tracking, once: input[args.wait_for_completion] === false }, context, observation, signal);
+  return continueLifecycle(parts, plan, ticket.tracking.request, ticket.variant_status, { resume: ticket.tracking, once: input[args.wait_for_completion] === false, follow: input[args.wait_for_completion] === true }, context, observation, signal);
 };
 
 const byOperationId: Mode = async (parts, input, context, observation, signal) => {
