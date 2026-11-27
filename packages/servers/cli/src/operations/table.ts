@@ -48,10 +48,20 @@ export function operationFor(columns: Columns, personal: boolean): ConfiguredOpe
   return personal && columns.personal !== undefined ? columns.personal : columns.workspace;
 }
 
-export function deployRoles(type: string): { readonly create: Columns; readonly update: Columns } | undefined {
+export interface DeployRoles {
+  readonly create: Columns;
+  readonly update: Columns | undefined;
+  readonly format: string | undefined;
+}
+
+export function deployRoles(type: string): DeployRoles | undefined {
   if (!Object.hasOwn(operationsConfig.deploy_types, type)) return undefined;
-  const roles = operationsConfig.deploy_types[type as DeployType];
-  return { create: operations[roles.create as keyof typeof operations], update: operations[roles.update as keyof typeof operations] };
+  const roles: { readonly create: string; readonly update?: string; readonly format?: string } = operationsConfig.deploy_types[type as DeployType];
+  return {
+    create: operations[roles.create as keyof typeof operations],
+    update: roles.update === undefined ? undefined : operations[roles.update as keyof typeof operations],
+    format: roles.format,
+  };
 }
 
 export function rolesFor(type: ScheduleType): { readonly read: Columns; readonly write: Columns } {

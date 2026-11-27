@@ -1,11 +1,14 @@
 import type { ToolWork } from "../work/steps.js";
 import { bindConnections, settleBind } from "./bind.js";
 import { deleteModel, settleDelete } from "./delete.js";
+import { readOneLakeFile, settleWrite, writeOneLakeFile } from "./files.js";
+import { runItemJob, settleJob } from "./jobs.js";
 import { checkDeploy, deployItem, settleDeploy } from "./deploy.js";
 import { readModelShape, runQueries } from "./queries.js";
 import { readConnections, readDataSources, readModel, readRefreshHistory, readReport, readWorkspace } from "./reads.js";
 import { refreshModel, settleRefresh } from "./refresh.js";
 import { configureSchedule, readRefreshSchedule, scheduleOf, settleSchedule } from "./schedule.js";
+import { createShortcut, settleShortcut } from "./shortcuts.js";
 import { createWorkspace, findWorkspaces, listCapacities } from "./workspaces.js";
 
 export interface ToolHandlers extends ToolWork {
@@ -30,4 +33,8 @@ export const toolHandlers: Readonly<Record<string, ToolHandlers>> = {
   refresh_model: { work: refreshModel, settle: settleRefresh, reads: false },
   configure_refresh_schedule: { work: configureSchedule, settle: settleSchedule, reads: false, check: (args) => { scheduleOf(args as never); } },
   delete_model: { work: deleteModel, settle: settleDelete, reads: false },
+  run_item_job: { work: runItemJob, settle: settleJob, reads: false },
+  write_onelake_file: { work: writeOneLakeFile, settle: settleWrite, reads: false },
+  read_onelake_file: { work: readOneLakeFile, reads: true },
+  create_shortcut: { work: createShortcut, settle: settleShortcut, reads: false },
 };

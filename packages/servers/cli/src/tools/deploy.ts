@@ -1,8 +1,5 @@
-import { readdir } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { layoutConfig } from "../layout/config.js";
-import { isGuid, payloadFolder, places, plainSegments } from "../layout/paths.js";
+import { isGuid, places } from "../layout/paths.js";
 import { body, read, waitOperation, withCall, write, type Call, type Reply } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, deployRoles, operationFor, operations, slotValues } from "../operations/table.js";
@@ -12,6 +9,7 @@ import { completed, failed, requireSubject, uncertain, type Ends, type Final, ty
 import { fileItem, guidArgument, readFor } from "./common.js";
 import { endOf } from "./ends.js";
 import { lroPolicy } from "../operations/call.js";
+import { payloadFiles, payloadName, payloadPath } from "./payloads.js";
 
 const names = operationsConfig.arguments;
 const part = operationsConfig.part;
@@ -21,6 +19,7 @@ interface Deploy {
   readonly type: string;
   readonly item: string | undefined;
   readonly operation: ConfiguredOperation;
+  readonly format: string | undefined;
 }
 
 interface DeployValues {
@@ -46,26 +45,20 @@ function deployOf(step: StepContext): Deploy {
   const roles = typeof type === "string" ? deployRoles(type) : undefined;
   if (roles === undefined) refuse(errors.input_invalid, names.type);
   const item = step.args[names.item] === undefined ? undefined : guidArgument(step, names.item);
-  return { workspace, type: type as string, item, operation: operationFor(item === undefined ? roles.create : roles.update, false) };
+  const columns = item === undefined ? roles.create : roles.update;
+  if (columns === undefined) refuse(errors.input_invalid, names.item);
+  return { workspace, type: type as string, item, operation: operationFor(columns, false), format: roles.format };
 }
 
-async function payloadFiles(folder: string): Promise<readonly string[]> {
-  let entries;
-  try { entries = await readdir(folder, { recursive: true, withFileTypes: true }); }
-  catch { return []; }
-  return entries.filter((entry) => entry.isFile()).map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join(layoutConfig.path_separator)).sort();
-}
-
-function payloadName(args: Readonly<Record<string, unknown>>): readonly string[] {
-  const name = args[names.payload];
-  const segments = typeof name === "string" ? plainSegments(name) : undefined;
-  if (segments === undefined) refuse(errors.input_invalid, names.payload);
-  return segments;
+function definitionOf(operation: ConfiguredOperation): boolean {
+  return operation.slots.parts !== undefined;
 }
 
 export function checkDeploy(args: Readonly<Record<string, unknown>>): void {
   if (args[names.item] === undefined) textOf(args[names.display_name], names.display_name);
-  payloadName(args);
+  const roles = typeof args[names.type] === "string" ? deployRoles(args[names.type] as string) : undefined;
+  const columns = roles === undefined ? undefined : args[names.item] === undefined ? roles.create : roles.update;
+  if (columns === undefined || definitionOf(operationFor(columns, false))) payloadName(args);
 }
 
 async function deployed(step: StepContext, call: Call, deploy: Deploy, result: unknown): Promise<Final> {
@@ -92,14 +85,15 @@ async function settled(step: StepContext, call: Call, deploy: Deploy, finished: 
 export async function deployItem(step: StepContext): Promise<Final> {
   const subject = requireSubject(step);
   const deploy = deployOf(step);
-  const folder = join(step.environment.catalog, ...payloadFolder(subject, payloadName(step.args)));
-  const files = await payloadFiles(folder);
-  if (!files.length) return failed(stepError(errors.payload_invalid, folder));
+  const defined = definitionOf(deploy.operation);
+  const folder = defined ? payloadPath(step.environment.catalog, subject, step.args) : undefined;
+  const files = folder === undefined ? [] : await payloadFiles(folder);
+  if (folder !== undefined && !files.length) return failed(stepError(errors.payload_invalid, folder));
   const displayName = deploy.item === undefined ? textOf(step.args[names.display_name], names.display_name) : undefined;
   return withCall(step.environment, folder, async (call) => {
     const parts = files.map((file) => ({ [part.path]: file, [part.payload]: { [part.file]: file }, [part.payload_type]: part.inline }));
-    const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName });
-    const answer = await write(call, deploy.operation, values, { [deploy.operation.slots.parts!]: parts }, true);
+    const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName, format: deploy.format });
+    const answer = await write(call, deploy.operation, values, defined ? { [deploy.operation.slots.parts!]: parts } : undefined, true);
     if (!answer.in_progress) return settled(step, call, deploy, answer);
     const operationId = answer.document.operation_id;
     if (typeof operationId !== "string") return uncertain(stepError(errors.uncertain));

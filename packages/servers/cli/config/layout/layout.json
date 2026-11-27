@@ -120,6 +120,22 @@
     "shape": [
       "queries",
       "shape"
+    ],
+    "job": [
+      "jobs",
+      "instance.json"
+    ],
+    "file": [
+      "files",
+      "read.json"
+    ],
+    "upload": [
+      "files",
+      "written.json"
+    ],
+    "shortcut": [
+      "shortcuts",
+      "shortcut.json"
     ]
   },
   "encoding": "utf8",

@@ -496,7 +496,9 @@
             "type": "string",
             "enum": [
               "SemanticModel",
-              "Report"
+              "Report",
+              "Lakehouse",
+              "Notebook"
             ],
             "description": "The kind of item to deploy."
           },
@@ -514,15 +516,14 @@
           "payload": {
             "type": "string",
             "minLength": 1,
-            "description": "The name of the payload folder under the subject's .spotultra/payload/ folder in the catalog, a relative path of plain names."
+            "description": "The name of the payload folder under the subject's .spotultra/payload/ folder in the catalog, a relative path of plain names. Required for every type but Lakehouse, which is created without a definition."
           }
         },
         "required": [
           "subject",
           "workspace",
           "type",
-          "step",
-          "payload"
+          "step"
         ]
       },
       "status_tool": "deploy_status",
@@ -1660,6 +1661,627 @@
       "key": "delete_status",
       "name": "delete_status",
       "description": "Report how a delete_model step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it reads the model and settles the step from whether it is still there. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "hold_seconds": {
+            "type": "integer",
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "run_item_job",
+      "name": "run_item_job",
+      "description": "Run an item's job on demand and wait in the server until it ends: for a notebook, its notebook run with the parameters given, each passed as a string. It saves the job instance as jobs/instance.json under the item and completes with values {status, job}; a job that ends Failed or Cancelled fails with the reason the service gives. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call job_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The item's GUID: the notebook to run."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Notebook"
+            ],
+            "description": "The kind of item whose job runs."
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The job's parameters by name, each a string."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "type",
+          "step"
+        ]
+      },
+      "status_tool": "job_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "job_status",
+      "name": "job_status",
+      "description": "Report how a run_item_job step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it finds the job by its start time and waits for it to end. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "hold_seconds": {
+            "type": "integer",
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "write_onelake_file",
+      "name": "write_onelake_file",
+      "description": "Write one file to a lakehouse path in OneLake, replacing a file already there: the single file in the payload folder the subject's .spotultra/payload/ holds under payload. It completes with values {path}. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call file_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The lakehouse's GUID."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+(/[^/]+)*$",
+            "description": "The file's path inside the lakehouse, for example Files/profiling/request.json: a relative path of plain names."
+          },
+          "payload": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The name of the payload folder under the subject's .spotultra/payload/ folder in the catalog, holding exactly one file."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "path",
+          "payload",
+          "step"
+        ]
+      },
+      "status_tool": "file_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "file_status",
+      "name": "file_status",
+      "description": "Report how a write_onelake_file step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it reads the file back and settles the step from whether it matches the payload. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "hold_seconds": {
+            "type": "integer",
+            "description": "Wait up to this many seconds for the step to leave running before replying. Without it the reply comes at once."
+          }
+        },
+        "required": [
+          "subject",
+          "run_id",
+          "step"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "read_onelake_file",
+      "name": "read_onelake_file",
+      "description": "Read one file from a lakehouse path in OneLake and save it as files/read.json under the item: its content as JSON when it parses, otherwise as text, with no size limit. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call read_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The lakehouse's GUID."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+(/[^/]+)*$",
+            "description": "The file's path inside the lakehouse: a relative path of plain names."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "path",
+          "step"
+        ]
+      },
+      "status_tool": "read_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "create_shortcut",
+      "name": "create_shortcut",
+      "description": "Create a OneLake shortcut in a lakehouse, replacing a shortcut of the same name at the same path. target is the shortcut's target as the service takes it, for example {\"adlsGen2\": {\"location\": \"https://<account>.dfs.core.windows.net\", \"subpath\": \"/<container>/<folder>\", \"connectionId\": \"<connection guid>\"}}. It completes with values {path, name}. It acts at once when called: call it only when the human's authorization for this subject is already held. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call shortcut_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least 10 seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "description": "What the CLI works on: {\"kind\": \"project\", \"project_kind\": \"semantic-models\" or \"interactive-reports\", \"project\": \"<project guid>\"}, {\"kind\": \"connection\", \"connection\": \"<connection guid>\"} or {\"kind\": \"template-preview\"}. It decides where the answers are saved.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "connection",
+                  "template-preview"
+                ]
+              },
+              "project_kind": {
+                "type": "string",
+                "enum": [
+                  "semantic-models",
+                  "interactive-reports"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "connection": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              }
+            }
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The run to carry on: the run_id an earlier step of the run replied with. Leave it out only for the first call of a run."
+          },
+          "start_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Only for the first call of a run, with no run_id: a token the caller makes for the run and keeps until it has the run_id. Repeating that call with the same token starts nothing and replies step_already_done with the run's run_id."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "The step's number in the run. Defaults to 1."
+          },
+          "workspace": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The workspace's GUID."
+          },
+          "item": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+            "description": "The lakehouse's GUID."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+(/[^/]+)*$",
+            "description": "The folder in the lakehouse the shortcut is made in, for example Files/sources."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+$",
+            "description": "The shortcut's name."
+          },
+          "target": {
+            "type": "object",
+            "description": "The shortcut's target, one target type with its members."
+          }
+        },
+        "required": [
+          "subject",
+          "workspace",
+          "item",
+          "path",
+          "name",
+          "target",
+          "step"
+        ]
+      },
+      "status_tool": "shortcut_status",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "key": "shortcut_status",
+      "name": "shortcut_status",
+      "description": "Report how a create_shortcut step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it reads the shortcut and settles the step from whether it is there. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
