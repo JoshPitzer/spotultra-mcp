@@ -5,11 +5,10 @@ import type { HeldText, LocalFile, OperationSpool, SpoolRegistry } from "../port
 import { shared } from "../shared/config.js";
 import { digestHex } from "../shared/digest.js";
 import { isObject } from "../shared/json.js";
-import { storageConfig } from "./config.js";
 import { refuse } from "./files.js";
 import { createFileReader } from "./local.js";
 
-const { errors } = storageConfig;
+const missing = shared.errors.spooled_missing;
 
 export function createSpool(root: string | undefined, registry: SpoolRegistry | undefined): OperationSpool | undefined {
   if (root === undefined || registry === undefined) return undefined;
@@ -26,14 +25,14 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
   }
   async function claim(token: string): Promise<LocalFile> {
     const location = await registry!.claim(token).catch(() => undefined);
-    if (location === undefined) return refuse(errors.spooled_missing);
+    if (location === undefined) return refuse(missing);
     try { return await files.find(location); }
     catch (error) { await registry!.release(location).catch(() => undefined); throw error; }
   }
   async function expand(value: unknown): Promise<unknown> {
     if (spooled(value)) {
-      const bytes = await readFile(value).catch(() => refuse(errors.spooled_missing));
-      if (digestHex(bytes) !== sha256(value)) refuse(errors.spooled_missing);
+      const bytes = await readFile(value).catch(() => refuse(missing));
+      if (digestHex(bytes) !== sha256(value)) refuse(missing);
       return new TextDecoder(shared.text.decoder_label, { ignoreBOM: true }).decode(bytes);
     }
     if (Array.isArray(value)) {
@@ -50,17 +49,17 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
     files, spooled, sha256, claim, expand, text,
     async boundedText(token: string, limit: number): Promise<string | undefined> {
       const expected = sha256(token);
-      if (expected === undefined) return refuse(errors.spooled_missing);
+      if (expected === undefined) return refuse(missing);
       const file = await files.find(token);
       if (file.bytes > limit) return undefined;
       const bytes = Buffer.alloc(file.bytes);
       let offset = 0;
       for await (const chunk of files.chunks(token, undefined, undefined, file.revision)) {
-        if (offset + chunk.length > bytes.length) return refuse(errors.spooled_missing);
+        if (offset + chunk.length > bytes.length) return refuse(missing);
         bytes.set(chunk, offset);
         offset += chunk.length;
       }
-      if (offset !== file.bytes || digestHex(bytes) !== expected) return refuse(errors.spooled_missing);
+      if (offset !== file.bytes || digestHex(bytes) !== expected) return refuse(missing);
       return new TextDecoder(shared.text.decoder_label, { ignoreBOM: true }).decode(bytes);
     },
     release: registry.release,
