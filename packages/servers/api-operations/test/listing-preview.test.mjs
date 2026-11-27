@@ -106,3 +106,32 @@ test("a header too long to fit beside even an empty preview is left out and name
   assert.deepEqual(saved.response.headers, long);
   assert.equal(requests.length, 1);
 });
+
+test("at every budget the request accepts, down to the smallest, a read whose fixed preview cannot fit still returns its saved result and says the preview was left out", async (t) => {
+  const long = { "x-ms-continuation": "c".repeat(600) };
+  const paths = listing(30);
+  for (const maxBytes of [256, 300, 400]) {
+    const { result, requests, api } = await read(t, paths, { max_items: 100, max_bytes: maxBytes }, select, long);
+    assert.equal(requests.length, 1);
+    assert.match(result.result, /^[0-9a-f]{64}$/u, String(maxBytes));
+    assert.equal(JSON.parse(await readFile(result.download.path, "utf8")).paths.length, 30);
+    assert.equal(result.response.headers, undefined);
+    assert.deepEqual(result.response.headers_left_out, ["x-ms-continuation"]);
+    assert.ok(Buffer.byteLength(JSON.stringify(result.response), "utf8") <= maxBytes, String(maxBytes));
+    const saved = await operationHandlers.operation_result(api, { result: result.result, select, max_items: 1, max_bytes: 2048 }, signal);
+    assert.deepEqual(saved.response.headers, long);
+  }
+});
+
+test("a body too large for even the smallest budget keeps its saved result, with the preview marked as left out", async (t) => {
+  const requests = [];
+  const body = { status: "Succeeded", createdTimeUtc: "2026-11-27T02:07:49.9509499", lastUpdatedTimeUtc: "2026-11-27T02:07:50.2881322", percentComplete: 100, error: { errorCode: "x".repeat(400), message: "y".repeat(400) } };
+  const api = await corpusRuntime(t, async (url) => { requests.push(String(url)); return json(body, 200); });
+  const result = await operationHandlers.operation_call(api, { id: "fabric/91", operation_sha256: api.catalog.entry("fabric/91").contract_sha256, input: { "path:operationId": workspace }, max_bytes: 256 }, signal);
+  assert.equal(result.code, undefined, JSON.stringify(result));
+  assert.equal(requests.length, 1);
+  assert.equal(result.response.projection_outcome, "preview_omitted");
+  assert.equal(result.response.data, null);
+  assert.match(result.result, /^[0-9a-f]{64}$/u);
+  assert.deepEqual(JSON.parse(await readFile(result.download.path, "utf8")), body);
+});

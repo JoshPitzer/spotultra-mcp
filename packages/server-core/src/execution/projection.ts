@@ -104,12 +104,12 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
   }
   const match = policy.match === undefined ? undefined : normalizeResponseMatch(contract, policy.match, enums, input.limits.projection);
   if (match !== undefined && "refused" in match) throw new OperationExecutorError(refusals.invalid_projection_request, { reason: match.refused });
-  const project = (left: readonly string[]) => {
+  const project = (left: readonly string[], explained = true) => {
     const shown = Object.fromEntries(Object.entries(headers).filter(([name]) => !left.includes(name)));
     const reply = (result: Exclude<ProjectionResult, { readonly outcome: "refused" }>): Readonly<Record<string, unknown>> => ({
       data: "data" in result ? result.data : null,
       ...(Object.keys(shown).length ? { headers: shown } : {}),
-      ...(left.length ? { headers_left_out: left, headers_left_out_reason: projection.headers_left_out } : {}),
+      ...(left.length ? { headers_left_out: left, ...(explained ? { headers_left_out_reason: projection.headers_left_out } : {}) } : {}),
       ...(absent.length ? { headers_not_sent: absent } : {}),
       truncated: result.truncated.length > 0,
       truncated_paths: result.truncated,
@@ -124,8 +124,11 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
     return { reply, result };
   };
   const largest = Object.keys(headers).sort((first, second) => utf8Bytes(JSON.stringify(headers[second])) - utf8Bytes(JSON.stringify(headers[first])));
+  const tooLarge = (candidate: ReturnType<typeof project>): boolean => candidate.result.outcome === "refused" && candidate.result.code === refusals.projection_too_large;
   let attempt = project([]);
-  for (let count = 1; attempt.result.outcome === "refused" && attempt.result.code === refusals.projection_too_large && count <= largest.length; count += 1) attempt = project(largest.slice(0, count));
+  for (let count = 1; tooLarge(attempt) && count <= largest.length; count += 1) attempt = project(largest.slice(0, count));
+  if (tooLarge(attempt) && largest.length > 0) attempt = project(largest, false);
+  if (tooLarge(attempt)) return { data: null, ...(largest.length ? { headers_left_out: largest } : {}), truncated: true, truncated_paths: [], projection_outcome: projection.omitted_outcome };
   const { reply, result } = attempt;
   if (result.outcome === "refused") throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
   return reply(result);
