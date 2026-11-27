@@ -1,6 +1,6 @@
 import { constants, type BigIntStats } from "node:fs";
-import { open, readdir, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { LocalFile, OperationFileReader } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -28,8 +28,16 @@ async function attempt<T>(target: Target, work: () => Promise<T>): Promise<T> {
   catch (error) { return failed(target, error); }
 }
 
-function holds(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(folder + sep);
+function steps(path: string): string[] {
+  return path.split(sep).filter((step) => step.length > 0 && step !== local.current_step);
+}
+
+function after(head: readonly string[], path: readonly string[]): string[] | undefined {
+  return path.length >= head.length && head.every((step, index) => path[index] === step) ? path.slice(head.length) : undefined;
+}
+
+function outside(): never {
+  return refuse(errors.file_outside);
 }
 
 function revision(facts: BigIntStats): string {
@@ -37,17 +45,43 @@ function revision(facts: BigIntStats): string {
 }
 
 export function createFileReader(root: string | undefined): OperationFileReader {
-  const configured = root === undefined ? [] : [resolve(root)];
+  const configured = root === undefined ? [] : [steps(root)];
   async function base(): Promise<string> {
     if (root === undefined) refused(resolution.root, resolution.unconfigured);
     return attempt(resolution.root, () => realpath(root));
   }
+  function remainder(folder: string, path: string): string[] {
+    return [steps(folder), ...configured].map((head) => after(head, steps(path))).find((rest) => rest !== undefined) ?? outside();
+  }
+  async function established(folder: string, path: string, target: Target, original: unknown): Promise<never> {
+    const left = remainder(folder, path);
+    let at = folder;
+    let hops = 0;
+    while (left.length > 0) {
+      const step = left.shift()!;
+      if (step === local.parent_step) {
+        if (at === folder) outside();
+        at = dirname(at);
+        continue;
+      }
+      const next = join(at, step);
+      if (!(await attempt(target, () => lstat(next))).isSymbolicLink()) {
+        at = next;
+        continue;
+      }
+      hops += 1;
+      if (hops > local.max_link_hops) outside();
+      const link = await attempt(target, () => readlink(next));
+      if (isAbsolute(link)) {
+        at = folder;
+        left.unshift(...remainder(folder, link));
+      } else left.unshift(...steps(link));
+    }
+    return failed(target, original);
+  }
   async function resolved(folder: string, path: string, target: Target): Promise<string> {
     try { return await realpath(path); }
-    catch (error) {
-      if (![folder, ...configured].some((within) => holds(within, resolve(path)))) refuse(errors.file_outside);
-      return failed(target, error);
-    }
+    catch (error) { return established(folder, path, target, error); }
   }
   async function find(reference: string): Promise<LocalFile> {
     return findWithin(await base(), reference);

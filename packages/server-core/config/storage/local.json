@@ -2,5 +2,8 @@
   "chunk_bytes": 65536,
   "max_path_length": 4096,
   "shown_separator": "/",
-  "order_step": 1
+  "order_step": 1,
+  "current_step": ".",
+  "parent_step": "..",
+  "max_link_hops": 40
 }

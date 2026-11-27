@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import * as real from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { mock, test } from "node:test";
 
 const failures = new Map();
@@ -18,8 +18,8 @@ mock.module("node:fs/promises", {
     },
   },
 });
-const { sourcesConfig } = await import("@spotultra/server-core");
 const { createApiOperationsRuntime } = await import("../dist/src/index.js");
+const { createFileReader, sourcesConfig } = await import("@spotultra/server-core");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
 
 const shape = sourcesConfig.shape;
@@ -50,6 +50,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   await real.mkdir(join(dataRoot, "files"));
   t.after(async () => {
     failures.clear();
+    await real.chmod(join(outside, "locked"), 0o700).catch(() => {});
     await real.chmod(join(dataRoot, "files"), 0o700).catch(() => {});
     await real.chmod(join(dataRoot, "files", "locked"), 0o700).catch(() => {});
     await Promise.all([corpus, downloads, dataRoot, outside].map((path) => real.rm(path, { recursive: true, force: true })));
@@ -71,7 +72,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   const compose = (file) => operationHandlers.operation_compose(runtime, {
     id: "fabric/344", operation_sha256: runtime.catalog.entry("fabric/344").contract_sha256, input: { "path:workspaceId": workspace, "body:displayName": "Cover" }, from_file: { "body:cover": { file } },
   }, signal);
-  return { compose, fetched, data: join(dataRoot, "files"), dataRoot, outside };
+  return { compose, fetched, data: join(dataRoot, "files"), files, dataRoot, outside };
 }
 
 function refusal(reply) {
@@ -111,7 +112,7 @@ test("a process without a configured folder for files to send is told so, distin
   assert.deepEqual(fetched, []);
 });
 
-test("denied resolution of the existing folder for files to send is reported as access denied with EPERM or EACCES kept, without setup advice or the path", async (t) => {
+test("denied resolution of the configured folder for files to send is reported as access denied with EPERM or EACCES kept, without setup advice or the path: the folder is the configured root, so its cause, even one met at a folder above it, tells nothing about a path the caller chose", async (t) => {
   for (const code of ["EPERM", "EACCES"]) {
     const { compose, fetched, data } = await setup(t);
     await write(data, "cover.bin", "cover bytes");
@@ -127,7 +128,7 @@ test("denied resolution of the existing folder for files to send is reported as 
   }
 });
 
-test("denied resolution of an existing file is reported as access denied with EPERM or EACCES kept, without setup advice or the path", async (t) => {
+test("denied resolution of an existing file, as under a sandbox that refuses realpath but not lstat, is reported as access denied with EPERM or EACCES kept, without setup advice or the path: a walk from the resolved folder that follows no link out establishes the file is inside, so its cause may be shown", async (t) => {
   for (const code of ["EPERM", "EACCES"]) {
     const { compose, fetched, data } = await setup(t);
     await write(data, "cover.bin", "cover bytes");
@@ -157,7 +158,7 @@ test("any other filesystem failure keeps its code as an unresolved cause and is 
   }
 });
 
-test("a folder the process may not search, made with real permissions, is reported as access denied with EACCES", { skip: process.getuid?.() === 0 }, async (t) => {
+test("a folder inside the folder for files to send that the process may not search, made with real permissions, is reported as access denied with EACCES: the walk meets the denial at an entry it has established to be inside", { skip: process.getuid?.() === 0 }, async (t) => {
   const { compose, fetched, data } = await setup(t);
   await write(data, "locked/cover.bin", "cover bytes");
   await real.chmod(join(data, "locked"), 0o000);
@@ -166,7 +167,7 @@ test("a folder the process may not search, made with real permissions, is report
   assert.deepEqual(fetched, []);
 });
 
-test("outside the folder for files to send, a missing, an existing and a denied path all get the same refusal, so no cause reveals what exists there", async (t) => {
+test("a path named outside the folder for files to send gets the same refusal whether it is missing, existing or denied: it does not start at the folder, so containment is never established and no cause is given", async (t) => {
   const { compose, fetched, outside } = await setup(t);
   await write(outside, "present.bin", "present");
   await write(outside, "denied.bin", "denied");
@@ -181,4 +182,88 @@ test("outside the folder for files to send, a missing, an existing and a denied 
   }
   assert.equal(new Set(replies.map((reply) => reply.message)).size, 1);
   assert.deepEqual(fetched, []);
+});
+
+function sameOutsideRefusal(replies) {
+  for (const reply of replies) {
+    assert.equal(reply.code, "file_reference_invalid", reply.text);
+    assert.match(reply.message, /outside the folder for files to send/u, reply.text);
+    assert.equal(reply.reason, undefined, reply.text);
+    assert.equal(reply.filesystem_code, undefined, reply.text);
+  }
+  assert.equal(new Set(replies.map((reply) => reply.message)).size, 1);
+}
+
+const unprivileged = process.getuid?.() !== 0;
+
+test("a link inside the folder that points out of it gives one outside refusal for an existing, a missing and a denied target: the link's text is read and found to leave the folder, so its target is never resolved and no cause is given", async (t) => {
+  const { compose, fetched, data, outside } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(outside, "present.bin", "present");
+  await write(outside, "denied.bin", "denied");
+  await write(outside, "locked/inner.bin", "inner");
+  await real.symlink(relative(data, outside), join(data, "out"));
+  await real.symlink(outside, join(data, "out-absolute"));
+  await real.symlink(join(outside, "present.bin"), join(data, "file-present"));
+  await real.symlink(join(outside, "absent.bin"), join(data, "file-absent"));
+  await real.symlink(join(outside, "denied.bin"), join(data, "file-denied"));
+  for (const folder of ["out", "out-absolute"]) failures.set(join(resolvedData, folder, "denied.bin"), "EACCES");
+  failures.set(join(resolvedData, "file-denied"), "EPERM");
+  if (unprivileged) await real.chmod(join(outside, "locked"), 0o000);
+  const references = ["out/present.bin", "out/absent.bin", "out/denied.bin", "out-absolute/present.bin", "out-absolute/absent.bin", "out-absolute/denied.bin", "file-present", "file-absent", "file-denied", ...(unprivileged ? ["out/locked/inner.bin", "out/locked/absent.bin"] : [])];
+  const replies = [];
+  for (const reference of references) replies.push(refusal(await compose(reference)));
+  sameOutsideRefusal(replies);
+  assert.deepEqual(fetched, []);
+});
+
+test("a chain of links is followed by its text: a chain that leaves the folder at any hop is refused as outside whatever its end, a chain that stays inside composes or reports its missing end, and a loop is refused as outside because containment is never established", async (t) => {
+  const { compose, fetched, data, outside } = await setup(t);
+  await write(data, "sub/cover.bin", "cover bytes");
+  await write(outside, "present.bin", "present");
+  await real.symlink("b", join(data, "a"));
+  await real.symlink("sub", join(data, "b"));
+  await real.symlink("d", join(data, "c"));
+  await real.symlink(relative(data, outside), join(data, "d"));
+  await real.symlink("loop-two", join(data, "loop-one"));
+  await real.symlink("loop-one", join(data, "loop-two"));
+  const inside = await compose("a/cover.bin");
+  assert.equal(inside.error, undefined, JSON.stringify(inside));
+  const missing = refusal(await compose("a/absent.bin"));
+  assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"]);
+  sameOutsideRefusal([refusal(await compose("c/present.bin")), refusal(await compose("c/absent.bin")), refusal(await compose("loop-one/cover.bin"))]);
+  assert.deepEqual(fetched, []);
+});
+
+test("a link to a path inside the folder, relative, absolute or in the configured spelling, composes when its target exists and reports not found when it is missing: its text names a place inside, so containment is established without leaving the folder", async (t) => {
+  const { compose, fetched, data } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(data, "sub/cover.bin", "cover bytes");
+  await real.symlink("sub", join(data, "in-relative"));
+  await real.symlink(join(resolvedData, "sub"), join(data, "in-absolute"));
+  await real.symlink(join(data, "sub"), join(data, "in-configured"));
+  await real.symlink(join("sub", "absent.bin"), join(data, "gone-inside"));
+  for (const link of ["in-relative", "in-absolute", "in-configured"]) {
+    const composed = await compose(`${link}/cover.bin`);
+    assert.equal(composed.error, undefined, JSON.stringify(composed));
+    const missing = refusal(await compose(`${link}/absent.bin`));
+    assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"], link);
+  }
+  const dangling = refusal(await compose("gone-inside"));
+  assert.deepEqual([dangling.code, dangling.reason, dangling.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"]);
+  assert.deepEqual(fetched, []);
+});
+
+test("listing a folder through a link that leaves the folder gives one outside refusal whether the target exists or not, while a missing folder inside is reported as not found: listing resolves folders by the same walk", async (t) => {
+  const { data, files, outside } = await setup(t);
+  await real.mkdir(join(outside, "present"));
+  await real.symlink(relative(data, outside), join(data, "out"));
+  const reader = createFileReader(files);
+  const listed = async (reference) => {
+    try { for await (const entry of reader.list(reference)) void entry; return undefined; }
+    catch (error) { return { code: error.code, reason: error.details?.reason, filesystem_code: error.details?.filesystem_code, message: error.message, text: JSON.stringify({ message: error.message, details: error.details }) }; }
+  };
+  sameOutsideRefusal([await listed("out"), await listed("out/present"), await listed("out/absent")]);
+  const missing = await listed("absent-folder");
+  assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"]);
 });
