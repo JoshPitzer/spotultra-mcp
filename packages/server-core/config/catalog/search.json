@@ -69,6 +69,10 @@
     "max_distance": 2,
     "max_share": 0.34
   },
+  "intent": {
+    "change_words": "create add make new load update change modify set edit rename delete remove drop rid assign unassign bind rebind refresh run start stop cancel trigger execute deploy publish import upload export take generate clone copy move grant revoke apply unapply restore reset pause resume activate deactivate put post patch save write send insert append replace overwrite schedule connect disconnect accept provision commit sync restart turn switch fix configure initialize release link unlink label tag define upgrade migrate register restrict share push decommission attach detach mount submit approve reject lock unlock terminate kill abort clear wipe purge empty truncate merge rotate reassign transfer convert install uninstall nest",
+    "changing_score_share": 0.6
+  },
   "action_separator": "-",
   "twins": {
     "scoped_path": {
