@@ -1,6 +1,6 @@
 import { requireSafeControlPath } from "../controls/paths.js";
-import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, SlotBinding } from "../model/types.js";
-import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR, LOCATIONS } from "../../shared/addresses.js";
+import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, SlotBinding, TerminalContinuation } from "../model/types.js";
+import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR, LOCATIONS, RESPONSE_HEADER_PREFIX } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
 import { contractsConfig } from "../config.js";
@@ -115,10 +115,33 @@ export function loadResponseLocationTarget(value: unknown): ResponseLocationTarg
   });
 }
 
+export function loadStateAddress(value: unknown): string {
+  if (typeof value !== "string") {fail();}
+  if (!value.startsWith(RESPONSE_HEADER_PREFIX)) {return requireSafeControlPath(value, LOCATIONS.response);}
+  if (!PATTERNS.control_header_name.test(value.slice(RESPONSE_HEADER_PREFIX.length))) {fail();}
+  return value;
+}
+
+export function loadReconciliationMatch(value: unknown): ReconciliationMatch {
+  if (!isPlainJsonObject(value)) {fail();}
+  requireClosedKeys(value, CLOSED_KEYS.reconciliation_match);
+  return Object.freeze({ from: loadStateAddress(readOwnDataValue(value, KEYS.from).value), to: loadStateAddress(readOwnDataValue(value, KEYS.to).value) });
+}
+
+export function loadTerminalContinuation(value: unknown): TerminalContinuation {
+  if (!isPlainJsonObject(value)) {fail();}
+  requireClosedKeys(value, CLOSED_KEYS.lifecycle_continuation);
+  const header = requireString(value, KEYS.header);
+  const to = requireString(value, KEYS.to);
+  if (!PATTERNS.control_header_name.test(header) || !PATTERNS.slot_address.test(to)) {fail();}
+  requireSafeControlPath(slotPath(to));
+  return Object.freeze({ header, to });
+}
+
 export function loadReconciliationCompletion(value: unknown): ReconciliationCompletion {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.completion);
-  const path = requireSafeControlPath(requireString(value, KEYS.path), LOCATIONS.response);
+  const path = loadStateAddress(requireString(value, KEYS.path));
   const pendingValues = loadScalarSet(readOwnDataValue(value, KEYS.pending_values).value, true);
   const succeededValues = loadScalarSet(readOwnDataValue(value, KEYS.succeeded_values).value);
   const failedValues = loadScalarSet(readOwnDataValue(value, KEYS.failed_values).value, true);

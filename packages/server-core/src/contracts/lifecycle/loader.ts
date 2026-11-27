@@ -1,4 +1,4 @@
-import { canonicalControlJson, loadBindings, loadReconciliationCandidate, loadReconciliationCompletion, loadReconciliationResult, loadResponseLocationTarget, readIdentityReference } from "./reconciliation.js";
+import { canonicalControlJson, loadBindings, loadReconciliationCandidate, loadReconciliationCompletion, loadReconciliationMatch, loadReconciliationResult, loadResponseLocationTarget, loadStateAddress, loadTerminalContinuation, readIdentityReference } from "./reconciliation.js";
 import { contractsConfig } from "../config.js";
 import type { Plane, ReconciliationReadCandidate, ResponseLifecycle } from "../model/types.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
@@ -14,7 +14,8 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   const kind = requireString(obj, KEYS.kind);
   if (kind === LIFECYCLE.terminal) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_terminal);
-    return Object.freeze({ kind }) as ResponseLifecycle;
+    const continuationRaw = readOwnDataValue(obj, KEYS.continuation);
+    return Object.freeze({ kind, ...(continuationRaw.present ? { continuation: loadTerminalContinuation(continuationRaw.value) } : {}) }) as ResponseLifecycle;
   }
   if (kind === LIFECYCLE.fabric_core_lro) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_fabric_core_lro);
@@ -41,15 +42,13 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
     fail();
   }
   requireClosedKeys(obj, CLOSED_KEYS.lifecycle_reconciliation);
-  if (status !== ACCEPTED_STATUS) {
-    fail();
-  }
   const readRaw = readOwnDataValue(obj, KEYS.read);
   const readsRaw = readOwnDataValue(obj, KEYS.reads);
   if (readRaw.present === readsRaw.present) {
     fail();
   }
   if (readsRaw.present) {
+    if (status !== ACCEPTED_STATUS) {fail();}
     if (!isPlainJsonArray(readsRaw.value, bounds().maxReconciliationReads) || readsRaw.value.length < contractsConfig.bounds.minimum_reconciliation_reads) {fail();}
     const reads: ReconciliationReadCandidate[] = [];
     let previous: string | undefined;
@@ -77,6 +76,8 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   const completion = loadReconciliationCompletion(completionRaw.value);
   const resultRaw = readOwnDataValue(read, KEYS.result);
   if (resultRaw.present && target !== undefined) {fail();}
+  const initialRaw = readOwnDataValue(read, KEYS.initial);
+  const matchRaw = readOwnDataValue(read, KEYS.match);
   return Object.freeze({
     kind,
     read: Object.freeze({
@@ -85,6 +86,8 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
       ...(target === undefined ? {} : { target }),
       completion,
       ...(resultRaw.present ? { result: loadReconciliationResult(resultRaw.value) } : {}),
+      ...(initialRaw.present ? { initial: loadStateAddress(initialRaw.value) } : {}),
+      ...(matchRaw.present ? { match: loadReconciliationMatch(matchRaw.value) } : {}),
     }),
   }) as ResponseLifecycle;
 }
