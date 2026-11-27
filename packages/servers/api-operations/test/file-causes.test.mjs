@@ -6,18 +6,25 @@ import { dirname, join, relative } from "node:path";
 import { mock, test } from "node:test";
 
 const failures = new Map();
+const hooks = new Map();
+const calls = [];
 const { default: realDefault, ...realNamed } = real;
-mock.module("node:fs/promises", {
-  defaultExport: realDefault,
-  namedExports: {
-    ...realNamed,
-    realpath: async (path, ...rest) => {
-      const code = failures.get(String(path));
-      if (code !== undefined) throw Object.assign(new Error(`${code}: refused by the test fixture`), { code });
-      return real.realpath(path, ...rest);
-    },
-  },
-});
+const watched = Object.fromEntries(["realpath", "lstat", "stat", "readlink", "readdir"].map((name) => [name, async (path, ...rest) => {
+  const at = String(path);
+  calls.push({ name, path: at });
+  try {
+    const code = failures.get(`${name} ${at}`) ?? failures.get(at);
+    if (code !== undefined) throw Object.assign(new Error(`${code}: refused by the test fixture`), { code });
+    return await real[name](path, ...rest);
+  } finally {
+    const hook = hooks.get(at);
+    if (hook !== undefined) {
+      hooks.delete(at);
+      await hook();
+    }
+  }
+}]));
+mock.module("node:fs/promises", { defaultExport: realDefault, namedExports: { ...realNamed, ...watched } });
 const { createApiOperationsRuntime } = await import("../dist/src/index.js");
 const { createFileReader, sourcesConfig } = await import("@spotultra/server-core");
 const { operationHandlers } = await import("../dist/src/server/operations.js");
@@ -50,6 +57,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   await real.mkdir(join(dataRoot, "files"));
   t.after(async () => {
     failures.clear();
+    hooks.clear();
     await real.chmod(join(outside, "locked"), 0o700).catch(() => {});
     await real.chmod(join(dataRoot, "files"), 0o700).catch(() => {});
     await real.chmod(join(dataRoot, "files", "locked"), 0o700).catch(() => {});
@@ -128,7 +136,7 @@ test("denied resolution of the configured folder for files to send is reported a
   }
 });
 
-test("denied resolution of an existing file, as under a sandbox that refuses realpath but not lstat, is reported as access denied with EPERM or EACCES kept, without setup advice or the path: a walk from the resolved folder that follows no link out establishes the file is inside, so its cause may be shown", async (t) => {
+test("an existing file whose lstat the operating system denies is reported as access denied with EPERM or EACCES kept, without setup advice or the path: the walk from the resolved folder meets the denial at an entry it has established to be inside", async (t) => {
   for (const code of ["EPERM", "EACCES"]) {
     const { compose, fetched, data } = await setup(t);
     await write(data, "cover.bin", "cover bytes");
@@ -144,7 +152,18 @@ test("denied resolution of an existing file, as under a sandbox that refuses rea
   }
 });
 
-test("any other filesystem failure keeps its code as an unresolved cause and is never reported as missing", async (t) => {
+test("a file whose realpath a sandbox refuses while lstat and stat succeed composes: a caller's path is resolved by the walk, and realpath is called only on the configured folder", async (t) => {
+  const { compose, fetched, data } = await setup(t);
+  await write(data, "cover.bin", "cover bytes");
+  failures.set(`realpath ${join(await real.realpath(data), "cover.bin")}`, "EPERM");
+  calls.length = 0;
+  const reply = await compose("cover.bin");
+  assert.equal(reply.error, undefined, JSON.stringify(reply));
+  assert.deepEqual([...new Set(calls.filter((call) => call.name === "realpath").map((call) => call.path))], [data]);
+  assert.deepEqual(fetched, []);
+});
+
+test("any other filesystem failure met inside keeps its code as an unresolved cause and is never reported as missing", async (t) => {
   for (const code of ["ELOOP", "EIO"]) {
     const { compose, fetched, data } = await setup(t);
     await write(data, "cover.bin", "cover bytes");
@@ -207,8 +226,8 @@ test("a link inside the folder that points out of it gives one outside refusal f
   await real.symlink(join(outside, "present.bin"), join(data, "file-present"));
   await real.symlink(join(outside, "absent.bin"), join(data, "file-absent"));
   await real.symlink(join(outside, "denied.bin"), join(data, "file-denied"));
-  for (const folder of ["out", "out-absolute"]) failures.set(join(resolvedData, folder, "denied.bin"), "EACCES");
-  failures.set(join(resolvedData, "file-denied"), "EPERM");
+  for (const folder of ["out", "out-absolute"]) failures.set(`realpath ${join(resolvedData, folder, "denied.bin")}`, "EACCES");
+  failures.set(`realpath ${join(resolvedData, "file-denied")}`, "EPERM");
   if (unprivileged) await real.chmod(join(outside, "locked"), 0o000);
   const references = ["out/present.bin", "out/absent.bin", "out/denied.bin", "out-absolute/present.bin", "out-absolute/absent.bin", "out-absolute/denied.bin", "file-present", "file-absent", "file-denied", ...(unprivileged ? ["out/locked/inner.bin", "out/locked/absent.bin"] : [])];
   const replies = [];
@@ -266,4 +285,74 @@ test("listing a folder through a link that leaves the folder gives one outside r
   sameOutsideRefusal([await listed("out"), await listed("out/present"), await listed("out/absent")]);
   const missing = await listed("absent-folder");
   assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"]);
+});
+
+function noCause(reply) {
+  assert.equal(reply.reason, undefined, reply.text);
+  assert.equal(reply.filesystem_code, undefined, reply.text);
+}
+
+test("a link retargeted right after the reader first touches it is judged only by the text the walk reads from it: retargeted from a missing outside file to an inside one it composes, retargeted the other way it is refused as outside, and neither answer carries a cause about the outside target", async (t) => {
+  const { compose, fetched, data, outside } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(data, "sub/in.bin", "inside");
+  const inside = join("sub", "in.bin");
+  const away = join(relative(data, outside), "nope.bin");
+  const link = join(data, "flip");
+  const retarget = (text) => async () => { await real.rm(link); await real.symlink(text, link); };
+  await real.symlink(away, link);
+  hooks.set(join(resolvedData, "flip"), retarget(inside));
+  const inward = await compose("flip");
+  assert.equal(inward.error, undefined, JSON.stringify(inward));
+  hooks.set(join(resolvedData, "flip"), retarget(away));
+  const outward = refusal(await compose("flip"));
+  sameOutsideRefusal([outward]);
+  noCause(outward);
+  assert.deepEqual(fetched, []);
+});
+
+test("a folder swapped for a link out of the folder after the walk stepped into it is refused as outside whether the outside target exists or not: before a cause or a result is given, every entry walked is checked to be the same entry and still not a link", async (t) => {
+  const { compose, fetched, data, outside } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(data, "sub/in.bin", "inside");
+  await write(outside, "present.bin", "present");
+  const folder = join(data, "sub");
+  const swap = async () => { await real.rename(folder, join(data, "sub-away")); await real.symlink(relative(data, outside), folder); };
+  const restore = async () => { await real.rm(folder); await real.rename(join(data, "sub-away"), folder); };
+  const replies = [];
+  for (const name of ["nope.bin", "present.bin"]) {
+    hooks.set(join(resolvedData, "sub"), swap);
+    replies.push(refusal(await compose(`sub/${name}`)));
+    await restore();
+  }
+  sameOutsideRefusal(replies);
+  replies.forEach(noCause);
+  const unchanged = await compose("sub/in.bin");
+  assert.equal(unchanged.error, undefined, JSON.stringify(unchanged));
+  assert.deepEqual(fetched, []);
+});
+
+test("a reference through a link out of the folder makes the same filesystem calls whether its target exists, is missing or is denied, and none on the target: the link's text decides, so the target is never consulted", async (t) => {
+  const { compose, fetched, data, outside } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  const resolvedOutside = await real.realpath(outside);
+  await write(outside, "present.bin", "present");
+  await write(outside, "locked/inner.bin", "inner");
+  if (unprivileged) await real.chmod(join(outside, "locked"), 0o000);
+  failures.set(join(outside, "locked", "inner.bin"), "EACCES");
+  failures.set(join(resolvedOutside, "locked", "inner.bin"), "EACCES");
+  const targets = { present: "present.bin", missing: "missing.bin", denied: join("locked", "inner.bin") };
+  for (const [name, file] of Object.entries(targets)) await real.symlink(join(relative(data, outside), file), join(data, `out-${name}`));
+  const sequences = [];
+  for (const name of Object.keys(targets)) {
+    calls.length = 0;
+    const reply = refusal(await compose(`out-${name}`));
+    sameOutsideRefusal([reply]);
+    const mine = calls.filter((call) => [data, resolvedData, outside, resolvedOutside].some((root) => call.path === root || call.path.startsWith(root + "/")));
+    assert.equal(mine.some((call) => call.path.startsWith(outside) || call.path.startsWith(resolvedOutside)), false, JSON.stringify(mine));
+    sequences.push(mine.map((call) => `${call.name} ${call.path.replace(`out-${name}`, "out-*")}`));
+  }
+  assert.deepEqual(sequences[1], sequences[0]);
+  assert.deepEqual(sequences[2], sequences[0]);
+  assert.deepEqual(fetched, []);
 });
