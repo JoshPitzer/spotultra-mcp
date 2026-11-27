@@ -68,3 +68,28 @@ test("authored entries can construct runtimes and lower folders cannot depend on
   assert.match(result.stderr, /planning -> runs/);
   assert.match(result.stderr, /runtime -> server/);
 });
+
+test("server-core work imports nothing while CLI work can use its lower layers", async (t) => {
+  const root = await workspace(t);
+  const core = join(root, "packages/server-core/src");
+  const cli = join(root, "packages/servers/cli/src");
+  for (const dir of [join(core, "storage"), join(core, "work"), join(cli, "work"), join(cli, "layout")]) await mkdir(dir);
+  await writeFile(join(core, "storage/example.ts"), "export type Stored = number;");
+  await writeFile(join(cli, "layout/example.ts"), "export type Layout = number;");
+  await writeFile(join(cli, "work/use.ts"), 'import type { Layout } from "../layout/example.js";');
+  const source = join(core, "work/example.ts");
+  const check = () => spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: root, encoding: "utf8" });
+  await writeFile(source, "export type Work = number;");
+  assert.equal(check().status, 0);
+  for (const entry of [
+    'import type { Stored } from "../storage/example.js";',
+    'type Stored = import("../storage/example.js").Stored;',
+    'export type { Stats } from "node:fs";',
+    'import type { Layout } from "@spotultra/server-cli";',
+  ]) {
+    await writeFile(source, entry);
+    const result = check();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /work\/example.ts: import-free folder cannot depend on/);
+  }
+});

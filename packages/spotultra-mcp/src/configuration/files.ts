@@ -91,6 +91,6 @@ export async function optionalProfile(path: string, maxBytes: number): Promise<u
 export async function writePrivateJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: files.private_directory_mode });
   const temporary = [path, randomUUID(), files.pending_suffix].join(files.name_separator);
-  await writeFile(temporary, `${JSON.stringify(value, null, files.indent)}${files.line_end}`, { flag: files.write_flag, mode: files.private_file_mode });
+  await writeFile(temporary, `${JSON.stringify(value, null, files.indent)}${files.line_end}`, { encoding: files.decoder_label as BufferEncoding, flag: files.write_flag, mode: files.private_file_mode });
   await rename(temporary, path);
 }

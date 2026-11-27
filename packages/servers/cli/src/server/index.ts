@@ -1,5 +1,5 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
+import { ApiOperationsError, interleave, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
 import { operationsConfig } from "../operations/config.js";
 import { workConfig } from "../work/config.js";
 import type { Entry } from "../outcomes/store.js";
@@ -29,11 +29,21 @@ function argumentsOf(entry: Entry): JsonObject {
   return Object.fromEntries(Object.entries(entry.handle).filter(([key]) => argumentNames.includes(key)));
 }
 
+function guidance(text: string): string {
+  return text.replaceAll(serverConfig.workSchema.wait_marker, String(workConfig.wait_seconds));
+}
+
 function schemaOf(schema: JsonObject): JsonObject {
-  const properties = schema.properties;
-  const hold = isObject(properties) ? properties[workConfig.controls.hold_seconds] : undefined;
-  if (!isObject(properties) || !isObject(hold)) return schema;
-  return { ...schema, properties: { ...properties, [workConfig.controls.hold_seconds]: { ...hold, ...workConfig.hold_seconds } } };
+  if (!isObject(schema.properties)) return schema;
+  const properties = { ...schema.properties };
+  const controls = workConfig.controls;
+  if (isObject(properties[controls.step])) {
+    const step = serverConfig.workSchema.step;
+    properties[controls.step] = { type: step.type, minimum: workConfig.default_step, maximum: step.maximum, description: interleave(step.description, [String(workConfig.default_step)]) };
+  }
+  const hold = properties[controls.hold_seconds];
+  if (isObject(hold)) properties[controls.hold_seconds] = { ...hold, ...workConfig.hold_seconds };
+  return { ...schema, properties };
 }
 
 function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {
@@ -61,10 +71,10 @@ function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, sig
 
 export function createCliServer(runtime: CliRuntime): McpServer {
   const handle = handlerFor(runtime);
-  const server = new McpServer({ name: identity.name, version: identity.version }, { instructions: identity.instructions });
+  const server = new McpServer({ name: identity.name, version: identity.version }, { instructions: guidance(identity.instructions) });
   for (const tool of tools) {
     server.registerTool(tool.name, {
-      description: tool.description,
+      description: guidance(tool.description),
       inputSchema: fromJsonSchema<JsonObject>(schemaOf(tool.input_schema as JsonObject)),
       annotations: tool.annotations,
     }, async (request, context) => {

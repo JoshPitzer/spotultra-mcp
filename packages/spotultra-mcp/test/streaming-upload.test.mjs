@@ -916,3 +916,77 @@ test("an opaque credential literal and a named binding produce identical reviews
     }
   }
 });
+
+test("the gateway pages the review and confirms one upload run for 265 files", { timeout: 60000 }, async (t) => {
+  const h = await harness(t);
+  const folder = "many";
+  await mkdir(join(h.files, folder));
+  const expected = [];
+  for (let index = 0; index < 265; index++) {
+    const file = folder + "/" + String(index).padStart(3, "0") + ".csv";
+    const bytes = Buffer.from("file " + index);
+    await writeFile(join(h.files, file), bytes);
+    expected.push({ file, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+  }
+  const received = [];
+  h.receiver.respond = (record, request, response) => {
+    if (record.method === "GET") {
+      const workspace = { id: workspaceId, displayName: "Fixture", description: "Fixture workspace", type: "Workspace" };
+      const item = { id: workspaceId, workspaceId, displayName: "Fixture lakehouse", description: "Fixture item", type: "Lakehouse" };
+      const path = new URL(record.path, "http://localhost").pathname;
+      if (!["/v1/workspaces", "/v1/workspaces/" + workspaceId + "/items"].includes(path)) {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ value: [path === "/v1/workspaces" ? workspace : item] }));
+      return;
+    }
+    const hash = createHash("sha256");
+    request.on("data", (bytes) => hash.update(bytes));
+    request.on("end", () => {
+      received.push({ file: decodeURIComponent(new URL(record.path, "http://localhost").pathname).split("/").slice(3).join("/"), sha256: hash.digest("hex") });
+      response.writeHead(201, { "x-ms-content-crc64": "AAAAAAAAAAA=" });
+      response.end();
+    });
+  };
+  const said = "upload every file in the folder many under its own path";
+  const goal = { operations: ["onelake/15"], need: { said } };
+  const root = "g1/body:$root";
+  const identity = { from: "person", said: "use " + workspaceId, id: workspaceId };
+  const answers = {
+    [root]: { from: "person", said, set: { folder } },
+    "g1/path_parameters:itemRelativePath": { from: "person", said, from_record: { set: root, member: "path" } },
+    "g1/path_parameters:workspaceGUID": identity,
+    "g1/path_parameters:itemGUID": identity,
+  };
+  const plan = await h.upstream("operation_plan", { goal, answers });
+  assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
+  async function run(args) {
+    let reply = await h.upstream("operation_run", args);
+    while (reply.status === "running") {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      reply = await h.upstream("operation_run", { run_id: reply.run_id, status: true });
+    }
+    return reply;
+  }
+  const waiting = await run({ goal, answers, plan_sha256: plan.plan_sha256 });
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.equal(waiting.confirmation.requests, expected.length);
+  const reviewed = [];
+  while (reviewed.length < expected.length) {
+    const offset = reviewed.length;
+    const page = await h.upstream("operation_run", { run_id: waiting.run_id, read: { confirmation: true, offset, limit: 100 } });
+    assert.equal(page.offset, offset);
+    assert.equal(page.total, expected.length);
+    assert.ok(page.writes.length > 0 && page.writes.length <= 100);
+    reviewed.push(...page.writes.flatMap((write) => write.files));
+    if (reviewed.length < expected.length) assert.equal(page.next_offset, reviewed.length);
+  }
+  assert.deepEqual(reviewed, expected);
+  assert.deepEqual(received, []);
+  const done = await run({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.deepEqual([done.run_id, done.status, done.counts?.records.completed], [waiting.run_id, "completed", expected.length], JSON.stringify(done.stop));
+  assert.deepEqual(received, expected.map(({ file, sha256 }) => ({ file, sha256 })));
+});

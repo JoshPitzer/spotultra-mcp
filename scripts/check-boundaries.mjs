@@ -58,6 +58,9 @@ for (const [name, info] of packages) {
         if (node.arguments.length !== 1 || node.arguments[0].type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [relative(root, file)]));
         else specifier = node.arguments[0].value;
       }
+      if (specifier !== undefined && policy.importFreeFolders[name]?.includes(layer(file))) {
+        failures.push(interleave(messages.importFree, [relative(root, file), specifier]));
+      }
       if (specifier?.startsWith(".")) {
         const target = resolve(dirname(file), specifier);
         if (order) {

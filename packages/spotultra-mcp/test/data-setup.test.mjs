@@ -171,3 +171,25 @@ test("an explicit alias to the data home gives ingress and server storage the ca
   assert.equal(reloaded.data_home, canonical);
   assert.equal(serverDataPaths(config.data_home, "api-operations", config.settings.data).spool, join(canonical, "spool", String(process.pid)));
 });
+
+test("tenant JSON uses the private JSON encoding and preserves an identical record", async (t) => {
+  const { configurationConfig } = await import("../dist/configuration/config.js");
+  const { recordTenant } = await import("../dist/data/tenant.js");
+  const root = await mkdtemp(join(tmpdir(), "tenant-encoding-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const policy = configurationConfig.files;
+  const original = { decoder_label: policy.decoder_label, text_encoding: policy.text_encoding };
+  t.after(() => Object.assign(policy, original));
+  Object.assign(policy, { decoder_label: "utf-16le", text_encoding: "utf16le" });
+  const data = { tenant_file: "tenant.json", tenant_key: "tenant" };
+  const path = join(root, data.tenant_file);
+  const record = (id) => recordTenant({ settings: { data } }, root, id);
+  await record("first");
+  assert.deepEqual(JSON.parse(await readFile(path, "utf16le")), { tenant: "first" });
+  const before = await lstat(path, { bigint: true });
+  await record("first");
+  const after = await lstat(path, { bigint: true });
+  assert.deepEqual([after.ino, after.mtimeNs], [before.ino, before.mtimeNs]);
+  await record("second");
+  assert.deepEqual(JSON.parse(await readFile(path, "utf16le")), { tenant: "second" });
+});

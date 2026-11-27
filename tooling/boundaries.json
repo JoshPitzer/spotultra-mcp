@@ -52,6 +52,7 @@
       ["index"]
     ]
   },
+  "importFreeFolders": { "@spotultra/server-core": ["work"] },
   "sameTierWiring": {
     "@spotultra/server-api-operations": { "runtime.ts": ["config.js", "composition/corpus.js"] },
     "@spotultra/server-cli": { "server/index.ts": ["runtime.js"] }
@@ -92,6 +93,7 @@
       "",
       ": cross-package filesystem import"
     ],
+    "importFree": ["", ": import-free folder cannot depend on ", ""],
     "folderOrder": ["", ": forbidden folder dependency ", " -> ", ""],
     "absoluteImport": [
       "",

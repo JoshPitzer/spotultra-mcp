@@ -1,0 +1,8 @@
+{
+  "wait_marker": "{wait_seconds}",
+  "step": {
+    "type": "integer",
+    "maximum": 999,
+    "description": ["The step's number in the run. Defaults to ", "."]
+  }
+}
