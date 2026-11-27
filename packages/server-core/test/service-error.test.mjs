@@ -32,3 +32,8 @@ test("a refused call keeps the actual HTTP status, the service's body, its code 
   const refused = refusedServiceError({ status: 400, headers: { "x-ms-request-id": "00000000-0000-0000-0000-000000000001", "x-ms-error-code": "InvalidInput", "content-type": "application/json" }, body, raw_text: text }, { json_max_depth: 8, result_max_bytes: 4096 });
   assert.deepEqual(refused, { http_status: 400, error_code: "InvalidInput", error_message: "The request has an invalid input", error_text: text, request_ids: { "x-ms-request-id": "00000000-0000-0000-0000-000000000001" } });
 });
+
+test("a refused call gives the request and activity ids under the configured header names, whatever their case", () => {
+  const refused = refusedServiceError({ status: 500, headers: { RequestId: "00000000-0000-0000-0000-000000000002", ActivityId: "00000000-0000-0000-0000-000000000003" }, body: null }, { json_max_depth: 8, result_max_bytes: 4096 });
+  assert.deepEqual(refused, { http_status: 500, request_ids: { requestid: "00000000-0000-0000-0000-000000000002", activityid: "00000000-0000-0000-0000-000000000003" } });
+});

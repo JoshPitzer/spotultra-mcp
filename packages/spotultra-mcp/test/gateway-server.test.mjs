@@ -68,7 +68,7 @@ test("broker preserves typed gateway error and does not publish raw unexpected e
 
 const microsoftError = {
   code: -32603,
-  message: "Power BI is having trouble right now. Please try again in a moment. RootActivityId: 2afb335f-ca72-4751-96fd-d1a2de9506d2.",
+  message: "Power BI is having trouble right now. Please try again in a moment. RootActivityId: 00000000-0000-0000-0000-000000000000.",
   data: { "error-code": "HTTP_500", "status-code": "InternalServerError" },
 };
 

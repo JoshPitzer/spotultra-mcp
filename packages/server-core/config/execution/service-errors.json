@@ -20,7 +20,10 @@
   ],
   "id_headers": [
     "x-ms-request-id",
-    "x-ms-client-request-id"
+    "x-ms-client-request-id",
+    "requestid",
+    "activityid",
+    "x-ms-activity-id"
   ],
   "detail_codes": [
     {

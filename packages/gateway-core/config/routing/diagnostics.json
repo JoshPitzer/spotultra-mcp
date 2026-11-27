@@ -8,6 +8,7 @@
     "password",
     "passwd",
     "pwd",
+    "passphrase",
     "secret",
     "clientsecret",
     "serviceprincipalsecret",
@@ -17,21 +18,43 @@
     "idtoken",
     "sastoken",
     "apikey",
+    "xapikey",
+    "subscriptionkey",
+    "ocpapimsubscriptionkey",
+    "accesskey",
     "accountkey",
+    "primarykey",
+    "secondarykey",
+    "privatekey",
     "sharedaccesskey",
     "sharedaccesssignature",
-    "privatekey",
     "connectionstring",
     "encryptedcredentials",
+    "assertion",
+    "clientassertion",
     "sig"
   ],
+  "shaped_credential_names": [
+    "key",
+    "code"
+  ],
+  "secret_shape": {
+    "source": "^(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)(?=.*[0-9])(?=.*[a-z])[a-z0-9._~+/=-]{20,}$",
+    "flags": "iu"
+  },
   "name_separators": {
     "source": "[^a-z0-9]",
     "flags": "gu"
   },
+  "names_placeholder": "{names}",
+  "text_names": "password|passwd|pwd|passphrase|secret|client[_-]?secret|(?:access|refresh|id|sas)[_-]?token|token|(?:x-)?api[_-]?key|(?:ocp-apim-)?subscription[_-]?key|(?:account|shared[_-]?access|access|primary|secondary|private)[_-]?key|sig|(?:client[_-]?)?assertion",
   "credential_text": [
     {
-      "source": "(\\bbearer\\s+)[A-Za-z0-9._~+/-]+=*",
+      "source": "(\\bbearer\\s+)(?=[A-Za-z0-9._~+/=-]*[0-9._~+/-])[A-Za-z0-9._~+/-]{8,}=*",
+      "flags": "giu"
+    },
+    {
+      "source": "(\\bbasic\\s+)(?=[A-Za-z0-9+/]*[0-9+/=])[A-Za-z0-9+/]{8,}=*",
       "flags": "giu"
     },
     {
@@ -39,7 +62,19 @@
       "flags": "gu"
     },
     {
-      "source": "(\\b(?:password|passwd|pwd|secret|client_?secret|token|access_?token|refresh_?token|id_?token|api_?key|accountkey|sharedaccesskey|sig)\\\\?\"?\\s*[=:]\\s*\\\\?\"?)[^;&\\s\"',\\\\]+",
+      "source": "(\\b(?:{names})\\\\?[\"']?\\s*[=:]\\s*\\\\?\")[^\"\\\\]*(?=\\\\?\"|$)",
+      "flags": "giu"
+    },
+    {
+      "source": "(\\b(?:{names})\\s*[=:]\\s*')[^']*(?='|$)",
+      "flags": "giu"
+    },
+    {
+      "source": "(\\b(?:{names})\\s*=\\s*)(?!\\\\?[\"'])[^;&\\r\\n\"'\\\\]+",
+      "flags": "giu"
+    },
+    {
+      "source": "(\\b(?:{names})\\s*:\\s*)(?!\\\\?[\"'])(?=[^;&\\s\"'\\\\,]*[0-9])[^;&\\s\"'\\\\,]+",
       "flags": "giu"
     }
   ],
@@ -52,6 +87,7 @@
     "next_step": "next_step"
   },
   "messages": {
-    "saved": "This diagnostic was shortened to fit the reply limit. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest."
+    "saved": "This diagnostic was shortened to fit the reply limit. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest.",
+    "unsaved": "This diagnostic was shortened to fit the reply limit, and the complete diagnostic could not be saved. Repeat the read that produced it only if the operation is safe to repeat."
   }
 }
