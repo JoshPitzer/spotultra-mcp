@@ -76,6 +76,11 @@ interface Deferred {
   readonly role: StepRole;
 }
 
+export function enclosingAddress(address: string, separator: string): string {
+  const end = address.lastIndexOf(separator);
+  return end < 0 ? "" : address.slice(0, end + separator.length);
+}
+
 function conditionKey(list: ListEntry, condition: ListCondition): string {
   return condition[KEYS.child]?.[KEYS.operation] ?? shortMember(list[KEYS.records], condition[KEYS.member]);
 }
@@ -533,7 +538,7 @@ class Planner {
       const under = members.filter((member) => isUnder(member, group.address));
       if (this.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
       const at = group.address.lastIndexOf(marker);
-      const enclosing = group.address.slice(0, group.address.lastIndexOf(sourcesConfig.addresses.member_separator) + sourcesConfig.addresses.member_separator.length);
+      const enclosing = enclosingAddress(group.address, sourcesConfig.addresses.member_separator);
       const parent = !group.always ? enclosing : at < 0 ? undefined : group.address.slice(0, at + marker.length);
       const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member.startsWith(parent) && given(member));
       if (!needed) continue;

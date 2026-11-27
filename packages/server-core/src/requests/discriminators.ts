@@ -166,7 +166,9 @@ export function validateNestedDiscriminators(contract: LoadedOperationContract, 
 export function validateMemberGroups(contract: LoadedOperationContract, body: unknown, violations: RequestViolation[]): void {
   for (const group of contract.memberGroups ?? []) {
     const leaves = group.members.map((member) => ({ member, leaf: member.split(MEMBER_SEPARATOR).at(-1)! }));
-    for (const parent of containers(body, group.members[0]!)) {
+    const parents = containers(body, group.members[0]!);
+    const atRoot = !group.members[0]!.includes(MEMBER_SEPARATOR);
+    for (const parent of parents.length === 0 && atRoot && !isPlainJsonObject(body) ? [Object.create(null) as Record<string, unknown>] : parents) {
       const present = leaves.filter(({ leaf }) => readOwnDataValue(parent, leaf).present);
       if (present.length === 1) continue;
       const code = present.length === 0 ? codes.member_group_missing : codes.members_exclusive;

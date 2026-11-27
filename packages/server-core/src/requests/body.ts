@@ -76,7 +76,12 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
     const wireValue = token.wire.has(slot.key) ? token.wire.get(slot.key) : credential ? new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(credential.bytes) : found.value;
     if (!place(preview, slot.name, JSON.parse(JSON.stringify(displayValue)) as unknown) || !place(wire, slot.name, JSON.parse(JSON.stringify(wireValue)) as unknown)) throw new RequestCompositionError(errors.body_invalid);
   }
-  if (!present && !bodyContract.required) return { preview: null };
+  if (!present && !bodyContract.required) {
+    const absent: RequestViolation[] = [];
+    validateMemberGroups(input.contract, undefined, absent);
+    if (absent.length) throw new RequestCompositionError(errors.compose_refused, absent);
+    return { preview: null };
+  }
   const previewBody = bodyContract.root.type === memberTypes.object ? preview : rootBody;
   const wireBody = bodyContract.root.type === memberTypes.object ? wire : rootBody;
   const violations: RequestViolation[] = [];
