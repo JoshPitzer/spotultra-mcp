@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdirSync, symlinkSync } from "node:fs";
 import * as real from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -7,6 +8,8 @@ import { mock, test } from "node:test";
 
 const failures = new Map();
 const hooks = new Map();
+const counted = new Map();
+const hook = (key, run, after = 1) => hooks.set(key, { at: (counted.get(key) ?? 0) + after, run });
 const calls = [];
 const { default: realDefault, ...realNamed } = real;
 const watched = Object.fromEntries(["realpath", "lstat", "stat", "readlink", "readdir"].map((name) => [name, async (path, ...rest) => {
@@ -17,10 +20,13 @@ const watched = Object.fromEntries(["realpath", "lstat", "stat", "readlink", "re
     if (code !== undefined) throw Object.assign(new Error(`${code}: refused by the test fixture`), { code });
     return await real[name](path, ...rest);
   } finally {
-    const hook = hooks.get(at);
-    if (hook !== undefined) {
-      hooks.delete(at);
-      await hook();
+    for (const key of [`${name} ${at}`, at]) {
+      const count = (counted.get(key) ?? 0) + 1;
+      counted.set(key, count);
+      const hook = hooks.get(key);
+      if (hook === undefined || hook.at !== count) continue;
+      hooks.delete(key);
+      await hook.run();
     }
   }
 }]));
@@ -58,6 +64,7 @@ async function setup(t, folder = (dataRoot) => join(dataRoot, "files")) {
   t.after(async () => {
     failures.clear();
     hooks.clear();
+    counted.clear();
     await real.chmod(join(outside, "locked"), 0o700).catch(() => {});
     await real.chmod(join(dataRoot, "files"), 0o700).catch(() => {});
     await real.chmod(join(dataRoot, "files", "locked"), 0o700).catch(() => {});
@@ -301,10 +308,10 @@ test("a link retargeted right after the reader first touches it is judged only b
   const link = join(data, "flip");
   const retarget = (text) => async () => { await real.rm(link); await real.symlink(text, link); };
   await real.symlink(away, link);
-  hooks.set(join(resolvedData, "flip"), retarget(inside));
+  hook(join(resolvedData, "flip"), retarget(inside));
   const inward = await compose("flip");
   assert.equal(inward.error, undefined, JSON.stringify(inward));
-  hooks.set(join(resolvedData, "flip"), retarget(away));
+  hook(join(resolvedData, "flip"), retarget(away));
   const outward = refusal(await compose("flip"));
   sameOutsideRefusal([outward]);
   noCause(outward);
@@ -321,7 +328,7 @@ test("a folder swapped for a link out of the folder after the walk stepped into 
   const restore = async () => { await real.rm(folder); await real.rename(join(data, "sub-away"), folder); };
   const replies = [];
   for (const name of ["nope.bin", "present.bin"]) {
-    hooks.set(join(resolvedData, "sub"), swap);
+    hook(join(resolvedData, "sub"), swap);
     replies.push(refusal(await compose(`sub/${name}`)));
     await restore();
   }
@@ -355,4 +362,97 @@ test("a reference through a link out of the folder makes the same filesystem cal
   assert.deepEqual(sequences[1], sequences[0]);
   assert.deepEqual(sequences[2], sequences[0]);
   assert.deepEqual(fetched, []);
+});
+
+test("a walked folder swapped for a link out of the folder and swapped back before the answer gives one changed-file refusal whether the outside target is missing, existing or denied: each walked entry is checked for the same identity and change time before any answer, and a rename changes the time", async (t) => {
+  const { compose, fetched, data, outside } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(data, "sub/x.bin", "inside");
+  const folder = join(data, "sub");
+  const away = join(data, "sub-away");
+  const swap = async () => { await real.rename(folder, away); await real.symlink(relative(data, outside), folder); };
+  const back = async () => { await real.rm(folder); await real.rename(away, folder); };
+  const states = {
+    missing: async () => { await real.rm(join(outside, "x.bin"), { force: true }); },
+    existing: async () => { await write(outside, "x.bin", "the outside file, longer than the inside one"); },
+    denied: async () => { await real.rm(join(outside, "x.bin"), { force: true }); failures.set(join(resolvedData, "sub", "x.bin"), "EACCES"); },
+  };
+  const replies = [];
+  for (const prepare of Object.values(states)) {
+    await prepare();
+    counted.clear();
+    hook(`lstat ${join(resolvedData, "sub")}`, async () => { await swap(); hook(`lstat ${join(resolvedData, "sub", "x.bin")}`, back); });
+    replies.push(refusal(await compose("sub/x.bin")));
+    failures.clear();
+  }
+  for (const reply of replies) {
+    assert.equal(reply.code, "file_reference_invalid", reply.text);
+    assert.match(reply.message, /changed while it was being opened/u, reply.text);
+    noCause(reply);
+  }
+  assert.equal(new Set(replies.map((reply) => reply.message)).size, 1);
+  const unchanged = await compose("sub/x.bin");
+  assert.equal(unchanged.error, undefined, JSON.stringify(unchanged));
+  assert.deepEqual(fetched, []);
+});
+
+test("a folder that gains a file while it is being walked is told the file changed, not that it is outside the folder: only a different entry or a link makes a path outside", async (t) => {
+  const { compose, fetched, data } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(data, "sub/x.bin", "inside");
+  hook(`lstat ${join(resolvedData, "sub")}`, () => write(data, "sub/new.bin", "arrived during the call"));
+  const reply = refusal(await compose("sub/x.bin"));
+  assert.equal(reply.code, "file_reference_invalid", reply.text);
+  assert.match(reply.message, /changed while it was being opened/u, reply.text);
+  noCause(reply);
+  assert.deepEqual(fetched, []);
+});
+
+test("a listed folder swapped for a link out of the folder around its reading is refused as changed before any entry is returned, whether the outside folder holds entries or not: the walked entries are checked again after the folder is read", async (t) => {
+  const { data, files, outside } = await setup(t);
+  const resolvedData = await real.realpath(data);
+  await write(data, "sub/x.bin", "inside");
+  const folder = join(data, "sub");
+  const away = join(data, "sub-away");
+  const reader = createFileReader(files);
+  const answers = [];
+  for (const contents of [[], ["secret.bin", "other.bin"]]) {
+    await real.rm(outside, { recursive: true, force: true });
+    await real.mkdir(outside);
+    for (const name of contents) await write(outside, name, name);
+    counted.clear();
+    const key = join(resolvedData, "sub");
+    hook(`lstat ${key}`, async () => { await real.rename(folder, away); await real.symlink(relative(data, outside), folder); }, 3);
+    hook(`readdir ${key}`, async () => { await real.rm(folder); await real.rename(away, folder); });
+    const seen = [];
+    try { for await (const entry of reader.list("sub")) if (entry !== undefined) seen.push(entry.path); answers.push({ seen }); }
+    catch (error) { answers.push({ seen, code: error.code, message: error.message, details: error.details }); }
+  }
+  for (const answer of answers) {
+    assert.deepEqual(answer.seen, [], JSON.stringify(answer));
+    assert.match(answer.message ?? "", /changed while it was being opened/u, JSON.stringify(answer));
+    assert.equal(answer.details, undefined, JSON.stringify(answer));
+  }
+  assert.equal(new Set(answers.map((answer) => answer.message)).size, 1);
+});
+
+test("an absolute reference in the configured or the real spelling of the folder composes, also for a root configured through a symlinked parent: both spellings name the folder itself, so they are matched as text before the walk and nothing of the caller's is resolved", async (t) => {
+  const parents = (dataRoot) => {
+    mkdirSync(join(dataRoot, "real-parent", "files"), { recursive: true });
+    symlinkSync(join(dataRoot, "real-parent"), join(dataRoot, "linked-parent"));
+    return join(dataRoot, "linked-parent", "files");
+  };
+  for (const [name, folder] of [["the temporary folder as configured", undefined], ["a symlinked parent", parents]]) {
+    const { compose, fetched, files } = await (folder === undefined ? setup(t) : setup(t, folder));
+    const resolvedFiles = await real.realpath(files);
+    await write(files, "cover.bin", "cover bytes");
+    for (const reference of ["cover.bin", join(files, "cover.bin"), join(resolvedFiles, "cover.bin")]) {
+      const reply = await compose(reference);
+      assert.equal(reply.error, undefined, `${name}: ${reference}: ${JSON.stringify(reply)}`);
+      assert.equal(reply.request.body.cover.file, "cover.bin", name);
+    }
+    const missing = refusal(await compose(join(resolvedFiles, "absent.bin")));
+    assert.deepEqual([missing.code, missing.reason, missing.filesystem_code], ["file_reference_invalid", "not_found", "ENOENT"], name);
+    assert.deepEqual(fetched, []);
+  }
 });

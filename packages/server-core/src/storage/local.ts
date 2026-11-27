@@ -40,10 +40,15 @@ function outside(): never {
   return refuse(errors.file_outside);
 }
 
+function changed(): never {
+  return refuse({ code: shared.codes.file_changed, message: errors.file_changed });
+}
+
 interface Seen {
   readonly path: string;
   readonly dev: bigint;
   readonly ino: bigint;
+  readonly ctime: bigint;
 }
 
 interface Placed {
@@ -51,18 +56,23 @@ interface Placed {
   readonly seen: readonly Seen[];
 }
 
-async function kept(seen: readonly Seen[]): Promise<boolean> {
+async function confirm(seen: readonly Seen[]): Promise<void> {
   for (const step of seen) {
     const now = await lstat(step.path, { bigint: true }).catch(() => undefined);
-    if (now === undefined || now.isSymbolicLink() || now.dev !== step.dev || now.ino !== step.ino) return false;
+    if (now === undefined || now.isSymbolicLink() || now.dev !== step.dev || now.ino !== step.ino) outside();
+    if (now.ctimeNs !== step.ctime) changed();
   }
-  return true;
+}
+
+async function left(seen: readonly Seen[]): Promise<never> {
+  await confirm(seen);
+  return outside();
 }
 
 async function guarded<T>(seen: readonly Seen[], target: Target, work: () => Promise<T>): Promise<T> {
   try { return await work(); }
   catch (error) {
-    if (!(await kept(seen))) outside();
+    await confirm(seen);
     return failed(target, error);
   }
 }
@@ -77,18 +87,18 @@ export function createFileReader(root: string | undefined): OperationFileReader 
     if (root === undefined) refused(resolution.root, resolution.unconfigured);
     return attempt(resolution.root, () => realpath(root));
   }
-  function remainder(folder: string, path: string): string[] {
-    return [steps(folder), ...configured].map((head) => after(head, steps(path))).find((rest) => rest !== undefined) ?? outside();
+  function remainder(folder: string, path: string): string[] | undefined {
+    return [steps(folder), ...configured].map((head) => after(head, steps(path))).find((rest) => rest !== undefined);
   }
   async function placed(folder: string, path: string, target: Target): Promise<Placed> {
-    const left = remainder(folder, path);
+    const pending = remainder(folder, path) ?? outside();
     const seen: Seen[] = [];
     let at = folder;
     let hops = 0;
-    while (left.length > 0) {
-      const step = left.shift()!;
+    while (pending.length > 0) {
+      const step = pending.shift()!;
       if (step === local.parent_step) {
-        if (at === folder) outside();
+        if (at === folder) await left(seen);
         seen.pop();
         at = dirname(at);
         continue;
@@ -96,18 +106,21 @@ export function createFileReader(root: string | undefined): OperationFileReader 
       const next = join(at, step);
       const entry = await guarded(seen, target, () => lstat(next, { bigint: true }));
       if (!entry.isSymbolicLink()) {
-        seen.push({ path: next, dev: entry.dev, ino: entry.ino });
+        seen.push({ path: next, dev: entry.dev, ino: entry.ino, ctime: entry.ctimeNs });
         at = next;
         continue;
       }
       hops += 1;
-      if (hops > local.max_link_hops) outside();
+      if (hops > local.max_link_hops) await left(seen);
       const link = await guarded(seen, target, () => readlink(next));
-      if (isAbsolute(link)) {
-        seen.length = 0;
-        at = folder;
-        left.unshift(...remainder(folder, link));
-      } else left.unshift(...steps(link));
+      if (!isAbsolute(link)) {
+        pending.unshift(...steps(link));
+        continue;
+      }
+      const inner = remainder(folder, link) ?? await left(seen);
+      seen.length = 0;
+      at = folder;
+      pending.unshift(...inner);
     }
     return { location: at, seen };
   }
@@ -117,9 +130,9 @@ export function createFileReader(root: string | undefined): OperationFileReader 
   async function findWithin(folder: string, reference: string): Promise<LocalFile> {
     if (reference.length === 0 || reference.length > local.max_path_length) refused(resolution.file, resolution.absent);
     const { location: file, seen } = await placed(folder, isAbsolute(reference) ? reference : join(folder, reference), resolution.file);
-    if (!file.startsWith(folder + sep)) refuse(errors.file_outside);
+    if (!file.startsWith(folder + sep)) outside();
     const facts = await guarded(seen, resolution.file, () => stat(file, { bigint: true }));
-    if (!(await kept(seen))) outside();
+    await confirm(seen);
     if (!facts.isFile()) refuse(errors.file_not_a_file);
     return { path: relative(folder, file).split(sep).join(local.shown_separator), location: file, bytes: Number(facts.size), revision: revision(facts) };
   }
@@ -127,17 +140,19 @@ export function createFileReader(root: string | undefined): OperationFileReader 
     const folder = await base();
     if (reference.length > local.max_path_length) refused(resolution.folder, resolution.absent);
     const { location: within, seen } = await placed(folder, isAbsolute(reference) ? reference : join(folder, reference), resolution.folder);
-    if (within !== folder && !within.startsWith(folder + sep)) refuse(errors.file_outside);
+    if (within !== folder && !within.startsWith(folder + sep)) outside();
     const facts = await guarded(seen, resolution.folder, () => stat(within));
-    if (!(await kept(seen))) outside();
+    await confirm(seen);
     if (!facts.isDirectory()) refused(resolution.folder, resolution.absent);
     const folders = [within];
     while (folders.length) {
       const next = folders.pop()!;
       const { location: directory, seen: walked } = await placed(folder, next, resolution.folder);
-      if (directory !== next) refuse(errors.file_outside);
+      if (directory !== next) outside();
       yield undefined;
-      for (const entry of await guarded(walked, resolution.folder, () => readdir(directory, { withFileTypes: true }))) {
+      const entries = await guarded(walked, resolution.folder, () => readdir(directory, { withFileTypes: true }));
+      await confirm(walked);
+      for (const entry of entries) {
         if (entry.isFile()) yield await findWithin(folder, join(directory, entry.name));
         else {
           if (entry.isDirectory()) folders.push(join(directory, entry.name));
@@ -150,15 +165,15 @@ export function createFileReader(root: string | undefined): OperationFileReader 
     find, list,
     async *chunks(location: string, signal?: AbortSignal, start?: number, expectedRevision?: string): AsyncGenerator<Uint8Array> {
       const found = await find(location);
-      if (found.location !== location) refuse(errors.file_outside);
+      if (found.location !== location) outside();
       signal?.throwIfAborted();
       const handle = await open(location, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         const opened = await handle.stat({ bigint: true });
         if (!opened.isFile()) refuse(errors.file_not_a_file);
         const checked = await find(location);
-        if (checked.location !== location) refuse(errors.file_outside);
-        if (revision(opened) !== checked.revision || expectedRevision !== undefined && checked.revision !== expectedRevision) refuse({ code: shared.codes.file_changed, message: errors.file_changed });
+        if (checked.location !== location) outside();
+        if (revision(opened) !== checked.revision || expectedRevision !== undefined && checked.revision !== expectedRevision) changed();
         yield* handle.createReadStream({ highWaterMark: local.chunk_bytes, ...(start === undefined ? {} : { start }), ...(signal === undefined ? {} : { signal }) });
       } finally { await handle.close(); }
     },
