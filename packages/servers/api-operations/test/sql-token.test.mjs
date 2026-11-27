@@ -275,9 +275,6 @@ async function wireServer(t) {
         if (path === exportStatusPath || lists[path]) {
           response.writeHead(200, { "content-type": "application/json" });
           response.end(JSON.stringify(lists[path] ?? { id: "job", status: "Succeeded" }));
-        } else if (path === `${exportStatusPath}/file`) {
-          response.writeHead(200, { "content-type": "application/pdf" });
-          response.end("%PDF-1.4");
         } else {
           response.writeHead(404);
           response.end();
