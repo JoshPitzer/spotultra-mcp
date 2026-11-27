@@ -185,8 +185,13 @@ export interface ResponseLocationTarget {
   readonly retryAfterHeader?: string;
 }
 
+export type ReconciliationResult = OperationIdentityReference & {
+  readonly bindings: readonly SlotBinding[];
+};
+
 export type ReconciliationRead = OperationIdentityReference & {
   readonly completion: ReconciliationCompletion;
+  readonly result?: ReconciliationResult;
 } & (
   | {
       readonly target?: undefined;

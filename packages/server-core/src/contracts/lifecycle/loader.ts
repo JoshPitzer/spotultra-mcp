@@ -1,4 +1,4 @@
-import { canonicalControlJson, loadBindings, loadReconciliationCandidate, loadReconciliationCompletion, loadResponseLocationTarget, readIdentityReference } from "./reconciliation.js";
+import { canonicalControlJson, loadBindings, loadReconciliationCandidate, loadReconciliationCompletion, loadReconciliationResult, loadResponseLocationTarget, readIdentityReference } from "./reconciliation.js";
 import { contractsConfig } from "../config.js";
 import type { Plane, ReconciliationReadCandidate, ResponseLifecycle } from "../model/types.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
@@ -71,10 +71,12 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   if (!targetRaw.present && !bindingsRaw.present) {
     fail();
   }
-  const bindings = bindingsRaw.present ? loadBindings(bindingsRaw.value, target !== undefined) : Object.freeze([]);
+  const bindings = bindingsRaw.present ? loadBindings(bindingsRaw.value, target !== undefined, target === undefined) : Object.freeze([]);
   const completionRaw = readOwnDataValue(read, KEYS.completion);
   if (!completionRaw.present) {fail();}
   const completion = loadReconciliationCompletion(completionRaw.value);
+  const resultRaw = readOwnDataValue(read, KEYS.result);
+  if (resultRaw.present && target !== undefined) {fail();}
   return Object.freeze({
     kind,
     read: Object.freeze({
@@ -82,6 +84,7 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
       bindings,
       ...(target === undefined ? {} : { target }),
       completion,
+      ...(resultRaw.present ? { result: loadReconciliationResult(resultRaw.value) } : {}),
     }),
   }) as ResponseLifecycle;
 }
