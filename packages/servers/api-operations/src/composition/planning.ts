@@ -1,4 +1,4 @@
-import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
@@ -84,13 +84,13 @@ function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<Pla
   return { scopeDepth, scope, declaredScope };
 }
 
-export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {
+export function createPlanningCorpus(catalog: OperationCatalog, formsSource: OperationFormResolver, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
   const declared = new Map<string, Result[]>();
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
     const entry = catalog.entry(id);
-    const { resolved } = await executor.resolvedForm({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
+    const { resolved } = await formsSource.resolvedForm({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
     const document = resolved?.document;
     const contract = resolved?.contract;
     if (contract !== undefined) declareResults(id, contract);

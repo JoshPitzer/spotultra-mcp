@@ -1,5 +1,5 @@
 import { KEYS, interleave, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
-import { valueKinds, type PlanStep, type Question } from "../planning/index.js";
+import { listLabel, valueKinds, type PlanStep, type Question } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
@@ -7,10 +7,6 @@ import { kinComplete, shownRecords } from "./match.js";
 import type { ListRead, ProbeRead } from "./types.js";
 
 const { limits, texts } = runsConfig;
-
-export function listLabel(source: IdentitySource): string {
-  return interleave(planningConfig.texts.list_label, [source[KEYS.collection], source[KEYS.operation]]);
-}
 
 export function kinSummary(read: ListRead): string {
   return (read.in_kind ?? []).map((report) => interleave(texts.in_kind_summary, [report.operation, String(report.added), String(report.failures.length), String(report.skipped)]) + (report.incomplete ? texts.in_kind_incomplete : "")).join("");

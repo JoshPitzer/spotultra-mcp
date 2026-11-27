@@ -11,7 +11,7 @@ import keys from "../../config/contracts/keys.json" with { type: "json" };
 import patterns from "../../config/contracts/patterns.json" with { type: "json" };
 import sharedSyntax from "../../config/contracts/syntax.json" with { type: "json" };
 
-const bounds = { ...sharedBounds, ...controlsBounds, ...lifecycleBounds };
+const bounds = { ...sharedBounds, ...controlsBounds, ...lifecycleBounds, depth: { ...sharedBounds.depth, ...controlsBounds.depth } };
 
 const syntax = { ...sharedSyntax, ...responseSyntax, ...descriptorsSyntax, ...transportSyntax, ...validationSyntax };
 

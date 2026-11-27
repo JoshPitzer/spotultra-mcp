@@ -1,4 +1,4 @@
-import type { OperationExecutor, OperationExecutorInput } from "../ports/index.js";
+import type { OperationExecutor, OperationExecutorInput, OperationFormResolver } from "../ports/index.js";
 import { executionConfig } from "./config.js";
 import { compose } from "./executor/compose.js";
 import { form } from "./executor/form.js";
@@ -11,7 +11,7 @@ import { createTicketStore } from "./tickets.js";
 import { createOperationInvoker } from "./invoke.js";
 import { createUncertainWrites } from "./uncertain.js";
 
-export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string): OperationExecutor {
+export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string): OperationExecutor & OperationFormResolver {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
   const disposal = createTicketDisposal(input.spool);
   const parts: ExecutorParts = {

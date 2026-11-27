@@ -4,6 +4,6 @@ import localSyntax from "../../../config/contracts/descriptors/syntax.json" with
 
 export const descriptorsConfig = {
   grammar: { coercions: grammar.coercions, sensitivity: grammar.sensitivity, name_semantics: grammar.name_semantics },
-  bounds: { depth: bounds.depth },
+  bounds: { depth: { root_members: bounds.depth.root_members } },
   syntax: localSyntax,
 };

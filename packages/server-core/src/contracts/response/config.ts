@@ -4,6 +4,6 @@ import localSyntax from "../../../config/contracts/response/syntax.json" with { 
 
 export const responseConfig = {
   grammar: { lifecycle_kinds: grammar.lifecycle_kinds, sensitivity: grammar.sensitivity, absent_lifecycle: grammar.absent_lifecycle },
-  bounds: { depth: bounds.depth },
+  bounds: { depth: { root_members: bounds.depth.root_members } },
   syntax: localSyntax,
 };

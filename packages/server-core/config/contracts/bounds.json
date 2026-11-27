@@ -1,7 +1,6 @@
 {
   "accepted_status": 202,
   "depth": {
-    "root_members": 2,
-    "discriminator_member_types": 3
+    "root_members": 2
   }
 }

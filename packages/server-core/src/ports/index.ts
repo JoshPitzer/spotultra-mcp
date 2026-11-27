@@ -238,10 +238,13 @@ export interface ResolvedExecutorForm {
   readonly resolved?: { readonly contract: LoadedOperationContract; readonly document: Readonly<Record<string, unknown>> };
 }
 
+export interface OperationFormResolver {
+  resolvedForm(input: unknown): Promise<ResolvedExecutorForm>;
+}
+
 export interface OperationExecutor {
   readonly invoker: OperationInvoker;
   form(input: unknown): Promise<CapabilityExecution>;
-  resolvedForm(input: unknown): Promise<ResolvedExecutorForm>;
   compose(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   send(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   read(input: unknown, context: InvocationContext): Promise<CapabilityExecution>;
