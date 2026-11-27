@@ -1,6 +1,4 @@
 import { contractsConfig } from "../contracts/config.js";
-
-const contracted = contractsConfig.grammar.location_target_origins.contracted;
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
@@ -10,6 +8,7 @@ import { composeLocation, followsItself, linkedValues, readMethod, requireLinked
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
 const { errors, stopReasons } = lifecycleConfig;
+const contracted = contractsConfig.grammar.location_target_origins.contracted;
 
 type ReadDefinition = ReconciliationRead | ReconciliationReadCandidate;
 
@@ -157,7 +156,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     if (variant.lifecycle.kind !== lifecycleKinds.terminal) return pending(stopReasons.poll_response_invalid);
     if (match !== undefined) {
       const seen = returned(response, match.to);
-      if (!seen.present || !sameJson(seen.value, identity)) return untrackable(stopReasons.tracked_identity_changed);
+      if (!seen.present || !sameJson(seen.value, identity)) return { ...untrackable(stopReasons.tracked_identity_changed), lost_tracking: tracking() };
     }
     const state = returned(response, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);

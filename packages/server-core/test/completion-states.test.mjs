@@ -126,6 +126,9 @@ test("a pending copy is read with HEAD on the destination and interpreted only w
     const resumed = await follow(contract, undefined, file, [answer], calls, { resume: deferred.tracking, single_poll: true });
     assert.deepEqual(facts(resumed), expected);
     assert.deepEqual(calls, ["HEAD /v1/spaces/s1/files/a.bin"]);
+    const lost = expected[1] === stopReasons.tracked_identity_changed;
+    assert.equal(resumed.tracking, lost ? undefined : resumed.tracking);
+    assert.equal(resumed.lost_tracking?.identity, lost ? "c1" : undefined);
   }
   const calls = [];
   const waited = await follow(contract, accepted("pending"), file, [properties("pending"), properties("success")], calls);
