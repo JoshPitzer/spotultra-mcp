@@ -590,6 +590,16 @@
       "",
       " has a value that cannot be read."
     ],
+    "members_exclusive": [
+      "",
+      " cannot be sent together with another of ",
+      ": choose one."
+    ],
+    "member_group_missing": [
+      "",
+      " is one of ",
+      ", and the request needs exactly one of them."
+    ],
     "other": [
       "",
       " was refused: ",

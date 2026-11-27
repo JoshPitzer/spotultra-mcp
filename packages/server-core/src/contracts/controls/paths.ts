@@ -85,9 +85,7 @@ export function requiredWrapperResolves(
   const segments = controlSegments(path);
   const exact = resolveDescriptorReference<RequestMember, RequestDescriptor>(members, segments, 0);
   if (exact.kind === "ambiguous") {return false;}
-  if (exact.kind === "one") {
-    return exact.descriptor.type === TYPES.object || exact.descriptor.type === TYPES.array;
-  }
+  if (exact.kind === "one") {return true;}
 
   const terminal = segments.at(-1);
   if (terminal === undefined || terminal.array) {return false;}

@@ -6,7 +6,7 @@ import type { SqlTokenRequest } from "../shared/wire.js";
 import { binaryRequest, isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { resolveCredentials, validateCredentialInputs } from "./credentials.js";
-import { validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
+import { validateMemberGroups, validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
 import { place } from "./json.js";
 import { placeholderCount, placeholderRefused, planSqlToken } from "./sql-token.js";
 import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
@@ -84,6 +84,7 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   validateNestedDiscriminators(input.contract, input.enums, wireBody, known, violations);
   if (wireBody !== previewBody) validateNestedDiscriminators(input.contract, input.enums, previewBody, known, violations);
   validateWrappers(input.contract, wireBody, violations);
+  validateMemberGroups(input.contract, wireBody, violations);
   if (violations.length) throw new RequestCompositionError(errors.compose_refused, violations);
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;

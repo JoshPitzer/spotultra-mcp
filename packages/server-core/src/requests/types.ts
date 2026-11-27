@@ -57,6 +57,7 @@ export interface RequestViolation {
   readonly bound?: string;
   readonly actual?: number;
   readonly limit?: number;
+  readonly members?: readonly string[];
 }
 
 export class RequestCompositionError extends Error {

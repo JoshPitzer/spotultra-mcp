@@ -5,6 +5,7 @@ import downloads from "../../config/execution/downloads.json" with { type: "json
 import invoke from "../../config/execution/invoke.json" with { type: "json" };
 import references from "../../config/execution/references.json" with { type: "json" };
 import files from "../../config/execution/files.json" with { type: "json" };
+import form from "../../config/execution/form.json" with { type: "json" };
 import projection from "../../config/execution/projection.json" with { type: "json" };
 import results from "../../config/execution/results.json" with { type: "json" };
 import serviceErrors from "../../config/execution/service-errors.json" with { type: "json" };
@@ -16,4 +17,4 @@ import valueDirectory from "../../config/execution/value-directory.json" with { 
 import wire from "../../config/execution/wire.json" with { type: "json" };
 import xml from "../../config/execution/xml.json" with { type: "json" };
 
-export const executionConfig = { files, addresses, arguments: argumentNames, codes, downloads, invoke, projection, references, results, service_errors: serviceErrors, settings, sql_token: sqlToken, tickets, transport, value_directory: valueDirectory, wire, xml };
+export const executionConfig = { files, form, addresses, arguments: argumentNames, codes, downloads, invoke, projection, references, results, service_errors: serviceErrors, settings, sql_token: sqlToken, tickets, transport, value_directory: valueDirectory, wire, xml };

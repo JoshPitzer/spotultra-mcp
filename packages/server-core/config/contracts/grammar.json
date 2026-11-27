@@ -51,6 +51,7 @@
       "members",
       "discriminators",
       "required_wrappers",
+      "member_groups",
       "inline_binary",
       "inline_multipart_file",
       "private_multipart_file",
@@ -289,6 +290,10 @@
       "path",
       "when"
     ],
+    "member_group": [
+      "members",
+      "choose"
+    ],
     "lifecycle_terminal": [
       "kind",
       "continuation"
@@ -416,6 +421,9 @@
   "required_wrapper_when": {
     "always": "always",
     "parent_present": "parent_present"
+  },
+  "member_group_choose": {
+    "exactly_one": "exactly_one"
   },
   "ownership": {
     "person_owned": "person_owned",

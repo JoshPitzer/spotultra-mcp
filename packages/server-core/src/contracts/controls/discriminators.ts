@@ -1,7 +1,7 @@
 import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves, responseDescriptorAt } from "./paths.js";
-import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
+import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
 import { contractsConfig } from "../config.js";
-import { MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
+import { ARRAY_SUFFIX, MEMBER_SEPARATOR, arrayContext, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
@@ -11,7 +11,7 @@ import { bounds } from "../validation/options.js";
 
 const MINIMUM_BRANCHES = contractsConfig.bounds.minimum_branches;
 
-const { ownership: OWNERSHIP, required_wrapper_when: WRAPPER_WHEN } = contractsConfig.grammar;
+const { ownership: OWNERSHIP, required_wrapper_when: WRAPPER_WHEN, member_group_choose: GROUP_CHOOSE } = contractsConfig.grammar;
 
 function contextEncloses(outer: string, inner: string): boolean {
   return outer.length === 0 || outer === inner || inner.startsWith(memberPrefix(outer));
@@ -170,6 +170,30 @@ export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[]
   return Object.freeze(result);
 }
 
+export function loadMemberGroups(value: unknown): readonly MemberGroup[] {
+  if (!isPlainJsonArray(value, bounds().maxMemberGroups) || value.length === 0) {
+    fail();
+  }
+  const result: MemberGroup[] = [];
+  for (const raw of value) {
+    if (!isPlainJsonObject(raw)) {
+      fail();
+    }
+    requireClosedKeys(raw, CLOSED_KEYS.member_group);
+    const choose = requireString(raw, KEYS.choose);
+    const membersRaw = readOwnDataValue(raw, KEYS.members);
+    if (!Object.values(GROUP_CHOOSE).includes(choose) || !membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || membersRaw.value.length < contractsConfig.bounds.minimum_group_members) {
+      fail();
+    }
+    const members = membersRaw.value.map((member) => requireSafeControlPath(member));
+    if (new Set(members).size !== members.length) {
+      fail();
+    }
+    result.push(Object.freeze({ members: Object.freeze(members), choose: choose as MemberGroup["choose"] }));
+  }
+  return Object.freeze(result);
+}
+
 export function scalarMatches(type: string, value: JsonScalar): boolean {
   return type === TYPES.string ? typeof value === "string"
     : type === TYPES.integer ? typeof value === "number" && Number.isSafeInteger(value)
@@ -287,13 +311,19 @@ export function validateSchema3RequestControls(
   body: RequestBodySection | null,
   discriminators: readonly DiscriminatorDefinition[],
   wrappers: readonly RequiredWrapper[],
+  groups: readonly MemberGroup[],
 ): void {
-  if ((discriminators.length > 0 || wrappers.length > 0) && (body === null || body.root.type !== TYPES.object || body.members === undefined)) {fail();}
+  if ((discriminators.length > 0 || wrappers.length > 0 || groups.length > 0) && (body === null || body.root.type !== TYPES.object || body.members === undefined)) {fail();}
   if (body?.members === undefined) {return;}
   const members = body.members as readonly RequestMember[];
   validateDiscriminatorDescriptors(discriminators, (path) => requestDescriptorAt(members, path));
   validateDiscriminatedScalars(discriminatedScalarPaths({ type: body.root.type, members }), discriminators, (path) => requestDescriptorAt(members, path));
   for (const wrapper of wrappers) {
     if (!requiredWrapperResolves(body.members, wrapper.path)) {fail(CHECKS.required_wrapper_unresolved, wrapper.path);}
+  }
+  for (const group of groups) {
+    const parent = parentControlPath(group.members[0] as string);
+    const unresolved = group.members.find((member) => parentControlPath(member) !== parent || member.endsWith(ARRAY_SUFFIX) || !requiredWrapperResolves(members, member));
+    if (unresolved !== undefined) {fail(CHECKS.member_group_unresolved, unresolved);}
   }
 }

@@ -128,6 +128,7 @@
       "maxDiscriminatorBranches": 32,
       "maxBranchMembers": 64,
       "maxRequiredWrappers": 64,
+      "maxMemberGroups": 16,
       "maxNullableContainers": 128,
       "maxVariants": 16,
       "maxHeaderNameBytes": 128,
