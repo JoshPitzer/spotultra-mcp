@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
+import { createDiagnosticStore } from "../dist/data/diagnostics.js";
+import { legacyFixture, provider, tool as fixtureTool } from "./upstream-http-fixture.mjs";
 
 const cli = new URL("../dist/cli.mjs", import.meta.url);
 
@@ -62,6 +64,102 @@ test("broker preserves typed gateway error and does not publish raw unexpected e
   const unknown = await client.callTool({ name: tool.name, arguments: { mode: "search" } }, { toolDefinition: tool });
   assert.equal(unknown.isError, true);
   assert.equal(JSON.stringify(unknown).includes("synthetic-private-diagnostic"), false);
+});
+
+const microsoftError = {
+  code: -32603,
+  message: "Power BI is having trouble right now. Please try again in a moment. RootActivityId: 2afb335f-ca72-4751-96fd-d1a2de9506d2.",
+  data: { "error-code": "HTTP_500", "status-code": "InternalServerError" },
+};
+
+async function upstreamGateway(t, response, limits = {}) {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-diagnostics-")));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const config = await loadConfiguration(cli.href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json"), auth_mode: "own-app" });
+  await mkdir(config.data_home);
+  const fixture = await legacyFixture(t, { call: async () => response });
+  const upstream = provider();
+  const definition = { ...fixture.target.definition, id: "microsoft/powerbi-fixture" };
+  const gateway = createGateway({ definitions: [definition], limits: { ...config.settings.gateway_limits, ...limits }, upstream, diagnostics: createDiagnosticStore(config) });
+  const server = createGatewayServer(config, gateway);
+  const client = new Client({ name: "gateway-diagnostics", version: "0.0.0" });
+  t.after(async () => { await Promise.allSettled([client.close(), server.close(), upstream.close()]); });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport, { timeout: 2000, maxTotalTimeout: 2000 });
+  const [gatewayTool] = (await client.listTools()).tools;
+  const call = async (input) => JSON.parse((await client.callTool({ name: gatewayTool.name, arguments: input }, { toolDefinition: gatewayTool })).content[0].text);
+  const described = await call({ mode: "describe", server_id: definition.id, tool: fixtureTool.name });
+  const result = await client.callTool({ name: gatewayTool.name, arguments: { mode: "call", server_id: definition.id, tool: fixtureTool.name, schema_sha256: described.schema_sha256, arguments: {} } }, { toolDefinition: gatewayTool });
+  return { result, fixture, downloads: join(config.data_home, config.settings.data.downloads_directory) };
+}
+
+test("a Microsoft protocol error reaches the caller with its code, message and data, nested fields kept and credentials redacted", async (t) => {
+  const credential = "fixture-credential-value";
+  const data = {
+    ...microsoftError.data,
+    "x-unfamiliar": { nested: { trace: ["first", { depth: 3, reason: null }] }, authorization: `Bearer ${credential}`, note: `retry with Bearer ${credential}-text`, accessToken: credential },
+  };
+  const { result, fixture } = await upstreamGateway(t, { rpcError: { ...microsoftError, data } });
+  assert.equal(result.isError, true);
+  assert.equal(fixture.state.calls, 1);
+  const text = result.content[0].text;
+  assert.equal(text.includes(credential), false);
+  const { error } = JSON.parse(text);
+  assert.equal(error.code, "upstream_protocol_error");
+  assert.deepEqual(error.details, {
+    protocol_code: microsoftError.code,
+    protocol_message: microsoftError.message,
+    protocol_data: {
+      ...microsoftError.data,
+      "x-unfamiliar": { nested: { trace: ["first", { depth: 3, reason: null }] }, authorization: "[redacted]", note: "retry with Bearer [redacted]", accessToken: "[redacted]" },
+    },
+    automatic_retry: false,
+    execution_outcome: "not_established",
+  });
+});
+
+test("a Microsoft protocol error too large for the reply is flagged as shortened and saved complete and redacted", async (t) => {
+  const credential = "fixture-credential-value";
+  const data = { ...microsoftError.data, "x-unfamiliar": { large: "x".repeat(8192), password: credential } };
+  const { result, downloads } = await upstreamGateway(t, { rpcError: { ...microsoftError, data } }, { output_max_bytes: 4096 });
+  assert.equal(result.isError, true);
+  const text = result.content[0].text;
+  assert.equal(text.includes(credential), false);
+  const { error } = JSON.parse(text);
+  assert.equal(error.code, "upstream_protocol_error");
+  const { diagnostic_file: file, next_step: nextStep, ...shortened } = error.details;
+  assert.deepEqual(shortened, { protocol_code: microsoftError.code, protocol_message: microsoftError.message, automatic_retry: false, execution_outcome: "not_established", diagnostic_truncated: true });
+  assert.equal(typeof nextStep, "string");
+  assert.ok(file.startsWith(join(downloads, "gateway")));
+  const saved = await readFile(file, "utf8");
+  assert.equal(saved.includes(credential), false);
+  assert.deepEqual(JSON.parse(saved), {
+    code: "upstream_protocol_error",
+    message: error.message,
+    details: { protocol_code: microsoftError.code, protocol_message: microsoftError.message, protocol_data: { ...microsoftError.data, "x-unfamiliar": { large: "x".repeat(8192), password: "[redacted]" } }, automatic_retry: false, execution_outcome: "not_established" },
+  });
+});
+
+test("a tool-returned error reaches the caller unchanged except for redacted credentials, and is saved complete when too large", async (t) => {
+  const credential = "fixture-credential-value";
+  const failure = { http_status: 400, error_code: "InvalidInput", error_text: `{"requestId":"00000000-0000-0000-0000-000000000000","password":"${credential}"}`, request_ids: { "x-ms-request-id": "00000000-0000-0000-0000-000000000000" } };
+  const response = { isError: true, content: [{ type: "text", text: JSON.stringify({ error: { code: "api_error_response", details: failure } }) }], structuredContent: { detail: { client_secret: credential, kept: true } } };
+  const { result } = await upstreamGateway(t, response);
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text.includes(credential), false);
+  const reply = JSON.parse(result.content[0].text);
+  assert.deepEqual(reply.result.structuredContent, { detail: { client_secret: "[redacted]", kept: true } });
+  assert.deepEqual(JSON.parse(JSON.parse(reply.result.content[0].text).error.details.error_text), { requestId: "00000000-0000-0000-0000-000000000000", password: "[redacted]" });
+  const large = { ...response, structuredContent: { ...response.structuredContent, large: "x".repeat(8192) } };
+  const shortened = await upstreamGateway(t, large, { output_max_bytes: 4096 });
+  assert.equal(shortened.result.isError, true);
+  const { result: kept, diagnostic_truncated: truncated, diagnostic_file: file } = JSON.parse(shortened.result.content[0].text);
+  assert.deepEqual(kept, { isError: true });
+  assert.equal(truncated, true);
+  const saved = JSON.parse(await readFile(file, "utf8"));
+  assert.equal(JSON.stringify(saved).includes(credential), false);
+  assert.equal(saved.result.structuredContent.large.length, 8192);
 });
 
 test("configuration assigns provenance and offline search does not call an upstream", async (t) => {

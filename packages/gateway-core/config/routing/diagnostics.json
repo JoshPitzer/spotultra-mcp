@@ -1,0 +1,57 @@
+{
+  "redacted": "[redacted]",
+  "credential_names": [
+    "authorization",
+    "proxyauthorization",
+    "cookie",
+    "setcookie",
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "clientsecret",
+    "serviceprincipalsecret",
+    "token",
+    "accesstoken",
+    "refreshtoken",
+    "idtoken",
+    "sastoken",
+    "apikey",
+    "accountkey",
+    "sharedaccesskey",
+    "sharedaccesssignature",
+    "privatekey",
+    "connectionstring",
+    "encryptedcredentials",
+    "sig"
+  ],
+  "name_separators": {
+    "source": "[^a-z0-9]",
+    "flags": "gu"
+  },
+  "credential_text": [
+    {
+      "source": "(\\bbearer\\s+)[A-Za-z0-9._~+/-]+=*",
+      "flags": "giu"
+    },
+    {
+      "source": "()\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*",
+      "flags": "gu"
+    },
+    {
+      "source": "(\\b(?:password|passwd|pwd|secret|client_?secret|token|access_?token|refresh_?token|id_?token|api_?key|accountkey|sharedaccesskey|sig)\\\\?\"?\\s*[=:]\\s*\\\\?\"?)[^;&\\s\"',\\\\]+",
+      "flags": "giu"
+    }
+  ],
+  "error_result": {
+    "isError": true
+  },
+  "members": {
+    "truncated": "diagnostic_truncated",
+    "file": "diagnostic_file",
+    "next_step": "next_step"
+  },
+  "messages": {
+    "saved": "This diagnostic was shortened to fit the reply limit. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest."
+  }
+}
