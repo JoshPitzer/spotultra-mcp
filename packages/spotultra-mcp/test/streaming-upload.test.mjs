@@ -32,6 +32,7 @@ const { loadConfiguration } = await import("../dist/configuration/load.js");
 const { createApplication } = await import("../dist/composition/application.js");
 const { createGatewayServer } = await import("../dist/server/create-server.js");
 const { SpoolingStdioTransport } = await import("../dist/transports/stdio/transport.js");
+const { callServices } = await import("../dist/transports/stdio/serve.js");
 const { spoolFolder } = await import("../dist/data/setup.js");
 
 setFlagsFromString("--expose-gc");
@@ -147,10 +148,19 @@ async function harness(t, { threshold, ceiling } = {}) {
   const receiverUrl = `http://127.0.0.1:${server.address().port}`;
 
   const handed = [];
+  const privateGate = { tool: undefined, reached: undefined, opened: undefined };
   const original = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname === "127.0.0.1") return original(input, init);
+    if (url.hostname === "127.0.0.1") {
+      const gated = privateGate.tool !== undefined && typeof init.body === "string" && init.body.includes(`"name":"${privateGate.tool}"`);
+      if (gated) {
+        privateGate.tool = undefined;
+        privateGate.reached();
+        await privateGate.opened;
+      }
+      return original(input, init);
+    }
     if (!providerOrigins.has(url.origin)) throw new Error(`the test sends nothing beyond this machine: ${url.origin}`);
     const { dispatcher: _dispatcher, ...rest } = init;
     const sent = { largest: 0, pieces: 0 };
@@ -163,7 +173,7 @@ async function harness(t, { threshold, ceiling } = {}) {
   const application = await createApplication(configuration);
   const stdin = new PassThrough();
   const stdout = new PassThrough();
-  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status }), {
+  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(application.spool) }), {
     transport: new SpoolingStdioTransport(stdin, stdout, application.spool, spoolSettings, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,
   });
@@ -187,9 +197,9 @@ async function harness(t, { threshold, ceiling } = {}) {
   async function write(pieces) {
     for await (const piece of pieces) if (!stdin.write(piece)) await once(stdin, "drain");
   }
-  function send(method, params, pieces) {
-    const id = next;
-    next += 1;
+  function send(method, params, pieces, reused) {
+    const id = reused ?? next;
+    if (reused === undefined) next += 1;
     const answered = new Promise((resolve) => waiting.set(id, resolve));
     const text = JSON.stringify({ jsonrpc: "2.0", id, method, params });
     const done = write(pieces === undefined ? [`${text}\n`] : pieces(text));
@@ -213,8 +223,33 @@ async function harness(t, { threshold, ceiling } = {}) {
     assert.equal(body.error, undefined, JSON.stringify(body.error));
     return JSON.parse(body.result.content[0].text);
   }
+  function answersTo(id, count) {
+    const found = () => written.map((text) => JSON.parse(text)).filter((message) => message.id === id);
+    return new Promise((resolve) => {
+      const check = () => {
+        const answers = found();
+        if (answers.length < count) return;
+        stdout.off("data", check);
+        resolve(answers);
+      };
+      stdout.on("data", check);
+      check();
+    });
+  }
+  function holdPrivate(tool) {
+    let open;
+    privateGate.opened = new Promise((resolve) => { open = resolve; });
+    const reached = new Promise((resolve) => { privateGate.reached = resolve; });
+    privateGate.tool = tool;
+    return { reached, open };
+  }
+  async function schemaOf(tool) {
+    if (!digests.has(tool)) digests.set(tool, (await gateway({ mode: "describe", server_id: "spotultra/api-operations", tool })).schema_sha256);
+    return digests.get(tool);
+  }
   const form = await upstream("operation_form", { id: operation });
-  return { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, operation_sha256: form.operation_sha256 };
+  const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, answersTo, holdPrivate, schemaOf, operation_sha256: form.operation_sha256 };
+  return h;
 }
 
 function inlineArguments(h, parts) {
@@ -721,4 +756,62 @@ test("a spooled text for a member with format byte is checked as base64 as a tex
   const refused = await h.upstream("operation_compose", { id: "onelake/23", operation_sha256: form.operation_sha256, input: { ...input, "body:Latest": [`${block.slice(0, 40)}!${block.slice(41)}`] } });
   assert.equal(refused.error.code, "compose_refused");
   assert.deepEqual(refused.violations.map((entry) => [entry.code, entry.bound]), [["constraint_violated", "format"]]);
+});
+
+test("a compose whose JSON-RPC id another call reuses while it runs composes and sends its content byte for byte, never a spool path", async (t) => {
+  const h = await harness(t);
+  const payload = await big(32, 7);
+  const payloads = fixturePayloads();
+  payloads.set(payload.sha256, payload);
+  const { parts, pieces } = withBig(payload);
+  const schema = await h.schemaOf("operation_compose");
+  const gate = h.holdPrivate("operation_compose");
+  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
+  await gate.reached;
+  h.send("tools/call", { name: settings.tool.name, arguments: { mode: "search", query: "report" } }, undefined, composing.id);
+  const [searched] = await h.answersTo(composing.id, 1);
+  assert.equal(JSON.parse(searched.result.content[0].text).error, undefined);
+  gate.open();
+  const [, answered] = await h.answersTo(composing.id, 2);
+  const composed = JSON.parse(JSON.parse(answered.result.content[0].text).result.content[0].text);
+  assert.deepEqual(composed.request.body.definition.parts[3].payload, { bytes: payload.bytes, sha256: payload.sha256 });
+  const sent = await h.upstream("operation_send", { digest: composed.digest });
+  const expected = await digestOf(checkWire({ composed, sent, record: h.records.at(-1) }, payloads));
+  assert.equal(h.records.at(-1).sha256, expected.sha256);
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+test("a compose cancelled while its call waits at the private hop sends nothing, answers nothing and leaves nothing on disk", async (t) => {
+  const h = await harness(t);
+  const payload = await big(32, 8);
+  const { parts, pieces } = withBig(payload);
+  const schema = await h.schemaOf("operation_compose");
+  const gate = h.holdPrivate("operation_compose");
+  const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
+  await gate.reached;
+  assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
+  await h.write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: composing.id } })}\n`]);
+  const deadline = Date.now() + 10000;
+  while ((await filesUnder(h.spoolAt)).length > 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+  gate.open();
+  const again = await composeAndSend(h, inlineArguments(h, fixture.parts));
+  assert.equal(again.sent.http_status, 200);
+  assert.equal(h.records.length, 1);
+  assert.equal(h.written.map((text) => JSON.parse(text)).filter((message) => message.id === composing.id).length, 0);
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+function manyParts(count, seed) {
+  return Array.from({ length: count }, (_, index) => ({ path: `Many/${seed}/${index}.json`, payloadType: "InlineBase64", payload: Buffer.from(`{"part":${index},"seed":${seed},"pad":"${"x".repeat(40)}"}`).toString("base64") }));
+}
+
+test("a compose whose review is larger than one reply carries is refused with nothing kept, whether the REST operations server refuses its review or the private hop refuses its reply after a digest was issued", async (t) => {
+  const h = await harness(t, { threshold: 16 });
+  for (const [count, layer, code] of [[2400, "server", "json_too_large"], [1100, "private hop", "result_too_large"]]) {
+    const refused = await h.called("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": manyParts(count, count) } });
+    assert.equal(refused.error?.code ?? JSON.parse(refused.result.content[0].text).code, code, `${count} parts are refused by the ${layer}`);
+    assert.equal(refused.error === undefined, layer === "server");
+    assert.deepEqual(await filesUnder(h.spoolAt), [], `${count} parts left content on disk`);
+  }
 });

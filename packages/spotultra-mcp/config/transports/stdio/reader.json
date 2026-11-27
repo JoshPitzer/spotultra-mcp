@@ -46,8 +46,6 @@
     "t": "\t"
   },
   "messages": {
-    "cancelled": "notifications/cancelled",
-    "request_id": "requestId",
     "closed": "The stdio transport is closed.",
     "started": "The stdio transport is already started."
   },

@@ -30,6 +30,10 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
     await mkdir(held, { recursive: true, mode: settings.folder_mode });
     const location = join(held, randomHex(settings.held_name_bytes));
     await rename(token, location).catch(() => refuse(errors.spooled_missing));
+    if (!registry!.claimed(token, location)) {
+      await rm(location, { force: true });
+      refuse(errors.spooled_missing);
+    }
     return files.find(location);
   }
   async function expand(value: unknown): Promise<unknown> {

@@ -1,4 +1,6 @@
-import { escapedXml, type BodyFile, type ComposedOperationRequest } from "../requests/index.js";
+import { escapedXml, RequestCompositionError, type BodyFile, type ComposedOperationRequest } from "../requests/index.js";
+import { requestsConfig } from "../requests/config.js";
+import type { StreamedBody } from "../shared/wire.js";
 import { shared } from "../shared/config.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
@@ -39,7 +41,7 @@ function base64Writer(): ContentWriter {
 
 function decodedBase64(text: Buffer, final: boolean): Buffer {
   const decoded = Buffer.from(text.toString(textEncoding), base64);
-  if (!final && text.includes(files.base64.padding) || decoded.toString(base64) !== text.toString(textEncoding)) throw new OperationExecutorError(codes.file_reference_invalid, { message: files.messages.not_base64 });
+  if (!final && text.includes(files.base64.padding) || decoded.toString(base64) !== text.toString(textEncoding)) throw new RequestCompositionError(requestsConfig.errors.binary_invalid);
   return decoded;
 }
 
@@ -78,6 +80,18 @@ export function contentWriter(as: string): ContentWriter {
 
 export function isStreamed(body: ComposedOperationRequest["body"]): body is Exclude<ComposedOperationRequest["body"], string | Uint8Array | undefined> {
   return typeof body === "object" && !(body instanceof Uint8Array);
+}
+
+export function markCount(body: ComposedOperationRequest["body"], mark: string): number {
+  if (typeof body === "string") return body.split(mark).length - 1;
+  if (!isStreamed(body)) return -1;
+  return body.parts.reduce((total, part) => part instanceof Uint8Array ? total + Buffer.from(part).toString(textEncoding).split(mark).length - 1 : total, 0);
+}
+
+export function withMarksFilled(body: string | StreamedBody, mark: string, filled: string): string | StreamedBody {
+  if (typeof body === "string") return body.split(mark).join(filled);
+  const parts = body.parts.map((part) => part instanceof Uint8Array ? Buffer.from(Buffer.from(part).toString(textEncoding).split(mark).join(filled), textEncoding) : part);
+  return { parts, bytes: parts.reduce((total, part) => total + (part instanceof Uint8Array ? part.byteLength : part.wire_bytes), 0) };
 }
 
 export function withFiles(request: ComposedOperationRequest, held: ReadonlyMap<string, BodyFile> | undefined): ComposedOperationRequest {

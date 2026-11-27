@@ -4,10 +4,11 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule, { type FormatsPluginOptions } from "ajv-formats";
 import { GatewayError } from "../contracts/errors.js";
 import { contractsConfig } from "../contracts/config.js";
-import { digestJson, jsonObject } from "../contracts/json.js";
-import type { GatewayLimits, JsonObject, UpstreamTool } from "../contracts/types.js";
+import { canonicalJson, digestJson, jsonObject } from "../contracts/json.js";
+import type { GatewayLimits, JsonObject, JsonValue, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { argumentDiagnostics } from "./argument-diagnostics.js";
+import { keyedUniqueItems } from "./comparisons.js";
 
 const addFormats = addFormatsModule as unknown as Plugin<FormatsPluginOptions>;
 const shared = contractsConfig.errors.codes;
@@ -56,6 +57,7 @@ export function argumentValidator(schema: JsonObject): Ajv {
       ? new Ajv2019(options)
       : new Ajv(options);
   addFormats(validator);
+  keyedUniqueItems(validator, (value) => canonicalJson(value as JsonValue));
   return validator;
 }
 

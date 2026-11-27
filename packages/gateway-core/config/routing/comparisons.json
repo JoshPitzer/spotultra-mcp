@@ -1,0 +1,10 @@
+{
+  "unique": "uniqueItems",
+  "array_type": "array",
+  "boolean_type": "boolean",
+  "duplicate": {
+    "message": "must NOT have duplicate items (items ## {second} and {first} are identical)",
+    "first": "i",
+    "second": "j"
+  }
+}

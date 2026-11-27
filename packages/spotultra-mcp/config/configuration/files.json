@@ -6,6 +6,7 @@
   "parent_segment": "..",
   "private_directory_mode": 448,
   "private_file_mode": 384,
+  "permission_bits": 511,
   "name_separator": ".",
   "pending_suffix": "pending",
   "write_flag": "wx",

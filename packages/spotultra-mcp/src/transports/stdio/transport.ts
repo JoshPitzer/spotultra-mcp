@@ -1,12 +1,10 @@
 import type { Readable, Writable } from "node:stream";
-import { isJSONRPCErrorResponse, isJSONRPCNotification, isJSONRPCRequest, isJSONRPCResultResponse, parseJSONRPCMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/server";
+import { isJSONRPCErrorResponse, isJSONRPCRequest, isJSONRPCResultResponse, parseJSONRPCMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/server";
 import type { Spool } from "../../data/spool.js";
 import { stdioConfig } from "./config.js";
 import { createLineReader, type LineReader, type LineReaderSettings } from "./reader.js";
 
 const { messages, events, carried, line_end: lineEnd } = stdioConfig.reader;
-
-type RequestId = string | number;
 
 function member(value: unknown, path: readonly string[]): unknown {
   let current = value;
@@ -14,18 +12,11 @@ function member(value: unknown, path: readonly string[]): unknown {
   return current;
 }
 
-function cancelledRequest(message: JSONRPCMessage): RequestId | undefined {
-  if (!isJSONRPCNotification(message) || message.method !== messages.cancelled) return undefined;
-  const id = (message.params as Record<string, unknown> | undefined)?.[messages.request_id];
-  return typeof id === "string" || typeof id === "number" ? id : undefined;
-}
-
 export class SpoolingStdioTransport implements Transport {
   onclose?: () => void;
   onerror?: (error: Error) => void;
   onmessage?: (message: JSONRPCMessage) => void;
   private readonly reader: LineReader;
-  private readonly held = new Map<RequestId, readonly string[]>();
   private queue: Promise<void> = Promise.resolve();
   private started = false;
   private closed = false;
@@ -106,20 +97,15 @@ export class SpoolingStdioTransport implements Transport {
         if (!(error instanceof SyntaxError)) this.onerror?.(error instanceof Error ? error : new Error(String(error)));
         continue;
       }
-      const cancelled = cancelledRequest(message);
-      if (cancelled !== undefined) await this.release(cancelled);
-      if (spooled.length && isJSONRPCRequest(message)) this.held.set(message.id, spooled);
-      try { this.onmessage?.(message); }
-      catch (error) { this.onerror?.(error instanceof Error ? error : new Error(String(error))); }
-      if (spooled.length && !isJSONRPCRequest(message)) setImmediate(() => { void this.remove(spooled); });
+      const scope = spooled.length && isJSONRPCRequest(message) ? this.spool?.scope(message.id, spooled) : undefined;
+      const dispatch = (): void => {
+        try { this.onmessage?.(message); }
+        catch (error) { this.onerror?.(error instanceof Error ? error : new Error(String(error))); }
+      };
+      if (this.spool === undefined) dispatch();
+      else this.spool.within(scope, dispatch);
+      if (spooled.length && scope === undefined) await this.remove(spooled);
     }
-  }
-
-  private async release(id: RequestId): Promise<void> {
-    const paths = this.held.get(id);
-    if (paths === undefined) return;
-    this.held.delete(id);
-    await this.remove(paths);
   }
 
   async start(): Promise<void> {
@@ -141,7 +127,6 @@ export class SpoolingStdioTransport implements Transport {
     this.stdin.off(events.end, this.onstdinclose);
     this.stdin.off(events.close, this.onstdinclose);
     if (this.stdin.listenerCount(events.data) === 0) this.stdin.pause();
-    this.held.clear();
     await this.reader.clear().catch(() => undefined);
     await this.spool?.close().catch(() => undefined);
     this.onclose?.();
@@ -149,8 +134,8 @@ export class SpoolingStdioTransport implements Transport {
 
   async send(message: JSONRPCMessage): Promise<void> {
     if (this.closed) throw new Error(messages.closed);
-    const answered = isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message) ? message.id : undefined;
-    if (answered !== undefined && answered !== null) await this.release(answered);
+    const scope = this.spool?.current();
+    if (scope !== undefined && (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id === scope.request) await this.spool!.settle(scope);
     if (this.closed) throw new Error(messages.closed);
     return new Promise<void>((resolve, reject) => {
       let settled = false;

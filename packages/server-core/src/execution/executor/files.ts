@@ -1,5 +1,6 @@
 import type { InputEncoding, InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
-import { isBinaryBody, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
+import { binaryOverLimit, isBinaryBody, RequestCompositionError, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
+import { requestsConfig } from "../../requests/config.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
 import { shared } from "../../shared/config.js";
 import { digestHex, randomHex, runningDigest } from "../../shared/digest.js";
@@ -14,6 +15,7 @@ import type { ExecutorParts } from "./parts.js";
 const codes = executionConfig.codes;
 const files = executionConfig.files;
 const textEncoding = shared.text.encoding as BufferEncoding;
+const placeholderMark = Buffer.from(requestsConfig.sql_token.placeholder, textEncoding);
 
 export type ShownFiles = Map<string, Readonly<Record<string, unknown>>>;
 
@@ -92,6 +94,7 @@ interface FileProgress {
   text: number;
   wire: number;
   units?: number;
+  marks?: { carry: Buffer; count: number };
   ready?: HeldFile;
 }
 
@@ -131,8 +134,19 @@ function textUnits(bytes: Uint8Array): number {
   return units;
 }
 
+function countMarks(marks: NonNullable<FileProgress["marks"]>, bytes: Uint8Array): void {
+  const all = Buffer.concat([marks.carry, bytes]);
+  let end = 0;
+  for (let at = all.indexOf(placeholderMark); at >= 0; at = all.indexOf(placeholderMark, end)) {
+    marks.count += 1;
+    end = at + placeholderMark.byteLength;
+  }
+  marks.carry = Buffer.from(all.subarray(Math.max(end, all.length - placeholderMark.byteLength + 1)));
+}
+
 function addBytes(progress: FileProgress, bytes: Uint8Array): void {
   if (progress.units !== undefined) progress.units += textUnits(bytes);
+  if (progress.marks !== undefined) countMarks(progress.marks, bytes);
   take(progress, progress.writing.push(bytes));
   progress.whole.update(bytes);
   progress.read += bytes.byteLength;
@@ -150,7 +164,7 @@ async function held(reader: OperationFileReader, slot: string, reference: string
   if (progress === undefined) {
     progress = {
       source: file, whole: runningDigest(), content: runningDigest(), writing: contentWriter(written), read: 0, text: 0, wire: 0,
-      ...(counted ? { units: 0 } : {}),
+      ...(counted ? { units: 0, marks: { carry: Buffer.alloc(0), count: 0 } } : {}),
       ...(review?.request.authenticateBlocks === true ? { blocks: { hash: runningDigest(), digests: [] } } : {}),
     };
     review?.preparation.set(key, progress);
@@ -178,7 +192,7 @@ async function held(reader: OperationFileReader, slot: string, reference: string
     }
     take(progress, progress.writing.end());
   } catch (error) {
-    if (error instanceof OperationExecutorError || signal?.aborted) throw error;
+    if (error instanceof OperationExecutorError || error instanceof RequestCompositionError || signal?.aborted) throw error;
     if (error instanceof ApiOperationsError && error.code === shared.codes.file_changed) changed();
     refuse(slot, error instanceof TypeError ? files.messages.not_text : files.messages.unreadable);
   }
@@ -186,7 +200,7 @@ async function held(reader: OperationFileReader, slot: string, reference: string
   if (blocks !== undefined && progress.read % files.authentication_block_bytes !== 0) blocks.digests.push(blocks.hash.hex());
   const sha256 = progress.whole.hex();
   progress.ready = {
-    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(blocks === undefined ? {} : { block_sha256: blocks.digests }), ...(progress.units === undefined ? {} : { characters: progress.units }) },
+    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(blocks === undefined ? {} : { block_sha256: blocks.digests }), ...(progress.units === undefined ? {} : { characters: progress.units }), ...(progress.marks === undefined ? {} : { placeholders: progress.marks.count }) },
     shown: { file: file.path, bytes: progress.text, sha256: progress.content.hex(), file_bytes: progress.read, file_sha256: sha256 },
   };
   return progress.ready;
@@ -201,7 +215,7 @@ async function spooledText(parts: ExecutorParts, operation: ResolvedOperation, t
     const binary = written === files.written.bytes;
     const read = await held(spool.files, place.slot, file.location, file, binary ? files.written.from_base64 : written, undefined, !binary);
     const limit = largest(operation, place);
-    if (limit !== undefined && read.file.wire_bytes > limit) throw new OperationExecutorError(codes.file_too_large, { slot: place.slot, bytes: read.file.wire_bytes, limit, message: files.messages.too_large });
+    if (limit !== undefined && read.file.wire_bytes > limit) throw binaryOverLimit(read.file.wire_bytes, limit);
     content = { file: { ...read.file, spooled: true }, shown: { bytes: read.file.bytes, sha256: read.file.sha256, ...(binary ? { decoded_bytes: read.file.wire_bytes } : {}) } };
   } catch (error) {
     await spool.release(file.location);

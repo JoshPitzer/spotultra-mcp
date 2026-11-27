@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { SpoolingStdioTransport } from "../dist/transports/stdio/transport.js";
-import { createSpool } from "../dist/data/spool.js";
+import { createSpool, expandSpooled } from "../dist/data/spool.js";
+import { loadConfiguration } from "../dist/configuration/load.js";
+import { createGatewayServer } from "../dist/server/create-server.js";
+import { callServices } from "../dist/transports/stdio/serve.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const gatewayTool = settings.tool.name;
@@ -159,69 +162,79 @@ test("a long value with an invalid escape, a raw control character or no closing
   }
 });
 
-test("a long value outside the gateway's call arguments reaches the message as its text, and only the gateway's call arguments carry a spool path", async (t) => {
+test("a long value outside the gateway's call arguments reaches the message as its text, and only the gateway's call arguments carry a spool path, known only inside its own call", async (t) => {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
   const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayTool);
   const received = [];
   const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
-  transport.onmessage = (message) => received.push(message);
+  transport.onmessage = (message) => received.push({ message, scope: spool.current() });
   await transport.start();
   const long = "t".repeat(100);
   stdin.write(line({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "spotultra_instructions", arguments: { topic: long } } }));
   stdin.write(line({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "search", query: long } } }));
   stdin.write(line({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", arguments: { value: long } } } }));
   await arrived(3);
-  assert.equal(received[0].params.arguments.topic, long);
-  assert.equal(received[1].params.arguments.query, long);
-  const path = received[2].params.arguments.arguments.value;
+  assert.equal(received[0].message.params.arguments.topic, long);
+  assert.equal(received[1].message.params.arguments.query, long);
+  assert.equal(received[0].scope, undefined);
+  const path = received[2].message.params.arguments.arguments.value;
   assert.equal(dirname(path), spool.folder);
   assert.equal(await readFile(path, "utf8"), long);
-  assert.equal(spool.facts(path)?.characters, 100);
+  assert.equal(spool.within(received[2].scope, () => spool.facts(path))?.characters, 100);
+  assert.equal(spool.facts(path), undefined);
+  assert.equal(spool.within(received[1].scope, () => spool.facts(path)), undefined);
   assert.deepEqual(await readdir(spool.folder), [path.slice(spool.folder.length + 1)]);
   await transport.close();
 });
 
-test("a spooled string is written to a file only the user can read and is removed before its request's answer is written", async (t) => {
+test("a spooled string is written to a file only the user can read and is removed when its own call's answer is written, never by another call's answer with the same id", async (t) => {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
   const stdout = new PassThrough();
+  stdout.resume();
   const transport = new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool);
   const received = [];
-  const first = new Promise((resolve) => { transport.onmessage = (message) => { received.push(message); resolve(); }; });
+  const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
+  transport.onmessage = (message) => received.push({ message, scope: spool.current() });
   await transport.start();
   stdin.write(line(gatewayCall(11, "p".repeat(100))));
-  await first;
-  const path = received[0].params.arguments.arguments.value;
-  const facts = await stat(path);
+  stdin.write(line(gatewayCall(11, "q".repeat(100))));
+  await arrived(2);
+  const [first, second] = received.map(({ message }) => message.params.arguments.arguments.value);
+  const facts = await stat(first);
   assert.equal(facts.mode & 0o777, 0o600);
   assert.equal((await stat(spool.folder)).mode & 0o777, 0o700);
   assert.equal(facts.size, 100);
-  const written = new Promise((resolve) => stdout.once("data", resolve));
-  const sending = transport.send({ jsonrpc: "2.0", id: 11, result: { content: [] } });
-  await written;
-  await assert.rejects(stat(path));
-  await sending;
-  assert.equal(spool.facts(path), undefined);
+  const answer = { jsonrpc: "2.0", id: 11, result: { content: [] } };
+  await transport.send(answer);
+  await stat(first);
+  await spool.within(received[1].scope, () => transport.send(answer));
+  await assert.rejects(stat(second));
+  assert.equal(await spool.within(received[0].scope, () => expandSpooled(first, spool)), "p".repeat(100));
+  await spool.within(received[0].scope, () => transport.send(answer));
+  await assert.rejects(stat(first));
+  await assert.rejects(spool.within(received[0].scope, () => expandSpooled({ value: first }, spool)), (error) => error.code === "spooled_missing");
+  assert.throws(() => spool.within(received[0].scope, () => spool.read(first)), (error) => error.code === "spooled_missing");
   await transport.close();
   await assert.rejects(stat(spool.folder));
 });
 
-test("a cancelled request's spooled content is removed at the cancellation, and the input ending mid-line removes the spool folder", async (t) => {
+test("a cancellation releases nothing while its call runs; the content goes when the call ends, and the input ending mid-line removes the spool folder", async (t) => {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
   const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayTool);
   const received = [];
   const closed = new Promise((resolve) => { transport.onclose = resolve; });
   const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
-  transport.onmessage = (message) => received.push(message);
+  transport.onmessage = (message) => received.push({ message, scope: spool.current() });
   await transport.start();
   stdin.write(line(gatewayCall(12, "q".repeat(100))));
-  await arrived(1);
-  const path = received[0].params.arguments.arguments.value;
-  await stat(path);
   stdin.write(line({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 12 } }));
   await arrived(2);
+  const path = received[0].message.params.arguments.arguments.value;
+  assert.equal(await spool.within(received[0].scope, () => expandSpooled(path, spool)), "q".repeat(100));
+  await spool.settle(received[0].scope);
   await assert.rejects(stat(path));
   stdin.write(`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"mode":"call","arguments":{"value":"${"r".repeat(200)}`);
   stdin.end();
@@ -237,4 +250,92 @@ test("without a data folder nothing is spooled and long strings stay in the mess
   const stdin = new PassThrough();
   const events = await delivered(new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool), stdin, [line(gatewayCall(14, "s".repeat(100)))]);
   assert.equal(events[0][1].params.arguments.arguments.value, "s".repeat(100));
+});
+
+async function gatedGateway(t) {
+  const spool = await spoolIn(t);
+  const home = await realpath(await mkdtemp(join(tmpdir(), "spotultra-stdio-calls-")));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const configuration = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(home, "state"), profile: join(home, "profile.json") });
+  const calls = [];
+  const gateway = {
+    async execute(request, signal) {
+      const call = { request, signal };
+      const opened = new Promise((resolve) => { call.open = resolve; });
+      calls.push(call);
+      await opened;
+      call.content = await expandSpooled(request.arguments, spool).catch((error) => ({ refused: error.code }));
+      return { kind: "tool_result", result: { content: call.content } };
+    },
+  };
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const replies = [];
+  let rest = "";
+  stdout.on("data", (chunk) => {
+    rest += chunk.toString("utf8");
+    for (let at = rest.indexOf("\n"); at >= 0; at = rest.indexOf("\n")) {
+      replies.push(JSON.parse(rest.slice(0, at)));
+      rest = rest.slice(at + 1);
+    }
+  });
+  const server = createGatewayServer(configuration, gateway, callServices(spool));
+  await server.connect(new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayTool));
+  t.after(() => server.close());
+  const until = (condition) => new Promise((resolve) => { const check = () => condition() ? resolve() : setImmediate(check); check(); });
+  stdin.write(line({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stdio-calls", version: "0.0.0" } } }));
+  await until(() => replies.length === 1);
+  stdin.write(line({ jsonrpc: "2.0", method: "notifications/initialized" }));
+  const call = (id, value) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: gatewayTool, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: "0".repeat(64), arguments: { value } } } });
+  return { spool, calls, replies, stdin, until, call };
+}
+
+test("a call whose JSON-RPC id another call reuses while it runs keeps its spooled content until it ends, and then reads the content, never its path", async (t) => {
+  const { spool, calls, replies, stdin, until, call } = await gatedGateway(t);
+  const long = "a".repeat(100);
+  stdin.write(line(call(5, long)));
+  await until(() => calls.length === 1);
+  const path = calls[0].request.arguments.value;
+  assert.equal(dirname(path), spool.folder);
+  stdin.write(line(call(5, "small")));
+  await until(() => calls.length === 2);
+  calls[1].open();
+  await until(() => replies.length === 2);
+  assert.equal(replies[1].id, 5);
+  assert.equal(await readFile(path, "utf8"), long);
+  calls[0].open();
+  await until(() => replies.length === 3);
+  assert.deepEqual(JSON.parse(replies[2].result.content[0].text).result.content, { value: long });
+  await assert.rejects(stat(path));
+  assert.deepEqual(await readdir(spool.folder), []);
+});
+
+test("a cancellation that arrives before its call reads its spooled content takes nothing from under it: the call reads the content, answers nothing, and its file goes when it ends", async (t) => {
+  const { spool, calls, replies, stdin, until, call } = await gatedGateway(t);
+  const long = "b".repeat(100);
+  stdin.write(line(call(6, long)) + line({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 6 } }));
+  await until(() => calls.length === 1 && calls[0].signal.aborted);
+  const path = calls[0].request.arguments.value;
+  assert.equal(await readFile(path, "utf8"), long);
+  calls[0].open();
+  await until(() => calls[0].content !== undefined);
+  assert.deepEqual(calls[0].content, { value: long });
+  await until(() => readdirSync(spool.folder).length === 0);
+  assert.equal(replies.length, 1);
+});
+
+test("a spool path that no call of this process issued is an ordinary string, inside a call and outside one", async (t) => {
+  const { spool, calls, stdin, until, call } = await gatedGateway(t);
+  stdin.write(line(call(7, "c".repeat(100))));
+  await until(() => calls.length === 1);
+  const issued = calls[0].request.arguments.value;
+  stdin.write(line(call(8, issued)));
+  await until(() => calls.length === 2);
+  calls[1].open();
+  await until(() => calls[1].content !== undefined);
+  assert.deepEqual(calls[1].content, { value: issued });
+  calls[0].open();
+  await until(() => calls[0].content !== undefined);
+  assert.deepEqual(calls[0].content, { value: "c".repeat(100) });
+  assert.equal(spool.facts(issued), undefined);
 });

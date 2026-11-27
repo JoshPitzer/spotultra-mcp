@@ -6,7 +6,8 @@
     "content_type": "content-type",
     "cache_control": "cache-control",
     "connection": "connection",
-    "cookie": "cookie"
+    "cookie": "cookie",
+    "call": "spotultra-call"
   },
   "values": {
     "json": "application/json",

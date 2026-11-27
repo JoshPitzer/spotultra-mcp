@@ -129,6 +129,7 @@ export function createUpstreamFetch(input: {
   readonly endpoint: URL;
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
+  readonly private_headers?: () => Readonly<Record<string, string>>;
   readonly limits: UpstreamLimits;
   readonly transport: UpstreamTransportSettings;
   readonly dispatcher: Agent;
@@ -167,6 +168,7 @@ export function createUpstreamFetch(input: {
         throw transportError(errors.private_auth_invalid);
       }
       headers.set(settings.authorization_header, settings.authorization_prefix + token);
+      for (const [name, value] of Object.entries(input.private_headers?.() ?? {})) headers.set(name, value);
     } else if (input.target.definition.resource !== null) {
       const token = await abortable(input.credentials.acquire(input.target.definition.resource, signal), signal);
       headers.set(settings.authorization_header, settings.authorization_prefix + token);

@@ -8,6 +8,7 @@
   "messages": {
     "identity_refused": "The signed-in user's Azure SQL token is filled only into a request made as the signed-in user, not as the application.",
     "unavailable": "Spotultra MCP could not get the signed-in user's Azure SQL token from its sign-in. Check the sign-in status: the sql resource must be signed in.",
+    "unplaced": "The composed request no longer holds the places marked for the signed-in user's Azure SQL token in the form this request is sent in, so the request was not sent. Compose the request again.",
     "too_large": "The signed-in user's Azure SQL token is larger than this input takes, so the request was not sent.",
     "service_refused": "Microsoft refused the request that carried the signed-in user's Azure SQL token. Microsoft's error is given as Microsoft sent it in http_status, error_code, error_message and error_text, except that Spotultra MCP replaced every copy of the token with its withheld marker. When Microsoft's answer is not text, only the HTTP status is given.",
     "response_refused": "Microsoft answered the request that carried the signed-in user's Azure SQL token in a form Spotultra MCP cannot check for the token, so the answer is not shown."

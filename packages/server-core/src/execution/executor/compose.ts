@@ -4,7 +4,7 @@ import type { InvocationContext } from "../../ports/index.js";
 import { composeOperation, compositionDocument, operationIdentity } from "../compose.js";
 import { executionConfig } from "../config.js";
 import { fileValues, holdsSpooled, releaseSpooled, spoolValues } from "./files.js";
-import { object } from "../errors.js";
+import { finiteJson, object, OperationExecutorError } from "../errors.js";
 import { run } from "./outcome.js";
 import { referencedValues } from "./stored.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
@@ -13,9 +13,15 @@ import { refuseUncertain, requestDigest } from "../uncertain.js";
 
 const args = executionConfig.arguments;
 
+async function textsOutsideValues(parts: ExecutorParts, request: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { [args.values]: values, ...rest } = request;
+  if (parts.input.spool === undefined || !holdsSpooled(parts, rest)) return request;
+  return { ...await parts.input.spool.expand(rest) as Record<string, unknown>, ...Object.hasOwn(request, args.values) ? { [args.values]: values } : {} };
+}
+
 export function compose(parts: ExecutorParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
   return run(parts, request, async () => {
-    const { [args.from_result]: references, [args.from_file]: fromFile, ...input } = requestRecord(request);
+    const { [args.from_result]: references, [args.from_file]: fromFile, ...input } = await textsOutsideValues(parts, requestRecord(request));
     const stated = input[args.values];
     const original = object(stated) ? stated : {};
     const referenced = references === undefined ? {} : await referencedValues(parts, references, original, context);
@@ -32,8 +38,17 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
         await clearTicket(ticket, parts.input.spool);
         refuseUncertain();
       }
+      signal?.throwIfAborted();
       const digest = parts.digests.issue(ticket, context);
-      return compositionDocument(ticket, digest, parts.input.limits.ticket_ttl_ms);
+      const document = compositionDocument(ticket, digest, parts.input.limits.ticket_ttl_ms);
+      try { finiteJson(document, parts.input.limits.result_max_bytes, parts.input.limits.json_max_depth); }
+      catch (error) {
+        parts.digests.consume(digest, context);
+        await clearTicket(ticket, parts.input.spool);
+        if (error instanceof OperationExecutorError && error.code === executionConfig.codes.json_too_large) throw new OperationExecutorError(error.code, { message: executionConfig.files.messages.review_too_large });
+        throw error;
+      }
+      return document;
     } catch (error) {
       if (spooled !== undefined) await releaseSpooled(parts, spooled.held);
       throw error;

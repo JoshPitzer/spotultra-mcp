@@ -94,7 +94,8 @@ export function composeBody(input: ComposeRequestInput, slots: readonly RequestS
   if (bodyContract.root.type === memberTypes.object && !isPlainJsonObject(wireBody)) throw new RequestCompositionError(errors.body_invalid);
   const xml = bodyContract.wireFormat === shared.xml.wire_format;
   const text = xml ? serializeXml(wireBody, input.wire_policy) : JSON.stringify(wireBody);
-  if (token.fills.length > 0 && xml || placeholderCount(text) !== token.fills.length) placeholderRefused();
+  const spooledPlaceholders = [...input.stand_ins?.values() ?? []].reduce((total, standIn) => total + standIn.placeholders, 0);
+  if (token.fills.length > 0 && xml || placeholderCount(text) + spooledPlaceholders !== token.fills.length) placeholderRefused();
   return {
     wire: text, preview: shortened(previewBody, input.limits.display_max_text_bytes, input.shown_as), content_type: bodyContract.mediaType ?? input.wire_policy?.media_type ?? (xml ? shared.http.media_types.xml : shared.http.media_types.json),
     ...(token.fills.length === 0 ? {} : { sql_token: { fills: token.fills } }),

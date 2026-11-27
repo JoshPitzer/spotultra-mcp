@@ -39,6 +39,7 @@ export interface RequestSlot {
 
 export interface StandIn {
   readonly characters: number;
+  readonly placeholders: number;
   readonly sha256: string;
   text(): string | undefined;
 }

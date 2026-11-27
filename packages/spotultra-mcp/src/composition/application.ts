@@ -12,6 +12,7 @@ import { fill } from "../configuration/text.js";
 import { programFor } from "../instructions/pages.js";
 import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
 import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
+import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { lookupScopes, operationalStatus, statusReport } from "../onboarding/state.js";
 import { authoredInput, type AuthoredServerPackage, type CredentialFunctions, type StartedAuthoredServer } from "./authored.js";
@@ -109,6 +110,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   let stopped = false;
   let closing: Promise<void> | undefined;
   const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
+  const unknownCall = (): never => { throw refusal(dataConfig.spool.unknown_call); };
 
   function serverError(selected: AuthoredServerPackage, error: unknown): never {
     if (error instanceof GatewayError) throw selected.failure(error.code, error.message);
@@ -181,11 +183,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { registered: (value) => spool.facts(value) !== undefined, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { registered: (value) => spool.facts(value) !== undefined, claimed: (value, location) => spool.claimed(value, location), check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;
-        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings, wire: hostWire });
+        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings, wire: hostWire, ...(spool === undefined ? {} : { call: (id, run) => spool.within(id === undefined ? undefined : spool.find(id) ?? unknownCall(), run) }) });
         if (stopped) throw refusal(failures.closing);
         entry.started = { server, host, credential: key };
         return entry.started;
@@ -212,6 +214,10 @@ export async function createApplication(configuration: ApplicationConfiguration,
     transport: configuration.settings.upstream_transport,
     allowed_origins: [...new Set([...Object.values(configuration.settings.endpoint_policy.resources).flat(), ...configuration.settings.endpoint_policy.public_origins])],
     allowed_loopback_hosts: configuration.settings.endpoint_policy.private_hosts,
+    ...(spool === undefined ? {} : { private_headers: (): Readonly<Record<string, string>> => {
+      const scope = spool.current();
+      return scope === undefined ? {} : { [hostingConfig.http.headers.call]: scope.id };
+    } }),
     async authorize_private_request(target) {
       const started = hosted.get(target.definition.id)?.started;
       if (started === undefined || target.endpoint !== started.host.endpoint) throw refusal(failures.no_authority);

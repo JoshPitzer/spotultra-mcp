@@ -32,7 +32,7 @@ export function isCanonicalBase64(value: string): boolean {
   return Buffer.from(value, base64Encoding).toString(base64Encoding) === value;
 }
 
-function overLimit(actual: number, limit: number): RequestCompositionError {
+export function overLimit(actual: number, limit: number): RequestCompositionError {
   return new RequestCompositionError(errors.binary_limit, [{ key: BODY_ROOT, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_decoded_bytes, actual, limit }]);
 }
 

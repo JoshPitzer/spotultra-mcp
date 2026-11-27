@@ -6,15 +6,15 @@ import { isObject } from "../contracts/json.js";
 import type { JsonObject, UpstreamTool } from "../contracts/types.js";
 import { argumentDiagnostics } from "./argument-diagnostics.js";
 import { routingConfig } from "./config.js";
+import { keyedUniqueItems } from "./comparisons.js";
 import { argumentsRejected, argumentValidator } from "./tools.js";
 
 const { codes, messages } = routingConfig.tools;
 const { pointer } = routingConfig.tools.argument_diagnostics;
-const { lengths, pattern, format, enumerated, constant, unique, regexp_flags: regexpFlags } = settings.keywords;
+const { lengths, pattern, format, enumerated, constant, regexp_flags: regexpFlags } = settings.keywords;
 const stringType = settings.string_type as "string";
 const numberType = settings.number_type as "number";
 const arrayType = settings.array_type as "array";
-const booleanType = settings.boolean_type as "boolean";
 const encoding = contractsConfig.json.encoding as BufferEncoding;
 
 export interface SpooledFacts {
@@ -112,24 +112,19 @@ function spoolAware(validator: Ajv, spooled: SpooledStrings, keyOf: (value: unkn
     missed({ value: data, keyword: pattern, schema: source, parentSchema: parent });
     return false;
   } });
+  const enumerations = new WeakMap<readonly unknown[], ReadonlySet<string>>();
   validator.removeKeyword(enumerated);
   validator.addKeyword({ keyword: enumerated, schemaType: arrayType, validate: (values: readonly unknown[], data: unknown) => {
-    const key = keyOf(data);
-    return values.some((value) => keyOf(value) === key);
+    let keys = enumerations.get(values);
+    if (keys === undefined) {
+      keys = new Set(values.map(keyOf));
+      enumerations.set(values, keys);
+    }
+    return keys.has(keyOf(data));
   } });
   validator.removeKeyword(constant);
   validator.addKeyword({ keyword: constant, validate: (value: unknown, data: unknown) => keyOf(value) === keyOf(data) });
-  validator.removeKeyword(unique);
-  validator.addKeyword({ keyword: unique, type: arrayType, schemaType: booleanType, validate: (required: boolean, data: readonly unknown[]) => {
-    if (!required) return true;
-    const seen = new Set<string>();
-    for (const entry of data) {
-      const key = keyOf(entry);
-      if (seen.has(key)) return false;
-      seen.add(key);
-    }
-    return true;
-  } });
+  keyedUniqueItems(validator, keyOf);
 }
 
 function escaped(name: string): string {
@@ -168,7 +163,10 @@ export function validatedSpooled(tool: UpstreamTool, input: JsonObject, spooled:
     const validate = validator.compile(tool.inputSchema);
     valid = validate(input) === true;
     errors = validate.errors ?? [];
-  } catch { throw new GatewayError(codes.schema_unsupported, messages.schema_unsupported); }
+  } catch (error) {
+    if (error instanceof GatewayError) throw error;
+    throw new GatewayError(codes.schema_unsupported, messages.schema_unsupported);
+  }
   if (missed.size > 0) throw unavailable(tool, input, [...missed.values()]);
   if (valid) return true;
   throw argumentsRejected(tool, input, errors);

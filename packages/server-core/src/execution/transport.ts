@@ -9,7 +9,7 @@ import { digestHex, runningDigest } from "../shared/digest.js";
 import { pattern } from "../shared/pattern.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
-import { contentWriter, isStreamed } from "./content.js";
+import { contentWriter, isStreamed, markCount, withMarksFilled } from "./content.js";
 import { active, OperationExecutorError } from "./errors.js";
 import { errorStatus, refusedServiceError } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
@@ -268,13 +268,14 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     let body = request.body;
     if (fill !== undefined) {
       if (lane !== "delegated") refuseToken(codes.sql_token_identity_refused, sqlToken.messages.identity_refused);
-      if (typeof body !== "string" || body.split(placeholder).length - 1 !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
+      if (markCount(body, placeholder) !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unplaced);
       try { filledToken = await input.credentials.acquire(sqlToken.resource, context, signal); } catch { filledToken = undefined; }
       if (typeof filledToken !== "string" || !sqlTokenPattern.test(filledToken)) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
       const size = Buffer.byteLength(filledToken);
       if (fill.fills.some((entry) => entry.overhead + size > entry.limit)) refuseToken(codes.sql_token_too_large, sqlToken.messages.too_large);
-      body = (body as string).split(placeholder).join(filledToken);
-      headers.set(http.headers.content_length, String(Buffer.byteLength(body)));
+      const filledBody = withMarksFilled(body as string | StreamedBody, placeholder, filledToken);
+      body = filledBody;
+      headers.set(http.headers.content_length, String(typeof filledBody === "string" ? Buffer.byteLength(filledBody) : filledBody.bytes));
     }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);

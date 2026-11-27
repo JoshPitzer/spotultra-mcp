@@ -25,6 +25,7 @@ export interface AuthoredServerRoots {
 
 export interface SpoolRegistry {
   registered(value: string): boolean;
+  claimed(value: string, location: string): boolean;
   readonly check_max_bytes: number;
 }
 

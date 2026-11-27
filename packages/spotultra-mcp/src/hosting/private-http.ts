@@ -84,6 +84,7 @@ export async function hostPrivateServer(input: {
   readonly settings: HostSettings;
   readonly wire: HostWire;
   readonly ready?: (signal: AbortSignal) => Promise<void>;
+  readonly call?: <T>(id: string | undefined, run: () => Promise<T>) => Promise<T>;
 }): Promise<PrivateServerHandle> {
   const settings = input.settings;
   const wire = input.wire;
@@ -141,8 +142,21 @@ export async function hostPrivateServer(input: {
       }
       headers.delete(wire.authorization_header);
       headers.delete(http.headers.cookie);
+      const call = request.headers[http.headers.call];
+      headers.delete(http.headers.call);
+      if (headerCount(request, http.headers.call) > 1) {
+        refuse(response, statuses.bad_request, refusals.refused);
+        return;
+      }
       const webRequest = new Request(endpoint, { method: http.method, headers, body, signal });
-      const result = await limited(handler.fetch(webRequest, { parsedBody }), signal);
+      const fetched = (): Promise<Response> => handler.fetch(webRequest, { parsedBody });
+      let result: Response;
+      try { result = await limited(input.call === undefined ? fetched() : input.call(typeof call === "string" ? call : undefined, fetched), signal); }
+      catch (error) {
+        if (!(error instanceof GatewayError) || signal.aborted) throw error;
+        refuse(response, statuses.unavailable, refusalOf(error));
+        return;
+      }
       const output: Uint8Array[] = [];
       let outputBytes = 0;
       if (result.body !== null) {
