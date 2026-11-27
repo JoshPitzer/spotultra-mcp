@@ -21,17 +21,23 @@ Streamed request payloads ([0038](../decisions/0038-request-payloads-streamed-en
 - valid and invalid 10,923-character values spelled plainly and as Unicode escapes, with the same verdict and violations and nothing spooled;
 - values at, around and past the shipping threshold, including escaped, multi-byte, control-character and nested values, written in pieces of 4,093 bytes, that get the same verdict spooled as with the threshold raised;
 - each valid one sent once and received byte for byte;
-- the check ceiling: a value at the ceiling taken, one past it refused as unavailable with no digest while retained memory stays flat up to 20 MiB, and one proven too long refused as invalid;
+- the check ceiling:
+  - a value at the ceiling is read back once, whole, and taken;
+  - values of 128 KiB, 2 MiB and 20 MiB past it are refused as unavailable with no digest;
+  - one proven too long is refused as invalid;
+  - memory is measured deterministically, with the spool's writes and reads observed through `node:fs`: a value past the ceiling is never read back whole, and the largest piece written to the spool is the same for 2 MiB and 20 MiB;
 - at the gateway, a long id that passes its pattern, an invalid one refused before dispatch, one past the ceiling refused as unavailable, and a long query held to `maxLength`.
 
 It also covers a contract's `max_length` and pattern on a spooled text, a byte-order mark reaching the receiver byte for byte, a long topic to `spotultra_instructions` answered without a spool path, and Put Block List block ids with `format: byte`. Its fetch sends every provider origin to the local receiver and refuses any other destination off the machine. `packages/gateway-core/test/spooled.test.mjs` covers the gateway's check of a spooled text:
 - lengths, including under `not`;
 - for a pattern, a format, `formatMaximum`, `enum`, `not` with `enum`, and `const`, placed plainly and under `not`, `oneOf`, `anyOf`, `if`, `contains`, `items` and `additionalProperties`, the verdict and dispatch count of a valid and an invalid value, spooled and in memory;
 - `uniqueItems` by content;
+- a refusal that names neither a member name the caller chose nor a spool path;
+- `uniqueItems`, `enum` and `const` on 64,000 items in time linear in the input;
 - every content check past the ceiling refused as unavailable before dispatch, and a value proven too long refused as invalid;
 - texts that were not spooled checked as before.
 
-`packages/servers/api-operations/test/sweep-spooled-checks.test.mjs` is the recurrence check of point 5 of 0038, over the corpus and the shipped tool schemas.
+`packages/servers/api-operations/test/sweep-spooled-checks.test.mjs` is the recurrence check of point 5 of 0038, over the corpus and the tool schemas of every authored server.
 
 Since [0005](../decisions/0005-corpus-driven-api-operations.md) the `api-operations` package had no tests. On 2026-11-13, with the planned chains of [0008](../decisions/0008-planned-operation-chains.md), it gained 62, under `packages/servers/api-operations/test/`:
 

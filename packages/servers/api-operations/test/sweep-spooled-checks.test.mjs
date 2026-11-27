@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { contractOf, liveOperations } from "./support/generate.mjs";
 
 const runtime = JSON.parse(readFileSync(new URL("../../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
-const { tools } = JSON.parse(readFileSync(new URL("../config/tools.json", import.meta.url), "utf8"));
+const serversFolder = new URL("../../", import.meta.url);
+const servers = readdirSync(serversFolder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+const toolsOf = (server) => JSON.parse(readFileSync(new URL(`${server}/config/tools.json`, serversFolder), "utf8")).tools;
 const accepted = JSON.parse(readFileSync(new URL("./fixtures/spooled-checks.json", import.meta.url), "utf8"));
 const { threshold_bytes: threshold, check_max_bytes: ceiling } = runtime.stdio.spool;
 const utf16UnitBytes = 3;
@@ -61,9 +63,10 @@ test("every pattern or format on a request-body text of a live operation is unre
   assert.deepEqual(Object.keys(accepted.contract).filter((kind) => !reachable.has(kind)), [], "a reviewed kind no longer occurs past the ceiling");
 });
 
-test("every pattern or format in the shipped tool schemas is unreachable by the spool, checked within the ceiling, or a reviewed kind that a valid value can carry past the ceiling", () => {
+test("every pattern or format in the tool schemas of every authored server is unreachable by the spool, checked within the ceiling, or a reviewed kind that a valid value can carry past the ceiling", () => {
   const sites = [];
-  for (const tool of tools) schemaSites(tool.name, tool.input_schema, "", sites);
+  assert.ok(servers.length > 1);
+  for (const server of servers) for (const tool of toolsOf(server)) schemaSites(`${server} ${tool.name}`, tool.input_schema, "", sites);
   assert.ok(sites.length > 0);
   const reachable = unavailableKinds(sites);
   const missing = [...reachable.keys()].filter((kind) => accepted.tools[kind] === undefined);

@@ -64,14 +64,19 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
      - The read verifies the recorded length and SHA-256 and is refused otherwise, so the verdict is of the exact bytes the request uses.
    - **Past the ceiling, the check is unavailable.**
      - The call is refused with its own code, `spooled_check_unavailable`, and its own message. Neither says the value is invalid.
-     - At the gateway, the error has `path` and `keyword`. At compose, it is a violation with `bound` `pattern` or `format`.
-     - It fails closed wherever the check is consulted, including under `not`, `oneOf`, `anyOf`, `if` and `contains`.
+     - At the gateway, its details are the argument diagnostics every refused call gets (`argumentDiagnostics`). They give the path, the rule and the constraint the schema declares, and never a value, a spool path or a member name the caller chose. At compose, it is a violation with `bound` `pattern` or `format`.
+     - It fails closed wherever the check is consulted, including under `not`, `oneOf`, `anyOf`, `if` and `contains`. Arguments are validated with every error collected (`allErrors`). Even so, `anyOf` stops at the first branch that passes, so a check in a later branch is consulted only when the earlier branches fail: `anyOf: [{type: "string"}, {pattern}]` is accepted past the ceiling, and `anyOf: [{pattern}, {type: "string"}]` is refused as unavailable.
      - A value that another rule already proves invalid is refused as invalid. Examples: a text longer than its field's `maxLength` or `max_length`, or, at the gateway, a pattern whose own subschema's length bound fails.
-   - **At the gateway** (`gateway-core/src/routing/spooled.ts`), the call's arguments are validated with the same validator construction as every other call (`argumentValidator`).
+   - **At the gateway** (`gateway-core/src/routing/spooled.ts`), the call's arguments are validated with the same validator construction as every other call (`argumentValidator`), and a refusal is reported the same way (`argumentsRejected`).
      - `maxLength` and `minLength` are checked against the counted code points.
      - `pattern`, `format` and a format comparison such as `formatMaximum` read the text within the ceiling.
-     - `enum`, `const` and `uniqueItems` compare a spooled text by its SHA-256, including inside array items and objects.
-     - The application's spool provides `characters`, `read` and `equals` (`SpooledStrings`).
+     - `enum`, `const` and `uniqueItems` compare by a key of each value's content:
+       - a spooled text is keyed by its byte length and SHA-256;
+       - a text in memory is keyed by its own SHA-256 only when its byte length equals a spooled text's in the call, and otherwise by itself;
+       - objects are keyed with sorted member names.
+     - So `uniqueItems` is one pass over a set of keys, and each check costs time linear in the input.
+     - Several checks on one spooled value read it once (the last read is kept for the next check).
+     - The application's spool provides `facts` (code points, bytes and SHA-256), `read` and `digest` (`SpooledStrings`).
    - **At compose** (`server-core/src/requests/validation.ts`), the contract's checks are applied in the same way through the composition stand-ins.
      - The stand-ins carry the UTF-16 length counted while the text was read for the review, the held file's SHA-256, and a reader bounded by the same ceiling, which the application passes in `spool_registry`.
      - `min_length` and `max_length` use the counted length.
@@ -86,7 +91,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
    - **Where a spool path goes.** An authored package declares, per tool, the one argument member that takes spool paths: `spooled_member` in `tools.json`, exported as `spooled`. Today that is `operation_compose`'s `input`.
      - The application puts the text back everywhere else before the call, so the authored server's own input-schema check sees the text. Without this, a long valid `id` would be refused there after the gateway had taken it.
      - Inside `input`, a non-body slot is put back as text, and a body text is claimed as in point 4.
-   - **Recurrence check.** `api-operations/test/sweep-spooled-checks.test.mjs` sorts every pattern or format on a request-body text of a live operation, and every one in the shipped tool schemas, into three classes:
+   - **Recurrence check.** `api-operations/test/sweep-spooled-checks.test.mjs` sorts every pattern or format on a request-body text of a live operation, and every one in the tool schemas of every authored server under `packages/servers/`, into three classes:
      - unreachable: its declared length bound keeps a valid value under the threshold;
      - bounded: its length bound is within the ceiling;
      - past the ceiling: it can carry a value larger than the ceiling.

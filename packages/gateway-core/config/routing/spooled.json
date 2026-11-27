@@ -20,7 +20,6 @@
   "string_type": "string",
   "number_type": "number",
   "messages": {
-    "length": "A text in the arguments is longer or shorter than the tool's input schema allows for it. It was set aside on disk as it arrived, because it is longer than Spotultra holds in memory, and its length is checked as the length of any text given in the call is.",
     "unavailable": "A text in the arguments was set aside on disk as it arrived, and it is larger than Spotultra reads back into memory to check it against the tool's input schema, so a pattern or format check on it could not be made (spooled_check_unavailable). This does not mean the value is invalid; the call is refused because the check is unavailable. A value checked this way must be smaller than that ceiling."
   },
   "array_type": "array",

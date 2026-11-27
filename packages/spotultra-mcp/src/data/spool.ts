@@ -19,15 +19,15 @@ export interface SpoolWriter {
 export interface Spool {
   readonly folder: string;
   open(): Promise<SpoolWriter | undefined>;
-  characters(value: string): number | undefined;
+  facts(value: string): SpooledFacts | undefined;
   read(value: string): string | undefined;
-  equals(spooled: string, other: string): boolean;
+  digest(text: string): string;
   take(path: string): Promise<string>;
   remove(paths: readonly string[]): Promise<void>;
   close(): Promise<void>;
 }
 
-interface SpooledFacts {
+export interface SpooledFacts {
   readonly characters: number;
   readonly bytes: number;
   readonly sha256: string;
@@ -46,7 +46,7 @@ async function contentOf(path: string): Promise<string> {
 }
 
 export async function expandSpooled(value: unknown, spool: Spool): Promise<unknown> {
-  if (typeof value === "string" && spool.characters(value) !== undefined) return contentOf(value);
+  if (typeof value === "string" && spool.facts(value) !== undefined) return contentOf(value);
   if (Array.isArray(value)) {
     const entries: unknown[] = [];
     for (const entry of value) entries.push(await expandSpooled(entry, spool));
@@ -88,16 +88,9 @@ export function createSpool(folder: string, checkMaxBytes: number): Spool {
   }
   return {
     folder,
-    characters: (value) => lengths.get(value)?.characters,
+    facts: (value) => lengths.get(value),
     read,
-    equals(spooled, other) {
-      const left = lengths.get(spooled);
-      if (left === undefined) return false;
-      const right = lengths.get(other);
-      if (right !== undefined) return left.sha256 === right.sha256;
-      const bytes = Buffer.from(other, textEncoding);
-      return bytes.byteLength === left.bytes && digestOf(bytes) === left.sha256;
-    },
+    digest: (text) => digestOf(Buffer.from(text, textEncoding)),
     async open() {
       const ready = await stat(dataRoot).then((facts) => facts.isDirectory(), () => false);
       if (!ready) return undefined;

@@ -220,7 +220,7 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
         if (byte === QUOTE && !escaped) {
           flush(index);
           start = index;
-          pieces.push(...small);
+          pieces.push(Buffer.concat(small));
           small = [];
           endSmall();
           unspoolable = false;

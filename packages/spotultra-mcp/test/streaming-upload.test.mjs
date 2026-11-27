@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import fs, { createWriteStream } from "node:fs";
+import fsPromises, { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -255,11 +256,11 @@ async function writeBigFile(h, name, payload) {
   await once(stream, "finish");
 }
 
-function sampler(every = 20) {
+function sampler() {
   const retained = () => { collect(); const usage = process.memoryUsage(); return usage.heapUsed + usage.arrayBuffers; };
   const baseline = retained();
   let peak = baseline;
-  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, every);
+  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, 20);
   return () => { clearInterval(timer); peak = Math.max(peak, retained()); return peak - baseline; };
 }
 
@@ -589,28 +590,52 @@ test("around the shipping threshold a spooled value is checked as the same value
   assert.deepEqual(await filesUnder(spooled.spoolAt), []);
 });
 
-test("a spooled value is checked when it fits the ceiling, refused as check unavailable with no digest past it, refused as invalid when its length proves it, and memory does not grow with the value", async (t) => {
+async function watchedSpool(t, folder) {
+  const watched = { writes: [], reads: [] };
+  const inSpool = (path) => typeof path === "string" && path.startsWith(folder);
+  const probePath = join(dirname(dirname(folder)), "probe");
+  const probe = await open(probePath, "w");
+  const handles = Object.getPrototypeOf(probe);
+  await probe.close();
+  await rm(probePath);
+  const append = handles.appendFile;
+  t.mock.method(handles, "appendFile", function (data, ...rest) { watched.writes.push(Buffer.byteLength(data)); return append.call(this, data, ...rest); });
+  const readSync = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (path, ...rest) => { const read = readSync(path, ...rest); if (inSpool(path)) watched.reads.push(Buffer.byteLength(read)); return read; });
+  const readWhole = fsPromises.readFile;
+  t.mock.method(fsPromises, "readFile", async (path, ...rest) => { const read = await readWhole(path, ...rest); if (inSpool(path)) watched.reads.push(Buffer.byteLength(read)); return read; });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  return watched;
+}
+
+test("a spooled value is checked when it fits the ceiling and refused as check unavailable with no digest past it, never read whole past the ceiling and written in pieces that do not grow with it, and one proven too long is refused as invalid", async (t) => {
   const ceiling = 2 * threshold;
   const h = await harness(t, { ceiling });
   const [retention] = reproduced;
+  const watched = await watchedSpool(t, h.spoolAt);
   const fits = await composed(h, retention, period(ceiling), "plain");
   assert.equal(fits.code, undefined, JSON.stringify(fits.violations));
   assert.notEqual(fits.digest, undefined);
+  assert.deepEqual(watched.reads, [ceiling], "a value at the ceiling is read back once, whole");
   const measured = [];
   for (const length of [ceiling + 1, 16 * ceiling, 160 * ceiling]) {
+    watched.writes.length = 0;
+    watched.reads.length = 0;
     const streamed = streamedPeriod(length - 10);
-    const memory = sampler(100);
     const refused = await composedWith(h, retention, streamed.marker, streamed.pieces);
-    measured.push({ length, peak: memory() });
+    measured.push({ length, largest_write: Math.max(...watched.writes), writes: watched.writes.length, reads: [...watched.reads] });
     assert.equal(refused.code, "compose_refused");
     assert.equal(refused.message, contractSpooled);
     assert.equal(refused.digest, undefined);
     assert.deepEqual(refused.violations, [[retention.slot, "spooled_check_unavailable", "pattern"]]);
+    assert.deepEqual(watched.reads, [], "a value past the ceiling is never read back whole");
+    assert.equal(watched.writes.reduce((total, bytes) => total + bytes, 0), length, "the spool holds the whole value on disk");
   }
   t.diagnostic(JSON.stringify(measured));
-  const bound = 8 * MiB;
-  assert.ok(measured.at(-1).length > 2 * bound);
-  for (const entry of measured) assert.ok(entry.peak < bound, `peak ${entry.peak} for ${entry.length}`);
+  const pieceBound = 2 * settings.stdio.spool.chunk_bytes + threshold;
+  for (const entry of measured) assert.ok(entry.largest_write <= pieceBound, `a piece of ${entry.largest_write} bytes for a value of ${entry.length}`);
+  assert.equal(measured.at(-1).largest_write, measured[1].largest_write, "the largest piece grew with the value");
   const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
   const proven = await h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
   assert.deepEqual(proven.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "max_length"]]);
@@ -625,14 +650,16 @@ test("at the gateway a spooled argument is held to the tool schema by its conten
   assert.equal(JSON.parse(fits.result.content[0].text).error.code, "operation_not_found");
   const invalid = await h.called("operation_describe", { id: `fabric/${"4".repeat(threshold)}!` });
   assert.equal(invalid.error.code, "arguments_invalid");
+  assert.deepEqual(invalid.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
   const unavailable = await h.called("operation_describe", { id: `fabric/${"4".repeat(2 * threshold + 1)}` });
   assert.equal(unavailable.error.code, gatewaySpooled.codes.unavailable);
   assert.equal(unavailable.error.message, gatewaySpooled.messages.unavailable);
-  assert.deepEqual([unavailable.error.details.keyword, unavailable.error.details.path], ["pattern", "/id"]);
+  assert.deepEqual(unavailable.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/id", "pattern"]]);
+  assert.equal(JSON.stringify(unavailable.error).includes(h.spoolAt), false);
   const long = await h.called("operation_search", { query: "lakehouse ".repeat(threshold / 8) });
   assert.equal(long.error.code, "arguments_invalid");
-  assert.equal(long.error.message, gatewaySpooled.messages.length);
-  assert.deepEqual([long.error.details.keyword, long.error.details.path], ["maxLength", "/query"]);
+  assert.deepEqual(long.error.details.violations.map((entry) => [entry.path, entry.rule]), [["/query", "maxLength"]]);
+  assert.equal(JSON.stringify(long.error).includes(h.spoolAt), false);
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
