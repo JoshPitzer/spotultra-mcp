@@ -241,6 +241,24 @@ test("a read that the service answers in progress, with an operation to follow, 
   assert.ok(sleeps.filter((milliseconds) => milliseconds === limits.state_poll_delay_ms).length >= 2);
 });
 
+test("while the run follows a job, its view names the step and the record it is waiting on, and names none once it ends", async () => {
+  const held = gate();
+  const reached = gate();
+  const { runner, started, call } = await stageRun({
+    "fabric/45": (_values, _count, entry) => ({ status: "in_progress", sent: true, http_status: 202, continuation: { composed: entry, status: 202, operation_id: "op-1" } }),
+    resume: async () => { reached.open(); await held.opened; return completed({ ok: true }, { result: { response: { ok: true } } }); },
+  });
+  await reached.opened;
+  const working = await call({ run_id: started.run_id, status: true });
+  assert.equal(working.status, running);
+  assert.equal(working.waiting_on?.step, "g1", JSON.stringify(working));
+  held.open();
+  await runner.idle();
+  const done = await call({ run_id: started.run_id, status: true });
+  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.equal(done.waiting_on, undefined);
+});
+
 test("a read that the service answers in progress with nothing to follow is read again by the run itself, after the configured wait each time, until it completes", async () => {
   let reads = 0;
   const { invoker, runner, sleeps, started, call } = await stageRun({

@@ -429,6 +429,13 @@ function progress(run: RunState, items: readonly RunItem[], targets: Targets): J
   return { counts: { records, steps }, ...(openCount ? { not_completed_count: openCount, not_completed: run.fileRun === undefined ? open : bytePage(open, pageBytes(run)) } : {}) };
 }
 
+function waitingOn(run: RunState): JsonObject {
+  const flight = run.in_flight;
+  if (flight === undefined) return {};
+  const item = flight.item;
+  return { waiting_on: { step: flight.step, ...(item.name.length ? { item: item.name } : {}), ...(item.identity === undefined ? {} : { id: json(item.identity) }) } };
+}
+
 function skipSays(accepted = false): string {
   return interleave(texts.on_failure_skip, [String(limits.skip_failures.max_consecutive)]) + (accepted ? texts.on_failure_skip_accepted : "");
 }
@@ -906,6 +913,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(run.stop === undefined ? {} : { stop: { reason: run.stop.reason, detail: worded(run, run.stop.detail), ...(run.stop.facts === undefined ? {} : { facts: run.stop.facts }) } }),
     ...(result === undefined ? {} : { result }),
     ...(run.notes.length ? { notes: [...new Set((file === undefined && run.recordRun === undefined ? run.notes : capped(run.notes)).map((note) => worded(run, note)))] } : {}),
+    ...waitingOn(run),
     ...(run.plan.follow_ups.length ? { follow_ups: json(run.plan.follow_ups.map((entry) => ({ ...entry, [texts.follow_up_reads.member]: texts.follow_up_reads.text }))) } : {}),
   };
 }

@@ -1819,7 +1819,10 @@ class Execution {
         if (earlier.some((result) => result === undefined || result.outcome !== invoked.completed && result.outcome !== outcomes.awaiting_confirmation && !(result.outcome === invoked.accepted && this.tracked(goal)))) { stalled = true; break; }
         const conditional = goals.slice(0, position).find((step) => this.held(item, step.key)?.outcome === outcomes.awaiting_confirmation);
         if (current?.outcome === invoked.in_progress && current.continuation !== undefined) {
-          const outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection });
+          this.run.in_flight = { item, step: goal.key };
+          let outcome: InvocationOutcome;
+          try { outcome = await this.deps.invoker.resume(current.continuation, this.context, this.signal, { project: this.run.projection }); }
+          finally { delete this.run.in_flight; }
           if (this.unsigned(outcome)) throw this.signInPause(outcome);
           this.record(item, goal, outcome);
           await this.settle(item, goal);
