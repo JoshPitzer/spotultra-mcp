@@ -1,4 +1,4 @@
-import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, loadOperationContractJson, memberWithin, membersOutsideScope, pattern, requestAddress, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type JsonValue, type KinLayer, type OperationCatalog, type OperationExecutor, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
@@ -7,9 +7,6 @@ const fits = planningConfig.formats.fits.map((entry) => ({ ...entry, holds: patt
 
 const accepts: readonly string[] = [contractsConfig.grammar.lifecycle_kinds.accepted_untrackable];
 const byteFormats: readonly string[] = executionConfig.files.base64.formats;
-const placeholderSegment = pattern(compositionConfig.formats.location.placeholder);
-const { segment_start: segmentStart, segment_end: segmentEnd, segment_flags: segmentFlags, captured, segment_parts: segmentParts, escape_with: escapeWith } = compositionConfig.formats.location;
-const escaped = pattern(compositionConfig.formats.location.escaped);
 const credentialModes = contractsConfig.grammar.credential_modes;
 const executorNames = executionConfig.arguments;
 
@@ -87,15 +84,15 @@ function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<Pla
   return { scopeDepth, scope, declaredScope };
 }
 
-export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {
+export function createPlanningCorpus(catalog: OperationCatalog, formsSource: OperationFormResolver, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
   const declared = new Map<string, Result[]>();
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
     const entry = catalog.entry(id);
-    const reply = await executor.form({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
-    const document: unknown = JSON.parse(reply.text);
-    const contract = reply.outcome === "refused" ? undefined : loadOperationContractJson(await catalog.readText(entry.contract_path, shared.limits.contract_max_bytes), executorSettings.contract);
+    const { resolved } = await formsSource.resolvedForm({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
+    const document = resolved?.document;
+    const contract = resolved?.contract;
     if (contract !== undefined) declareResults(id, contract);
     const discriminators = contract?.requestDiscriminators ?? [];
     const slots = isObject(document) && Array.isArray(document.slots) ? document.slots as readonly FormSlot[] : [];
@@ -130,12 +127,10 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       if (!found.length && descriptor.credential_input !== undefined && !credentialValueAccepted(descriptor, value)) found.push({ key, path: member, code: requestsConfig.violations.codes.credential_refused });
       return found.map((violation) => { const stated = expected(descriptor, violation); return { code: violation.code, ...(violation.bound === undefined ? {} : { bound: violation.bound }), ...(stated === undefined ? {} : { expected: stated }) }; });
     };
-    const section = Object.entries(sourcesConfig.addresses.request_sections);
-    const member = (key: string): string => { const at = key.indexOf(sourcesConfig.addresses.separator); const name = section.find(([, location]) => location === key.slice(0, at))?.[0] ?? key.slice(0, at); return name + key.slice(at); };
     const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];
     const groups = [
-      ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: member(slot.key as string), always: true })),
-      ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: member(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
+      ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: true })),
+      ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: requestMember(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
     ];
     const longText = (name: string): boolean => {
       const key = slotKeyOf(name, open);
@@ -207,15 +202,14 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     return Array.isArray(values) ? Object.freeze([...values]) : [];
   }
   type Result = { state_operation: string; result_operation: string; result_context: JobState["context"]; evidence: string };
-  function declareResults(id: string, contract: ReturnType<typeof loadOperationContractJson>): void {
-    const sections = Object.entries(sourcesConfig.addresses.request_sections);
+  function declareResults(id: string, contract: LoadedOperationContract): void {
     const toSource = (address: string): string => {
       const at = address.indexOf(sourcesConfig.addresses.separator);
       const location = address.slice(0, at);
       const rest = address.slice(at);
       if (location === compositionConfig.results.body_location) return sourcesConfig.addresses.response_section + rest;
       if (location === compositionConfig.results.header_location) return sourcesConfig.addresses.header_section + rest;
-      return (sections.find(([, value]) => value === location)?.[0] ?? location) + rest;
+      return requestMember(address);
     };
     const reference = (plane: string, spotultraId: string): string => [Object.entries(executorSettings.providers).find(([, provider]) => provider.plane === plane)?.[0] ?? plane, spotultraId].join(shared.paths.separator);
     const found: Result[] = [];
@@ -278,36 +272,6 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
       };
     },
     valueSource: (id: string) => layer.operation(id),
-    readOnPath(id: string) {
-      const written = catalog.list().find((candidate) => candidate.id === id);
-      const read = written === undefined ? undefined : catalog.list().find((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === catalogConfig.effects.read && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
-      return read === undefined ? undefined : this.operation(read.id);
-    },
-    readAt(location: string) {
-      let target: URL;
-      try { target = new URL(location, compositionConfig.formats.location.base); } catch { return undefined; }
-      const actual = target.pathname.split(shared.paths.separator).filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment));
-      let best: { entry: ReturnType<OperationCatalog["list"]>[number]; values: Record<string, string>; literals: number } | undefined;
-      for (const entry of catalog.list()) {
-        if (entry.retired !== undefined || entry.effect !== catalogConfig.effects.read || entry.method !== shared.http.methods.get || entry.host.toLowerCase() !== target.host.toLowerCase()) continue;
-        const template = entry.path.split(shared.paths.separator).filter((segment) => segment.length > 0);
-        if (template.length !== actual.length) continue;
-        const values: Record<string, string> = {};
-        let literals = 0;
-        const fits = template.every((segment, index) => {
-          const names = [...segment.matchAll(placeholderSegment)].map((found) => found[1]!);
-          if (names.length === 0) { literals += 1; return segment.toLowerCase() === actual[index]!.toLowerCase(); }
-          const shape = new RegExp(segmentStart + segment.split(placeholderSegment).filter((_, at) => at % segmentParts === 0).map((literal) => literal.replace(escaped, escapeWith)).join(captured) + segmentEnd, segmentFlags);
-          const found = shape.exec(actual[index]!);
-          if (found === null) return false;
-          names.forEach((name, at) => { values[name] = found[at + 1]!; });
-          return true;
-        });
-        if (fits && (best === undefined || literals > best.literals)) best = { entry, values, literals };
-      }
-      const operation = best === undefined ? undefined : this.operation(best.entry.id);
-      return best === undefined || operation === undefined ? undefined : { operation, values: best.values };
-    },
     enumValues(ref: number) {
       if (!enums.has(ref)) enums.set(ref, readEnum(ref));
       return enums.get(ref)!;

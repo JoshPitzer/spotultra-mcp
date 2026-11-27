@@ -1,3 +1,4 @@
+import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { JsonScalar, LoadedOperationContract, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
 import type { NormalizedResponseMatch, ProjectionLimits } from "./types.js";
 import { deepFreeze, ownEnumerableDataKeys, readRequestValue, validProjectionLimits } from "./primitives.js";
@@ -54,13 +55,6 @@ export function matchFormat(value: string | number | boolean, descriptor: Respon
   return false;
 }
 
-function descriptorAcceptsValue(value: string | number | boolean, descriptor: ResponseDescriptor | ResponseMember): boolean {
-  return descriptor.type === memberTypes.string ? typeof value === "string"
-    : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
-    : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
-    : descriptor.type === memberTypes.boolean && typeof value === "boolean";
-}
-
 function pathsOrIndexesOverlap(left: string, right: string): boolean {
   return left === right || left.startsWith(`${right}${MEMBER_SEPARATOR}`) || right.startsWith(`${left}${MEMBER_SEPARATOR}`) || left.startsWith(`${right}${INDEX_OPEN}`) || right.startsWith(`${left}${INDEX_OPEN}`);
 }
@@ -107,7 +101,7 @@ export function normalizeResponseMatch(
     const collection = rootArray ? variant.root : responseDescriptorAt(variant.root, collectionPath);
     const leaf = responseDescriptorAt(variant.root, logicalPath);
     if (collection?.type !== memberTypes.array || collection.items === undefined || leaf === null || !SCALAR_TYPES.has(leaf.type) || leaf.binaryFormat || leaf.aliases !== undefined || leaf.coercion !== undefined || leaf.sensitivity !== undefined) {return refused.path;}
-    if (!descriptorAcceptsValue(equals as string | number | boolean, leaf) || !matchFormat(equals as string | number | boolean, leaf)) {return refused.value;}
+    if (!scalarMatches(leaf.type, equals) || !matchFormat(equals as string | number | boolean, leaf)) {return refused.value;}
     const enumValues = leaf.enum_ref === undefined ? undefined : enums.get(leaf.enum_ref)?.values;
     if (leaf.enum_ref !== undefined && (enumValues === undefined || !enumValues.some((candidate) => candidate === equals))) {return refused.value;}
     const candidate = {

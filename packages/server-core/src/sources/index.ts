@@ -1,5 +1,5 @@
 export { loadValueSources, type ValueSourceOperation, type ValueSourceReader } from "./store.js";
-export { collectionPath, isArrayMember, isUnder, memberName, memberWithin, readPath, recordMemberPath, requestAddress, responsePath, selectedRecord, shortMember, slotKeyOf, slotKeysWithin } from "./addresses.js";
+export { collectionPath, isArrayMember, isUnder, memberName, memberWithin, readPath, recordMemberPath, requestAddress, requestMember, responsePath, selectedRecord, shortMember, slotKeyOf, slotKeysWithin } from "./addresses.js";
 export { compareModes, KEYS } from "./shape.js";
 export { valueSourceLayerView, valueSourceView } from "./view.js";
 export { refusedValues } from "./refusals.js";

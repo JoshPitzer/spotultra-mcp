@@ -1,4 +1,4 @@
-import { encodedTexts } from "./executor/files.js";
+import { encodedTexts } from "./encoding.js";
 import { composeRequest, type BodyFile, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { pattern } from "../shared/pattern.js";

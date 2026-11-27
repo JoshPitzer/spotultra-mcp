@@ -1,4 +1,4 @@
-import type { ContractLoaderOptions } from "../contracts/index.js";
+import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
 import type { LifecycleLimits } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import type { RequestLimits, RequestEnum } from "../requests/index.js";
@@ -231,6 +231,15 @@ export interface OperationInvoker {
   uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
   release(composed: ComposedInvocation): void;
   files(named: FileSet): AsyncGenerator<LocalFile | undefined>;
+}
+
+export interface ResolvedExecutorForm {
+  readonly reply: CapabilityExecution;
+  readonly resolved?: { readonly contract: LoadedOperationContract; readonly document: Readonly<Record<string, unknown>> };
+}
+
+export interface OperationFormResolver {
+  resolvedForm(input: unknown): Promise<ResolvedExecutorForm>;
 }
 
 export interface OperationExecutor {

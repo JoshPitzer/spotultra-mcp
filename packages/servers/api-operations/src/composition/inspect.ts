@@ -1,4 +1,5 @@
-import { corpusFile, createOperationCatalog, gapLayerView, inventoryOf, kinLayerView, loadGaps, loadKin, loadValueSources, readInventory, shared, sourcesConfig, valueSourceLayerView, type InventoryIndex, type JsonObject } from "@spotultra/server-core";
+import { loadApiLayers } from "./layers.js";
+import { corpusFile, openCorpusCatalog, gapLayerView, inventoryOf, kinLayerView, readInventory, shared, sourcesConfig, valueSourceLayerView, type InventoryIndex, type JsonObject } from "@spotultra/server-core";
 
 const { statuses } = sourcesConfig;
 
@@ -22,15 +23,15 @@ export async function corpusContent(root: string): Promise<readonly string[]> {
 }
 
 export async function inspectCorpus(root: string): Promise<CorpusInspection> {
-  let catalog;
-  try { catalog = await createOperationCatalog({ root }); }
+  let opened;
+  try { opened = await openCorpusCatalog({ corpus_root: root }); }
   catch (error) {
     return { valid: false, operations_usable: false, operations: 0, value_sources: { status: statuses.unavailable }, problem: error instanceof Error ? error.message : String(error) };
   }
+  const corpus = await opened.loadSources();
+  const { catalog, sources: layer } = corpus;
   const operations = catalog.list();
-  const layer = await loadValueSources(catalog.readText, operations.filter((entry) => entry.retired === undefined).map((entry) => ({ id: entry.id, plane: entry.plane, reference_id: entry.reference_id })));
-  const kin = await loadKin(catalog.readText, operations.map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), layer);
-  const gaps = await loadGaps(catalog.readText, operations.map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
+  const { kin, gaps } = await loadApiLayers(corpus);
   const valid = layer.status !== statuses.unavailable && kin.status !== statuses.unavailable && gaps.status !== statuses.unavailable;
   const problem = layer.status === statuses.unavailable ? layer.reason : kin.status === statuses.unavailable ? kin.reason : gaps.reason;
   return {

@@ -1,5 +1,7 @@
-import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
+import { loadApiLayers } from "./layers.js";
+import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
+import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
 import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner } from "../runs/index.js";
 
@@ -40,8 +42,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     ...(bindings === undefined ? {} : { bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
   });
-  const kin = await loadKin(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, effect: entry.effect, retired: entry.retired !== undefined })), sources);
-  const gaps = await loadGaps(catalog.readText, catalog.list().map((entry) => ({ id: entry.id, retired: entry.retired !== undefined })));
+  const { kin, gaps } = await loadApiLayers(corpus);
   const enabled = async (id: string): Promise<boolean> => {
     const entry = catalog.list().find((candidate) => candidate.id === id);
     const provider = entry === undefined ? undefined : executorSettings.providers[entry.provider as keyof typeof executorSettings.providers] as ProviderPolicy | undefined;
@@ -56,7 +57,8 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const kept = disk === undefined ? [] : await removeExpired(disk, started);
   const store = createRunStore(Date.now, (id) => { void disk?.remove(id).catch(() => undefined); });
   for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, started), record.start_token);
-  const runner = createRunner({ corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
+  const acceptedReads = createAcceptedReads(catalog, planning.operation);
+  const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
     runner.close();
     store.clear();

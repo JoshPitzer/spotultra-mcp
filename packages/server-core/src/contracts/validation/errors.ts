@@ -1,13 +1,13 @@
-import { contractsConfig } from "../config.js";
+import { validationConfig } from "./config.js";
 import type { OperationContractErrorCode } from "../model/types.js";
 
 export type { OperationContractErrorCode } from "../model/types.js";
 
-export const OPERATION_CONTRACT_ERROR_MESSAGES: Readonly<Record<OperationContractErrorCode, string>> = contractsConfig.codes.messages;
+export const OPERATION_CONTRACT_ERROR_MESSAGES: Readonly<Record<OperationContractErrorCode, string>> = validationConfig.codes.messages;
 
-export type OperationContractCheck = keyof typeof contractsConfig.codes.checks;
+export type OperationContractCheck = keyof typeof validationConfig.codes.checks;
 
-export const CHECKS = Object.fromEntries(Object.keys(contractsConfig.codes.checks).map((check) => [check, check])) as { readonly [K in OperationContractCheck]: K };
+export const CHECKS = Object.fromEntries(Object.keys(validationConfig.codes.checks).map((check) => [check, check])) as { readonly [K in OperationContractCheck]: K };
 
 export class OperationContractError extends Error {
   readonly code: OperationContractErrorCode;
@@ -16,9 +16,9 @@ export class OperationContractError extends Error {
 
   constructor(code: OperationContractErrorCode, check?: OperationContractCheck, path?: string) {
     super(OPERATION_CONTRACT_ERROR_MESSAGES[code]);
-    this.name = contractsConfig.codes.error_name;
+    this.name = validationConfig.codes.error_name;
     this.code = code;
-    this.reason = check === undefined ? this.message : contractsConfig.codes.checks[check];
+    this.reason = check === undefined ? this.message : validationConfig.codes.checks[check];
     this.path = path;
   }
 }

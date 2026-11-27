@@ -314,8 +314,6 @@ export interface PlanningCorpus {
   results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
   readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];
   lookupEnabled(operation: string): Promise<boolean>;
-  readOnPath?(operation: string): PlanningOperation | undefined;
-  readAt?(location: string): { readonly operation: PlanningOperation; readonly values: Readonly<Record<string, string>> } | undefined;
 }
 
 export class PlanRefusal extends ApiOperationsError {}

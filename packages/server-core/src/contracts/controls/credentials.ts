@@ -1,10 +1,10 @@
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequestSection, RequiredWrapper, ResponseLifecycle, ResponseVariant, SqlTokenField, SqlTokenSet, UnsupportedCredentialInput } from "../model/types.js";
 import { BODY_PREFIX, BODY_ROOT, LOCATIONS, RESPONSE_PREFIX, RESPONSE_ROOT, address, arrayItems, memberPath, memberPrefix } from "../../shared/addresses.js";
-import { contractsConfig } from "../config.js";
+import { controlsConfig } from "./config.js";
 import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 
-const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = contractsConfig.grammar;
+const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = controlsConfig.grammar;
 
 export function pathsOverlap(left: string, right: string): boolean {
   return left === right || left.startsWith(memberPrefix(right)) || right.startsWith(memberPrefix(left));

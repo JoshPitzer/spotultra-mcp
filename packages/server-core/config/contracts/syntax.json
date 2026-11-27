@@ -8,18 +8,5 @@
     "escape": "\\",
     "name_separator": ":",
     "value_separator": ","
-  },
-  "operation_path": {
-    "forbidden_second_characters": [
-      "/",
-      "\\"
-    ]
-  },
-  "filename": {
-    "suffix_prefix": "."
-  },
-  "response_header": {
-    "member_placeholder": "header"
-  },
-  "request_member_forbidden_character": "@"
+  }
 }

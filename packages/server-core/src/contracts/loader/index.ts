@@ -1,6 +1,6 @@
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
-import { contractsConfig } from "../config.js";
+import { loaderConfig } from "./config.js";
 import { loadOperationContractUnsafe } from "./document.js";
 import type { LoadedOperationContract } from "../model/types.js";
 import { KEYS } from "../schema/vocabulary.js";
@@ -10,7 +10,7 @@ import { withContractOptions } from "../validation/options.js";
 import type { ContractLoaderOptions } from "../validation/options.js";
 
 const LOADER_PROVENANCE = new WeakSet<object>();
-const JSON_SYNTAX = contractsConfig.syntax.json;
+const JSON_SYNTAX = loaderConfig.syntax.json;
 const JSON_WHITESPACE = pattern(shared.patterns.whitespace_run);
 
 export function hasLoaderProvenance(value: unknown): boolean {

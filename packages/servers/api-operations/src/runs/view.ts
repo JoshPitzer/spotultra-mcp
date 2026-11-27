@@ -1,3 +1,4 @@
+import { filesIn } from "./file-evidence.js";
 import { runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isArrayMember, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionForms, excludesValues, fragmentSays, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
@@ -623,22 +624,8 @@ function reviewedConfirmation(run: RunState, now: number, reviewed: readonly Rev
   };
 }
 
-export function filesIn(value: unknown): JsonObject[] {
-  const found: JsonObject[] = [];
-  shownFiles(value, found);
-  return found;
-}
-
-function shownFiles(value: unknown, found: JsonObject[]): void {
-  if (Array.isArray(value)) { for (const entry of value) shownFiles(entry, found); return; }
-  if (!isObject(value)) return;
-  if (typeof value.file === "string" && typeof value.file_sha256 === "string") { found.push({ file: value.file, bytes: json(value.file_bytes), sha256: value.file_sha256 }); return; }
-  for (const entry of Object.values(value)) shownFiles(entry, found);
-}
-
 function filesOf(writes: readonly PendingWrite[]): JsonObject {
-  const files: JsonObject[] = [];
-  for (const write of writes) shownFiles(write.composed.display.body, files);
+  const files = writes.flatMap((write) => filesIn(write.composed.display.body));
   return files.length ? { files } : {};
 }
 

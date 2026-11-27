@@ -6,3 +6,5 @@ import shape from "../../config/sources/shape.json" with { type: "json" };
 import statuses from "../../config/sources/statuses.json" with { type: "json" };
 
 export const sourcesConfig = { addresses, errors, keys, layout, shape, statuses };
+
+export const KEYS = sourcesConfig.keys as { readonly [K in keyof typeof sourcesConfig.keys]: K };

@@ -1,0 +1,8 @@
+{
+  "operation_path": {
+    "forbidden_second_characters": [
+      "/",
+      "\\"
+    ]
+  }
+}

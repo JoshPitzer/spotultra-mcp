@@ -1,16 +1,18 @@
+import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
+import { canonicalJson } from "@spotultra/server-core";
 import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { limitNote } from "./codes.js";
 import { RunStop, Cancelled } from "./run-errors.js";
-import { KEYS, catalogConfig, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
-import { absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Binding, type Plan, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
+import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
+import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Binding, type Plan, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies, shownRecords } from "./match.js";
+import { type Narrowing, recordShow, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordName, recordsOf, satisfies } from "./match.js";
 import type { ProgressLine } from "./disk.js";
 import { settledResult, type Replayed } from "./replay.js";
 import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
-import { canonical, assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
+import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { chosen, RunTokens } from "./tokens.js";
@@ -186,7 +188,7 @@ export class Execution {
       const placed = (line: ProgressLine): RunItem | undefined => {
         if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
         const item = items.get(line.item);
-        return item !== undefined && item.name === line.name && canonical(item.identity ?? null) === canonical(line.identity ?? null) ? item : undefined;
+        return item !== undefined && item.name === line.name && canonicalJson(item.identity ?? null) === canonicalJson(line.identity ?? null) ? item : undefined;
       };
       const lines = [...replayed.results.values(), ...replayed.unsettled];
       if (lines.some((line) => placed(line) === undefined)) throw new RunStop(limits.records_changed_reason, texts.records_changed);
@@ -356,7 +358,7 @@ export class Execution {
   private async kinBase(report: KinReport, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
     if (this.signal.aborted) throw this.interrupted();
     const values = assemble(combo, await this.slots(operation));
-    const key = canonical([operation, values]);
+    const key = canonicalJson([operation, values]);
     const known = this.run.kinFailures.get(key);
     if (known !== undefined) { report.failures.push(known); return known.status === invoked.refused ? "refused" : undefined; }
     try { return await this.readBase(operation, records, paging, values); }
@@ -451,7 +453,7 @@ export class Execution {
     const base = await this.readBase(operation, records, paging, values);
     const joins = this.deps.corpus.kin.reads(operation, records);
     if (!joins.length) return base;
-    const key = canonical([operation, values]);
+    const key = canonicalJson([operation, values]);
     const held = this.run.unions.get(key);
     if (held !== undefined) return held;
     const merged = [...base.records];
@@ -462,12 +464,8 @@ export class Execution {
     return union;
   }
 
-  private kinSummary(read: ListRead): string {
-    return (read.in_kind ?? []).map((report) => interleave(texts.in_kind_summary, [report.operation, String(report.added), String(report.failures.length), String(report.skipped)]) + (report.incomplete ? texts.in_kind_incomplete : "")).join("");
-  }
-
   private async readBase(operation: string, records: string, paging: Paging, values: Record<string, unknown>): Promise<ListRead> {
-    const key = canonical([operation, values]);
+    const key = canonicalJson([operation, values]);
     const cached = this.run.reads.get(key);
     if (cached !== undefined) return cached;
     let all: unknown[] = [];
@@ -750,14 +748,6 @@ export class Execution {
     return interleave(texts.unlisted_name, [String(report.id)]);
   }
 
-  private statusText(read: ProbeRead): string {
-    return read.http_status === undefined ? read.status : interleave(texts.http_status, [String(read.http_status)]);
-  }
-
-  private probeText(read: ProbeRead): string {
-    return interleave(texts.probe_status, [read.operation, this.statusText(read)]);
-  }
-
   private probeFailure(probe: UnlistedProbe, error: unknown): ProbeRead {
     if (error instanceof RunStop && error.reason === stops.compose_refused && !this.signal.aborted) return { operation: probe.operation, kind: probe.kind, status: error.reason };
     const outcome = error instanceof RunStop ? error.outcome : undefined;
@@ -798,7 +788,7 @@ export class Execution {
         ...(typeof named === "string" && named.length ? { name: named } : {}), proven_by: attempt.read, tried,
       };
       this.run.unlisted.set(record, report);
-      this.run.notes.push(interleave(texts.outside_list_note, [id, source[KEYS.collection], source[KEYS.operation], probe.operation, this.statusText(attempt.read), tried.length ? interleave(texts.tried_first, [tried.map((entry) => this.probeText(entry)).join(texts.list_separator)]) : ""]));
+      this.run.notes.push(interleave(texts.outside_list_note, [id, source[KEYS.collection], source[KEYS.operation], probe.operation, statusText(attempt.read), tried.length ? interleave(texts.tried_first, [tried.map((entry) => probeText(entry)).join(texts.list_separator)]) : ""]));
       return { record, report };
     }
     throw this.matchQuestion(step, source, read, [], { id }, tried);
@@ -896,49 +886,24 @@ export class Execution {
     return { ...read, records: kept, duplicates: dropped };
   }
 
-  private unlistedSentence(step: PlanStep, source: IdentitySource, spec: { readonly id?: string }, unconfirmed?: readonly ProbeRead[]): string {
-    if (unconfirmed !== undefined) return interleave(texts.id_not_confirmed, [unconfirmed.map((entry) => this.probeText(entry)).join(texts.list_separator)]);
-    if (spec.id !== undefined) return step.if_unlisted !== undefined ? texts.no_read_by_id : "";
-    return this.deps.corpus.readers(source).length ? texts.by_id_only : "";
-  }
-
   private matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, unconfirmed?: readonly ProbeRead[]): RunStop {
-    const label = interleave(planningConfig.texts.list_label, [source[KEYS.collection], source[KEYS.operation]]);
-    const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
-      : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source[KEYS.records], member), JSON.stringify(value)])).join(texts.match_joiner);
-    const qualification = (read.first_page_only ? texts.first_page_only : "") + (source[KEYS.scope] === listScopes.caller && candidates.length === 0 ? texts.caller_scope : "")
-      + (candidates.length === 0 ? this.unlistedSentence(step, source, spec, unconfirmed) : "");
-    if (!read.complete && !read.first_page_only && unconfirmed === undefined) return this.incomplete(label, read);
+    if (!read.complete && !read.first_page_only && unconfirmed === undefined) return this.incomplete(listLabel(source), read);
     const everything = candidates.length === 0 && read.complete && read.records.length <= limits.max_candidates;
     const offered = everything ? read.records : candidates;
-    const shown = offered.slice(0, limits.max_candidates);
+    const shown = offered.slice(0, limits.max_candidates).map((record) => {
+      const name = recordName(record, source);
+      const value = memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue;
+      const token = this.tokens.issue({ kind: tokenKinds.record, operation: step.operation, value, record, name });
+      return { record, name, id: value ?? null, token };
+    });
     const used = Object.keys(spec.match ?? {});
-    const shows = shownRecords(step.list, source, shown, shown.map((record) => recordName(record, source)), used);
-    const unlisted = offered.length > limits.max_candidates || candidates.length === 0 && !everything && read.records.length > 0;
-    const listed = shown.map((record, index) => ({
-      token: this.tokens.issue({ kind: tokenKinds.record, operation: step.operation, value: memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue, record, name: recordName(record, source) }),
-      name: recordName(record, source), id: memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue ?? null,
-      ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
-      ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], shows[index]!.naming.member) } : {}),
-    }));
-    const ref = step.serves ?? step.key;
-    const more = candidates.length > listed.length ? interleave(texts.candidates_cut, [String(candidates.length), String(listed.length)])
-      : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
-    const client = candidates.length > listed.length ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
     const unreturned = candidates.length === 0 ? this.unreturned(read, source[KEYS.records], used) : [];
-    const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
-    const ask = interleave(candidates.length === 0 ? texts.zero_match : candidates.length === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (kinComplete(read) ? "" : this.kinSummary(read));
     const consumer = step.serves === undefined ? undefined : this.input(step.serves);
     const needing = consumer === undefined ? undefined : planStep(this.run, consumer.step);
-    const why = needing === undefined ? interleave(texts.why_step, [step.key]) : interleave(planningConfig.texts.why_goal, [needing.operation, needing.name]);
-    return new RunStop(unconfirmed !== undefined ? stops.id_not_confirmed : candidates.length === 0 ? stops.no_match : stops.several_matches, ask, {
-      ref, kind: valueKinds.identity, ask, why,
-      answer_forms: { token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)) },
-      facts: {
-        records_read: read.records.length, list_complete: read.complete, ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source[KEYS.records], member)) } : {}), ...(client === undefined ? {} : { for_client: client, read: { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
-        ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offered.length, candidates_cut_short: offered.length > listed.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
-      },
-    });
+    const reason = unconfirmed !== undefined ? stops.id_not_confirmed : candidates.length === 0 ? stops.no_match : stops.several_matches;
+    const question = matchQuestion({ step, source, read, shown, spec, unconfirmed, everything, candidateCount: candidates.length, offeredCount: offered.length, unreturned, needing,
+      hasReader: candidates.length === 0 && unconfirmed === undefined && spec.id === undefined && this.deps.corpus.readers(source).length > 0 });
+    return new RunStop(reason, question.ask, question);
   }
 
   private unreturned(read: ListRead, records: string, members: readonly string[]): string[] {
@@ -963,7 +928,7 @@ export class Execution {
     const setInput = this.input(step.key);
     const stated: readonly SetCondition[] = given ?? (setInput?.binding?.kind === bindings.set ? setInput.binding.where : []);
     const where = stated.filter((condition) => condition.compare !== compareModes.child_list);
-    const keyOf = (condition: SetCondition): string => canonical([step.key, scope ?? null, condition.ref]);
+    const keyOf = (condition: SetCondition): string => canonicalJson([step.key, scope ?? null, condition.ref]);
     if (!read.complete) throw this.incomplete(source[KEYS.collection], read);
     const resolved = new Map<string, JsonValue>();
     for (const condition of where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
@@ -1034,8 +999,8 @@ export class Execution {
       const left = (excluded ?? []).map((entry) => texts.sentence_separator + excludedSays(entry)).join("")
         + unreadable.map((entry) => texts.sentence_separator + unreadableSays(entry)).join("") + (gone.length ? texts.sentence_separator + goneSays(gone) : "");
       const lacking = this.unreturned(read, source[KEYS.records], where.filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).map((condition) => condition.member));
-      if (lacking.length) throw this.notReturned(source[KEYS.collection], source[KEYS.records], lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + left);
-      const none = interleave(texts.empty_set, [source[KEYS.collection]]) + (callerScoped ? texts.caller_scope : "") + this.kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen;
+      if (lacking.length) throw this.notReturned(source[KEYS.collection], source[KEYS.records], lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + kinSummary(read) + left);
+      const none = interleave(texts.empty_set, [source[KEYS.collection]]) + (callerScoped ? texts.caller_scope : "") + kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen;
       if (this.goals().some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, none);
       this.run.notes.push(none);
       return { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) };
@@ -1105,7 +1070,7 @@ export class Execution {
     const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: readFor[index]!.name, id: readFor[index]!.identity }))) };
     const excluded = new Map<string, Excluded & { names: string[] }>();
     for (const entry of found.excluded) {
-      const key = canonical([entry.member, entry.values, entry.taken, entry.reason]);
+      const key = canonicalJson([entry.member, entry.values, entry.taken, entry.reason]);
       const group = excluded.get(key) ?? { ...entry, names: [] };
       for (const name of entry.names) group.names.push(name);
       excluded.set(key, group);
@@ -1483,7 +1448,7 @@ export class Execution {
         const report = record !== null && typeof record === "object" ? this.run.unlisted.get(record) : undefined;
         if (report === undefined || report.proven_by.kind === readerKinds.record) continue;
         const recordRead = report.tried.find((entry) => entry.kind === readerKinds.record);
-        throw new RunStop(stops.outside_list_target, interleave(texts.outside_list_target, [String(report.id), report.collection, recordRead === undefined ? texts.no_record_read : this.probeText(recordRead), goal.operation]));
+        throw new RunStop(stops.outside_list_target, interleave(texts.outside_list_target, [String(report.id), report.collection, recordRead === undefined ? texts.no_record_read : probeText(recordRead), goal.operation]));
       }
     }
   }
@@ -1691,7 +1656,7 @@ export class Execution {
     if (pending.length) {
       this.ownSelections(goals, items);
       await this.rehearse(goals, items, pending);
-      this.confirm(pending);
+      this.review.confirm(pending);
       return;
     }
     return stalled;
@@ -1819,9 +1784,9 @@ export class Execution {
   }
 
   private record(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
-    const reader = outcome.status === invoked.accepted ? this.deps.corpus.readOnPath?.(goal.operation) : undefined;
+    const reader = outcome.status === invoked.accepted ? this.deps.acceptedReads?.readOnPath(goal.operation) : undefined;
     const location = outcome.headers?.[headerNames.location];
-    const located = outcome.status === invoked.accepted && location !== undefined ? this.deps.corpus.readAt?.(location) : undefined;
+    const located = outcome.status === invoked.accepted && location !== undefined ? this.deps.acceptedReads?.readAt(location) : undefined;
     const reads = located !== undefined ? interleave(texts.accepted_read_at, [located.operation.id, located.operation.name, Object.entries(located.values).map(([name, value]) => interleave(texts.accepted_read_value, [name, value])).join(texts.list_separator)]) : reader === undefined ? "" : interleave(texts.accepted_read_from, [reader.id, reader.name]);
     const note = outcome.status === invoked.uncertain ? texts.uncertain : outcome.status === invoked.accepted ? texts.accepted + reads : undefined;
     const carried = this.plan.proposed.some((entry) => entry.content !== undefined && entry.step === goal.key);
@@ -1916,15 +1881,5 @@ export class Execution {
     const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
     this.run.stop = limit ? { reason: stops.failure_limit, detail: interleave(texts.failure_limit, [String(limits.skip_failures.max_consecutive), where]) } : { reason: outcome.status, detail: where };
     this.release(limit ? limitNote : texts.not_sent);
-  }
-
-  private confirm(pending: readonly PendingWrite[]): void {
-    const outside = [...this.run.selections.values()].flatMap((selection) => selection.outside_list ?? []).map((entry) => [entry.list, entry.id, entry.proven_by.operation]);
-    const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
-    const passes = this.run.on_failure !== undefined;
-    const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
-    const offered = !passes && pending.some((write) => !runsOnce(this.run, write.step)) && (this.run.items ?? []).filter((item) => item.withheld === undefined).length > 1;
-    this.run.confirmation = { digest: passes ? passing : digestHex(JSON.stringify(bound)), expires: this.now() + limits.confirmation_ttl_ms, writes: pending, ...(offered ? { skip_digest: passing } : {}) };
-    this.run.status = statuses.needs_confirmation;
   }
 }

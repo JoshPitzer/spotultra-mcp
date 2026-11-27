@@ -8,11 +8,12 @@ import { loadLifecycle } from "../lifecycle/loader.js";
 import { loadPagination } from "../lifecycle/pagination.js";
 import type { AbsentResponse, DiscriminatorDefinition, OperationMethod, PaginationDeclaration, Plane, ResponseDescriptor, ResponseLifecycle, ResponseVariant } from "../model/types.js";
 import { compileResponsePaths } from "./paths.js";
-import { contractsConfig } from "../config.js";
+import { responseConfig } from "./config.js";
 import { ARRAY_SUFFIX, LOCATIONS, MEMBER_SEPARATOR, address } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { loadPrivateArtifactOutput } from "../transport/artifacts.js";
-import { loadResponseHeaders, loadWireFormat } from "../transport/wire.js";
+import { loadResponseHeaders } from "./headers.js";
+import { loadWireFormat } from "../transport/wire.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
@@ -21,7 +22,7 @@ import { shared } from "../../shared/config.js";
 import { validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
-const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = contractsConfig.grammar;
+const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = responseConfig.grammar;
 
 const METHODS = shared.http.methods;
 
@@ -58,7 +59,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
       }
       const members = loadMemberArray(
         membersRaw.value,
-        contractsConfig.bounds.depth.root_members,
+        responseConfig.bounds.depth.root_members,
         budget,
         sensitivity?.when === SENSITIVITY.when.always,
       );
@@ -167,7 +168,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
   });
 }
 
-const ABSENT = contractsConfig.grammar.absent_lifecycle;
+const ABSENT = responseConfig.grammar.absent_lifecycle;
 
 export interface LoadedResponses {
   readonly variants: readonly ResponseVariant[];

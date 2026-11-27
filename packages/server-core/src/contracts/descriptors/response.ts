@@ -4,7 +4,7 @@ import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { MEMBER_SEPARATOR } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, NAME_SEMANTICS, TYPES } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { descriptorsConfig } from "./config.js";
 import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
@@ -12,7 +12,7 @@ import { isPlainJsonArray, isPlainJsonObject, optionalString, readOwnDataValue, 
 import { registerMemberName, validateName } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
-const { name_semantics: { literal: LITERAL }, sensitivity: SENSITIVITY } = contractsConfig.grammar;
+const { name_semantics: { literal: LITERAL }, sensitivity: SENSITIVITY } = descriptorsConfig.grammar;
 
 export function readBinaryFormat(obj: object): boolean {
   const format = optionalString(obj, KEYS.format);

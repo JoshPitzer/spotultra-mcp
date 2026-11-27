@@ -1,6 +1,6 @@
 import type { CapabilityExecution } from "../../ports/index.js";
 import { RequestCompositionError } from "../../requests/index.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { finiteJson, OperationExecutorError } from "../errors.js";
 import type { TransportObservation } from "../transport.js";
 import { scopeAdvice } from "../scopes.js";
@@ -11,7 +11,7 @@ export type ExecutorStep = (observation: TransportObservation) => Promise<Readon
 
 function errorCode(error: unknown): string {
   const code: unknown = error instanceof Error && "code" in error ? error.code : undefined;
-  return typeof code === "string" ? code : executionConfig.codes.executor_failure;
+  return typeof code === "string" ? code : executorConfig.codes.executor_failure;
 }
 
 function errorDetails(error: unknown): Readonly<Record<string, unknown>> {

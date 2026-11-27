@@ -1,14 +1,15 @@
-import { canonicalControlJson, loadBindings, loadReconciliationCandidate, loadReconciliationCompletion, loadReconciliationMatch, loadReconciliationResult, loadResponseLocationTarget, loadStateAddress, loadTerminalContinuation, readIdentityReference } from "./reconciliation.js";
-import { contractsConfig } from "../config.js";
+import { canonicalControlJson, loadReconciliationCandidate, loadReconciliationCompletion, loadReconciliationMatch, loadReconciliationResult, loadResponseLocationTarget, loadStateAddress, loadTerminalContinuation } from "./reconciliation.js";
+import { loadBindings, readIdentityReference } from "../controls/bindings.js";
+import { lifecycleConfig } from "./config.js";
 import type { Plane, ReconciliationReadCandidate, ResponseLifecycle } from "../model/types.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds, lifecyclePlanePermitted } from "../validation/options.js";
 
-const ACCEPTED_STATUS = contractsConfig.bounds.accepted_status;
+const ACCEPTED_STATUS = lifecycleConfig.bounds.accepted_status;
 
-const LIFECYCLE = contractsConfig.grammar.lifecycle_kinds;
+const LIFECYCLE = lifecycleConfig.grammar.lifecycle_kinds;
 
 export function loadLifecycle(obj: object, status: number, plane: Plane): ResponseLifecycle {
   const kind = requireString(obj, KEYS.kind);
@@ -49,7 +50,7 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   }
   if (readsRaw.present) {
     if (status !== ACCEPTED_STATUS) {fail();}
-    if (!isPlainJsonArray(readsRaw.value, bounds().maxReconciliationReads) || readsRaw.value.length < contractsConfig.bounds.minimum_reconciliation_reads) {fail();}
+    if (!isPlainJsonArray(readsRaw.value, bounds().maxReconciliationReads) || readsRaw.value.length < lifecycleConfig.bounds.minimum_reconciliation_reads) {fail();}
     const reads: ReconciliationReadCandidate[] = [];
     let previous: string | undefined;
     for (const raw of readsRaw.value) {

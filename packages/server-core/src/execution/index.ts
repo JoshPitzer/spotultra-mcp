@@ -1,4 +1,4 @@
-import type { OperationExecutor, OperationExecutorInput } from "../ports/index.js";
+import type { OperationExecutor, OperationExecutorInput, OperationFormResolver } from "../ports/index.js";
 import { executionConfig } from "./config.js";
 import { compose } from "./executor/compose.js";
 import { form } from "./executor/form.js";
@@ -11,11 +11,11 @@ import { createTicketStore } from "./tickets.js";
 import { createOperationInvoker } from "./invoke.js";
 import { createUncertainWrites } from "./uncertain.js";
 
-export function createOperationExecutor(input: OperationExecutorInput): OperationExecutor {
+export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string): OperationExecutor & OperationFormResolver {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
   const disposal = createTicketDisposal(input.spool);
   const parts: ExecutorParts = {
-    input,
+    input, requestMember,
     release: disposal.release,
     resolver: createOperationResolver(input),
     digests: createTicketStore<ComposedTicket>({ ...settings, dispose: disposal.release }),
@@ -25,7 +25,8 @@ export function createOperationExecutor(input: OperationExecutorInput): Operatio
   };
   return {
     invoker: createOperationInvoker(parts),
-    form: (request) => form(parts, request),
+    form: async (request) => (await form(parts, request)).reply,
+    resolvedForm: (request) => form(parts, request),
     compose: (request, context, signal) => compose(parts, request, context, signal),
     send: (request, context, signal) => send(parts, request, context, signal),
     read: (request, context) => read(parts, request, context),

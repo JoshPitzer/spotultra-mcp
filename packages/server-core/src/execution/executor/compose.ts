@@ -2,7 +2,7 @@ import { catalogConfig } from "../../catalog/config.js";
 import type { CapabilityExecution } from "../../ports/index.js";
 import type { InvocationContext } from "../../ports/index.js";
 import { composeOperation, compositionDocument, operationIdentity } from "../compose.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { fileValues, holdsSpooled, releaseSpooled, spoolValues } from "./files.js";
 import { finiteJson, object, OperationExecutorError } from "../errors.js";
 import { run } from "./outcome.js";
@@ -10,7 +10,7 @@ import { referencedValues } from "./stored.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 import { refuseUncertain, requestDigest } from "../uncertain.js";
 
-const args = executionConfig.arguments;
+const args = executorConfig.arguments;
 
 async function textsOutsideValues(parts: ExecutorParts, request: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { [args.values]: values, ...rest } = request;
@@ -44,7 +44,7 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
       catch (error) {
         parts.digests.consume(digest, context);
         await parts.release(ticket);
-        if (error instanceof OperationExecutorError && error.code === executionConfig.codes.json_too_large) throw new OperationExecutorError(error.code, { message: executionConfig.files.messages.review_too_large });
+        if (error instanceof OperationExecutorError && error.code === executorConfig.codes.json_too_large) throw new OperationExecutorError(error.code, { message: executorConfig.files.messages.review_too_large });
         throw error;
       }
       return document;

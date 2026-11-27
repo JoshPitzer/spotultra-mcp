@@ -9,7 +9,7 @@ import { responsesConfig } from "../../responses/config.js";
 import { statusDiagnostic } from "../../responses/index.js";
 import { itemsOf, matchingItems, responseCollection, searchablePaths, withItems, type ItemCondition, type ResponseCollection } from "../collection.js";
 import { requireOperationDigest } from "../compose.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { OperationExecutorError } from "../errors.js";
 import { projectResponse, responsePolicy, selectedPaths } from "../projection.js";
 import type { ResolvedOperation } from "../resolve.js";
@@ -18,11 +18,11 @@ import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 import { inline, type StoredResponse } from "./result.js";
 
-const codes = executionConfig.codes;
+const codes = executorConfig.codes;
 const refusals = responsesConfig.codes.refusals;
-const results = executionConfig.results;
-const references = executionConfig.references;
-const args = executionConfig.arguments;
+const results = executorConfig.results;
+const references = executorConfig.references;
+const args = executorConfig.arguments;
 const handlePattern = pattern(shared.patterns.sha256_hex);
 
 type Document = Readonly<Record<string, unknown>>;

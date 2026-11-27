@@ -3,7 +3,7 @@ import argumentNames from "../../config/execution/arguments.json" with { type: "
 import codes from "../../config/execution/codes.json" with { type: "json" };
 import downloads from "../../config/execution/downloads.json" with { type: "json" };
 import invoke from "../../config/execution/invoke.json" with { type: "json" };
-import references from "../../config/execution/references.json" with { type: "json" };
+import references from "../../config/execution/executor/references.json" with { type: "json" };
 import files from "../../config/execution/files.json" with { type: "json" };
 import form from "../../config/execution/form.json" with { type: "json" };
 import projection from "../../config/execution/projection.json" with { type: "json" };

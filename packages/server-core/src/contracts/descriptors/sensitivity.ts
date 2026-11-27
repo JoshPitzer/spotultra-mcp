@@ -1,11 +1,11 @@
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { descriptorsConfig } from "./config.js";
 import type { ContractSide, CredentialSensitivity } from "../model/types.js";
 import { CLOSED_KEYS, KEYS, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonObject, optionalString, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 
-const SENSITIVITY = contractsConfig.grammar.sensitivity;
+const SENSITIVITY = descriptorsConfig.grammar.sensitivity;
 
 export function loadSensitivity(
   obj: object,

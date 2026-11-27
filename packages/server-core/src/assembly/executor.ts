@@ -1,8 +1,8 @@
 import { retiredError } from "../catalog/retired.js";
-import { createOperationExecutor, executorSettings } from "../execution/index.js";
-import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput } from "../ports/index.js";
+import { createOperationExecutor as assembleExecutor, executorSettings } from "../execution/index.js";
+import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver } from "../ports/index.js";
 import { shared } from "../shared/config.js";
-import { isLoaded, KEYS, refusedValues } from "../sources/index.js";
+import { isLoaded, KEYS, refusedValues, requestMember } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
 import type { OperationSpool } from "../ports/index.js";
@@ -22,7 +22,11 @@ export interface CorpusExecutorInput {
 
 const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = assemblyConfig.wire_policies.operations;
 
-export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor {
+export function createOperationExecutor(input: OperationExecutorInput): OperationExecutor & OperationFormResolver {
+  return assembleExecutor(input, requestMember);
+}
+
+export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor & OperationFormResolver {
   const { catalog, sources } = input.corpus;
   return createOperationExecutor({
     ...executorSettings,

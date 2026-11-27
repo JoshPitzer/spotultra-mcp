@@ -1,14 +1,13 @@
+import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
 import { ContractViolation, isRawJsonArray, ownEnumerableDataKeys } from "./primitives.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
-import { shared } from "../shared/config.js";
 import { responsesConfig } from "./config.js";
 
 const { codes } = responsesConfig;
 const outcomes = codes.match_outcomes as Readonly<Record<keyof typeof codes.match_outcomes, ProjectionMatchOutcome>>;
 const stops = codes.stop_reasons as Readonly<Record<keyof typeof codes.stop_reasons, ProjectionMatchStopReason>>;
-const memberTypes = shared.contract.member_types;
 
 export function matchMetadata(
   matchOutcome: ProjectionMatchOutcome,
@@ -93,11 +92,7 @@ export function rawScalarForMatch(
     return { kind: "inactive" };
   }
   const value = found.value;
-  const typeMatches = match.leafType === memberTypes.string ? typeof value === "string"
-    : match.leafType === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
-    : match.leafType === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
-    : typeof value === "boolean";
-  if (!typeMatches || match.enumValues !== undefined && !match.enumValues.some((candidate) => candidate === value)) {throw new ContractViolation();}
+  if (!scalarMatches(match.leafType, value) || match.enumValues !== undefined && !match.enumValues.some((candidate) => candidate === value)) {throw new ContractViolation();}
   return { kind: "value", value: value as string | number | boolean };
 }
 

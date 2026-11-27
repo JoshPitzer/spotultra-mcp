@@ -1,5 +1,5 @@
 import { shared } from "../../shared/config.js";
-import { contractsConfig } from "../config.js";
+import { loaderConfig } from "./config.js";
 import { loadConcurrency } from "../controls/concurrency.js";
 import { compileRequestCredentialPaths, compileSqlTokenFields, sqlTokenPaths, validateCredentialControls } from "../controls/credentials.js";
 import { loadDiscriminators, loadMemberGroups, loadRequiredWrappers, validateSchema3RequestControls } from "../controls/discriminators.js";
@@ -19,7 +19,7 @@ import { validateOperationPath } from "../validation/names.js";
 import { bounds } from "../validation/options.js";
 
 const METHODS: ReadonlySet<string> = new Set(Object.values(shared.http.methods));
-const { lifecycle_kinds: LIFECYCLE, read_effect: READ_EFFECT } = contractsConfig.grammar;
+const { lifecycle_kinds: LIFECYCLE, read_effect: READ_EFFECT } = loaderConfig.grammar;
 const RESERVED_HEADER_PARAMETERS: ReadonlySet<string> = new Set([shared.http.headers.authorization, shared.http.headers.content_type]);
 
 export function loadOperationContractUnsafe(input: unknown): LoadedOperationContract {

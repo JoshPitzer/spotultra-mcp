@@ -1,0 +1,73 @@
+import { KEYS, interleave, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { listLabel, valueKinds, type PlanStep, type Question } from "../planning/index.js";
+import { planningConfig } from "../planning/config.js";
+import { listScopes } from "./codes.js";
+import { runsConfig } from "./config.js";
+import { kinComplete, shownRecords } from "./match.js";
+import type { ListRead, ProbeRead } from "./types.js";
+
+const { limits, texts } = runsConfig;
+
+export function kinSummary(read: ListRead): string {
+  return (read.in_kind ?? []).map((report) => interleave(texts.in_kind_summary, [report.operation, String(report.added), String(report.failures.length), String(report.skipped)]) + (report.incomplete ? texts.in_kind_incomplete : "")).join("");
+}
+
+export function statusText(read: ProbeRead): string {
+  return read.http_status === undefined ? read.status : interleave(texts.http_status, [String(read.http_status)]);
+}
+
+export function probeText(read: ProbeRead): string {
+  return interleave(texts.probe_status, [read.operation, statusText(read)]);
+}
+
+function unlistedSentence(step: PlanStep, spec: { readonly id?: string }, hasReader: boolean, unconfirmed?: readonly ProbeRead[]): string {
+  if (unconfirmed !== undefined) return interleave(texts.id_not_confirmed, [unconfirmed.map((entry) => probeText(entry)).join(texts.list_separator)]);
+  if (spec.id !== undefined) return step.if_unlisted !== undefined ? texts.no_read_by_id : "";
+  return hasReader ? texts.by_id_only : "";
+}
+
+interface MatchFacts {
+  readonly step: PlanStep;
+  readonly source: IdentitySource;
+  readonly read: ListRead;
+  readonly spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string };
+  readonly shown: readonly { readonly record: unknown; readonly name: string; readonly id: JsonValue; readonly token: string }[];
+  readonly unconfirmed: readonly ProbeRead[] | undefined;
+  readonly everything: boolean;
+  readonly hasReader: boolean;
+  readonly candidateCount: number;
+  readonly offeredCount: number;
+  readonly unreturned: readonly string[];
+  readonly needing: PlanStep | undefined;
+}
+
+export function matchQuestion({ step, source, read, spec, shown, unconfirmed, everything, hasReader, candidateCount, offeredCount, unreturned, needing }: MatchFacts): Question {
+  const label = listLabel(source);
+  const given = spec.match === undefined ? interleave(texts.match_id, [JSON.stringify(spec.id ?? null)])
+    : Object.entries(spec.match).map(([member, value]) => interleave(texts.match_pair, [shortMember(source[KEYS.records], member), JSON.stringify(value)])).join(texts.match_joiner);
+  const qualification = (read.first_page_only ? texts.first_page_only : "") + (source[KEYS.scope] === listScopes.caller && candidateCount === 0 ? texts.caller_scope : "")
+    + (candidateCount === 0 ? unlistedSentence(step, spec, hasReader, unconfirmed) : "");
+  const used = Object.keys(spec.match ?? {});
+  const shows = shownRecords(step.list, source, shown.map((candidate) => candidate.record), shown.map((candidate) => candidate.name), used);
+  const unlisted = offeredCount > limits.max_candidates || candidateCount === 0 && !everything && read.records.length > 0;
+  const listed = shown.map(({ token, name, id }, index) => ({
+    token, name, id,
+    ...(Object.keys(shows[index]!.show).length ? { show: shows[index]!.show } : {}),
+    ...(shows[index]!.naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], shows[index]!.naming.member) } : {}),
+  }));
+  const ref = step.serves ?? step.key;
+  const more = candidateCount > listed.length ? interleave(texts.candidates_cut, [String(candidateCount), String(listed.length)])
+    : unlisted ? interleave(texts.not_listed, [String(read.records.length)]) : everything && listed.length ? texts.all_listed : "";
+  const client = candidateCount > listed.length ? texts.candidates_cut_client : unlisted ? texts.not_listed_client : undefined;
+  const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
+  const ask = interleave(candidateCount === 0 ? texts.zero_match : candidateCount === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (kinComplete(read) ? "" : kinSummary(read));
+  const why = needing === undefined ? interleave(texts.why_step, [step.key]) : interleave(planningConfig.texts.why_goal, [needing.operation, needing.name]);
+  return {
+    ref, kind: valueKinds.identity, ask, why,
+    answer_forms: { token: listed.length > 0, match: source[KEYS.match_on].filter((member) => !unreturned.includes(member)).map((member) => shortMember(source[KEYS.records], member)) },
+    facts: {
+      records_read: read.records.length, list_complete: read.complete, ...(unreturned.length ? { not_returned: unreturned.map((member) => shortMember(source[KEYS.records], member)) } : {}), ...(client === undefined ? {} : { for_client: client, read: { step: step.key } }), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read) }),
+      ...(listed.length ? { candidates: listed as unknown as JsonValue, candidate_count: offeredCount, candidates_cut_short: offeredCount > listed.length, candidates_are: everything ? texts.candidates_all : texts.candidates_matching } : {}),
+    },
+  };
+}
