@@ -107,6 +107,7 @@ export interface LifecycleResult {
   readonly truncated?: boolean;
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
+  readonly lost_tracking?: ReconciliationTracking;
   readonly next_read?: NextRead;
   readonly next_request?: NextRead;
   readonly failed_page?: FailedRequest;
@@ -130,6 +131,7 @@ export interface ReconciliationInput extends LifecycleInput {
   readonly compose: LinkedComposer;
   readonly defer_polling?: boolean;
   readonly single_poll?: boolean;
+  readonly follow_itself?: boolean;
   readonly resume?: ReconciliationTracking;
   readonly retry_after_header: string;
 }

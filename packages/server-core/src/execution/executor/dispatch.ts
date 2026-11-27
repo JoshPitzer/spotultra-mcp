@@ -17,6 +17,7 @@ export interface Continuation {
   readonly operation_id?: string;
   readonly resume?: ReconciliationTracking;
   readonly once?: boolean;
+  readonly follow?: boolean;
 }
 
 function lane(operation: ResolvedOperation): "delegated" | "application" {
@@ -35,7 +36,7 @@ async function report(parts: ExecutorParts, plan: SendPlan, status: number, resu
   }
 }
 
-export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, defer: boolean, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, wait: unknown, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
   const operation = ticket.operation;
   const dispatch = createOperationTransport(parts.input, context, lane(operation), observation, operation.entry.effect === catalogConfig.effects.write);
   const values = ticket.request.bound_values;
@@ -45,7 +46,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
   const pager = createPager(parts, ticket, signal);
-  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
+  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer: wait === false, follow: wait === true, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
   const plan: SendPlan = precondition === undefined ? ticket : { ...ticket, precondition };
   return report(parts, plan, contractStatus(operation, response.status), result, context, observation, false, signal, pager.files);
 }
