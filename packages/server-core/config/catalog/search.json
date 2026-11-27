@@ -77,7 +77,8 @@
     },
     "own_path": "$1$2",
     "own_scope_phrases": [
-      "my workspace"
+      "my workspace",
+      "personal workspace"
     ]
   },
   "texts": {

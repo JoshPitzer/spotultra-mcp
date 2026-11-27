@@ -152,6 +152,18 @@ test("of an operation and its workspace-scoped twin, found by the same method an
   assert.deepEqual((await twinIds("data sources of my paginated report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
 });
 
+test("each phrase that names the My workspace scope puts the My workspace twin first, in any casing or hyphenation, and the words my, personal or own without the workspace do not", async () => {
+  const own = ["power-bi/1", "power-bi/2"];
+  const scoped = ["power-bi/2", "power-bi/1"];
+  for (const phrase of ["my workspace", "My Workspace", "MY-WORKSPACE", "my-workspace", "personal workspace", "Personal Workspace", "personal-workspace", "my personal workspace"]) {
+    assert.deepEqual((await twinIds(`data sources of a paginated report in ${phrase}`)).slice(0, 2), own, phrase);
+    assert.deepEqual((await twinIds(`${phrase} paginated report data sources`)).slice(0, 2), own, phrase);
+  }
+  for (const query of ["data sources of a paginated report", "data sources of a personal paginated report", "data sources of a paginated report I own", "data sources of my own paginated report", "data sources of a paginated report in a workspace", "data sources of a paginated report in the Finance workspace"]) {
+    assert.deepEqual((await twinIds(query)).slice(0, 2), scoped, query);
+  }
+});
+
 test("operations that only resemble twins keep their order: another prefix before the workspace segment, and another method", async () => {
   assert.deepEqual(await twinIds("datasets"), ["power-bi/3", "power-bi/4"]);
   assert.deepEqual(await twinIds("dashboards"), ["power-bi/5", "power-bi/6"]);
@@ -163,6 +175,9 @@ test("across the real corpus, a paginated report's data sources are found at the
   assert.equal(await first("Which data sources does this paginated report in my workspace use?"), "power-bi/283");
   assert.equal(await first("refresh a dataset now"), "power-bi/184");
   assert.equal(await first("refresh a dataset in my workspace now"), "power-bi/111");
+  assert.equal(await first("Which data sources does this paginated report in my personal workspace use?"), "power-bi/283");
+  assert.equal(await first("refresh a dataset in the personal workspace now"), "power-bi/111");
+  assert.equal(await first("refresh my dataset now"), "power-bi/184");
 });
 
 test("when no operation holds every word the reply names the word held by the fewest of the operations shown", async () => {
