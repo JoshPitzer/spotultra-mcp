@@ -28,33 +28,71 @@ function segmentsOf(path: string): readonly string[] {
   return path.split(pointer.separator).slice(1).map(unescaped);
 }
 
+function anchored(node: unknown, name: string): JsonObject | undefined {
+  if (Array.isArray(node)) return node.map((entry) => anchored(entry, name)).find(isObject);
+  if (!isObject(node)) return undefined;
+  if (node.$anchor === name) return node as JsonObject;
+  return Object.values(node).map((entry) => anchored(entry, name)).find(isObject);
+}
+
+function pointed(root: JsonObject, reference: string): unknown {
+  const { root: whole, pointer_prefix: prefix } = settings.local_reference;
+  if (!reference.startsWith(whole)) return undefined;
+  if (reference !== whole && !reference.startsWith(prefix)) return anchored(root, reference.slice(whole.length));
+  const step = (at: unknown, segment: string): unknown => (isObject(at) || Array.isArray(at)) && Object.hasOwn(at, segment) ? (at as Record<string, unknown>)[segment] : undefined;
+  return segmentsOf(reference.slice(whole.length)).reduce<unknown>(step, root);
+}
+
 function resolved(root: JsonObject, node: unknown): JsonObject | undefined {
   let current = node;
   const seen = new Set<string>();
-  while (isObject(current) && typeof current.$ref === "string" && current.$ref.startsWith(settings.local_reference.prefix) && !seen.has(current.$ref)) {
+  while (isObject(current) && typeof current.$ref === "string" && !seen.has(current.$ref)) {
     seen.add(current.$ref);
-    current = segmentsOf(current.$ref.slice(settings.local_reference.prefix.length)).reduce<unknown>((at, segment) => isObject(at) || Array.isArray(at) ? (at as Record<string, unknown>)[segment] : undefined, root);
+    current = pointed(root, current.$ref);
   }
   return isObject(current) ? current as JsonObject : undefined;
 }
 
-function declaredNames(root: JsonObject, schema: JsonObject | undefined): string[] {
-  const node = resolved(root, schema);
-  return node !== undefined && isObject(node.properties) ? Object.keys(node.properties) : [];
+function variants(root: JsonObject, schema: unknown): readonly JsonObject[] {
+  const found: JsonObject[] = [];
+  const visit = (node: unknown): void => {
+    const current = resolved(root, node);
+    if (current === undefined || found.includes(current)) return;
+    found.push(current);
+    for (const keyword of settings.composition_keywords) {
+      const part = current[keyword];
+      if (Array.isArray(part)) part.forEach(visit);
+      else visit(part);
+    }
+  };
+  visit(schema);
+  return found;
+}
+
+function own(container: unknown, name: string): unknown {
+  return isObject(container) && Object.hasOwn(container, name) ? container[name] : undefined;
+}
+
+function declaredNames(root: JsonObject, schema: unknown): string[] {
+  const names = variants(root, schema).flatMap((node) => [
+    ...(isObject(node.properties) ? Object.keys(node.properties) : []),
+    ...(Array.isArray(node.required) ? node.required.filter((name): name is string => typeof name === "string") : []),
+  ]);
+  return [...new Set(names)];
 }
 
 function child(root: JsonObject, schema: JsonObject | undefined, data: unknown, segment: string): { readonly schema: JsonObject | undefined; readonly declared: boolean } {
-  const node = resolved(root, schema);
+  const nodes = variants(root, schema);
   if (Array.isArray(data)) {
     const index = Number(segment);
-    const positional = Array.isArray(node?.prefixItems) ? node.prefixItems[index] : Array.isArray(node?.items) ? node.items[index] : undefined;
-    return { schema: resolved(root, positional ?? (isObject(node?.items) ? node.items : undefined)), declared: true };
+    const positional = nodes.map((node) => Array.isArray(node.prefixItems) ? node.prefixItems[index] : Array.isArray(node.items) ? node.items[index] : undefined).find(isObject);
+    return { schema: resolved(root, positional ?? nodes.map((node) => node.items).find(isObject)), declared: true };
   }
-  if (node !== undefined && isObject(node.properties) && Object.hasOwn(node.properties, segment)) return { schema: resolved(root, node.properties[segment]), declared: true };
-  const patterned = node !== undefined && isObject(node.patternProperties)
-    ? Object.entries(node.patternProperties).find(([source]) => new RegExp(source, settings.pattern_flags).test(segment))?.[1]
-    : undefined;
-  return { schema: resolved(root, patterned ?? (isObject(node?.additionalProperties) ? node.additionalProperties : undefined)), declared: false };
+  const property = nodes.map((node) => own(node.properties, segment)).find(isObject);
+  const patterned = nodes.flatMap((node) => isObject(node.patternProperties) ? Object.entries(node.patternProperties) : [])
+    .find(([source]) => new RegExp(source, settings.pattern_flags).test(segment))?.[1];
+  const additional = nodes.map((node) => node.additionalProperties).find(isObject);
+  return { schema: resolved(root, property ?? patterned ?? additional), declared: declaredNames(root, schema).includes(segment) };
 }
 
 function locate(root: JsonObject, input: JsonObject, instancePath: string): Located {
@@ -107,20 +145,29 @@ function violation(error: ErrorObject, errors: readonly ErrorObject[], root: Jso
   }
   const parent = resolved(root, error.parentSchema);
   const accepts = member === undefined
-    ? located.schema
-    : resolved(root, isObject(parent?.properties) ? parent.properties[member] : undefined) ?? child(root, located.schema, located.data, member).schema;
+    ? located.path === "" ? undefined : parent
+    : resolved(root, own(parent?.properties, member)) ?? child(root, located.schema, located.data, member).schema;
   return {
     ...base,
     constraint: error.schema as JsonValue,
     ...(accepts === undefined || accepts === root ? {} : { accepts }),
-    ...(withheld.length ? { note: withheld[0]!, members: declaredNames(root, parent ?? located.schema) } : {}),
+    ...(withheld.length ? { note: withheld[0]!, members: declaredNames(root, located.schema) } : {}),
   };
 }
 
 function violations(errors: readonly ErrorObject[], root: JsonObject, input: JsonObject): JsonObject {
   const top = errors.filter((error) => !errors.some((owner) => within(error, owner)));
-  const shown = top.slice(0, settings.max_violations).map((error) => violation(error, errors, root, input));
-  return { violations: shown, ...(top.length > shown.length ? { violations_omitted: top.length - shown.length } : {}) };
+  const merged = new Map<string, { readonly violation: JsonObject; count: number }>();
+  for (const error of top) {
+    const entry = violation(error, errors, root, input);
+    const key = JSON.stringify(entry);
+    const known = merged.get(key);
+    if (known === undefined) merged.set(key, { violation: entry, count: 1 });
+    else known.count += 1;
+  }
+  const distinct = [...merged.values()].map(({ violation: entry, count }) => count > 1 ? { ...entry, occurrences: count } : entry);
+  const shown = distinct.slice(0, settings.max_violations);
+  return { violations: shown, ...(distinct.length > shown.length ? { violations_omitted: distinct.length - shown.length } : {}) };
 }
 
 export function argumentDiagnostics(tool: string, root: JsonObject, input: JsonObject, errors: readonly ErrorObject[]): JsonObject {

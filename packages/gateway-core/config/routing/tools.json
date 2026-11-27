@@ -24,6 +24,15 @@
       "oneOf",
       "anyOf"
     ],
+    "composition_keywords": [
+      "allOf",
+      "anyOf",
+      "oneOf",
+      "not",
+      "if",
+      "then",
+      "else"
+    ],
     "passing_parameter": "passingSchemas",
     "member_parameters": [
       "missingProperty"
@@ -31,8 +40,7 @@
     "supplied_parameters": {
       "additionalProperty": "undeclared",
       "unevaluatedProperty": "undeclared",
-      "propertyName": "name_rule",
-      "tagValue": "tag"
+      "propertyName": "name_rule"
     },
     "pointer": {
       "separator": "/",
@@ -48,7 +56,8 @@
       ]
     },
     "local_reference": {
-      "prefix": "#"
+      "root": "#",
+      "pointer_prefix": "#/"
     },
     "pattern_flags": "u",
     "undeclared_segment": "*",
@@ -58,8 +67,7 @@
       "several": "The supplied members match more than one accepted form. Keep the members of one form only.",
       "undeclared": "A member the schema does not declare here was supplied; its name is not repeated. members lists the names the schema declares here.",
       "undeclared_path": "A * in path stands for a member name the schema does not declare; supplied names are never repeated.",
-      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here.",
-      "tag": "A supplied value that selects the form is not one the schema accepts; the value is not repeated."
+      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here."
     }
   }
 }

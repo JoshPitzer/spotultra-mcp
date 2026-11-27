@@ -178,3 +178,84 @@ test("a send form with an undeclared member counts it without naming it", async 
   free(reply, secretName, "sk_live");
   assert.equal(calls.length, 0);
 });
+
+const hidden = "zk_live_51Hc9QzSyntheticHiddenName";
+const loose = { "^z": { type: "integer" } };
+const formsTool = {
+  name: "synthetic_forms",
+  inputSchema: {
+    type: "object",
+    properties: {
+      one: { type: "object", patternProperties: loose, oneOf: [{ properties: { a: { type: "string" } }, required: ["a"] }, { properties: { b: { type: "integer" } }, required: ["b"] }] },
+      any: { type: "object", patternProperties: loose, anyOf: [{ properties: { c: { type: "string" } } }] },
+      all: { type: "object", patternProperties: loose, allOf: [{ properties: { d: { type: "integer" } } }] },
+      cond: { type: "object", patternProperties: loose, if: { properties: { mode: { const: "x" } }, required: ["mode"] }, then: { properties: { e: { type: "integer" } } }, else: { properties: { f: { type: "integer" } } } },
+      ref: { $ref: "#/$defs/thing" },
+      anchor: { $ref: "#it" },
+      list: { type: "array", items: { type: "object", patternProperties: loose, allOf: [{ properties: { g: { type: "integer" } } }] } },
+      size: { type: "string" },
+    },
+    $defs: {
+      thing: { type: "object", patternProperties: loose, properties: { h: { type: "integer" } } },
+      anchored: { $anchor: "it", type: "object", properties: { size: { type: "integer" } } },
+    },
+  },
+};
+
+function flat(violations) {
+  return violations.flatMap((entry) => [entry, ...(entry.alternatives ?? []).flatMap((form) => flat(form.violations))]);
+}
+
+test("names the schema declares inside oneOf, anyOf, allOf, if/then/else, $ref targets and array items are named, and undeclared names beside them are not", async (t) => {
+  const { send, calls } = await publicGateway(t, [formsTool], formsTool.name);
+  const cases = [
+    [{ one: { a: 5, [hidden]: "s" } }, "/one/a", "/one/*"],
+    [{ any: { c: 5, [hidden]: "s" } }, "/any/c", "/any/*"],
+    [{ all: { d: "x", [hidden]: "s" } }, "/all/d", "/all/*"],
+    [{ cond: { mode: "x", e: "no", [hidden]: "s" } }, "/cond/e", "/cond/*"],
+    [{ cond: { mode: "y", f: "no", [hidden]: "s" } }, "/cond/f", "/cond/*"],
+    [{ ref: { h: "no", [hidden]: "s" } }, "/ref/h", "/ref/*"],
+    [{ list: [{ g: "no", [hidden]: "s" }] }, "/list/0/g", "/list/0/*"],
+  ];
+  for (const [args, declared, undeclared] of cases) {
+    const reply = await send(args);
+    const all = flat(rejected(reply, formsTool.name));
+    const named = all.find((entry) => entry.path === declared && entry.rule === "type");
+    assert.ok(named, JSON.stringify([declared, all.map((entry) => entry.path)]));
+    assert.equal(Object.hasOwn(named, "path_note"), false);
+    assert.equal(named.accepts.type, named.constraint);
+    const masked = all.find((entry) => entry.path === undeclared);
+    assert.ok(masked, JSON.stringify([undeclared, all.map((entry) => entry.path)]));
+    assert.deepEqual(masked.accepts, { type: "integer" });
+    free(reply, hidden, "zk_live");
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a $ref to an anchor is followed, so its members are named with the anchored schema", async (t) => {
+  const { send } = await publicGateway(t, [formsTool], formsTool.name);
+  const [entry] = rejected(await send({ anchor: { size: "x" } }), formsTool.name);
+  assert.deepEqual([entry.path, entry.rule, entry.accepts], ["/anchor/size", "type", { type: "integer" }]);
+});
+
+test("identical violations for many undeclared members are merged into one with a count", async (t) => {
+  const { send } = await publicGateway(t, [mapTool], mapTool.name);
+  const reply = await send(Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`${secretName}${index}`, 1])));
+  const violations = rejected(reply, mapTool.name);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].occurrences, 30);
+  assert.equal(Object.hasOwn(reply.body.error.details, "violations_omitted"), false);
+  free(reply, secretName, "sk_live");
+});
+
+test("operation_plan names a set's declared member inside its oneOf forms and masks the answer key the caller chose", async (t) => {
+  const { send, calls } = await publicGateway(t, undefined, "operation_plan");
+  const reply = await send({ goal: { operations: ["fabric/679"], need: { said: "update" } }, answers: { [hidden]: { set: { folder: 5 } } } });
+  const all = flat(rejected(reply, "operation_plan"));
+  const folder = all.find((entry) => entry.path === "/answers/*/set/folder");
+  assert.ok(folder, JSON.stringify(all.map((entry) => [entry.path, entry.rule])));
+  assert.equal(folder.rule, "type");
+  assert.equal(folder.accepts.type, "string");
+  free(reply, hidden, "zk_live");
+  assert.equal(calls.length, 0);
+});
