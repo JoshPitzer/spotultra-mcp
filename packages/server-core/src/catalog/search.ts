@@ -38,7 +38,13 @@ function words(value: string): string[] {
 }
 
 const scopedPath = pattern(search.twins.scoped_path);
-const ownScopePhrases = search.twins.own_scope_phrases.map(words);
+const ownScopePhrases = search.twins.own_scope_phrases.map((phrase) => ({ words: words(phrase), fused: stem(spoken(phrase).reduce((whole, part) => whole + part)) }));
+
+function namesOwnScope(said: readonly string[]): boolean {
+  const sequence = said.map(stem);
+  return ownScopePhrases.some((phrase) => sequence.includes(phrase.fused)
+    || sequence.some((_, start) => phrase.words.every((word, offset) => sequence[start + offset] === word)));
+}
 
 interface Twin {
   readonly scoped: string;
@@ -212,7 +218,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
       const two = ranks.get(right.id)!;
       return Number(two.share === 1) - Number(one.share === 1) || two.score - one.score || two.share - one.share || two.focus - one.focus || one.index - two.index;
     });
-    const placed = twinsInOrder(ordered, twins, ownScopePhrases.some((phrase) => phrase.every((word) => stems.includes(word))));
+    const placed = twinsInOrder(ordered, twins, namesOwnScope(said));
     const matched = [...placed.filter((entry) => entry.retired === undefined), ...placed.filter((entry) => entry.retired !== undefined)];
     const page = matched.slice(offset, offset + limit);
     const items = page.map(catalogSummary);

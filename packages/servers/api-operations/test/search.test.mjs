@@ -148,18 +148,20 @@ test("of an operation and its workspace-scoped twin, found by the same method an
   assert.deepEqual((await twinIds("data sources of a paginated report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
   assert.deepEqual((await twinIds("sources behind this report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
   assert.deepEqual((await twinIds("data sources of a paginated report in my workspace")).slice(0, 2), ["power-bi/1", "power-bi/2"]);
-  assert.deepEqual((await twinIds("data sources of a paginated report in a workspace of my team")).slice(0, 2), ["power-bi/1", "power-bi/2"]);
   assert.deepEqual((await twinIds("data sources of my paginated report")).slice(0, 2), ["power-bi/2", "power-bi/1"]);
 });
 
 test("each phrase that names the My workspace scope puts the My workspace twin first, in any casing or hyphenation, and the words my, personal or own without the workspace do not", async () => {
   const own = ["power-bi/1", "power-bi/2"];
   const scoped = ["power-bi/2", "power-bi/1"];
-  for (const phrase of ["my workspace", "My Workspace", "MY-WORKSPACE", "my-workspace", "personal workspace", "Personal Workspace", "personal-workspace", "my personal workspace"]) {
+  for (const phrase of ["my workspace", "My Workspace", "MY-WORKSPACE", "my-workspace", "my  workspace", "MyWorkspace", "myworkspace", "my workspaces", "personal workspace", "Personal Workspace", "personal-workspace", "PersonalWorkspace", "personalworkspace", "my personal workspace"]) {
     assert.deepEqual((await twinIds(`data sources of a paginated report in ${phrase}`)).slice(0, 2), own, phrase);
     assert.deepEqual((await twinIds(`${phrase} paginated report data sources`)).slice(0, 2), own, phrase);
   }
-  for (const query of ["data sources of a paginated report", "data sources of a personal paginated report", "data sources of a paginated report I own", "data sources of my own paginated report", "data sources of a paginated report in a workspace", "data sources of a paginated report in the Finance workspace"]) {
+  for (const query of ["data sources of a paginated report", "data sources of a personal paginated report", "data sources of a paginated report I own", "data sources of my own paginated report", "data sources of a paginated report in a workspace", "data sources of a paginated report in the Finance workspace",
+    "data sources of my paginated report in the Finance workspace", "which of my paginated report data sources are in the Finance workspace", "data sources of a paginated report in a workspace of my team",
+    "data sources of a paginated report in workspace My Team", "data sources of a paginated report in the workspace named Personal Finance", "data sources of a personal paginated report in the Finance workspace",
+    "data sources of a paginated report in the workspace my colleague owns", "my data sources of a paginated report in a personal sales workspace", "data sources of a paginated report in my team workspace"]) {
     assert.deepEqual((await twinIds(query)).slice(0, 2), scoped, query);
   }
 });
@@ -178,6 +180,14 @@ test("across the real corpus, a paginated report's data sources are found at the
   assert.equal(await first("Which data sources does this paginated report in my personal workspace use?"), "power-bi/283");
   assert.equal(await first("refresh a dataset in the personal workspace now"), "power-bi/111");
   assert.equal(await first("refresh my dataset now"), "power-bi/184");
+  assert.equal(await first("refresh my dataset in the Finance workspace"), "power-bi/184");
+  assert.equal(await first("rebind my report to a dataset in the Finance workspace"), "power-bi/209");
+  assert.equal(await first("list dashboards in the workspace named Personal Finance"), "power-bi/140");
+  assert.equal(await first("which data sources does my paginated report in the Finance workspace use"), "power-bi/211");
+  const listed = (await operationHandlers.operation_search(api, { query: "list my reports in the Sales workspace" })).items.map((item) => item.id);
+  assert.ok(listed.indexOf("power-bi/198") < listed.indexOf("power-bi/273"), listed.join(" "));
+  const fused = (await operationHandlers.operation_search(api, { query: "list reports in myworkspace" })).items.map((item) => item.id);
+  assert.ok(fused.includes("power-bi/273") && fused.indexOf("power-bi/273") < fused.indexOf("power-bi/198"), fused.join(" "));
 });
 
 test("when no operation holds every word the reply names the word held by the fewest of the operations shown", async () => {
