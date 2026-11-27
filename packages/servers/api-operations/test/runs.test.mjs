@@ -610,6 +610,7 @@ test("an accepted producer run on its own ends completed with the write stated a
   assert.equal(stopped.outcome.outcomes.g1, "accepted");
   assert.match(stopped.outcome.notes[0], /cannot see when it finishes/u);
   assert.equal(stopped.follow_ups[0].result_operation, "power-bi/34");
+  assert.match(stopped.follow_ups[0].instruction, /each record's own result_read.* is on the step's page/u);
   assert.ok(typeof stopped.outcome.handle_tokens["power-bi/34/path_parameters:exportId"] === "string");
 });
 

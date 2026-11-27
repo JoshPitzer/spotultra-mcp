@@ -4,7 +4,7 @@ import { lifecycleConfig } from "./config.js";
 import type { FabricLroPolicy, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
 import { active, cleanHttps, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath } from "./support.js";
 
-const { errors, fabric, stopReasons } = lifecycleConfig;
+const { errors, fabric, stopReasons, timing } = lifecycleConfig;
 
 export interface FabricLroInput extends LifecycleInput {
   readonly policy: FabricLroPolicy;
@@ -81,6 +81,7 @@ export async function pollFabricOperation(input: FabricLroInput): Promise<Lifecy
   if (input.defer_polling === true) return result(outcomes.in_progress, stopReasons.accepted_deferred, false, false);
   const once = input.single_poll === true;
   for (;;) {
+    if (polls >= timing.max_polls_per_wait) return result(outcomes.in_progress, stopReasons.poll_limit, false, false);
     let url: string;
     try {
       if (!once) await pause(delayMs, input);

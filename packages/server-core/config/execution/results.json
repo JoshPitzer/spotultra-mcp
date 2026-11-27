@@ -22,7 +22,8 @@
     "input": "input",
     "expects": "expects",
     "instruction": "instruction",
-    "text": "The work is not finished. Its state is read with this operation and input, which hold the identifiers the service returned. Send the resume token to make that read; nothing else is sent. Where expects is given, the read counts only while it still returns that value."
+    "text": "The work is not finished. Its state is read with this operation and input, which hold the identifiers the service returned. Send the resume token to make that read; nothing else is sent. Where expects is given, the read counts only while it still returns that value.",
+    "lost_text": "The read no longer returns the value in expects, so its state cannot be attributed to this request: the work may still be running, have finished, or have been replaced by a later one. No resume token is issued and nothing more was sent. To find out, make this read yourself and judge its answer; never send the request again to learn its outcome."
   },
   "next_request": {
     "member": "next_request",

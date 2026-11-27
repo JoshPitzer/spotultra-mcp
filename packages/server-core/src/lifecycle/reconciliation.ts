@@ -1,6 +1,4 @@
 import { contractsConfig } from "../contracts/config.js";
-
-const contracted = contractsConfig.grammar.location_target_origins.contracted;
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
@@ -9,7 +7,8 @@ import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, out
 import { composeLocation, followsItself, linkedValues, readMethod, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
-const { errors, stopReasons } = lifecycleConfig;
+const { errors, stopReasons, timing } = lifecycleConfig;
+const contracted = contractsConfig.grammar.location_target_origins.contracted;
 
 type ReadDefinition = ReconciliationRead | ReconciliationReadCandidate;
 
@@ -133,10 +132,12 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     ...extra,
   });
   if (input.defer_polling === true) return pending(stopReasons.accepted_deferred);
-  const once = input.single_poll === true;
   const itself = selected.operation.contract.plane === input.contract.plane && selected.operation.contract.spotultraId === input.contract.spotultraId;
+  const once = input.single_poll === true || (itself && input.follow_itself !== true);
+  if (itself && once && input.resume === undefined) return pending(stopReasons.checked_once);
   let wait = !once && (input.resume !== undefined || definition.target !== undefined || itself);
   for (;;) {
+    if (polls >= timing.max_polls_per_wait) return pending(stopReasons.poll_limit);
     try {
       if (wait) await pause(delayMs, input);
       active(input.signal);
@@ -157,7 +158,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
     if (variant.lifecycle.kind !== lifecycleKinds.terminal) return pending(stopReasons.poll_response_invalid);
     if (match !== undefined) {
       const seen = returned(response, match.to);
-      if (!seen.present || !sameJson(seen.value, identity)) return untrackable(stopReasons.tracked_identity_changed);
+      if (!seen.present || !sameJson(seen.value, identity)) return { ...untrackable(stopReasons.tracked_identity_changed), lost_tracking: tracking() };
     }
     const state = returned(response, expected.path);
     if (!state.present) return pending(stopReasons.poll_response_invalid);

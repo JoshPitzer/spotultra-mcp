@@ -377,6 +377,10 @@
     ", asking to wait ",
     " ms"
   ],
+  "follow_up_reads": {
+    "member": "instruction",
+    "text": "Once the run has followed this step, each record's own result_read, with the identifiers its job returned, is on the step's page: call operation_run with this run_id and read {\"step\": <this step>}. Call operation_call with each result_read as given there."
+  },
   "list_incomplete_remedy": " This run cannot continue past this stop: narrow the request with a condition the list can filter on, or plan and run it again later.",
   "stop_reasons": {
     "page_refused": "Microsoft refused a later page",
