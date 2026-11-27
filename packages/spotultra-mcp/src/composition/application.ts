@@ -183,7 +183,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { registered: (value) => spool.facts(value) !== undefined, claimed: (value, location) => spool.claimed(value, location), check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, claimed: (value, location) => spool.claimed(value, location), check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;

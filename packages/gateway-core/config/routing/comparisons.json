@@ -5,6 +5,8 @@
   "duplicate": {
     "message": "must NOT have duplicate items (items ## {j} and {i} are identical)",
     "first": "i",
-    "second": "j"
+    "second": "j",
+    "first_mark": "{i}",
+    "second_mark": "{j}"
   }
 }

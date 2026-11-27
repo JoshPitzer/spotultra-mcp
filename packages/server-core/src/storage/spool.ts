@@ -10,13 +10,13 @@ import { refuse } from "./files.js";
 import { createFileReader } from "./local.js";
 
 const { spool: settings, errors } = storageConfig;
-const textEncoding = shared.text.encoding as BufferEncoding;
 
 export function createSpool(root: string | undefined, registry: SpoolRegistry | undefined): OperationSpool | undefined {
   if (root === undefined || registry === undefined) return undefined;
   const files = createFileReader(root);
   const held = join(root, settings.held_directory);
-  const spooled = (value: unknown): value is string => typeof value === "string" && dirname(value) === root && registry.registered(value);
+  const sha256 = (value: string): string | undefined => dirname(value) === root ? registry.sha256(value) : undefined;
+  const spooled = (value: unknown): value is string => typeof value === "string" && sha256(value) !== undefined;
   function text(file: HeldText): string | undefined {
     if (file.bytes > registry!.check_max_bytes || dirname(file.location) !== held) return undefined;
     try {
@@ -37,7 +37,11 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
     return files.find(location);
   }
   async function expand(value: unknown): Promise<unknown> {
-    if (spooled(value)) return readFile(value, textEncoding).catch(() => refuse(errors.spooled_missing));
+    if (spooled(value)) {
+      const bytes = await readFile(value).catch(() => refuse(errors.spooled_missing));
+      if (digestHex(bytes) !== sha256(value)) refuse(errors.spooled_missing);
+      return new TextDecoder(shared.text.decoder_label, { ignoreBOM: true }).decode(bytes);
+    }
     if (Array.isArray(value)) {
       const entries: unknown[] = [];
       for (const entry of value) entries.push(await expand(entry));
@@ -49,7 +53,7 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
     return output;
   }
   return Object.freeze({
-    files, spooled, claim, expand, text,
+    files, spooled, sha256, claim, expand, text,
     async release(location: string): Promise<void> { await rm(location, { force: true }).catch(() => undefined); },
   });
 }

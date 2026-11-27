@@ -13,7 +13,7 @@ export function keyedUniqueItems(validator: Ajv, keyOf: (value: unknown) => stri
       const key = keyOf(data[first]);
       const second = seen.get(key);
       if (second !== undefined) {
-        const error: Partial<ErrorObject> = { keyword: unique, message: duplicate.message.replace(`{${duplicate.second}}`, String(second)).replace(`{${duplicate.first}}`, String(first)), params: { [duplicate.first]: first, [duplicate.second]: second } };
+        const error: Partial<ErrorObject> = { keyword: unique, message: duplicate.message.replace(duplicate.second_mark, String(second)).replace(duplicate.first_mark, String(first)), params: { [duplicate.first]: first, [duplicate.second]: second } };
         validate.errors = [error];
         return false;
       }

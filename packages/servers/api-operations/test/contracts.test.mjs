@@ -235,13 +235,13 @@ test("a member group is decided on a body whose members were spooled, by their p
   await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
   const spool = await mkdtemp(join(tmpdir(), "contract-spool-"));
   t.after(() => rm(spool, { recursive: true, force: true }));
-  const registered = new Set();
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, spool_root: spool, spool_registry: { registered: (value) => registered.has(value), check_max_bytes: 1048576 }, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => { throw new Error("no network in this test"); } });
+  const registered = new Map();
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, spool_root: spool, spool_registry: { sha256: (value) => registered.get(value), claimed: () => true, check_max_bytes: 1048576 }, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => { throw new Error("no network in this test"); } });
   t.after(() => runtime.close());
   const spooled = async (text) => {
     const path = join(spool, String(registered.size));
     await writeFile(path, text);
-    registered.add(path);
+    registered.set(path, createHash("sha256").update(text).digest("hex"));
     return path;
   };
   const reads = [];
