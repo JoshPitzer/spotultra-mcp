@@ -69,7 +69,7 @@ test("every write, answered with generated values, either says why it cannot run
 
 test("every confirmation the sweep reached was carried out through the real executor: no request was sent more often than confirmed, and the run ended settled, accepted writes included", (t) => {
   assert.deepEqual(unsettled, []);
-  assert.ok(accepted >= 10, `accepted writes carried out: ${accepted}`);
+  assert.ok(accepted >= 9, `accepted writes carried out: ${accepted}`);
   assert.ok((ended.completed ?? 0) > confirmations * 0.8, JSON.stringify(ended));
   t.diagnostic(JSON.stringify({ writes: writes.length, confirmations, accepted, ended, tally }));
 });

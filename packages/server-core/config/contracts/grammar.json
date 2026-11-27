@@ -309,7 +309,13 @@
       "spotultra_id",
       "target",
       "bindings",
-      "completion"
+      "completion",
+      "result"
+    ],
+    "reconciliation_result": [
+      "plane",
+      "spotultra_id",
+      "bindings"
     ],
     "identity_reference": [
       "plane",

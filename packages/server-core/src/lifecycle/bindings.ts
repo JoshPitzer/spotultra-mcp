@@ -1,10 +1,10 @@
 import type { LoadedOperationContract, RequestMember, SlotBinding } from "../contracts/index.js";
 import { pattern } from "../shared/pattern.js";
-import { address, LOCATION_BINDING_PREFIX, LOCATIONS } from "../shared/addresses.js";
+import { address, LOCATION_BINDING_PREFIX, LOCATIONS, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleLimits, LifecycleRequest, LinkedComposer, LinkedOperation } from "./types.js";
-import { cleanHttps, LifecycleError, lifecycleKinds, own, sameJson } from "./support.js";
+import { cleanHttps, LifecycleError, lifecycleKinds, own, readPath, sameJson } from "./support.js";
 
 const { errors, patterns } = lifecycleConfig;
 const integerText = pattern(shared.patterns.decimal_integer);
@@ -13,10 +13,16 @@ const templateVariable = pattern(patterns.path_template_variable);
 const controlCharacters = pattern(shared.patterns.control_characters);
 const memberTypes = shared.contract.member_types;
 
-export function linkedValues(values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[]): Record<string, unknown> {
+export function linkedValues(values: Readonly<Record<string, unknown>>, bindings: readonly SlotBinding[], response?: unknown): Record<string, unknown> {
   const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const binding of bindings) {
     if (binding.from.startsWith(LOCATION_BINDING_PREFIX)) throw new LifecycleError(errors.location_binding_requires_response);
+    if (binding.from.startsWith(RESPONSE_PREFIX)) {
+      const returned = response === undefined ? { present: false } : readPath(response, binding.from);
+      if (!returned.present || returned.value === null || returned.value === "") throw new LifecycleError(errors.accepted_handle_missing);
+      result[binding.to] = returned.value;
+      continue;
+    }
     const source = own(values, binding.from);
     if (!source.present || Object.hasOwn(result, binding.to)) throw new LifecycleError(errors.invalid_linked_binding);
     result[binding.to] = source.value;

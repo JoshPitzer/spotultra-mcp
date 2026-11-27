@@ -6,6 +6,7 @@
   "page_unavailable": "page_unavailable",
   "max_pages": "max_pages",
   "location_invalid": "location_invalid",
+  "accepted_handle_missing": "accepted_handle_missing",
   "location_untrackable": "location_untrackable",
   "accepted_deferred": "accepted_deferred",
   "checked_once": "checked_once",
