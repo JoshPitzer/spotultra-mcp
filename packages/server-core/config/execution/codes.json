@@ -44,5 +44,6 @@
   "sql_token_unavailable": "sql_token_unavailable",
   "sql_token_too_large": "sql_token_too_large",
   "sql_token_service_refused": "sql_token_service_refused",
-  "sql_token_response_refused": "sql_token_response_refused"
+  "sql_token_response_refused": "sql_token_response_refused",
+  "value_refused_by_service": "value_refused_by_service"
 }

@@ -27,6 +27,8 @@ export function requireOperationDigest(request: Record<string, unknown>, operati
 }
 
 export function composeResolved(input: OperationExecutorInput, operation: ResolvedOperation, values: unknown, shownAs?: ReadonlyMap<string, Readonly<Record<string, unknown>>>, reviewKey?: string): ComposedOperationRequest {
+  const refused = input.refusals?.(operation.entry.id, values);
+  if (refused !== undefined) throw new OperationExecutorError(codes.value_refused_by_service, refused);
   const encoded = encodedTexts(input.encodings?.(operation.entry.id), values);
   const shown = encoded.size === 0 ? shownAs : new Map([...encoded, ...shownAs ?? []]);
   return composeRequest({
