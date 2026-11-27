@@ -1,3 +1,4 @@
+import { interleave } from "./diagnostic-text.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,10 +9,6 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const messages = policy.messages;
 const packages = new Map();
 const failures = [];
-
-function interleave(parts, values) {
-  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
-}
 
 async function sourceFiles(directory) {
   const files = [];

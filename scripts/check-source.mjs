@@ -1,3 +1,4 @@
+import { interleave } from "./diagnostic-text.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,10 +8,6 @@ import policy from "../tooling/source.json" with { type: "json" };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const failures = [];
-
-function interleave(parts, values) {
-  return parts.map((part, index) => index < values.length ? part + values[index] : part).join("");
-}
 
 async function inspect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {

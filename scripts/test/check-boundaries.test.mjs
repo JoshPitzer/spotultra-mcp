@@ -13,7 +13,7 @@ test("external import-equals aliases follow folder order and namespace aliases s
   const root = await mkdtemp(join(tmpdir(), "req03-boundaries-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const folder of ["scripts", "tooling"]) await mkdir(join(root, folder));
-  for (const path of ["scripts/check-boundaries.mjs", "tooling/boundaries.json"]) await copyFile(join(repo, path), join(root, path));
+  for (const path of ["scripts/check-boundaries.mjs", "scripts/diagnostic-text.mjs", "tooling/boundaries.json"]) await copyFile(join(repo, path), join(root, path));
   await symlink(join(repo, "node_modules"), join(root, "node_modules"), "dir");
   for (const folder of Object.values(policy.folders)) {
     const path = join(policy.packagesFolder, folder);
