@@ -17,6 +17,13 @@ export function requestAddress(member: string): RequestAddress | undefined {
   return { section, location: sections[section]!, path: member.slice(at + addresses.separator.length) };
 }
 
+export function requestMember(key: string): string {
+  const at = key.indexOf(addresses.separator);
+  const location = key.slice(0, at);
+  const section = Object.entries(sections).find(([, mapped]) => mapped === location)?.[0] ?? location;
+  return section + key.slice(at);
+}
+
 export function slotKeyOf(member: string, slotKeys: ReadonlySet<string>): string | undefined {
   const address = requestAddress(member);
   if (address === undefined) return undefined;

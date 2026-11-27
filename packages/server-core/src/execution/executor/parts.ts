@@ -1,6 +1,6 @@
 import type { OperationExecutorInput } from "../../ports/index.js";
 import type { AppliedPrecondition } from "../lifecycle.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { object, OperationExecutorError } from "../errors.js";
 import type { ResponsePolicy } from "../projection.js";
 import type { OperationResolver, ResolvedOperation } from "../resolve.js";
@@ -11,6 +11,7 @@ import type { UncertainWrites } from "../uncertain.js";
 export interface ExecutorParts {
   readonly release: (ticket: ComposedTicket) => Promise<void>;
   readonly input: OperationExecutorInput;
+  readonly requestMember: (key: string) => string;
   readonly resolver: OperationResolver;
   readonly digests: TicketStore<ComposedTicket>;
   readonly resumes: TicketStore<ResumeTicket>;
@@ -26,6 +27,6 @@ export interface SendPlan {
 }
 
 export function requestRecord(request: unknown): Record<string, unknown> {
-  if (!object(request)) throw new OperationExecutorError(executionConfig.codes.invalid_input);
+  if (!object(request)) throw new OperationExecutorError(executorConfig.codes.invalid_input);
   return request;
 }

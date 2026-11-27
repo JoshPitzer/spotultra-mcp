@@ -1,5 +1,5 @@
 import type { JsonValue } from "../shared/json.js";
-import { KEYS } from "./shape.js";
+import { KEYS } from "./config.js";
 
 export type ValueKind = "identity" | "fixed_values" | "person" | "same_record" | "option" | "runtime" | "gap";
 

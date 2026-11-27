@@ -1,6 +1,7 @@
+import { matchingEncoding, type ShownFiles } from "../encoding.js";
 import { contractsConfig } from "../../contracts/config.js";
 import { requestDescriptorAt } from "../../contracts/index.js";
-import type { InputEncoding, InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
+import type { InvocationTarget, LocalFile, OperationFileReader } from "../../ports/index.js";
 import { binaryOverLimit, credentialRefused, isBinaryBody, RequestCompositionError, type BodyFile, type RequestWirePolicy } from "../../requests/index.js";
 import { requestsConfig } from "../../requests/config.js";
 import { BODY_PREFIX, BODY_ROOT } from "../../shared/addresses.js";
@@ -8,18 +9,16 @@ import { shared } from "../../shared/config.js";
 import { digestHex, randomHex, runningDigest } from "../../shared/digest.js";
 import { ApiOperationsError } from "../../shared/errors.js";
 import { isObject } from "../../shared/json.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { contentWriter, type ContentWriter, type WrittenPiece } from "../content.js";
 import { OperationExecutorError } from "../errors.js";
 import type { ResolvedOperation } from "../resolve.js";
 import type { ExecutorParts } from "./parts.js";
 
-const codes = executionConfig.codes;
-const files = executionConfig.files;
+const codes = executorConfig.codes;
+const files = executorConfig.files;
 const textEncoding = shared.text.encoding as BufferEncoding;
 const placeholderMark = Buffer.from(requestsConfig.sql_token.placeholder, textEncoding);
-
-export type ShownFiles = Map<string, Readonly<Record<string, unknown>>>;
 
 export type HeldFiles = Map<string, BodyFile>;
 
@@ -47,19 +46,12 @@ interface Place {
   readonly top: boolean;
 }
 
-function leaf(address: string): string {
-  return address.slice(address.lastIndexOf(files.address.member) + files.address.member.length);
-}
-
 function encodedAs(parts: ExecutorParts, operation: ResolvedOperation, place: Place): BufferEncoding | undefined {
   const member = place.top ? (operation.contract.body?.members ?? []).find((candidate) => BODY_PREFIX + candidate.name === place.slot) : undefined;
   if (place.slot === BODY_ROOT && (place.top || isBinaryBody(operation.contract.body)) || member?.format !== undefined && files.base64.formats.includes(member.format)) return files.base64.encoding as BufferEncoding;
   const stated = parts.input.encodings?.(operation.entry.id);
   if (stated === undefined) refuse(place.slot, files.messages.encoding_unknown);
-  const encoding = stated.find((entry) => entry.member === place.address);
-  if (encoding === undefined) return undefined;
-  const sibling = place.siblings[place.top ? encoding.when.member : leaf(encoding.when.member)];
-  return encoding.when.values.includes(String(sibling)) ? encoding.as as BufferEncoding : undefined;
+  return matchingEncoding(stated, place.address, place.siblings, place.top)?.as as BufferEncoding | undefined;
 }
 
 function writtenAs(operation: ResolvedOperation, place: Place, encoding: BufferEncoding | undefined): string {
@@ -317,23 +309,6 @@ export async function spoolValues(parts: ExecutorParts, operation: ResolvedOpera
     throw error;
   }
   return found;
-}
-
-export function encodedTexts(encodings: readonly InputEncoding[] | undefined, values: unknown): ShownFiles {
-  const shown: ShownFiles = new Map();
-  if (encodings === undefined || encodings.length === 0 || !isObject(values)) return shown;
-  const walk = (value: unknown, address: string, siblings: Readonly<Record<string, unknown>>, top: boolean): void => {
-    if (typeof value === "string") {
-      const encoding = encodings.find((entry) => entry.member === address);
-      const sibling = encoding === undefined ? undefined : siblings[top ? encoding.when.member : leaf(encoding.when.member)];
-      if (encoding !== undefined && encoding.when.values.includes(String(sibling))) shown.set(value, { bytes: Buffer.byteLength(value, textEncoding), sha256: digestHex(value) });
-      return;
-    }
-    if (Array.isArray(value)) { for (const entry of value) walk(entry, address + files.address.element, {}, false); return; }
-    if (isObject(value)) for (const [name, entry] of Object.entries(value)) walk(entry, address + files.address.member + name, value, false);
-  };
-  for (const [slot, value] of Object.entries(values)) if (slot.startsWith(BODY_PREFIX)) walk(value, slot, values, true);
-  return shown;
 }
 
 export async function fileValues(parts: ExecutorParts, operation: ResolvedOperation, given: unknown, supplied: Readonly<Record<string, unknown>>, review?: FileReview): Promise<FileValues> {

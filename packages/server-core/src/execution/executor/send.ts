@@ -4,7 +4,7 @@ import type { CapabilityExecution } from "../../ports/index.js";
 import { shared } from "../../shared/config.js";
 import type { InvocationContext } from "../../ports/index.js";
 import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
 import { responsePolicy, selectedPaths } from "../projection.js";
@@ -14,8 +14,8 @@ import { refuseUncertain, requestDigest, uncertainOutcome } from "../uncertain.j
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 
-const codes = executionConfig.codes;
-const args = executionConfig.arguments;
+const codes = executorConfig.codes;
+const args = executorConfig.arguments;
 
 type Mode = (parts: ExecutorParts, input: Record<string, unknown>, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal) => Promise<Readonly<Record<string, unknown>>>;
 

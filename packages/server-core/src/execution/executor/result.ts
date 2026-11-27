@@ -6,7 +6,7 @@ import type { DownloadedFile, RequestEnum } from "../../ports/index.js";
 import type { InvocationContext } from "../../ports/index.js";
 import { lifecycleConfig } from "../../lifecycle/config.js";
 import { shared } from "../../shared/config.js";
-import { executionConfig } from "../config.js";
+import { executorConfig } from "./config.js";
 import { dispositionFilename } from "../disposition.js";
 import { watchBody } from "../download.js";
 import { active, OperationExecutorError } from "../errors.js";
@@ -15,10 +15,10 @@ import { declaresNoBody, isBinaryResponse, projectResponse } from "../projection
 import { attachedServiceError, errorFields } from "../service-error.js";
 import type { ExecutorParts, SendPlan } from "./parts.js";
 
-const codes = executionConfig.codes;
-const results = executionConfig.results;
-const textFiles = executionConfig.downloads.text_files;
-const { page_filename: pageFilename, page_placeholder: pagePlaceholder, unreadable } = executionConfig.downloads;
+const codes = executorConfig.codes;
+const results = executorConfig.results;
+const textFiles = executorConfig.downloads.text_files;
+const { page_filename: pageFilename, page_placeholder: pagePlaceholder, unreadable } = executorConfig.downloads;
 
 export interface ResponseTarget {
   readonly contract: LoadedOperationContract;

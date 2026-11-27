@@ -19,7 +19,7 @@ const shapes: Readonly<Record<string, ObjectShape>> = shape.shapes;
 const vocabularies: Readonly<Record<string, readonly string[]>> = shape.vocabularies;
 
 export const compareModes = Object.freeze(Object.fromEntries(shape.vocabularies.compare.map((mode) => [mode, mode]))) as Readonly<Record<CompareMode, CompareMode>>;
-export const KEYS = sourcesConfig.keys as { readonly [K in keyof typeof sourcesConfig.keys]: K };
+export { KEYS } from "./config.js";
 const types = shape.type_names as { readonly [K in ShapeTypeName]: K };
 const patterns = new Map(Object.entries(shape.patterns).map(([name, entry]) => [name, pattern(entry)]));
 
