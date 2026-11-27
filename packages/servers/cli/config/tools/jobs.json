@@ -1,12 +1,17 @@
 {
   "job_types": {
-    "Notebook": "RunNotebook"
+    "Notebook": {
+      "job_type": "RunNotebook",
+      "parameter_type": "string"
+    },
+    "DataPipeline": {
+      "job_type": "Pipeline"
+    }
   },
   "execution": {
     "parameters": "parameters",
     "value": "value",
-    "type": "type",
-    "parameter_type": "string"
+    "type": "type"
   },
   "status_member": "status",
   "id_member": "id",

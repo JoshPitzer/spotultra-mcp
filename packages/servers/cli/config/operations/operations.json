@@ -428,6 +428,30 @@
         }
       }
     },
+    "create_pipeline": {
+      "workspace": {
+        "id": "fabric/200",
+        "name": "Items_CreateDataPipeline",
+        "path": "/v1/workspaces/{workspaceId}/dataPipelines",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "display_name": "body:displayName",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
+    "update_pipeline": {
+      "workspace": {
+        "id": "fabric/213",
+        "name": "Items_UpdateDataPipelineDefinition",
+        "path": "/v1/workspaces/{workspaceId}/dataPipelines/{dataPipelineId}/updateDefinition",
+        "slots": {
+          "workspace": "path:workspaceId",
+          "item": "path:dataPipelineId",
+          "parts": "body:definition.parts"
+        }
+      }
+    },
     "run_job": {
       "workspace": {
         "id": "fabric/370",
@@ -534,6 +558,10 @@
       "create": "create_notebook",
       "update": "update_notebook",
       "format": "ipynb"
+    },
+    "DataPipeline": {
+      "create": "create_pipeline",
+      "update": "update_pipeline"
     }
   },
   "schedules": {

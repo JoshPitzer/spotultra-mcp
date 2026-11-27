@@ -23,6 +23,11 @@ interface JobValues {
   readonly job: JsonValue;
 }
 
+interface JobType {
+  readonly job_type: string;
+  readonly parameter_type?: string;
+}
+
 interface Job {
   readonly on: Target;
   readonly jobType: string;
@@ -32,13 +37,14 @@ interface Job {
 function jobOf(step: StepContext): Job {
   const on = target(step);
   const type = step.args[names.type];
-  const types: Readonly<Record<string, string>> = settings.job_types;
+  const types: Readonly<Record<string, JobType>> = settings.job_types;
   if (typeof type !== "string" || !Object.hasOwn(types, type)) refuse(errors.input_invalid, names.type);
   const given = step.args[names.parameters] ?? {};
   if (!isObject(given) || !Object.values(given).every((value) => typeof value === "string")) refuse(errors.input_invalid, names.parameters);
   const words = settings.execution;
-  const parameters = Object.fromEntries(Object.entries(given).map(([name, value]) => [name, { [words.value]: value as string, [words.type]: words.parameter_type }]));
-  return { on, jobType: types[type]!, execution: { [words.parameters]: parameters } };
+  const { job_type: jobType, parameter_type: parameterType } = types[type]!;
+  const parameters = Object.fromEntries(Object.entries(given).map(([name, value]) => [name, parameterType === undefined ? value : { [words.value]: value, [words.type]: parameterType }]));
+  return { on, jobType, execution: { [words.parameters]: parameters } };
 }
 
 function pending(instance: JsonObject): boolean {

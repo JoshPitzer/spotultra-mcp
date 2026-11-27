@@ -8,14 +8,15 @@ const lakehouse = guid(30);
 const notebook = guid(40);
 const job = guid(50);
 const connection = guid(60);
+const pipeline = guid(70);
 
-function jobs(states, failure) {
+function jobs(states, failure, item = notebook) {
   let polls = 0;
   return {
-    "fabric/370": () => json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${notebook}/jobs/instances/${job}`, "retry-after": "1" }),
+    "fabric/370": () => json(undefined, 202, { location: `https://api.fabric.microsoft.com/v1/workspaces/${workspace}/items/${item}/jobs/instances/${job}`, "retry-after": "1" }),
     "fabric/368": () => {
       const status = states[Math.min(polls++, states.length - 1)];
-      return json(bodyOf("fabric/368", 200, { id: job, itemId: notebook, status, startTimeUtc: "2026-11-27T03:26:28.4561641", ...(status === "Failed" ? { failureReason: { message: failure } } : {}) }), 200, { "retry-after": "1" });
+      return json(bodyOf("fabric/368", 200, { id: job, itemId: item, status, startTimeUtc: "2026-11-27T03:26:28.4561641", ...(status === "Failed" ? { failureReason: { message: failure } } : {}) }), 200, { "retry-after": "1" });
     },
   };
 }
@@ -76,6 +77,47 @@ test("run_item_job fails with the reason the service gives when the job fails", 
   assert.equal(done.error.code, errors.job_failed.code);
   assert.match(done.error.message, /Failed: Spark session could not start/u);
   assert.deepEqual(done.values, { status: "Failed", job });
+});
+
+test("deploy_item creates a data pipeline from its payload and replaces its definition when given the item", async (t) => {
+  const fake = tenant({
+    "fabric/200": () => json(bodyOf("fabric/200", 201, { id: pipeline, displayName: "pl_profiling", type: "DataPipeline" }), 201),
+    "fabric/213": () => json(undefined, 200),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectWork(data, subject), "payload", "pipeline", "pipeline-content.json"), { properties: { activities: [] } });
+  const { call, settle } = await server(t, fake, data);
+  const create = { subject, workspace, type: "DataPipeline", display_name: "pl_profiling", payload: "pipeline", step: 1 };
+  const created = await settle(await call("deploy_item", create), create);
+  assert.equal(created.status, "completed", JSON.stringify(created));
+  assert.deepEqual(created.values, { item_id: pipeline, created: true });
+  const sent = fake.of("fabric/200")[0].body;
+  assert.equal(sent.displayName, "pl_profiling");
+  assert.equal(sent.definition.format, undefined);
+  assert.deepEqual(sent.definition.parts.map((part) => [part.path, part.payloadType]), [["pipeline-content.json", "InlineBase64"]]);
+  const update = { subject, workspace, type: "DataPipeline", item: pipeline, payload: "pipeline", step: 2, run_id: created.run_id };
+  const updated = await settle(await call("deploy_item", update), update);
+  assert.equal(updated.status, "completed", JSON.stringify(updated));
+  assert.deepEqual(updated.values, { item_id: pipeline, created: false });
+  const replaced = fake.of("fabric/213")[0];
+  assert.equal(replaced.path, `/v1/workspaces/${workspace}/dataPipelines/${pipeline}/updateDefinition`);
+  assert.deepEqual(replaced.body.definition.parts.map((part) => part.path), ["pipeline-content.json"]);
+});
+
+test("run_item_job runs a data pipeline with its parameters as plain values and waits for the job to end", async (t) => {
+  const fake = tenant(jobs(["NotStarted", "InProgress", "Completed"], undefined, pipeline));
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, workspace, item: pipeline, type: "DataPipeline", parameters: { request_file: "Files/profiling/requests/r1.json" }, step: 1 };
+  const done = await settle(await call("run_item_job", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
+  assert.deepEqual(done.values, { status: "Completed", job });
+  const sent = fake.of("fabric/370")[0];
+  assert.equal(sent.path, `/v1/workspaces/${workspace}/items/${pipeline}/jobs/Pipeline/instances`);
+  assert.deepEqual(sent.body, { executionData: { parameters: { request_file: "Files/profiling/requests/r1.json" } } });
+  assert.equal(fake.of("fabric/368").length, 3);
 });
 
 test("write_onelake_file uploads the payload's one file to the lakehouse path and read_onelake_file files what is there", async (t) => {
