@@ -4,10 +4,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createGateway, GatewayError } from "@spotultra/gateway-core";
 
-const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
-const catalog = JSON.parse(await readFile(new URL("../../spotultra-mcp/data/microsoft-upstreams.json", import.meta.url), "utf8"));
+import limitsFixture from "./fixtures/limits.json" with { type: "json" };
+import definitions from "./fixtures/catalog.json" with { type: "json" };
+
 const settings = JSON.parse(await readFile(new URL("../config/routing/spooled.json", import.meta.url), "utf8"));
-const definition = catalog.upstreams.find((entry) => entry.context.length === 0);
+const definition = definitions.find((entry) => entry.context.length === 0);
 
 const ceiling = 1024;
 let counter = 0;
@@ -26,7 +27,7 @@ function fixture(properties, contents, required = []) {
     read: (value) => contents.has(value) && Buffer.byteLength(contents.get(value)) <= ceiling ? contents.get(value) : undefined,
     digest,
   };
-  const gateway = createGateway({ definitions: [definition], limits: runtime.gateway_limits, upstream, spooled });
+  const gateway = createGateway({ definitions: [definition], limits: limitsFixture, upstream, spooled });
   const call = async (args) => {
     const described = await gateway.execute({ mode: "describe", server_id: definition.id, tool: tool.name });
     return gateway.execute({ mode: "call", server_id: definition.id, tool: tool.name, schema_sha256: described.schema_sha256, arguments: args });

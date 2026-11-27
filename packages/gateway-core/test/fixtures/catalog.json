@@ -1,0 +1,50 @@
+[
+  {
+    "id": "fixture/fabric",
+    "kind": "microsoft",
+    "name": "Fabric fixture",
+    "description": "Discover workspaces",
+    "endpoint": "https://fixture.invalid/core",
+    "resource": "fabric",
+    "context": [],
+    "keywords": [
+      "fabric"
+    ],
+    "requirements": [
+      "Fixture access"
+    ]
+  },
+  {
+    "id": "fixture/item",
+    "kind": "microsoft",
+    "name": "Fabric fixture",
+    "description": "Discover workspaces",
+    "endpoint": "https://fixture.invalid/{workspaceId}/{itemId}",
+    "resource": "fabric",
+    "context": [
+      "workspaceId",
+      "itemId"
+    ],
+    "keywords": [
+      "fabric"
+    ],
+    "requirements": [
+      "Fixture access"
+    ]
+  },
+  {
+    "id": "fixture/authoring",
+    "kind": "microsoft",
+    "name": "Power BI authoring",
+    "description": "Discover workspaces",
+    "endpoint": "https://fixture.invalid/core",
+    "resource": "fabric",
+    "context": [],
+    "keywords": [
+      "fabric"
+    ],
+    "requirements": [
+      "Fixture access"
+    ]
+  }
+]

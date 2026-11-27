@@ -3,13 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { assertJson, createGateway, GatewayError } from "@spotultra/gateway-core";
 
-const runtime = JSON.parse(await readFile(new URL("../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
-const catalog = JSON.parse(await readFile(new URL("../../spotultra-mcp/data/microsoft-upstreams.json", import.meta.url), "utf8"));
-const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json", import.meta.url), "utf8"));
-const defaultDefinition = catalog.upstreams.find((entry) => entry.context.length === 0);
-const itemDefinition = catalog.upstreams.find((entry) => entry.id === "microsoft/warehouse-item");
+import limitsFixture from "./fixtures/limits.json" with { type: "json" };
+import definitions from "./fixtures/catalog.json" with { type: "json" };
 
-function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = runtime.gateway_limits, listTools, callTool } = {}) {
+const cases = JSON.parse(await readFile(new URL("./fixtures/gateway-cases.json", import.meta.url), "utf8"));
+const defaultDefinition = definitions.find((entry) => entry.context.length === 0);
+const itemDefinition = definitions.find((entry) => entry.id === "fixture/item");
+
+function fixture({ definitions = [defaultDefinition], tools = [cases.tool], limits = limitsFixture, listTools, callTool } = {}) {
   const requests = { lists: [], calls: [] };
   const upstream = {
     async listTools(target, signal) {
@@ -63,36 +64,36 @@ function nested(levels) {
   return value;
 }
 
-test("offline server discovery uses maintained catalog data without touching the upstream", async () => {
+test("offline server discovery uses supplied catalog data without touching the upstream", async () => {
   const { gateway, requests } = fixture({
-    definitions: catalog.upstreams,
+    definitions: definitions,
     listTools: () => { throw new Error("Offline discovery contacted an upstream."); },
     callTool: () => { throw new Error("Offline discovery called a tool."); },
   });
   const reply = await gateway.execute({ mode: "search" });
   assert.equal(reply.kind, "server_search");
-  assert.equal(reply.total, catalog.upstreams.length);
-  assert.equal(reply.limit, runtime.gateway_limits.search_results);
-  assert.deepEqual(reply.items.map((entry) => entry.server_id), catalog.upstreams.slice(0, reply.limit).map((entry) => entry.id));
+  assert.equal(reply.total, definitions.length);
+  assert.equal(reply.limit, limitsFixture.search_results);
+  assert.deepEqual(reply.items.map((entry) => entry.server_id), definitions.slice(0, reply.limit).map((entry) => entry.id));
   assert.deepEqual(reply.items[0].required_context, defaultDefinition.context);
   assert.deepEqual(reply.items[0].requirements, defaultDefinition.requirements);
   assert.deepEqual(requests, { lists: [], calls: [] });
 });
 
-test("offline server pagination can traverse the complete maintained catalog", async () => {
-  const { gateway, requests } = fixture({ definitions: catalog.upstreams });
-  const limit = Math.min(2, runtime.gateway_limits.max_page_size);
+test("offline server pagination can traverse the complete fixture catalog", async () => {
+  const { gateway, requests } = fixture({ definitions: definitions });
+  const limit = Math.min(2, limitsFixture.max_page_size);
   const ids = [];
   let offset = 0;
   do {
     const reply = await gateway.execute({ mode: "search", offset, limit });
     assert.equal(reply.offset, offset);
     assert.equal(reply.limit, limit);
-    assert.equal(reply.total, catalog.upstreams.length);
+    assert.equal(reply.total, definitions.length);
     ids.push(...reply.items.map((entry) => entry.server_id));
     offset = reply.next_offset;
   } while (offset !== null);
-  assert.deepEqual(ids, catalog.upstreams.map((entry) => entry.id));
+  assert.deepEqual(ids, definitions.map((entry) => entry.id));
   const exhausted = await gateway.execute({ mode: "search", offset: ids.length + limit, limit });
   assert.deepEqual(exhausted.items, []);
   assert.equal(exhausted.next_offset, null);
@@ -100,24 +101,24 @@ test("offline server pagination can traverse the complete maintained catalog", a
 });
 
 test("offline search normalizes full-width query text and matches all query terms", async () => {
-  const { gateway, requests } = fixture({ definitions: catalog.upstreams });
+  const { gateway, requests } = fixture({ definitions: definitions });
   const reply = await gateway.execute({ mode: "search", query: "ＰＯＷＥＲ ＢＩ authoring" });
-  assert.deepEqual(reply.items.map((entry) => entry.server_id), ["microsoft/powerbi-authoring"]);
+  assert.deepEqual(reply.items.map((entry) => entry.server_id), ["fixture/authoring"]);
   const absent = await gateway.execute({ mode: "search", query: "power bi no-fixture-match" });
   assert.deepEqual(absent.items, []);
   assert.equal(requests.lists.length, 0);
 });
 
 test("selected-server discovery returns bounded summaries and contacts only the selected target", async () => {
-  const tool = { ...structuredClone(cases.tool), description: "x".repeat(runtime.gateway_limits.summary_chars + 1) };
-  const { gateway, requests } = fixture({ definitions: catalog.upstreams, tools: [tool] });
+  const tool = { ...structuredClone(cases.tool), description: "x".repeat(limitsFixture.summary_chars + 1) };
+  const { gateway, requests } = fixture({ definitions: definitions, tools: [tool] });
   const reply = await gateway.execute({ mode: "search", server_id: defaultDefinition.id });
   assert.equal(reply.kind, "tool_search");
   assert.equal(reply.server_id, defaultDefinition.id);
   assert.equal(requests.lists.length, 1);
   assert.equal(requests.lists[0].target.definition.id, defaultDefinition.id);
   assert.equal(requests.lists[0].target.endpoint, defaultDefinition.endpoint);
-  assert.deepEqual(reply.items, [{ tool: tool.name, title: tool.title, description: tool.description.slice(0, runtime.gateway_limits.summary_chars), description_truncated: true, annotations: tool.annotations }]);
+  assert.deepEqual(reply.items, [{ tool: tool.name, title: tool.title, description: tool.description.slice(0, limitsFixture.summary_chars), description_truncated: true, annotations: tool.annotations }]);
   assert.equal(Object.hasOwn(reply.items[0], "inputSchema"), false);
   assert.equal(Object.hasOwn(reply.items[0], "outputSchema"), false);
   assert.equal(requests.calls.length, 0);
@@ -217,17 +218,17 @@ test("a failed catalog search keeps the tool list and reports its error without 
 
 test("a catalog search answer within the depth limit on its own but not one level down is refused and the tool list is kept", async () => {
   let nested = 0;
-  for (let level = 1; level < runtime.gateway_limits.json_max_depth; level += 1) nested = [nested];
+  for (let level = 1; level < limitsFixture.json_max_depth; level += 1) nested = [nested];
   const part = { tool: searchTool.name, result: nested };
-  assert.doesNotThrow(() => assertDepth(part, runtime.gateway_limits.json_max_depth));
-  assert.throws(() => assertDepth(part, runtime.gateway_limits.json_max_depth - 1));
+  assert.doesNotThrow(() => assertDepth(part, limitsFixture.json_max_depth));
+  assert.throws(() => assertDepth(part, limitsFixture.json_max_depth - 1));
   const reply = await catalogFixture({ callTool: () => textResult(nested) }).gateway.execute(catalogRequest());
   assertCatalogError(reply, `${routing.catalog_search_kind}${contractsJson.code_suffixes.too_deep}`);
 });
 
 test("a catalog search answer that fits only without the member key overhead is refused and the tool list is kept", async () => {
   const base = await catalogFixture({ definition: defaultDefinition }).gateway.execute(catalogRequest());
-  const budget = runtime.gateway_limits.output_max_bytes - bytes(base) - memberOverhead;
+  const budget = limitsFixture.output_max_bytes - bytes(base) - memberOverhead;
   const text = "x".repeat(budget - bytes({ tool: searchTool.name, result: "" }) + 1);
   assert.ok(bytes({ tool: searchTool.name, result: text }) <= budget + memberOverhead);
   const reply = await catalogFixture({ callTool: () => textResult(text) }).gateway.execute(catalogRequest());
@@ -235,7 +236,7 @@ test("a catalog search answer that fits only without the member key overhead is 
   const fits = "x".repeat(budget - bytes({ tool: searchTool.name, result: "" }));
   const kept = await catalogFixture({ callTool: () => textResult(fits) }).gateway.execute(catalogRequest());
   assert.equal(kept[member].result, fits);
-  assert.equal(bytes(kept), runtime.gateway_limits.output_max_bytes);
+  assert.equal(bytes(kept), limitsFixture.output_max_bytes);
 });
 
 test("cancellation during the catalog search call is re-raised and no reply is returned", async () => {
@@ -435,7 +436,6 @@ for (const source of [undefined, "shipped", "user"]) {
 
 test("the gateway sets no size of its own on a request: one past the former 256 KiB ceiling, escaped or not, is served", async () => {
   const { gateway, requests } = fixture();
-  assert.equal(Object.hasOwn(runtime.gateway_limits, "input_max_bytes"), false);
   for (const query of ["é".repeat(262144), "\n".repeat(262144)]) {
     const request = { mode: "search", query };
     assert.ok(Buffer.byteLength(JSON.stringify(request), "utf8") > 262144);
@@ -448,10 +448,10 @@ test("request nesting accepts the configured depth and rejects the next level be
   const tool = { ...structuredClone(cases.tool), inputSchema: { type: "object" } };
   const { gateway, requests } = fixture({ tools: [tool] });
   const description = await gateway.execute(descriptionRequest());
-  await gateway.execute(callRequest(description, { payload: nested(runtime.gateway_limits.json_max_depth - 2) }));
+  await gateway.execute(callRequest(description, { payload: nested(limitsFixture.json_max_depth - 2) }));
   assert.equal(requests.calls.length, 1);
   const previousLists = requests.lists.length;
-  await rejectsCode(gateway.execute(callRequest(description, { payload: nested(runtime.gateway_limits.json_max_depth - 1) })), "request_too_deep");
+  await rejectsCode(gateway.execute(callRequest(description, { payload: nested(limitsFixture.json_max_depth - 1) })), "request_too_deep");
   assert.equal(requests.lists.length, previousLists);
   assert.equal(requests.calls.length, 1);
 });
@@ -472,7 +472,7 @@ test("non JSON request values reject without invoking accessors or upstreams", a
 test("invalid request shapes reject before discovery", async () => {
   const { gateway, requests } = fixture();
   const inputs = [
-    { mode: "search", limit: runtime.gateway_limits.max_page_size + 1 },
+    { mode: "search", limit: limitsFixture.max_page_size + 1 },
     { mode: "search", offset: -1 },
     { mode: "search", context: cases.context },
     { mode: "describe", server_id: defaultDefinition.id },
@@ -485,7 +485,7 @@ test("invalid request shapes reject before discovery", async () => {
 });
 
 test("oversized completed results retain completion facts and execute once", async () => {
-  const { gateway, requests } = fixture({ callTool: () => ({ body: "x".repeat(runtime.gateway_limits.output_max_bytes) }) });
+  const { gateway, requests } = fixture({ callTool: () => ({ body: "x".repeat(limitsFixture.output_max_bytes) }) });
   const description = await gateway.execute(descriptionRequest());
   await rejectsCode(gateway.execute(callRequest(description)), "result_too_large", { upstream_call_completed: true });
   assert.equal(requests.calls.length, 1);
@@ -493,7 +493,7 @@ test("oversized completed results retain completion facts and execute once", asy
 });
 
 test("excessively nested completed results retain completion facts", async () => {
-  const { gateway, requests } = fixture({ callTool: () => ({ body: nested(runtime.gateway_limits.json_max_depth) }) });
+  const { gateway, requests } = fixture({ callTool: () => ({ body: nested(limitsFixture.json_max_depth) }) });
   const description = await gateway.execute(descriptionRequest());
   await rejectsCode(gateway.execute(callRequest(description)), "result_too_deep", { upstream_call_completed: true });
   assert.equal(requests.calls.length, 1);
@@ -501,7 +501,7 @@ test("excessively nested completed results retain completion facts", async () =>
 
 test("cancellation after an oversized call result still records upstream completion", async () => {
   const controller = new AbortController();
-  const { gateway, requests } = fixture({ callTool: () => { controller.abort(); return { body: "x".repeat(runtime.gateway_limits.output_max_bytes) }; } });
+  const { gateway, requests } = fixture({ callTool: () => { controller.abort(); return { body: "x".repeat(limitsFixture.output_max_bytes) }; } });
   const description = await gateway.execute(descriptionRequest());
   await rejectsCode(gateway.execute(callRequest(description), controller.signal), "request_cancelled", { upstream_call_completed: true });
   assert.equal(requests.calls.length, 1);
@@ -540,10 +540,10 @@ test("an already cancelled request contacts no upstream", async () => {
 });
 
 test("a selected discovery failure leaves offline discovery available", async () => {
-  const { gateway, requests } = fixture({ definitions: catalog.upstreams, listTools: () => { throw new Error("Selected fixture upstream is unavailable."); } });
+  const { gateway, requests } = fixture({ definitions: definitions, listTools: () => { throw new Error("Selected fixture upstream is unavailable."); } });
   await rejectsCode(gateway.execute({ mode: "search", server_id: defaultDefinition.id }), "upstream_unavailable");
   const offline = await gateway.execute({ mode: "search" });
-  assert.equal(offline.total, catalog.upstreams.length);
+  assert.equal(offline.total, definitions.length);
   assert.equal(requests.lists.length, 1);
   assert.equal(requests.calls.length, 0);
 });

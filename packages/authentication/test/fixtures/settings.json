@@ -1,0 +1,48 @@
+{
+  "authority_origin": "https://login.microsoftonline.com",
+  "alternative_client_id": "77777777-7777-4777-8777-777777777777",
+  "resources": {
+    "fabric": {
+      "scopes": [
+        "https://fabric.example.test/.default"
+      ]
+    },
+    "powerbi": {
+      "scopes": [
+        "https://powerbi.example.test/.default"
+      ]
+    },
+    "onelake": {
+      "scopes": [
+        "https://onelake.example.test/.default"
+      ]
+    },
+    "sql": {
+      "scopes": [
+        "https://sql.example.test/.default"
+      ]
+    },
+    "graph": {
+      "scopes": [
+        "https://graph.example.test/.default"
+      ],
+      "optional": true
+    }
+  },
+  "cache": {
+    "service": "spotultra-auth-fixture",
+    "directory": "auth",
+    "selection_file": "selection.json",
+    "grants_file": "optional-grants.json",
+    "signal_file": "msal.signal",
+    "windows_file": "msal.protected",
+    "metadata_max_bytes": 16384
+  },
+  "browser": {},
+  "silent_acquire_attempts": 2,
+  "application": {
+    "credential_max_bytes": 65536
+  },
+  "success_message": "Fixture login completed",
+  "error_message": "Fixture login failed"
+}
