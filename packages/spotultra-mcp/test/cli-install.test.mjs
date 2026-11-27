@@ -74,3 +74,27 @@ test("the setup/cli section prints alone, ends with setup/finish, and the parts 
   assert.equal(await exists(join(where.directory, "state")), false);
   await mkdir(where.parent, { recursive: true });
 });
+
+test("setup resolves the private JSON encoding before changing the data home", { skip }, async (t) => {
+  const repo = await corpusRepository(t);
+  const env = cliEnvironment({ shippedTo: repo });
+  const where = await place(t, { authentication: { mode: "own-app", tenant_id: tenant } });
+  const policy = new URL("../dist/configuration/config.js", import.meta.url).href;
+  const main = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
+  const preload = join(where.directory, "encoding.mjs");
+  async function setup(label) {
+    await writeFile(preload, 'import { configurationConfig } from ' + JSON.stringify(policy) + '; configurationConfig.files.decoder_label = ' + JSON.stringify(label) + ';');
+    return execute(process.execPath, ["--import", preload, main, "setup", "--data-home", where.parent, ...where.flags], { env, cwd: where.directory, timeout: 60000 });
+  }
+  await assert.rejects(setup("windows-1252"));
+  assert.equal(await exists(where.parent), false);
+  const path = join(where.data, settings.data.tenant_file);
+  const first = await setup("unicode-1-1-utf-8");
+  assert.ok(JSON.parse(first.stdout).corpus);
+  assert.ok(await exists(join(where.data, settings.data.corpus_directory, "index.json")));
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { [settings.data.tenant_key]: tenant });
+  const before = await stat(path, { bigint: true });
+  await setup("unicode-1-1-utf-8");
+  const after = await stat(path, { bigint: true });
+  assert.deepEqual([after.ino, after.mtimeNs], [before.ino, before.mtimeNs]);
+});

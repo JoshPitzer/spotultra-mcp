@@ -11,6 +11,7 @@ import { programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
 import { recordTenant } from "../data/tenant.js";
+import { privateJsonEncoding } from "../configuration/files.js";
 import { loadConfiguration, loadRuntimeSettings, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { statusReport } from "../onboarding/state.js";
 import { errorResult } from "../server/create-server.js";
@@ -34,6 +35,7 @@ try {
     if (arguments_.command === "setup") {
       const source = dataSourceLabel(configuration);
       if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages);
+      privateJsonEncoding();
       const reply = await setupDataDirectory({
         root: configuration.data_home,
         source,
