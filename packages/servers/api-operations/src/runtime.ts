@@ -1,5 +1,5 @@
 import runtimeConfig from "../config/runtime.json" with { type: "json" };
-import { ApiOperationsError, pattern, shared, type GapLayer, type InvocationContext, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationSpool, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, pattern, shared, type GapLayer, type InvocationContext, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import { createCorpusComposition } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
@@ -10,7 +10,7 @@ export interface ApiOperationsRuntimeInput {
   readonly downloads_root: string;
   readonly files_root?: string;
   readonly spool_root?: string;
-  readonly spooled?: (value: string) => boolean;
+  readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
@@ -24,7 +24,6 @@ export interface ApiOperationsRuntime {
   readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: Runner;
-  readonly spool?: OperationSpool;
   invocation(signal?: AbortSignal): Promise<InvocationContext>;
   close(): Promise<void>;
 }
@@ -40,7 +39,7 @@ function validContext(context: InvocationContext | undefined): context is Invoca
 
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
   const composition = await createCorpusComposition(input);
-  const { catalog, executor, sources, gaps, planning, runner, spool } = composition;
+  const { catalog, executor, sources, gaps, planning, runner } = composition;
   let closing: Promise<void> | undefined;
   return Object.freeze({
     catalog,
@@ -49,7 +48,6 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
     gaps,
     planning,
     runner,
-    ...(spool === undefined ? {} : { spool }),
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {
       signal?.throwIfAborted();
       if (closing !== undefined) throw new ApiOperationsError(errors.closed.code, errors.closed.message);

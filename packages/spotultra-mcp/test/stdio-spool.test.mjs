@@ -17,7 +17,7 @@ async function spoolIn(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const data = join(root, "spotultra-data");
   await mkdir(data);
-  return createSpool(join(data, "spool", String(process.pid)));
+  return createSpool(join(data, "spool", String(process.pid)), 1024);
 }
 
 function expanded(value, folder) {
@@ -102,6 +102,43 @@ test("long object keys stay in the message, long values are spooled, and escaped
   assert.deepEqual(after, before);
   assert.equal(Object.hasOwn(after[0][1].params.arguments.arguments, key), true);
   await assert.rejects(stat(spool.folder));
+});
+
+const escapedUnits = (value) => Array.from({ length: value.length }, (_, at) => `\\u${value.charCodeAt(at).toString(16).padStart(4, "0")}`).join("");
+const gatewayText = (id, spelled) => `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"${gatewayTool}","arguments":{"mode":"call","arguments":{"value":"${spelled}"}}}}\n`;
+
+test("a value is spooled by the size of its decoded text, never by the length of its escapes, at every split position", async (t) => {
+  const reader = { threshold_bytes: 32, chunk_bytes: 5 };
+  const cases = [
+    ["a".repeat(32), false],
+    ["a".repeat(33), true],
+    ["é".repeat(16), false],
+    ["é".repeat(17), true],
+    ["漢".repeat(10) + "aa", false],
+    ["漢".repeat(11), true],
+    ["\u{1F600}".repeat(8), false],
+    ["\u{1F600}".repeat(8) + "a", true],
+    [`\n\t"${"a".repeat(29)}`, false],
+  ];
+  for (const [value, spooled] of cases) {
+    assert.equal(Buffer.byteLength(value) > reader.threshold_bytes, spooled);
+    for (const spelled of [JSON.stringify(value).slice(1, -1), escapedUnits(value)]) {
+      const bytes = Buffer.from(gatewayText(11, spelled));
+      for (let at = 1; at < bytes.length; at += 7) {
+        const { before, after, seen } = await both(t, [bytes.subarray(0, at), bytes.subarray(at)], reader);
+        assert.deepEqual(after, before, `${value.slice(0, 4)} split at ${at}`);
+        assert.equal(seen.length, spooled ? 1 : 0, `${value.slice(0, 4)} ${spelled.slice(0, 12)} split at ${at}`);
+      }
+    }
+  }
+});
+
+test("a lone surrogate escape counts as the three bytes it is written as, and a pair as four", async (t) => {
+  const reader = { threshold_bytes: 32, chunk_bytes: 5 };
+  for (const [spelled, spooled] of [[`\\ud83d${"a".repeat(29)}`, false], [`\\ud83d${"a".repeat(30)}`, true], [`\\ude00${"a".repeat(29)}`, false], [`\\ud83d\\ude00${"a".repeat(28)}`, false], [`\\ud83d\\ude00${"a".repeat(29)}`, true]]) {
+    const { seen } = await both(t, [Buffer.from(gatewayText(12, spelled))], reader);
+    assert.equal(seen.length, spooled ? 1 : 0, spelled.slice(0, 16));
+  }
 });
 
 test("invalid UTF-8 inside a long value is replaced as the SDK reader replaces it", async (t) => {
@@ -196,7 +233,7 @@ test("a cancelled request's spooled content is removed at the cancellation, and 
 test("without a data folder nothing is spooled and long strings stay in the message", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-stdio-nodata-")));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const spool = createSpool(join(root, "absent", "spool", String(process.pid)));
+  const spool = createSpool(join(root, "absent", "spool", String(process.pid)), 1024);
   const stdin = new PassThrough();
   const events = await delivered(new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool), stdin, [line(gatewayCall(14, "s".repeat(100)))]);
   assert.equal(events[0][1].params.arguments.arguments.value, "s".repeat(100));

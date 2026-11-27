@@ -41,16 +41,26 @@ interface Spooling {
   unicode?: number[];
 }
 
-function endsInHighSurrogate(text: string): boolean {
-  if (text.length === 0) return false;
-  const unit = text.charCodeAt(text.length - 1);
+function highSurrogate(unit: number): boolean {
   return unit >= grammar.high_surrogates.first && unit <= grammar.high_surrogates.last;
+}
+
+function endsInHighSurrogate(text: string): boolean {
+  return text.length > 0 && highSurrogate(text.charCodeAt(text.length - 1));
+}
+
+function escapedBytes(unit: number, afterHigh: boolean): number {
+  for (const step of grammar.decoded_bytes.steps) if (unit < step.below) return step.bytes;
+  if (afterHigh && unit >= grammar.low_surrogates.first && unit <= grammar.low_surrogates.last) return grammar.decoded_bytes.low_after_high;
+  return grammar.decoded_bytes.other;
 }
 
 export function createLineReader(settings: LineReaderSettings, open: () => Promise<SpoolWriter | undefined>): LineReader {
   let pieces: Uint8Array[] = [];
   let small: Uint8Array[] = [];
-  let smallBytes = 0;
+  let decodedBytes = 0;
+  let smallUnicode: number[] | undefined;
+  let afterHigh = false;
   let inSmall = false;
   let inKey = false;
   let escaped = false;
@@ -125,9 +135,7 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     spooling = { writer, decoder: new TextDecoder(grammar.decoder_label, { ignoreBOM: true }), text: "", escaped: false };
     const held = Buffer.concat(small).subarray(1);
     small = [];
-    smallBytes = 0;
-    inSmall = false;
-    escaped = false;
+    endSmall();
     await spoolBytes(held, 0);
     return true;
   }
@@ -140,14 +148,38 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
     else if (byte === NAME) keyNext = false;
   }
 
+  function endSmall(): void {
+    decodedBytes = 0;
+    smallUnicode = undefined;
+    afterHigh = false;
+    inSmall = false;
+    escaped = false;
+  }
+
+  function counted(byte: number): void {
+    if (smallUnicode !== undefined) {
+      smallUnicode.push(byte);
+      if (smallUnicode.length < grammar.unicode_digits) return;
+      const digits = Buffer.from(smallUnicode).toString(encoding);
+      smallUnicode = undefined;
+      if (!HEX.test(digits)) return;
+      const unit = Number.parseInt(digits, grammar.hex_radix);
+      decodedBytes += escapedBytes(unit, afterHigh);
+      afterHigh = highSurrogate(unit);
+    } else if (escaped) {
+      escaped = false;
+      if (byte === UNICODE) smallUnicode = [];
+      else { decodedBytes += 1; afterHigh = false; }
+    } else if (byte === ESCAPE) escaped = true;
+    else { decodedBytes += 1; afterHigh = false; }
+  }
+
   async function clear(): Promise<void> {
     const open = spooling;
     pieces = [];
     small = [];
-    smallBytes = 0;
-    inSmall = false;
+    endSmall();
     inKey = false;
-    escaped = false;
     keyNext = false;
     unspoolable = false;
     stack = [];
@@ -184,21 +216,18 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
         index = await spoolBytes(chunk, index);
         start = index;
       } else if (inSmall) {
-        smallBytes += 1;
         index += 1;
-        if (escaped) escaped = false;
-        else if (byte === ESCAPE) escaped = true;
-        else if (byte === QUOTE) {
+        if (byte === QUOTE && !escaped) {
           flush(index);
           start = index;
           pieces.push(...small);
           small = [];
-          smallBytes = 0;
-          inSmall = false;
+          endSmall();
           unspoolable = false;
           continue;
         }
-        if (smallBytes > settings.threshold_bytes && !unspoolable) {
+        counted(byte);
+        if (decodedBytes > settings.threshold_bytes && !unspoolable) {
           flush(index);
           start = index;
           if (!await startSpooling()) unspoolable = true;
@@ -213,8 +242,8 @@ export function createLineReader(settings: LineReaderSettings, open: () => Promi
           else {
             flush(index);
             start = index;
+            endSmall();
             inSmall = true;
-            smallBytes = 0;
           }
         } else structure(byte);
         index += 1;

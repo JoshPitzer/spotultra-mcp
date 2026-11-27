@@ -17,6 +17,18 @@
     "first": 55296,
     "last": 56319
   },
+  "low_surrogates": {
+    "first": 56320,
+    "last": 57343
+  },
+  "decoded_bytes": {
+    "steps": [
+      { "below": 128, "bytes": 1 },
+      { "below": 2048, "bytes": 2 }
+    ],
+    "low_after_high": 1,
+    "other": 3
+  },
   "object_open": "{",
   "object_close": "}",
   "array_open": "[",

@@ -104,7 +104,7 @@ export interface RuntimeSettings {
   readonly gateway_limits: GatewayLimits;
   readonly upstream_limits: UpstreamLimits;
   readonly profile_max_bytes: number;
-  readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number } };
+  readonly stdio: { readonly max_subscriptions: number; readonly spool: { readonly threshold_bytes: number; readonly chunk_bytes: number; readonly check_max_bytes: number } };
   readonly default_auth_mode: "own-app" | "microsoft-cli";
   readonly environment: Readonly<Record<"home" | "profile" | "tenant_id" | "client_id" | "auth_mode" | "data_home" | "corpus_root" | "corpus_repository", string>>;
   readonly corpus: CorpusSettings;

@@ -23,9 +23,14 @@ export interface AuthoredServerRoots {
   readonly runs_root?: string;
 }
 
+export interface SpoolRegistry {
+  registered(value: string): boolean;
+  readonly check_max_bytes: number;
+}
+
 export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly corpus_root: string;
-  readonly spooled?: (value: string) => boolean;
+  readonly spool_registry?: SpoolRegistry;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
   readonly redact: (value: JsonObject) => JsonObject;
@@ -45,6 +50,7 @@ export interface AuthoredServerPackage {
   failure(code: string, message: string): Error;
   reason(error: unknown): { readonly code: string; readonly message: string } | undefined;
   readonly search_tool?: SearchToolDeclaration;
+  readonly spooled?: Readonly<Record<string, string>>;
 }
 
 export interface CompositionError {
@@ -64,7 +70,7 @@ function rootField(field: string): field is keyof AuthoredServerRoots {
   return Object.hasOwn(rootFields, field);
 }
 
-export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, spooled?: (value: string) => boolean): AuthoredServerInput {
+export function authoredInput(selected: AuthoredServerPackage, paths: ServerDataPaths, corpusRoot: string, invocation: AuthoredServerInput["invocation"], credentials: CredentialFunctions, invalid: CompositionError, spoolRegistry?: SpoolRegistry): AuthoredServerInput {
   const roots: { -readonly [field in keyof AuthoredServerRoots]?: string } = {};
   for (const [field, kind] of Object.entries(selected.takes.roots)) {
     if (!rootField(field) || !rootKind(kind, paths)) throw new GatewayError(invalid.code, invalid.message);
@@ -75,5 +81,5 @@ export function authoredInput(selected: AuthoredServerPackage, paths: ServerData
     if (!credentialName(name, credentials)) throw new GatewayError(invalid.code, invalid.message);
     Object.assign(given, { [name]: credentials[name] });
   }
-  return { ...roots, ...(roots.spool_root === undefined || spooled === undefined ? {} : { spooled }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject };
+  return { ...roots, ...(roots.spool_root === undefined || spoolRegistry === undefined ? {} : { spool_registry: spoolRegistry }), corpus_root: corpusRoot, invocation, credentials: { acquire: credentials.acquire, ...given }, redact: (value) => redacted(value) as JsonObject };
 }

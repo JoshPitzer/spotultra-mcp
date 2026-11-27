@@ -27,7 +27,7 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
    - Where Microsoft documents no size, the service decides. Its refusal is returned like any service error, with the HTTP status and Microsoft's code and message.
 2. **Content given in the call is spooled at ingress.**
    - The stdio reader (`spotultra-mcp/src/transports/stdio/`) replaces the SDK's whole-line reader and reads each line as it arrives.
-   - When a string value grows past `stdio.spool.threshold_bytes` (64 KiB), its JSON escapes are decoded and the text is written to a new file in `spotultra-data/spool/<pid>/` as it arrives, byte for byte (a byte-order mark is kept). Member names are never spooled.
+   - When a string value's decoded text grows past `stdio.spool.threshold_bytes` (64 KiB), counted as in point 5, its JSON escapes are decoded and the text is written to a new file in `spotultra-data/spool/<pid>/` as it arrives, byte for byte (a byte-order mark is kept). Member names are never spooled.
      - The folder is created with mode 0700 and each file with mode 0600.
      - Text is written in pieces of at most `stdio.spool.chunk_bytes`, and stdin stays paused while a piece is written.
    - In the message, the string is replaced by the file's absolute path, but only inside the arguments of a `tools/call` of the gateway tool (`config/transports/stdio/reader.json` `carried`). A spooled string anywhere else is put back as its text before the message is dispatched, so no other tool and no caller ever receives a path.
@@ -38,9 +38,8 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
    - When `spotultra-data` is not ready, nothing is spooled.
 3. **The reference.**
    - A string stands for a spooled text only if the spool registered it: the application's spool records each file it wrote and its length, and drops the record when the file is removed. Its shape alone is not enough.
-   - Composition gives the folder, and a check against the registry (`spooled`), to the authored servers whose `takes.roots` names `spool_root` (`authored_composition.spool_root`). Today that is `api-operations` only.
-   - For every other upstream, including Microsoft's MCP servers, the application puts the content back in place of each path before the call.
-   - Inside `api-operations`, a tool whose `tools.json` entry does not say `spooled` receives the contents put back. Only `operation_compose` says it.
+   - Composition gives the folder, and `spool_registry` (a check against the registry and the check ceiling of point 5), to the authored servers whose `takes.roots` names `spool_root` (`authored_composition.spool_root`). Today that is `api-operations` only.
+   - For every other upstream, including Microsoft's MCP servers, the application puts the content back in place of each path before the call. For an authored server that takes the spool, it does so everywhere except in the member that the tool names as `spooled_member` (point 5).
 4. **Composition takes a spooled text as it takes a file** ([0023](0023-a-body-input-from-a-local-file.md)).
    - A spooled text in a body input is claimed: it is moved into `spool/<pid>/held/`.
    - It is read once, as a stream, for the review. The review shows it as `{bytes, sha256}` of the text, as a long text given in the call was shown before.
@@ -48,19 +47,51 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
    - How it is written:
      - Text is escaped for JSON or XML as it is sent.
      - A binary body takes it as base64 and decodes it as it is sent (`from_base64`). This covers `inline_binary`, the multipart `data` field and a raw binary body.
-     - Canonical base64 is checked while the text is read. The review adds `decoded_bytes`.
+     - For a binary body, canonical base64 is checked while the text is read. The review adds `decoded_bytes`.
    - `Content-Length` is the sum of the parts, as before. A documented size is checked against the decoded size.
    - A spooled text outside a body input is put back as text.
-5. **Declared constraints still hold for a spooled text** (amended 2026-11-27 at the owner's direction).
-   - The ingress counts a spooled text's characters as it writes it, and the application owns the spool, so the gateway can ask a spooled text's length.
-   - When a call's arguments hold a spooled text, the gateway validates them with the same validator construction as every other call (`argumentValidator`), with `maxLength` and `minLength` checked against the counted length. A text that does not fit is refused with `arguments_invalid` as before.
-   - A check that would read a spooled text's content refuses the call with `arguments_invalid` and its own message (`gateway-core/config/routing/spooled.json`), with the `path` and `keyword`, whether or not the schema as a whole would pass. That covers a `pattern`, a `format` (and a format comparison such as `formatMaximum`) wherever it is consulted, including under `not`, `oneOf`, `anyOf`, `if` and `contains`. A pattern is never evaluated against a text on disk.
-   - `enum`, `const` and `uniqueItems` are decided by length: a spooled text can equal another string only if both have the same number of code points. Where no candidate has that length the comparison is decided as unequal. Where one does, the call is refused.
-   - Composition counts a spooled body text's UTF-16 length while it reads the text for the review. The contract's `min_length` and `max_length` are checked against that length, with the same violation as before.
-   - Composition also checks canonical base64 while it reads the text, the check of the `from_base64` writer, so a member with `format: byte` takes a spooled text exactly when the same text given whole would pass.
-   - A spooled body text for a member whose contract gives a `pattern` or any other `format` is refused with `compose_refused`, the violation code `spooled_text_not_checked` and its own message (`server-core/config/requests/spooled.json`). So is one compared with a permitted or forbidden value of the same length.
-   - In the corpus, every body text with a `pattern` or a format other than `byte` is an identifier, a name, a date-time or a URI. None takes a text near the 64 KiB threshold.
-   - The gateway does not check `format: byte` while reading. A spooled text in a tool-schema field with that format is refused there.
+5. **A spooled text gets the verdict the same text gets in memory** (amended 2026-11-27 twice at the owner's direction; the second amendment replaces the refusal of every content check on a spooled text).
+   - The rule: with a given schema, the same decoded value gets the same verdict whether the call spelled it with literal characters or with escapes, and whether Spotultra kept it in memory or spooled it.
+   - The spool threshold counts the decoded text. `stdio.spool.threshold_bytes` is compared with the UTF-8 bytes of the value after its escapes are decoded:
+     - `\u0041` counts 1, `\n` counts 1, a surrogate-pair escape counts 4 and a lone surrogate escape 3;
+     - the raw bytes held while this is decided are at most six times the threshold.
+     So a value is kept in memory, or spooled, whatever its spelling. In the evaluation, a 10,923-character value sent as Unicode escapes (65,538 bytes on the wire) was spooled and refused, while the same value sent plainly was taken. That was the cause of the six reproduced refusals (`fabric/420`, `fabric/424`, `fabric/426`, `power-bi/195`, `power-bi/249`, `fabric/378`).
+   - The ingress records each spooled text's code points, bytes and SHA-256 as it writes it.
+   - **A check that needs the content reads it back, within one ceiling.**
+     - The ceiling is `stdio.spool.check_max_bytes`, 1 MiB. It is the most Spotultra reads back into memory to run a check, which keeps memory bounded.
+     - Every body text in the corpus with a pattern or format is an identifier, a name, a path, a date-time, a URI or a block id, so no realistic value comes near it.
+     - The check runs the same validator and the same flags as for a value given whole, so the verdict is the same by construction.
+     - The read verifies the recorded length and SHA-256 and is refused otherwise, so the verdict is of the exact bytes the request uses.
+   - **Past the ceiling, the check is unavailable.**
+     - The call is refused with its own code, `spooled_check_unavailable`, and its own message. Neither says the value is invalid.
+     - At the gateway, the error has `path` and `keyword`. At compose, it is a violation with `bound` `pattern` or `format`.
+     - It fails closed wherever the check is consulted, including under `not`, `oneOf`, `anyOf`, `if` and `contains`.
+     - A value that another rule already proves invalid is refused as invalid. Examples: a text longer than its field's `maxLength` or `max_length`, or, at the gateway, a pattern whose own subschema's length bound fails.
+   - **At the gateway** (`gateway-core/src/routing/spooled.ts`), the call's arguments are validated with the same validator construction as every other call (`argumentValidator`).
+     - `maxLength` and `minLength` are checked against the counted code points.
+     - `pattern`, `format` and a format comparison such as `formatMaximum` read the text within the ceiling.
+     - `enum`, `const` and `uniqueItems` compare a spooled text by its SHA-256, including inside array items and objects.
+     - The application's spool provides `characters`, `read` and `equals` (`SpooledStrings`).
+   - **At compose** (`server-core/src/requests/validation.ts`), the contract's checks are applied in the same way through the composition stand-ins.
+     - The stand-ins carry the UTF-16 length counted while the text was read for the review, the held file's SHA-256, and a reader bounded by the same ceiling, which the application passes in `spool_registry`.
+     - `min_length` and `max_length` use the counted length.
+     - `permitted_values` and `not_values` compare SHA-256.
+     - `pattern` and a checked format read the text; a format the contract layer does not check is not read.
+     - The checks of a credential input's URL also read the text: a conditional credential path must be a plain https URL, and a URL that carries a secret is refused. So does the refusal of secrets.
+   - **Why reads are synchronous and made on demand.**
+     - Ajv and the contract checks are synchronous, and which spooled values a check consults is known only as the schema is evaluated: through `$ref`, `oneOf` and `if`.
+     - Reading every spooled value ahead of validation would make memory grow with their number.
+     - Rerunning validation until a cache settles would add a mechanism for no gain.
+     - Each check therefore reads its value when it is consulted, one at a time and within the ceiling, and keeps only the verdict.
+   - **Where a spool path goes.** An authored package declares, per tool, the one argument member that takes spool paths: `spooled_member` in `tools.json`, exported as `spooled`. Today that is `operation_compose`'s `input`.
+     - The application puts the text back everywhere else before the call, so the authored server's own input-schema check sees the text. Without this, a long valid `id` would be refused there after the gateway had taken it.
+     - Inside `input`, a non-body slot is put back as text, and a body text is claimed as in point 4.
+   - **Recurrence check.** `api-operations/test/sweep-spooled-checks.test.mjs` sorts every pattern or format on a request-body text of a live operation, and every one in the shipped tool schemas, into three classes:
+     - unreachable: its declared length bound keeps a valid value under the threshold;
+     - bounded: its length bound is within the ceiling;
+     - past the ceiling: it can carry a value larger than the ceiling.
+
+     A kind of the third class must be listed, with a reason, in `test/fixtures/spooled-checks.json`. The test fails on an unlisted kind and on a listed kind that no longer occurs. The list says, for each kind, whether a valid value can pass the ceiling at all: for a UUID or `{1,100}` pattern it cannot. A kind that can is refused past the ceiling as unavailable.
    - Texts that are not spooled are checked exactly as before.
 6. **Spool lifetime.**
    - A file nothing has claimed is removed:
@@ -118,7 +149,8 @@ The owner requires outbound payloads to be streamed in bounded pieces, and every
   - `stdio.spool` and `authored_composition.spool_root` in `runtime.json`;
   - the `server-core` port `OperationSpool` with `createSpool`, `BodyFile.spooled`, and the written form `from_base64`;
   - the texts `spooled_missing` and `not_base64`, and `withCallSignal` in `upstream-mcp`;
-  - `gateway-core`'s `SpooledStrings` input to the gateway and its spool-aware argument check (`routing/spooled.ts`), and the composition stand-ins that carry a spooled text's length to the contract checks;
-  - `tools.json` `spooled`.
+  - `gateway-core`'s `SpooledStrings` input to the gateway and its spool-aware argument check (`routing/spooled.ts`), and the composition stand-ins that carry a spooled text's length, SHA-256 and bounded reader to the contract checks;
+  - `stdio.spool.check_max_bytes`, the code `spooled_check_unavailable` (gateway and compose), `spool_registry` in `AuthoredServerInput`, and `tools.json` `spooled_member`, exported by the package as `spooled`;
+  - the recurrence check `sweep-spooled-checks.test.mjs` and its reviewed list.
 - Removed: the configuration keys of the table, the hosting refusal `request_too_large` and its status, the request error `request_body_limit`, the executor code `request_too_large`, and the violation bounds `max_value_bytes` and `max_values_bytes`.
 - A spooled text written with a lone UTF-16 surrogate escape is written as U+FFFD. JSON escaping would have kept it as an escape.

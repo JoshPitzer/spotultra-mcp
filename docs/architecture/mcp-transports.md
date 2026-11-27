@@ -51,7 +51,7 @@ In local stdio mode, the application's stdout is exclusively the gateway's MCP p
 
 The [SDK stdio guidance](https://ts.sdk.modelcontextprotocol.io/v2/serving/stdio) explains this protocol boundary. Authored upstream servers communicate over their private HTTP endpoints and do not own the application's stdin or stdout.
 
-Stdin is read by Spotultra's own stdio transport in place of the SDK's whole-line reader, with the SDK's message parsing and its handling of malformed lines. A string value longer than `stdio.spool.threshold_bytes` is written to a spool file while it arrives. The message carries the file's path only inside the gateway tool's call arguments; anywhere else the text is put back before dispatch ([0038](../decisions/0038-request-payloads-streamed-end-to-end.md)). Stdout is written as before.
+Stdin is read by Spotultra's own stdio transport in place of the SDK's whole-line reader, with the SDK's message parsing and its handling of malformed lines. A string value whose decoded text is longer than `stdio.spool.threshold_bytes` is written to a spool file while it arrives. The message carries the file's path only inside the gateway tool's call arguments; anywhere else the text is put back before dispatch ([0038](../decisions/0038-request-payloads-streamed-end-to-end.md)). Stdout is written as before.
 
 ## HTTP caller and endpoint boundaries
 

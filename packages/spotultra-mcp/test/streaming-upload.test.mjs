@@ -41,7 +41,7 @@ const executor = JSON.parse(await readFile(new URL("../../server-core/config/exe
 const chunkBytes = JSON.parse(await readFile(new URL("../../server-core/config/storage/local.json", import.meta.url), "utf8")).chunk_bytes;
 const fixture = JSON.parse(await readFile(new URL("./fixtures/report-definition.json", import.meta.url), "utf8"));
 const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
-const fabric = executor.providers.fabric.origins[0];
+const providerOrigins = new Set(Object.values(executor.providers).flatMap((provider) => provider.origins));
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const reportId = "00000000-0000-4000-8000-000000000002";
 const operation = "fabric/573";
@@ -108,11 +108,12 @@ async function filesUnder(folder) {
   return found;
 }
 
-async function harness(t, { threshold } = {}) {
+async function harness(t, { threshold, ceiling } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-streaming-")));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const loaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json") });
-  const configuration = { ...loaded, corpus_root: corpus, corpus_source: "option" };
+  const spoolSettings = { ...loaded.settings.stdio.spool, ...(threshold === undefined ? {} : { threshold_bytes: threshold }), ...(ceiling === undefined ? {} : { check_max_bytes: ceiling }) };
+  const configuration = { ...loaded, settings: { ...loaded.settings, stdio: { ...loaded.settings.stdio, spool: spoolSettings } }, corpus_root: corpus, corpus_source: "option" };
   await mkdir(configuration.data_home);
   const files = join(configuration.data_home, settings.data.files_directory);
   await mkdir(files);
@@ -148,7 +149,8 @@ async function harness(t, { threshold } = {}) {
   const original = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.origin !== fabric) return original(input, init);
+    if (url.hostname === "127.0.0.1") return original(input, init);
+    if (!providerOrigins.has(url.origin)) throw new Error(`the test sends nothing beyond this machine: ${url.origin}`);
     const { dispatcher: _dispatcher, ...rest } = init;
     const sent = { largest: 0, pieces: 0 };
     handed.push(sent);
@@ -161,7 +163,7 @@ async function harness(t, { threshold } = {}) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status }), {
-    transport: new SpoolingStdioTransport(stdin, stdout, application.spool, threshold === undefined ? settings.stdio.spool : { ...settings.stdio.spool, threshold_bytes: threshold }, settings.tool.name),
+    transport: new SpoolingStdioTransport(stdin, stdout, application.spool, spoolSettings, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,
   });
   t.after(async () => { stdin.end(); await handle.close(); await application.close(); });
@@ -253,11 +255,11 @@ async function writeBigFile(h, name, payload) {
   await once(stream, "finish");
 }
 
-function sampler() {
+function sampler(every = 20) {
   const retained = () => { collect(); const usage = process.memoryUsage(); return usage.heapUsed + usage.arrayBuffers; };
   const baseline = retained();
   let peak = baseline;
-  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, 20);
+  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, every);
   return () => { clearInterval(timer); peak = Math.max(peak, retained()); return peak - baseline; };
 }
 
@@ -457,28 +459,185 @@ test("a long string in a gateway member other than the call's arguments reaches 
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-const gatewaySpooled = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/spooled.json", import.meta.url), "utf8")).messages;
-const contractSpooled = JSON.parse(await readFile(new URL("../../server-core/config/requests/spooled.json", import.meta.url), "utf8")).unchecked;
+const gatewaySpooled = JSON.parse(await readFile(new URL("../../gateway-core/config/routing/spooled.json", import.meta.url), "utf8"));
+const contractSpooled = JSON.parse(await readFile(new URL("../../server-core/config/requests/spooled.json", import.meta.url), "utf8")).unavailable;
+const threshold = settings.stdio.spool.threshold_bytes;
+const lakehouseId = "00000000-0000-4000-8000-000000000003";
+const period = (length, last = "0") => `${"0".repeat(length - 10)}7:01:00:0${last}`;
+const padded = (prefix, length, fill = "a") => prefix + fill.repeat(length - [...prefix].length);
+const lake = { "path:workspaceId": workspaceId, "path:lakehouseId": lakehouseId, "path:tableName": "Sales", "body:pathType": "File" };
+const reproduced = [
+  { id: "fabric/420", slot: "body:executionData.vacuumSettings.retentionPeriod", base: { "path:workspaceId": workspaceId, "path:lakehouseId": lakehouseId, "body:executionData.tableName": "Sales" }, valid: (length) => period(length), invalid: (length) => period(length, "!"), bound: "pattern" },
+  { id: "fabric/424", slot: "body:relativePath", base: { ...lake, "path:schemaName": "dbo" }, valid: (length) => padded("Files/", length), invalid: (length) => padded("Filez/", length), bound: "pattern" },
+  { id: "fabric/426", slot: "body:relativePath", base: lake, valid: (length) => padded("Files/", length), invalid: (length) => padded("Filez/", length), bound: "pattern" },
+  { id: "power-bi/195", slot: "body:fileUrl", base: { "query:datasetDisplayName": "Example.pbix", "path:groupId": workspaceId }, valid: (length) => padded("https://example.test/import/", length), invalid: (length) => padded("https://example.test/import /", length), bound: "format" },
+  { id: "power-bi/249", slot: "body:fileUrl", base: { "query:datasetDisplayName": "Example.pbix" }, valid: (length) => padded("https://example.test/import/", length), invalid: (length) => padded("https://example.test/import /", length), bound: "format" },
+  { id: "fabric/378", slot: "body:target.amazonS3.location", base: { "path:workspaceId": workspaceId, "path:itemId": reportId, "body:path": "Files", "body:name": "Example", "body:target.amazonS3.subpath": "/folder", "body:target.amazonS3.connectionId": workspaceId }, valid: (length) => padded("https://example.test/bucket/", length), invalid: (length) => padded("https://example.test/bucket /", length), bound: "format" },
+];
 
-test("a spooled argument is held to the tool schema's maxLength by its length, and a spooled argument in a patterned field is refused with its own diagnostic", async (t) => {
-  const h = await harness(t, { threshold: 64 });
-  const fits = await h.called("operation_search", { query: "lakehouse ".repeat(20) });
+const escapedAll = (value) => Array.from({ length: value.length }, (_, at) => `\\u${value.charCodeAt(at).toString(16).padStart(4, "0")}`).join("");
+
+function spelled(value, spelling, pieceBytes) {
+  return (text) => {
+    const literal = JSON.stringify(value);
+    assert.ok(text.includes(literal));
+    const wire = spelling === "escaped" ? `"${escapedAll(value)}"` : literal;
+    const line = Buffer.from(`${text.replace(literal, () => wire)}\n`);
+    if (pieceBytes === undefined) return [line];
+    const pieces = [];
+    for (let at = 0; at < line.length; at += pieceBytes) pieces.push(line.subarray(at, at + pieceBytes));
+    return pieces;
+  };
+}
+
+async function composedWith(h, spec, value, pieces) {
+  const form = await h.upstream("operation_form", { id: spec.id });
+  const args = { id: spec.id, operation_sha256: form.operation_sha256, input: { ...spec.base, [spec.slot]: value } };
+  const before = h.records.length;
+  const reply = await h.called("operation_compose", args, pieces);
+  assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+  const body = JSON.parse(reply.result.content[0].text);
+  assert.equal(h.records.length, before, "composition sent nothing");
+  return { digest: body.digest, code: body.error?.code, message: body.error?.message, violations: (body.violations ?? []).map((entry) => [entry.key, entry.code, entry.bound]) };
+}
+
+function composed(h, spec, value, spelling, pieceBytes) {
+  return composedWith(h, spec, value, spelled(value, spelling, pieceBytes));
+}
+
+function streamedPeriod(zeros) {
+  const marker = "\u0000period\u0000";
+  return {
+    marker,
+    pieces: (text) => {
+      const quoted = JSON.stringify(marker).slice(1, -1);
+      const at = text.indexOf(quoted);
+      return (async function* () {
+        yield text.slice(0, at);
+        const block = "0".repeat(threshold);
+        for (let left = zeros; left > 0; left -= block.length) yield block.slice(0, Math.min(left, block.length));
+        yield `7:01:00:00${text.slice(at + quoted.length)}\n`;
+      })();
+    },
+  };
+}
+
+async function sentField(h, digest, read) {
+  const received = [];
+  h.receiver.respond = (record, request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.once("end", () => {
+      received.push(read(JSON.parse(Buffer.concat(chunks).toString("utf8"))));
+      response.writeHead(202, { "content-type": "application/json" });
+      response.end();
+    });
+  };
+  const sent = await h.upstream("operation_send", { digest, wait_for_completion: false });
+  assert.ok(sent.http_status === 202, JSON.stringify(sent));
+  h.receiver.respond = undefined;
+  return received;
+}
+
+test("the six reproduced fields give a value the same verdict spelled plainly and as Unicode escapes, and the escaped spelling is not spooled for its wire length", async (t) => {
+  const h = await harness(t);
+  const length = 10923;
+  for (const spec of reproduced) {
+    for (const [value, valid] of [[spec.valid(length), true], [spec.invalid(length), false]]) {
+      const plain = await composed(h, spec, value, "plain");
+      const escaped = await composed(h, spec, value, "escaped");
+      assert.ok(Buffer.byteLength(escapedAll(value)) > threshold, "the escaped spelling is longer on the wire than the threshold");
+      assert.deepEqual([escaped.code, escaped.violations], [plain.code, plain.violations], `${spec.id} ${valid}`);
+      assert.equal(Boolean(plain.digest), valid, `${spec.id} ${JSON.stringify(plain.violations)}`);
+      assert.equal(Boolean(escaped.digest), valid);
+      if (!valid) assert.deepEqual(plain.violations, [[spec.slot, "constraint_violated", spec.bound]]);
+      assert.deepEqual(await filesUnder(join(h.spoolAt, "held")), [], "a value of 10,923 characters is held in memory, however it is spelled");
+    }
+  }
+  assert.equal(h.records.length, 0);
+});
+
+test("around the shipping threshold a spooled value is checked as the same value held in memory, the valid one is sent byte for byte once, and escapes and UTF-8 split across pieces change nothing", async (t) => {
+  const kept = await harness(t, { threshold: 8 * threshold });
+  const spooled = await harness(t);
+  const [retention, relative, imported, shortcut] = [reproduced[0], reproduced[2], reproduced[3], reproduced[5]];
+  const cases = [
+    [retention, period(threshold), "plain"],
+    [retention, period(threshold + 1), "plain"],
+    [retention, period(threshold + 1), "escaped"],
+    [retention, period(threshold + 1, "!"), "plain"],
+    [retention, period(threshold + 1, "!"), "escaped"],
+    [relative, padded("Files/é漢", threshold + 3, "é"), "plain"],
+    [relative, padded("Files/é漢", threshold + 3, "é"), "escaped"],
+    [relative, padded("Filez/é漢", threshold + 3, "é"), "plain"],
+    [imported, padded("https://example.test/import/漢", threshold + 1), "plain"],
+    [imported, padded("https://example.test/import /", threshold + 1), "escaped"],
+    [imported, padded("https://example.test/import/\u0001", threshold + 1), "escaped"],
+    [shortcut, padded("https://example.test/bucket/", threshold + 1), "escaped"],
+    [shortcut, padded("https://example.test/bucket /", threshold + 1), "plain"],
+  ];
+  for (const [spec, value, spelling] of cases) {
+    const inMemory = await composed(kept, spec, value, spelling, 4093);
+    const onDisk = await composed(spooled, spec, value, spelling, 4093);
+    assert.deepEqual([onDisk.code, onDisk.violations], [inMemory.code, inMemory.violations], `${spec.id} ${spelling} ${value.slice(-12)}`);
+    assert.equal(Boolean(onDisk.digest), inMemory.code === undefined);
+    if (onDisk.digest === undefined) continue;
+    const field = spec === retention ? (body) => body.executionData.vacuumSettings.retentionPeriod : spec === relative ? (body) => body.relativePath : spec === shortcut ? (body) => body.target.amazonS3.location : (body) => body.fileUrl;
+    const received = await sentField(spooled, onDisk.digest, field);
+    assert.deepEqual(received.map(sha256), [sha256(value)], "the receiver got the field once, byte for byte");
+  }
+  assert.deepEqual(await filesUnder(spooled.spoolAt), []);
+});
+
+test("a spooled value is checked when it fits the ceiling, refused as check unavailable with no digest past it, refused as invalid when its length proves it, and memory does not grow with the value", async (t) => {
+  const ceiling = 2 * threshold;
+  const h = await harness(t, { ceiling });
+  const [retention] = reproduced;
+  const fits = await composed(h, retention, period(ceiling), "plain");
+  assert.equal(fits.code, undefined, JSON.stringify(fits.violations));
+  assert.notEqual(fits.digest, undefined);
+  const measured = [];
+  for (const length of [ceiling + 1, 16 * ceiling, 160 * ceiling]) {
+    const streamed = streamedPeriod(length - 10);
+    const memory = sampler(100);
+    const refused = await composedWith(h, retention, streamed.marker, streamed.pieces);
+    measured.push({ length, peak: memory() });
+    assert.equal(refused.code, "compose_refused");
+    assert.equal(refused.message, contractSpooled);
+    assert.equal(refused.digest, undefined);
+    assert.deepEqual(refused.violations, [[retention.slot, "spooled_check_unavailable", "pattern"]]);
+  }
+  t.diagnostic(JSON.stringify(measured));
+  const bound = 8 * MiB;
+  assert.ok(measured.at(-1).length > 2 * bound);
+  for (const entry of measured) assert.ok(entry.peak < bound, `peak ${entry.peak} for ${entry.length}`);
+  const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
+  const proven = await h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "s".repeat(ceiling + 1) } });
+  assert.deepEqual(proven.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "max_length"]]);
+  assert.equal(h.records.length, 0);
+  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 1, "only the composed request's text is held");
+});
+
+test("at the gateway a spooled argument is held to the tool schema by its content: a long valid id passes its pattern, an invalid one is refused before dispatch, and one past the ceiling is refused as check unavailable", async (t) => {
+  const h = await harness(t, { ceiling: 2 * threshold });
+  const fits = await h.called("operation_describe", { id: `fabric/${"4".repeat(threshold + 1)}` });
   assert.equal(fits.error, undefined, JSON.stringify(fits.error));
-  const long = await h.called("operation_search", { query: "lakehouse ".repeat(30) });
+  assert.equal(JSON.parse(fits.result.content[0].text).error.code, "operation_not_found");
+  const invalid = await h.called("operation_describe", { id: `fabric/${"4".repeat(threshold)}!` });
+  assert.equal(invalid.error.code, "arguments_invalid");
+  const unavailable = await h.called("operation_describe", { id: `fabric/${"4".repeat(2 * threshold + 1)}` });
+  assert.equal(unavailable.error.code, gatewaySpooled.codes.unavailable);
+  assert.equal(unavailable.error.message, gatewaySpooled.messages.unavailable);
+  assert.deepEqual([unavailable.error.details.keyword, unavailable.error.details.path], ["pattern", "/id"]);
+  const long = await h.called("operation_search", { query: "lakehouse ".repeat(threshold / 8) });
   assert.equal(long.error.code, "arguments_invalid");
-  assert.equal(long.error.message, gatewaySpooled.length);
-  assert.equal(long.error.details.keyword, "maxLength");
-  assert.equal(long.error.details.path, "/query");
-  const patterned = await h.called("operation_describe", { id: `fabric/${"4".repeat(80)}` });
-  assert.equal(patterned.error.code, "arguments_invalid");
-  assert.equal(patterned.error.message, gatewaySpooled.unchecked);
-  assert.equal(patterned.error.details.keyword, "pattern");
-  assert.equal(patterned.error.details.path, "/id");
+  assert.equal(long.error.message, gatewaySpooled.messages.length);
+  assert.deepEqual([long.error.details.keyword, long.error.details.path], ["maxLength", "/query"]);
   assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a spooled body text is held to its contract's max_length as a text given in the call is, and one for a member with a pattern is refused as not checked", async (t) => {
+test("a spooled body text is held to its contract's max_length, and one for a member with a pattern is checked by its content as a text given in the call is", async (t) => {
   const h = await harness(t, { threshold: 64 });
   const lakehouse = (await h.upstream("operation_form", { id: "fabric/411" })).operation_sha256;
   const compose = (input) => h.upstream("operation_compose", { id: "fabric/411", operation_sha256: lakehouse, input: { "path:workspaceId": workspaceId, "body:displayName": "Sales", ...input } });
@@ -489,11 +648,11 @@ test("a spooled body text is held to its contract's max_length as a text given i
   assert.equal(over.error.code, "compose_refused");
   assert.deepEqual(over.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:description", "constraint_violated", "max_length"]]);
   const patterned = await compose({ "body:displayName": "s".repeat(100) });
-  assert.equal(patterned.error.code, "compose_refused");
-  assert.equal(patterned.error.message, contractSpooled);
-  assert.deepEqual(patterned.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "spooled_text_not_checked", "pattern"]]);
+  assert.equal(patterned.error, undefined, JSON.stringify(patterned.error ?? patterned.violations));
+  const unmatched = await compose({ "body:displayName": `9${"s".repeat(99)}` });
+  assert.deepEqual(unmatched.violations.map((entry) => [entry.key, entry.code, entry.bound]), [["body:displayName", "constraint_violated", "pattern"]]);
   assert.equal(h.records.length, 0);
-  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 1, "only the composed request's text is held");
+  assert.equal((await filesUnder(join(h.spoolAt, "held"))).length, 2, "only the composed requests' texts are held");
 });
 
 test("a byte-order mark in a spooled text reaches the receiver byte for byte, and a long text to a tool that does not take a spool path arrives as its text", async (t) => {
@@ -524,7 +683,7 @@ test("a byte-order mark in a spooled text reaches the receiver byte for byte, an
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a spooled text for a member with format byte is checked as base64 while it is read, and taken when it is canonical", async (t) => {
+test("a spooled text for a member with format byte is checked as base64 as a text given in the call is, and taken when it is canonical", async (t) => {
   const h = await harness(t, { threshold: 64 });
   const form = await h.upstream("operation_form", { id: "onelake/23" });
   const input = {};

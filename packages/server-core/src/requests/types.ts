@@ -39,8 +39,11 @@ export interface RequestSlot {
 
 export interface StandIn {
   readonly characters: number;
-  readonly canonical_base64: boolean;
+  readonly sha256: string;
+  text(): string | undefined;
 }
+
+export type HeldContent = (value: unknown) => unknown;
 
 export interface RequestLimits {
   readonly max_value_nodes: number;

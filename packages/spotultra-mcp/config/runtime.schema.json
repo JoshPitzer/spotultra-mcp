@@ -853,7 +853,8 @@
           "additionalProperties": false,
           "required": [
             "threshold_bytes",
-            "chunk_bytes"
+            "chunk_bytes",
+            "check_max_bytes"
           ],
           "properties": {
             "threshold_bytes": {
@@ -862,6 +863,11 @@
               "maximum": 9007199254740991
             },
             "chunk_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "check_max_bytes": {
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991

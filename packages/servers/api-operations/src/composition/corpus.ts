@@ -1,4 +1,4 @@
-import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationSpool, type ProviderPolicy, type ValueSourceLayer } from "@spotultra/server-core";
+import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadGaps, loadKin, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
 import { createPlanningCorpus } from "./planning.js";
 import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner } from "../runs/index.js";
@@ -9,7 +9,7 @@ export interface CorpusCompositionInput {
   readonly downloads_root: string;
   readonly files_root?: string;
   readonly spool_root?: string;
-  readonly spooled?: (value: string) => boolean;
+  readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
@@ -23,14 +23,13 @@ export interface CorpusComposition {
   readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: Runner;
-  readonly spool?: OperationSpool;
   close(): void;
 }
 
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
   const { catalog, sources } = corpus;
-  const spool = createSpool(input.spool_root, input.spooled);
+  const spool = createSpool(input.spool_root, input.spool_registry);
   const bindings = input.user_root === undefined ? undefined : await readCredentialBindings(input.user_root);
   const executor = createCorpusExecutor({
     corpus,
@@ -58,7 +57,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const store = createRunStore(Date.now, (id) => { void disk?.remove(id).catch(() => undefined); });
   for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, started), record.start_token);
   const runner = createRunner({ corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
-  return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, ...(spool === undefined ? {} : { spool }), close: () => {
+  return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
     runner.close();
     store.clear();
   } });

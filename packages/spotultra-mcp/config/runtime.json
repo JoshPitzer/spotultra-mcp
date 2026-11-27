@@ -106,7 +106,8 @@
     "max_subscriptions": 0,
     "spool": {
       "threshold_bytes": 65536,
-      "chunk_bytes": 65536
+      "chunk_bytes": 65536,
+      "check_max_bytes": 1048576
     }
   },
   "default_auth_mode": "own-app",

@@ -10,7 +10,7 @@
     "secret_refused": "secret_refused",
     "sql_token_condition": "sql_token_condition",
     "sql_token_placeholder": "sql_token_placeholder",
-    "spooled_unchecked": "spooled_text_not_checked"
+    "spooled_unavailable": "spooled_check_unavailable"
   },
   "bounds": {
     "not_values": "not_values",

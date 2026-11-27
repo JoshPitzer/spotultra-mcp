@@ -15,9 +15,9 @@ const booleanType = settings.boolean_type as "boolean";
 
 export interface SpooledStrings {
   characters(value: string): number | undefined;
+  read(value: string): string | undefined;
+  equals(spooled: string, other: string): boolean;
 }
-
-type Verdict = boolean | undefined;
 
 function holds(value: unknown, spooled: SpooledStrings): boolean {
   if (typeof value === "string") return spooled.characters(value) !== undefined;
@@ -29,29 +29,18 @@ function codePoints(value: string): number {
   return [...value].length;
 }
 
-function equal(left: unknown, right: unknown, spooled: SpooledStrings): Verdict {
+function equal(left: unknown, right: unknown, spooled: SpooledStrings): boolean {
   if (typeof left === "string" && typeof right === "string") {
-    const leftCount = spooled.characters(left);
-    const rightCount = spooled.characters(right);
-    if (leftCount === undefined && rightCount === undefined) return left === right;
-    if (left === right) return true;
-    return (leftCount ?? codePoints(left)) === (rightCount ?? codePoints(right)) ? undefined : false;
+    if (spooled.characters(left) !== undefined) return spooled.equals(left, right);
+    if (spooled.characters(right) !== undefined) return spooled.equals(right, left);
+    return left === right;
   }
-  if (Array.isArray(left) && Array.isArray(right)) {
-    if (left.length !== right.length) return false;
-    return combined(left.map((entry, index) => equal(entry, right[index], spooled)));
-  }
+  if (Array.isArray(left) && Array.isArray(right)) return left.length === right.length && left.every((entry, index) => equal(entry, right[index], spooled));
   if (isObject(left) && isObject(right)) {
     const keys = Object.keys(left);
-    if (keys.length !== Object.keys(right).length || keys.some((key) => !Object.hasOwn(right, key))) return false;
-    return combined(keys.map((key) => equal(left[key], right[key], spooled)));
+    return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key) && equal(left[key], right[key], spooled));
   }
   return left === right;
-}
-
-function combined(verdicts: readonly Verdict[]): Verdict {
-  if (verdicts.includes(false)) return false;
-  return verdicts.includes(undefined) ? undefined : true;
 }
 
 function matches(defined: Format, data: string): boolean {
@@ -63,19 +52,33 @@ function matches(defined: Format, data: string): boolean {
 
 interface Place { readonly instancePath?: string }
 
-function spoolAware(validator: Ajv, spooled: SpooledStrings, skip: (keyword: string, place?: Place) => void, fail: (keyword: string) => void): void {
+type Unavailable = (keyword: string, place?: Place) => void;
+
+function outsideLengths(parent: unknown, characters: number): boolean {
+  if (!isObject(parent)) return false;
+  return lengths.some(({ keyword, at_most: atMost }) => {
+    const limit = parent[keyword];
+    return typeof limit === "number" && (atMost ? characters > limit : characters < limit);
+  });
+}
+
+function spoolAware(validator: Ajv, spooled: SpooledStrings, unavailable: Unavailable, fail: (keyword: string) => void): void {
+  const text = (data: string): string | undefined => spooled.characters(data) === undefined ? data : spooled.read(data);
   for (const [name, defined] of Object.entries(validator.formats)) {
     if (defined === undefined || defined === true || typeof defined === "object" && !(defined instanceof RegExp) && defined.type !== undefined && defined.type !== stringType) continue;
     const check = (data: string): boolean => {
-      if (spooled.characters(data) === undefined) return matches(defined, data);
-      skip(format);
+      const content = text(data);
+      if (content !== undefined) return matches(defined, content);
+      unavailable(format);
       return false;
     };
     if (typeof defined !== "object" || defined instanceof RegExp) { validator.addFormat(name, check); continue; }
     const compare = defined.compare as ((left: string, right: string) => number | undefined) | undefined;
     validator.addFormat(name, { ...defined, validate: check, ...(compare === undefined ? {} : { compare: (left: string, right: string) => {
-      if (spooled.characters(left) === undefined && spooled.characters(right) === undefined) return compare(left, right);
-      skip(format);
+      const leftContent = text(left);
+      const rightContent = text(right);
+      if (leftContent !== undefined && rightContent !== undefined) return compare(leftContent, rightContent);
+      unavailable(format);
       return undefined;
     } }) } as Format);
   }
@@ -89,46 +92,38 @@ function spoolAware(validator: Ajv, spooled: SpooledStrings, skip: (keyword: str
     } });
   }
   validator.removeKeyword(pattern);
-  validator.addKeyword({ keyword: pattern, type: stringType, schemaType: stringType, validate: (source: string, data: string, _parent?: unknown, place?: Place) => {
-    if (spooled.characters(data) === undefined) return new RegExp(source, regexpFlags).test(data);
-    skip(pattern, place);
+  validator.addKeyword({ keyword: pattern, type: stringType, schemaType: stringType, validate: (source: string, data: string, parent?: unknown, place?: Place) => {
+    const content = text(data);
+    if (content !== undefined) return new RegExp(source, regexpFlags).test(content);
+    if (!outsideLengths(parent, spooled.characters(data)!)) unavailable(pattern, place);
     return false;
   } });
-  const decided = (keyword: string, verdict: Verdict, place?: Place): boolean => {
-    if (verdict === undefined) skip(keyword, place);
-    return verdict === true;
-  };
   validator.removeKeyword(enumerated);
-  validator.addKeyword({ keyword: enumerated, schemaType: arrayType, validate: (values: readonly unknown[], data: unknown, _parent?: unknown, place?: Place) => {
-    const verdicts = values.map((value) => equal(value, data, spooled));
-    return verdicts.includes(true) || decided(enumerated, verdicts.includes(undefined) ? undefined : false, place);
-  } });
+  validator.addKeyword({ keyword: enumerated, schemaType: arrayType, validate: (values: readonly unknown[], data: unknown) => values.some((value) => equal(value, data, spooled)) });
   validator.removeKeyword(constant);
-  validator.addKeyword({ keyword: constant, validate: (value: unknown, data: unknown, _parent?: unknown, place?: Place) => decided(constant, equal(value, data, spooled), place) });
+  validator.addKeyword({ keyword: constant, validate: (value: unknown, data: unknown) => equal(value, data, spooled) });
   validator.removeKeyword(unique);
-  validator.addKeyword({ keyword: unique, type: arrayType, schemaType: booleanType, validate: (required: boolean, data: readonly unknown[], _parent?: unknown, place?: Place) => {
+  validator.addKeyword({ keyword: unique, type: arrayType, schemaType: booleanType, validate: (required: boolean, data: readonly unknown[]) => {
     if (!required) return true;
-    const verdicts: Verdict[] = [];
-    for (let left = 0; left < data.length; left += 1) for (let right = left + 1; right < data.length; right += 1) verdicts.push(equal(data[left], data[right], spooled));
-    if (verdicts.includes(true)) return false;
-    return decided(unique, verdicts.includes(undefined) ? undefined : true, place);
+    for (let left = 0; left < data.length; left += 1) for (let right = left + 1; right < data.length; right += 1) if (equal(data[left], data[right], spooled)) return false;
+    return true;
   } });
 }
 
 export function validatedSpooled(tool: UpstreamTool, input: JsonObject, spooled: SpooledStrings | undefined): boolean {
   if (spooled === undefined || !holds(input, spooled)) return false;
-  let skipped: { readonly keyword: string; readonly path: string } | undefined;
+  let missed: { readonly keyword: string; readonly path: string } | undefined;
   let failed: string | undefined;
   let valid: boolean;
   let errors: readonly { readonly instancePath: string; readonly keyword: string }[] = [];
   try {
     const validator = argumentValidator(tool.inputSchema);
-    spoolAware(validator, spooled, (keyword, place) => { skipped ??= { keyword, path: place?.instancePath ?? "" }; }, (keyword) => { failed ??= keyword; });
+    spoolAware(validator, spooled, (keyword, place) => { missed ??= { keyword, path: place?.instancePath ?? "" }; }, (keyword) => { failed ??= keyword; });
     const validate = validator.compile(tool.inputSchema);
     valid = validate(input) === true;
     errors = validate.errors ?? [];
   } catch { throw new GatewayError(codes.schema_unsupported, messages.schema_unsupported); }
-  if (skipped !== undefined) throw new GatewayError(codes.arguments_invalid, settings.messages.unchecked, skipped);
+  if (missed !== undefined) throw new GatewayError(settings.codes.unavailable, settings.messages.unavailable, missed);
   if (valid) return true;
   const at = errors.find((error) => error.keyword === failed) ?? errors[0];
   const where = { path: at?.instancePath ?? "", keyword: failed ?? at?.keyword ?? "" };

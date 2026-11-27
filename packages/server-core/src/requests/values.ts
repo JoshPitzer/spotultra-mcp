@@ -2,7 +2,7 @@ import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS, address } from "../shared/addresses.js";
 import { isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
-import { refuseSecrets } from "./credentials.js";
+import { heldContent, refuseSecrets } from "./credentials.js";
 import { deriveDirectDiscriminators } from "./discriminators.js";
 import { dataKeys, measure } from "./json.js";
 import { normalizeStructure } from "./structure.js";
@@ -21,7 +21,7 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   if (!isPlainJsonObject(input.values)) throw new RequestCompositionError(errors.values_invalid);
   const supplied = dataKeys(input.values);
   if (supplied.length > input.limits.max_slots || slots.length > input.limits.max_slots) throw new RequestCompositionError(errors.slots_limit);
-  refuseSecrets(input.contract, input.values);
+  refuseSecrets(input.contract, input.values, heldContent(input.stand_ins));
   const values = Object.create(null) as Record<string, unknown>;
   const known = new Map(slots.map((slot) => [slot.key, slot]));
   const violations: RequestViolation[] = [];
@@ -55,6 +55,6 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
     if (!found.present || binaryRoot && slot.key === BODY_ROOT) continue;
     validateValue(found.value, slot.descriptor, slot.key, slot.name, violations, input.limits, input.stand_ins);
   }
-  if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations), violations.some((entry) => entry.code === codes.spooled_unchecked) ? requestsConfig.spooled.unchecked : undefined);
+  if (violations.length) throw new RequestCompositionError(errors.compose_refused, settled(violations), violations.some((entry) => entry.code === codes.spooled_unavailable) ? requestsConfig.spooled.unavailable : undefined);
   return values;
 }

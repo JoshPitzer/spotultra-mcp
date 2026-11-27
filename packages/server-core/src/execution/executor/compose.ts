@@ -15,9 +15,8 @@ const args = executionConfig.arguments;
 
 export function compose(parts: ExecutorParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
   return run(parts, request, async () => {
-    const { [args.values]: stated, ...record } = requestRecord(request);
-    const outside = requestRecord(await parts.input.spool?.expand(record) ?? record);
-    const { [args.from_result]: references, [args.from_file]: fromFile, ...input } = stated === undefined ? outside : { ...outside, [args.values]: stated };
+    const { [args.from_result]: references, [args.from_file]: fromFile, ...input } = requestRecord(request);
+    const stated = input[args.values];
     const original = object(stated) ? stated : {};
     const referenced = references === undefined ? {} : await referencedValues(parts, references, original, context);
     const identity = operationIdentity(input, parts.input);

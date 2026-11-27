@@ -8,11 +8,10 @@ const catalog = JSON.parse(await readFile(new URL("../../spotultra-mcp/data/micr
 const settings = JSON.parse(await readFile(new URL("../config/routing/spooled.json", import.meta.url), "utf8"));
 const definition = catalog.upstreams.find((entry) => entry.context.length === 0);
 
-const spooledPath = "/data/spool/1/a";
-const otherPath = "/data/spool/1/b";
-const sameLength = "x".repeat(70000);
+const ceiling = 1024;
+let counter = 0;
 
-function fixture(properties, lengths, required = []) {
+function fixture(properties, contents, required = []) {
   const tool = { name: "write_text", description: "Writes a text.", inputSchema: { type: "object", required, properties } };
   const calls = [];
   const upstream = {
@@ -20,7 +19,11 @@ function fixture(properties, lengths, required = []) {
     async callTool(target, name, input) { calls.push(input); return { accepted: true }; },
     async close() {},
   };
-  const spooled = { characters: (value) => lengths.get(value) };
+  const spooled = {
+    characters: (value) => contents.has(value) ? [...contents.get(value)].length : undefined,
+    read: (value) => contents.has(value) && Buffer.byteLength(contents.get(value)) <= ceiling ? contents.get(value) : undefined,
+    equals: (value, other) => contents.get(value) === (contents.get(other) ?? other),
+  };
   const gateway = createGateway({ definitions: [definition], limits: runtime.gateway_limits, upstream, spooled });
   const call = async (args) => {
     const described = await gateway.execute({ mode: "describe", server_id: definition.id, tool: tool.name });
@@ -29,80 +32,116 @@ function fixture(properties, lengths, required = []) {
   return { call, calls };
 }
 
+function spooledAs(contents, text) {
+  counter += 1;
+  const path = `/data/spool/1/${counter}`;
+  contents.set(path, text);
+  return path;
+}
+
+async function verdict(promise) {
+  try { await promise; return "accepted"; }
+  catch (error) { assert.ok(error instanceof GatewayError); return error.code; }
+}
+
 async function refused(promise) {
   try { await promise; } catch (error) { assert.ok(error instanceof GatewayError); return error; }
   assert.fail("expected a refusal");
 }
 
-const lengths = new Map([[spooledPath, 70000], [otherPath, 70000]]);
+function placed(schema, value) {
+  return schema.type === "array" ? [value] : schema.type === "object" ? { inner: value } : value;
+}
 
 test("a spooled text is held to maxLength and minLength by the length counted while it was spooled, and a length checked inside not is decided", async () => {
-  const text = { type: "string", minLength: 70000, maxLength: 90000 };
-  assert.equal((await fixture({ text }, new Map([[spooledPath, 80000]])).call({ text: spooledPath })).result.accepted, true);
-  const over = await refused(fixture({ text }, new Map([[spooledPath, 90001]])).call({ text: spooledPath }));
+  const text = { type: "string", minLength: 700, maxLength: 900 };
+  const contents = new Map();
+  assert.equal((await fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(800)) })).result.accepted, true);
+  const over = await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(901)) }));
   assert.equal(over.code, "arguments_invalid");
   assert.equal(over.message, settings.messages.length);
   assert.deepEqual([over.details.keyword, over.details.path], ["maxLength", "/text"]);
-  assert.equal((await refused(fixture({ text }, new Map([[spooledPath, 69999]])).call({ text: spooledPath }))).details.keyword, "minLength");
-  assert.equal((await fixture({ text: { not: { maxLength: 5 } } }, lengths).call({ text: spooledPath })).result.accepted, true);
-  assert.equal((await refused(fixture({ text: { not: { minLength: 5 } } }, lengths).call({ text: spooledPath }))).code, "arguments_invalid");
+  assert.equal((await refused(fixture({ text }, contents).call({ text: spooledAs(contents, "a".repeat(699)) }))).details.keyword, "minLength");
+  assert.equal((await fixture({ text: { not: { maxLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) })).result.accepted, true);
+  assert.equal((await refused(fixture({ text: { not: { minLength: 5 } } }, contents).call({ text: spooledAs(contents, "a".repeat(700)) }))).code, "arguments_invalid");
 });
 
-test("a pattern or format that would be checked against a spooled text refuses the call, wherever the schema places it and whether or not the whole schema passes", async () => {
-  const cases = [
-    [{ type: "string", pattern: "^x" }, "pattern"],
-    [{ type: "string", format: "uri-reference" }, "format"],
-    [{ not: { pattern: "^x" } }, "pattern"],
-    [{ not: { format: "date" } }, "format"],
-    [{ oneOf: [{ pattern: "^x" }, { type: "string" }] }, "pattern"],
-    [{ if: { pattern: "^x" }, then: { maxLength: 5 } }, "pattern"],
-    [{ anyOf: [{ pattern: "^x" }, { type: "string" }] }, "pattern"],
-    [{ type: "array", items: { pattern: "^x" } }, "pattern"],
-    [{ type: "object", additionalProperties: { pattern: "^x" } }, "pattern"],
-    [{ type: "array", contains: { pattern: "^x" } }, "pattern"],
-    [{ type: "string", format: "date", formatMaximum: "2030-01-01" }, "format"],
-  ];
-  for (const [schema, keyword] of cases) {
-    const { call, calls } = fixture({ text: schema }, lengths);
-    const value = schema.type === "array" ? [spooledPath] : schema.type === "object" ? { inner: spooledPath } : spooledPath;
-    const error = await refused(call({ text: value }));
-    assert.equal(error.code, "arguments_invalid", JSON.stringify(schema));
-    assert.equal(error.message, settings.messages.unchecked, JSON.stringify(schema));
-    assert.equal(error.details.keyword, keyword, JSON.stringify(schema));
+const contentChecks = [
+  [{ type: "string", pattern: "^x" }, ["x".repeat(900), "y".repeat(900)]],
+  [{ type: "string", pattern: "^(\\d+:)?\\d{1,2}:\\d{1,2}:\\d{1,2}$" }, [`${"0".repeat(890)}7:01:00:00`, `${"0".repeat(890)}7:01:00:0!`]],
+  [{ type: "string", format: "uri-reference" }, [`./${"a".repeat(900)}`, `%zz${"a".repeat(900)}`]],
+  [{ type: "string", format: "uri" }, [`https://example.test/${"a".repeat(900)}`, `no scheme ${"a".repeat(900)}`]],
+  [{ not: { pattern: "^x" } }, ["x".repeat(900), "y".repeat(900)]],
+  [{ not: { format: "date" } }, ["2020-01-01", `2020-01-01${"a".repeat(900)}`]],
+  [{ oneOf: [{ pattern: "^x" }, { type: "string" }] }, ["x".repeat(900), "y".repeat(900)]],
+  [{ if: { pattern: "^x" }, then: { maxLength: 5 } }, ["x".repeat(900), "y".repeat(900)]],
+  [{ anyOf: [{ pattern: "^x" }, { maxLength: 5 }] }, ["x".repeat(900), "y".repeat(900)]],
+  [{ type: "array", items: { pattern: "^x" } }, ["x".repeat(900), "y".repeat(900)]],
+  [{ type: "object", additionalProperties: { pattern: "^x" } }, ["x".repeat(900), "y".repeat(900)]],
+  [{ type: "array", contains: { pattern: "^x" } }, ["x".repeat(900), "y".repeat(900)]],
+  [{ type: "string", format: "date", formatMaximum: "2030-01-01" }, ["2020-01-01", "2040-01-01"]],
+  [{ enum: ["a", "é".repeat(400)] }, ["é".repeat(400), "e".repeat(400)]],
+  [{ not: { enum: ["é".repeat(400)] } }, ["e".repeat(400), "é".repeat(400)]],
+  [{ const: "😀".repeat(200) }, ["😀".repeat(200), "😁".repeat(200)]],
+];
+
+test("a pattern, format or comparison gives a spooled text the verdict it gives the same text held in memory, wherever the schema places it", async () => {
+  for (const [schema, values] of contentChecks) {
+    const verdicts = new Set();
+    for (const text of values) {
+      const contents = new Map();
+      const kept = fixture({ text: schema }, contents);
+      const inMemory = await verdict(kept.call({ text: placed(schema, text) }));
+      const spool = fixture({ text: schema }, contents);
+      const onDisk = await verdict(spool.call({ text: placed(schema, spooledAs(contents, text)) }));
+      assert.equal(onDisk, inMemory, `${JSON.stringify(schema)} ${text.slice(0, 12)}`);
+      assert.equal(spool.calls.length, kept.calls.length);
+      assert.equal(spool.calls.length, inMemory === "accepted" ? 1 : 0);
+      verdicts.add(inMemory);
+    }
+    assert.deepEqual([...verdicts].sort(), ["accepted", "arguments_invalid"], JSON.stringify(schema));
+  }
+});
+
+test("uniqueItems compares spooled texts by their content, beside texts held in memory and inside items", async () => {
+  const contents = new Map();
+  const unique = { type: "array", uniqueItems: true };
+  const first = spooledAs(contents, "a".repeat(900));
+  const same = spooledAs(contents, "a".repeat(900));
+  const other = spooledAs(contents, "b".repeat(900));
+  assert.equal(await verdict(fixture({ text: unique }, contents).call({ text: [first, other] })), "accepted");
+  assert.equal(await verdict(fixture({ text: unique }, contents).call({ text: [first, same] })), "arguments_invalid");
+  assert.equal(await verdict(fixture({ text: unique }, contents).call({ text: [first, "a".repeat(900)] })), "arguments_invalid");
+  assert.equal(await verdict(fixture({ text: unique }, contents).call({ text: [{ part: first }, { part: same }] })), "arguments_invalid");
+  assert.equal(await verdict(fixture({ text: unique }, contents).call({ text: [{ part: first }, { part: other }] })), "accepted");
+});
+
+test("a content check on a spooled text larger than the ceiling is unavailable, refused with its own code wherever the schema places it, and a text proven too long is refused as invalid", async () => {
+  const over = "x".repeat(ceiling + 1);
+  for (const [schema] of contentChecks.filter(([schema]) => JSON.stringify(schema).includes("pattern") || JSON.stringify(schema).includes("format"))) {
+    const contents = new Map();
+    const { call, calls } = fixture({ text: schema }, contents);
+    const error = await refused(call({ text: placed(schema, spooledAs(contents, over)) }));
+    assert.equal(error.code, settings.codes.unavailable, JSON.stringify(schema));
+    assert.equal(error.message, settings.messages.unavailable, JSON.stringify(schema));
+    assert.match(error.details.keyword, /^(pattern|format)$/u, JSON.stringify(schema));
     assert.equal(calls.length, 0);
   }
-});
-
-test("a comparison with a spooled text is decided by length where the lengths differ, and refuses the call where they are equal", async () => {
-  const accepted = [
-    [{ not: { enum: ["a"] } }, spooledPath],
-    [{ not: { const: "a" } }, spooledPath],
-    [{ type: "array", uniqueItems: true }, [spooledPath, "short"]],
-  ];
-  for (const [schema, value] of accepted) assert.equal((await fixture({ text: schema }, lengths).call({ text: value })).result.accepted, true, JSON.stringify(schema));
-  assert.equal((await refused(fixture({ text: { enum: ["a", "b"] } }, lengths).call({ text: spooledPath }))).code, "arguments_invalid");
-  const refusals = [
-    [{ not: { enum: [sameLength] } }, spooledPath, "enum"],
-    [{ const: sameLength }, spooledPath, "const"],
-    [{ type: "array", uniqueItems: true }, [spooledPath, otherPath], "uniqueItems"],
-    [{ type: "array", uniqueItems: true }, [spooledPath, sameLength], "uniqueItems"],
-  ];
-  for (const [schema, value, keyword] of refusals) {
-    const error = await refused(fixture({ text: schema }, lengths).call({ text: value }));
-    assert.equal(error.message, settings.messages.unchecked, JSON.stringify(schema));
-    assert.equal(error.details.keyword, keyword, JSON.stringify(schema));
-  }
-  const repeated = await refused(fixture({ text: { type: "array", uniqueItems: true } }, lengths).call({ text: [spooledPath, spooledPath] }));
-  assert.notEqual(repeated.message, settings.messages.unchecked);
+  const contents = new Map();
+  const bounded = await refused(fixture({ text: { type: "string", maxLength: 10, pattern: "^x" } }, contents).call({ text: spooledAs(contents, over) }));
+  assert.deepEqual([bounded.code, bounded.details.keyword], ["arguments_invalid", "maxLength"]);
+  assert.equal(await verdict(fixture({ text: { enum: ["a"] } }, contents).call({ text: spooledAs(contents, over) })), "arguments_invalid");
+  assert.equal(await verdict(fixture({ text: { not: { const: "a" } } }, contents).call({ text: spooledAs(contents, over) })), "accepted");
 });
 
 test("texts that were not spooled are checked as before when a spooled text is beside them, and alone", async () => {
+  const contents = new Map();
   const properties = { text: { type: "string" }, named: { type: "string", pattern: "^[a-z]+$" }, link: { type: "string", format: "uri-reference" }, kind: { enum: ["one", "two"] } };
-  const { call, calls } = fixture(properties, lengths);
+  const { call, calls } = fixture(properties, contents);
+  const spooledPath = spooledAs(contents, "a".repeat(900));
   assert.equal((await call({ text: spooledPath, named: "lower", link: "./relative", kind: "two" })).result.accepted, true);
   const plain = await refused(call({ text: spooledPath, named: "Not-Lower" }));
   assert.equal(plain.code, "arguments_invalid");
-  assert.notEqual(plain.message, settings.messages.unchecked);
   assert.equal((await refused(call({ text: spooledPath, kind: "three" }))).code, "arguments_invalid");
   assert.equal((await refused(call({ text: "plain", named: "Not-Lower" }))).code, "arguments_invalid");
   assert.equal(calls.length, 1);

@@ -93,11 +93,23 @@ export interface OperationFileReader {
   chunks(location: string, signal?: AbortSignal, start?: number, revision?: string): AsyncIterable<Uint8Array>;
 }
 
+export interface SpoolRegistry {
+  registered(value: string): boolean;
+  readonly check_max_bytes: number;
+}
+
+export interface HeldText {
+  readonly location: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
 export interface OperationSpool {
   readonly files: OperationFileReader;
   spooled(value: unknown): value is string;
   claim(token: string): Promise<LocalFile>;
   expand(value: unknown): Promise<unknown>;
+  text(file: HeldText): string | undefined;
   release(location: string): Promise<void>;
 }
 

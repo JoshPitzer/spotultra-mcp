@@ -85,7 +85,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const transportSettings = configuration.settings.upstream_transport;
   const hostWire = { admitted_hosts: configuration.settings.endpoint_policy.private_hosts, endpoint: composition.endpoint, authorization_header: transportSettings.authorization_header, authorization_prefix: transportSettings.authorization_prefix };
   const hosted = new Map<string, HostedServer>();
-  const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data));
+  const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data), configuration.settings.stdio.spool.check_max_bytes);
   for (const selected of serverPackages) {
     const metadata = configuration.settings.authored_servers[selected.key];
     if (metadata !== undefined && !configuration.profile.disabled_servers?.includes(metadata.id)) hosted.set(metadata.id, { package: selected, metadata });
@@ -181,7 +181,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : (value) => spool.characters(value) !== undefined));
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { registered: (value) => spool.characters(value) !== undefined, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;
@@ -229,15 +229,18 @@ export async function createApplication(configuration: ApplicationConfiguration,
     return { definition: { ...target.definition, endpoint: ready.host.endpoint }, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
   }
 
-  async function argumentsFor(target: ResolvedUpstream, input: JsonObject): Promise<JsonObject> {
-    const takes = hosted.get(target.definition.id)?.package.takes.roots;
-    if (spool === undefined || takes !== undefined && Object.values(takes).includes(composition.spool_root)) return input;
-    return await expandSpooled(input, spool) as JsonObject;
+  async function argumentsFor(target: ResolvedUpstream, tool: string, input: JsonObject): Promise<JsonObject> {
+    if (spool === undefined) return input;
+    const selected = hosted.get(target.definition.id)?.package;
+    const member = selected !== undefined && Object.values(selected.takes.roots).includes(composition.spool_root) ? selected.spooled?.[tool] : undefined;
+    if (member === undefined || !Object.hasOwn(input, member)) return await expandSpooled(input, spool) as JsonObject;
+    const { [member]: carried, ...rest } = input;
+    return { ...await expandSpooled(rest, spool) as JsonObject, [member]: carried! };
   }
 
   const upstream: UpstreamProvider = {
     async listTools(target, signal) { return client.listTools(await selectedTarget(target, signal), signal); },
-    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, input), signal, definition); },
+    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition); },
     async close() {
       stopped = true;
       const pending = [...hosted.values()].flatMap((entry) => entry.initializing === undefined ? [] : [entry.initializing.then(() => undefined, () => undefined)]);

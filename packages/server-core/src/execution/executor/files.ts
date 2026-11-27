@@ -92,7 +92,6 @@ interface FileProgress {
   text: number;
   wire: number;
   units?: number;
-  base64?: { readonly writer: ContentWriter; canonical: boolean };
   ready?: HeldFile;
 }
 
@@ -132,15 +131,8 @@ function textUnits(bytes: Uint8Array): number {
   return units;
 }
 
-function checked(base64: NonNullable<FileProgress["base64"]>, step: () => void): void {
-  if (!base64.canonical) return;
-  try { step(); } catch { base64.canonical = false; }
-}
-
 function addBytes(progress: FileProgress, bytes: Uint8Array): void {
   if (progress.units !== undefined) progress.units += textUnits(bytes);
-  const base64 = progress.base64;
-  if (base64 !== undefined) checked(base64, () => base64.writer.push(bytes));
   take(progress, progress.writing.push(bytes));
   progress.whole.update(bytes);
   progress.read += bytes.byteLength;
@@ -158,7 +150,7 @@ async function held(reader: OperationFileReader, slot: string, reference: string
   if (progress === undefined) {
     progress = {
       source: file, whole: runningDigest(), content: runningDigest(), writing: contentWriter(written), read: 0, text: 0, wire: 0,
-      ...(counted ? { units: 0, base64: { writer: contentWriter(files.written.from_base64), canonical: true } } : {}),
+      ...(counted ? { units: 0 } : {}),
       ...(review?.request.authenticateBlocks === true ? { blocks: { hash: runningDigest(), digests: [] } } : {}),
     };
     review?.preparation.set(key, progress);
@@ -185,8 +177,6 @@ async function held(reader: OperationFileReader, slot: string, reference: string
       if (!sameFile(file, found) || progress.read !== file.bytes) changed();
     }
     take(progress, progress.writing.end());
-    const base64 = progress.base64;
-    if (base64 !== undefined) checked(base64, () => base64.writer.end());
   } catch (error) {
     if (error instanceof OperationExecutorError || signal?.aborted) throw error;
     if (error instanceof ApiOperationsError && error.code === shared.codes.file_changed) changed();
@@ -196,7 +186,7 @@ async function held(reader: OperationFileReader, slot: string, reference: string
   if (blocks !== undefined && progress.read % files.authentication_block_bytes !== 0) blocks.digests.push(blocks.hash.hex());
   const sha256 = progress.whole.hex();
   progress.ready = {
-    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(blocks === undefined ? {} : { block_sha256: blocks.digests }), ...(progress.units === undefined ? {} : { characters: progress.units }), ...(progress.base64 === undefined ? {} : { canonical_base64: progress.base64.canonical }) },
+    file: { location: file.location, bytes: progress.read, sha256, written, wire_bytes: progress.wire, ...(blocks === undefined ? {} : { block_sha256: blocks.digests }), ...(progress.units === undefined ? {} : { characters: progress.units }) },
     shown: { file: file.path, bytes: progress.text, sha256: progress.content.hex(), file_bytes: progress.read, file_sha256: sha256 },
   };
   return progress.ready;

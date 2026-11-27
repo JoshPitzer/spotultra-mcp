@@ -5,7 +5,7 @@ import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS } from "../shared/addresses.js";
 import type { SqlTokenRequest } from "../shared/wire.js";
 import { binaryRequest, isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
-import { resolveCredentials, validateCredentialInputs } from "./credentials.js";
+import { heldContent, resolveCredentials, validateCredentialInputs } from "./credentials.js";
 import { validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
 import { place } from "./json.js";
 import { placeholderCount, placeholderRefused, planSqlToken } from "./sql-token.js";
@@ -52,7 +52,7 @@ function shortened(value: unknown, limit: number | undefined, shownAs: ShownAs):
 export function composeBody(input: ComposeRequestInput, slots: readonly RequestSlot[], values: Record<string, unknown>): RequestBody {
   if (!input.contract.body || input.wire_policy?.request_body === policy.request_body.none) return { preview: null };
   const bodyContract = input.contract.body;
-  validateCredentialInputs(input.contract, values);
+  validateCredentialInputs(input.contract, values, heldContent(input.stand_ins));
   const root = readOwnDataValue(values, BODY_ROOT);
   if (isBinaryBody(bodyContract)) {
     if (!root.present && !bodyContract.required) return { preview: null };
