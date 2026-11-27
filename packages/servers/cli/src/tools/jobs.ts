@@ -90,10 +90,9 @@ export async function runItemJob(step: StepContext): Promise<Final> {
   });
 }
 
-function startedAfter(instance: unknown, after: string): instance is JsonObject {
-  if (!isObject(instance)) return false;
+function startOf(instance: JsonObject): number {
   const start = instance[settings.start_member];
-  return typeof start === "string" && Date.parse(start + settings.utc_suffix) >= Date.parse(after);
+  return typeof start === "string" ? Date.parse(start + settings.utc_suffix) : Number.NaN;
 }
 
 export async function settleJob(step: StepContext, ends: Ends): Promise<Final | Resume> {
@@ -107,8 +106,14 @@ export async function settleJob(step: StepContext, ends: Ends): Promise<Final | 
       const operation = operationFor(operations.job_instances, false);
       const answer = await read(call, operation, slotValues(operation, job.on));
       if (!answer.ok) return uncertain(ends.unknown);
-      const found = (await list(answer)).filter((instance) => startedAfter(instance, after));
-      if (found.length !== 1) return found.length ? uncertain(ends.unknown) : ends.unseen({});
+      const sent = Date.parse(after);
+      const listed = (await list(answer)).filter(isObject);
+      const found = listed.filter((instance) => startOf(instance) >= sent);
+      const unclear = listed.filter((instance) => {
+        const start = startOf(instance);
+        return Number.isNaN(start) || (start < sent && start >= sent - settings.start_tolerance_ms);
+      });
+      if (found.length !== 1 || unclear.length) return found.length || unclear.length ? uncertain(ends.unknown) : ends.unseen({});
       id = String(found[0]![settings.id_member]);
     }
     const known = id;

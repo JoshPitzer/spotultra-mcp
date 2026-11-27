@@ -26,5 +26,6 @@
   ],
   "failure_member": "failureReason",
   "failure_message_member": "message",
-  "utc_suffix": "Z"
+  "utc_suffix": "Z",
+  "start_tolerance_ms": 120000
 }

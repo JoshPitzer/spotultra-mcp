@@ -1838,7 +1838,7 @@
     {
       "key": "job_status",
       "name": "job_status",
-      "description": "Report how a run_item_job step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it finds the job by its start time and waits for it to end. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
+      "description": "Report how a run_item_job step stands, without sending anything. It replies with the step's entry: running, with wait_seconds, while the work goes on; otherwise the final reply. When the work was interrupted it finds the job by its start time and waits for it to end; when the item's jobs do not show which one it started, it replies uncertain and starts nothing: a run may be under way, so look for it among the item's jobs before starting another. With hold_seconds it waits up to that many seconds for the step to leave running before it replies, and a reply that is still running then means call it again at once; without hold_seconds it replies at once.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
