@@ -85,3 +85,20 @@ test("a lifecycle result counts the requests made after the first one under a na
   assert.equal(typeof read.result.follow_up_requests, "number");
   assert.ok(read.result.follow_up_requests >= 1);
 });
+
+test("a Fabric operation that stays running ends its wait at the configured poll limit, in progress with its operation id", async () => {
+  const timing = JSON.parse(await readFile(new URL("../config/lifecycle/timing.json", import.meta.url), "utf8"));
+  const requested = [];
+  const result = await pollFabricOperation({
+    policy,
+    contract: { responseVariants: [] },
+    variant: { status: 202, lifecycle: { kind: "fabric_core_lro" } },
+    request: { method: "POST", url: `${origin}/v1/workspaces/a/semanticModels/b/getDefinition`, headers: {} },
+    response: { status: 202, headers: { "x-ms-operation-id": operationId }, body: null },
+    limits,
+    sleep: async () => undefined,
+    dispatch: async (request) => { requested.push(request.url); return { status: 200, headers: {}, body: { status: "Running" } }; },
+  });
+  assert.deepEqual([result.outcome, result.stop_reason, result.operation_id], ["in_progress", "poll_limit", operationId]);
+  assert.equal(requested.length, timing.max_polls_per_wait);
+});

@@ -132,3 +132,14 @@ test("a pending copy is read with HEAD on the destination and interpreted only w
   assert.deepEqual(facts(waited), [outcomes.completed, stopReasons.succeeded, true, 2]);
   assert.deepEqual(calls, ["HEAD /v1/spaces/s1/files/a.bin", "HEAD /v1/spaces/s1/files/a.bin"]);
 });
+
+test("a wait that the service keeps answering pending ends at the configured poll limit, in progress and resumable", async () => {
+  const timing = await json("../config/lifecycle/timing.json");
+  const contract = load(documents.copy(copyRead()));
+  const calls = [];
+  const answers = { shift: () => properties("pending") };
+  const waited = await follow(contract, accepted("pending"), file, answers, calls);
+  assert.deepEqual([waited.outcome, waited.stop_reason, waited.polls_fetched], [outcomes.in_progress, stopReasons.poll_limit, timing.max_polls_per_wait]);
+  assert.equal(calls.length, timing.max_polls_per_wait);
+  assert.equal(waited.tracking.identity, "c1");
+});

@@ -9,7 +9,7 @@ import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, out
 import { composeLocation, followsItself, linkedValues, readMethod, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
-const { errors, stopReasons } = lifecycleConfig;
+const { errors, stopReasons, timing } = lifecycleConfig;
 
 type ReadDefinition = ReconciliationRead | ReconciliationReadCandidate;
 
@@ -137,6 +137,7 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   const itself = selected.operation.contract.plane === input.contract.plane && selected.operation.contract.spotultraId === input.contract.spotultraId;
   let wait = !once && (input.resume !== undefined || definition.target !== undefined || itself);
   for (;;) {
+    if (polls >= timing.max_polls_per_wait) return pending(stopReasons.poll_limit);
     try {
       if (wait) await pause(delayMs, input);
       active(input.signal);
