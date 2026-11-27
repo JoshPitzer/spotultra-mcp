@@ -2,11 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
-const coreRoot = dirname(fileURLToPath(import.meta.resolve("@spotultra/server-core/package.json")));
-const shape = JSON.parse(await readFile(join(coreRoot, "config", "sources", "shape.json"), "utf8"));
 
 export const shippedRepository = runtime.corpus.repository;
 
@@ -33,7 +30,7 @@ async function write(root, path, content) {
 function rules() {
   const lines = ["rule"];
   return {
-    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
+    document: "operation-contract-value-source-rules", kinds: Object.fromEntries(["identity", "fixed_values", "person", "same_record", "option", "runtime", "gap"].map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
     choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
   };
 }

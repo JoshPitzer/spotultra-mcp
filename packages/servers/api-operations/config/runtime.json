@@ -1,5 +1,4 @@
 {
-  "account_id_max_length": 1024,
   "errors": {
     "closed": { "code": "api_runtime_closed", "message": "The API operations runtime is closing." },
     "identity_invalid": { "code": "api_identity_invalid", "message": "The selected Microsoft account context is unavailable." }

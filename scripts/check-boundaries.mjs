@@ -38,6 +38,7 @@ for (const [name, info] of packages) {
   }
   const sourceRoot = join(info.path, policy.sourceFolder);
   const order = policy.folderOrder[name];
+  const wiring = policy.sameTierWiring[name];
   function layer(path) {
     const local = relative(sourceRoot, path);
     if (local === ".." || local.startsWith(`..${sep}`)) return undefined;
@@ -65,7 +66,9 @@ for (const [name, info] of packages) {
           if (to !== undefined && from !== to) {
             const fromRank = order.findIndex((tier) => tier.includes(from));
             const toRank = order.findIndex((tier) => tier.includes(to));
-            if (fromRank < 0 || toRank < 0 || toRank >= fromRank) failures.push(interleave(messages.folderOrder, [relative(root, file), from, to]));
+            const peers = wiring?.[relative(sourceRoot, file).split(sep).join("/")];
+            const wired = toRank === fromRank && peers?.includes(relative(sourceRoot, target).split(sep).join("/"));
+            if (fromRank < 0 || toRank < 0 || (toRank >= fromRank && !wired)) failures.push(interleave(messages.folderOrder, [relative(root, file), from, to]));
           }
         }
         const outside = relative(info.path, target);

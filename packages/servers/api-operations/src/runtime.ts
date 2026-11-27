@@ -1,5 +1,5 @@
 import { runtimeConfig } from "./config.js";
-import { ApiOperationsError, pattern, shared, type GapLayer, type InvocationContext, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, validInvocationContext, type GapLayer, type InvocationContext, type OperationCatalog, type OperationFileReader, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import { createCorpusComposition } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
@@ -9,6 +9,7 @@ export interface ApiOperationsRuntimeInput {
   readonly user_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
+  readonly files?: OperationFileReader;
   readonly spool_root?: string;
   readonly spool_registry?: SpoolRegistry;
   readonly runs_root?: string;
@@ -28,14 +29,7 @@ export interface ApiOperationsRuntime {
   close(): Promise<void>;
 }
 
-const tenantId = pattern(shared.patterns.uuid);
-const controlCharacters = pattern(shared.patterns.control_characters);
 const { errors } = runtimeConfig;
-
-function validContext(context: InvocationContext | undefined): context is InvocationContext {
-  return !!context && typeof context.tenant_id === "string" && tenantId.test(context.tenant_id) && typeof context.account_id === "string"
-    && context.account_id.length > 0 && context.account_id.length <= runtimeConfig.account_id_max_length && !controlCharacters.test(context.account_id);
-}
 
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
   const composition = await createCorpusComposition(input);
@@ -53,7 +47,7 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
       if (closing !== undefined) throw new ApiOperationsError(errors.closed.code, errors.closed.message);
       const context = await input.invocation(signal);
       signal?.throwIfAborted();
-      if (!validContext(context)) throw new ApiOperationsError(errors.identity_invalid.code, errors.identity_invalid.message);
+      if (!validInvocationContext(context)) throw new ApiOperationsError(errors.identity_invalid.code, errors.identity_invalid.message);
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     close(): Promise<void> {

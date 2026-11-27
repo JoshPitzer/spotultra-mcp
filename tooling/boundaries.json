@@ -32,6 +32,12 @@
     "@spotultra/server-cli": "servers/cli"
   },
   "folderOrder": {
+    "@spotultra/server-api-operations": [
+      ["planning"], ["runs"], ["config", "composition", "runtime"], ["server"], ["index"]
+    ],
+    "@spotultra/server-cli": [
+      ["shared"], ["layout"], ["operations"], ["outcomes"], ["work"], ["tools"], ["runtime", "server"], ["index"]
+    ],
     "@spotultra/server-core": [
       ["shared"],
       ["contracts"],
@@ -45,6 +51,10 @@
       ["assembly"],
       ["index"]
     ]
+  },
+  "sameTierWiring": {
+    "@spotultra/server-api-operations": { "runtime.ts": ["config.js", "composition/corpus.js"] },
+    "@spotultra/server-cli": { "server/index.ts": ["runtime.js"] }
   },
   "sourceExtensions": [
     ".ts",
