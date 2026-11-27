@@ -18,5 +18,65 @@
     "tool_metadata": "The upstream tool metadata is invalid.",
     "arguments_invalid": "The arguments do not match the upstream tool's input schema.",
     "schema_unsupported": "The upstream input schema could not be validated safely."
+  },
+  "argument_diagnostics": {
+    "alternative_keywords": [
+      "oneOf",
+      "anyOf"
+    ],
+    "composition_keywords": [
+      "allOf",
+      "anyOf",
+      "oneOf",
+      "not",
+      "if",
+      "then",
+      "else"
+    ],
+    "dependent_keywords": [
+      "dependentSchemas",
+      "dependentRequired",
+      "dependencies"
+    ],
+    "name_rule_keywords": [
+      "propertyNames"
+    ],
+    "passing_parameter": "passingSchemas",
+    "member_parameters": [
+      "missingProperty"
+    ],
+    "supplied_parameters": {
+      "additionalProperty": "undeclared",
+      "unevaluatedProperty": "undeclared",
+      "propertyName": "name_rule"
+    },
+    "pointer": {
+      "separator": "/",
+      "escapes": [
+        [
+          "~",
+          "~0"
+        ],
+        [
+          "/",
+          "~1"
+        ]
+      ]
+    },
+    "local_reference": {
+      "root": "#",
+      "pointer_prefix": "#/"
+    },
+    "pattern_flags": "u",
+    "undeclared_segment": "*",
+    "max_violations": 20,
+    "notes": {
+      "none": "The supplied members select none of the accepted forms. Supply the members one form requires and none it excludes.",
+      "several": "The supplied members match more than one accepted form. Keep the members of one form only.",
+      "undeclared": "A member the schema does not declare here was supplied; its name is not repeated. members lists the names the schema declares here.",
+      "undeclared_path": "A * in path stands for a member name the schema does not declare; supplied names are never repeated.",
+      "name_rule": "A supplied member name breaks the schema's rule for names here; the name is not repeated. constraint gives the rule and members the names the schema declares here.",
+      "cut": "The list is cut; violations_omitted counts the failures not listed. Correct those listed and call again to see the rest."
+    }
   }
 }

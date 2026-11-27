@@ -836,6 +836,7 @@
             "type": "object"
           },
           "digest": {
+            "description": "The digest a successful operation_compose returned for the composed request.",
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
           },
@@ -910,6 +911,7 @@
         },
         "oneOf": [
           {
+            "description": "Send a composed request: the digest a successful operation_compose returned.",
             "required": [
               "digest"
             ],
@@ -964,6 +966,7 @@
             }
           },
           {
+            "description": "Follow an operation already sent: the resume_token an earlier reply returned.",
             "required": [
               "resume_token"
             ],
@@ -1018,6 +1021,7 @@
             }
           },
           {
+            "description": "Execute a declared read by corpus ID: id and operation_sha256 from operation_search or operation_form, with its input.",
             "required": [
               "id",
               "operation_sha256"
