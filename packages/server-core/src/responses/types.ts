@@ -123,6 +123,8 @@ export interface ProjectionRuntimeOptions {
   readonly matchIncompleteReason?: Extract<ProjectionMatchStopReason, "max_scan_items" | "projection_work_limit">;
 
   readonly contractDefaultSelection?: boolean;
+
+  readonly frame?: (candidate: ProjectedCandidate) => unknown;
 }
 
 export type MatchScanResult =

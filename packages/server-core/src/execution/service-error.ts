@@ -74,11 +74,19 @@ function cut(text: string, maxBytes: number): { readonly error_text: string; rea
   return { error_text: new TextDecoder(shared.text.decoder_label).decode(encoded.subarray(0, maxBytes)), error_text_truncated: true };
 }
 
+function requestIds(response: LifecycleResponse): Readonly<Record<string, string>> {
+  return Object.fromEntries(settings.id_headers.flatMap((name) => {
+    const value = header(response, name);
+    return value ? [[name, value]] : [];
+  }));
+}
+
 function serviceError(response: LifecycleResponse, maxDepth: number, maxTextBytes: number): Readonly<Record<string, unknown>> {
   const fields = errorFields(response, maxDepth);
   const text = bodyText(response);
   const retryAfter = header(response, http.headers.retry_after);
-  return { http_status: response.status, ...fields, ...(text ? cut(text, maxTextBytes) : {}), ...(retryAfter === undefined ? {} : { retry_after: retryAfter }) };
+  const ids = requestIds(response);
+  return { http_status: response.status, ...fields, ...(text ? cut(text, maxTextBytes) : {}), ...(Object.keys(ids).length === 0 ? {} : { request_ids: ids }), ...(retryAfter === undefined ? {} : { retry_after: retryAfter }) };
 }
 
 export function attachedServiceError(response: LifecycleResponse, limits: OperationExecutorLimits): Readonly<Record<string, unknown>> {

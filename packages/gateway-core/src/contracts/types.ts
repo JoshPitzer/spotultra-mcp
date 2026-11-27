@@ -41,6 +41,10 @@ export interface UpstreamProvider {
   close(): Promise<void>;
 }
 
+export interface DiagnosticStore {
+  save(diagnostic: JsonObject): Promise<string>;
+}
+
 export interface CredentialProvider {
   acquire(resource: string, signal?: AbortSignal): Promise<string>;
 }

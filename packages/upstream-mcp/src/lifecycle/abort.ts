@@ -1,5 +1,5 @@
 import { InsufficientScopeError, ProtocolError, SdkError, SdkErrorCode, SdkHttpError, UnauthorizedError } from "@modelcontextprotocol/client";
-import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, type JsonValue } from "@spotultra/gateway-core";
 import { lifecycleConfig } from "./config.js";
 
 const shared = contractsConfig.errors.codes;
@@ -30,6 +30,15 @@ export async function abortable<T>(operation: Promise<T>, signal: AbortSignal): 
   }
 }
 
+function jsonCopy(value: unknown): JsonValue | undefined {
+  try {
+    const encoded = JSON.stringify(value);
+    return encoded === undefined ? undefined : JSON.parse(encoded) as JsonValue;
+  } catch {
+    return undefined;
+  }
+}
+
 export function upstreamError(error: unknown, operation: string): GatewayError {
   if (error instanceof GatewayError) return error;
   if (error instanceof UnauthorizedError) {
@@ -39,10 +48,12 @@ export function upstreamError(error: unknown, operation: string): GatewayError {
     return new GatewayError(codes.permission_required, messages.permission_required);
   }
   if (error instanceof SdkHttpError) {
-    return new GatewayError(codes.http_error, messages.http_error, { http_status: error.data.status });
+    const text = error.data.text;
+    return new GatewayError(codes.http_error, messages.http_error, { http_status: error.data.status, ...(typeof text === "string" && text.length > 0 ? { response_text: text } : {}) });
   }
   if (error instanceof ProtocolError) {
-    return new GatewayError(codes.protocol_error, messages.protocol_error, { protocol_code: error.code });
+    const data = jsonCopy(error.data);
+    return new GatewayError(codes.protocol_error, messages.protocol_error, { protocol_code: error.code, protocol_message: error.message, ...(data === undefined ? {} : { protocol_data: data }) });
   }
   if (error instanceof SdkError && error.code === SdkErrorCode.ConnectionClosed) {
     return new GatewayError(codes.connection_closed, messages.connection_closed);

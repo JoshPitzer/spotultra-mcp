@@ -162,7 +162,20 @@
       "optional": {
         "lists": "list:object:list_entry",
         "choices": "list:object:choice",
-        "content": "list:object:content"
+        "content": "list:object:content",
+        "service_refusals": "list:object:service_refusal"
+      }
+    },
+    "service_refusal": {
+      "required": {
+        "member": "pattern:request_address",
+        "values": "distinct:scalar",
+        "http_status": "integer",
+        "error_code": "text",
+        "correction": "text"
+      },
+      "optional": {
+        "evidence": "text"
       }
     },
     "content": {

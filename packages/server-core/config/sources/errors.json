@@ -58,5 +58,9 @@
       "duplicate": ["the gap ", " is declared more than once"],
       "no_phrases": ["the gap ", " has no phrase to match"]
     }
+  },
+  "service_refusal": {
+    "message": "Nothing was sent. The service is observed to reject a value given for an input, even where the published contract permits it. Apply each correction and compose again.",
+    "basis": "observed_service_rejection"
   }
 }

@@ -612,5 +612,18 @@
   "item_id_member": "id",
   "connection_id_member": "id",
   "operation_error_member": "error",
-  "message_member": "message"
+  "message_member": "message",
+  "failure_details": [
+    "http_status",
+    "error_code",
+    "error_message",
+    "error_message_truncated",
+    "error_text",
+    "error_text_truncated",
+    "request_ids",
+    "retry_after",
+    "operation_error",
+    "poll_error",
+    "page_error"
+  ]
 }
