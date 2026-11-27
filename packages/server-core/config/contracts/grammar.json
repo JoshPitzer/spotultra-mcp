@@ -380,11 +380,11 @@
       "error_codes"
     ]
   },
-  "execution_identities": {
-    "delegated_only": "delegated_only",
-    "application_only": "application_only",
-    "either": "either"
-  },
+  "execution_identities": [
+    "delegated_only",
+    "application_only",
+    "either"
+  ],
   "name_semantics": {
     "literal": "literal",
     "structural": "structural"

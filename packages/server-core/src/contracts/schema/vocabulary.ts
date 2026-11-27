@@ -25,6 +25,6 @@ export const DESCRIPTOR_TYPES: ReadonlySet<string> = new Set([TYPES.string, TYPE
 
 export const REQUEST_DESCRIPTOR_TYPES: ReadonlySet<string> = new Set([TYPES.binary, TYPES.string, TYPES.integer, TYPES.number, TYPES.boolean, TYPES.array, TYPES.object]);
 
-export const EXECUTION_IDENTITIES: ReadonlySet<string> = new Set(Object.values(grammar.execution_identities));
+export const EXECUTION_IDENTITIES: ReadonlySet<string> = new Set(grammar.execution_identities);
 
 export const NAME_SEMANTICS: ReadonlySet<string> = new Set(Object.values(grammar.name_semantics));

@@ -4,7 +4,7 @@ import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
 import { contractStatus, operationLifecycle, preconditionRequest } from "../lifecycle.js";
 import { isBinaryResponse, isFinalResponse } from "../projection.js";
-import { executionLane } from "../resolve.js";
+import { executionLane } from "../identity.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
 import { followedWrite } from "../uncertain.js";

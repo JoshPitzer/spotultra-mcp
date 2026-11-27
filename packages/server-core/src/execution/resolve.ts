@@ -18,10 +18,6 @@ export interface ResolvedOperation {
   readonly provider: ProviderPolicy;
 }
 
-export function executionLane(operation: ResolvedOperation): "delegated" | "application" {
-  return operation.contract.executionIdentity === contractsConfig.grammar.execution_identities.application_only ? "application" : "delegated";
-}
-
 export interface OperationResolver {
   load(provider: string, id: string): Promise<ResolvedOperation>;
   providerForPlane(plane: string): string;

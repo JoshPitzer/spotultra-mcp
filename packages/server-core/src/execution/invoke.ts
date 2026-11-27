@@ -1,4 +1,4 @@
-import { executionLane } from "./resolve.js";
+import { executionLane } from "./identity.js";
 import { catalogConfig } from "../catalog/config.js";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";

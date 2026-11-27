@@ -1,3 +1,4 @@
+import { lanes, type ExecutionLane } from "./identity.js";
 import { Agent } from "undici";
 import { setTimeout as wait } from "node:timers/promises";
 import { statedThrottle, type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
@@ -219,7 +220,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   }
 }
 
-export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: "delegated" | "application", observation: TransportObservation, write: boolean) {
+export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, observation: TransportObservation, write: boolean) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
     const matches = Object.values(input.providers).filter((provider) => provider.origins.includes(url.origin));
@@ -244,20 +245,20 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const provider = policyFor(url);
     const headers = new Headers(request.headers);
     for (const name of reservedHeaders) if (headers.has(name)) throw new OperationExecutorError(codes.request_header_refused);
-    if (provider.optional === true && lane === "delegated") {
+    if (provider.optional === true && lane === lanes.delegated) {
       let enabled: readonly string[] | undefined;
       try { enabled = await input.credentials.optional?.(provider.resource); } catch { enabled = undefined; }
       if (enabled === undefined) throw new OperationExecutorError(codes.optional_sign_in_not_enabled, { resource: provider.resource, reason: transport.optional_sign_in_refused });
     }
     let token: string;
     try {
-      if (lane === "application") {
+      if (lane === lanes.application) {
         if (!input.credentials.acquireApplication) throw new Error();
         token = await input.credentials.acquireApplication(provider.resource, context, signal);
       } else token = await input.credentials.acquire(provider.resource, context, signal);
       if (typeof token !== "string" || !token.trim() || lineBreak.test(token)) throw new Error();
-    } catch { throw new OperationExecutorError(lane === "application" ? codes.application_identity_unavailable : codes.delegated_identity_unavailable); }
-    if (lane === "delegated") {
+    } catch { throw new OperationExecutorError(lane === lanes.application ? codes.application_identity_unavailable : codes.delegated_identity_unavailable); }
+    if (lane === lanes.delegated) {
       let held: readonly string[] | undefined;
       try { held = await input.credentials.granted?.(provider.resource, context); } catch { held = undefined; }
       if (held === undefined) delete observation.granted;
@@ -267,7 +268,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     let filledToken: string | undefined;
     let body = request.body;
     if (fill !== undefined) {
-      if (lane !== "delegated") refuseToken(codes.sql_token_identity_refused, sqlToken.messages.identity_refused);
+      if (lane !== lanes.delegated) refuseToken(codes.sql_token_identity_refused, sqlToken.messages.identity_refused);
       if (markCount(body, placeholder) !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unplaced);
       try { filledToken = await input.credentials.acquire(sqlToken.resource, context, signal); } catch { filledToken = undefined; }
       if (typeof filledToken !== "string" || !sqlTokenPattern.test(filledToken)) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
