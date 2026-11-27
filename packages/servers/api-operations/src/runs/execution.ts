@@ -1,6 +1,7 @@
+import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { limitNote } from "./codes.js";
 import { RunStop, Cancelled } from "./run-errors.js";
-import { KEYS, catalogConfig, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, runningDigest, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
+import { KEYS, catalogConfig, compareModes, digestHex, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
 import { absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Binding, type Plan, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
@@ -9,11 +10,11 @@ import { type Narrowing, recordShow, carried, convertedSays, equalValue, exclude
 import type { ProgressLine } from "./disk.js";
 import { settledResult, type Replayed } from "./replay.js";
 import type { ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
-import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
+import { canonical, assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { chosen, RunTokens } from "./tokens.js";
-import { clearStage, clearFileStage, addReview, reviewWrite } from "./review.js";
+import { clearStage, clearFileStage, RunReview } from "./review.js";
 import { inventoryFiles, fileStage, batchEnd } from "./file-inventory.js";
 
 const { codes, disk, limits, members, texts } = runsConfig;
@@ -62,11 +63,6 @@ interface Matching {
   readonly excluded?: Selection["excluded"];
 }
 
-function canonical(value: unknown): string {
-  const sort = (item: unknown): unknown => Array.isArray(item) ? item.map(sort) : isObject(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort(item[key])])) : item;
-  return JSON.stringify(sort(value));
-}
-
 function accepted(record: unknown, records: string, requirement: RecordRequirement, taken: boolean): boolean {
   const held = requirement[KEYS.values].some((value) => value === memberValue(record, records, requirement[KEYS.member]));
   return held === taken;
@@ -86,6 +82,7 @@ function firstLine(message: string): string {
 export class Execution {
   private nextWriteAt = 0;
   private readonly tokens: RunTokens;
+  private readonly review: RunReview;
   private rehearsing = false;
   private unrehearsed = false;
   private readonly stoodIn = new Set<string>();
@@ -95,6 +92,7 @@ export class Execution {
 
   constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>) {
     this.tokens = new RunTokens(deps, run);
+    this.review = new RunReview(run, now, (ref, item) => this.anchorRecords(ref, item)?.records ?? []);
   }
 
   private get plan(): Plan {
@@ -129,20 +127,8 @@ export class Execution {
     return this.plan.inputs.find((input) => input.ref === ref);
   }
 
-  private step(key: string): PlanStep | undefined {
-    return this.plan.steps.find((step) => step.key === key);
-  }
-
-  private owner(): string {
-    return this.run.owner;
-  }
-
-  private runsOnce(key: string): boolean {
-    return this.plan.set?.once?.includes(key) === true;
-  }
-
   private held(item: RunItem | undefined, key: string): StepResult | undefined {
-    return (this.runsOnce(key) ? this.run.once : item)?.steps.get(key);
+    return (runsOnce(this.run, key) ? this.run.once : item)?.steps.get(key);
   }
 
   private waited(step: PlanStep): readonly string[] {
@@ -205,7 +191,7 @@ export class Execution {
       const lines = [...replayed.results.values(), ...replayed.unsettled];
       if (lines.some((line) => placed(line) === undefined)) throw new RunStop(limits.records_changed_reason, texts.records_changed);
       for (const line of replayed.results.values()) {
-        const writes = this.step(line.step)?.effect === effects.write;
+        const writes = planStep(this.run, line.step)?.effect === effects.write;
         const result = settledResult(line);
         if (!writes && result.outcome !== invoked.completed) continue;
         placed(line)!.steps.set(line.step, writes && result.outcome === invoked.in_progress ? { ...result, outcome: invoked.uncertain, note: texts.uncertain } : result);
@@ -218,10 +204,10 @@ export class Execution {
     }
     for (const item of [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []]) {
       for (const [key, result] of item.steps) {
-        if (this.step(key)?.effect !== effects.write) continue;
+        if (planStep(this.run, key)?.effect !== effects.write) continue;
         const where = item.name.length ? interleave(texts.step_item, [key, item.name]) : key;
         if (result.outcome === invoked.uncertain) return { restored: true, status: statuses.stopped, stop: { reason: limits.uncertain_reason, detail: texts.uncertain_restart } };
-        if (passable.includes(result.outcome) && !(this.passed(result) && !this.runsOnce(key))) return { restored: true, status: statuses.failed, stop: { reason: result.outcome, detail: where } };
+        if (passable.includes(result.outcome) && !(this.passed(result) && !runsOnce(this.run, key))) return { restored: true, status: statuses.failed, stop: { reason: result.outcome, detail: where } };
       }
     }
     return { restored: true };
@@ -235,7 +221,7 @@ export class Execution {
     for (const input of this.plan.inputs) {
       const source = input.binding?.kind === bindings.select && input.binding.token !== undefined ? this.memberDocument(input)?.[KEYS.source] : undefined;
       if (input.binding?.kind !== bindings.select || input.binding.token === undefined || !isIdentitySource(source)) continue;
-      const token = this.deps.store.resolve(input.binding.token, this.owner());
+      const token = this.deps.store.resolve(input.binding.token, this.run.owner);
       const lists = this.deps.corpus.valueSource(source[KEYS.operation]);
       const list = isLoaded(lists) ? (lists.document[KEYS.lists] ?? []).find((entry) => entry[KEYS.records] === source[KEYS.records]) : undefined;
       if (token !== undefined && token.kind === tokenKinds.record) this.run.picked.set(input.ref, { selection: chosen(token), source, ...(list === undefined ? {} : { list }) });
@@ -333,12 +319,8 @@ export class Execution {
     } finally { if (!held) this.deps.invoker.release(composed); }
   }
 
-  private origin(record: unknown): RecordOrigin | undefined {
-    return record !== null && typeof record === "object" ? this.run.origins.get(record) : undefined;
-  }
-
   private bound(record: unknown, records: string, member: string, ref: string): unknown {
-    const origin = this.origin(record);
+    const origin = recordOrigin(this.run, record);
     if (origin !== undefined && !origin.members.has(member)) throw new RunStop(stops.in_kind_member_unmapped, interleave(texts.in_kind_member_unmapped, [shortMember(records, member), origin.operation, ref]));
     return memberValue(record, records, member);
   }
@@ -449,7 +431,7 @@ export class Execution {
         const mapped = this.mapRecord(record, join);
         const existing = index.get(key);
         if (existing !== undefined) {
-          if (this.origin(existing) !== undefined || matched.has(key)) continue;
+          if (recordOrigin(this.run, existing) !== undefined || matched.has(key)) continue;
           matched.add(key);
           report.matched += 1;
           if (join[KEYS.members].some((member) => { const left = memberValue(existing, join[KEYS.list][KEYS.records], member[KEYS.to]); const right = memberValue(mapped.record, join[KEYS.list][KEYS.records], member[KEYS.to]); return left !== undefined && left !== null && right !== undefined && !equalValue(left, right); })) report.differing += 1;
@@ -583,7 +565,7 @@ export class Execution {
       }
       case bindings.from_record: {
         if (this.fileSet() !== undefined && binding.set === this.plan.set?.ref) return isObject(item?.record) ? item.record[binding.member] as Resolved : undefined;
-        const set = this.step(binding.set);
+        const set = planStep(this.run, binding.set);
         const record = binding.set === this.plan.set?.outer ? item?.outer?.record : item?.record;
         return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source[KEYS.records], binding.member, input.ref);
       }
@@ -618,7 +600,7 @@ export class Execution {
     const found = this.anchorRecords(anchorRef, item);
     const anchor = this.input(anchorRef);
     const stepKey = anchor?.binding?.kind === bindings.set ? anchor.binding.step : anchor?.binding?.kind === bindings.select ? anchor.binding.step : anchorRef;
-    const records = this.step(stepKey)?.source?.[KEYS.records];
+    const records = planStep(this.run, stepKey)?.source?.[KEYS.records];
     if (found === undefined || records === undefined) return undefined;
     const values = found.records.map((record) => this.bound(record, records, recordMember, anchorRef));
     return found.many ? values : values[0];
@@ -659,7 +641,7 @@ export class Execution {
 
   private standIn(input: PlanInput): Resolved {
     this.stoodIn.add(input.member);
-    const value = this.forms.get(this.step(input.step)?.operation ?? "")?.standIn?.(input.member);
+    const value = this.forms.get(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member);
     if (value === undefined) this.unrehearsed = true;
     return value;
   }
@@ -669,7 +651,7 @@ export class Execution {
       const first = goals.find((goal) => pending.some((write) => write.step === goal.key && write.item === item.index));
       if (first === undefined || item.withheld !== undefined) continue;
       for (const goal of goals.slice(goals.indexOf(first) + 1)) {
-        if (goal.effect !== effects.write || item.steps.get(goal.key) !== undefined || this.runsOnce(goal.key) !== (item === this.run.once)) continue;
+        if (goal.effect !== effects.write || item.steps.get(goal.key) !== undefined || runsOnce(this.run, goal.key) !== (item === this.run.once)) continue;
         this.rehearsing = true;
         this.stoodIn.clear();
         this.unrehearsed = false;
@@ -687,14 +669,14 @@ export class Execution {
         const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
         if (violations.length > 0 && own.length === 0) continue;
         for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
-        for (const write of pending) (write.item === this.run.once?.index && this.runsOnce(write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item))?.steps.delete(write.step);
+        for (const write of pending) (write.item === this.run.once?.index && runsOnce(this.run, write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item))?.steps.delete(write.step);
         throw new RunStop(stops.compose_refused, interleave(texts.later_write_refused, [goal.operation, first.operation, item.name.length ? interleave(texts.compose_for_record, [item.name]) : "", this.violationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
       }
     }
   }
 
   private fitted(input: PlanInput, value: Resolved): Resolved {
-    const fit = this.forms.get(this.step(input.step)?.operation ?? "")?.fit;
+    const fit = this.forms.get(planStep(this.run, input.step)?.operation ?? "")?.fit;
     if (fit === undefined || input.binding === undefined || unfitted.includes(input.binding.kind)) return value;
     const one = (entry: unknown): unknown => {
       if (typeof entry !== "string") return entry;
@@ -743,7 +725,7 @@ export class Execution {
     const outside: OutsideList[] = [];
     for (const spec of specs) {
       if (spec.token !== undefined) { selected.push(this.tokens.token(spec.token, step.key, step.operation).record); continue; }
-      const fit = served === undefined ? undefined : this.forms.get(this.step(served.step)?.operation ?? "")?.fit;
+      const fit = served === undefined ? undefined : this.forms.get(planStep(this.run, served.step)?.operation ?? "")?.fit;
       const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.[KEYS.meanings], fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
       if (candidates.length === 0 && spec.id !== undefined && (step.if_unlisted ?? []).length > 0) {
         const accepted = await this.outsideList(step, source, read, spec.id, item);
@@ -844,7 +826,7 @@ export class Execution {
   }
 
   private memberDocument(input: PlanInput) {
-    const operation = this.step(input.step)?.operation;
+    const operation = planStep(this.run, input.step)?.operation;
     const loaded = operation === undefined ? undefined : this.deps.corpus.valueSource(operation);
     return isLoaded(loaded) ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === input.member) : undefined;
   }
@@ -947,7 +929,7 @@ export class Execution {
     const missing = unreturned.length ? interleave(texts.member_not_returned, [unreturned.map((member) => shortMember(source[KEYS.records], member)).join(texts.list_separator), String(read.records.length)]) : "";
     const ask = interleave(candidates.length === 0 ? texts.zero_match : candidates.length === 1 ? texts.single_unconfirmed : texts.several_match, [label, given, qualification]) + missing + more + (kinComplete(read) ? "" : this.kinSummary(read));
     const consumer = step.serves === undefined ? undefined : this.input(step.serves);
-    const needing = consumer === undefined ? undefined : this.step(consumer.step);
+    const needing = consumer === undefined ? undefined : planStep(this.run, consumer.step);
     const why = needing === undefined ? interleave(texts.why_step, [step.key]) : interleave(planningConfig.texts.why_goal, [needing.operation, needing.name]);
     return new RunStop(unconfirmed !== undefined ? stops.id_not_confirmed : candidates.length === 0 ? stops.no_match : stops.several_matches, ask, {
       ref, kind: valueKinds.identity, ask, why,
@@ -995,7 +977,7 @@ export class Execution {
       const selection = this.run.selections.get(condition.resource_step);
       if (selection !== undefined) resolved.set(condition.resource_step, selection.identities[0]!);
     }
-    const unsupplied = (record: unknown): boolean => { const origin = this.origin(record); return origin !== undefined && stated.some((condition) => !origin.members.has(condition.member)); };
+    const unsupplied = (record: unknown): boolean => { const origin = recordOrigin(this.run, record); return origin !== undefined && stated.some((condition) => !origin.members.has(condition.member)); };
     const undecided = read.records.filter(unsupplied).map((record) => recordName(record, source));
     const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step));
     let records = read.records.filter((record) => !unsupplied(record)).filter((record) => satisfies(record, source[KEYS.records], where.filter((entry) => !pending.includes(entry)), resolved));
@@ -1090,9 +1072,9 @@ export class Execution {
   }
 
   private async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
-    const step = this.step(inner);
+    const step = planStep(this.run, inner);
     const source = step?.source;
-    const outerSource = this.step(outer)?.source;
+    const outerSource = planStep(this.run, outer)?.source;
     const selected = this.run.selections.get(outer);
     if (step === undefined || source === undefined || outerSource === undefined || selected === undefined) return undefined;
     const progress: NestedSelectionProgress = this.run.nestedSelection ??= {
@@ -1174,7 +1156,7 @@ export class Execution {
 
   private async childMatches(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string): Promise<unknown[]> {
     const child = condition.child;
-    const step = child === undefined ? undefined : this.step(child.step);
+    const step = child === undefined ? undefined : planStep(this.run, child.step);
     const list = step?.list;
     if (child === undefined || step === undefined || list === undefined || list[KEYS.records] !== child.records) throw new RunStop(stops.child_list_unreadable, interleave(texts.child_list_unreadable, [condition.ref]));
     const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
@@ -1222,7 +1204,7 @@ export class Execution {
   }
 
   private async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string): Promise<Map<unknown, JsonValue> | undefined> {
-    const step = this.step(condition.resource_step!);
+    const step = planStep(this.run, condition.resource_step!);
     const resource = step?.source;
     if (step === undefined || resource === undefined) return undefined;
     const saved = this.tracksRecordSelection() ? this.run.recordConditions ??= new Map() : undefined;
@@ -1301,9 +1283,9 @@ export class Execution {
         this.workBudget();
         const stalled = await this.walkRange(goals, [once], once, files);
         if (stalled === undefined) return;
-        if (files.phase === phases.review && files.reviewed.length) { this.confirmReviewed(files); return; }
+        if (files.phase === phases.review && files.reviewed.length) { this.review.confirmReviewed(files); return; }
         if (files.phase === phases.send) this.assertStageConsumed(files, once, goals, true);
-        if (stalled || goals.some((goal) => this.runsOnce(goal.key) && !this.settled(this.held(once, goal.key)))) {
+        if (stalled || goals.some((goal) => runsOnce(this.run, goal.key) && !this.settled(this.held(once, goal.key)))) {
           if (files.phase === phases.send) { clearFileStage(files); throw new RunStop(limits.paused_reason, texts.budget_pause); }
           this.finishWalk(goals, items, true);
           return;
@@ -1312,7 +1294,7 @@ export class Execution {
         files.onceDone = true;
       }
       while (files.cursor < items.length) {
-        if (files.batchEnd <= files.cursor) files.batchEnd = batchEnd(items, files.cursor, goals.filter((goal) => !this.runsOnce(goal.key)).length);
+        if (files.batchEnd <= files.cursor) files.batchEnd = batchEnd(items, files.cursor, goals.filter((goal) => !runsOnce(this.run, goal.key)).length);
         while (files.cursor < files.batchEnd) {
           this.workBudget();
           const item = items[files.cursor]!;
@@ -1326,7 +1308,7 @@ export class Execution {
         }
       }
       if (files.phase === phases.review) {
-        if (files.reviewed.length) { this.confirmReviewed(files); return; }
+        if (files.reviewed.length) { this.review.confirmReviewed(files); return; }
         this.finishWalk(goals, items, true);
         return;
       }
@@ -1344,58 +1326,8 @@ export class Execution {
     }
   }
 
-  private recordOriginProof(record: unknown): unknown {
-    const origin = this.origin(record);
-    const outside = record !== null && typeof record === "object" ? this.run.unlisted.get(record) : undefined;
-    return [origin === undefined ? null : [origin.group, origin.operation, origin.key, origin.writes], outside ?? null];
-  }
-
-  private recordTargetProof(item: RunItem): string {
-    return digestHex(canonical([
-      item.name, item.identity ?? null, item.outer?.identity ?? null, this.recordOriginProof(item.outer?.record),
-      item.batch?.identities ?? [], (item.batch?.records ?? [item.record]).map((record) => this.recordOriginProof(record)),
-      item.withheld ?? null,
-    ]));
-  }
-
-  private requestTargetProof(step: string, item: RunItem): string {
-    const proof = runningDigest();
-    proof.update(Buffer.from(this.recordTargetProof(item)));
-    for (const input of this.plan.inputs) {
-      if (input.step !== step) continue;
-      const ref = input.binding?.kind === bindings.context ? input.binding.ref : input.ref;
-      for (const record of this.anchorRecords(ref, item)?.records ?? []) proof.update(Buffer.from(canonical([ref, this.recordOriginProof(record)])));
-    }
-    return proof.hex();
-  }
-
-  private recordProofs(): string {
-    const proof = runningDigest();
-    for (const [key, selection] of this.run.selections) {
-      proof.update(Buffer.from(canonical([key, selection.read.complete])));
-      for (const report of selection.read.in_kind ?? []) proof.update(Buffer.from(canonical(report)));
-      for (const outside of selection.outside_list ?? []) proof.update(Buffer.from(canonical(outside)));
-    }
-    for (const key of this.run.kinFailures.keys()) proof.update(Buffer.from(canonical(key)));
-    return proof.hex();
-  }
-
-  private recordStage(items: readonly RunItem[]): RecordRun {
-    const evidence = runningDigest();
-    const targetItems = new Map<number, RunItem>();
-    let offset = 0;
-    for (const item of items) {
-      evidence.update(Buffer.from(this.recordTargetProof(item)));
-      if (item.batch === undefined) targetItems.set(item.index, item);
-      else for (const index of item.batch.indices ?? item.batch.records.map((_, at) => offset + at)) targetItems.set(index, item);
-      offset += item.batch?.records.length ?? 1;
-    }
-    for (const entry of this.run.withheld) evidence.update(Buffer.from(canonical(entry)));
-    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), requestCounts: new Map(), digest: "", evidence: evidence.hex(), targetItems, changedItems: new Set() };
-  }
-
   private async walkRecords(items: readonly RunItem[]): Promise<void> {
-    const stage = this.run.recordRun ??= this.recordStage(items);
+    const stage = this.run.recordRun ??= this.review.recordStage(items);
     const goals = this.goals();
     const once = this.plan.set?.once?.length && items.some((item) => item.withheld === undefined) ? this.run.once ??= { index: 0, name: "", steps: new Map() } : undefined;
     this.run.status = statuses.paused;
@@ -1422,9 +1354,9 @@ export class Execution {
           stage.cursor += 1;
         }
         this.ownSelections(goals, onceStage ? current : once === undefined ? items : [once, ...items]);
-        if (stage.phase === phases.review && stage.reviewed.length) { this.confirmReviewed(stage); return; }
+        if (stage.phase === phases.review && stage.reviewed.length) { this.review.confirmReviewed(stage); return; }
         if (onceStage) {
-          const complete = goals.every((goal) => !this.runsOnce(goal.key) || this.settled(this.held(once, goal.key)));
+          const complete = goals.every((goal) => !runsOnce(this.run, goal.key) || this.settled(this.held(once, goal.key)));
           if (complete || stage.phase === phases.send) {
             clearStage(stage);
             stage.onceDone = complete;
@@ -1454,7 +1386,7 @@ export class Execution {
 
   private assertStageConsumed(files: ReviewedStage, item: RunItem, goals: readonly PlanStep[], once: boolean): void {
     for (const goal of goals) {
-      if (this.runsOnce(goal.key) === once && files.approved.has(goal.key + refSeparator + String(item.index))) throw this.changedReview(goal.key, item);
+      if (runsOnce(this.run, goal.key) === once && files.approved.has(goal.key + refSeparator + String(item.index))) throw this.review.changedReview(goal.key, item);
     }
   }
 
@@ -1473,41 +1405,16 @@ export class Execution {
     }
   }
 
-  private confirmReviewed(stage: ReviewedStage): void {
-    const expires = this.now() + limits.confirmation_ttl_ms;
-    const bound = [this.run.id, this.run.owner, this.plan.plan_sha256, stage.digest, stage.reviewed.length, expires, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
-    const eligible = this.run.recordRun === undefined ? this.run.items?.length ?? 0 : this.run.items?.filter((item) => item.withheld === undefined).length ?? 0;
-    const canSkip = this.run.on_failure === undefined && eligible > 1 && stage.reviewed.some((write) => !this.runsOnce(write.step));
-    const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
-    this.run.confirmation = {
-      digest: this.run.on_failure === undefined ? digestHex(JSON.stringify(bound)) : passing,
-      expires, writes: [], reviewed: stage.reviewed,
-      ...(canSkip ? { skip_digest: passing } : {}),
-    };
-    this.run.status = statuses.needs_confirmation;
-  }
-
-  private changedReview(step: string, item: RunItem): RunStop {
-    if (this.run.recordRun === undefined) return this.changedFile(step, item);
-    return new RunStop(stops.compose_refused, texts.record_review_changed, undefined, undefined, { operation: this.step(step)?.operation ?? "", record: item.name });
-  }
-
-  private changedFile(step: string, item: RunItem): RunStop {
-    const operation = this.step(step)?.operation ?? "";
-    const message = executionConfig.files.messages.changed;
-    return new RunStop(stops.compose_refused, message, undefined, undefined, { operation, record: item.name, error: { [errorMembers.code]: shared.codes.file_changed, [errorMembers.message]: message } });
-  }
-
   private async buildItems(): Promise<RunItem[]> {
     const set = this.plan.set;
     if (set === undefined) return this.namedItems();
     const owners = set.outer === undefined ? undefined : await this.nestedSelection(set.ref, set.outer);
     const selection = this.run.selections.get(set.ref);
-    const step = this.step(set.ref);
+    const step = planStep(this.run, set.ref);
     if (selection === undefined || step?.source === undefined) return [{ index: 0, name: "", steps: new Map() }];
-    const writers = this.goals().filter((goal) => goal.effect === effects.write && !this.runsOnce(goal.key));
+    const writers = this.goals().filter((goal) => goal.effect === effects.write && !runsOnce(this.run, goal.key));
     const reasons = selection.records.map((record) => {
-      const origin = this.origin(record);
+      const origin = recordOrigin(this.run, record);
       const refused = origin === undefined ? undefined : writers.find((goal) => !origin.writes.includes(goal.operation));
       return origin === undefined || refused === undefined ? undefined : { found_through: origin.operation, reason: interleave(texts.withheld, [origin.operation, refused.operation]) };
     });
@@ -1536,7 +1443,7 @@ export class Execution {
       if (input.step !== goal.key) continue;
       const ref = input.binding?.kind === bindings.context ? input.binding.ref : input.ref;
       for (const record of this.anchorRecords(ref, item)?.records ?? []) {
-        const origin = this.origin(record);
+        const origin = recordOrigin(this.run, record);
         if (origin !== undefined && !origin.writes.includes(goal.operation)) return origin;
       }
     }
@@ -1607,7 +1514,7 @@ export class Execution {
     for (const item of items) {
       let held = false;
       for (const [position, goal] of goals.entries()) {
-        if (this.runsOnce(goal.key) !== (item === once)) continue;
+        if (runsOnce(this.run, goal.key) !== (item === once)) continue;
         if (item.withheld !== undefined && (held || goal.effect === effects.write)) {
           held = true;
           item.steps.set(goal.key, { outcome: outcomes.withheld, note: item.withheld });
@@ -1636,7 +1543,7 @@ export class Execution {
           continue;
         }
         if (records && goal.effect === effects.write && stage?.phase === phases.send && !stage.approved.has(key)) {
-          if (current?.outcome === outcomes.awaiting_confirmation) throw this.changedReview(goal.key, item);
+          if (current?.outcome === outcomes.awaiting_confirmation) throw this.review.changedReview(goal.key, item);
           stalled = true;
           break;
         }
@@ -1676,7 +1583,7 @@ export class Execution {
           }
           const shown = read === undefined ? undefined : read.records.map((record) => {
             const view = selectedRecord(record, list![KEYS.records], this.selected(goal));
-            const origin = this.origin(record);
+            const origin = recordOrigin(this.run, record);
             if (origin !== undefined && view !== record && isObject(view)) this.run.origins.set(view, origin);
             return view;
           });
@@ -1692,7 +1599,7 @@ export class Execution {
         const confirmed = this.run.confirmed.get(key);
         const approved = stage?.phase === phases.send ? stage.approved.get(key) : undefined;
         if (stage?.phase === phases.send && approved === undefined) {
-          if (current?.outcome === outcomes.awaiting_confirmation) throw this.changedReview(goal.key, item);
+          if (current?.outcome === outcomes.awaiting_confirmation) throw this.review.changedReview(goal.key, item);
           stalled = true;
           break;
         }
@@ -1700,14 +1607,14 @@ export class Execution {
           if (conditional !== undefined) { stalled = true; break; }
           if (records) {
             this.unlistedTarget(goal, item);
-            if (this.targetOrigin(goal, item) !== undefined) throw this.changedReview(goal.key, item);
+            if (this.targetOrigin(goal, item) !== undefined) throw this.review.changedReview(goal.key, item);
           }
           await this.throttle();
           const composed = confirmed?.composed ?? await this.compose(goal.operation, values, item.name, this.reviewKey(key), item.localFile);
           if (approved !== undefined) {
-            if ((records ? composed.review_sha256 ?? composed.sha256 : composed.review_sha256) !== approved.review_sha256 || composed.sha256 !== approved.sha256 || records && this.requestTargetProof(goal.key, item) !== approved.targetProof) {
+            if ((records ? composed.review_sha256 ?? composed.sha256 : composed.review_sha256) !== approved.review_sha256 || composed.sha256 !== approved.sha256 || records && this.review.requestTargetProof(goal.key, item) !== approved.targetProof) {
               this.deps.invoker.release(composed);
-              throw this.changedReview(goal.key, item);
+              throw this.review.changedReview(goal.key, item);
             }
             if (this.deps.invoker.uncertain(composed, this.context)) {
               this.deps.invoker.release(composed);
@@ -1765,8 +1672,8 @@ export class Execution {
         if (stage === undefined) pending.push(write);
         else {
           try {
-            const reviewed = reviewWrite(write, item, records, this.plan.set?.step, () => this.changedFile(write.step, item), () => this.requestTargetProof(write.step, item));
-            addReview(this.run.fileRun, stage, key, reviewed);
+            const reviewed = this.review.reviewWrite(write, item, records);
+            this.review.addReview(stage, key, reviewed);
 
           } finally { this.deps.invoker.release(composed); }
         }
@@ -1776,7 +1683,7 @@ export class Execution {
     if (records && stage?.phase === phases.review) {
       const item = items[0]!;
       const rehearsals = goals.flatMap((goal) => {
-        const write = this.runsOnce(goal.key) === (item === once) ? stage.approved.get(goal.key + refSeparator + String(item.index)) : undefined;
+        const write = runsOnce(this.run, goal.key) === (item === once) ? stage.approved.get(goal.key + refSeparator + String(item.index)) : undefined;
         return write === undefined ? [] : [write];
       });
       if (rehearsals.length) await this.rehearse(goals, items, rehearsals);
@@ -1814,7 +1721,7 @@ export class Execution {
     for (const goal of goals) {
       const gathered = this.run.ownReads.get(goal.key);
       if (goal.own === undefined || gathered === undefined) continue;
-      const due = items.filter((item) => item.withheld === undefined && this.runsOnce(goal.key) === (item === this.run.once));
+      const due = items.filter((item) => item.withheld === undefined && runsOnce(this.run, goal.key) === (item === this.run.once));
       const every = due.every((item) => gathered.has(item.index));
       const reads = [...gathered.values()];
       const kin = reads.flatMap((entry) => entry.read.in_kind ?? []);
@@ -1849,7 +1756,7 @@ export class Execution {
   private listOutcome(read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
     const asked = this.run.projection[argumentNames.max_items];
     const shown = typeof asked === "number" ? asked : limits.read_default_limit;
-    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => this.origin(record) !== undefined).length }) } };
+    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => recordOrigin(this.run, record) !== undefined).length }) } };
   }
 
   private tracked(goal: PlanStep): boolean {
@@ -1858,7 +1765,7 @@ export class Execution {
 
   private trackedBy(producer: PlanStep): PlanStep | undefined {
     const consumer = this.plan.inputs.find((input) => input.binding?.kind === bindings.hand_over && input.binding.step === producer.key && input.binding.state !== undefined);
-    return consumer === undefined ? undefined : this.step(consumer.step);
+    return consumer === undefined ? undefined : planStep(this.run, consumer.step);
   }
 
   private async trackedRead(goal: PlanStep, item: RunItem, values: Record<string, unknown>): Promise<InvocationOutcome> {
@@ -1958,9 +1865,9 @@ export class Execution {
     this.release(note, item);
     const stage = this.run.fileRun ?? this.run.recordRun;
     if (stage?.phase === phases.send) {
-      for (const goal of this.goals()) if (this.runsOnce(goal.key) === (item === this.run.once)) stage.approved.delete(goal.key + refSeparator + String(item.index));
+      for (const goal of this.goals()) if (runsOnce(this.run, goal.key) === (item === this.run.once)) stage.approved.delete(goal.key + refSeparator + String(item.index));
     }
-    for (const later of this.goals()) if (!this.runsOnce(later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: outcomes.not_sent, note });
+    for (const later of this.goals()) if (!runsOnce(this.run, later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: outcomes.not_sent, note });
   }
 
   private passed(result: StepResult | undefined): boolean {
@@ -1984,7 +1891,7 @@ export class Execution {
   }
 
   private passOver(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
-    if (this.run.on_failure === undefined || !passable.includes(outcome.status) || this.runsOnce(goal.key)) { this.halt(item, goal, outcome); return false; }
+    if (this.run.on_failure === undefined || !passable.includes(outcome.status) || runsOnce(this.run, goal.key)) { this.halt(item, goal, outcome); return false; }
     if (this.failedInARow(item) >= limits.skip_failures.max_consecutive) { this.halt(item, goal, outcome, true); return false; }
     this.endRecord(item, texts.record_skipped);
     return true;
@@ -1992,7 +1899,7 @@ export class Execution {
 
   private release(note: string, item?: RunItem): void {
     for (const [key, write] of this.run.confirmed) {
-      if (item !== undefined && (write.item !== item.index || this.runsOnce(write.step))) continue;
+      if (item !== undefined && (write.item !== item.index || runsOnce(this.run, write.step))) continue;
       this.deps.invoker.release(write.composed);
       this.run.confirmed.delete(key);
     }
@@ -2016,7 +1923,7 @@ export class Execution {
     const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
     const passes = this.run.on_failure !== undefined;
     const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
-    const offered = !passes && pending.some((write) => !this.runsOnce(write.step)) && (this.run.items ?? []).filter((item) => item.withheld === undefined).length > 1;
+    const offered = !passes && pending.some((write) => !runsOnce(this.run, write.step)) && (this.run.items ?? []).filter((item) => item.withheld === undefined).length > 1;
     this.run.confirmation = { digest: passes ? passing : digestHex(JSON.stringify(bound)), expires: this.now() + limits.confirmation_ttl_ms, writes: pending, ...(offered ? { skip_digest: passing } : {}) };
     this.run.status = statuses.needs_confirmation;
   }

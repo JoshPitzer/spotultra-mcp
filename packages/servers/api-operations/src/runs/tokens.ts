@@ -1,3 +1,4 @@
+import { planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { KEYS, interleave, memberName, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, type PlanInput, type PlanStep } from "../planning/index.js";
@@ -47,7 +48,7 @@ export class RunTokens {
     const path = returns.slice(at + addresses.separator.length);
     let value: unknown;
     if (section === addresses.response_section) value = readPath(result.body, path.split(addresses.member_separator));
-    else value = this.locationValue(result.headers?.[path.toLowerCase()], this.run.plan.steps.find((step) => step.key === input.step)?.operation ?? "", input.member);
+    else value = this.locationValue(result.headers?.[path.toLowerCase()], planStep(this.run, input.step)?.operation ?? "", input.member);
     if (value === undefined || value === null) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
     return value;
   }
