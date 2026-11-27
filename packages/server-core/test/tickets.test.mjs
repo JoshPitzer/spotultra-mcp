@@ -24,3 +24,29 @@ test("consumption, eviction and close each cancel the corresponding ticket timer
   assert.equal(timers.size, 0);
   assert.deepEqual(disposed, ["second", "third"]);
 });
+
+test("ticket disposal waits for all file releases and preserves a service result when cleanup fails", async () => {
+  const { createTicketDisposal } = await import("../dist/src/execution/state.js");
+  const pending = Promise.withResolvers();
+  const started = [];
+  const dispose = createTicketDisposal({ async release(location) {
+    started.push(location);
+    if (location === "later") await pending.promise;
+    throw new Error("fixture cleanup unavailable");
+  } });
+  const bytes = Uint8Array.of(1);
+  const ticket = { request: { body: { parts: [bytes, { spooled: true, location: "one" }, { spooled: true, location: "later" }] } } };
+  async function send() {
+    try { return "accepted"; } finally { await dispose.release(ticket); }
+  }
+  const outcome = send();
+  let closed = false;
+  const closing = dispose.drain().then(() => { closed = true; });
+  await Promise.resolve();
+  assert.deepEqual(started, ["one", "later"]);
+  assert.equal(closed, false);
+  pending.resolve();
+  assert.equal(await outcome, "accepted");
+  await closing;
+  assert.deepEqual(bytes, Uint8Array.of(0));
+});

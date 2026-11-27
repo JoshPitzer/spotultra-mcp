@@ -8,7 +8,6 @@ import { executionConfig } from "../config.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
 import { responsePolicy, selectedPaths } from "../projection.js";
-import { clearTicket } from "../state.js";
 import type { TransportObservation } from "../transport.js";
 import { continueLifecycle, sendComposed } from "./dispatch.js";
 import { refuseUncertain, requestDigest, uncertainOutcome } from "../uncertain.js";
@@ -40,7 +39,7 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
     const details = error instanceof OperationExecutorError ? error.details : {};
     if (uncertainOutcome(write, observation, details)) parts.uncertain.mark(context, request);
     throw error;
-  } finally { await clearTicket(ticket, parts.input.spool); }
+  } finally { await parts.release(ticket); }
 };
 
 const direct: Mode = async (parts, input, context, observation, signal) => {
@@ -49,7 +48,7 @@ const direct: Mode = async (parts, input, context, observation, signal) => {
   });
   try {
     return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal);
-  } finally { await clearTicket(ticket, parts.input.spool); }
+  } finally { await parts.release(ticket); }
 };
 
 const byResumeToken: Mode = async (parts, input, context, observation, signal) => {

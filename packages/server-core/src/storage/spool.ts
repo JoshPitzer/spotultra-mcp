@@ -28,7 +28,7 @@ export function createSpool(root: string | undefined, registry: SpoolRegistry | 
     const location = await registry!.claim(token).catch(() => undefined);
     if (location === undefined) return refuse(errors.spooled_missing);
     try { return await files.find(location); }
-    catch (error) { await registry!.release(location); throw error; }
+    catch (error) { await registry!.release(location).catch(() => undefined); throw error; }
   }
   async function expand(value: unknown): Promise<unknown> {
     if (spooled(value)) {

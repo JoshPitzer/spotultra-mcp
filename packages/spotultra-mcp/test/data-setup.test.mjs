@@ -158,12 +158,16 @@ test("a failed setup retries without losing downloads", async (t) => {
 });
 
 test("an explicit alias to the data home gives ingress and server storage the canonical directory", async (t) => {
-  const { loadConfiguration } = await import("../dist/configuration/load.js");
+  const { loadConfiguration, saveDataLocation } = await import("../dist/configuration/load.js");
   const f = await fixture(t);
   const canonical = join(f.directory, "development-data");
   await mkdir(canonical);
   await symlink(canonical, f.root);
   const config = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(f.directory, "state"), data_home: f.root });
   assert.equal(config.data_home, canonical);
+  const ready = await f.setup();
+  await saveDataLocation(config, ready.data_root);
+  const reloaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(f.directory, "state") });
+  assert.equal(reloaded.data_home, canonical);
   assert.equal(serverDataPaths(config.data_home, "api-operations", config.settings.data).spool, join(canonical, "spool", String(process.pid)));
 });

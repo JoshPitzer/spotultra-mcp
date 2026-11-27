@@ -223,7 +223,7 @@ async function spooledText(parts: ExecutorParts, operation: ResolvedOperation, t
     if (limit !== undefined && read.file.wire_bytes > limit) throw binaryOverLimit(read.file.wire_bytes, limit);
     content = { file: { ...read.file, spooled: true }, shown: { bytes: read.file.bytes, sha256: read.file.sha256, ...(binary ? { decoded_bytes: read.file.wire_bytes } : {}) } };
   } catch (error) {
-    await spool.release(file.location);
+    await spool.release(file.location).catch(() => undefined);
     throw error;
   }
   const placed = randomHex(files.token_bytes);
@@ -284,7 +284,7 @@ export function holdsSpooled(parts: ExecutorParts, value: unknown): boolean {
 export async function releaseSpooled(parts: ExecutorParts, held: HeldFiles): Promise<void> {
   const spool = parts.input.spool;
   if (spool === undefined) return;
-  await Promise.all([...held.values()].filter((file) => file.spooled).map((file) => spool.release(file.location)));
+  await Promise.allSettled([...held.values()].filter((file) => file.spooled).map((file) => spool.release(file.location)));
 }
 
 function literalDigests(parts: ExecutorParts, operation: ResolvedOperation): ReadonlySet<string> {

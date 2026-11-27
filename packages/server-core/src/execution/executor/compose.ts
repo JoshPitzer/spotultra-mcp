@@ -8,7 +8,6 @@ import { finiteJson, object, OperationExecutorError } from "../errors.js";
 import { run } from "./outcome.js";
 import { referencedValues } from "./stored.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
-import { clearTicket } from "../state.js";
 import { refuseUncertain, requestDigest } from "../uncertain.js";
 
 const args = executionConfig.arguments;
@@ -35,7 +34,7 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
       const held = spooled === undefined ? local?.held : new Map([...spooled.held, ...local?.held ?? []]);
       const ticket = await composeOperation(parts.input, parts.resolver, references === undefined && local === undefined && spooled === undefined ? input : { ...input, [args.values]: { ...given, ...referenced, ...local?.values } }, undefined, shown, held);
       if (ticket.operation.entry.effect === catalogConfig.effects.write && parts.uncertain.has(context, requestDigest(ticket.request.display))) {
-        await clearTicket(ticket, parts.input.spool);
+        await parts.release(ticket);
         refuseUncertain();
       }
       signal?.throwIfAborted();
@@ -44,7 +43,7 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
       try { finiteJson(document, parts.input.limits.result_max_bytes, parts.input.limits.json_max_depth); }
       catch (error) {
         parts.digests.consume(digest, context);
-        await clearTicket(ticket, parts.input.spool);
+        await parts.release(ticket);
         if (error instanceof OperationExecutorError && error.code === executionConfig.codes.json_too_large) throw new OperationExecutorError(error.code, { message: executionConfig.files.messages.review_too_large });
         throw error;
       }

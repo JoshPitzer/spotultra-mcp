@@ -31,7 +31,7 @@ export interface StoredTicket {
   readonly paged: boolean;
 }
 
-export async function clearTicket(ticket: ComposedTicket, spool: OperationSpool | undefined): Promise<void> {
+async function clearTicket(ticket: ComposedTicket, spool: OperationSpool | undefined): Promise<void> {
   const body = ticket.request.body;
   if (body instanceof Uint8Array) body.fill(0);
   else if (typeof body === "object") {
@@ -40,6 +40,20 @@ export async function clearTicket(ticket: ComposedTicket, spool: OperationSpool 
       if (part instanceof Uint8Array) part.fill(0);
       else if (part.spooled && spool !== undefined) released.push(spool.release(part.location));
     }
-    await Promise.all(released);
+    await Promise.allSettled(released);
   }
+}
+
+export function createTicketDisposal(spool: OperationSpool | undefined) {
+  const pending = new Set<Promise<void>>();
+  return {
+    release(ticket: ComposedTicket): Promise<void> {
+      const work = clearTicket(ticket, spool).catch(() => undefined).finally(() => { pending.delete(work); });
+      pending.add(work);
+      return work;
+    },
+    async drain(): Promise<void> {
+      while (pending.size) await Promise.all(pending);
+    },
+  };
 }
