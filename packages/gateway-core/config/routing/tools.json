@@ -18,5 +18,35 @@
     "tool_metadata": "The upstream tool metadata is invalid.",
     "arguments_invalid": "The arguments do not match the upstream tool's input schema.",
     "schema_unsupported": "The upstream input schema could not be validated safely."
+  },
+  "diagnostics": {
+    "alternative_keywords": [
+      "oneOf",
+      "anyOf"
+    ],
+    "passing_parameter": "passingSchemas",
+    "member_parameters": [
+      "missingProperty",
+      "additionalProperty",
+      "unevaluatedProperty"
+    ],
+    "pointer": {
+      "separator": "/",
+      "escapes": [
+        [
+          "~",
+          "~0"
+        ],
+        [
+          "/",
+          "~1"
+        ]
+      ]
+    },
+    "max_violations": 20,
+    "notes": {
+      "none": "The supplied members select none of the accepted forms. Supply the members one form requires and none it excludes.",
+      "several": "The supplied members match more than one accepted form. Keep the members of one form only."
+    }
   }
 }

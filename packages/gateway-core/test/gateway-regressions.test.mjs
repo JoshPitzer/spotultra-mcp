@@ -205,7 +205,13 @@ test("a failed catalog search keeps the tool list and reports its error without 
   assertCatalogError(await missing.gateway.execute(catalogRequest()), routing.codes.catalog_search_refused);
   assert.equal(missing.requests.calls.length, 0);
   const invalid = catalogFixture();
-  assertCatalogError(await invalid.gateway.execute(catalogRequest({ query: "entries ".repeat(8) })), "arguments_invalid");
+  const tooLong = await invalid.gateway.execute(catalogRequest({ query: "entries ".repeat(8) }));
+  assertCatalogError(tooLong, "arguments_invalid");
+  const [limit, ...others] = tooLong[member].error.details.violations;
+  assert.deepEqual(others, []);
+  assert.equal(tooLong[member].error.details.tool, searchTool.name);
+  assert.deepEqual([limit.path, limit.rule, limit.constraint, limit.accepts], ["/query", "maxLength", 32, searchTool.inputSchema.properties.query]);
+  assert.equal(JSON.stringify(tooLong[member]).includes("entries"), false);
   assert.equal(invalid.requests.calls.length, 0);
 });
 

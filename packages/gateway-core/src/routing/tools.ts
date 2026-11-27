@@ -7,6 +7,7 @@ import { contractsConfig } from "../contracts/config.js";
 import { digestJson, jsonObject } from "../contracts/json.js";
 import type { GatewayLimits, JsonObject, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
+import { argumentDiagnostics } from "./diagnostics.js";
 
 const addFormats = addFormatsModule as unknown as Plugin<FormatsPluginOptions>;
 const shared = contractsConfig.errors.codes;
@@ -49,7 +50,7 @@ export function toolDigest(tool: UpstreamTool): string {
 export function validateArguments(tool: UpstreamTool, input: JsonObject): void {
   try {
     const dialect = tool.inputSchema.$schema;
-    const options = { strict: false, allErrors: false, coerceTypes: false, useDefaults: false, removeAdditional: false, ownProperties: true, addUsedSchema: false } as const;
+    const options = { strict: false, allErrors: true, verbose: true, coerceTypes: false, useDefaults: false, removeAdditional: false, ownProperties: true, addUsedSchema: false } as const;
     const validator = typeof dialect === "string" && dialect.includes(dialects.draft_2020_12)
       ? new Ajv2020(options)
       : typeof dialect === "string" && dialect.includes(dialects.draft_2019_09)
@@ -58,7 +59,7 @@ export function validateArguments(tool: UpstreamTool, input: JsonObject): void {
     addFormats(validator);
     const validate = validator.compile(tool.inputSchema);
     if (!validate(input)) {
-      throw new GatewayError(codes.arguments_invalid, messages.arguments_invalid);
+      throw new GatewayError(codes.arguments_invalid, messages.arguments_invalid, argumentDiagnostics(tool.name, tool.inputSchema, validate.errors ?? []));
     }
   } catch (error) {
     if (error instanceof GatewayError) throw error;
