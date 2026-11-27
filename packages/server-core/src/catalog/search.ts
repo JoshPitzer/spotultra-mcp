@@ -92,6 +92,12 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
   };
 }
 
+const changeWords = new Set(words(search.intent.change_words));
+
+function asksForNoChange(stems: readonly string[]): boolean {
+  return !stems.some((word) => changeWords.has(word));
+}
+
 interface Searchable {
   readonly all: ReadonlySet<string>;
   readonly name: ReadonlySet<string>;
@@ -208,7 +214,11 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
     }
     const candidates = filterCatalog(entries, filters);
     const rarity = new Map(tokens.map((token) => { const count = token.instead.length === 0 ? counts.get(token.stem) ?? 0 : [...text.values()].filter((entry) => holds(entry, token)).length; return [token.stem, count === 0 ? 0 : Math.log(1 + entries.length / count)]; }));
-    const ranks = new Map(candidates.map((entry, index) => [entry.id, rank(text.get(entry.id), tokens, rarity, index, (word) => Math.log(1 + entries.length / (counts.get(word) ?? 1)))]));
+    const reading = asksForNoChange(stems);
+    const ranks = new Map(candidates.map((entry, index) => {
+      const ranked = rank(text.get(entry.id), tokens, rarity, index, (word) => Math.log(1 + entries.length / (counts.get(word) ?? 1)));
+      return [entry.id, reading && entry.effect === catalogConfig.effects.write ? { ...ranked, score: ranked.score * search.intent.changing_score_share } : ranked];
+    }));
     const best = Math.max(0, ...candidates.map((entry) => ranks.get(entry.id)!.share));
     const least = Math.min(search.partial.min_share, best);
     const found = tokens.length === 0 && stems.length > 0 ? [] : candidates.filter((entry) => { const share = ranks.get(entry.id)!.share; return share >= least && (share > 0 || tokens.length === 0); });
