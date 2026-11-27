@@ -143,7 +143,8 @@ test("a required wrapper resolves through flattened member names at any depth", 
   assert.equal(requiredWrapperResolves(flat, "creationPayload.scope"), true);
   assert.equal(requiredWrapperResolves(flat, "creationPayload"), true);
   assert.equal(requiredWrapperResolves(flat, "creationPayload.other"), false);
-  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type"), false);
+  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type"), true);
+  assert.equal(requiredWrapperResolves(flat, "creationPayload.scope.type.kind"), false);
   const nested = [{ name: "a", type: "object", members: [{ name: "b.c", type: "string" }] }];
   assert.equal(requiredWrapperResolves(nested, "a.b"), true);
   assert.equal(requiredWrapperResolves(nested, "a.d"), false);
@@ -170,6 +171,21 @@ test("a discriminator is required only when its parent object is present or requ
   assert.deepEqual((await compose(optional, { "body:displayName": "Sales", "body:payload.reference.kind": "ById", "body:payload.reference.itemId": "i-1" })).request.body, { displayName: "Sales", payload: { reference: { kind: "ById", itemId: "i-1" } } });
   const always = await runtimeFor(t, await corpus(t, wrapped("always")));
   assert.ok((await compose(always, { "body:displayName": "Sales" })).violations.some((violation) => violation.path === "payload.reference.kind" && violation.code === "missing_required"));
+});
+
+test("a required wrapper on a scalar requires it in each object that is present, and not where the object is absent", async (t) => {
+  const contract = wrapped("parent_present");
+  contract.body.members.push({ name: "scale.enabled", type: "boolean", required: false }, { name: "scale.minimum", type: "integer", required: false }, { name: "links", type: "array", required: false, items: { type: "object", members: [{ name: "name", type: "string", required: true }, { name: "target.itemId", type: "string", required: false }, { name: "target.path", type: "string", required: false }] } });
+  contract.body.required_wrappers.push({ path: "scale.enabled", when: "parent_present" }, { path: "scale.minimum", when: "parent_present" }, { path: "links[].target.itemId", when: "parent_present" });
+  const runtime = await runtimeFor(t, await corpus(t, contract));
+  const compose = async (values) => JSON.parse((await runtime.executor.compose({ plane: "fabric", id: "70", values }, context)).text);
+  const refused = async (values) => (await compose(values)).violations?.map((violation) => `${violation.path} ${violation.code}`);
+  assert.deepEqual((await compose({ "body:displayName": "Sales" })).request.body, { displayName: "Sales" });
+  assert.deepEqual((await compose({ "body:displayName": "Sales", "body:scale.enabled": true, "body:scale.minimum": 1 })).request.body, { displayName: "Sales", scale: { enabled: true, minimum: 1 } });
+  assert.deepEqual(await refused({ "body:displayName": "Sales", "body:scale.enabled": true }), ["scale.minimum missing_required"]);
+  const link = { name: "a", target: { itemId: "i-1", path: "p" } };
+  assert.deepEqual((await compose({ "body:displayName": "Sales", "body:links": [link, { name: "b" }] })).request.body.links, [link, { name: "b" }]);
+  assert.deepEqual(await refused({ "body:displayName": "Sales", "body:links": [link, { name: "b", target: { path: "p" } }] }), ["links[].target.itemId missing_required"]);
 });
 
 function writeContract(operation, body) {

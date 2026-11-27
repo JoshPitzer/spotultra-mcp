@@ -533,8 +533,9 @@ class Planner {
       const under = members.filter((member) => isUnder(member, group.address));
       if (this.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
       const at = group.address.lastIndexOf(marker);
-      const parent = at < 0 ? undefined : group.address.slice(0, at + marker.length);
-      const needed = parent === undefined ? group.always : members.some((member) => member.startsWith(parent) && given(member));
+      const enclosing = group.address.slice(0, group.address.lastIndexOf(sourcesConfig.addresses.member_separator) + sourcesConfig.addresses.member_separator.length);
+      const parent = !group.always ? enclosing : at < 0 ? undefined : group.address.slice(0, at + marker.length);
+      const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member.startsWith(parent) && given(member));
       if (!needed) continue;
       const key = ref(context.key, refs.required_marker + group.address);
       const label = this.label(context, group.address);
