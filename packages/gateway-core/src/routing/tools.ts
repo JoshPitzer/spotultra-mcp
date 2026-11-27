@@ -7,7 +7,7 @@ import { contractsConfig } from "../contracts/config.js";
 import { digestJson, jsonObject } from "../contracts/json.js";
 import type { GatewayLimits, JsonObject, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
-import { argumentDiagnostics } from "./diagnostics.js";
+import { argumentDiagnostics } from "./argument-diagnostics.js";
 
 const addFormats = addFormatsModule as unknown as Plugin<FormatsPluginOptions>;
 const shared = contractsConfig.errors.codes;
@@ -59,7 +59,7 @@ export function validateArguments(tool: UpstreamTool, input: JsonObject): void {
     addFormats(validator);
     const validate = validator.compile(tool.inputSchema);
     if (!validate(input)) {
-      throw new GatewayError(codes.arguments_invalid, messages.arguments_invalid, argumentDiagnostics(tool.name, tool.inputSchema, validate.errors ?? []));
+      throw new GatewayError(codes.arguments_invalid, messages.arguments_invalid, argumentDiagnostics(tool.name, tool.inputSchema, input, validate.errors ?? []));
     }
   } catch (error) {
     if (error instanceof GatewayError) throw error;
