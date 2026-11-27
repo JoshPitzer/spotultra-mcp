@@ -1,6 +1,6 @@
 import { requireSafeControlPath } from "../controls/paths.js";
-import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, SlotBinding } from "../model/types.js";
-import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR, LOCATIONS } from "../../shared/addresses.js";
+import type { JsonScalar, OperationIdentityReference, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, SlotBinding, TerminalContinuation } from "../model/types.js";
+import { LOCATION_BINDING_PREFIX, LOCATION_SEPARATOR, LOCATIONS, RESPONSE_HEADER_PREFIX } from "../../shared/addresses.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { shared } from "../../shared/config.js";
 import { contractsConfig } from "../config.js";
@@ -8,7 +8,7 @@ import { fail } from "../validation/errors.js";
 import { compareUtf8, isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { bounds } from "../validation/options.js";
 
-const { dispositions: DISPOSITIONS, location_target_kind: LOCATION_TARGET_KIND } = contractsConfig.grammar;
+const { dispositions: DISPOSITIONS, location_target_kind: LOCATION_TARGET_KIND, location_target_origins: LOCATION_TARGET_ORIGINS } = contractsConfig.grammar;
 
 export function loadIdentityReference(obj: object): OperationIdentityReference {
   requireClosedKeys(obj, CLOSED_KEYS.identity_reference);
@@ -77,8 +77,8 @@ export function loadReconciliationResult(value: unknown): ReconciliationResult {
   return Object.freeze({ ...identity, bindings: loadBindings(readOwnDataValue(value, KEYS.bindings).value, false) });
 }
 
-export function loadScalarSet(value: unknown): readonly JsonScalar[] {
-  if (!isPlainJsonArray(value, bounds().maxScalarSetItems) || value.length === 0) {
+export function loadScalarSet(value: unknown, emptyAllowed = false): readonly JsonScalar[] {
+  if (!isPlainJsonArray(value, bounds().maxScalarSetItems) || value.length === 0 && !emptyAllowed) {
     fail();
   }
   const result: JsonScalar[] = [];
@@ -105,20 +105,46 @@ export function loadResponseLocationTarget(value: unknown): ResponseLocationTarg
   if (requireString(value, KEYS.kind) !== LOCATION_TARGET_KIND || header.toLowerCase() !== headers.location) {fail();}
   const retryAfterRaw = readOwnDataValue(value, KEYS.retry_after_header);
   if (retryAfterRaw.present && (typeof retryAfterRaw.value !== "string" || retryAfterRaw.value.toLowerCase() !== headers.retry_after)) {fail();}
+  const originRaw = readOwnDataValue(value, KEYS.origin);
+  if (originRaw.present && originRaw.value !== LOCATION_TARGET_ORIGINS.contracted) {fail();}
   return Object.freeze({
     kind: LOCATION_TARGET_KIND as ResponseLocationTarget["kind"],
     header,
     ...(retryAfterRaw.present ? { retryAfterHeader: retryAfterRaw.value as string } : {}),
+    ...(originRaw.present ? { origin: originRaw.value as NonNullable<ResponseLocationTarget["origin"]> } : {}),
   });
+}
+
+export function loadStateAddress(value: unknown): string {
+  if (typeof value !== "string") {fail();}
+  if (!value.startsWith(RESPONSE_HEADER_PREFIX)) {return requireSafeControlPath(value, LOCATIONS.response);}
+  if (!PATTERNS.control_header_name.test(value.slice(RESPONSE_HEADER_PREFIX.length))) {fail();}
+  return value;
+}
+
+export function loadReconciliationMatch(value: unknown): ReconciliationMatch {
+  if (!isPlainJsonObject(value)) {fail();}
+  requireClosedKeys(value, CLOSED_KEYS.reconciliation_match);
+  return Object.freeze({ from: loadStateAddress(readOwnDataValue(value, KEYS.from).value), to: loadStateAddress(readOwnDataValue(value, KEYS.to).value) });
+}
+
+export function loadTerminalContinuation(value: unknown): TerminalContinuation {
+  if (!isPlainJsonObject(value)) {fail();}
+  requireClosedKeys(value, CLOSED_KEYS.lifecycle_continuation);
+  const header = requireString(value, KEYS.header);
+  const to = requireString(value, KEYS.to);
+  if (!PATTERNS.control_header_name.test(header) || !PATTERNS.slot_address.test(to)) {fail();}
+  requireSafeControlPath(slotPath(to));
+  return Object.freeze({ header, to });
 }
 
 export function loadReconciliationCompletion(value: unknown): ReconciliationCompletion {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.completion);
-  const path = requireSafeControlPath(requireString(value, KEYS.path), LOCATIONS.response);
-  const pendingValues = loadScalarSet(readOwnDataValue(value, KEYS.pending_values).value);
+  const path = loadStateAddress(requireString(value, KEYS.path));
+  const pendingValues = loadScalarSet(readOwnDataValue(value, KEYS.pending_values).value, true);
   const succeededValues = loadScalarSet(readOwnDataValue(value, KEYS.succeeded_values).value);
-  const failedValues = loadScalarSet(readOwnDataValue(value, KEYS.failed_values).value);
+  const failedValues = loadScalarSet(readOwnDataValue(value, KEYS.failed_values).value, true);
   const all = [...pendingValues, ...succeededValues, ...failedValues].map((entry) => JSON.stringify(entry));
   if (new Set(all).size !== all.length) {fail();}
   return Object.freeze({ path, pendingValues, succeededValues, failedValues });

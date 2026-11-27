@@ -203,15 +203,21 @@ function failureDocument(parts: ExecutorParts, result: LifecycleResult): Readonl
 }
 
 function outcomeOf(plan: SendPlan, result: LifecycleResult): Readonly<Record<string, unknown>> {
-  const { response, contract: _contract, tracking: _tracking, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, ...lifecycle } = result;
+  const { response, contract: _contract, tracking, failed_page: _failedPage, failed_poll: _failedPoll, next_read: next, next_request: step, ...lifecycle } = result;
   const entry = plan.operation.entry;
-  return { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...resultReadOf(next) };
+  return { plane: entry.provider, id: entry.reference_id, operation_sha256: entry.contract_sha256, http_status: response.status, ...lifecycle, ...preconditionOf(plan), ...nextOf(next, results.result_read), ...nextOf(step, results.next_request), ...statusReadOf(tracking) };
 }
 
-function resultReadOf(next: LifecycleResult["next_read"]): Readonly<Record<string, unknown>> {
+function nextOf(next: LifecycleResult["next_read"], names: typeof results.result_read): Readonly<Record<string, unknown>> {
   if (next === undefined) return {};
-  const names = results.result_read;
   return { [names.member]: { [names.id]: next.reference, ...(next.digest === undefined ? {} : { [names.operation_sha256]: next.digest }), [names.input]: next.values, [names.instruction]: names.text } };
+}
+
+function statusReadOf(tracking: LifecycleResult["tracking"]): Readonly<Record<string, unknown>> {
+  if (tracking?.reference === undefined || tracking.values === undefined) return {};
+  const names = results.status_read;
+  const expected = tracking.identity_at === undefined ? {} : { [names.expects]: { [tracking.identity_at]: tracking.identity } };
+  return { [names.member]: { [names.id]: tracking.reference, [names.input]: tracking.values, ...expected, [names.instruction]: names.text } };
 }
 
 function preconditionOf(plan: SendPlan): Readonly<Record<string, unknown>> {

@@ -7,6 +7,13 @@ const routes = liveOperations.map((id) => {
   return { id, contract, pattern, literals: contract.path.split("/").filter((segment) => !segment.startsWith("{")).length };
 });
 
+const directories = { Fabric: "fabric", PowerBI: "power-bi", OneLake: "onelake", Graph: "microsoft-graph" };
+const settled = new Map(liveOperations.flatMap((id) => contractOf(id).response.variants.flatMap((variant) => {
+  const lifecycle = variant.lifecycle;
+  const reads = lifecycle.read ? [lifecycle.read] : lifecycle.reads ?? [];
+  return reads.filter((read) => read.completion !== undefined).map((read) => [`${directories[read.plane]}/${read.spotultra_id}`, read.completion]);
+})));
+
 function memberValue(member, index, path) {
   if (member.enum_ref !== undefined) return enumOf(member.enum_ref)[0];
   switch (member.type) {
@@ -77,6 +84,13 @@ export function fakeService(calls = [], options = {}) {
       const next = new URL(url);
       next.searchParams.set(token, "next");
       return json({ ...bodyOf(variant, whole), [variant.pagination.continuation_token_path]: "next", ...(variant.pagination.continuation_uri_path === undefined ? {} : { [variant.pagination.continuation_uri_path]: next.href }) }, variant.status);
+    }
+    const completion = options.settle === true && init.method === "GET" ? settled.get(route.id) : undefined;
+    if (completion !== undefined) {
+      const done = route.contract.response.variants.find((candidate) => candidate.status === 200) ?? variant;
+      const body = bodyOf(done, whole) ?? {};
+      setDotted(body, completion.path.slice("response:".length), completion.succeeded_values[0]);
+      return json(body, done.status);
     }
     return json(bodyOf(variant, whole), variant.status);
   };

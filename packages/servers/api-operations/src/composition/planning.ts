@@ -89,12 +89,14 @@ function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<Pla
 
 export function createPlanningCorpus(catalog: OperationCatalog, executor: OperationExecutor, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
+  const declared = new Map<string, Result[]>();
   const enums = new Map<number, Promise<readonly JsonValue[]>>();
   async function readForm(id: string): Promise<PlanningForm> {
     const entry = catalog.entry(id);
     const reply = await executor.form({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
     const document: unknown = JSON.parse(reply.text);
     const contract = reply.outcome === "refused" ? undefined : loadOperationContractJson(await catalog.readText(entry.contract_path, shared.limits.contract_max_bytes), executorSettings.contract);
+    if (contract !== undefined) declareResults(id, contract);
     const discriminators = contract?.requestDiscriminators ?? [];
     const slots = isObject(document) && Array.isArray(document.slots) ? document.slots as readonly FormSlot[] : [];
     const keys = (owned: boolean) => new Set(slots.filter((slot) => typeof slot.key === "string" && (slot.server_owned === true) === owned).map((slot) => slot.key as string));
@@ -205,8 +207,35 @@ export function createPlanningCorpus(catalog: OperationCatalog, executor: Operat
     return Array.isArray(values) ? Object.freeze([...values]) : [];
   }
   type Result = { state_operation: string; result_operation: string; result_context: JobState["context"]; evidence: string };
+  function declareResults(id: string, contract: ReturnType<typeof loadOperationContractJson>): void {
+    const sections = Object.entries(sourcesConfig.addresses.request_sections);
+    const toSource = (address: string): string => {
+      const at = address.indexOf(sourcesConfig.addresses.separator);
+      const location = address.slice(0, at);
+      const rest = address.slice(at);
+      if (location === compositionConfig.results.body_location) return sourcesConfig.addresses.response_section + rest;
+      if (location === compositionConfig.results.header_location) return sourcesConfig.addresses.header_section + rest;
+      return (sections.find(([, value]) => value === location)?.[0] ?? location) + rest;
+    };
+    const reference = (plane: string, spotultraId: string): string => [Object.entries(executorSettings.providers).find(([, provider]) => provider.plane === plane)?.[0] ?? plane, spotultraId].join(shared.paths.separator);
+    const found: Result[] = [];
+    for (const variant of contract.responseVariants) {
+      const lifecycle = variant.lifecycle;
+      const read = "read" in lifecycle && lifecycle.reads === undefined ? lifecycle.read : undefined;
+      const result = read?.result;
+      if (read === undefined || result === undefined) continue;
+      const context = result.bindings.flatMap((binding) => {
+        const source = read.bindings.find((entry) => entry.to === binding.from);
+        return source === undefined ? [] : [{ [KEYS.input]: toSource(binding.to), [KEYS.from_producer]: toSource(source.from) }];
+      });
+      found.push({ state_operation: reference(read.plane, read.spotultraId), result_operation: reference(result.plane, result.spotultraId), result_context: context as unknown as JobState["context"], evidence: compositionConfig.results.evidence });
+    }
+    if (found.length) declared.set(id, found);
+  }
   let index: Map<string, Result[]> | undefined;
   function results(producer: string) {
+    const own = declared.get(producer);
+    if (own !== undefined) return own;
     if (index === undefined) {
       const built = new Map<string, Result[]>();
       const add = (operation: string, state: JobState | undefined): void => {

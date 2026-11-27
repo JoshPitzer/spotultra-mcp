@@ -118,3 +118,5 @@ export const RESPONSE_ROOT = address(LOCATIONS.response, ADDRESS_ROOT);
 export const RESPONSE_ROOT_ITEMS = address(LOCATIONS.response, ROOT_ITEMS);
 
 export const LOCATION_BINDING_PREFIX = locationPrefix(LOCATIONS.location);
+
+export const RESPONSE_HEADER_PREFIX = locationPrefix(LOCATIONS.response_header);

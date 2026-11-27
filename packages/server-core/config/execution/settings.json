@@ -45,6 +45,12 @@
       "resource": "powerbi",
       "origins": [
         "https://api.powerbi.com"
+      ],
+      "location_hosts": [
+        {
+          "source": "^wabi-[a-z0-9-]+-redirect\\.analysis\\.windows\\.net$",
+          "flags": "u"
+        }
       ]
     },
     "onelake": {

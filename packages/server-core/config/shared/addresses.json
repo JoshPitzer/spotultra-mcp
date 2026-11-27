@@ -11,7 +11,8 @@
     "header": "header",
     "body": "body",
     "response": "response",
-    "location": "location"
+    "location": "location",
+    "response_header": "response_header"
   },
   "reserved_member_names": ["__proto__", "prototype", "constructor"]
 }

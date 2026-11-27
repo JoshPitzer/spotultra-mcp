@@ -16,6 +16,22 @@
     "instruction": "instruction",
     "text": "The operation succeeded and its result is fetched by a separate read. Call operation_call with id, operation_sha256 and input exactly as given here."
   },
+  "status_read": {
+    "member": "status_read",
+    "id": "id",
+    "input": "input",
+    "expects": "expects",
+    "instruction": "instruction",
+    "text": "The work is not finished. Its state is read with this operation and input, which hold the identifiers the service returned. Send the resume token to make that read; nothing else is sent. Where expects is given, the read counts only while it still returns that value."
+  },
+  "next_request": {
+    "member": "next_request",
+    "id": "id",
+    "operation_sha256": "operation_sha256",
+    "input": "input",
+    "instruction": "instruction",
+    "text": "This request succeeded, but the action is not complete: the service returned a continuation. Nothing more was sent. To continue, compose and send the same operation again with its original input and the values in input here added, and repeat while a next_request is returned. Each such request changes data."
+  },
   "precondition": {
     "member": "precondition",
     "etag": "etag",

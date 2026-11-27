@@ -290,7 +290,12 @@
       "when"
     ],
     "lifecycle_terminal": [
-      "kind"
+      "kind",
+      "continuation"
+    ],
+    "lifecycle_continuation": [
+      "header",
+      "to"
     ],
     "lifecycle_fabric_core_lro": [
       "kind",
@@ -310,7 +315,13 @@
       "target",
       "bindings",
       "completion",
-      "result"
+      "result",
+      "initial",
+      "match"
+    ],
+    "reconciliation_match": [
+      "from",
+      "to"
     ],
     "reconciliation_result": [
       "plane",
@@ -328,7 +339,8 @@
     "location_target": [
       "kind",
       "header",
-      "retry_after_header"
+      "retry_after_header",
+      "origin"
     ],
     "completion": [
       "path",
@@ -387,6 +399,9 @@
     "accepted_with_reconciliation_read": "accepted_with_reconciliation_read"
   },
   "location_target_kind": "response_location",
+  "location_target_origins": {
+    "contracted": "contracted"
+  },
   "dispositions": {
     "poll": "poll",
     "accepted_untrackable": "accepted_untrackable"

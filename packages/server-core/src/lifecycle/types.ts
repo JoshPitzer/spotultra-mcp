@@ -47,6 +47,7 @@ export interface LinkedOperation {
   readonly contract: LoadedOperationContract;
   readonly digest?: string;
   readonly reference?: string;
+  readonly locationHosts?: readonly RegExp[];
 }
 
 export interface ResponseIntake {
@@ -82,6 +83,9 @@ export interface ReconciliationTracking {
   readonly completion: ReconciliationCompletion;
   readonly retry_after_ms: number;
   readonly values?: Readonly<Record<string, unknown>>;
+  readonly identity?: unknown;
+  readonly identity_at?: string;
+  readonly reference?: string;
 }
 
 export interface LifecycleResult {
@@ -91,7 +95,7 @@ export interface LifecycleResult {
   readonly complete: boolean;
   readonly operation_complete: boolean;
   readonly result_complete: boolean;
-  readonly outcome: "completed" | "in_progress" | "failed" | "accepted_untrackable" | "succeeded_result_pending" | "succeeded_result_unavailable";
+  readonly outcome: "completed" | "in_progress" | "failed" | "accepted_untrackable" | "succeeded_result_pending" | "succeeded_result_unavailable" | "continuation_pending";
   readonly stop_reason: string;
   readonly follow_up_requests: number;
   readonly retry_safe: false;
@@ -104,6 +108,7 @@ export interface LifecycleResult {
   readonly retry_after_ms?: number;
   readonly tracking?: ReconciliationTracking;
   readonly next_read?: NextRead;
+  readonly next_request?: NextRead;
   readonly failed_page?: FailedRequest;
   readonly failed_poll?: FailedRequest;
 }

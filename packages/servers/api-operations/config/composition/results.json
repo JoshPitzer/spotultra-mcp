@@ -1,0 +1,5 @@
+{
+  "evidence": "The operation's contract names this read as the one that fetches the job's result once its status read reports success.",
+  "body_location": "response",
+  "header_location": "response_header"
+}
