@@ -1,81 +1,193 @@
 {
   "redacted": "[redacted]",
-  "credential_names": [
-    "authorization",
-    "proxyauthorization",
-    "cookie",
-    "setcookie",
-    "password",
-    "passwd",
-    "pwd",
-    "passphrase",
-    "secret",
-    "clientsecret",
-    "serviceprincipalsecret",
-    "token",
-    "accesstoken",
-    "refreshtoken",
-    "idtoken",
-    "sastoken",
-    "apikey",
-    "xapikey",
-    "subscriptionkey",
-    "ocpapimsubscriptionkey",
-    "accesskey",
-    "accountkey",
-    "primarykey",
-    "secondarykey",
-    "privatekey",
-    "sharedaccesskey",
-    "sharedaccesssignature",
-    "connectionstring",
-    "encryptedcredentials",
-    "assertion",
-    "clientassertion",
-    "sig"
+  "rules": {
+    "names": "A member is a credential, and its whole value is redacted, when its name, read in any casing and with separators removed, contains one of words.contains_always or equals one of words.exact_always. A member whose name contains one of words.contains_shaped or equals one of words.exact_shaped is a credential when its value is text with the secret shape (fragments.shape). A name whose last segment (split at separators and lower-to-upper case changes) is one of descriptor_segments describes a credential instead of holding one, such as tokenCount, keyColumn, credentialType or secretName, and is kept.",
+    "headers": "Every value of a header named in words.headers (Authorization, Proxy-Authorization) is redacted in text: after a scheme in words.schemes always, without a scheme when it looks doubtful (fragments.doubtful). Every value of a header named in words.cookies (Cookie, Set-Cookie) that holds a name=value pair is redacted to the end of its line.",
+    "presented": "The word after a scheme in words.presented (Basic, Bearer) is redacted wherever it appears in text when it looks doubtful, so an ordinary word after them, as in Basic authentication or Bearer token, keeps its reason.",
+    "text": "In text, a name the names rule calls a credential is read the same way: with = its value is redacted up to ; & a quote or the line end; with : only when the value looks doubtful, so ordinary sentences such as password: required keep their reason; a quoted value up to its closing quote, or to the end of text that was cut. A shaped name's value is redacted when it has the secret shape. A JWT is redacted anywhere. Text that parses as JSON is redacted as JSON, member by member.",
+    "doubt": "A doubtful value holds a digit, one of the symbols in fragments.doubtful, or an upper-case letter after its first character. A value that reads as an ordinary word is kept; any other value after a credential name, header or scheme is redacted."
+  },
+  "words": {
+    "contains_always": [
+      "password",
+      "passwd",
+      "passphrase",
+      "secret",
+      "credential",
+      "authorization",
+      "cookie",
+      "accesstoken",
+      "refreshtoken",
+      "idtoken",
+      "sastoken",
+      "authtoken",
+      "bearertoken",
+      "apitoken",
+      "sessiontoken",
+      "apikey",
+      "accesskey",
+      "accountkey",
+      "sharedaccesskey",
+      "subscriptionkey",
+      "privatekey",
+      "primarykey",
+      "secondarykey",
+      "signingkey",
+      "sharedaccesssignature",
+      "connectionstring",
+      "assertion"
+    ],
+    "exact_always": [
+      "pwd",
+      "sig",
+      "token",
+      "auth"
+    ],
+    "contains_shaped": [
+      "token",
+      "key"
+    ],
+    "exact_shaped": [
+      "code"
+    ],
+    "headers": [
+      "authorization",
+      "proxyauthorization"
+    ],
+    "cookies": [
+      "cookie",
+      "setcookie"
+    ],
+    "schemes": [
+      "basic",
+      "bearer",
+      "digest",
+      "negotiate",
+      "ntlm",
+      "sharedkey",
+      "sharedkeylite",
+      "sharedaccesssignature"
+    ],
+    "presented": [
+      "basic",
+      "bearer"
+    ]
+  },
+  "descriptor_segments": [
+    "type",
+    "types",
+    "kind",
+    "name",
+    "names",
+    "id",
+    "ids",
+    "count",
+    "length",
+    "size",
+    "policy",
+    "expiry",
+    "expires",
+    "expiration",
+    "expired",
+    "format",
+    "scheme",
+    "required",
+    "mode",
+    "status",
+    "state",
+    "hint",
+    "column",
+    "columns",
+    "reference",
+    "input",
+    "inputs",
+    "withheld",
+    "binding",
+    "path",
+    "paths",
+    "location",
+    "url",
+    "uri",
+    "version",
+    "label",
+    "description",
+    "enabled",
+    "source"
   ],
-  "shaped_credential_names": [
-    "key",
-    "code"
-  ],
-  "secret_shape": {
-    "source": "^(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)(?=.*[0-9])(?=.*[a-z])[a-z0-9._~+/=-]{20,}$",
-    "flags": "iu"
+  "name_segments": {
+    "source": "[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])",
+    "flags": "u"
   },
   "name_separators": {
     "source": "[^a-z0-9]",
     "flags": "gu"
   },
-  "names_placeholder": "{names}",
-  "text_names": "password|passwd|pwd|passphrase|secret|client[_-]?secret|(?:access|refresh|id|sas)[_-]?token|token|(?:x-)?api[_-]?key|(?:ocp-apim-)?subscription[_-]?key|(?:account|shared[_-]?access|access|primary|secondary|private)[_-]?key|sig|(?:client[_-]?)?assertion",
+  "placeholder": {
+    "source": "\\{(\\w+)\\}",
+    "flags": "gu"
+  },
+  "fragments": {
+    "letter": "[{lower}{upper}]",
+    "word_separator": "[_-]?",
+    "alternation": "|",
+    "name_char": "[A-Za-z0-9_-]",
+    "identifier": "(?<!{name_char})(?:{name_char}*?(?:{contains}){name_char}*|(?:{exact}))(?!{name_char})",
+    "word": "(?<!{name_char})(?:{words})(?!{name_char})",
+    "shape": "(?![0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![A-Za-z0-9._~+/=!-]))(?=[A-Za-z0-9._~+/=!-]{12,}(?![A-Za-z0-9._~+/=!-]))(?=[A-Za-z0-9._~+/=!-]*[0-9+/=!])[A-Za-z0-9._~+/=!-]+",
+    "doubtful": "(?=[^\\s\"',;\\\\]*(?:[0-9+/=!@#$%^&*~_-]|[A-Za-z][A-Z]))",
+    "anchored": {
+      "source": "^(?:{body})$",
+      "flags": "u"
+    }
+  },
   "credential_text": [
     {
-      "source": "(\\bbearer\\s+)(?=[A-Za-z0-9._~+/=-]*[0-9._~+/-])[A-Za-z0-9._~+/-]{8,}=*",
-      "flags": "giu"
-    },
-    {
-      "source": "(\\bbasic\\s+)(?=[A-Za-z0-9+/]*[0-9+/=])[A-Za-z0-9+/]{8,}=*",
-      "flags": "giu"
-    },
-    {
-      "source": "()\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*",
+      "source": "(?<kept>{headers}\\\\?[\"']?\\s*[:=]\\s*\\\\?[\"']?(?:{schemes})\\s+)(?<value>[^\\s\"'\\\\,;]+)",
       "flags": "gu"
     },
     {
-      "source": "(\\b(?:{names})\\\\?[\"']?\\s*[=:]\\s*\\\\?\")[^\"\\\\]*(?=\\\\?\"|$)",
-      "flags": "giu"
+      "source": "(?<kept>{headers}\\\\?[\"']?\\s*[:=]\\s*\\\\?[\"']?)(?!(?:{schemes})\\s)(?<value>{doubtful}[^\\s\"'\\\\,;]+)",
+      "flags": "gu"
     },
     {
-      "source": "(\\b(?:{names})\\s*[=:]\\s*')[^']*(?='|$)",
-      "flags": "giu"
+      "source": "(?<kept>{cookies}\\\\?[\"']?\\s*:\\s*\\\\?[\"']?)(?<value>[^\\r\\n\"\\\\]*=[^\\r\\n\"\\\\]*)",
+      "flags": "gu"
     },
     {
-      "source": "(\\b(?:{names})\\s*=\\s*)(?!\\\\?[\"'])[^;&\\r\\n\"'\\\\]+",
-      "flags": "giu"
+      "source": "(?<kept>{presented}\\s+)(?<value>{doubtful}[A-Za-z0-9._~+/-]+=*)(?![A-Za-z0-9_\"=])",
+      "flags": "gu"
     },
     {
-      "source": "(\\b(?:{names})\\s*:\\s*)(?!\\\\?[\"'])(?=[^;&\\s\"'\\\\,]*[0-9])[^;&\\s\"'\\\\,]+",
-      "flags": "giu"
+      "source": "(?<kept>)(?<value>(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\\\?[\"']?\\s*[=:]\\s*\\\\?\")(?<value>[^\"\\\\]*)(?=\\\\?\"|$)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{shaped})\\\\?[\"']?\\s*[=:]\\s*\\\\?\")(?<value>{shape})(?=\\\\?\")",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s*[=:]\\s*')(?<value>[^']*)(?='|$)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s*=\\s*)(?!\\\\?[\"'])(?!(?:{schemes})\\s)(?<value>[^;&\\r\\n\"'\\\\]+)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{shaped})\\s*=\\s*)(?<value>{shape})",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{always})\\s*:\\s*)(?!\\\\?[\"'])(?!(?:{schemes})\\s)(?<value>{doubtful}[^;&\\s\"'\\\\,]+)",
+      "flags": "gu"
+    },
+    {
+      "source": "(?<kept>(?<name>{shaped})\\s*:\\s*)(?<value>{shape})",
+      "flags": "gu"
     }
   ],
   "error_result": {

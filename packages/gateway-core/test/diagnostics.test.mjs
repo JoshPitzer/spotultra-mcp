@@ -33,41 +33,99 @@ async function protocolDetails(data, options = {}) {
   return { details: caught.details, saved: fixture.saved };
 }
 
-test("credential members are redacted by name at any depth of an unfamiliar field", async () => {
-  const names = ["x-api-key", "accessKey", "primaryKey", "passphrase", "Ocp-Apim-Subscription-Key", "assertion", "client_assertion", "password", "Authorization", "accessToken", "SAS_Token", "connectionString", "sig"];
-  const data = { unfamiliar: { nested: [Object.fromEntries(names.map((name) => [name, `value-of-${name}`]))] } };
-  const { details } = await protocolDetails(data);
-  assert.deepEqual(details.protocol_data, { unfamiliar: { nested: [Object.fromEntries(names.map((name) => [name, marker]))] } });
+const secret = "Zx9QwErTy7UiOpAsDf3GhJkL";
+
+async function redactedData(data, options) {
+  return (await protocolDetails(data, options)).details.protocol_data;
+}
+
+test("names rule: a member whose name holds a credential word in any casing or separator style is redacted whatever its value", async () => {
+  const names = [
+    "password", "adminPassword", "sql_password", "DB-PASSWORD", "passwd", "passphrase", "keyPassphrase",
+    "secret", "userSecret", "clientSecretValue", "client_secret", "servicePrincipalSecret",
+    "credential", "credentials", "storageCredential", "encryptedCredentials",
+    "Authorization", "proxy-authorization", "x-ms-authorization-auxiliary", "Cookie", "Set-Cookie", "sessionCookie",
+    "accessToken", "personalAccessToken", "refresh_token", "id-token", "SAS_Token", "authToken", "bearerToken", "apiToken", "sessionToken",
+    "x-api-key", "APIKey", "accessKey", "accountKey", "primaryKey", "secondaryKey", "privateKey", "signingKey", "Ocp-Apim-Subscription-Key",
+    "sharedAccessSignature", "connectionString", "assertion", "client_assertion",
+    "pwd", "sig", "token", "auth",
+  ];
+  const values = ["short", "", 7, true, null, { nested: "value" }, ["value"]];
+  for (const value of values) {
+    const data = { unfamiliar: { nested: [Object.fromEntries(names.map((name) => [name, value]))] } };
+    assert.deepEqual(await redactedData(data), { unfamiliar: { nested: [Object.fromEntries(names.map((name) => [name, marker]))] } }, JSON.stringify(value));
+  }
 });
 
-test("key and code are redacted only when their value has a secret's shape, so error codes and violation keys survive", async () => {
+test("names rule: a member whose name holds token or key, or is code, is redacted when its value has a secret's shape", async () => {
+  const names = ["key", "code", "sharedKey", "storageKey", "masterKey", "functionKey", "x-functions-key", "hostKey", "continuationToken", "next_page_token", "csrfToken"];
+  const data = Object.fromEntries(names.map((name) => [name, secret]));
+  assert.deepEqual(await redactedData(data), Object.fromEntries(names.map((name) => [name, marker])));
+  const issued = { key: "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA==", code: "0.AXoAb3Jn-c29tZWNvZGUxMjM0NTY" };
+  assert.deepEqual(await redactedData(issued), { key: marker, code: marker });
+});
+
+test("names rule: a name that describes a credential, or holds a credential word only by chance, keeps its value", async () => {
   const data = {
-    issued: { key: "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA==", code: "0.AXoAb3Jn-c29tZWNvZGUxMjM0NTY" },
-    ordinary: { key: "body:credentialDetails.credentials.useCallerIdentity", code: "unknown_member", errorCode: "Workload_FailedToParseFile", status: { code: "HTTP_500" } },
-    identifier: { key: "00000000-0000-0000-0000-000000000000" },
+    tokenCount: 42, max_tokens: 4096, promptTokens: 12, tokenType: "Bearer", tokenExpiry: "2026-11-27T00:00:00Z",
+    keyColumn: "OrderId", keyColumns: ["OrderId", "LineNumber"], primaryKeyColumns: ["OrderId"], partitionKey: "2026-11", sortKey: "CustomerNumber", keyVaultSecretReference: { connectionId: "00000000-0000-0000-0000-000000000000", secretName: "conn-secret", secretVersion: "1" },
+    credentialType: "OAuth2", credentialID: "abc", credential_material_withheld: ["response:credentials"], secret_inputs: ["body:credentialDetails.credentials.password"], passwordPolicy: "Complex", passwordRequired: true, authorizationUrl: "https://login.example/authorize",
+    cookieName: "session", key: "body:connectionDetails.parameters[0].value", code: "HTTP_500", errorCode: "Workload_FailedToParseFile", "error-code": "HTTP_500", "status-code": "InternalServerError",
+    requestId: "00000000-0000-0000-0000-000000000000", monkey: "banana", keyboard: "en-US", continuationToken: "abc", hockeyTeam: "x",
   };
-  const { details } = await protocolDetails(data);
-  assert.deepEqual(details.protocol_data, { ...data, issued: { key: marker, code: marker } });
+  assert.deepEqual(await redactedData(data), data);
+});
+
+const headerTexts = [
+  ["Authorization: Basic dXNlcjpwYXNzd29yZA==", "Authorization: Basic [redacted]"],
+  ["Authorization: Basic dXNlcjpwYXNz", "Authorization: Basic [redacted]"],
+  ["authorization: basic abcdefgh", "authorization: basic [redacted]"],
+  [`Authorization: Bearer ${secret}`, "Authorization: Bearer [redacted]"],
+  [`Proxy-Authorization: Digest ${secret}`, "Proxy-Authorization: Digest [redacted]"],
+  ["Authorization: SharedAccessSignature sr=https%3A%2F%2Fx&sig=abc&se=1", "Authorization: SharedAccessSignature [redacted]"],
+  [`authorization: ${secret}`, "authorization: [redacted]"],
+  [`Authorization=${secret}`, "Authorization=[redacted]"],
+  [`"authorization": "${secret}"`, "\"authorization\": \"[redacted]\""],
+  [`Cookie: session=${secret}; other=1`, "Cookie: [redacted]"],
+  [`set-cookie: id=${secret}; Path=/; HttpOnly`, "set-cookie: [redacted]"],
+];
+
+test("headers rule: every Authorization, Proxy-Authorization, Cookie and Set-Cookie value in text is redacted, with or without a scheme", async () => {
+  assert.deepEqual((await redactedData({ texts: headerTexts.map(([text]) => text) })).texts, headerTexts.map(([, expected]) => expected));
+});
+
+const presentedTexts = [
+  ["Basic dXNlcjpwYXNz in a log line", "Basic [redacted] in a log line"],
+  ["sent Basic YWxhZGRpbjpvcGVuc2VzYW1l to the gateway", "sent Basic [redacted] to the gateway"],
+  [`connect with Bearer ${secret} now`, "connect with Bearer [redacted] now"],
+  ["bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl", "bearer [redacted]"],
+  ["retry with Bearer fixture-credential-value-text", "retry with Bearer [redacted]"],
+];
+
+test("presented rule: a Basic or Bearer value anywhere in text is redacted", async () => {
+  assert.deepEqual((await redactedData({ texts: presentedTexts.map(([text]) => text) })).texts, presentedTexts.map(([, expected]) => expected));
 });
 
 const texts = [
-  ["Authorization: Basic dXNlcjpwYXNzd29yZA==", "Authorization: Basic [redacted]"],
-  ["Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl", "Authorization: Bearer [redacted]"],
   ["token eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl in a sentence", "token [redacted] in a sentence"],
   ["sastoken=abc123 sas_token=def456", "sastoken=[redacted]"],
   ["x-api-key: abc123; api-key: def456; subscription-key=ghi789", "x-api-key: [redacted]; api-key: [redacted]; subscription-key=[redacted]"],
   ["pwd='x y'", "pwd='[redacted]'"],
   ["Password=p@ss w0rd", "Password=[redacted]"],
   ["password=\"two words\"", "password=\"[redacted]\""],
+  ["adminPassword=hunter2", "adminPassword=[redacted]"],
+  ["sql_password: p4ss", "sql_password: [redacted]"],
+  ["DB_SECRET=letmein", "DB_SECRET=[redacted]"],
+  [`x-functions-key: ${secret}`, "x-functions-key: [redacted]"],
+  [`?code=${secret}&key=${secret}&state=ok`, "?code=[redacted]&key=[redacted]&state=ok"],
   ["Server=tcp:host;Password=p@ss w0rd;Encrypt=True", "Server=tcp:host;Password=[redacted];Encrypt=True"],
   ["https://account.blob.core.windows.net/c?sv=2020&sig=AbC%2Fd123&se=2026", "https://account.blob.core.windows.net/c?sv=2020&sig=[redacted]&se=2026"],
   ["{\"requestId\":\"00000000-0000-0000-0000-000000000000\",\"password\":\"ab", "{\"requestId\":\"00000000-0000-0000-0000-000000000000\",\"password\":\"[redacted]"],
   [JSON.stringify({ requestId: "00000000-0000-0000-0000-000000000000", detail: { clientSecret: "s3cr3t" } }), JSON.stringify({ requestId: "00000000-0000-0000-0000-000000000000", detail: { clientSecret: marker } })],
 ];
 
-test("credentials inside free text are redacted by shape, quoted values up to their closing quote, cut text to its end", async () => {
-  const { details } = await protocolDetails({ texts: texts.map(([text]) => text) });
-  assert.deepEqual(details.protocol_data.texts, texts.map(([, expected]) => expected));
+test("text rule: a value after a credential name in text is redacted, a quoted one to its closing quote and a cut one to its end", async () => {
+  assert.deepEqual((await redactedData({ texts: texts.map(([text]) => text) })).texts, texts.map(([, expected]) => expected));
 });
 
 test("ordinary diagnostic text keeps its reason", async () => {
@@ -75,13 +133,24 @@ test("ordinary diagnostic text keeps its reason", async () => {
     "Invalid token: expired",
     "The secret: was not found in the vault",
     "password: required",
+    "password: required.",
+    "Authorization: denied for this user",
+    "Authorization: required",
+    "Cookie: missing",
     "Basic authentication failed for the data source",
     "Bearer token is missing",
+    "The access token has expired. Sign in again.",
+    "error code: InvalidInput",
+    "primary key violation on key=OrderId",
+    "the tokenCount=5 exceeded the limit",
+    "keyColumn=OrderId is not unique",
+    "credentialType=OAuth2 is not supported",
+    "WWW-Authenticate: Bearer realm=\"api\", error=\"insufficient_scope\"",
     "Power BI is having trouble right now. Please try again in a moment. RootActivityId: 00000000-0000-0000-0000-000000000000.",
     "The UseCallerIdentity field is required.",
+    "The request has an invalid input",
   ];
-  const { details } = await protocolDetails({ ordinary });
-  assert.deepEqual(details.protocol_data.ordinary, ordinary);
+  assert.deepEqual((await redactedData({ ordinary })).ordinary, ordinary);
 });
 
 test("a tool-returned error is redacted inside the JSON its text carries", async () => {
