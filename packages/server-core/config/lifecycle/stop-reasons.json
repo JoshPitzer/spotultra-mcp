@@ -10,7 +10,6 @@
   "location_untrackable": "location_untrackable",
   "accepted_deferred": "accepted_deferred",
   "checked_once": "checked_once",
-  "poll_limit": "poll_limit",
   "tracked_identity_changed": "tracked_identity_changed",
   "continuation_returned": "continuation_returned",
   "poll_unavailable": "poll_unavailable",

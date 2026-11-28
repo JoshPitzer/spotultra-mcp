@@ -1,5 +1,4 @@
 {
   "milliseconds_per_second": 1000,
-  "throttled_status": 429,
-  "max_polls_per_wait": 1800
+  "throttled_status": 429
 }
