@@ -172,7 +172,12 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
         const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
-        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page: pager.page, follow: true, ...(signal ? { signal } : {}) });
+        const page: typeof pager.page = async (current, number) => {
+          const parsed = await pager.page(current, number);
+          if (current.body instanceof ReadableStream && observation.downloads.at(-1) === current.body) observation.downloads.pop();
+          return parsed;
+        };
+        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page, follow: true, ...(signal ? { signal } : {}) });
         return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files, precondition);
       });
     },

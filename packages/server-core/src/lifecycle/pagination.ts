@@ -45,7 +45,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     if (pages === 1) {
       aggregate = pageMetadata(response.body, declaration);
       if (!setPath(aggregate, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);
-      aggregateBytes = bytes(aggregate);
+      if (input.limits.max_response_bytes != null) aggregateBytes = bytes(aggregate);
     }
     const collection = readPath(response.body, declaration.collectionPath);
     if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
@@ -56,15 +56,15 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
         stopReason = stopReasons.max_items;
         break pagination;
       }
-      const itemBytes = bytes([item]) - emptyArrayBytes;
-      const separatorBytes = items.length === 0 ? 0 : 1;
-      const nextBytes = aggregateBytes + itemBytes + separatorBytes;
-      if (nextBytes > input.limits.max_response_bytes) {
-        stopReason = stopReasons.aggregate_limit;
-        break pagination;
+      if (input.limits.max_response_bytes != null) {
+        const itemBytes = bytes([item]) - emptyArrayBytes;
+        aggregateBytes += itemBytes + (items.length === 0 ? 0 : 1);
+        if (aggregateBytes > input.limits.max_response_bytes) {
+          stopReason = stopReasons.aggregate_limit;
+          break pagination;
+        }
       }
       items.push(item);
-      aggregateBytes = nextBytes;
     }
     const controls = continuationControls(response.body, declaration, input.limits);
     if (controls.uri === null && controls.token === null) { complete = true; break; }

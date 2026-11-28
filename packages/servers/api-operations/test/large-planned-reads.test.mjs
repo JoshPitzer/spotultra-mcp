@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRunDisk } from "../dist/src/runs/disk.js";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
@@ -75,3 +79,62 @@ test("Fabric follows the token after 100,000 records and uses the workspace on t
   assert.deepEqual(itemPaths, [`/v1/workspaces/${guid(formerLimit + 1)}/items`]);
   assert.equal(result.result.total, 1);
 });
+
+for (const scenario of ["unique", "duplicate on the last page", "last page refused"]) {
+  test(`a planned Fabric lookup passes 128 MiB in one run when the match is ${scenario}`, async (t) => {
+    const count = 34000;
+    const size = 1000;
+    const description = "x".repeat(4096);
+    const runsRoot = await mkdtemp(join(tmpdir(), "planned-read-bytes-"));
+    t.after(() => rm(runsRoot, { recursive: true, force: true }));
+    const itemPaths = [];
+    let pages = 0;
+    let bytes = 0;
+    const api = await corpusRuntime(t, (address, init) => {
+      assert.equal(init.method, "GET");
+      const url = new URL(address);
+      if (url.pathname !== "/v1/workspaces") {
+        itemPaths.push(url.pathname);
+        return json({ value: [{ id: guid(count + 1), displayName: "Quarterly sales", type: "Report", workspaceId: guid(1) }] });
+      }
+      const start = Number(url.searchParams.get("continuationToken") ?? 0);
+      assert.equal(start, pages++ * size);
+      const end = start + size;
+      assert.ok(end <= count);
+      if (end === count && scenario === "last page refused") return json({ errorCode: "PermissionDenied" }, 403);
+      const page = { value: Array.from({ length: size }, (_, i) => ({
+        id: guid(start + i + 1),
+        displayName: start + i === 0 || scenario === "duplicate on the last page" && start + i + 1 === count ? "Sales" : "Workspace " + (start + i + 1),
+        type: "Workspace", description,
+      })), ...(end < count ? { continuationToken: String(end) } : {}) };
+      bytes += Buffer.byteLength(JSON.stringify(page));
+      return json(page);
+    }, { runs_root: runsRoot });
+    const goal = { operations: ["fabric/343"], need: { said: "List the contents of the Sales workspace" } };
+    const answers = { "g1/path_parameters:workspaceId": { from: "person", said: "Sales workspace", match: { displayName: "Sales" } } };
+    const plan = await operationHandlers.operation_plan(api, { goal, answers });
+    assert.equal(plan.runnable, true);
+    const result = await operationHandlers.operation_run(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    assert.equal(pages, count / size);
+    assert.ok(bytes > 128 * 1024 * 1024);
+    if (scenario === "unique") {
+      assert.equal(result.status, "completed", JSON.stringify(result.stop));
+      assert.equal(result.result.total, 1);
+      assert.deepEqual(itemPaths, [`/v1/workspaces/${guid(1)}/items`]);
+      const saved = await createRunDisk(runsRoot).load(result.run_id);
+      const inventory = saved.reads.find((entry) => entry.read.records.length === count);
+      assert.equal(inventory.read.complete, true);
+      assert.equal(inventory.read.records.at(-1).id, guid(count));
+      assert.equal(inventory.read.records.at(-1).description, description);
+    } else {
+      assert.deepEqual(itemPaths, []);
+      if (scenario === "duplicate on the last page") {
+        assert.equal(result.status, "needs_answer");
+      } else {
+        assert.equal(result.status, "stopped");
+        assert.equal(result.stop.reason, "list_incomplete");
+        assert.equal(result.stop.facts.stop_reason, "page_refused");
+      }
+    }
+  });
+}

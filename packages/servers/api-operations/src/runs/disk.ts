@@ -1,4 +1,11 @@
 import { createReplacingWriter, isObject, randomHex, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { createReadStream } from "node:fs";
+import { constants } from "node:os";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { stringifyChunked } from "@discoveryjs/json-ext";
+import Assembler from "stream-json/assembler.js";
+import { parser, type Token } from "stream-json/parser.js";
 import { runsConfig } from "./config.js";
 import type { ListRead, Pick, RecordToken, StepResult } from "./types.js";
 
@@ -78,6 +85,21 @@ function parsed(content: string | undefined): unknown {
   try { return JSON.parse(content); } catch { return undefined; }
 }
 
+async function savedRead(path: string): Promise<unknown> {
+  const document = new Assembler();
+  const tokens = parser.asStream({ streamValues: false });
+  try {
+    await pipeline(createReadStream(path), tokens, async (source: AsyncIterable<Token>) => {
+      for await (const token of source) document.consume(token);
+    });
+  } catch (error) {
+    if (error instanceof Error && "errno" in error && error.errno === -constants.errno.ENOENT) return undefined;
+    if (error === tokens.errored && error instanceof Error && !("code" in error)) return undefined;
+    throw error;
+  }
+  return document.current;
+}
+
 function recordOf(id: string, value: unknown): RunRecord | undefined {
   return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
 }
@@ -138,8 +160,9 @@ export function createRunDisk(root: string): RunDisk {
     record: (id: string, snapshot: () => RunRecord) => queued(id, async () => { await writer.write([id, disk.run_file], text(snapshot())); }),
     read: (id: string, entry: ReadRecord) => queued(id, async () => {
       const number = await readsWritten(id) + 1;
+      const chunks = Readable.from(stringifyChunked(entry, { space: disk.indent }), { objectMode: false });
+      await writer.write([id, disk.reads_folder, String(number).padStart(disk.read_digits, disk.read_pad) + disk.read_suffix], chunks);
       counts.set(id, number);
-      await writer.write([id, disk.reads_folder, String(number).padStart(disk.read_digits, disk.read_pad) + disk.read_suffix], text(entry));
     }),
     tokens: (id: string, tokens: ReadonlyMap<string, RecordToken>) => queued(id, async () => { await writer.write([id, disk.tokens_file], text(Object.fromEntries(tokens))); }),
     progress: (id: string, line: ProgressLine) => queued(id, async () => { await writer.append([id, disk.progress_file], JSON.stringify(line) + disk.line_end); }),
@@ -181,7 +204,7 @@ export function createRunDisk(root: string): RunDisk {
       const reads: ReadRecord[] = [];
       const names = await writer.list([id, disk.reads_folder]);
       for (const name of names) {
-        const entry = parsed(await writer.read([id, disk.reads_folder, name]));
+        const entry = await savedRead(writer.path([id, disk.reads_folder, name]));
         if (isObject(entry) && typeof entry.key === "string" && isObject(entry.read)) reads.push(entry as unknown as ReadRecord);
       }
       counts.set(id, names.length);

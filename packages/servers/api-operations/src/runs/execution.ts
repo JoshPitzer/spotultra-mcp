@@ -468,7 +468,7 @@ export class Execution {
     const key = canonicalJson([operation, values]);
     const cached = this.run.reads.get(key);
     if (cached !== undefined) return cached;
-    let all: unknown[] = [];
+    let all: readonly unknown[] = [];
     let complete = true;
     let pages = 0;
     let status: number | undefined;
@@ -499,14 +499,14 @@ export class Execution {
       const outcome = await this.read(operation, values, false);
       if (outcome.status !== invoked.completed && outcome.status !== invoked.in_progress) throw this.failure(operation, outcome);
       status = outcome.http_status;
-      for (const record of recordsOf(outcome.body, records) ?? []) all.push(record);
+      all = recordsOf(outcome.body, records) ?? [];
       complete = outcome.status === invoked.completed && outcome.complete !== false && paging[KEYS.by] !== pagingModes["first-page-only"];
       pages = outcome.pages ?? outcome.read_stop?.pages ?? 1;
       if (!complete && outcome.read_stop !== undefined) stop = outcome.read_stop;
     }
     const result: ListRead = { records: all, complete, first_page_only: paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }) };
-    this.run.reads.set(key, result);
     await this.deps.disk?.read(this.run.id, { key, read: result });
+    this.run.reads.set(key, result);
     return result;
   }
 
