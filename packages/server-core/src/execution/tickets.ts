@@ -19,49 +19,56 @@ export function ownerKey(context: InvocationContext): string {
   return digestHex(JSON.stringify([context.tenant_id.toLowerCase(), context.account_id]));
 }
 
-export function createTicketStore<T>(input: { readonly ttl_ms: number; readonly max_entries: number; readonly now?: () => number; readonly dispose?: (value: T) => void }): TicketStore<T> {
-  if (!Number.isSafeInteger(input.ttl_ms) || input.ttl_ms < 1 || !Number.isSafeInteger(input.max_entries) || input.max_entries < 1) throw new Error(codes.ticket_settings_invalid);
+export function createTicketStore<T>(input: { readonly ttl_ms: number | undefined; readonly max_entries: number; readonly now?: () => number; readonly dispose?: (value: T) => void }): TicketStore<T> {
+  const ttl = input.ttl_ms;
+  if (ttl !== undefined && (!Number.isSafeInteger(ttl) || ttl < 1) || !Number.isSafeInteger(input.max_entries) || input.max_entries < 1) throw new Error(codes.ticket_settings_invalid);
   const clock = input.now ?? Date.now;
-  const entries = new Map<string, { readonly value: T; readonly owner: string; readonly expires: number; readonly timer: NodeJS.Timeout }>();
+  const entries = new Map<string, { readonly value: T; readonly owner: string; readonly expiry?: { readonly at: number; readonly timer: NodeJS.Timeout } }>();
   let closed = false;
   function remove(token: string): void {
     const entry = entries.get(token);
-    if (entry !== undefined) clearTimeout(entry.timer);
+    if (entry?.expiry) clearTimeout(entry.expiry.timer);
     entries.delete(token);
     if (entry) input.dispose?.(entry.value);
   }
   function prune(now: number): void {
-    for (const [token, entry] of entries) if (entry.expires <= now) remove(token);
+    for (const [token, entry] of entries) if (entry.expiry && entry.expiry.at <= now) remove(token);
   }
   function owned(token: string, context: InvocationContext): T | undefined {
     if (closed || !tokenPattern.test(token)) return undefined;
-    const now = clock();
-    if (!Number.isSafeInteger(now) || now < 0) return undefined;
-    prune(now);
+    if (ttl !== undefined) {
+      const now = clock();
+      if (!Number.isSafeInteger(now) || now < 0) return undefined;
+      prune(now);
+    }
     const entry = entries.get(token);
     return entry && entry.owner === ownerKey(context) ? entry.value : undefined;
   }
   return Object.freeze({
     issue(value: T, context: InvocationContext): string {
       if (closed) throw new Error(codes.ticket_store_closed);
-      const now = clock();
-      if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(now + input.ttl_ms)) throw new Error(codes.ticket_clock_invalid);
-      prune(now);
+      const owner = ownerKey(context);
+      let expiry;
+      if (ttl !== undefined) {
+        const now = clock();
+        if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(now + ttl)) throw new Error(codes.ticket_clock_invalid);
+        prune(now);
+        expiry = { at: now + ttl, timer: setTimeout(() => { if (!closed) prune(clock()); }, ttl).unref() };
+      }
       while (entries.size >= input.max_entries) {
         const oldest = entries.keys().next().value;
         if (oldest === undefined) break;
         remove(oldest);
       }
       const token = randomHex(executionConfig.tickets.token_bytes);
-      const owner = ownerKey(context);
-      const timer = setTimeout(() => { if (!closed) prune(clock()); }, input.ttl_ms).unref();
-      entries.set(token, { value, owner, expires: now + input.ttl_ms, timer });
+      entries.set(token, { value, owner, ...(expiry ? { expiry } : {}) });
       return token;
     },
     consume(token: string, context: InvocationContext): T | undefined {
       const value = owned(token, context);
       if (value !== undefined) {
-        clearTimeout(entries.get(token)!.timer);
+        const expiry = entries.get(token)!.expiry;
+        if (expiry) clearTimeout(expiry.timer);
         entries.delete(token);
       }
       return value;
