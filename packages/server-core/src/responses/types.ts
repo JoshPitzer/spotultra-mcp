@@ -51,7 +51,7 @@ export interface ProjectionDiagnostic {
 
 export type ProjectionMatchOutcome = "unique" | "no_match" | "multiple_matches" | "match_incomplete";
 
-export type ProjectionMatchStopReason = "end_of_collection" | "collection_incomplete" | "second_match" | "max_scan_items" | "projection_work_limit";
+export type ProjectionMatchStopReason = "end_of_collection" | "collection_incomplete" | "second_match" | "match_slice_time" | "max_scan_items" | "projection_work_limit";
 
 export interface ProjectionMatchMetadata {
   readonly matchOutcome: ProjectionMatchOutcome;
@@ -60,7 +60,19 @@ export interface ProjectionMatchMetadata {
   readonly stopReason: ProjectionMatchStopReason;
 }
 
+export interface MatchCheckpoint {
+  readonly offset: number;
+  readonly matchedIndex?: number;
+}
+
+export interface MatchSlice {
+  readonly from?: MatchCheckpoint;
+  next?: MatchCheckpoint;
+  verified?: { readonly checkpoint: MatchCheckpoint; readonly metadata: ProjectionMatchMetadata };
+}
+
 export interface NormalizedResponseMatch {
+  readonly sliceMs?: number;
   readonly path: string;
   readonly equals: string | number | boolean;
   readonly collectionPath: string;
@@ -119,6 +131,7 @@ export interface ProjectionRuntimeOptions {
   readonly match?: NormalizedResponseMatch;
 
   readonly matchCollectionComplete?: boolean;
+  readonly matchSlice?: MatchSlice;
 
   readonly matchIncompleteReason?: Exclude<ProjectionMatchStopReason, "end_of_collection" | "second_match">;
 

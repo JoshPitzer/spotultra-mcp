@@ -176,13 +176,13 @@ function savedDocument(stored: StoredResponse): Readonly<Record<string, unknown>
   return { ...(file === undefined ? paged : { download: file }), ...(aside === undefined || target === undefined ? {} : { undeclared_body: undeclaredBody(target, aside) }) };
 }
 
-async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, stored: StoredResponse): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
+async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, stored: StoredResponse, signal?: AbortSignal): Promise<{ readonly document: Readonly<Record<string, unknown>>; readonly truncated: boolean }> {
   const { target, file, body, set_aside: aside } = stored;
   if (!target) return { document: {}, truncated: false };
   if (file !== undefined && body === undefined) return { document: { download: file }, truncated: false };
   const wirePolicy = plan.operation.entry.wire_policy;
-  const response = projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
-    status: target.status,
+  const response = await projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
+    status: target.status, ...(signal ? { signal } : {}),
     ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
     ...(wirePolicy ? { wire_policy: wirePolicy } : {}),
   });
@@ -239,7 +239,7 @@ export async function finish(parts: ExecutorParts, plan: SendPlan, status: numbe
   const resume = tracking
     ? { resume_token: parts.resumes.issue({ provider: entry.provider, id: entry.reference_id, source_digest: entry.contract_sha256, variant_status: status, tracking, policy: plan.policy, linked: plan.linked }, context) }
     : {};
-  const projected = await responseDocument(parts, plan, result, stored ?? await store(parts, plan, result, signal));
+  const projected = await responseDocument(parts, plan, result, stored ?? await store(parts, plan, result, signal), signal);
   return {
     ...outcomeOf(plan, result), ...resume, ...failureDocument(parts, result), ...projected.document,
     truncated: result.truncated === true || projected.truncated,

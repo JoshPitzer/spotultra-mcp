@@ -25,6 +25,7 @@
     "collection_incomplete": "collection_incomplete",
     "second_match": "second_match",
     "max_scan_items": "max_scan_items",
+    "match_slice_time": "match_slice_time",
     "projection_work_limit": "projection_work_limit"
   }
 }

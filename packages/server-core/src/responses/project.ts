@@ -56,6 +56,7 @@ export function projectOperationResponse(
         runtime.matchCollectionComplete ?? true,
         runtime.matchIncompleteReason ?? incompleteCollection,
         limits,
+        runtime.matchSlice,
       );
       if (matched.kind === "result") {return deepFreeze({ outcome: outcomes.no_content, data: null, truncated: [] as const, match: matched.metadata });}
       rawResponse = matched.rawResponse;

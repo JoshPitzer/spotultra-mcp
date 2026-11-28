@@ -44,15 +44,27 @@ test("the public matcher can verify a report beyond record 1,000 and distinguish
     }
   }
 
-  body = { value: records(5000, [0]) };
-  const limited = await call("operation_call", base);
-  assert.equal(limited.response.match_outcome, "match_incomplete");
-  assert.equal(limited.response.stop_reason, "projection_work_limit");
-  assert.equal(limited.response.scan_complete, false);
+  for (const [count, hits, outcome, scanned] of [
+    [2049, [0], "unique", 2049],
+    [2049, [0, 2048], "multiple_matches", 2049],
+    [12000, [11999], "unique", 12000],
+    [12000, [], "no_match", 12000],
+    [12000, [3, 9810], "multiple_matches", 9811],
+  ]) {
+    body = { value: records(count, hits) };
+    const before = serviceCalls;
+    const args = outcome === "multiple_matches" ? { ...base, match: { ...match, slice_ms: 1 } } : base;
+    const result = await call("operation_call", args);
+    assert.equal(serviceCalls, before + 1);
+    assert.equal(result.response.match_outcome, outcome);
+    assert.equal(result.response.scanned_items, scanned);
+    assert.equal(result.response.scan_complete, outcome !== "multiple_matches");
+    if (outcome === "unique") assert.deepEqual(result.response.data.value, [{ name: match.equals }]);
+  }
 
   const fabric = "fabric/106";
   const fabricForm = await call("operation_form", { id: fabric });
-  body = { value: Array.from({ length: 150 }, (_, index) => ({ id: guid(index + 1), displayName: index ? "Other" : "Sales", type: "Workspace" })), continuationToken: "more" };
+  body = { value: Array.from({ length: 4500 }, (_, index) => ({ id: guid(index + 1), displayName: index ? "Other" : "Sales", type: "Workspace" })), continuationToken: "more" };
   const partial = await call("operation_call", { id: fabric, input: {}, operation_sha256: fabricForm.operation_sha256, match: { path: "response:value[].displayName", equals: "Sales" } });
   assert.equal(partial.response.match_outcome, "match_incomplete");
   assert.equal(partial.response.scan_complete, false);

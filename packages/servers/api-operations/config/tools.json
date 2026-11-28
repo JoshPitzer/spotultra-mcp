@@ -786,7 +786,7 @@
               "path",
               "equals"
             ],
-            "description": "Find the one record of the response collection whose member equals a value; a second match stops the read. GET only.",
+            "description": "Find the one record whose member equals the value. SpotUltra finishes the local scan in this call and stops early if it finds a second match. GET only.",
             "properties": {
               "path": {
                 "type": "string",
@@ -799,6 +799,11 @@
                   "boolean"
                 ],
                 "description": "The member's value, compared exactly."
+              },
+              "slice_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional local scheduling preference in milliseconds. SpotUltra yields between scan slices and resumes automatically. Omit for the configured default."
               }
             }
           }
@@ -893,7 +898,7 @@
               "path",
               "equals"
             ],
-            "description": "Find the one record of the response collection whose member equals a value; a second match stops the read. GET only.",
+            "description": "Find the one record whose member equals the value. SpotUltra finishes the local scan in this call and stops early if it finds a second match. GET only.",
             "properties": {
               "path": {
                 "type": "string",
@@ -906,6 +911,11 @@
                   "boolean"
                 ],
                 "description": "The member's value, compared exactly."
+              },
+              "slice_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional local scheduling preference in milliseconds. SpotUltra yields between scan slices and resumes automatically. Omit for the configured default."
               }
             }
           }
@@ -1116,7 +1126,7 @@
               "path",
               "equals"
             ],
-            "description": "Find the one record of the response collection whose member equals a value; a second match stops the read. GET only.",
+            "description": "Find the one record whose member equals the value. SpotUltra finishes the local scan in this call and stops early if it finds a second match. GET only.",
             "properties": {
               "path": {
                 "type": "string",
@@ -1129,6 +1139,11 @@
                   "boolean"
                 ],
                 "description": "The member's value, compared exactly."
+              },
+              "slice_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional local scheduling preference in milliseconds. SpotUltra yields between scan slices and resumes automatically. Omit for the configured default."
               }
             }
           }

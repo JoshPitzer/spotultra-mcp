@@ -1,5 +1,5 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
-import type { MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionRuntimeOptions, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
+import type { MatchSlice, MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionRuntimeOptions, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
 import { ContractViolation, isRawJsonArray, ownEnumerableDataKeys } from "./primitives.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
@@ -103,6 +103,7 @@ export function scanResponseMatch(
   collectionComplete: boolean,
   incompleteReason: NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>,
   limits: ProjectionLimits,
+  slice?: MatchSlice,
 ): MatchScanResult {
   let collection: unknown;
   if (match.rootArray) {
@@ -122,13 +123,17 @@ export function scanResponseMatch(
     }
   }
   if (!isRawJsonArray(collection)) {throw new ContractViolation();}
-  let scannedItems = 0;
+  const start = slice?.from?.offset ?? 0;
+  let scannedItems = start;
+  let matchedIndex = slice?.from?.matchedIndex;
   let workUnits = limits.workUnits;
-  let matched: unknown;
   const cost = 1 + match.leafPath.split(MEMBER_SEPARATOR).length;
-  for (let index = 0; index < collection.length; index += 1) {
-    if (workUnits < cost) {
-      return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, stops.projection_work_limit) };
+  const deadline = slice ? performance.now() + (match.sliceMs ?? responsesConfig.projection.match_slice_ms) : undefined;
+  for (let index = start; index < collection.length; index += 1) {
+    const timeUp = deadline !== undefined && index > start && performance.now() >= deadline;
+    if ((workUnits < cost && (!slice || index > start)) || timeUp) {
+      if (slice && index > start) slice.next = { offset: index, ...(matchedIndex === undefined ? {} : { matchedIndex }) };
+      return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, timeUp ? stops.match_slice_time : stops.projection_work_limit) };
     }
     workUnits -= cost;
     const step = readOwnDataValue(collection, String(index));
@@ -136,21 +141,19 @@ export function scanResponseMatch(
     scannedItems += 1;
     const scalar = rawScalarForMatch(step.value, match, nullableContainers);
     if (scalar.kind === "value" && scalar.value === match.equals) {
-      if (matched !== undefined) {
+      if (matchedIndex !== undefined) {
         return { kind: "result", metadata: matchMetadata(outcomes.multiple_matches, scannedItems, false, stops.second_match) };
       }
-      matched = step.value;
+      matchedIndex = index;
     }
   }
   if (!collectionComplete) {
     return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, incompleteReason) };
   }
-  if (matched === undefined) {
+  if (matchedIndex === undefined) {
     return { kind: "result", metadata: matchMetadata(outcomes.no_match, scannedItems, true, stops.end_of_collection) };
   }
-  return {
-    kind: "unique",
-    rawResponse: replaceCollection(rawResponse, match.collectionPath, matched),
-    metadata: matchMetadata(outcomes.unique, scannedItems, true, stops.end_of_collection),
-  };
+  const metadata = matchMetadata(outcomes.unique, scannedItems, true, stops.end_of_collection);
+  if (slice) slice.verified = { checkpoint: { offset: scannedItems, matchedIndex }, metadata };
+  return { kind: "unique", rawResponse: replaceCollection(rawResponse, match.collectionPath, readOwnDataValue(collection, String(matchedIndex)).value), metadata };
 }

@@ -138,7 +138,7 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
     const matched = all === undefined || collection === undefined ? undefined : matchingItems(all, collection, conditions, search, searchable);
     const page = matched === undefined || collection === undefined ? body : withItems(body, collection.members, matched.slice(offset, offset + policy.maxItems));
     const wirePolicy = operation.entry.wire_policy;
-    const response = projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: page }, operation.enums, policy, { status: ticket.status, ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
+    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: page }, operation.enums, policy, { status: ticket.status, ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
     const returned = collection === undefined ? undefined : projectedItems(response, collection);
     const counted = all === undefined || matched === undefined || returned === undefined ? {} : {
       items: { total: all.length, matched: matched.length, offset, returned, ...(offset + returned < matched.length ? { next_offset: offset + returned } : {}) },

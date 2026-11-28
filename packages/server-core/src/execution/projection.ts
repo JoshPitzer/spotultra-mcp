@@ -1,7 +1,8 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { contractsConfig } from "../contracts/config.js";
 import { isBinaryRoot, utf8Bytes, type LoadedOperationContract, type ResponseMember } from "../contracts/index.js";
 import { responsesConfig } from "../responses/config.js";
-import { normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type ProjectionResult } from "../responses/index.js";
+import { normalizeResponseMatch, projectOperationResponse, statusDiagnostic, type MatchCheckpoint, type MatchSlice, type ProjectionMatchMetadata, type ProjectionResult } from "../responses/index.js";
 import type { OperationExecutorInput, RequestEnum } from "../ports/index.js";
 import type { LifecycleResponse } from "../lifecycle/index.js";
 import { shared } from "../shared/config.js";
@@ -87,7 +88,11 @@ export function absentHeaders(contract: LoadedOperationContract, response: Lifec
   return (variant.headers ?? []).filter((member) => !member.name.endsWith(shared.http.response_header_wildcard_suffix) && !sent.has(member.name.toLowerCase())).map((member) => member.name);
 }
 
-export function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly wire_policy?: Readonly<Record<string, unknown>> } = {}): Readonly<Record<string, unknown>> {
+function matchFields(match: ProjectionMatchMetadata): Readonly<Record<string, unknown>> {
+  return { match_outcome: match.matchOutcome, scanned_items: match.scannedItems, scan_complete: match.scanComplete, stop_reason: match.stopReason };
+}
+
+export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly wire_policy?: Readonly<Record<string, unknown>>; readonly signal?: AbortSignal } = {}): Promise<Readonly<Record<string, unknown>>> {
   const status = options.status ?? response.status;
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) throw new OperationExecutorError(refusals.response_contract_violation, { diagnostic: statusDiagnostic(status) });
@@ -104,7 +109,9 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
   }
   const match = policy.match === undefined ? undefined : normalizeResponseMatch(contract, policy.match, enums, input.limits.projection);
   if (match !== undefined && "refused" in match) throw new OperationExecutorError(refusals.invalid_projection_request, { reason: match.refused });
-  const project = (left: readonly string[], explained = true) => {
+  let checkpoint: MatchCheckpoint | undefined;
+  let verified: ProjectionMatchMetadata | undefined;
+  const project = async (left: readonly string[], explained = true) => {
     const shown = Object.fromEntries(Object.entries(headers).filter(([name]) => !left.includes(name)));
     const reply = (result: Exclude<ProjectionResult, { readonly outcome: "refused" }>): Readonly<Record<string, unknown>> => ({
       data: "data" in result ? result.data : null,
@@ -115,20 +122,30 @@ export function projectResponse(input: OperationExecutorInput, contract: LoadedO
       truncated_paths: result.truncated,
       projection_outcome: result.outcome,
       ...("credentialMaterialWithheld" in result ? { credential_material_withheld: result.credentialMaterialWithheld } : {}),
-      ...("match" in result && result.match ? { match_outcome: result.match.matchOutcome, scanned_items: result.match.scannedItems, scan_complete: result.match.scanComplete, stop_reason: result.match.stopReason } : {}),
+      ...("match" in result && result.match ? matchFields(result.match) : {}),
     });
-    const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
-      limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0, frame: reply,
-      ...(match === undefined ? {} : { match }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
-    });
-    return { reply, result };
+    for (;;) {
+      if (options.signal?.aborted) throw new OperationExecutorError(codes.operation_cancelled);
+      const slice: MatchSlice = checkpoint ? { from: checkpoint } : {};
+      const result = projectOperationResponse(contract, body, { select: policy.select, maxItems: policy.maxItems, maxBytes: policy.maxBytes }, {
+        limits: input.limits.projection, status, enums, contractDefaultSelection: policy.select.length === 0, frame: reply,
+        ...(match === undefined ? {} : { match, matchSlice: slice }), ...(options.collection_complete === undefined ? {} : { matchCollectionComplete: options.collection_complete }),
+      });
+      if (slice.verified) {
+        checkpoint = slice.verified.checkpoint;
+        verified = slice.verified.metadata;
+      }
+      if (!slice.next) return { reply, result };
+      checkpoint = slice.next;
+      await yieldToEventLoop();
+    }
   };
   const largest = Object.keys(headers).sort((first, second) => utf8Bytes(JSON.stringify(headers[second])) - utf8Bytes(JSON.stringify(headers[first])));
-  const tooLarge = (candidate: ReturnType<typeof project>): boolean => candidate.result.outcome === "refused" && candidate.result.code === refusals.projection_too_large;
-  let attempt = project([]);
-  for (let count = 1; tooLarge(attempt) && count <= largest.length; count += 1) attempt = project(largest.slice(0, count));
-  if (tooLarge(attempt) && largest.length > 0) attempt = project(largest, false);
-  if (tooLarge(attempt)) return { data: null, ...(largest.length ? { headers_left_out: largest } : {}), truncated: true, truncated_paths: [], projection_outcome: projection.omitted_outcome };
+  const tooLarge = (candidate: Awaited<ReturnType<typeof project>>): boolean => candidate.result.outcome === "refused" && candidate.result.code === refusals.projection_too_large;
+  let attempt = await project([]);
+  for (let count = 1; tooLarge(attempt) && count <= largest.length; count += 1) attempt = await project(largest.slice(0, count));
+  if (tooLarge(attempt) && largest.length > 0) attempt = await project(largest, false);
+  if (tooLarge(attempt)) return { data: null, ...(largest.length ? { headers_left_out: largest } : {}), truncated: true, truncated_paths: [], projection_outcome: projection.omitted_outcome, ...(verified ? matchFields(verified) : {}) };
   const { reply, result } = attempt;
   if (result.outcome === "refused") throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
   return reply(result);

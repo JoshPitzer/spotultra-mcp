@@ -118,6 +118,12 @@ The authored server registers ten tools. Discover, describe, and call them throu
 
 The current role of `capability-gaps.json` is corpus validation and status reporting. `spotultra_status` reports the file's state, and `operation_search` includes `capability_gaps_unavailable` if validation fails. [Decision 0016](../decisions/0016-capability-gaps.md) records the earlier design for using gap records in search and planning.
 
+### Matching a record in a response
+
+A client can ask for one exact match with a single MCP call. SpotUltra scans the received collection locally, yields to the Node.js event loop between slices, and resumes at the first unchecked record. It carries the first matching row across slices so a later duplicate can be reported. The client receives the final outcome in the original call. A cancelled request stops the scan at the next slice, and a collection that Microsoft did not finish supplying still yields an incomplete match unless two matches already establish ambiguity.
+
+The work-unit setting counts field comparisons, weighted by path depth. It has no calibration to a particular CPU. The server also checks elapsed time on the machine doing the work. The default scheduling target is 8 ms per slice (`match_slice_ms` in the response projection configuration). A caller with a particular responsiveness requirement can set `match.slice_ms`; the agent can omit it in normal use. Either the work allowance or the elapsed-time target can end a slice. Each slice makes progress, and neither sets a limit on the total search. These timings cover matching. Downloading, decoding and preparing a response for display are separate operations.
+
 ### Choosing the members to return
 
 `select` on `operation_call`, `operation_send`, `operation_compose`, `operation_result` and `operation_run` names members of the response. One rule resolves a name (`server-core`'s `src/shared/select.ts`), tried in this order: the full address (`response:value[].displayName`); the name within the response (`value[].displayName`); the name within a record of a list the response holds, the outermost list first (`displayName`). A name that stands for an object or a list selects every member under it.
