@@ -95,7 +95,7 @@ test("the tokens a run gives out are written with what each refers to", async (t
   assert.deepEqual((await record(root, started.run_id)).questions, asked.questions);
 });
 
-test("a run's folder is removed when the run is dropped for a new one, and at start the folders of runs whose time has passed are removed", async (t) => {
+test("capacity eviction is separate from cleanup, which keeps unfinished runs and removes expired finished runs", async (t) => {
   let time = 0;
   const { root, runs, removals, runner, start } = await setup(t, { now: () => time });
   const first = await start();
@@ -109,10 +109,16 @@ test("a run's folder is removed when the run is dropped for a new one, and at st
   assert.equal((await readdir(root)).includes(first.run_id), false);
   const held = await readdir(root);
   assert.equal(held.length, limits.max_runs);
-  await removeExpired(runs, time + limits.run_ttl_ms - 1);
-  assert.equal((await readdir(root)).length, limits.max_runs);
-  await removeExpired(runs, time + limits.run_ttl_ms);
-  assert.deepEqual(await readdir(root), []);
+  time += limits.finished_run_ttl_ms;
+  await removeExpired(runs, time);
+  assert.deepEqual(await readdir(root), held);
+  const id = held[0];
+  await runner.handle({ run_id: id, cancel: true }, context, signal);
+  await removeExpired(runs, time + limits.finished_run_ttl_ms - 1);
+  assert.ok((await readdir(root)).includes(id));
+  await removeExpired(runs, time + limits.finished_run_ttl_ms);
+  assert.equal((await readdir(root)).includes(id), false);
+  assert.equal((await readdir(root)).length, limits.max_runs - 1);
 });
 
 test("closing the server while a run works leaves it recorded as running", async (t) => {
@@ -129,7 +135,7 @@ async function instance(root, invoker, now) {
   const kept = await removeExpired(runs, (now ?? Date.now)());
   const corpus = planningCorpus();
   const store = createRunStore(now, (id) => { void runs.remove(id); });
-  for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry, (now ?? Date.now)()), entry.start_token);
+  for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
@@ -258,9 +264,7 @@ test("the person's pick after a write is kept on disk, so the new server goes on
   assert.equal(chosen.status, "needs_confirmation");
   await shutDown(first);
   const second = await instance(root, invoker);
-  const restarted = await second.call({ run_id: pending.run_id, status: true });
-  assert.deepEqual([restarted.status, restarted.stop.reason], ["paused", limits.restarted_reason]);
-  const renewed = await second.call({ run_id: pending.run_id, continue: true });
+  const renewed = await second.call({ run_id: pending.run_id, status: true });
   assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
   assert.equal(renewed.confirmation.writes[0].shown[0].body["path:stageId"], "st-test");
   const done = await second.call({ run_id: pending.run_id, confirm: renewed.confirmation.digest });
@@ -355,19 +359,46 @@ test("after a restart, a record passed over under the choice to carry on is not 
   assert.equal(sentTo(invoker, "power-bi/12").length, 4);
 });
 
-test("a run on disk whose hour has passed answers run_unknown and its folder is removed", async (t) => {
-  let time = 0;
-  const root = await folder(t);
-  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
-  const first = await instance(root, invoker, () => time);
-  const started = await first.start();
-  await first.runner.idle();
-  await shutDown(first);
-  const second = await instance(root, invoker, () => time);
-  time += limits.run_ttl_ms;
-  await assert.rejects(second.call({ run_id: started.run_id, status: true }), { code: "run_unknown" });
-  assert.equal((await readdir(root)).includes(started.run_id), false);
-});
+for (const restart of [false, true]) for (const changed of [false, true]) {
+  test(`an overnight approval review survives with restart=${restart} and changed targets=${changed}`, async (t) => {
+    let time = 0;
+    let current = reports;
+    const root = await folder(t);
+    const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: current }), "power-bi/12": () => completed(null) }));
+    let server = await instance(root, invoker, () => time);
+    const started = await server.start(deleteGoal, deleteAll, { start_token: "overnight" });
+    const id = started.run_id;
+    await server.runner.idle();
+    const before = await server.call({ run_id: id, status: true });
+    assert.equal(before.status, "needs_confirmation");
+    if (restart) await shutDown(server);
+    time += 24 * 60 * 60 * 1000;
+    if (changed) current = [reports[1], { id: "added", name: "New report" }];
+    if (restart) server = await instance(root, invoker, () => time);
+    await assert.rejects(server.call({ run_id: id, status: true }, otherContext), { code: "run_unknown" });
+    assert.ok((await readdir(root)).includes(id));
+    const readsBefore = sentTo(invoker, "power-bi/11").length;
+    await Promise.all([server.call({ run_id: id, status: true }), server.call({ run_id: id, status: true })]);
+    await server.runner.idle();
+    const renewed = await server.call({ run_id: id, status: true });
+    assert.equal(sentTo(invoker, "power-bi/11").length, readsBefore + 1);
+    assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
+    assert.equal(renewed.run_id, id);
+    assert.equal((await server.start(deleteGoal, deleteAll, { start_token: "overnight" })).run_id, id);
+    assert.notEqual(renewed.confirmation.digest, before.confirmation.digest);
+    const targets = renewed.confirmation.writes.flatMap((write) => write.shown.map((entry) => entry.body["path:reportId"]));
+    assert.deepEqual(targets, current.map((r) => r.id));
+    for (const stale of [before.confirmation.digest, before.confirmation.skip_failures.digest]) {
+      await assert.rejects(server.call({ run_id: id, confirm: stale }), { code: "confirmation_mismatch" });
+    }
+    assert.equal(sentTo(invoker, "power-bi/12").length, 0);
+    await server.call({ run_id: id, confirm: renewed.confirmation.digest });
+    await server.runner.idle();
+    assert.equal((await server.call({ run_id: id, status: true })).status, "completed");
+    assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), targets);
+    await shutDown(server);
+  });
+}
 
 test("a run another live MCP process carries is not taken up by this one, its folder is never removed by this one, and once that process lets it go it is taken up here", async (t) => {
   const root = await folder(t);

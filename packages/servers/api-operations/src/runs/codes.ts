@@ -8,3 +8,7 @@ export const listScopes = Object.freeze(Object.fromEntries(vocabularies.scope.ma
 
 const { statuses } = runsConfig.codes;
 export const ended: readonly string[] = [statuses.completed, statuses.failed, statuses.stopped];
+
+export function runLifetime(status: string): number {
+  return ended.includes(status) ? runsConfig.limits.finished_run_ttl_ms : Number.POSITIVE_INFINITY;
+}

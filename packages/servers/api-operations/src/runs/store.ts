@@ -1,4 +1,5 @@
 import { ApiOperationsError, randomHex } from "@spotultra/server-core";
+import { runLifetime } from "./codes.js";
 import { runsConfig } from "./config.js";
 import type { RecordOrigin, RecordToken, RunState } from "./types.js";
 
@@ -14,7 +15,7 @@ interface Held<T> {
 class Bounded<T> {
   private readonly entries = new Map<string, Held<T>>();
 
-  constructor(private readonly ttl: number, private readonly max: number, private readonly now: () => number, private readonly working: (value: T) => boolean, private readonly renewed: boolean, private readonly dropped: (key: string) => void) {}
+  constructor(private readonly ttl: (value: T) => number, private readonly max: number, private readonly now: () => number, private readonly working: (value: T) => boolean, private readonly renewed: boolean, private readonly dropped: (key: string) => void) {}
 
   private drop(key: string): void {
     this.entries.delete(key);
@@ -42,11 +43,11 @@ class Bounded<T> {
     const held = this.entries.get(key);
     if (held !== undefined) {
       held.value = value;
-      held.expires = this.now() + this.ttl;
+      held.expires = this.now() + this.ttl(value);
       return true;
     }
     if (!this.prune()) return false;
-    this.entries.set(key, { value, owner, ...(tag === undefined ? {} : { tag }), expires: this.now() + this.ttl });
+    this.entries.set(key, { value, owner, ...(tag === undefined ? {} : { tag }), expires: this.now() + this.ttl(value) });
     return true;
   }
 
@@ -62,13 +63,13 @@ class Bounded<T> {
   get(key: string, owner: string): T | undefined {
     const entry = this.entries.get(key);
     if (entry === undefined || entry.owner !== owner || !this.live(entry)) return undefined;
-    if (this.renewed) entry.expires = this.now() + this.ttl;
+    if (this.renewed && entry.value !== undefined) entry.expires = this.now() + this.ttl(entry.value);
     return entry.value;
   }
 
   renew(key: string): void {
     const entry = this.entries.get(key);
-    if (entry !== undefined) entry.expires = this.now() + this.ttl;
+    if (entry?.value !== undefined) entry.expires = this.now() + this.ttl(entry.value);
   }
 
   tagged(owner: string, tag: string): string | undefined {
@@ -96,8 +97,8 @@ export interface RunStore {
 }
 
 export function createRunStore(now: () => number = Date.now, dropped: (id: string) => void = () => undefined): RunStore {
-  const runs = new Bounded<RunState>(limits.run_ttl_ms, limits.max_runs, now, (run) => run.busy, false, dropped);
-  const tokens = new Bounded<RecordToken>(limits.token_ttl_ms, limits.max_tokens, now, () => false, true, () => undefined);
+  const runs = new Bounded<RunState>((run) => runLifetime(run.status), limits.max_runs, now, (run) => run.busy, false, dropped);
+  const tokens = new Bounded<RecordToken>(() => limits.token_ttl_ms, limits.max_tokens, now, () => false, true, () => undefined);
   return Object.freeze({
     origins: new WeakMap<object, RecordOrigin>(),
     create(owner: string, build: (id: string) => RunState): RunState {

@@ -1,5 +1,5 @@
 {
-  "run_ttl_ms": 3600000,
+  "finished_run_ttl_ms": 3600000,
   "max_runs": 32,
   "token_ttl_ms": 3600000,
   "max_tokens": 20000,

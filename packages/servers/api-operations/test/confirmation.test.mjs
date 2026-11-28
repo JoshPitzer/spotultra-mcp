@@ -43,16 +43,16 @@ test("ordinary, record and file confirmations bind their evidence and expiry wit
         selections: new Map(), kinFailures: new Map(), withheld: withheld ? [{ id: "held" }] : [],
         ...(stage === "records" ? { recordRun: { evidence: "records" } } : {}), ...(skip ? { on_failure: "skip" } : {}),
       };
-      const review = new RunReview(run, () => now, () => []);
+      const review = new RunReview(run, () => now, () => [], () => "nonce");
       const request = { step, item: 0, composed: { sha256: "request" } };
       const reviewed = [{ step, item: 0 }];
-      const bound = [run.id, run.owner, run.plan.plan_sha256];
+      const bound = [run.id, run.owner, run.plan.plan_sha256, "nonce", expires];
       if (stage === "ordinary") {
         review.confirm([request]);
         bound.push([[step, 0, "request", null]], run.withheld.map((entry) => entry.id), []);
       } else {
         review.confirmReviewed({ digest: "stage", reviewed });
-        bound.push("stage", 1, expires);
+        bound.push("stage", 1);
         if (stage === "records") bound.push("records", createHash("sha256").digest("hex"));
       }
       const passing = digest([...bound, runsConfig.limits.skip_failures.digest_marker]);

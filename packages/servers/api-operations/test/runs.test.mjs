@@ -1883,6 +1883,26 @@ test("a confirmation that expired between stages is renewed by continue, and not
   assert.equal(writes(invoker, "fabric/3").length, 2);
 });
 
+test("a long pause between approvals rechecks the remaining reports and preserves the created folder", async () => {
+  let time = 1000;
+  let current = [{ id: "first", displayName: "First", type: "Report" }];
+  const { invoker, start, call } = setup(archiveHandlers({ "fabric/2": () => completed({ value: current }) }), () => time);
+  const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
+  const pending = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(pending.status, "needs_confirmation");
+  time += 24 * 60 * 60 * 1000;
+  current = [{ id: "now", displayName: "Now", type: "Report" }];
+  const renewed = await call({ run_id: first.run_id, continue: true });
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.deepEqual(renewed.confirmation.writes[0].shown[0].body["body:items"], ["now"]);
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.equal(writes(invoker, "fabric/3").length, 0);
+  const done = await call({ run_id: first.run_id, confirm: renewed.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.equal(writes(invoker, "fabric/6").length, 1);
+  assert.deepEqual(writes(invoker, "fabric/3")[0].values["body:items"], ["now"]);
+});
+
 test("a confirmation that expired before anything was sent is renewed by continue as well", async () => {
   let time = 1_000_000;
   const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => completed(null) }), () => time);

@@ -298,7 +298,7 @@ export interface RunState {
   request: PlanRequest;
   plan: Plan;
   readonly projection: Readonly<Record<string, unknown>>;
-  expires: number;
+  recheckTargets?: boolean;
   status: RunStatus;
   busy: boolean;
   readonly reads: Map<string, ListRead>;

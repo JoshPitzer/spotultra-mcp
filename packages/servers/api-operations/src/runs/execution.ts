@@ -1,6 +1,6 @@
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { progressPlace, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop, Cancelled } from "./run-errors.js";
 import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
 import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Binding, type Plan, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
@@ -105,11 +105,7 @@ export class Execution {
     const result = item.steps.get(goal.key);
     if (this.deps.disk === undefined || result === undefined) return;
     const { continuation: _continuation, ...kept } = result;
-    await this.deps.disk.progress(this.run.id, { event: disk.events.settled, ...this.placeOf(item, goal), result: kept });
-  }
-
-  private placeOf(item: RunItem, goal: PlanStep): Omit<ProgressLine, "event"> {
-    return { item: item.index, name: item.name, ...(item.identity === undefined ? {} : { identity: item.identity }), ...(item === this.run.once ? { once: true } : {}), step: goal.key };
+    await this.deps.disk.progress(this.run.id, { event: disk.events.settled, ...progressPlace(this.run, item, goal.key), result: kept });
   }
 
   private unsigned(outcome: InvocationOutcome): boolean {
@@ -187,7 +183,9 @@ export class Execution {
       const placed = (line: ProgressLine): RunItem | undefined => {
         if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
         const item = items.get(line.item);
-        return item !== undefined && item.name === line.name && canonicalJson(item.identity ?? null) === canonicalJson(line.identity ?? null) ? item : undefined;
+        if (!item || item.name !== line.name || canonicalJson(item.identity ?? null) !== canonicalJson(line.identity ?? null)) return undefined;
+        if (this.run.recheckTargets && progressPlace(this.run, item, line.step).target_digest !== line.target_digest) return undefined;
+        return item;
       };
       const lines = [...replayed.results.values(), ...replayed.unsettled];
       if (lines.some((line) => placed(line) === undefined)) throw new RunStop(limits.records_changed_reason, texts.records_changed);
@@ -225,7 +223,10 @@ export class Execution {
       const token = this.deps.store.resolve(input.binding.token, this.run.owner);
       const lists = this.deps.corpus.valueSource(source[KEYS.operation]);
       const list = isLoaded(lists) ? (lists.document[KEYS.lists] ?? []).find((entry) => entry[KEYS.records] === source[KEYS.records]) : undefined;
-      if (token !== undefined && token.kind === tokenKinds.record) this.run.picked.set(input.ref, { selection: chosen(token), source, ...(list === undefined ? {} : { list }) });
+      if (token !== undefined && token.kind === tokenKinds.record) {
+        const selection = this.run.recheckTargets && input.binding?.kind === bindings.select ? this.run.selections.get(input.binding.step) : undefined;
+        this.run.picked.set(input.ref, { selection: selection ?? chosen(token), source, ...(list === undefined ? {} : { list }) });
+      }
     }
     for (const step of this.plan.steps) if (!this.forms.has(step.operation)) this.forms.set(step.operation, await this.deps.corpus.form(step.operation));
   }
@@ -701,12 +702,10 @@ export class Execution {
     if (source === undefined) return;
     const served = step.serves === undefined ? undefined : this.input(step.serves);
     const binding = served?.binding;
-    if (binding?.kind === bindings.select && binding.token !== undefined) {
-      this.run.selections.set(step.key, chosen(this.tokens.token(binding.token, step.key, step.operation)));
-      return;
-    }
-    if (step.role === roles.condition && step.condition_match?.token !== undefined) {
-      this.run.selections.set(step.key, chosen(this.tokens.token(step.condition_match.token, step.key, step.operation)));
+    const keptPick = this.run.picks.findLast((pick) => pick.ref === step.serves);
+    const tokenKey = keptPick?.token ?? (binding?.kind === bindings.select ? binding.token : step.condition_match?.token);
+    if (tokenKey !== undefined && !this.run.recheckTargets) {
+      this.run.selections.set(step.key, chosen(this.tokens.token(tokenKey, step.key, step.operation)));
       return;
     }
     const perRecord = this.plan.inputs.some((input) => input.step === step.key && input.binding?.kind === bindings.record_member);
@@ -714,14 +713,16 @@ export class Execution {
     const read = await this.lookup(step, source, item);
     this.run.lookups.set(step.key, read);
     if (step.role === roles.selection) { this.run.selections.set(step.key, await this.select(step, source, read)); return; }
-    const specs = binding?.kind === bindings.each ? binding.elements : step.role === roles.condition ? (step.condition_match === undefined ? [] : [step.condition_match]) : binding?.kind === bindings.select ? [binding] : [];
+    const specs: readonly { token?: string; id?: string; match?: Readonly<Record<string, JsonValue>> }[] = tokenKey !== undefined ? [{ token: tokenKey }] : binding?.kind === bindings.each ? binding.elements : step.role === roles.condition ? (step.condition_match === undefined ? [] : [step.condition_match]) : binding?.kind === bindings.select ? [binding] : [];
     const consumerMember = served === undefined ? undefined : this.memberDocument(served);
     const narrow = await this.narrowing(source);
     const constraints = this.constraints(step, source, item);
     const selected: unknown[] = [];
     const outside: OutsideList[] = [];
-    for (const spec of specs) {
-      if (spec.token !== undefined) { selected.push(this.tokens.token(spec.token, step.key, step.operation).record); continue; }
+    for (const selection of specs) {
+      const token = selection.token === undefined ? undefined : this.tokens.token(selection.token, step.key, step.operation, this.run.recheckTargets);
+      if (token && !this.run.recheckTargets) { selected.push(token.record); continue; }
+      const spec = token === undefined ? selection : { id: String(token.value) };
       const fit = served === undefined ? undefined : this.forms.get(planStep(this.run, served.step)?.operation ?? "")?.fit;
       const candidates = lookupCandidates(read.records, source, spec, narrow, constraints, consumerMember?.[KEYS.meanings], fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
       if (candidates.length === 0 && spec.id !== undefined && (step.if_unlisted ?? []).length > 0) {
@@ -735,10 +736,14 @@ export class Execution {
     }
     const consumerMany = consumerMember?.[KEYS.many];
     if (binding?.kind === bindings.each && consumerMany !== undefined) this.checkElements(served!, consumerMany, selected, this.splittable(served!));
-    this.run.selections.set(step.key, {
+    const selection: Selection = {
       records: selected, identities: selected.map((record) => this.bound(record, source[KEYS.records], source[KEYS.identity], step.key) as JsonValue),
       names: selected.map((record) => this.selectedName(record, source)), read, ...(outside.length ? { outside_list: outside } : {}),
-    });
+    };
+    this.run.selections.set(step.key, selection);
+    if (keptPick && selection.names.length === 1) {
+      this.run.chosen = this.run.chosen.map((choice) => choice.ref === keptPick.ref ? { ...choice, name: selection.names[0]! } : choice);
+    }
   }
 
   private selectedName(record: unknown, source: IdentitySource): string {
@@ -1596,7 +1601,7 @@ export class Execution {
           }
           let outcome: InvocationOutcome;
           await this.tokens.written();
-          await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, ...this.placeOf(item, goal), sha256: composed.sha256 });
+          await this.deps.disk?.progress(this.run.id, { event: disk.events.sending, ...progressPlace(this.run, item, goal.key), sha256: composed.sha256 });
           this.run.in_flight = { item, step: goal.key };
           try { outcome = await this.deps.invoker.send(composed, this.context, this.signal, { project: this.run.projection }); }
           catch (error) {
@@ -1606,7 +1611,7 @@ export class Execution {
           if (this.unsigned(outcome)) {
             if (approved !== undefined) stage!.approved.set(key, approved);
             this.run.sent = sentBefore;
-            await this.deps.disk?.progress(this.run.id, { event: disk.events.settled, ...this.placeOf(item, goal), result: { outcome: outcomes.not_sent, note: texts.sign_in_not_sent } });
+            await this.deps.disk?.progress(this.run.id, { event: disk.events.settled, ...progressPlace(this.run, item, goal.key), result: { outcome: outcomes.not_sent, note: texts.sign_in_not_sent } });
             throw this.signInPause(outcome);
           }
           this.run.sent = true;

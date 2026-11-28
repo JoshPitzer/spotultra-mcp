@@ -36,9 +36,13 @@ export class RunTokens {
     await Promise.all(pending);
   }
 
-  token(key: string, ref: string, operation?: string): RecordToken {
-    const token = this.deps.store.resolve(key, this.run.owner);
+  token(key: string, ref: string, operation?: string, rechecking = false): RecordToken {
+    const token = (rechecking ? this.run.tokens.get(key) : undefined) ?? this.deps.store.resolve(key, this.run.owner);
     if (token === undefined || operation !== undefined && (token.kind !== tokenKinds.record || token.operation !== operation)) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
+    if (operation !== undefined && !this.run.tokens.has(key)) {
+      this.run.tokens.set(key, token);
+      if (this.deps.disk) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
+    }
     return token;
   }
 

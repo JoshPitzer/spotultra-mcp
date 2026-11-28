@@ -39,9 +39,9 @@ async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise
 export function createRunner(deps: RunnerDependencies): Runner {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
-  const factory = createRunFactory(deps, now);
+  const factory = createRunFactory(deps);
   const { plan, fresh } = factory;
-  const { held, startedRun, persist } = createRunPersistence(deps, now, sleep, factory);
+  const { held, startedRun, persist, renewReview } = createRunPersistence(deps, now, sleep, factory);
 
   function choose(run: RunState, answers: JsonObject, owner: string): void {
     const picks = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers).map(([ref, answer]) => {
@@ -77,6 +77,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     return runView(run, deps, now());
   }
   const working = new WorkRegistry();
+  const refreshing = new Map<string, Promise<JsonObject>>();
   function view(run: RunState): JsonObject {
     const shown = runView(run, deps, now());
     return working.holds(run.id) || run.status === running ? { ...shown, status: running, wait_seconds: limits.wait_seconds } : shown;
@@ -144,6 +145,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     }
     if (run.busy || ended.includes(run.status)) return view(run);
     endCancelled(run);
+    stopped(run);
     await persist(run);
     return view(run);
   }
@@ -190,8 +192,20 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
+      if (request[modeNames.status] !== undefined || request[modeNames.continue] !== undefined) {
+        const existing = refreshing.get(run.id);
+        if (existing) return existing;
+        if (!run.busy && run.status === statuses.needs_confirmation && run.confirmation && run.confirmation.expires <= now()) {
+          const refresh = renewReview(run, context, signal).then((renewed) =>
+            renewed.status === running || renewed.stop?.reason === limits.restarted_reason ? proceed(renewed, context, signal) : view(renewed)
+          ).finally(() => refreshing.delete(run.id));
+          refreshing.set(run.id, refresh);
+          return refresh;
+        }
+      }
       if (request[modeNames.read] !== undefined) return runView(run, deps, now(), request[modeNames.read]);
       if (request[modeNames.status] !== undefined) {
+        if (!run.busy && run.status === statuses.paused && run.stop?.reason === limits.restarted_reason) return proceed(run, context, signal);
         if (run.status === running && !run.busy) {
           begin(run, context);
           await persist(run);
@@ -213,6 +227,14 @@ export function createRunner(deps: RunnerDependencies): Runner {
         for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
           for (const result of item.steps.values()) if (result.continuation !== undefined) deps.invoker.release(result.continuation.composed);
         }
+        if (run.stopped_at !== undefined && now() - run.stopped_at >= limits.confirmation_ttl_ms) {
+          run.reads.clear();
+          run.unions.clear();
+          run.ownReads.clear();
+          run.lookups.clear();
+          run.kinFailures.clear();
+        }
+        delete run.recheckTargets;
         run.request = computed.request;
         run.plan = computed.plan;
         run.selections = new Map();
@@ -235,6 +257,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (!computed.plan.runnable) {
           run.status = statuses.needs_answer;
           run.questions = [...computed.plan.questions];
+          stopped(run);
           await persist(run);
           return runView(run, deps, now());
         }
@@ -250,6 +273,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         run.discarded = confirmation.reviewed?.length ?? confirmation.writes.length;
         if (run.fileRun !== undefined) clearFileStage(run.fileRun);
         if (run.recordRun !== undefined) clearStage(run.recordRun);
+        stopped(run);
         run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
         await persist(run);
         return runView(run, deps, now());
@@ -272,13 +296,6 @@ export function createRunner(deps: RunnerDependencies): Runner {
         }
         for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
         delete run.confirmation;
-        return proceed(run, context, signal);
-      }
-      if (run.status === statuses.needs_confirmation && run.confirmation !== undefined && run.confirmation.expires <= now()) {
-        for (const write of run.confirmation.writes) deps.invoker.release(write.composed);
-        delete run.confirmation;
-        if (run.fileRun !== undefined) clearFileStage(run.fileRun);
-        if (run.recordRun !== undefined) clearStage(run.recordRun);
         return proceed(run, context, signal);
       }
       if (run.status !== statuses.paused) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));

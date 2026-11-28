@@ -58,7 +58,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const started = Date.now();
   const kept = disk === undefined ? [] : await removeExpired(disk, started);
   const store = createRunStore(Date.now, (id) => { void disk?.remove(id).catch(() => undefined); });
-  for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, started), record.start_token);
+  for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record), record.start_token);
   const acceptedReads = createAcceptedReads(catalog, planning.operation);
   const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {

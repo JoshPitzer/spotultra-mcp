@@ -2,7 +2,7 @@ import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/index.js";
 import { RunStop } from "./run-errors.js";
 import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
-import { executionConfig, runningDigest, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, RunState, PendingWrite, ReviewedStage, ReviewedWrite, RunItem } from "./types.js";
 import { filesIn } from "./file-evidence.js";
@@ -31,7 +31,7 @@ export function clearFileStage(files: FileRun): void {
 }
 
 export class RunReview {
-  constructor(private readonly run: RunState, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItem) => readonly unknown[]) {}
+  constructor(private readonly run: RunState, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItem) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
 
   private recordOriginProof(record: unknown): unknown {
     const found = recordOrigin(this.run, record);
@@ -86,18 +86,18 @@ export class RunReview {
   confirm(pending: readonly PendingWrite[]): void {
     const outside = [...this.run.selections.values()].flatMap((selection) => selection.outside_list ?? []).map((entry) => [entry.list, entry.id, entry.proven_by.operation]);
     const bound = [pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
-    this.issue(() => bound, (this.run.items ?? []).filter((item) => item.withheld === undefined).length, pending);
+    this.issue(bound, (this.run.items ?? []).filter((item) => item.withheld === undefined).length, pending);
   }
 
   confirmReviewed(stage: ReviewedStage): void {
-    const bound = (expires: number) => [stage.digest, stage.reviewed.length, expires, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
+    const bound = [stage.digest, stage.reviewed.length, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
     const eligible = this.run.recordRun === undefined ? this.run.items?.length ?? 0 : this.run.items?.filter((item) => item.withheld === undefined).length ?? 0;
     this.issue(bound, eligible, [], stage.reviewed);
   }
 
-  private issue(binding: (expires: number) => readonly unknown[], eligible: number, writes: readonly PendingWrite[], reviewed?: readonly ReviewedWrite[]): void {
+  private issue(binding: readonly unknown[], eligible: number, writes: readonly PendingWrite[], reviewed?: readonly ReviewedWrite[]): void {
     const expires = this.now() + limits.confirmation_ttl_ms;
-    const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, ...binding(expires)];
+    const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, this.nonce(), expires, ...binding];
     const canSkip = this.run.on_failure === undefined && eligible > 1 && (reviewed ?? writes).some((write) => !runsOnce(this.run, write.step));
     const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
     this.run.confirmation = {

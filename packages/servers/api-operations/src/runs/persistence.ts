@@ -1,10 +1,11 @@
+import { progressPlace } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { refuse } from "./run-errors.js";
 import type { InvocationContext, JsonObject, JsonValue } from "@spotultra/server-core";
 import { repeatsPerRecord, roles } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import { expiresAt, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
-import { replay, type Replayed } from "./replay.js";
+import { expiresAt, type ProgressLine, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
+import { replay, replayKey, type Replayed } from "./replay.js";
 import type { RunState } from "./types.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
@@ -35,12 +36,6 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
   async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
     const saved = await disk.load(id);
     if (saved === undefined || saved.record.owner !== owner) return undefined;
-    const { record } = saved;
-    const expires = expiresAt(record, now());
-    if (expires <= now()) {
-      await disk.remove(id);
-      return undefined;
-    }
     if (!await disk.hold(id)) refuse(errors.run_held_elsewhere);
     try {
       const current = await disk.load(id);
@@ -48,46 +43,55 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
         await disk.release(id);
         return undefined;
       }
-      return await rebuild(current, id, owner, context, expires);
+      if (current.record.owner !== owner || expiresAt(current.record) <= now()) {
+        if (current.record.owner === owner) await disk.remove(id);
+        await disk.release(id);
+        return undefined;
+      }
+      for (const [key, token] of Object.entries(current.tokens)) deps.store.keep(key, token, owner);
+      return await rebuild(current.record, current.tokens, current.reads, replay(current.lines), context);
     }
     catch (error) {
       await disk.release(id);
       throw error;
     }
   }
-  async function rebuild(saved: SavedRun, id: string, owner: string, context: InvocationContext, expires: number): Promise<RunState> {
-    const { record } = saved;
-    for (const [key, token] of Object.entries(saved.tokens)) deps.store.keep(key, token, owner);
+  async function rebuild(record: RunRecord, tokens: SavedRun["tokens"], reads: SavedRun["reads"], replayed: Replayed, context: InvocationContext, signal = new AbortController().signal): Promise<RunState> {
+    const { run_id: id, owner } = record;
     const computed = await plan({ [requestNames.goal]: record.goal, [requestNames.answers]: record.answers as JsonValue });
     const run = fresh(id, owner, record.start_token, computed, record.projection);
-    for (const [key, token] of Object.entries(saved.tokens)) run.tokens.set(key, token);
-    for (const entry of saved.reads) run.reads.set(entry.key, entry.read);
+    for (const [key, token] of Object.entries(tokens)) run.tokens.set(key, token);
+    if (record.status === statuses.needs_confirmation) run.recheckTargets = true;
+    else for (const entry of reads) run.reads.set(entry.key, entry.read);
     if (record.stopped_at !== undefined) run.stopped_at = record.stopped_at;
     if (record.on_failure !== undefined) run.on_failure = record.on_failure;
-    const replayed = replay(saved.lines);
     run.sent = replayed.sent;
     if (computed.plan.plan_sha256 !== record.plan_sha256) {
       run.status = statuses.stopped;
       run.stop = { reason: errors.plan_changed.code, detail: errors.plan_changed.message };
-      deps.store.adopt(run, expires);
-      await persist(run);
-      return run;
+      return adoptRestored(run, record);
     }
     for (const kept of record.picks ?? []) {
       const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === kept.ref);
-      const token = deps.store.resolve(kept.token, owner);
-      if (step === undefined || token === undefined) continue;
-      run.selections.set(step.key, chosen(token));
-      run.chosen.push({ ref: kept.ref, said: kept.said, name: token.name });
+      const token = run.tokens.get(kept.token) ?? deps.store.resolve(kept.token, owner);
+      if (!step) continue;
       run.picks.push(kept);
+      if (!token) continue;
+      if (!run.recheckTargets) run.selections.set(step.key, chosen(token));
+      run.chosen.push({ ref: kept.ref, said: kept.said, name: token.name });
     }
     run.busy = true;
     let restored: Restored;
-    try { restored = await new Execution(deps, run, context, new AbortController().signal, now, sleep).restore(replayed); }
+    const progress = run.recheckTargets && !replayed.sent ? replay([]) : replayed;
+    try { restored = await new Execution(deps, run, context, signal, now, sleep).restore(progress); }
     finally { run.busy = false; }
     settleLoaded(run, record, replayed, restored);
-    deps.store.adopt(run, expires);
+    return adoptRestored(run, record);
+  }
+  async function adoptRestored(run: RunState, record: RunRecord): Promise<RunState> {
+    if (ended.includes(run.status) && run.status !== record.status) run.stopped_at = now();
     await persist(run);
+    deps.store.adopt(run, expiresAt({ status: run.status, stopped_at: run.stopped_at ?? record.written_at, written_at: record.written_at }));
     return run;
   }
   function settleLoaded(run: RunState, record: RunRecord, replayed: Replayed, restored: Restored): void {
@@ -119,6 +123,25 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
       if (record.status === statuses.needs_answer && !run.questions.length) run.questions = (record.questions ?? []) as unknown as RunState["questions"];
     }
   }
+  async function renewReview(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<RunState> {
+    const record = snapshot(run);
+    run.busy = true;
+    try {
+      const results = new Map<string, ProgressLine>();
+      for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
+        for (const [step, result] of item.steps) {
+          if (result.outcome === codes.outcomes.awaiting_confirmation || result.outcome === codes.outcomes.not_sent || result.outcome === codes.outcomes.withheld) continue;
+          const once = item === run.once;
+          results.set(replayKey(once, item.index, step), {
+            event: runsConfig.disk.events.settled, ...progressPlace(run, item, step), result,
+          });
+        }
+      }
+      const renewed = await rebuild(record, Object.fromEntries(run.tokens), [], { results, unsettled: [], uncertain: false, sent: run.sent }, context, signal);
+      for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
+      return renewed;
+    } finally { run.busy = false; }
+  }
   function snapshot(run: RunState): RunRecord {
     const shown = runView(run, deps, now());
     return {
@@ -136,5 +159,5 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
   async function persist(run: RunState): Promise<void> {
     await deps.disk?.record(run.id, () => snapshot(run));
   }
-  return { held, startedRun, persist };
+  return { held, startedRun, persist, renewReview };
 }

@@ -1,6 +1,7 @@
 import { createReplacingWriter, isObject, randomHex, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { runLifetime } from "./codes.js";
 import { runsConfig } from "./config.js";
-import type { ListRead, Pick, RecordToken, StepResult } from "./types.js";
+import type { ListRead, Pick as RunPick, RecordToken, StepResult } from "./types.js";
 
 const { disk, limits } = runsConfig;
 
@@ -18,7 +19,7 @@ export interface RunRecord {
   readonly stop?: JsonObject;
   readonly questions?: JsonValue;
   readonly result?: JsonValue;
-  readonly picks?: readonly Pick[];
+  readonly picks?: readonly RunPick[];
   readonly on_failure?: typeof runsConfig.codes.on_failure.skip;
 }
 
@@ -35,6 +36,7 @@ export interface ProgressLine {
   readonly once?: boolean;
   readonly step: string;
   readonly sha256?: string;
+  readonly target_digest?: string;
   readonly result?: Omit<StepResult, "continuation">;
 }
 
@@ -81,17 +83,17 @@ function recordOf(id: string, value: unknown): RunRecord | undefined {
   return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
 }
 
-export function expiresAt(record: RunRecord, found: number): number {
-  return (record.status === limits.running_status ? found : record.stopped_at ?? record.written_at) + limits.run_ttl_ms;
+export function expiresAt(record: Pick<RunRecord, "status" | "stopped_at" | "written_at">): number {
+  return (record.stopped_at ?? record.written_at) + runLifetime(record.status);
 }
 
 export async function removeExpired(runs: RunDisk, now: number): Promise<readonly RunRecord[]> {
   const kept: RunRecord[] = [];
   for (const record of await runs.records()) {
-    if (expiresAt(record, now) <= now) await runs.remove(record.run_id);
+    if (expiresAt(record) <= now) await runs.remove(record.run_id);
     else kept.push(record);
   }
-  return kept.sort((first, second) => expiresAt(first, now) - expiresAt(second, now));
+  return kept.sort((first, second) => (first.stopped_at ?? first.written_at) - (second.stopped_at ?? second.written_at));
 }
 
 function text(value: unknown): string {
