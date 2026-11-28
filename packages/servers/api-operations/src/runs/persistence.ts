@@ -20,6 +20,7 @@ const requestNames = planningConfig.answers.request;
 const running = limits.running_status;
 
 export function createRunPersistence(deps: RunnerDependencies, now: () => number, sleep: NonNullable<RunnerDependencies["sleep"]>, { plan, fresh }: ReturnType<typeof createRunFactory>) {
+  const checkpoints = new WeakMap<RunState, { ready: boolean }>();
   const loading = new Map<string, Promise<RunState | undefined>>();
   async function held(id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
     const found = deps.store.run(id, owner);
@@ -29,9 +30,20 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     loading.set(key, pending);
     return pending;
   }
-  async function startedRun(owner: string, startToken: string, context: InvocationContext): Promise<RunState | undefined> {
-    const id = deps.store.started(owner, startToken) ?? (await deps.disk?.records() ?? []).find((record) => record.owner === owner && record.start_token === startToken)?.run_id;
-    return id === undefined ? undefined : held(id, owner, context);
+  async function startedRun(owner: string, startToken: string, context: InvocationContext, pin: (id: string) => void): Promise<RunState | undefined> {
+    const known = deps.store.started(owner, startToken);
+    if (known !== undefined) {
+      pin(known);
+      const run = await held(known, owner, context);
+      if (run) return run;
+      deps.store.forgetUnloaded(known, owner);
+    }
+    const record = (await deps.disk?.records() ?? []).find((entry) =>
+      entry.owner === owner && entry.start_token === startToken && entry.run_id !== known && expiresAt(entry) > now()
+    );
+    if (!record) return undefined;
+    pin(record.run_id);
+    return held(record.run_id, owner, context);
   }
   async function load(disk: RunDisk, id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
     const saved = await disk.load(id);
@@ -157,7 +169,23 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     };
   }
   async function persist(run: RunState): Promise<void> {
-    await deps.disk?.record(run.id, () => snapshot(run));
+    if (!deps.disk) return;
+    const checkpoint = { ready: false };
+    checkpoints.set(run, checkpoint);
+    let idleSnapshot = false;
+    await deps.disk.record(run.id, () => {
+      idleSnapshot = !run.busy && run.status !== running;
+      return snapshot(run);
+    });
+    checkpoint.ready = idleSnapshot;
   }
-  return { held, startedRun, persist, renewReview };
+  function canUnload(run: RunState): boolean {
+    if (!checkpoints.get(run)?.ready || run.busy || run.in_flight || run.confirmed.size) return false;
+    return ended.includes(run.status) || !run.sent && (run.status === statuses.needs_confirmation || run.status === statuses.needs_answer);
+  }
+  function unload(run: RunState): void {
+    for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
+    void deps.disk?.release(run.id).catch(() => undefined);
+  }
+  return { held, startedRun, persist, renewReview, canUnload, unload };
 }

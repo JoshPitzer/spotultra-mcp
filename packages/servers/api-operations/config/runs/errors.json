@@ -10,6 +10,5 @@
   "select_unknown": { "code": "run_select_invalid", "parts": ["select names ", ", which no goal of this plan returns, so nothing was read. Name a member by its full address, by its name within the response, or by its name within a record of the list a goal returns. The goals return: ", "."], "more": [" and ", " more"], "max_listed": 60 },
   "read_invalid": { "code": "run_read_invalid", "message": "read takes a step of this run (with records_read for the records that step read), items, not_completed or confirmation, with an optional offset and limit." },
   "run_held_elsewhere": { "code": "run_held_elsewhere", "message": "This run is being carried by another Spotultra MCP process on this computer, the one of another client session, so this process does not take it up: two processes carrying one run could send its writes twice. Ask for its status in the session that started it. Once that process has ended, this one takes the run up on the next call." },
-  "runs_full": { "code": "runs_full", "message": "Every run this server holds is working, so no new run was started. Wait for a run to stop, or cancel one with cancel, then start again." },
   "work_failed": { "code": "run_work_failed", "message": "an error the server did not expect." }
 }

@@ -37,7 +37,7 @@ async function setup(t, { now, handlers = {} } = {}) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
   const removals = [];
-  const store = createRunStore(now, (id) => { removals.push(runs.remove(id)); });
+  const store = createRunStore(now, (id) => { removals.push(runs.remove(id, (now ?? Date.now)())); });
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(answers = deleteAll) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
@@ -95,20 +95,20 @@ test("the tokens a run gives out are written with what each refers to", async (t
   assert.deepEqual((await record(root, started.run_id)).questions, asked.questions);
 });
 
-test("capacity eviction is separate from cleanup, which keeps unfinished runs and removes expired finished runs", async (t) => {
+test("unloading preserves unfinished checkpoints and expiry cleanup removes only finished runs past retention", async (t) => {
   let time = 0;
   const { root, runs, removals, runner, start } = await setup(t, { now: () => time });
   const first = await start();
   await runner.idle();
-  for (let count = 1; count < limits.max_runs; count += 1) await start();
+  for (let count = 1; count < limits.run_cache_target; count += 1) await start();
   await runner.idle();
   assert.ok((await readdir(root)).includes(first.run_id));
   await start();
   await runner.idle();
   await Promise.all(removals);
-  assert.equal((await readdir(root)).includes(first.run_id), false);
+  assert.ok((await readdir(root)).includes(first.run_id));
   const held = await readdir(root);
-  assert.equal(held.length, limits.max_runs);
+  assert.equal(held.length, limits.run_cache_target + 1);
   time += limits.finished_run_ttl_ms;
   await removeExpired(runs, time);
   assert.deepEqual(await readdir(root), held);
@@ -118,7 +118,58 @@ test("capacity eviction is separate from cleanup, which keeps unfinished runs an
   assert.ok((await readdir(root)).includes(id));
   await removeExpired(runs, time + limits.finished_run_ttl_ms);
   assert.equal((await readdir(root)).includes(id), false);
-  assert.equal((await readdir(root)).length, limits.max_runs - 1);
+  assert.equal((await readdir(root)).length, limits.run_cache_target);
+});
+
+test("disk-backed admission allows more than 32 busy runs and reuses a concurrent start token", async (t) => {
+  const root = await folder(t);
+  const held = gate();
+  const invoker = fakeInvoker(listHandlers({
+    "power-bi/11": async () => { await held.opened; return completed({ value: reports }); },
+    "power-bi/12": () => completed(null),
+  }));
+  const server = await instance(root, invoker);
+  const start = (token) => server.start(deleteGoal, deleteAll, { start_token: token });
+  try {
+    const twins = await Promise.all([start("same"), start("same")]);
+    assert.equal(twins[0].run_id, twins[1].run_id);
+    const runs = [twins[0]];
+    for (let i = 1; i < 40; ++i) runs.push(await start("busy-" + i));
+    assert.equal(new Set(runs.map((run) => run.run_id)).size, 40);
+    for (const run of runs) assert.equal((await server.call({ run_id: run.run_id, status: true })).status, running);
+    held.open();
+    await server.runner.idle();
+    assert.equal((await readdir(root)).length, 40);
+    for (const run of runs) assert.equal((await record(root, run.run_id)).status, "needs_confirmation");
+    assert.equal(sentTo(invoker, "power-bi/12").length, 0);
+  } finally {
+    held.open();
+    await shutDown(server);
+  }
+});
+
+test("a still-live server can release a saved review for another server without releasing an active write", async (t) => {
+  const root = await folder(t);
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+  const first = await instance(root, invoker);
+  const work = await first.start(deleteGoal, deleteAll, { start_token: "take-up" });
+  await first.runner.idle();
+  const review = await first.call({ run_id: work.run_id, status: true });
+  for (let i = 0; i < limits.run_cache_target; ++i) await first.start();
+  await first.runner.idle();
+  const second = await instance(root, invoker);
+  const reopened = await second.start(deleteGoal, deleteAll, { start_token: "take-up" });
+  assert.equal(reopened.run_id, work.run_id);
+  await second.call({ run_id: work.run_id, status: true });
+  await second.runner.idle();
+  const fresh = await second.call({ run_id: work.run_id, status: true });
+  assert.equal(fresh.status, "needs_confirmation");
+  assert.notEqual(fresh.confirmation.digest, review.confirmation.digest);
+  await assert.rejects(first.call({ run_id: work.run_id, status: true }), { code: "run_held_elsewhere" });
+  await assert.rejects(second.call({ run_id: work.run_id, confirm: review.confirmation.digest }), { code: "confirmation_mismatch" });
+  assert.equal(sentTo(invoker, "power-bi/12").length, 0);
+  await shutDown(second);
+  await shutDown(first);
 });
 
 test("closing the server while a run works leaves it recorded as running", async (t) => {
@@ -134,7 +185,7 @@ async function instance(root, invoker, now) {
   const runs = createRunDisk(root);
   const kept = await removeExpired(runs, (now ?? Date.now)());
   const corpus = planningCorpus();
-  const store = createRunStore(now, (id) => { void runs.remove(id); });
+  const store = createRunStore(now, (id) => { void runs.remove(id, (now ?? Date.now)()); });
   for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
   const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
@@ -273,12 +324,12 @@ test("the person's pick after a write is kept on disk, so the new server goes on
   assert.equal(sentTo(invoker, "fabric/10").length, 1);
 });
 
-test("a run's folder is read only for its own account, a plan that changed stops it, and the runs on disk count toward max_runs", async (t) => {
+test("a run's folder is read only for its own account, a plan that changed stops it, and disk checkpoints do not consume resident cache slots", async (t) => {
   const root = await folder(t);
   const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
   const first = await instance(root, invoker);
   const runs = [];
-  for (let count = 0; count < limits.max_runs; count += 1) runs.push(await first.start());
+  for (let count = 0; count < limits.run_cache_target; count += 1) runs.push(await first.start());
   await first.runner.idle();
   const stored = await record(root, runs[1].run_id);
   await writeFile(join(root, runs[1].run_id, disk.run_file), JSON.stringify({ ...stored, plan_sha256: "0".repeat(64) }));
@@ -289,9 +340,11 @@ test("a run's folder is read only for its own account, a plan that changed stops
   assert.deepEqual([changed.status, changed.stop.reason], ["stopped", "plan_changed"]);
   await second.start();
   await second.runner.idle();
-  assert.equal((await readdir(root)).includes(runs[0].run_id), false);
-  await assert.rejects(second.call({ run_id: runs[0].run_id, status: true }), { code: "run_unknown" });
-  assert.equal((await readdir(root)).length, limits.max_runs);
+  assert.ok((await readdir(root)).includes(runs[0].run_id));
+  await second.call({ run_id: runs[0].run_id, status: true });
+  await second.runner.idle();
+  assert.equal((await second.call({ run_id: runs[0].run_id, status: true })).status, "needs_confirmation");
+  assert.equal((await readdir(root)).length, limits.run_cache_target + 1);
 });
 
 test("a write the service had accepted and was still running when the server ended is uncertain after the restart and is never offered again", async (t) => {
@@ -412,7 +465,7 @@ test("a run another live MCP process carries is not taken up by this one, its fo
   const second = await instance(root, invoker);
   await assert.rejects(second.call({ run_id: started.run_id, status: true }), { code: "run_held_elsewhere" });
   await assert.rejects(second.start(deleteGoal, deleteAll, { start_token: "shared" }), { code: "run_held_elsewhere" });
-  for (let count = 0; count < limits.max_runs; count += 1) await second.start();
+  for (let count = 0; count < limits.run_cache_target; count += 1) await second.start();
   await second.runner.idle();
   assert.ok((await readdir(root)).includes(started.run_id));
   held.open();

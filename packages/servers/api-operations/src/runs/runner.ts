@@ -41,7 +41,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
   const sleep = deps.sleep ?? defaultSleep;
   const factory = createRunFactory(deps);
   const { plan, fresh } = factory;
-  const { held, startedRun, persist, renewReview } = createRunPersistence(deps, now, sleep, factory);
+  const { held, startedRun, persist, renewReview, canUnload, unload } = createRunPersistence(deps, now, sleep, factory);
 
   function choose(run: RunState, answers: JsonObject, owner: string): void {
     const picks = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers).map(([ref, answer]) => {
@@ -77,6 +77,27 @@ export function createRunner(deps: RunnerDependencies): Runner {
     return runView(run, deps, now());
   }
   const working = new WorkRegistry();
+  const activeCalls = new Map<string, number>();
+  function trimIdle(): void {
+    if (deps.disk) deps.store.trim((run) => !activeCalls.has(run.id) && !working.holds(run.id) && canUnload(run), unload);
+  }
+  async function duringCall(work: (pin: (id: string) => void) => Promise<JsonObject>): Promise<JsonObject> {
+    const pinned = new Set<string>();
+    const pin = (id: string): void => {
+      if (pinned.has(id)) return;
+      pinned.add(id);
+      activeCalls.set(id, (activeCalls.get(id) ?? 0) + 1);
+    };
+    try { return await work(pin); }
+    finally {
+      for (const id of pinned) {
+        const remaining = activeCalls.get(id)! - 1;
+        if (remaining) activeCalls.set(id, remaining);
+        else activeCalls.delete(id);
+      }
+      trimIdle();
+    }
+  }
   const refreshing = new Map<string, Promise<JsonObject>>();
   function view(run: RunState): JsonObject {
     const shown = runView(run, deps, now());
@@ -105,7 +126,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         stopped(run);
         if (!(signal.reason instanceof Closing)) await persist(run);
       }
-    });
+    }).then(trimIdle, trimIdle);
   }
   function resumable(run: RunState): boolean {
     return run.stop?.reason === limits.paused_reason || run.stop?.reason === followed;
@@ -150,14 +171,14 @@ export function createRunner(deps: RunnerDependencies): Runner {
     return view(run);
   }
   return Object.freeze({
-    async handle(request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
+    handle: (request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> => duringCall(async (pin) => {
       const owner = ownerKey(context);
       const runId = request[toolArguments.run_id];
       if (typeof runId !== "string") {
         if (typeof request[toolArguments.plan_sha256] !== "string" || request[requestNames.goal] === undefined) refuse(errors.request_invalid);
         const startToken = request[toolArguments.start_token];
         if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
-        const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context);
+        const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);
         if (repeated !== undefined) return view(repeated);
         const computed = await plan(request);
         if (computed.plan.plan_sha256 !== request[toolArguments.plan_sha256]) refuse(errors.plan_changed);
@@ -182,12 +203,17 @@ export function createRunner(deps: RunnerDependencies): Runner {
             throw new ApiOperationsError(errors.select_unknown.code, interleave(errors.select_unknown.parts, [unknown.map((name) => JSON.stringify(name)).join(texts.list_separator), listed.join(texts.list_separator) + more]));
           }
         }
-        const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context);
+        const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);
         if (earlier !== undefined) return view(earlier);
+        const concurrent = startToken === undefined ? undefined : deps.store.started(owner, startToken);
+        const admitted = concurrent === undefined ? undefined : deps.store.run(concurrent, owner);
+        if (admitted) return view(admitted);
         const run = deps.store.create(owner, (id) => fresh(id, owner, startToken, computed, projection));
+        pin(run.id);
         await deps.disk?.hold(run.id);
         return proceed(run, context, signal);
       }
+      pin(runId);
       const run = await held(runId, owner, context);
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
@@ -300,7 +326,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       }
       if (run.status !== statuses.paused) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
       return proceed(run, context, signal);
-    },
+    }),
     idle: () => working.idle(),
     close: () => {
       working.abortAll(new Closing());
