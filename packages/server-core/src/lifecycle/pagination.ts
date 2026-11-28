@@ -59,7 +59,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
       if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
       if (pages === 1) {
         metadata = pageMetadata(response.body, declaration);
-        if (!input.search) aggregateBytes = bytes(aggregate());
+        if (!input.search && input.limits.max_response_bytes !== undefined) aggregateBytes = bytes(aggregate());
       }
       const collection = readPath(response.body, declaration.collectionPath);
       if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
@@ -82,14 +82,15 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
             stopReason = stopReasons.max_items;
             break pagination;
           }
-          const itemBytes = bytes([item]) - emptyArrayBytes;
-          const nextBytes = aggregateBytes + itemBytes + (items.length === 0 ? 0 : 1);
-          if (nextBytes > input.limits.max_response_bytes) {
-            stopReason = stopReasons.aggregate_limit;
-            break pagination;
+          if (input.limits.max_response_bytes !== undefined) {
+            const itemBytes = bytes([item]) - emptyArrayBytes;
+            aggregateBytes += itemBytes + (items.length === 0 ? 0 : 1);
+            if (aggregateBytes > input.limits.max_response_bytes) {
+              stopReason = stopReasons.aggregate_limit;
+              break pagination;
+            }
           }
           items.push(item);
-          aggregateBytes = nextBytes;
         }
       }
       const controls = searchControls ?? continuationControls(response.body, declaration, input.limits);

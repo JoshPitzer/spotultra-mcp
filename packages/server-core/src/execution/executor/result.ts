@@ -10,6 +10,7 @@ import { executorConfig } from "./config.js";
 import { dispositionFilename } from "../disposition.js";
 import { watchBody } from "../download.js";
 import { active, OperationExecutorError } from "../errors.js";
+import type { PagedInventory } from "../paged-inventory.js";
 import { contractStatus } from "../lifecycle.js";
 import { declaresNoBody, isBinaryResponse, projectResponse } from "../projection.js";
 import { attachedServiceError, errorFields } from "../service-error.js";
@@ -86,16 +87,19 @@ export interface Pager {
   page(response: LifecycleResponse, number: number): Promise<LifecycleResponse>;
 }
 
-export function createPager(parts: ExecutorParts, plan: SendPlan, signal?: AbortSignal): Pager {
+export function createPager(parts: ExecutorParts, plan: SendPlan, signal?: AbortSignal, inventory?: PagedInventory): Pager {
   const folder = randomUUID();
   const files: DownloadedFile[] = [];
   async function page(response: LifecycleResponse, number: number): Promise<LifecycleResponse> {
-    if (!(response.body instanceof ReadableStream)) return response;
-    const file = await write(parts, plan, response, [pageFilename.replace(pagePlaceholder, String(number))], folder, signal);
-    files.push(file);
+    const stream = response.body instanceof ReadableStream ? response.body : inventory?.status === response.status ? held(response) : undefined;
+    if (!stream) return response;
+    const file = await write(parts, plan, { ...response, body: stream }, [pageFilename.replace(pagePlaceholder, String(number))], folder, signal);
     const body = await inline(parts, file);
     if (body === undefined) throw unreadableBody(response, file);
-    return { ...response, body };
+    const parsed = { ...response, body };
+    const page = inventory?.status === response.status ? inventory.preview(parsed) : parsed;
+    files.push(file);
+    return page;
   }
   return { files, page };
 }

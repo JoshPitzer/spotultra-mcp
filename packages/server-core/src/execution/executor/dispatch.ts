@@ -4,6 +4,7 @@ import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
 import { contractStatus, operationLifecycle, preconditionRequest } from "../lifecycle.js";
 import { isBinaryResponse, isFinalResponse } from "../projection.js";
+import { pagedInventory } from "../paged-inventory.js";
 import { pagedSearch } from "../paged-search.js";
 import { executionLane } from "../identity.js";
 import type { ComposedTicket } from "../state.js";
@@ -21,11 +22,11 @@ export interface Continuation {
   readonly follow?: boolean;
 }
 
-async function report(parts: ExecutorParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, observation: TransportObservation, accepted: boolean, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<Readonly<Record<string, unknown>>> {
+async function report(parts: ExecutorParts, plan: SendPlan, status: number, result: LifecycleResult, context: InvocationContext, observation: TransportObservation, accepted: boolean, signal?: AbortSignal, pages: readonly DownloadedFile[] = [], inventoryTotal?: number): Promise<Readonly<Record<string, unknown>>> {
   let stored: StoredResponse | undefined;
   try {
     stored = await store(parts, plan, result, signal, pages);
-    return await describeStored(parts, result, stored, await finish(parts, plan, status, result, context, signal, stored), context, plan.pageSearch?.received);
+    return await describeStored(parts, result, stored, await finish(parts, plan, status, result, context, signal, stored), context, plan.pageSearch?.received, inventoryTotal);
   } catch (error) {
     followedWrite(observation, accepted);
     if (!observation.successful_write_response || !(error instanceof OperationExecutorError)) throw error;
@@ -42,8 +43,10 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
-  const pager = createPager(parts, ticket, signal);
-  const pageSearch = pagedSearch(operation, contractStatus(operation, response.status), ticket.policy.match, parts.input.limits.projection, signal);
+  const status = contractStatus(operation, response.status);
+  const inventory = pagedInventory(operation, status, ticket.policy, parts.input.lifecycle, parts.input.limits.projection);
+  const pager = createPager(parts, ticket, signal, inventory);
+  const pageSearch = pagedSearch(operation, status, ticket.policy.match, parts.input.limits.projection, signal);
   const page = async (current: LifecycleResponse, number: number) => {
     const parsed = await pager.page(current, number);
     if (current.body instanceof ReadableStream && observation.downloads.at(-1) === current.body) observation.downloads.pop();
@@ -51,7 +54,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   };
   const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer: wait === false, follow: wait === true, page, ...(pageSearch ? { search: pageSearch } : {}), ...(signal ? { signal } : {}) });
   const plan: SendPlan = { ...ticket, ...(precondition ? { precondition } : {}), ...(pageSearch ? { pageSearch } : {}) };
-  return report(parts, plan, contractStatus(operation, response.status), result, context, observation, false, signal, pager.files);
+  return report(parts, plan, status, result, context, observation, false, signal, pager.files, inventory?.received);
 }
 
 export async function continueLifecycle(parts: ExecutorParts, plan: SendPlan, request: LifecycleRequest, status: number, continuation: Continuation, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {

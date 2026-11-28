@@ -31,7 +31,7 @@ function projectedItems(response: unknown, collection: ResponseCollection): numb
   return isObject(response) ? itemsOf(response.data, collection)?.length : undefined;
 }
 
-export async function describeStored(parts: ExecutorParts, result: LifecycleResult, stored: StoredResponse, document: Document, context: InvocationContext, received?: number): Promise<Document> {
+export async function describeStored(parts: ExecutorParts, result: LifecycleResult, stored: StoredResponse, document: Document, context: InvocationContext, received?: number, inventoryTotal?: number): Promise<Document> {
   const target = stored.target;
   const files = stored.file === undefined ? stored.pages ?? [] : [stored.file];
   if (target === undefined || files.length === 0 || stored.body === undefined) return document;
@@ -53,9 +53,10 @@ export async function describeStored(parts: ExecutorParts, result: LifecycleResu
     return reply;
   }
   const ticket = variant === undefined || collection === undefined ? undefined : parts.results.read(handle, context);
-  const countedBody = result.complete ? stored.body
+  const countedBody = result.complete || inventoryTotal !== undefined ? stored.body
     : ticket && variant && collection ? await storedBody(parts, ticket, collection, continuationOf(variant)) : undefined;
-  const total = collection === undefined ? undefined : itemsOf(countedBody, collection)?.length;
+  const total = inventoryTotal ?? (collection === undefined ? undefined : itemsOf(countedBody, collection)?.length);
+  if (inventoryTotal !== undefined && returned === undefined) return { ...document, result: handle, items: { total: inventoryTotal, returned: 0 } };
   if (total === undefined || returned === undefined) return { ...document, result: handle };
   const more = returned < total ? { next_step: results.more.replace(results.placeholders.returned, String(returned)).replace(results.placeholders.total, String(total)) } : {};
   return { ...document, result: handle, items: { total, returned }, ...more };
@@ -72,6 +73,37 @@ async function storedBody(parts: ExecutorParts, ticket: StoredTicket, collection
   if (!ticket.paged || collection === undefined || !isObject(first)) return first;
   const metadata = Object.fromEntries(Object.entries(first).filter(([name]) => !continuation.includes(name)));
   return withItems(metadata, collection.members, bodies.flatMap((body) => itemsOf(body, collection) ?? []));
+}
+
+async function storedSelection(
+  parts: ExecutorParts, ticket: StoredTicket, collection: ResponseCollection | undefined, continuation: readonly string[],
+  conditions: readonly ItemCondition[], search: string | undefined, searchable: readonly string[], offset: number, limit: number,
+): Promise<{ body: unknown; total?: number; matched?: number }> {
+  const selected: unknown[] = [];
+  let metadata: unknown;
+  let total = 0;
+  let matched = 0;
+  for (const [index, file] of ticket.files.entries()) {
+    const body = await inline(parts, file);
+    if (body === undefined) throw new OperationExecutorError(codes.api_response_invalid);
+    const records = collection === undefined ? undefined : itemsOf(body, collection);
+    if (collection === undefined || records === undefined && !(ticket.paged && isObject(body))) {
+      if (conditions.length || search !== undefined || offset > 0) throw new OperationExecutorError(refusals.invalid_projection_request);
+      return { body };
+    }
+    if (index === 0) {
+      const first = ticket.paged && isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !continuation.includes(name))) : body;
+      metadata = withItems(first, collection.members, selected);
+    }
+    const items = records ?? [];
+    const hits = conditions.length || search !== undefined ? matchingItems(items, collection, conditions, search, searchable) : items;
+    total += items.length;
+    const start = Math.max(0, offset - matched);
+    const end = Math.min(hits.length, start + limit - selected.length);
+    for (let i = start; i < end; i++) selected.push(hits[i]);
+    matched += hits.length;
+  }
+  return { body: metadata, total, matched };
 }
 
 function conditionsOf(input: Record<string, unknown>, allowed: readonly string[]): readonly ItemCondition[] {
@@ -140,18 +172,15 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
     const search = input[args.search];
     if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || search !== undefined && typeof search !== "string") throw new OperationExecutorError(refusals.invalid_projection_request);
     const collection = responseCollection(variant);
-    const body = await storedBody(parts, ticket, collection, continuationOf(variant));
     const searchable = collection === undefined ? [] : searchablePaths(variant, collection);
     const conditions = conditionsOf(input, searchable);
-    const all = collection === undefined ? undefined : itemsOf(body, collection);
-    if (all === undefined && (conditions.length > 0 || search !== undefined || offset > 0)) throw new OperationExecutorError(refusals.invalid_projection_request);
-    const matched = all === undefined || collection === undefined ? undefined : matchingItems(all, collection, conditions, search, searchable);
-    const page = matched === undefined || collection === undefined ? body : withItems(body, collection.members, matched.slice(offset, offset + policy.maxItems));
+    const selection = await storedSelection(parts, ticket, collection, continuationOf(variant), conditions, search, searchable, offset, policy.maxItems);
     const wirePolicy = operation.entry.wire_policy;
-    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: page }, operation.enums, policy, { status: ticket.status, ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
+    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: selection.body }, operation.enums, policy, { status: ticket.status, ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
     const returned = collection === undefined ? undefined : projectedItems(response, collection);
-    const counted = all === undefined || matched === undefined || returned === undefined ? {} : {
-      items: { total: all.length, matched: matched.length, offset, returned, ...(offset + returned < matched.length ? { next_offset: offset + returned } : {}) },
+    const { total, matched } = selection;
+    const counted = total === undefined || matched === undefined || returned === undefined ? {} : {
+      items: { total, matched, offset, returned, ...(offset + returned < matched ? { next_offset: offset + returned } : {}) },
     };
     return { plane: ticket.provider, id: ticket.id, result: input[args.result], response, ...counted, truncated: response.truncated === true };
   });
