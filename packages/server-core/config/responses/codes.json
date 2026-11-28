@@ -22,6 +22,7 @@
   },
   "stop_reasons": {
     "end_of_collection": "end_of_collection",
+    "collection_incomplete": "collection_incomplete",
     "second_match": "second_match",
     "max_scan_items": "max_scan_items",
     "projection_work_limit": "projection_work_limit"

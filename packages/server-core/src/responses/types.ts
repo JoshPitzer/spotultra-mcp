@@ -51,7 +51,7 @@ export interface ProjectionDiagnostic {
 
 export type ProjectionMatchOutcome = "unique" | "no_match" | "multiple_matches" | "match_incomplete";
 
-export type ProjectionMatchStopReason = "end_of_collection" | "second_match" | "max_scan_items" | "projection_work_limit";
+export type ProjectionMatchStopReason = "end_of_collection" | "collection_incomplete" | "second_match" | "max_scan_items" | "projection_work_limit";
 
 export interface ProjectionMatchMetadata {
   readonly matchOutcome: ProjectionMatchOutcome;
@@ -120,7 +120,7 @@ export interface ProjectionRuntimeOptions {
 
   readonly matchCollectionComplete?: boolean;
 
-  readonly matchIncompleteReason?: Extract<ProjectionMatchStopReason, "max_scan_items" | "projection_work_limit">;
+  readonly matchIncompleteReason?: Exclude<ProjectionMatchStopReason, "end_of_collection" | "second_match">;
 
   readonly contractDefaultSelection?: boolean;
 
@@ -144,6 +144,5 @@ export interface ProjectionLimits {
   readonly storedMaxItems: number;
   readonly storedMaxBytes: number;
   readonly storedWorkUnits: number;
-  readonly maxResponseMatchScanItems: number;
   readonly maxCollectionScanContainers: number;
 }

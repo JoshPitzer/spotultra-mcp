@@ -14,7 +14,7 @@ import { LOCATIONS, RESPONSE_PREFIX } from "../shared/addresses.js";
 const { codes, diagnostics, projection } = responsesConfig;
 const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, ProjectionRefusalCode>>;
 const outcomes = codes.outcomes as { readonly [K in keyof typeof codes.outcomes]: Extract<ProjectionResult["outcome"], K> };
-const workLimit = codes.stop_reasons.projection_work_limit as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
+const incompleteCollection = codes.stop_reasons.collection_incomplete as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
 
 export function projectOperationResponse(
   contract: LoadedOperationContract,
@@ -54,7 +54,7 @@ export function projectOperationResponse(
         runtime.match,
         nullableContainers,
         runtime.matchCollectionComplete ?? true,
-        runtime.matchIncompleteReason ?? workLimit,
+        runtime.matchIncompleteReason ?? incompleteCollection,
         limits,
       );
       if (matched.kind === "result") {return deepFreeze({ outcome: outcomes.no_content, data: null, truncated: [] as const, match: matched.metadata });}

@@ -99,7 +99,6 @@
       "storedMaxItems": 10000,
       "storedMaxBytes": 67108864,
       "storedWorkUnits": 1048576,
-      "maxResponseMatchScanItems": 1000,
       "maxCollectionScanContainers": 256
     }
   },
