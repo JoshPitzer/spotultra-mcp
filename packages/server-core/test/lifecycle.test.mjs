@@ -93,6 +93,22 @@ test("a planned read without a page ceiling still detects a repeated continuatio
   assert.deepEqual(bounded.requested, []);
 });
 
+test("independent record and byte budgets still stop at the exact JSON boundary", async () => {
+  const item = { title: 'Sales "東京"', details: [null, "€"] };
+  const body = { value: ["a", item] };
+  const next = [{ status: 200, headers: {}, body: { value: [item] } }];
+  const size = Buffer.byteLength(JSON.stringify(body));
+  const exact = await pages(next, { max_items: null, max_response_bytes: size });
+  assert.equal(exact.result.complete, true);
+  assert.deepEqual(exact.result.response.body, body);
+  const short = await pages(next, { max_items: null, max_response_bytes: size - 1 });
+  assert.equal(short.result.stop_reason, "aggregate_limit");
+  assert.deepEqual(short.result.response.body.value, ["a"]);
+  const counted = await pages(next, { max_items: 1 });
+  assert.equal(counted.result.stop_reason, "max_items");
+  assert.deepEqual(counted.requested, []);
+});
+
 test("a lifecycle result counts the requests made after the first one under a name that says so", async () => {
   const read = await pages([{ status: 200, headers: {}, body: { value: ["b"] } }]);
   assert.equal(read.result.requests, undefined);

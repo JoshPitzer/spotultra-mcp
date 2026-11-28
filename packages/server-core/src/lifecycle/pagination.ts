@@ -24,18 +24,15 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   const settle = async (page: LifecycleResponse, number: number): Promise<LifecycleResponse> => input.page ? input.page(page, number) : page;
   const final = (status: number): boolean => status === input.variant.status;
   let response = await settle(input.response, 1);
-  let metadata: Record<string, unknown> = {};
+  let aggregate: Record<string, unknown> = {};
+  let aggregateBytes = 0;
+  const emptyArrayBytes = bytes([]);
   let pages = 1;
   let requests = 0;
   let stopReason: string = stopReasons.end_of_results;
   let complete = false;
   let finished = false;
   let failure: FailedRequest | undefined;
-  const aggregate = (): Record<string, unknown> => {
-    const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
-    if (!setPath(value, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);
-    return value;
-  };
   pagination: for (;;) {
     active(input.signal);
     if (pages > 1 && response.status !== input.variant.status) {
@@ -45,26 +42,33 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
       break;
     }
     if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
-    if (pages === 1) metadata = pageMetadata(response.body, declaration);
+    if (pages === 1) {
+      aggregate = pageMetadata(response.body, declaration);
+      if (!setPath(aggregate, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);
+      aggregateBytes = bytes(aggregate);
+    }
     const collection = readPath(response.body, declaration.collectionPath);
     if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
     for (const item of collection.present ? collection.value as readonly unknown[] : []) {
-      if (input.whole_pages !== true && input.limits.max_items !== undefined && items.length >= input.limits.max_items) {
+      if (input.whole_pages !== true && input.limits.max_items != null && items.length >= input.limits.max_items) {
         const remaining = continuationControls(response.body, declaration, input.limits);
         finished = remaining.uri === null && remaining.token === null;
         stopReason = stopReasons.max_items;
         break pagination;
       }
-      items.push(item);
-      if (bytes(aggregate()) > input.limits.max_response_bytes) {
-        items.pop();
+      const itemBytes = bytes([item]) - emptyArrayBytes;
+      const separatorBytes = items.length === 0 ? 0 : 1;
+      const nextBytes = aggregateBytes + itemBytes + separatorBytes;
+      if (nextBytes > input.limits.max_response_bytes) {
         stopReason = stopReasons.aggregate_limit;
         break pagination;
       }
+      items.push(item);
+      aggregateBytes = nextBytes;
     }
     const controls = continuationControls(response.body, declaration, input.limits);
     if (controls.uri === null && controls.token === null) { complete = true; break; }
-    if (input.limits.max_items !== undefined && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
+    if (input.limits.max_items != null && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
     if (input.limits.max_pages != null && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }
     const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits);
     if (request === null) throw new LifecycleError(errors.invalid_pagination_continuation);
@@ -82,7 +86,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     }
     pages += 1;
   }
-  const aggregated: LifecycleResponse = { ...input.response, body: aggregate() };
+  const aggregated: LifecycleResponse = { ...input.response, body: aggregate };
   return {
     response: aggregated,
     complete,

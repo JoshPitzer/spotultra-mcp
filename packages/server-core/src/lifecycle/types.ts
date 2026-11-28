@@ -17,7 +17,7 @@ export interface LifecycleResponse {
 
 export interface LifecycleLimits {
   readonly max_pages?: number | null;
-  readonly max_items?: number;
+  readonly max_items?: number | null;
   readonly max_response_bytes: number;
   readonly min_delay_ms: number;
   readonly max_delay_ms: number;

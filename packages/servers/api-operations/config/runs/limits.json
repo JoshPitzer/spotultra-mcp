@@ -7,7 +7,7 @@
   "confirmation_ttl_ms": 900000,
   "read_limits": {
     "max_pages": null,
-    "max_items": 100000,
+    "max_items": null,
     "max_response_bytes": 134217728
   },
   "offset_page_size": 1000,
@@ -58,7 +58,6 @@
   "unreadable_read_retries": 2,
   "different_id_status": "different_id",
   "discarded_reason": "discarded",
-  "stop_max_items": "max_items",
   "running_status": "running",
   "records_changed_reason": "records_changed",
   "uncertain_reason": "uncertain",

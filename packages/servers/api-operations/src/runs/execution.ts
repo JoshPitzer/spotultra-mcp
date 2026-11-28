@@ -490,11 +490,6 @@ export class Execution {
         progress.pages += 1;
         if (page.length < size) break;
         progress.skip += page.length;
-        if (progress.records.length >= limits.read_limits.max_items) {
-          complete = false;
-          stop = { reason: limits.stop_max_items, pages: progress.pages, throttled: false };
-          break;
-        }
       }
       all = progress.records;
       pages = progress.pages;
