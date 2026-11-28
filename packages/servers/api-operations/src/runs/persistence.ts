@@ -64,7 +64,6 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     for (const entry of saved.reads) run.reads.set(entry.key, entry.read);
     if (record.stopped_at !== undefined) run.stopped_at = record.stopped_at;
     if (record.on_failure !== undefined) run.on_failure = record.on_failure;
-    if (record.failure_base !== undefined) run.failure_base = record.failure_base;
     const replayed = replay(saved.lines);
     run.sent = replayed.sent;
     if (computed.plan.plan_sha256 !== record.plan_sha256) {
@@ -132,7 +131,6 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
       ...(shown.result === undefined ? {} : { result: shown.result }),
       ...(run.picks.length ? { picks: [...run.picks] } : {}),
       ...(run.on_failure === undefined ? {} : { on_failure: run.on_failure }),
-      ...(run.failure_base === undefined ? {} : { failure_base: run.failure_base }),
     };
   }
   async function persist(run: RunState): Promise<void> {

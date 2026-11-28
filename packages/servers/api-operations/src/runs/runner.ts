@@ -1,4 +1,4 @@
-import { ended, limitNote } from "./codes.js";
+import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { setTimeout as wait } from "node:timers/promises";
 import { ApiOperationsError, WorkRegistry, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
@@ -17,7 +17,6 @@ import { createRunPersistence } from "./persistence.js";
 const { codes, errors, limits, texts } = runsConfig;
 const statuses = codes.statuses;
 const outcomes = codes.outcomes;
-const stops = codes.stop_reasons;
 const phases = codes.phases;
 const tokenKinds = codes.token_kinds;
 const invoked = executionConfig.invoke.statuses;
@@ -232,7 +231,6 @@ export function createRunner(deps: RunnerDependencies): Runner {
         delete run.recordConditions;
         delete run.offsetReads;
         delete run.discarded;
-        delete run.failure_base;
         delete run.stop;
         if (!computed.plan.runnable) {
           run.status = statuses.needs_answer;
@@ -281,19 +279,6 @@ export function createRunner(deps: RunnerDependencies): Runner {
         delete run.confirmation;
         if (run.fileRun !== undefined) clearFileStage(run.fileRun);
         if (run.recordRun !== undefined) clearStage(run.recordRun);
-        return proceed(run, context, signal);
-      }
-      if (run.stop?.reason === stops.failure_limit) {
-        const unsent = [...run.items ?? []].filter((item) => [...item.steps.values()].some((result) => result.outcome === outcomes.not_sent && result.note === limitNote));
-        if (unsent.length === 0 && !(run.fileRun ?? run.recordRun)?.approved.size) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
-        for (const item of unsent) for (const [key, result] of item.steps) if (result.outcome === outcomes.not_sent && result.note === limitNote) item.steps.delete(key);
-        if (run.fileRun !== undefined) {
-          run.failure_base = run.fileRun.cursor + 1;
-          clearFileStage(run.fileRun);
-        } else if (run.recordRun !== undefined) {
-          run.failure_base = run.recordRun.cursor + 1;
-          clearStage(run.recordRun);
-        } else run.failure_base = Math.min(...unsent.map((item) => item.index));
         return proceed(run, context, signal);
       }
       if (run.status !== statuses.paused) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));

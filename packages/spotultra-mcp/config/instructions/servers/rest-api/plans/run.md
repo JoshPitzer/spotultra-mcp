@@ -4,7 +4,7 @@ Reads run on their own. A read goal that returns a list shows the first records 
 
 To show a whole stage for approval, page reviewed requests with `read: { confirmation: true }`, selected records with `read: { targets: true }`, and any in-kind reports or outside-list proof with `read: { evidence: true }`. Follow `next_offset`. A request's `request_item` links it to its records, including the records carried in one request under a contract's array limit.
 
-Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. Writes are sent once and never resent. For a set, records run one at a time, and the run stops at the first one that does not complete, reporting each record.
+Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. Writes are sent once and never resent. When the confirmation includes `failure_question`, show the user both options as part of this approval. If they already told you how to handle failures, state their choice and ask them to approve the work. Wait for a clear choice and approval before sending the corresponding digest.
 
 Read a confirmation's targets with care, because a name alone can mislead:
 

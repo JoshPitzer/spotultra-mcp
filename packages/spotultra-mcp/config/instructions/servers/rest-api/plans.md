@@ -51,7 +51,7 @@ A plan whose `set` says `repeats_goal` or `read_for_each_record_of` is run by th
 
 Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. A list cut at 50 says so; page through the rest with `read` before the user agrees to a set they cannot see in full. Writes are sent once and never resent.
 
-Pass the `skip_failures` digest only when the user said, in their own words, to carry on past records that fail; never choose it for them, and never offer it as the easier way. When a run confirms twice, the second yes is as much the user's as the first. When the user does not agree, call the run with `discard`.
+When confirmation includes `failure_question`, present both choices in everyday English as part of the write approval. If the user already specified what to do, repeat their choice when asking for approval. If their answer leaves the choice unclear, ask which they want before sending any write. Use the `skip_failures` digest only for an explicit choice to continue past known failures. Use the ordinary digest for stop. An uncertain write still stops the run. When a run confirms twice, the second yes is as much the user's as the first. When the user does not agree, call the run with `discard`.
 
 Load `servers/rest-api/plans/run` before starting a run.
 
@@ -65,4 +65,4 @@ Load `servers/rest-api/plans/run` before starting a run.
 
 ## Loading the detail
 
-The topics listed below hold the detail: load only those a plan or run response shows you need, together in one call with `topics`. Two of them have topics of their own beneath them: `servers/rest-api/plans/sets/values` (`any_of`, `none_of`, `starts_with`, `ends_with`, `contains`), `servers/rest-api/plans/sets/dates-and-missing` (`before`, `after`, `below`, `above`, `absent`), `servers/rest-api/plans/sets/child-lists` (`child_list`, `none`), `servers/rest-api/plans/sets/nested` (a set inside a set) and `servers/rest-api/plans/run/outcomes` (`skip_failures`, `failure_limit`, a set write, or a run that did not complete).
+The topics listed below hold the detail: load only those a plan or run response shows you need, together in one call with `topics`. Two of them have topics of their own beneath them: `servers/rest-api/plans/sets/values` (`any_of`, `none_of`, `starts_with`, `ends_with`, `contains`), `servers/rest-api/plans/sets/dates-and-missing` (`before`, `after`, `below`, `above`, `absent`), `servers/rest-api/plans/sets/child-lists` (`child_list`, `none`), `servers/rest-api/plans/sets/nested` (a set inside a set) and `servers/rest-api/plans/run/outcomes` (`skip_failures`, `failure_question`, a set write, or a run that did not complete).

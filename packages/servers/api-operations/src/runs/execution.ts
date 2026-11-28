@@ -1,7 +1,6 @@
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
 import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
-import { limitNote } from "./codes.js";
 import { RunStop, Cancelled } from "./run-errors.js";
 import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
 import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Binding, type Plan, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
@@ -1342,11 +1341,11 @@ export class Execution {
   }
 
   private clearStoppedStage(stage: RecordRun): void {
-    if ((this.run.status === statuses.failed || this.run.status === statuses.stopped) && this.run.stop?.reason !== stops.failure_limit) clearStage(stage);
+    if (this.run.status === statuses.failed || this.run.status === statuses.stopped) clearStage(stage);
   }
 
   private clearStoppedFileStage(files: FileRun): void {
-    if ((this.run.status === statuses.failed || this.run.status === statuses.stopped) && this.run.stop?.reason !== stops.failure_limit) clearFileStage(files);
+    if (this.run.status === statuses.failed || this.run.status === statuses.stopped) clearFileStage(files);
   }
 
   private assertStageConsumed(files: ReviewedStage, item: RunItem, goals: readonly PlanStep[], once: boolean): void {
@@ -1843,21 +1842,8 @@ export class Execution {
     return [...item.steps.values()].some((result) => this.passed(result));
   }
 
-  private failedInARow(item: RunItem): number {
-    const items = this.run.items ?? [];
-    let count = 0;
-    for (let at = items.indexOf(item); at >= 0; at -= 1) {
-      const other = items[at]!;
-      if (other.withheld !== undefined) continue;
-      if (other.index < (this.run.failure_base ?? 0) || !this.failedRecord(other)) break;
-      count += 1;
-    }
-    return count;
-  }
-
   private passOver(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): boolean {
     if (this.run.on_failure === undefined || !passable.includes(outcome.status) || runsOnce(this.run, goal.key)) { this.halt(item, goal, outcome); return false; }
-    if (this.failedInARow(item) >= limits.skip_failures.max_consecutive) { this.halt(item, goal, outcome, true); return false; }
     this.endRecord(item, texts.record_skipped);
     return true;
   }
@@ -1871,7 +1857,7 @@ export class Execution {
     for (const other of item === undefined ? [...this.run.once === undefined ? [] : [this.run.once], ...this.run.items ?? []] : [item]) for (const result of other.steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = note; }
   }
 
-  private halt(item: RunItem, goal: PlanStep, outcome: InvocationOutcome, limit = false): void {
+  private halt(item: RunItem, goal: PlanStep, outcome: InvocationOutcome): void {
     if (outcome.status === invoked.in_progress && (outcome.continuation !== undefined || goal.effect === effects.read)) {
       this.run.status = statuses.paused;
       this.run.stop = { reason: outcome.status, detail: goal.key };
@@ -1879,7 +1865,7 @@ export class Execution {
     }
     this.run.status = outcome.status === invoked.failed || outcome.status === invoked.refused ? statuses.failed : statuses.stopped;
     const where = item.name.length ? interleave(texts.step_item, [goal.key, item.name]) : goal.key;
-    this.run.stop = limit ? { reason: stops.failure_limit, detail: interleave(texts.failure_limit, [String(limits.skip_failures.max_consecutive), where]) } : { reason: outcome.status, detail: where };
-    this.release(limit ? limitNote : texts.not_sent);
+    this.run.stop = { reason: outcome.status, detail: where };
+    this.release(texts.not_sent);
   }
 }

@@ -36,8 +36,7 @@
   },
   "max_message_length": 300,
   "skip_failures": {
-    "max_consecutive": 3,
-    "digest_marker": "skip_failures"
+    "digest_marker": "continue_after_known_failures"
   },
   "state_poll_delay_ms": 2000,
   "read_default_limit": 50,

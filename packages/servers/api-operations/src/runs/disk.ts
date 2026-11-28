@@ -20,7 +20,6 @@ export interface RunRecord {
   readonly result?: JsonValue;
   readonly picks?: readonly Pick[];
   readonly on_failure?: typeof runsConfig.codes.on_failure.skip;
-  readonly failure_base?: number;
 }
 
 export interface ReadRecord {

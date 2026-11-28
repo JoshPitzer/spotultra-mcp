@@ -40,7 +40,6 @@
     "stalled": "stalled",
     "steps_after_accepted": "steps_after_accepted",
     "records_failed": "records_failed",
-    "failure_limit": "failure_limit",
     "values_unreadable": "values_unreadable",
     "member_not_returned": "member_not_returned"
   },

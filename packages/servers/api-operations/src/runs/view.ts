@@ -436,7 +436,7 @@ function waitingOn(run: RunState): JsonObject {
 }
 
 function skipSays(accepted = false): string {
-  return interleave(texts.on_failure_skip, [String(limits.skip_failures.max_consecutive)]) + (accepted ? texts.on_failure_skip_accepted : "");
+  return texts.on_failure_skip + (accepted ? texts.on_failure_skip_accepted : "");
 }
 
 function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
@@ -620,7 +620,7 @@ function reviewedConfirmation(run: RunState, now: number, reviewed: readonly Rev
     },
     ...filledBy(run, new Set(shown.map((write) => String(write.step)))),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays(startsWork) }),
-    ...(confirmation.skip_digest === undefined ? {} : { on_failure: texts.on_failure_stop, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice } }),
+    ...(confirmation.skip_digest === undefined ? {} : { on_failure: texts.on_failure_stop, failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice } }),
   };
 }
 
@@ -671,7 +671,7 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
   return {
     digest: confirmation.digest,
     ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays(startsWork) : texts.on_failure_stop } : {}),
-    ...(confirmation.skip_digest === undefined ? {} : { skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
+    ...(confirmation.skip_digest === undefined ? {} : { failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
     expires_in_ms: Math.max(confirmation.expires - now, 0),
     goal: { need: run.request.goal.need.said },
     stated: statedView(run),

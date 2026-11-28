@@ -329,7 +329,6 @@ export interface RunState {
   confirmation?: Confirmation;
   on_failure?: typeof runsConfig.codes.on_failure.skip;
   discarded?: number;
-  failure_base?: number;
   questions: Question[];
   stop?: RunStop;
   notes: string[];

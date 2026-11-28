@@ -188,15 +188,20 @@ test("a deterministic service refusal stops the send and the operation size limi
 
 test("a plain multi-file stage offers approval to skip deterministic refusals", async (t) => {
   const calls = [];
-  const api = await corpusRuntime(t, service(calls, (path) => path === "in/b.csv"), {
+  const api = await corpusRuntime(t, service(calls, (path) => path !== "in/d.csv"), {
     files_root: folder({ "in/a.csv": "a", "in/b.csv": "b", "in/c.csv": "c", "in/d.csv": "d" }),
   });
   const said = "upload every file in the folder in under its own path";
-  const passing = await run(api, await planFor(api, said + ", and carry on past files that fail", { folder: "in" }));
+  const call = await publicTools(t, api);
+  const made = await planFor(api, said, { folder: "in" });
+  const plan = await call(planTool, planArgs(made));
+  const passing = await call(runTool, runArgs(made, plan));
+  assert.deepEqual(calls, []);
   assert.equal(typeof passing.confirmation.skip_failures?.digest, "string");
-  const passed = await confirm(api, passing, passing.confirmation.skip_failures.digest);
+  assert.match(passing.confirmation.failure_question, /should I stop there or keep working on the other items/u);
+  const passed = await call(runTool, { run_id: passing.run_id, confirm: passing.confirmation.skip_failures.digest });
   assert.deepEqual(calls.map((call) => call.path), ["in/a.csv", "in/b.csv", "in/c.csv", "in/d.csv"]);
-  assert.match(JSON.stringify(passed), /in\/b\.csv/u);
+  assert.deepEqual(passed.counts.records, { failed: 3, completed: 1 });
   assert.match(JSON.stringify(passed), /PathConflict/u);
 });
 
