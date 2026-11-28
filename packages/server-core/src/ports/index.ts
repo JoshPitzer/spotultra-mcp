@@ -46,7 +46,7 @@ export interface OperationExecutorLimits {
   readonly value_directory_max_bytes: number;
   readonly response_max_bytes: number;
   readonly result_max_bytes: number;
-  readonly ticket_ttl_ms: number;
+  readonly ticket_ttl_ms?: number;
   readonly result_ttl_ms?: number;
   readonly max_results?: number;
   readonly max_tickets: number;

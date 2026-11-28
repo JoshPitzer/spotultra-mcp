@@ -61,10 +61,11 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   return { operation, request: composed, policy, linked };
 }
 
-export function compositionDocument(ticket: ComposedTicket, digest: string, ttl: number): Readonly<Record<string, unknown>> {
+export function compositionDocument(ticket: ComposedTicket, digest: string, ttl: number | undefined): Readonly<Record<string, unknown>> {
   return {
     plane: ticket.operation.entry.provider, id: ticket.operation.entry.reference_id,
-    operation_sha256: ticket.operation.entry.contract_sha256, digest, expires_in_ms: ttl,
+    operation_sha256: ticket.operation.entry.contract_sha256, digest,
+    ...(ttl === undefined ? {} : { expires_in_ms: ttl }),
     request: ticket.request.display, execution_identity: ticket.operation.contract.executionIdentity,
     effect: ticket.operation.entry.effect, response_policy: ticket.policy,
     linked_contracts: ticket.linked,

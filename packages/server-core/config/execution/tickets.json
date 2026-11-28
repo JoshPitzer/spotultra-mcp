@@ -1,3 +1,4 @@
 {
-  "token_bytes": 32
+  "token_bytes": 32,
+  "resume_ttl_ms": 900000
 }

@@ -19,7 +19,7 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
     release: disposal.release,
     resolver: createOperationResolver(input),
     digests: createTicketStore<ComposedTicket>({ ...settings, dispose: disposal.release }),
-    resumes: createTicketStore<ResumeTicket>(settings),
+    resumes: createTicketStore<ResumeTicket>({ ...settings, ttl_ms: settings.ttl_ms ?? executionConfig.tickets.resume_ttl_ms }),
     results,
     uncertain: createUncertainWrites(input.now),
   };

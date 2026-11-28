@@ -127,6 +127,8 @@ test("every operation whose request body is the content of a file streams the fi
 });
 
 test("a file that changed after it was shown for review is not sent: a changed size stops the request before it starts, changed content of the same size leaves the request incomplete", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const files = await folder(t);
   const calls = [];
   const target = {};
@@ -145,10 +147,12 @@ test("a file that changed after it was shown for review is not sent: a changed s
     };
     target.id = id;
     const grown = await compose();
+    now += 86400000;
     await appendFile(join(files, name), "more");
     const first = await operationHandlers.operation_send(api, { digest: grown.digest }, signal);
     assert.deepEqual([first.error?.code, first.requests_attempted], ["file_changed", 0], `${id}: ${JSON.stringify(first)}`);
     const rewritten = await compose();
+    now += 86400000;
     await writeFile(join(files, name), content(3000, 2));
     const second = await operationHandlers.operation_send(api, { digest: rewritten.digest }, signal);
     assert.equal(second.error?.code, "file_changed", `${id}: ${JSON.stringify(second)}`);

@@ -75,7 +75,6 @@
     "value_directory_max_bytes": 65536,
     "response_max_bytes": 67108864,
     "result_max_bytes": 262144,
-    "ticket_ttl_ms": 900000,
     "max_tickets": 256,
     "json_max_depth": 64,
     "requests": {

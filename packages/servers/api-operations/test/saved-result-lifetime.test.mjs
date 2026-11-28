@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createApiOperationsServer } from "../dist/src/index.js";
-import { corpusRuntime, json } from "./support/corpus.mjs";
+import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
 async function connect(t, runtime) {
@@ -108,4 +108,56 @@ test("each reviewed result stays available after hundreds of later reads", async
   assert.equal(reply.error, undefined);
   assert.equal(seen.size, handles.size);
   assert.deepEqual(sent, [definition(first)]);
+});
+
+test("a prepared report copy can wait for review and only its owner can send it once", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const invoker = { ...context };
+  const reviewed = { format: "PBIR-Legacy", parts: [{ path: "report.json", payload: "e30=", payloadType: "InlineBase64" }] };
+  let source = reviewed;
+  let reads = 0;
+  const writes = [];
+  const runtime = await corpusRuntime(t, async (address, init) => {
+    if (new URL(address).pathname.endsWith("/getDefinition")) {
+      reads++;
+      return json({ definition: source });
+    }
+    assert.equal(new URL(address).pathname, "/v1/workspaces/" + guid(2) + "/items");
+    const body = JSON.parse(await new Response(init.body).text());
+    writes.push(body);
+    return json({ id: guid(4), displayName: body.displayName, type: "Report", workspaceId: guid(2) }, 201);
+  }, { invocation: async () => ({ ...invoker }) });
+  const { call, operation } = await connect(t, runtime);
+  const { result } = await call("operation_call", {
+    ...await operation("fabric/365"), input: { "path:workspaceId": guid(1), "path:itemId": guid(3) },
+    select: ["response:definition.parts[].path"],
+  });
+  const create = await operation("fabric/344");
+  for (const delay of [899000, 900000, 86400000]) {
+    const displayName = "Sales copy " + delay;
+    const prepared = await call("operation_compose", {
+      ...create, input: { "path:workspaceId": guid(2), "body:displayName": displayName, "body:type": "Report" },
+      from_result: {
+        "body:definition.parts": { result, path: "response:definition.parts" },
+        "body:definition.format": { result, path: "response:definition.format" },
+      },
+    });
+    assert.ok(prepared.digest, JSON.stringify(prepared.error));
+    const before = writes.length;
+    now += delay;
+    source = { ...reviewed, parts: [] };
+    const send = () => call("operation_send", { digest: prepared.digest });
+    invoker.account_id = "another reviewer";
+    assert.equal((await send()).error?.code, "digest_unknown_or_expired");
+    invoker.account_id = context.account_id;
+    assert.equal(writes.length, before);
+    const sent = await send();
+    assert.equal(sent.http_status, 201, JSON.stringify(sent.error));
+    assert.deepEqual(writes[before], { displayName, type: "Report", definition: reviewed });
+    assert.equal((await send()).error?.code, "digest_unknown_or_expired");
+    assert.equal(writes.length, before + 1);
+    assert.equal(Object.hasOwn(prepared, "expires_in_ms"), false);
+  }
+  assert.equal(reads, 1);
 });
