@@ -57,7 +57,7 @@ export async function applyConcurrency(input: ConcurrencyInput): Promise<Concurr
   if (absent !== undefined) return { request: input.request, requests: 1, absent, ...digest };
   if (!operation.contract.responseVariants.some((candidate) => candidate.status === response.status && candidate.lifecycle.kind === lifecycleKinds.terminal)) throw new LifecycleError(errors.precondition_read_refused);
   const etag = policy.read.etag.source === etagSources.header ? header(response, policy.read.etag.name) : readPath(response.body, policy.read.etag.path).value;
-  if (!boundedText(etag, input.limits.max_continuation_token_bytes)) throw new LifecycleError(errors.etag_unavailable);
+  if (!boundedText(etag, input.limits.max_etag_bytes ?? input.limits.max_continuation_token_bytes)) throw new LifecycleError(errors.etag_unavailable);
   let next: LifecycleRequest;
   if (policy.apply.location === LOCATIONS.header) {
     if (Object.keys(input.request.headers).some((name) => name.toLowerCase() === policy.apply.name.toLowerCase())) throw new LifecycleError(errors.etag_override_refused);

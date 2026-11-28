@@ -1,9 +1,10 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { PaginationDeclaration } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
+import { digestHex } from "../shared/digest.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
-import type { FailedRequest, LifecycleInput, LifecycleResult, LifecycleResponse } from "./types.js";
+import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
 import { active, bytes, deletePath, failureCode, LifecycleError, outcomes, readPath, setPath } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 
@@ -13,6 +14,10 @@ function pageMetadata(body: Record<string, unknown>, declaration: PaginationDecl
   const metadata = JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
   for (const path of [declaration.collectionPath, declaration.continuationUriPath, declaration.continuationTokenPath]) if (path !== undefined) deletePath(metadata, path);
   return metadata;
+}
+
+function continuationKey(request: LifecycleRequest): string {
+  return digestHex(JSON.stringify([request.url, request.body ?? null]));
 }
 
 export async function followPagination(input: LifecycleInput): Promise<LifecycleResult> {
@@ -41,12 +46,12 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   const continuation = (controls: ReturnType<typeof continuationControls>) => {
     const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits);
     if (request === null) throw new LifecycleError(errors.invalid_pagination_continuation);
-    const identity = JSON.stringify([request.url, request.body ?? null]);
+    if (seen.size === 0) seen.add(continuationKey(input.request));
+    const identity = continuationKey(request);
     if (seen.has(identity)) throw new LifecycleError(errors.repeated_pagination_continuation);
     seen.add(identity);
     return request;
   };
-  if (input.search) seen.add(JSON.stringify([input.request.url, input.request.body ?? null]));
   try {
     pagination: for (;;) {
       active(input.signal);

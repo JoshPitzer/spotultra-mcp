@@ -22,8 +22,10 @@ export interface LifecycleLimits {
   readonly min_delay_ms: number;
   readonly max_delay_ms: number;
   readonly default_delay_ms: number;
-  readonly max_continuation_uri_bytes: number;
-  readonly max_continuation_token_bytes: number;
+  readonly max_continuation_uri_bytes?: number;
+  readonly max_continuation_token_bytes?: number;
+  readonly max_tracking_uri_bytes?: number;
+  readonly max_etag_bytes?: number;
   readonly max_continuation_query_names: number;
   readonly max_continuation_query_name_bytes: number;
 }

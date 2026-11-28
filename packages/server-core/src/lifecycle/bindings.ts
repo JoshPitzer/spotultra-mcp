@@ -4,7 +4,7 @@ import { address, LOCATION_BINDING_PREFIX, LOCATIONS, RESPONSE_HEADER_PREFIX, RE
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleLimits, LifecycleRequest, LifecycleResponse, LinkedComposer, LinkedOperation } from "./types.js";
-import { cleanHttps, header, LifecycleError, lifecycleKinds, own, readPath, sameJson } from "./support.js";
+import { trackingUrl, header, LifecycleError, lifecycleKinds, own, readPath, sameJson } from "./support.js";
 
 const { errors, patterns } = lifecycleConfig;
 const integerText = pattern(shared.patterns.decimal_integer);
@@ -77,7 +77,7 @@ export async function composeLocation(operation: LinkedOperation, location: stri
   if (operation.contract.unsupportedCredentialInputs?.length || operation.contract.conditionalCredentialInputPaths?.length) throw new LifecycleError(errors.credential_linked_read_unsupported);
   try {
     const origin = new URL(shared.http.origin_prefix + operation.contract.host).origin;
-    const parsed = cleanHttps(location, limits.max_continuation_uri_bytes, origin);
+    const parsed = trackingUrl(location, limits, origin);
     if (parsed.origin !== origin && !(accepted?.contracted === true && (operation.locationHosts ?? []).some((host) => host.test(parsed.hostname)))) return null;
     const template = operation.contract.path.split(shared.paths.separator);
     const parts = parsed.pathname.split(shared.paths.separator);
@@ -117,7 +117,7 @@ export async function composeLocation(operation: LinkedOperation, location: stri
     }
     const request = await compose(operation, targetValues);
     if (request.method !== shared.http.methods.get) return null;
-    const composedUrl = cleanHttps(request.url, limits.max_continuation_uri_bytes);
+    const composedUrl = trackingUrl(request.url, limits);
     if (composedUrl.origin !== origin || composedUrl.pathname !== parsed.pathname) return null;
     for (const [name, value] of parsed.searchParams) if (composedUrl.searchParams.get(name) !== value) return null;
     return request;

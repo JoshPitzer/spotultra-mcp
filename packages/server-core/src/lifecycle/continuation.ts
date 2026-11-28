@@ -16,7 +16,7 @@ export interface ContinuationControls {
   readonly token: string | null;
 }
 
-function control(body: unknown, path: string | undefined, maximum: number): string | null {
+function control(body: unknown, path: string | undefined, maximum?: number): string | null {
   if (path === undefined) return null;
   const member = readPath(body, path);
   if (!member.present || member.value === null || member.value === "") return null;
@@ -36,8 +36,8 @@ function admittedUri(value: string, original: URL, contract: LoadedOperationCont
   if (target.origin !== original.origin || target.pathname !== original.pathname) throw new LifecycleError(errors.cross_operation_continuation);
   const queryNames = new Set(contract.queryParameters?.members.map((member) => member.name) ?? []);
   const seen = new Set<string>();
-  const entries = [...target.searchParams];
-  if (!entries.length || entries.length > limits.max_continuation_query_names) throw new LifecycleError(errors.invalid_continuation_query);
+  const entries = target.searchParams;
+  if (!entries.size || entries.size > limits.max_continuation_query_names) throw new LifecycleError(errors.invalid_continuation_query);
   for (const [name, query] of entries) {
     if (!boundedText(name, limits.max_continuation_query_name_bytes) || !boundedText(query, limits.max_continuation_token_bytes) || seen.has(name)) throw new LifecycleError(errors.invalid_continuation_query);
     if (declaration.tokenQueryParameter !== undefined && name !== declaration.tokenQueryParameter && !queryNames.has(name)) throw new LifecycleError(errors.undeclared_continuation_query);
@@ -52,7 +52,7 @@ function transformedToken(value: string, declaration: PaginationDeclaration, lim
   let decoded: string;
   try { decoded = decodeURIComponent(value.replaceAll(continuation.form_encoded_space, continuation.decoded_space)); } catch { throw new LifecycleError(errors.invalid_continuation_token); }
   const quoted = continuation.token_quote + decoded + continuation.token_quote;
-  if (!decoded || decoded.trim() !== decoded || quotedTokenForbidden.test(decoded) || Buffer.byteLength(quoted) > limits.max_continuation_token_bytes) throw new LifecycleError(errors.invalid_continuation_token);
+  if (!decoded || decoded.trim() !== decoded || quotedTokenForbidden.test(decoded) || (limits.max_continuation_token_bytes !== undefined && Buffer.byteLength(quoted) > limits.max_continuation_token_bytes)) throw new LifecycleError(errors.invalid_continuation_token);
   return quoted;
 }
 
