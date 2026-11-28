@@ -25,6 +25,8 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   const final = (status: number): boolean => status === input.variant.status;
   let response = await settle(input.response, 1);
   let metadata: Record<string, unknown> = {};
+  let aggregateBytes = 0;
+  const emptyArrayBytes = bytes([]);
   let pages = 1;
   let requests = 0;
   let stopReason: string = stopReasons.end_of_results;
@@ -55,7 +57,10 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
         break;
       }
       if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
-      if (pages === 1) metadata = pageMetadata(response.body, declaration);
+      if (pages === 1) {
+        metadata = pageMetadata(response.body, declaration);
+        if (!input.search) aggregateBytes = bytes(aggregate());
+      }
       const collection = readPath(response.body, declaration.collectionPath);
       if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
       const records = collection.present ? collection.value as readonly unknown[] : [];
@@ -77,12 +82,14 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
             stopReason = stopReasons.max_items;
             break pagination;
           }
-          items.push(item);
-          if (bytes(aggregate()) > input.limits.max_response_bytes) {
-            items.pop();
+          const itemBytes = bytes([item]) - emptyArrayBytes;
+          const nextBytes = aggregateBytes + itemBytes + (items.length === 0 ? 0 : 1);
+          if (nextBytes > input.limits.max_response_bytes) {
             stopReason = stopReasons.aggregate_limit;
             break pagination;
           }
+          items.push(item);
+          aggregateBytes = nextBytes;
         }
       }
       const controls = searchControls ?? continuationControls(response.body, declaration, input.limits);

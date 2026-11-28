@@ -43,7 +43,7 @@ export class ReplyUnread extends Error {
 
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
   const raw = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
-  const { max_pages: _pages, max_items: _items, ...uncounted } = executorSettings.lifecycle;
+  const { max_pages: _pages, ...uncounted } = executorSettings.lifecycle;
   const executor = createCorpusExecutor({
     corpus: environment.corpus,
     lifecycle: uncounted,
