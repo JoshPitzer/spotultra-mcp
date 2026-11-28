@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { corpusRoot } from "./support/corpus.mjs";
+import { corpusRoot, corpusRuntime } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
@@ -199,4 +199,31 @@ test("a run's folder holds its record, its reads and its progress, and no access
     assert.equal(content.includes("test-token"), false, name);
     assert.equal(content.includes(posted), false, name);
   }
+});
+
+test("a planned Fabric lookup follows every continuation to Sales on page 1,001", async (t) => {
+  const pages = [];
+  const itemReads = [];
+  const api = await corpusRuntime(t, (url, init) => {
+    assert.equal(init.method, "GET");
+    const path = new URL(url);
+    if (path.pathname === "/v1/workspaces") {
+      const page = Number(path.searchParams.get("continuationToken") ?? 1);
+      pages.push(page);
+      if (page === 1001) return json({ value: [{ id: ids.abc, displayName: "Sales", type: "Workspace" }] });
+      return json({ value: [], continuationToken: String(page + 1) });
+    }
+    assert.equal(path.pathname, `/v1/workspaces/${ids.abc}/items`);
+    itemReads.push(path.pathname);
+    return json({ value: [{ id: ids.sales, displayName: "Quarterly sales", type: "Report", workspaceId: ids.abc }] });
+  });
+  const goal = { operations: ["fabric/343"], need: { said: "List the items in Sales" } };
+  const answers = { "g1/path_parameters:workspaceId": { from: "person", said: "Sales", match: { displayName: "Sales" } } };
+  const plan = await operationHandlers.operation_plan(api, { goal, answers });
+  assert.equal(plan.runnable, true);
+  const result = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, new AbortController().signal);
+  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.deepEqual(pages, Array.from({ length: 1001 }, (_, index) => index + 1));
+  assert.equal(itemReads.length, 1);
+  assert.equal(result.result.total, 1);
 });

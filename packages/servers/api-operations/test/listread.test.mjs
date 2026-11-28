@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
-import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
@@ -91,4 +91,24 @@ test("a record a list returns twice is selected and written once, and the run sa
   assert.ok(result.notes.some((note) => note === "The list /v1.0/myorg/parameters returned 1 records more than once (same ID); each is used once."));
   await call({ run_id: result.run_id, confirm: result.confirmation.digest });
   assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/81").length, 1);
+});
+
+test("an offset lookup finds Sales on page 1,001 and reads its reports", async () => {
+  const groups = Array.from({ length: 2001 }, (_, index) => ({ id: String(index), name: index === 2000 ? "Sales" : `Workspace ${index}` }));
+  const offsets = [];
+  const { start, invoker } = setup(listHandlers({
+    "power-bi/13": (values) => {
+      const skip = values["query:$skip"];
+      offsets.push(skip);
+      return completed({ value: groups.slice(skip, skip + values["query:$top"]) });
+    },
+    "power-bi/11": () => completed({ value: [{ id: "q4", name: "Quarterly sales" }] }),
+  }));
+  const result = await start(goal(["power-bi/11"], "List the reports in Sales"), {
+    "g1/path_parameters:groupId": { from: "person", said: "Sales", match: { name: "Sales" } },
+  });
+  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.deepEqual(offsets, Array.from({ length: 1001 }, (_, index) => 2 * index));
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/11").map((entry) => entry.values["path:groupId"]), ["2000"]);
+  assert.equal(result.result.total, 1);
 });

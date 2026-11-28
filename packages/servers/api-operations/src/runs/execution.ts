@@ -490,9 +490,9 @@ export class Execution {
         progress.pages += 1;
         if (page.length < size) break;
         progress.skip += page.length;
-        if (progress.pages >= limits.read_limits.max_pages || progress.records.length >= limits.read_limits.max_items) {
+        if (progress.records.length >= limits.read_limits.max_items) {
           complete = false;
-          stop = { reason: progress.pages >= limits.read_limits.max_pages ? limits.stop_max_pages : limits.stop_max_items, pages: progress.pages, throttled: false };
+          stop = { reason: limits.stop_max_items, pages: progress.pages, throttled: false };
           break;
         }
       }

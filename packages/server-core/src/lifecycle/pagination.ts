@@ -65,7 +65,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     const controls = continuationControls(response.body, declaration, input.limits);
     if (controls.uri === null && controls.token === null) { complete = true; break; }
     if (input.limits.max_items !== undefined && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
-    if (input.limits.max_pages !== undefined && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }
+    if (input.limits.max_pages != null && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }
     const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits);
     if (request === null) throw new LifecycleError(errors.invalid_pagination_continuation);
     const identity = JSON.stringify([request.url, request.body ?? null]);

@@ -79,6 +79,20 @@ test("a later page refused is reported with what was read, and no time or count 
   assert.deepEqual(refused.slept, []);
 });
 
+test("a planned read without a page ceiling still detects a repeated continuation and reports a refused page", async () => {
+  const repeated = { status: 200, headers: {}, body: { value: [], continuationToken: "t1" } };
+  await assert.rejects(pages([repeated], { max_pages: null }), { code: "repeated_pagination_continuation" });
+
+  const refused = await pages([blocked("1")], { max_pages: null });
+  assert.equal(refused.result.stop_reason, "page_refused");
+  assert.equal(refused.result.complete, false);
+  assert.equal(refused.result.failed_page.response.status, 429);
+
+  const bounded = await pages([], { max_pages: 1 });
+  assert.equal(bounded.result.stop_reason, "max_pages");
+  assert.deepEqual(bounded.requested, []);
+});
+
 test("a lifecycle result counts the requests made after the first one under a name that says so", async () => {
   const read = await pages([{ status: 200, headers: {}, body: { value: ["b"] } }]);
   assert.equal(read.result.requests, undefined);
