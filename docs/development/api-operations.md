@@ -232,7 +232,7 @@ A tool's advertised input schema states the range of every bounded input, and th
 | `max_items` | `operation_call`, `operation_send`, `operation_compose`, `operation_result` | `projection.minMaxItems` to `projection.maxMaxItems` |
 | `max_bytes` | the same four | `projection.minMaxBytes` to `projection.maxMaxBytes` |
 | `select` | the same four | at most `projection.maxSelectPaths` paths of at most `projection.maxPathBytes` each (the schema counts characters, the handler bytes) |
-| `goal.operations` | `operation_plan`, `operation_run` | at most `planning.max_goal_operations` |
+| `goal.operations` | `operation_plan`, `operation_run` | one or more operation IDs in order |
 | `said` | `operation_plan`, `operation_run` | at most `planning.max_said_bytes` |
 
 `operation_run` states no range for `max_items`, `max_bytes` and `select`: a run applies them step by step, and a list read by the run takes any value while a single record read takes the range above. `read.limit` of a run is cut to `read_max_limit` (`config/runs/limits.json`) and not refused.

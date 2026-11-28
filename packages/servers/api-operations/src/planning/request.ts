@@ -82,7 +82,7 @@ function parseAnswer(value: unknown, ref: string, nested: boolean): Answer {
 function parseGoal(value: unknown): Goal {
   if (!isObject(value)) invalid(requestNames.goal, errors.reasons.goal_form);
   const operations = value[names.goal.operations];
-  if (!Array.isArray(operations) || operations.length === 0 || operations.length > limits.max_goal_operations || operations.some((id) => typeof id !== "string")) invalid(fields.operations, errors.reasons.goal_form);
+  if (!Array.isArray(operations) || operations.length === 0 || operations.some((id) => typeof id !== "string")) invalid(fields.operations, errors.reasons.goal_form);
   const need = value[names.goal.need];
   const needSaid = isObject(need) && Object.keys(need).length === 1 ? said(need[names.said], fields.need) : undefined;
   if (needSaid === undefined) invalid(fields.need, errors.reasons.said_form);

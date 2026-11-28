@@ -113,11 +113,11 @@ test("every range a tool advertises is the range its handler enforces: the edges
   }
   const sized = tools.filter((tool) => Object.values(tool.inputSchema.properties ?? {}).some((declared) => declared.type === "integer")).map((tool) => tool.name);
   assert.deepEqual(sized.filter((name) => !probed.some((entry) => entry.startsWith(`${name}.`))), ["operation_run"], "a run applies its size inputs per step, so its schema states no single range");
-  const operations = schemaOf("operation_plan").properties.goal.properties.operations;
-  const many = (count) => ({ goal: { operations: Array.from({ length: count }, () => id) } });
-  const tooMany = await reply(() => requests.operation_plan(many(operations.maxItems + 1)));
-  assert.ok(tooMany !== undefined);
-  assert.notEqual(await reply(() => requests.operation_plan(many(operations.maxItems))), tooMany);
+  for (const name of ["operation_plan", "operation_run"]) {
+    const operations = schemaOf(name).properties.goal.properties.operations;
+    assert.equal(operations.minItems, 1);
+    assert.equal(operations.maxItems, undefined);
+  }
   const said = schemaOf("operation_plan").properties.goal.properties.need.properties.said;
   const words = (length) => ({ goal: { need: { said: "".padEnd(length, "x") } } });
   const tooLong = await reply(() => requests.operation_plan(words(said.maxLength + 1)));

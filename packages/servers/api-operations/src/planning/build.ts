@@ -184,11 +184,6 @@ class Planner {
     return { operation, loaded: entry, form };
   }
 
-  private addStep(step: MutableStep): void {
-    if (this.steps.size >= limits.max_steps) throw new PlanRefusal(errors.plan_too_large.code, errors.plan_too_large.message);
-    this.steps.set(step.key, step);
-  }
-
   async build(): Promise<Plan> {
     const layer = this.corpus.layer;
     if (layer.status === sourcesConfig.statuses.unavailable) throw new PlanRefusal(layer.code ?? errors.goal_operation_unplannable.code, layer.reason ?? "");
@@ -207,7 +202,7 @@ class Planner {
     this.plannedContexts = contexts;
     let previous: string | undefined;
     for (const context of contexts) {
-      this.addStep({ key: context.key, operation: context.operation.id, name: context.operation.name, effect: context.operation.effect, role: roles.goal, after: new Set(previous === undefined ? [] : [previous]) });
+      this.steps.set(context.key, { key: context.key, operation: context.operation.id, name: context.operation.name, effect: context.operation.effect, role: roles.goal, after: new Set(previous === undefined ? [] : [previous]) });
       this.goalSteps.push(context.key);
       previous = context.key;
       const own = context.loaded.document[KEYS.lists] ?? [];
@@ -757,7 +752,7 @@ class Planner {
       return;
     }
     const list = found.loaded.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === task.source[KEYS.records]);
-    this.addStep({
+    this.steps.set(task.ref, {
       key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.ref,
       ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), after: new Set(),
     });

@@ -90,6 +90,22 @@ test("a read-only chain looks up the named workspace, reads the goal list to its
   assert.deepEqual(held.records.map((record) => record.id), ["it-2", "it-3"]);
 });
 
+test("a goal can expand past 64 steps and its final write still needs confirmation", async () => {
+  const { invoker, start } = setup(listHandlers());
+  const reads = Array(33).fill("fabric/2");
+  const operations = [...reads, "fabric/20"];
+  const answers = Object.fromEntries(reads.map((_, index) => [
+    `g${index + 1}/path_parameters:workspaceId`, abc["g1/path_parameters:workspaceId"],
+  ]));
+  answers["g34/body:displayName"] = { from: "person", said: "Example", value: "Example" };
+  const request = goal(operations, "List items in workspace ABC and create workspace Example");
+  const plan = await buildPlan(planningCorpus(), parsePlanRequest({ goal: request, answers }));
+  assert.equal(plan.steps.length, 67);
+  const pending = await start(request, answers);
+  assert.equal(pending.status, "needs_confirmation");
+  assert.equal(writes(invoker, "fabric/20").length, 0);
+});
+
 test("a name that matches nothing or several stops with a question and the person's chosen candidate resumes the run", async () => {
   const none = setup(listHandlers());
   const missing = await none.start(goal(["fabric/2"], "what is in workspace Nope"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace Nope", match: { displayName: "Nope" } } });
