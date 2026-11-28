@@ -7,7 +7,7 @@ import { createApiOperationsServer } from "../dist/src/index.js";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
-test("one ordinary direct call collects and saves every workspace regardless of the preview size or crossing record 100", async (t) => {
+test("one ordinary direct call collects and saves every workspace across record and page boundaries with a small preview", async (t) => {
   let pageSizes;
   let pagesRead;
   let count;
@@ -37,12 +37,15 @@ test("one ordinary direct call collects and saves every workspace regardless of 
   const form = await call("operation_form", { id });
   const select = ["response:value[].displayName"];
   const request = { id, operation_sha256: form.operation_sha256, input: {}, select, max_items: 1 };
-  for (pageSizes of [[100, 25], [125, 0, 100], [101], [100, null]]) {
+  const onePerPage = Array(51).fill(1);
+  const twoPerPage = [...Array(25).fill(2), 1];
+  for (pageSizes of [[100, 25], [125, 0, 100], [101], [100, null], twoPerPage, onePerPage, [...onePerPage, null]]) {
     pagesRead = 0;
     count = 0;
     const result = await call("operation_call", request);
     assert.equal(pagesRead, pageSizes.length);
     const complete = !pageSizes.includes(null);
+    assert.equal(result.pages_fetched, pageSizes.length - (complete ? 0 : 1));
     assert.equal(result.result_complete, complete);
     assert.equal(result.stop_reason, complete ? "end_of_results" : "page_refused");
     assert.deepEqual(result.items, { total: count, returned: 1 });

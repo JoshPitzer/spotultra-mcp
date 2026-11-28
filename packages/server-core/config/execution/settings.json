@@ -141,7 +141,6 @@
     }
   },
   "lifecycle": {
-    "max_pages": 50,
     "max_response_bytes": 67108864,
     "min_delay_ms": 1000,
     "max_delay_ms": 10000,
