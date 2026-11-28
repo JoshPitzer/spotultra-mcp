@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createSavedResultStore } from "../dist/src/storage/results.js";
 import { createTicketStore } from "../dist/src/execution/tickets.js";
 
 test("consumption, eviction and close each cancel the corresponding ticket timer", (t) => {
@@ -77,4 +78,45 @@ test("ticket disposal waits for all file releases and preserves a service result
   assert.equal(await outcome, "accepted");
   await closing;
   assert.deepEqual(bytes, Uint8Array.of(0));
+});
+
+test("saved result references isolate owners and executors and close with the server", () => {
+  const store = createSavedResultStore({});
+  const other = createSavedResultStore({});
+  const owner = { account_id: "reader", tenant_id: "tenant" };
+  const ticket = { provider: "fabric", id: "365", source_digest: "digest", status: 200, paged: false, headers: {}, files: [] };
+  try {
+    const handle = store.issue(ticket, owner);
+    assert.deepEqual(store.read(handle, owner), ticket);
+    assert.equal(other.read(handle, owner), undefined);
+    assert.equal(store.read(handle, { ...owner, tenant_id: "another tenant" }), undefined);
+    assert.equal(store.read(handle, { ...owner, account_id: "another account" }), undefined);
+    assert.equal(store.read("invalid", owner), undefined);
+    store.close();
+    assert.equal(store.read(handle, owner), undefined);
+    assert.throws(() => store.issue(ticket, owner), /ticket_store_closed/);
+  } finally {
+    store.close();
+    other.close();
+  }
+});
+
+test("an explicit result capacity or lifetime applies independently", () => {
+  let now = 0;
+  const owner = { account_id: "reader", tenant_id: "tenant" };
+  const timed = createSavedResultStore({ result_ttl_ms: 2000 }, () => now);
+  const bounded = createSavedResultStore({ max_results: 1 });
+  try {
+    const handles = Array.from({ length: 300 }, (_, index) => timed.issue(index, owner));
+    assert.equal(timed.read(handles[0], owner), 0);
+    now = 2000;
+    assert.equal(timed.read(handles[0], owner), undefined);
+    const old = bounded.issue("first", owner);
+    const latest = bounded.issue("second", owner);
+    assert.equal(bounded.read(old, owner), undefined);
+    assert.equal(bounded.read(latest, owner), "second");
+  } finally {
+    timed.close();
+    bounded.close();
+  }
 });

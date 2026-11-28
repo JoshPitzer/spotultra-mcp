@@ -6,12 +6,12 @@ import type { ExecutorParts } from "./executor/parts.js";
 import { send } from "./executor/send.js";
 import { read } from "./executor/stored.js";
 import { createOperationResolver } from "./resolve.js";
-import { createTicketDisposal, type ComposedTicket, type ResumeTicket, type StoredTicket } from "./state.js";
+import { createTicketDisposal, type ComposedTicket, type ResumeTicket, type SavedResultStore } from "./state.js";
 import { createTicketStore } from "./tickets.js";
 import { createOperationInvoker } from "./invoke.js";
 import { createUncertainWrites } from "./uncertain.js";
 
-export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string): OperationExecutor & OperationFormResolver {
+export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string, results: SavedResultStore): OperationExecutor & OperationFormResolver {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
   const disposal = createTicketDisposal(input.spool);
   const parts: ExecutorParts = {
@@ -20,7 +20,7 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
     resolver: createOperationResolver(input),
     digests: createTicketStore<ComposedTicket>({ ...settings, dispose: disposal.release }),
     resumes: createTicketStore<ResumeTicket>(settings),
-    results: createTicketStore<StoredTicket>({ ...settings, ttl_ms: input.limits.result_ttl_ms, max_entries: input.limits.max_results }),
+    results,
     uncertain: createUncertainWrites(input.now),
   };
   return {

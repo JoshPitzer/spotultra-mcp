@@ -5,6 +5,7 @@ import { shared } from "../shared/config.js";
 import { isLoaded, KEYS, refusedValues, requestMember } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
+import { createSavedResultStore } from "../storage/results.js";
 import { assemblyConfig } from "./config.js";
 import type { OperationCorpus } from "./corpus.js";
 
@@ -23,7 +24,7 @@ export interface CorpusExecutorInput {
 const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = assemblyConfig.wire_policies.operations;
 
 export function createOperationExecutor(input: OperationExecutorInput): OperationExecutor & OperationFormResolver {
-  return assembleExecutor(input, requestMember);
+  return assembleExecutor(input, requestMember, createSavedResultStore(input.limits, input.now));
 }
 
 export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor & OperationFormResolver {

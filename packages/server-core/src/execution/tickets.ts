@@ -5,7 +5,7 @@ import { executionConfig } from "./config.js";
 import { digestHex, randomHex } from "../shared/digest.js";
 
 const codes = executionConfig.codes;
-const tokenPattern = pattern(shared.patterns.sha256_hex);
+export const tokenPattern = pattern(shared.patterns.sha256_hex);
 
 export interface TicketStore<T> {
   issue(value: T, context: InvocationContext): string;
@@ -19,9 +19,14 @@ export function ownerKey(context: InvocationContext): string {
   return digestHex(JSON.stringify([context.tenant_id.toLowerCase(), context.account_id]));
 }
 
-export function createTicketStore<T>(input: { readonly ttl_ms: number | undefined; readonly max_entries: number; readonly now?: () => number; readonly dispose?: (value: T) => void }): TicketStore<T> {
+export function issueToken(): string {
+  return randomHex(executionConfig.tickets.token_bytes);
+}
+
+export function createTicketStore<T>(input: { readonly ttl_ms: number | undefined; readonly max_entries: number | undefined; readonly now?: () => number; readonly dispose?: (value: T) => void }): TicketStore<T> {
   const ttl = input.ttl_ms;
-  if (ttl !== undefined && (!Number.isSafeInteger(ttl) || ttl < 1) || !Number.isSafeInteger(input.max_entries) || input.max_entries < 1) throw new Error(codes.ticket_settings_invalid);
+  const capacity = input.max_entries;
+  if (ttl !== undefined && (!Number.isSafeInteger(ttl) || ttl < 1) || capacity !== undefined && (!Number.isSafeInteger(capacity) || capacity < 1)) throw new Error(codes.ticket_settings_invalid);
   const clock = input.now ?? Date.now;
   const entries = new Map<string, { readonly value: T; readonly owner: string; readonly expiry?: { readonly at: number; readonly timer: NodeJS.Timeout } }>();
   let closed = false;
@@ -55,12 +60,12 @@ export function createTicketStore<T>(input: { readonly ttl_ms: number | undefine
         prune(now);
         expiry = { at: now + ttl, timer: setTimeout(() => { if (!closed) prune(clock()); }, ttl).unref() };
       }
-      while (entries.size >= input.max_entries) {
+      while (capacity !== undefined && entries.size >= capacity) {
         const oldest = entries.keys().next().value;
         if (oldest === undefined) break;
         remove(oldest);
       }
-      const token = randomHex(executionConfig.tickets.token_bytes);
+      const token = issueToken();
       entries.set(token, { value, owner, ...(expiry ? { expiry } : {}) });
       return token;
     },

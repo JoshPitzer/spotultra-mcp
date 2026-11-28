@@ -5,6 +5,23 @@ import { createApiOperationsServer } from "../dist/src/index.js";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
+async function connect(t, runtime) {
+  const server = createApiOperationsServer(runtime);
+  const client = new Client({ name: "saved-result-test", version: "0.0.0" });
+  t.after(() => Promise.allSettled([client.close(), server.close()]));
+  const [requests, replies] = InMemoryTransport.createLinkedPair();
+  await server.connect(replies);
+  await client.connect(requests);
+  async function call(name, args) {
+    const reply = await client.callTool({ name, arguments: args });
+    return reply.structuredContent ?? JSON.parse(reply.content[0].text);
+  }
+  async function operation(id) {
+    return { id, operation_sha256: (await call("operation_form", { id })).operation_sha256 };
+  }
+  return { call, operation };
+}
+
 test("a reviewed definition can be read and copied a day later after the source changes", async (t) => {
   const start = Date.now();
   let elapsed = 0;
@@ -22,19 +39,7 @@ test("a reviewed definition can be read and copied a day later after the source 
     sentDefinitions.push(JSON.parse(await new Response(init.body).text()).definition);
     return json({ id: guid(4), displayName: "Sales copy", type: "Report", workspaceId: guid(2) }, 201);
   });
-  const server = createApiOperationsServer(runtime);
-  const client = new Client({ name: "saved-result-test", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [requests, replies] = InMemoryTransport.createLinkedPair();
-  await server.connect(replies);
-  await client.connect(requests);
-  async function call(name, args) {
-    const reply = await client.callTool({ name, arguments: args });
-    return reply.structuredContent ?? JSON.parse(reply.content[0].text);
-  }
-  async function operation(id) {
-    return { id, operation_sha256: (await call("operation_form", { id })).operation_sha256 };
-  }
+  const { call, operation } = await connect(t, runtime);
   const select = ["response:definition.parts[].path"];
   const { result } = await call("operation_call", {
     ...await operation("fabric/365"), input: { "path:workspaceId": guid(1), "path:itemId": guid(3) }, select,
@@ -56,4 +61,51 @@ test("a reviewed definition can be read and copied a day later after the source 
   assert.equal(sent.error, undefined);
   assert.equal(reads, 1);
   assert.deepEqual(sentDefinitions, [reviewed]);
+});
+
+test("each reviewed result stays available after hundreds of later reads", async (t) => {
+  const seen = new Set();
+  const sent = [];
+  const definition = (item) => ({ format: "PBIR-Legacy", parts: [{ path: item + ".json", payload: Buffer.from(item).toString("base64"), payloadType: "InlineBase64" }] });
+  const runtime = await corpusRuntime(t, async (address, init) => {
+    const path = new URL(address).pathname;
+    if (path.endsWith("/getDefinition")) {
+      const item = path.split("/").at(-2);
+      assert.ok(!seen.has(item), "each source report should be read once");
+      seen.add(item);
+      return json({ definition: definition(item) });
+    }
+    assert.equal(path, "/v1/workspaces/" + guid(2) + "/items");
+    sent.push(JSON.parse(await new Response(init.body).text()).definition);
+    return json({ id: guid(600), displayName: "Reviewed copy", type: "Report", workspaceId: guid(2) }, 201);
+  });
+  const { call, operation } = await connect(t, runtime);
+  const source = await operation("fabric/365");
+  const select = ["response:definition.parts[].path"];
+  const handles = new Map();
+  const first = guid(3);
+  async function check(item) {
+    const saved = await call("operation_result", { result: handles.get(item), select });
+    assert.deepEqual(saved.response?.data.definition.parts, [{ path: item + ".json" }], JSON.stringify(saved.error));
+  }
+  for (let i = 0; i < 513; i++) {
+    const item = guid(i + 3);
+    const saved = await call("operation_call", { ...source, input: { "path:workspaceId": guid(1), "path:itemId": item }, select });
+    assert.ok(saved.result, JSON.stringify(saved.error));
+    handles.set(item, saved.result);
+    if (handles.size === 256 || handles.size === 257) await check(first);
+  }
+  for (const item of handles.keys()) await check(item);
+  const composed = await call("operation_compose", {
+    ...await operation("fabric/344"), input: { "path:workspaceId": guid(2), "body:displayName": "Reviewed copy", "body:type": "Report" },
+    from_result: {
+      "body:definition.format": { result: handles.get(first), path: "response:definition.format" },
+      "body:definition.parts": { result: handles.get(first), path: "response:definition.parts" },
+    },
+  });
+  assert.ok(composed.digest, JSON.stringify(composed.error));
+  const reply = await call("operation_send", { digest: composed.digest });
+  assert.equal(reply.error, undefined);
+  assert.equal(seen.size, handles.size);
+  assert.deepEqual(sent, [definition(first)]);
 });

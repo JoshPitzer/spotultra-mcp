@@ -3,6 +3,7 @@ import type { ResponsePolicy } from "./projection.js";
 import type { ResolvedOperation } from "./resolve.js";
 import type { ReconciliationTracking } from "../lifecycle/index.js";
 import type { DownloadedFile, OperationSpool } from "../ports/index.js";
+import type { TicketStore } from "./tickets.js";
 
 export interface ComposedTicket {
   readonly operation: ResolvedOperation;
@@ -20,6 +21,8 @@ export interface ResumeTicket {
   readonly policy: ResponsePolicy;
   readonly linked: Readonly<Record<string, string>>;
 }
+
+export type SavedResultStore = Pick<TicketStore<StoredTicket>, "issue" | "read" | "close">;
 
 export interface StoredTicket {
   readonly provider: string;
