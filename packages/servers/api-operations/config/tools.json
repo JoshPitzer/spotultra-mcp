@@ -786,7 +786,7 @@
               "path",
               "equals"
             ],
-            "description": "Find the one record whose member equals the value. SpotUltra finishes the local scan in this call and stops early if it finds a second match. GET only.",
+            "description": "Find one record by an exact match on a GET. SpotUltra follows the service’s pages in the same search. A second match proves ambiguity. A unique match or no match requires the last page. If a page cannot be read, the search reports that it is incomplete.",
             "properties": {
               "path": {
                 "type": "string",
@@ -824,7 +824,7 @@
     {
       "key": "operation_send",
       "name": "operation_send",
-      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads; with wait_for_completion false it performs one. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. A reply with successful_write_response true means Microsoft applied the write, even beside an error: read the state, do not send it again. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the page files and their total bytes; a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
+      "description": "Send a composed request once using its digest. Reads may instead supply id, operation_sha256 and input. A resume_token or lro_operation_id performs only declared follow-up reads; with wait_for_completion false it performs one. Preserve accepted, incomplete and uncertain outcomes; never replay a write to obtain evidence. A reply with successful_write_response true means Microsoft applied the write, even beside an error: read the state, do not send it again. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the filenames and their total bytes (a search can return the file count when the names would exceed the reply size); a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -898,7 +898,7 @@
               "path",
               "equals"
             ],
-            "description": "Find the one record whose member equals the value. SpotUltra finishes the local scan in this call and stops early if it finds a second match. GET only.",
+            "description": "Find one record by an exact match on a GET. SpotUltra follows the service’s pages in the same search. A second match proves ambiguity. A unique match or no match requires the last page. If a page cannot be read, the search reports that it is incomplete.",
             "properties": {
               "path": {
                 "type": "string",
@@ -1064,7 +1064,7 @@
     {
       "key": "operation_call",
       "name": "operation_call",
-      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. To find one record, pass match {\"path\": \"response:value[].displayName\", \"equals\": \"Sales\"}; it stops at a second match and works on GET only. No automatic replay; inspect completion and truncation evidence. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the page files and their total bytes; a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
+      "description": "Execute one declared read, including read-only POST, with its corpus ID, operation_sha256 and slot-keyed input from operation_form. Writes are refused with compose_required; use operation_compose and operation_send for them. To find one record, pass match {\"path\": \"response:value[].displayName\", \"equals\": \"Sales\"}; it stops at a second match and works on GET only. No automatic replay; inspect completion and truncation evidence. The body of every answer is saved under the user's spotultra-data/downloads folder: a file the operation returns, and equally a JSON, XML or text answer, with each page of a paged read in its own file. The result's download gives the absolute path, filename, media_type, sha256 and bytes, or for pages the folder, the filenames and their total bytes (a search can return the file count when the names would exceed the reply size); a body sent where the contract declares none is set aside, saved the same way and given under undeclared_body. The saved files hold tenant data and stay until the user removes them; tell the user where a file they asked for was saved.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1126,7 +1126,7 @@
               "path",
               "equals"
             ],
-            "description": "Find the one record whose member equals the value. SpotUltra finishes the local scan in this call and stops early if it finds a second match. GET only.",
+            "description": "Find one record by an exact match on a GET. SpotUltra follows the service’s pages in the same search. A second match proves ambiguity. A unique match or no match requires the last page. If a page cannot be read, the search reports that it is incomplete.",
             "properties": {
               "path": {
                 "type": "string",

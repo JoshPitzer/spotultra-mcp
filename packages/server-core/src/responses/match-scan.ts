@@ -96,6 +96,29 @@ export function rawScalarForMatch(
   return { kind: "value", value: value as string | number | boolean };
 }
 
+export function scanMatchItems(
+  collection: readonly unknown[], match: NormalizedResponseMatch, nullableContainers: ReadonlySet<string>,
+  limits: ProjectionLimits, start: number, cooperative: boolean, record: (item: unknown, index: number) => boolean,
+): { readonly offset: number; readonly reason: ProjectionMatchStopReason } {
+  let workUnits = limits.workUnits;
+  const cost = 1 + match.leafPath.split(MEMBER_SEPARATOR).length;
+  const deadline = cooperative ? performance.now() + (match.sliceMs ?? responsesConfig.projection.match_slice_ms) : undefined;
+  for (let index = start; index < collection.length; index += 1) {
+    const timeUp = deadline !== undefined && index > start && performance.now() >= deadline;
+    if ((workUnits < cost && (!cooperative || index > start)) || timeUp) {
+      return { offset: index, reason: timeUp ? stops.match_slice_time : stops.projection_work_limit };
+    }
+    workUnits -= cost;
+    const step = readOwnDataValue(collection, String(index));
+    if (!step.present) throw new ContractViolation();
+    const scalar = rawScalarForMatch(step.value, match, nullableContainers);
+    if (scalar.kind === "value" && scalar.value === match.equals && record(step.value, index)) {
+      return { offset: index + 1, reason: stops.second_match };
+    }
+  }
+  return { offset: collection.length, reason: stops.end_of_collection };
+}
+
 export function scanResponseMatch(
   rawResponse: unknown,
   match: NormalizedResponseMatch,
@@ -123,29 +146,16 @@ export function scanResponseMatch(
     }
   }
   if (!isRawJsonArray(collection)) {throw new ContractViolation();}
-  const start = slice?.from?.offset ?? 0;
-  let scannedItems = start;
   let matchedIndex = slice?.from?.matchedIndex;
-  let workUnits = limits.workUnits;
-  const cost = 1 + match.leafPath.split(MEMBER_SEPARATOR).length;
-  const deadline = slice ? performance.now() + (match.sliceMs ?? responsesConfig.projection.match_slice_ms) : undefined;
-  for (let index = start; index < collection.length; index += 1) {
-    const timeUp = deadline !== undefined && index > start && performance.now() >= deadline;
-    if ((workUnits < cost && (!slice || index > start)) || timeUp) {
-      if (slice && index > start) slice.next = { offset: index, ...(matchedIndex === undefined ? {} : { matchedIndex }) };
-      return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, timeUp ? stops.match_slice_time : stops.projection_work_limit) };
-    }
-    workUnits -= cost;
-    const step = readOwnDataValue(collection, String(index));
-    if (!step.present) {throw new ContractViolation();}
-    scannedItems += 1;
-    const scalar = rawScalarForMatch(step.value, match, nullableContainers);
-    if (scalar.kind === "value" && scalar.value === match.equals) {
-      if (matchedIndex !== undefined) {
-        return { kind: "result", metadata: matchMetadata(outcomes.multiple_matches, scannedItems, false, stops.second_match) };
-      }
-      matchedIndex = index;
-    }
+  const { offset: scannedItems, reason } = scanMatchItems(collection, match, nullableContainers, limits, slice?.from?.offset ?? 0, slice !== undefined, (_item, index) => {
+    if (matchedIndex !== undefined) return true;
+    matchedIndex = index;
+    return false;
+  });
+  if (reason === stops.second_match) return { kind: "result", metadata: matchMetadata(outcomes.multiple_matches, scannedItems, false, reason) };
+  if (reason !== stops.end_of_collection) {
+    if (slice) slice.next = { offset: scannedItems, ...(matchedIndex === undefined ? {} : { matchedIndex }) };
+    return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, reason) };
   }
   if (!collectionComplete) {
     return { kind: "result", metadata: matchMetadata(outcomes.match_incomplete, scannedItems, false, incompleteReason) };

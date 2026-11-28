@@ -88,11 +88,11 @@ export function absentHeaders(contract: LoadedOperationContract, response: Lifec
   return (variant.headers ?? []).filter((member) => !member.name.endsWith(shared.http.response_header_wildcard_suffix) && !sent.has(member.name.toLowerCase())).map((member) => member.name);
 }
 
-function matchFields(match: ProjectionMatchMetadata): Readonly<Record<string, unknown>> {
-  return { match_outcome: match.matchOutcome, scanned_items: match.scannedItems, scan_complete: match.scanComplete, stop_reason: match.stopReason };
+function matchFields(match: ProjectionMatchMetadata, scanned = match.scannedItems): Readonly<Record<string, unknown>> {
+  return { match_outcome: match.matchOutcome, scanned_items: scanned, scan_complete: match.scanComplete, stop_reason: match.stopReason };
 }
 
-export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly wire_policy?: Readonly<Record<string, unknown>>; readonly signal?: AbortSignal } = {}): Promise<Readonly<Record<string, unknown>>> {
+export async function projectResponse(input: OperationExecutorInput, contract: LoadedOperationContract, response: LifecycleResponse, enums: ReadonlyMap<number, RequestEnum>, policy: ResponsePolicy, options: { readonly status?: number; readonly collection_complete?: boolean; readonly scanned_items?: number; readonly wire_policy?: Readonly<Record<string, unknown>>; readonly signal?: AbortSignal } = {}): Promise<Readonly<Record<string, unknown>>> {
   const status = options.status ?? response.status;
   const variant = contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) throw new OperationExecutorError(refusals.response_contract_violation, { diagnostic: statusDiagnostic(status) });
@@ -122,7 +122,7 @@ export async function projectResponse(input: OperationExecutorInput, contract: L
       truncated_paths: result.truncated,
       projection_outcome: result.outcome,
       ...("credentialMaterialWithheld" in result ? { credential_material_withheld: result.credentialMaterialWithheld } : {}),
-      ...("match" in result && result.match ? matchFields(result.match) : {}),
+      ...("match" in result && result.match ? matchFields(result.match, options.scanned_items) : {}),
     });
     for (;;) {
       if (options.signal?.aborted) throw new OperationExecutorError(codes.operation_cancelled);
@@ -145,7 +145,7 @@ export async function projectResponse(input: OperationExecutorInput, contract: L
   let attempt = await project([]);
   for (let count = 1; tooLarge(attempt) && count <= largest.length; count += 1) attempt = await project(largest.slice(0, count));
   if (tooLarge(attempt) && largest.length > 0) attempt = await project(largest, false);
-  if (tooLarge(attempt)) return { data: null, ...(largest.length ? { headers_left_out: largest } : {}), truncated: true, truncated_paths: [], projection_outcome: projection.omitted_outcome, ...(verified ? matchFields(verified) : {}) };
+  if (tooLarge(attempt)) return { data: null, ...(largest.length ? { headers_left_out: largest } : {}), truncated: true, truncated_paths: [], projection_outcome: projection.omitted_outcome, ...(verified ? matchFields(verified, options.scanned_items) : {}) };
   const { reply, result } = attempt;
   if (result.outcome === "refused") throw new OperationExecutorError(result.code, result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic });
   return reply(result);

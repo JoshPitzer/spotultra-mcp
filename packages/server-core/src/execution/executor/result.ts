@@ -182,7 +182,7 @@ async function responseDocument(parts: ExecutorParts, plan: SendPlan, result: Li
   if (file !== undefined && body === undefined) return { document: { download: file }, truncated: false };
   const wirePolicy = plan.operation.entry.wire_policy;
   const response = await projectResponse(parts.input, target.contract, { ...result.response, body: aside ?? body }, target.enums, plan.policy, {
-    status: target.status, ...(signal ? { signal } : {}),
+    status: target.status, ...(plan.pageSearch ? { scanned_items: plan.pageSearch.scanned } : {}), ...(signal ? { signal } : {}),
     ...(result.pages_fetched === undefined ? {} : { collection_complete: result.complete }),
     ...(wirePolicy ? { wire_policy: wirePolicy } : {}),
   });

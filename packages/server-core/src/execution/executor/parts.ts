@@ -1,3 +1,4 @@
+import type { PageSearch } from "../../lifecycle/index.js";
 import type { OperationExecutorInput } from "../../ports/index.js";
 import type { AppliedPrecondition } from "../lifecycle.js";
 import { executorConfig } from "./config.js";
@@ -24,6 +25,7 @@ export interface SendPlan {
   readonly policy: ResponsePolicy;
   readonly linked: Readonly<Record<string, string>>;
   readonly precondition?: AppliedPrecondition;
+  readonly pageSearch?: PageSearch;
 }
 
 export function requestRecord(request: unknown): Record<string, unknown> {

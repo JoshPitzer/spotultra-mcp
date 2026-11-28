@@ -1,9 +1,10 @@
 import { catalogConfig } from "../../catalog/config.js";
-import type { LifecycleRequest, LifecycleResult, ReconciliationTracking } from "../../lifecycle/index.js";
+import type { LifecycleRequest, LifecycleResponse, LifecycleResult, ReconciliationTracking } from "../../lifecycle/index.js";
 import type { DownloadedFile, InvocationContext } from "../../ports/index.js";
 import { OperationExecutorError } from "../errors.js";
 import { contractStatus, operationLifecycle, preconditionRequest } from "../lifecycle.js";
 import { isBinaryResponse, isFinalResponse } from "../projection.js";
+import { pagedSearch } from "../paged-search.js";
 import { executionLane } from "../identity.js";
 import type { ComposedTicket } from "../state.js";
 import { createOperationTransport, type TransportObservation } from "../transport.js";
@@ -24,7 +25,7 @@ async function report(parts: ExecutorParts, plan: SendPlan, status: number, resu
   let stored: StoredResponse | undefined;
   try {
     stored = await store(parts, plan, result, signal, pages);
-    return await describeStored(parts, result, stored, await finish(parts, plan, status, result, context, signal, stored), context);
+    return await describeStored(parts, result, stored, await finish(parts, plan, status, result, context, signal, stored), context, plan.pageSearch?.received);
   } catch (error) {
     followedWrite(observation, accepted);
     if (!observation.successful_write_response || !(error instanceof OperationExecutorError)) throw error;
@@ -42,8 +43,14 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
   const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
   const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
   const pager = createPager(parts, ticket, signal);
-  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer: wait === false, follow: wait === true, page: pager.page, ...(ticket.policy.match === undefined ? {} : { whole_pages: true }), ...(signal ? { signal } : {}) });
-  const plan: SendPlan = precondition === undefined ? ticket : { ...ticket, precondition };
+  const pageSearch = pagedSearch(operation, contractStatus(operation, response.status), ticket.policy.match, parts.input.limits.projection, signal);
+  const page = async (current: LifecycleResponse, number: number) => {
+    const parsed = await pager.page(current, number);
+    if (current.body instanceof ReadableStream && observation.downloads.at(-1) === current.body) observation.downloads.pop();
+    return parsed;
+  };
+  const result = await operationLifecycle(parts.input, parts.resolver, operation, prepared, response, values, dispatch, { defer: wait === false, follow: wait === true, page, ...(pageSearch ? { search: pageSearch } : {}), ...(signal ? { signal } : {}) });
+  const plan: SendPlan = { ...ticket, ...(precondition ? { precondition } : {}), ...(pageSearch ? { pageSearch } : {}) };
   return report(parts, plan, contractStatus(operation, response.status), result, context, observation, false, signal, pager.files);
 }
 

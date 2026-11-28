@@ -33,54 +33,79 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
   let failure: FailedRequest | undefined;
   const aggregate = (): Record<string, unknown> => {
     const value = JSON.parse(JSON.stringify(metadata)) as Record<string, unknown>;
-    if (!setPath(value, declaration.collectionPath, items)) throw new LifecycleError(errors.invalid_collection_path);
+    if (!setPath(value, declaration.collectionPath, input.search?.matches ?? items)) throw new LifecycleError(errors.invalid_collection_path);
     return value;
   };
-  pagination: for (;;) {
-    active(input.signal);
-    if (pages > 1 && response.status !== input.variant.status) {
-      pages -= 1;
-      stopReason = stopReasons.page_refused;
-      failure = { response };
-      break;
-    }
-    if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
-    if (pages === 1) metadata = pageMetadata(response.body, declaration);
-    const collection = readPath(response.body, declaration.collectionPath);
-    if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
-    for (const item of collection.present ? collection.value as readonly unknown[] : []) {
-      if (input.whole_pages !== true && input.limits.max_items !== undefined && items.length >= input.limits.max_items) {
-        const remaining = continuationControls(response.body, declaration, input.limits);
-        finished = remaining.uri === null && remaining.token === null;
-        stopReason = stopReasons.max_items;
-        break pagination;
-      }
-      items.push(item);
-      if (bytes(aggregate()) > input.limits.max_response_bytes) {
-        items.pop();
-        stopReason = stopReasons.aggregate_limit;
-        break pagination;
-      }
-    }
-    const controls = continuationControls(response.body, declaration, input.limits);
-    if (controls.uri === null && controls.token === null) { complete = true; break; }
-    if (input.limits.max_items !== undefined && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
-    if (input.limits.max_pages !== undefined && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }
+  const continuation = (controls: ReturnType<typeof continuationControls>) => {
     const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits);
     if (request === null) throw new LifecycleError(errors.invalid_pagination_continuation);
     const identity = JSON.stringify([request.url, request.body ?? null]);
     if (seen.has(identity)) throw new LifecycleError(errors.repeated_pagination_continuation);
     seen.add(identity);
-    active(input.signal);
-    requests += 1;
-    try { response = await settle(await input.dispatch(request, input.signal, { final }), pages + 1); }
-    catch (error) {
-      if (input.signal?.aborted) throw error;
-      stopReason = stopReasons.page_unavailable;
-      failure = failureCode(error);
-      break;
+    return request;
+  };
+  if (input.search) seen.add(JSON.stringify([input.request.url, input.request.body ?? null]));
+  try {
+    pagination: for (;;) {
+      active(input.signal);
+      if (pages > 1 && response.status !== input.variant.status) {
+        pages -= 1;
+        stopReason = stopReasons.page_refused;
+        failure = { response };
+        break;
+      }
+      if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
+      if (pages === 1) metadata = pageMetadata(response.body, declaration);
+      const collection = readPath(response.body, declaration.collectionPath);
+      if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
+      const records = collection.present ? collection.value as readonly unknown[] : [];
+      const searchControls = input.search ? continuationControls(response.body, declaration, input.limits) : undefined;
+      const searchNext = searchControls && (searchControls.uri !== null || searchControls.token !== null) ? continuation(searchControls) : undefined;
+      if (input.search) {
+        const reason = await input.search.visit(records);
+        if (reason !== undefined) {
+          stopReason = reason;
+          finished = true;
+          complete = searchNext === undefined;
+          break;
+        }
+      } else {
+        for (const item of records) {
+          if (!input.whole_pages && input.limits.max_items !== undefined && items.length >= input.limits.max_items) {
+            const remaining = continuationControls(response.body, declaration, input.limits);
+            finished = remaining.uri === null && remaining.token === null;
+            stopReason = stopReasons.max_items;
+            break pagination;
+          }
+          items.push(item);
+          if (bytes(aggregate()) > input.limits.max_response_bytes) {
+            items.pop();
+            stopReason = stopReasons.aggregate_limit;
+            break pagination;
+          }
+        }
+      }
+      const controls = searchControls ?? continuationControls(response.body, declaration, input.limits);
+      if (controls.uri === null && controls.token === null) { complete = true; break; }
+      if (!input.search && input.limits.max_items !== undefined && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
+      if (!input.search && input.limits.max_pages !== undefined && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }
+      const request = searchNext ?? continuation(controls);
+      active(input.signal);
+      requests += 1;
+      try { response = await settle(await input.dispatch(request, input.signal, { final }), pages + 1); }
+      catch (error) {
+        if (input.signal?.aborted) throw error;
+        stopReason = stopReasons.page_unavailable;
+        failure = failureCode(error);
+        break;
+      }
+      pages += 1;
     }
-    pages += 1;
+  } catch (error) {
+    const failed = failureCode(error);
+    if (!input.search || input.signal?.aborted || failed.code === undefined || pages === 1 && !(error instanceof LifecycleError)) throw error;
+    failure = failed;
+    stopReason = stopReasons.page_unavailable;
   }
   const aggregated: LifecycleResponse = { ...input.response, body: aggregate() };
   return {

@@ -31,7 +31,7 @@ function projectedItems(response: unknown, collection: ResponseCollection): numb
   return isObject(response) ? itemsOf(response.data, collection)?.length : undefined;
 }
 
-export async function describeStored(parts: ExecutorParts, result: LifecycleResult, stored: StoredResponse, document: Document, context: InvocationContext): Promise<Document> {
+export async function describeStored(parts: ExecutorParts, result: LifecycleResult, stored: StoredResponse, document: Document, context: InvocationContext, received?: number): Promise<Document> {
   const target = stored.target;
   const files = stored.file === undefined ? stored.pages ?? [] : [stored.file];
   if (target === undefined || files.length === 0 || stored.body === undefined) return document;
@@ -43,9 +43,17 @@ export async function describeStored(parts: ExecutorParts, result: LifecycleResu
   }, context);
   const variant = target.contract.responseVariants.find((candidate) => candidate.status === target.status);
   const collection = variant === undefined ? undefined : responseCollection(variant);
+  const returned = collection === undefined ? undefined : projectedItems(document.response, collection);
+  if (received !== undefined) {
+    const reply = { ...document, result: handle, ...(returned === undefined ? {} : { items: { total: received, returned } }) };
+    if (isObject(document.download) && Array.isArray(document.download.files) && Buffer.byteLength(JSON.stringify(reply)) > parts.input.limits.result_max_bytes) {
+      const { files: names, ...folder } = document.download;
+      return { ...reply, download: { ...folder, file_count: names.length } };
+    }
+    return reply;
+  }
   const ticket = variant === undefined || collection === undefined ? undefined : parts.results.read(handle, context);
   const total = ticket === undefined || variant === undefined || collection === undefined ? undefined : itemsOf(await storedBody(parts, ticket, collection, continuationOf(variant)), collection)?.length;
-  const returned = collection === undefined ? undefined : projectedItems(document.response, collection);
   if (total === undefined || returned === undefined) return { ...document, result: handle };
   const more = returned < total ? { next_step: results.more.replace(results.placeholders.returned, String(returned)).replace(results.placeholders.total, String(total)) } : {};
   return { ...document, result: handle, items: { total, returned }, ...more };
