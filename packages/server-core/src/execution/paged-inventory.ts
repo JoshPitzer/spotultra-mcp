@@ -1,10 +1,11 @@
-import type { LifecycleLimits, LifecycleResponse } from "../lifecycle/index.js";
+import type { CollectionVisitor } from "./saved-json.js";
+import type { LifecycleLimits } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import { responsesConfig } from "../responses/config.js";
 import { validateResponseDiscriminators } from "../responses/discriminators.js";
 import { shapeDiagnostic } from "../responses/primitives.js";
 import { RESPONSE_PREFIX } from "../shared/addresses.js";
-import { itemsOf, responseCollection, withItems } from "./collection.js";
+import { itemsOf, responseCollection, withItems, type ResponseCollection } from "./collection.js";
 import { OperationExecutorError } from "./errors.js";
 import type { ResponsePolicy } from "./projection.js";
 import type { ResolvedOperation } from "./resolve.js";
@@ -12,7 +13,8 @@ import type { ResolvedOperation } from "./resolve.js";
 export interface PagedInventory {
   readonly received: number;
   readonly status: number;
-  preview(response: LifecycleResponse): LifecycleResponse;
+  readonly collection: ResponseCollection;
+  preview(read: (visit: CollectionVisitor) => Promise<unknown>): Promise<unknown>;
 }
 
 export function pagedInventory(operation: ResolvedOperation, status: number, policy: ResponsePolicy, lifecycle: LifecycleLimits, limits: ProjectionLimits): PagedInventory | undefined {
@@ -23,23 +25,28 @@ export function pagedInventory(operation: ResolvedOperation, status: number, pol
   const nullable = new Set((variant.nullableContainers ?? []).map((path) => RESPONSE_PREFIX + path));
   let received = 0;
   return {
-    status, get received() { return received; },
-    preview(response) {
-      const records = itemsOf(response.body, collection);
-      if (!records) return response;
-      if (variant.root && variant.discriminators?.length) {
-        try {
-          for (let start = 0; start < records.length; start += limits.workUnits) {
-            const chunk = withItems(response.body, collection.members, records.slice(start, start + limits.workUnits));
-            validateResponseDiscriminators(chunk, variant.root, variant.discriminators, operation.enums, nullable, limits);
+    status, collection, get received() { return received; },
+    async preview(read) {
+      const preview: unknown[] = [];
+      let count = 0;
+      const body = await read((metadata, records) => {
+        if (variant.root && variant.discriminators?.length) {
+          try {
+            for (let start = 0; start < records.length; start += limits.workUnits) {
+              const chunk = withItems(metadata, collection.members, records.slice(start, start + limits.workUnits));
+              validateResponseDiscriminators(chunk, variant.root, variant.discriminators, operation.enums, nullable, limits);
+            }
+          } catch (error) {
+            throw new OperationExecutorError(responsesConfig.codes.refusals.response_contract_violation, { diagnostic: shapeDiagnostic(error, metadata) });
           }
-        } catch (error) {
-          throw new OperationExecutorError(responsesConfig.codes.refusals.response_contract_violation, { diagnostic: shapeDiagnostic(error, response.body) });
         }
-      }
-      const remaining = Math.max(0, policy.maxItems + 1 - received);
-      received += records.length;
-      return { ...response, body: withItems(response.body, collection.members, records.slice(0, remaining)) };
+        const remaining = Math.max(0, policy.maxItems + 1 - received - preview.length);
+        for (let i = 0; i < Math.min(remaining, records.length); i++) preview.push(records[i]);
+        count += records.length;
+      });
+      if (!itemsOf(body, collection)) return body;
+      received += count;
+      return withItems(body, collection.members, preview);
     },
   };
 }

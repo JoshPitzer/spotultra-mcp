@@ -106,7 +106,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal));
   },
   async operation_result(runtime, request, signal) {
-    return executorReply(await runtime.executor.read(request, await runtime.invocation(signal)));
+    return executorReply(await runtime.executor.read(request, await runtime.invocation(signal), signal));
   },
   async operation_call(runtime, request, signal) {
     const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;

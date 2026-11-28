@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import { mkdir, open, readFile, rename, unlink, type FileHandle } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { DownloadedFile, DownloadRequest, OperationDownloadWriter } from "../ports/index.js";
@@ -91,5 +91,9 @@ export function createDownloadWriter(root: string): OperationDownloadWriter {
       return fail();
     }
   }
-  return Object.freeze({ write, read: (file: DownloadedFile) => readFile(file.path) });
+  return Object.freeze({
+    write,
+    read: (file: DownloadedFile) => readFile(file.path),
+    chunks: (file: DownloadedFile, signal?: AbortSignal) => createReadStream(file.path, { signal }),
+  });
 }

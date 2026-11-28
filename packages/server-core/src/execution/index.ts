@@ -29,7 +29,7 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
     resolvedForm: (request) => form(parts, request),
     compose: (request, context, signal) => compose(parts, request, context, signal),
     send: (request, context, signal) => send(parts, request, context, signal),
-    read: (request, context) => read(parts, request, context),
+    read: (request, context, signal) => read(parts, request, context, signal),
     async close() {
       parts.digests.close();
       parts.resumes.close();

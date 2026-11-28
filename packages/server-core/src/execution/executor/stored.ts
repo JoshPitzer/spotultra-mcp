@@ -16,7 +16,7 @@ import type { ResolvedOperation } from "../resolve.js";
 import type { StoredTicket } from "../state.js";
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
-import { inline, type StoredResponse } from "./result.js";
+import { inline, scanCollection, type StoredResponse } from "./result.js";
 
 const codes = executorConfig.codes;
 const refusals = responsesConfig.codes.refusals;
@@ -77,14 +77,21 @@ async function storedBody(parts: ExecutorParts, ticket: StoredTicket, collection
 
 async function storedSelection(
   parts: ExecutorParts, ticket: StoredTicket, collection: ResponseCollection | undefined, continuation: readonly string[],
-  conditions: readonly ItemCondition[], search: string | undefined, searchable: readonly string[], offset: number, limit: number,
+  conditions: readonly ItemCondition[], search: string | undefined, searchable: readonly string[], offset: number, limit: number, signal?: AbortSignal,
 ): Promise<{ body: unknown; total?: number; matched?: number }> {
   const selected: unknown[] = [];
   let metadata: unknown;
   let total = 0;
   let matched = 0;
   for (const [index, file] of ticket.files.entries()) {
-    const body = await inline(parts, file);
+    const body = collection === undefined ? await inline(parts, file, signal) : await scanCollection(parts, file, collection, (_body, items) => {
+      const hits = conditions.length || search !== undefined ? matchingItems(items, collection, conditions, search, searchable) : items;
+      total += items.length;
+      const start = Math.max(0, offset - matched);
+      const end = Math.min(hits.length, start + limit - selected.length);
+      for (let i = start; i < end; i++) selected.push(hits[i]);
+      matched += hits.length;
+    }, signal);
     if (body === undefined) throw new OperationExecutorError(codes.api_response_invalid);
     const records = collection === undefined ? undefined : itemsOf(body, collection);
     if (collection === undefined || records === undefined && !(ticket.paged && isObject(body))) {
@@ -95,13 +102,6 @@ async function storedSelection(
       const first = ticket.paged && isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !continuation.includes(name))) : body;
       metadata = withItems(first, collection.members, selected);
     }
-    const items = records ?? [];
-    const hits = conditions.length || search !== undefined ? matchingItems(items, collection, conditions, search, searchable) : items;
-    total += items.length;
-    const start = Math.max(0, offset - matched);
-    const end = Math.min(hits.length, start + limit - selected.length);
-    for (let i = start; i < end; i++) selected.push(hits[i]);
-    matched += hits.length;
   }
   return { body: metadata, total, matched };
 }
@@ -162,7 +162,7 @@ export async function referencedValues(parts: ExecutorParts, given: unknown, sup
   return values;
 }
 
-export function read(parts: ExecutorParts, request: unknown, context: InvocationContext): Promise<CapabilityExecution> {
+export function read(parts: ExecutorParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
   return run(parts, request, async () => {
     const input = requestRecord(request);
     const { ticket, operation, variant } = await saved(parts, input[args.result], context);
@@ -174,9 +174,9 @@ export function read(parts: ExecutorParts, request: unknown, context: Invocation
     const collection = responseCollection(variant);
     const searchable = collection === undefined ? [] : searchablePaths(variant, collection);
     const conditions = conditionsOf(input, searchable);
-    const selection = await storedSelection(parts, ticket, collection, continuationOf(variant), conditions, search, searchable, offset, policy.maxItems);
+    const selection = await storedSelection(parts, ticket, collection, continuationOf(variant), conditions, search, searchable, offset, policy.maxItems, signal);
     const wirePolicy = operation.entry.wire_policy;
-    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: selection.body }, operation.enums, policy, { status: ticket.status, ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
+    const response = await projectResponse(parts.input, operation.contract, { status: ticket.status, headers: ticket.headers, body: selection.body }, operation.enums, policy, { status: ticket.status, ...(signal ? { signal } : {}), ...(wirePolicy ? { wire_policy: wirePolicy } : {}) });
     const returned = collection === undefined ? undefined : projectedItems(response, collection);
     const { total, matched } = selection;
     const counted = total === undefined || matched === undefined || returned === undefined ? {} : {

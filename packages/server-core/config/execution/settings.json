@@ -73,7 +73,6 @@
   "limits": {
     "enum_max_bytes": 16384,
     "value_directory_max_bytes": 65536,
-    "response_max_bytes": 67108864,
     "result_max_bytes": 262144,
     "ticket_ttl_ms": 900000,
     "result_ttl_ms": 3600000,

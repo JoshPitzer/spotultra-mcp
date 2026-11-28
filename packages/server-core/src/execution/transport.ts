@@ -105,9 +105,9 @@ function download(response: Response, headers: Readonly<Record<string, string>>,
   return { status: response.status, headers, body, media_type: mediaType };
 }
 
-async function readBody(response: Response, maximum: number, deadline: AbortSignal): Promise<Buffer> {
+async function readBody(response: Response, maximum: number | undefined, deadline: AbortSignal): Promise<Buffer> {
   const lengthText = response.headers.get(http.headers.content_length);
-  if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)) || Number(lengthText) > maximum)) {
+  if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)) || maximum !== undefined && Number(lengthText) > maximum)) {
     await response.body?.cancel().catch(() => undefined);
     throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
   }
@@ -121,7 +121,7 @@ async function readBody(response: Response, maximum: number, deadline: AbortSign
         const chunk = await reader.read();
         if (chunk.done) break;
         length += chunk.value.byteLength;
-        if (length > maximum) throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
+        if (maximum !== undefined && length > maximum) throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
         chunks.push(chunk.value);
       }
     } catch (error) {

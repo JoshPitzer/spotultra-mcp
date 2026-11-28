@@ -10,6 +10,9 @@ import { executorConfig } from "./config.js";
 import { dispositionFilename } from "../disposition.js";
 import { watchBody } from "../download.js";
 import { active, OperationExecutorError } from "../errors.js";
+import { itemsOf, type ResponseCollection } from "../collection.js";
+import { executionConfig } from "../config.js";
+import { savedJson, scanSavedJson, type CollectionVisitor } from "../saved-json.js";
 import type { PagedInventory } from "../paged-inventory.js";
 import { contractStatus } from "../lifecycle.js";
 import { declaresNoBody, isBinaryResponse, projectResponse } from "../projection.js";
@@ -63,17 +66,42 @@ function save(parts: ExecutorParts, plan: SendPlan, target: ResponseTarget, resp
   return write(parts, plan, response, filenames, undefined, signal);
 }
 
-export async function inline(parts: ExecutorParts, file: DownloadedFile): Promise<unknown> {
-  const rule = textFiles.find((candidate) => file.media_type.includes(candidate.marker));
-  if (!rule || file.bytes > parts.input.limits.response_max_bytes) return undefined;
-  try {
-    const text = new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(await parts.input.downloads.read(file));
-    return rule.raw ? text : JSON.parse(text);
-  } catch { return undefined; }
+function streamingJson(file: DownloadedFile): boolean {
+  return file.bytes > executionConfig.downloads.stream_json_after_bytes && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker));
 }
 
-function readableText(parts: ExecutorParts, file: DownloadedFile): boolean {
-  return textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker)) && file.bytes <= parts.input.limits.response_max_bytes;
+function checkExplicitLimit(parts: ExecutorParts, file: DownloadedFile): void {
+  const limit = parts.input.limits.response_max_bytes;
+  if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(executionConfig.codes.api_response_too_large, { download: file });
+}
+
+export async function inline(parts: ExecutorParts, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
+  const rule = textFiles.find((candidate) => file.media_type.includes(candidate.marker));
+  if (!rule) return undefined;
+  active(signal);
+  checkExplicitLimit(parts, file);
+  try {
+    if (streamingJson(file)) return await savedJson(parts.input.downloads, file, signal);
+    const data = await parts.input.downloads.read(file);
+    active(signal);
+    const text = new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(data);
+    return rule.raw ? text : JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TypeError && "code" in error && error.code === executionConfig.downloads.invalid_encoding_code) return undefined;
+    throw error;
+  }
+}
+
+export async function scanCollection(parts: ExecutorParts, file: DownloadedFile, collection: ResponseCollection, visit: CollectionVisitor, signal?: AbortSignal): Promise<unknown> {
+  checkExplicitLimit(parts, file);
+  if (streamingJson(file)) {
+    try { return await scanSavedJson(parts.input.downloads, file, collection, visit, signal); }
+    catch (error) { if (error instanceof SyntaxError) return undefined; throw error; }
+  }
+  const body = await inline(parts, file, signal);
+  const records = itemsOf(body, collection);
+  if (records) visit(body, records);
+  return body;
 }
 
 function unreadableBody(response: LifecycleResponse, file: DownloadedFile): OperationExecutorError {
@@ -94,12 +122,12 @@ export function createPager(parts: ExecutorParts, plan: SendPlan, signal?: Abort
     const stream = response.body instanceof ReadableStream ? response.body : inventory?.status === response.status ? held(response) : undefined;
     if (!stream) return response;
     const file = await write(parts, plan, { ...response, body: stream }, [pageFilename.replace(pagePlaceholder, String(number))], folder, signal);
-    const body = await inline(parts, file);
+    const body = inventory?.status === response.status
+      ? await inventory.preview((visit) => scanCollection(parts, file, inventory.collection, visit, signal))
+      : await inline(parts, file, signal);
     if (body === undefined) throw unreadableBody(response, file);
-    const parsed = { ...response, body };
-    const page = inventory?.status === response.status ? inventory.preview(parsed) : parsed;
     files.push(file);
-    return page;
+    return { ...response, body };
   }
   return { files, page };
 }
@@ -151,7 +179,7 @@ async function setAside(parts: ExecutorParts, plan: SendPlan, target: ResponseTa
   const body = response.body instanceof ReadableStream ? await received(response, response.body, signal) : held(response);
   if (body === undefined) return { target, pages, body: null };
   const file = await save(parts, plan, target, { ...response, body }, signal);
-  return { target, pages, set_aside: file, body: await inline(parts, file) };
+  return { target, pages, set_aside: file, body: await inline(parts, file, signal) };
 }
 
 export async function store(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult, signal?: AbortSignal, pages: readonly DownloadedFile[] = []): Promise<StoredResponse> {
@@ -162,8 +190,8 @@ export async function store(parts: ExecutorParts, plan: SendPlan, result: Lifecy
   if (!binary && !(result.response.body instanceof ReadableStream)) return { target, pages, body: result.response.body };
   const file = await save(parts, plan, target, result.response, signal);
   if (binary) return { target, file, body: undefined };
-  const body = await inline(parts, file);
-  if (body === undefined && readableText(parts, file)) throw unreadableBody(result.response, file);
+  const body = await inline(parts, file, signal);
+  if (body === undefined && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker))) throw unreadableBody(result.response, file);
   return { target, file, body };
 }
 
