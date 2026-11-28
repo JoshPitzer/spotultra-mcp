@@ -1,7 +1,7 @@
 import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/index.js";
 import { RunStop } from "./run-errors.js";
-import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { executionConfig, runningDigest, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, RunState, PendingWrite, ReviewedStage, ReviewedWrite, RunItem } from "./types.js";
@@ -41,6 +41,7 @@ export class RunReview {
 
   private recordTargetProof(item: RunItem): string {
     return digestHex(canonicalJson([
+      ...(targetScope(item) ?? []),
       item.name, item.identity ?? null, item.outer?.identity ?? null, this.recordOriginProof(item.outer?.record),
       item.batch?.identities ?? [], (item.batch?.records ?? [item.record]).map((record) => this.recordOriginProof(record)),
       item.withheld ?? null,
@@ -73,10 +74,22 @@ export class RunReview {
     const evidence = runningDigest();
     const targetItems = new Map<number, RunItem>();
     let offset = 0;
+    const starts = new Map<string, number>();
+    let total = 0;
+    for (const set of this.run.plan.sets ?? []) {
+      starts.set(set.ref, total);
+      total += this.run.selections.get(set.ref)?.records.length ?? 0;
+    }
+    let previous: string | undefined;
     for (const item of items) {
       evidence.update(Buffer.from(this.recordTargetProof(item)));
-      if (item.batch === undefined) targetItems.set(item.index, item);
-      else for (const index of item.batch.indices ?? item.batch.records.map((_, at) => offset + at)) targetItems.set(index, item);
+      if (item.setRef !== previous) {
+        previous = item.setRef;
+        offset = 0;
+      }
+      const setStart = item.setRef === undefined ? 0 : starts.get(item.setRef)!;
+      if (item.batch === undefined) targetItems.set(setStart + offset, item);
+      else for (const index of item.batch.indices ?? item.batch.records.map((_, at) => offset + at)) targetItems.set(setStart + index, item);
       offset += item.batch?.records.length ?? 1;
     }
     for (const entry of this.run.withheld) evidence.update(Buffer.from(canonicalJson(entry)));

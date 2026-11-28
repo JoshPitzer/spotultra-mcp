@@ -35,13 +35,25 @@ function copied(plan: Plan): JsonObject {
 }
 
 export function planView(plan: Plan): JsonObject {
+  const setView = (set: NonNullable<Plan["set"]>): JsonObject => {
+    const writes = plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write
+      && !plan.set?.once?.includes(step.key) && (!plan.sets || step.repeat === set.ref));
+    return {
+      ref: set.ref, ...(set.fills ? { fills_list: true } : { repeats_goal: true }),
+      ...(set.outer ? { read_for_each_record_of: set.outer } : {}),
+      ...(set.ancestors ? { ancestors: [...set.ancestors] } : {}),
+      ...(repeatsPerRecord(plan) ? { outside_the_call: planningConfig.texts.set_outside_the_call } : {}),
+      ...(set.once ? { once: [...set.once] } : {}),
+      ...(plan.runnable && writes ? { on_failure: planningConfig.texts.set_carry_on } : {}),
+    };
+  };
   const optional = new Set(plan.optional.map((entry) => entry.ref));
   return {
     plan_sha256: plan.plan_sha256,
     runnable: plan.runnable,
     goal: plan.goal as unknown as JsonValue,
     ...secretInputsNotice(plan.secret_inputs, requestsConfig.secrets.reply.ref),
-    ...(plan.set === undefined ? {} : { set: { ref: plan.set.ref, ...(plan.set.fills ? { fills_list: true } : { repeats_goal: true }), ...(plan.set.outer === undefined ? {} : { read_for_each_record_of: plan.set.outer }), ...(repeatsPerRecord(plan) ? { outside_the_call: planningConfig.texts.set_outside_the_call } : {}), ...(plan.set.once === undefined ? {} : { once: [...plan.set.once] }), ...(plan.runnable && plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write && plan.set?.once?.includes(step.key) !== true) ? { on_failure: planningConfig.texts.set_carry_on } : {}) } }),
+    ...(plan.sets ? { sets: plan.sets.map((set) => ({ step: set.step, ...setView(set) })), ...(plan.set?.once ? { once: [...plan.set.once] } : {}) } : plan.set ? { set: setView(plan.set) } : {}),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     steps: plan.steps.map(stepView),
     inputs: plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => ({

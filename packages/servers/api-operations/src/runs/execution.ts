@@ -1,6 +1,6 @@
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { appliesToItem, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { limitNote } from "./codes.js";
 import { RunStop, Cancelled } from "./run-errors.js";
 import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement } from "@spotultra/server-core";
@@ -110,7 +110,8 @@ export class Execution {
   }
 
   private placeOf(item: RunItem, goal: PlanStep): Omit<ProgressLine, "event"> {
-    return { item: item.index, name: item.name, ...(item.identity === undefined ? {} : { identity: item.identity }), ...(item === this.run.once ? { once: true } : {}), step: goal.key };
+    const scope = targetScope(item);
+    return { item: item.index, name: item.name, ...(scope ? { scope } : {}), ...(item.identity === undefined ? {} : { identity: item.identity }), ...(item === this.run.once ? { once: true } : {}), step: goal.key };
   }
 
   private unsigned(outcome: InvocationOutcome): boolean {
@@ -188,7 +189,7 @@ export class Execution {
       const placed = (line: ProgressLine): RunItem | undefined => {
         if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
         const item = items.get(line.item);
-        return item !== undefined && item.name === line.name && canonicalJson(item.identity ?? null) === canonicalJson(line.identity ?? null) ? item : undefined;
+        return item !== undefined && canonicalJson(targetScope(item) ?? null) === canonicalJson(line.scope ?? null) && item.name === line.name && canonicalJson(item.identity ?? null) === canonicalJson(line.identity ?? null) ? item : undefined;
       };
       const lines = [...replayed.results.values(), ...replayed.unsettled];
       if (lines.some((line) => placed(line) === undefined)) throw new RunStop(limits.records_changed_reason, texts.records_changed);
@@ -232,9 +233,12 @@ export class Execution {
   }
 
   private async resolve(): Promise<void> {
-    const inner = this.plan.set?.outer === undefined ? undefined : this.plan.set.ref;
+    const nested = new Set<string>();
+    for (const set of this.plan.sets ?? (this.plan.set ? [this.plan.set] : [])) {
+      if (set.outer) for (const ref of [...(set.ancestors ?? [set.outer]).slice(1), set.ref]) nested.add(ref);
+    }
     for (const step of this.plan.steps) {
-      if (step.role === roles.goal || step.key === inner || this.run.selections.has(step.key) || this.waited(step).length) continue;
+      if (step.role === roles.goal || nested.has(step.key) || this.run.selections.has(step.key) || this.waited(step).length) continue;
       try { await this.resolveStep(step); }
       catch (error) {
         if (!(error instanceof Waiting)) throw error;
@@ -549,8 +553,10 @@ export class Execution {
       case bindings.set: {
         if (item === undefined) return undefined;
         if (binding.files !== undefined) return typeof item.identity === "string" ? new FileReference(item.identity) : undefined;
-        if (binding.step === this.plan.set?.outer) return item.outer?.identity;
-        return this.plan.set?.fills ? item.batch?.identities : item.identity;
+        const parent = this.ancestor(item, binding.step);
+        if (parent) return parent.identity;
+        if (item.setRef !== undefined && binding.step !== item.setRef) return undefined;
+        return item.batch_for === binding.step ? item.batch?.identities : item.identity;
       }
       case bindings.same_as: {
         const target = this.input(binding.ref);
@@ -564,13 +570,18 @@ export class Execution {
       case bindings.from_record: {
         if (this.fileSet() !== undefined && binding.set === this.plan.set?.ref) return isObject(item?.record) ? item.record[binding.member] as Resolved : undefined;
         const set = planStep(this.run, binding.set);
-        const record = binding.set === this.plan.set?.outer ? item?.outer?.record : item?.record;
+        const record = this.ancestor(item, binding.set)?.record ?? item?.record;
         return record === undefined || set?.source === undefined ? undefined : this.bound(record, set.source[KEYS.records], binding.member, input.ref);
       }
       case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item), item);
       case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
       default: return undefined;
     }
+  }
+
+  private ancestor(item: RunItem | undefined, ref: string): OuterRecord | undefined {
+    for (let owner = item?.outer; owner; owner = owner.outer) if (owner.ref === ref) return owner;
+    return undefined;
   }
 
   private anchorRecords(anchorRef: string, item?: RunItem): { readonly records: readonly unknown[]; readonly many: boolean } | undefined {
@@ -580,8 +591,12 @@ export class Execution {
     if (binding.kind === bindings.same_as) return this.anchorRecords(binding.ref, item);
     if (binding.kind === bindings.select) return { records: binding.token === undefined ? this.run.selections.get(binding.step)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.sourceOperation(anchor!)).record], many: false };
     if (binding.kind === bindings.each) return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : this.run.selections.get(anchorRef)?.records ?? [], many: true };
-    if (binding.kind === bindings.set && item !== undefined && binding.step === this.plan.set?.outer) return { records: item.outer === undefined ? [] : [item.outer.record], many: false };
-    if (binding.kind === bindings.set && item !== undefined) return this.plan.set?.fills ? { records: item.batch?.records ?? [], many: true } : { records: item.record === undefined ? [] : [item.record], many: false };
+    if (binding.kind === bindings.set && item !== undefined) {
+      const owner = this.ancestor(item, binding.step);
+      if (owner) return { records: [owner.record], many: false };
+      if (item.setRef !== undefined && binding.step !== item.setRef) return undefined;
+      return item.batch_for === binding.step ? { records: item.batch?.records ?? [], many: true } : { records: item.record === undefined ? [] : [item.record], many: false };
+    }
     return undefined;
   }
 
@@ -1001,7 +1016,8 @@ export class Execution {
       const lacking = this.unreturned(read, source[KEYS.records], where.filter((condition) => condition.compare !== compareModes.child_list && !absentOnly(condition)).map((condition) => condition.member));
       if (lacking.length) throw this.notReturned(source[KEYS.collection], source[KEYS.records], lacking, read.records.length, (callerScoped ? texts.caller_scope : "") + kinSummary(read) + left);
       const none = interleave(texts.empty_set, [source[KEYS.collection]]) + (callerScoped ? texts.caller_scope : "") + kinSummary(read) + (undecided.length ? interleave(texts.undecided, [String(undecided.length)]) : "") + left + seen;
-      if (this.goals().some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, none);
+      const scope = this.plan.sets?.find((set) => set.ref === step.key || set.outer === step.key || set.ancestors?.includes(step.key));
+      if (this.goals().some((goal) => goal.effect === effects.write && (!scope || goal.repeat === scope.ref))) throw new RunStop(stops.empty_set, none);
       this.run.notes.push(none);
       return { records, identities: [], names: [], read, ...(undecided.length ? { undecided } : {}) };
     }
@@ -1042,6 +1058,8 @@ export class Execution {
     const outerSource = planStep(this.run, outer)?.source;
     const selected = this.run.selections.get(outer);
     if (step === undefined || source === undefined || outerSource === undefined || selected === undefined) return undefined;
+    const existing = this.run.selections.get(inner)?.owners;
+    if (existing) return existing;
     const progress: NestedSelectionProgress = this.run.nestedSelection ??= {
       cursor: 0, owners: [], reads: [], readFor: [], found: { records: [], where: [], undecided: [], excluded: [] },
     };
@@ -1050,7 +1068,9 @@ export class Execution {
       this.workBudget();
       const index = progress.cursor;
       const record = selected.records[index];
-      const owner: OuterRecord = { record, identity: selected.identities[index]!, name: selected.names[index] ?? "" };
+      const parent = selected.owners?.[index];
+      const name = selected.names[index] ?? "";
+      const owner: OuterRecord = { ref: outer, record, identity: selected.identities[index]!, name: parent ? interleave(texts.nested_item, [name, parent.name]) : name, ...(parent ? { outer: parent } : {}) };
       let read: ListRead;
       try { read = await this.lookup(step, source, { index, name: owner.name, outer: owner, steps: new Map() }); }
       catch (error) {
@@ -1076,7 +1096,7 @@ export class Execution {
       excluded.set(key, group);
     }
     const { excluded: _excluded, ...matched } = found;
-    this.run.selections.set(inner, this.selection(step, source, all, { ...matched, ...(excluded.size ? { excluded: [...excluded.values()] } : {}) }, source[KEYS.scope] === listScopes.caller || outerSource[KEYS.scope] === listScopes.caller));
+    this.run.selections.set(inner, { owners, ...this.selection(step, source, all, { ...matched, ...(excluded.size ? { excluded: [...excluded.values()] } : {}) }, source[KEYS.scope] === listScopes.caller || outerSource[KEYS.scope] === listScopes.caller) });
     delete this.run.nestedSelection;
     return owners;
   }
@@ -1278,7 +1298,7 @@ export class Execution {
         return;
       }
       if (files.approved.size) throw new RunStop(stops.compose_refused, executionConfig.files.messages.changed);
-      if (items.every((item) => goals.every((goal) => this.settled(this.held(item, goal.key))) || this.failedRecord(item))) {
+      if (items.every((item) => goals.every((goal) => !appliesToItem(goal, item) || this.settled(this.held(item, goal.key))) || this.failedRecord(item))) {
         this.finishWalk(goals, items, false);
         files.approved.clear();
         return;
@@ -1308,7 +1328,7 @@ export class Execution {
             if (await this.walkRange(goals, [item], once, stage) === undefined) return;
             if (stage.phase === phases.send) {
               this.assertStageConsumed(stage, item, goals, onceStage);
-              if (!onceStage && (this.failedRecord(item) || goals.every((goal) => this.settled(this.held(item, goal.key))))) {
+              if (!onceStage && (this.failedRecord(item) || goals.every((goal) => !appliesToItem(goal, item) || this.settled(this.held(item, goal.key))))) {
                 for (const result of item.steps.values()) {
                   delete result.body;
                   delete result.headers;
@@ -1327,7 +1347,7 @@ export class Execution {
             stage.onceDone = complete;
             continue;
           }
-        } else if (stage.phase === phases.send && items.some((item) => item.withheld === undefined && !this.failedRecord(item) && goals.some((goal) => !this.settled(this.held(item, goal.key))))) {
+        } else if (stage.phase === phases.send && items.some((item) => item.withheld === undefined && !this.failedRecord(item) && goals.some((goal) => appliesToItem(goal, item) && !this.settled(this.held(item, goal.key))))) {
           clearStage(stage);
           continue;
         }
@@ -1373,17 +1393,29 @@ export class Execution {
   private async buildItems(): Promise<RunItem[]> {
     const set = this.plan.set;
     if (set === undefined) return this.namedItems();
-    const owners = set.outer === undefined ? undefined : await this.nestedSelection(set.ref, set.outer);
+    const items: RunItem[] = [];
+    this.run.withheld = [];
+    for (const scope of this.plan.sets ?? [set]) {
+      const chain = [...(scope.ancestors ?? (scope.outer ? [scope.outer] : [])), scope.ref];
+      for (let i = 1; i < chain.length; i++) await this.nestedSelection(chain[i]!, chain[i - 1]!);
+      const members = this.itemsForSet(scope);
+      for (const item of members) items.push(this.plan.sets ? { ...item, setRef: scope.ref, index: items.length } : item);
+    }
+    return items;
+  }
+
+  private itemsForSet(set: NonNullable<Plan["set"]>): RunItem[] {
+    const owners = this.run.selections.get(set.ref)?.owners;
     const selection = this.run.selections.get(set.ref);
     const step = planStep(this.run, set.ref);
-    if (selection === undefined || step?.source === undefined) return [{ index: 0, name: "", steps: new Map() }];
-    const writers = this.goals().filter((goal) => goal.effect === effects.write && !runsOnce(this.run, goal.key));
+    if (selection === undefined || step?.source === undefined) throw new RunStop(stops.stalled, texts.not_sent);
+    const writers = this.goals().filter((goal) => goal.effect === effects.write && !runsOnce(this.run, goal.key) && (!this.plan.sets || goal.repeat === set.ref));
     const reasons = selection.records.map((record) => {
       const origin = recordOrigin(this.run, record);
       const refused = origin === undefined ? undefined : writers.find((goal) => !origin.writes.includes(goal.operation));
       return origin === undefined || refused === undefined ? undefined : { found_through: origin.operation, reason: interleave(texts.withheld, [origin.operation, refused.operation]) };
     });
-    this.run.withheld = reasons.flatMap((entry, index): Withheld[] => entry === undefined ? [] : [{ name: selection.names[index] ?? "", id: selection.identities[index] ?? null, ...entry }]);
+    this.run.withheld = this.run.withheld.concat(reasons.flatMap((entry, index): Withheld[] => entry === undefined ? [] : [{ name: selection.names[index] ?? "", id: selection.identities[index] ?? null, ...entry }]));
     if (!set.fills) {
       return selection.records.map((record, index) => {
         const owner = owners?.[index];
@@ -1471,12 +1503,13 @@ export class Execution {
     this.finishWalk(goals, items, stalled);
   }
 
-  private async walkRange(goals: readonly PlanStep[], items: readonly RunItem[], once: RunItem | undefined, stage?: ReviewedStage): Promise<boolean | undefined> {
+  private async walkRange(allGoals: readonly PlanStep[], items: readonly RunItem[], once: RunItem | undefined, stage?: ReviewedStage): Promise<boolean | undefined> {
     const pending: PendingWrite[] = [];
     let stalled = false;
     const records = this.run.recordRun !== undefined;
 
     for (const item of items) {
+      const goals = item.setRef ? allGoals.filter((step) => appliesToItem(step, item) || runsOnce(this.run, step.key)) : allGoals;
       let held = false;
       for (const [position, goal] of goals.entries()) {
         if (runsOnce(this.run, goal.key) !== (item === once)) continue;
@@ -1647,6 +1680,7 @@ export class Execution {
     }
     if (records && stage?.phase === phases.review) {
       const item = items[0]!;
+      const goals = allGoals.filter((step) => appliesToItem(step, item) || runsOnce(this.run, step.key));
       const rehearsals = goals.flatMap((goal) => {
         const write = runsOnce(this.run, goal.key) === (item === once) ? stage.approved.get(goal.key + refSeparator + String(item.index)) : undefined;
         return write === undefined ? [] : [write];
@@ -1654,8 +1688,8 @@ export class Execution {
       if (rehearsals.length) await this.rehearse(goals, items, rehearsals);
     }
     if (pending.length) {
-      this.ownSelections(goals, items);
-      await this.rehearse(goals, items, pending);
+      this.ownSelections(allGoals, items);
+      await this.rehearse(allGoals, items, pending);
       this.review.confirm(pending);
       return;
     }
@@ -1669,7 +1703,7 @@ export class Execution {
       this.run.stop = { reason: stops.in_kind_only, detail: interleave(texts.withheld_all, [String(this.run.withheld.length)]) };
       return;
     }
-    const done = active.every((item) => goals.every((goal) => this.settled(this.held(item, goal.key))));
+    const done = active.every((item) => goals.every((goal) => !appliesToItem(goal, item) || this.settled(this.held(item, goal.key))));
     const failed = active.filter((item) => this.failedRecord(item));
     if (!done && failed.length) {
       this.run.status = statuses.failed;
@@ -1677,7 +1711,7 @@ export class Execution {
       return;
     }
     this.run.status = done ? statuses.completed : statuses.stopped;
-    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(this.held(item, goal.key)?.outcome ?? "")) && !goals.every((goal) => this.settled(this.held(item, goal.key))));
+    const unfollowed = active.filter((item) => goals.some((goal) => ending.includes(this.held(item, goal.key)?.outcome ?? "")) && !goals.every((goal) => !appliesToItem(goal, item) || this.settled(this.held(item, goal.key))));
     if (!done && unfollowed.length) this.run.stop = { reason: stops.steps_after_accepted, detail: interleave(texts.steps_after_accepted, [String(unfollowed.length), String(active.length)]) };
     else if (!done && stalled) this.run.stop = { reason: stops.stalled, detail: texts.not_sent };
   }
@@ -1686,7 +1720,7 @@ export class Execution {
     for (const goal of goals) {
       const gathered = this.run.ownReads.get(goal.key);
       if (goal.own === undefined || gathered === undefined) continue;
-      const due = items.filter((item) => item.withheld === undefined && runsOnce(this.run, goal.key) === (item === this.run.once));
+      const due = items.filter((item) => appliesToItem(goal, item) && item.withheld === undefined && runsOnce(this.run, goal.key) === (item === this.run.once));
       const every = due.every((item) => gathered.has(item.index));
       const reads = [...gathered.values()];
       const kin = reads.flatMap((entry) => entry.read.in_kind ?? []);
@@ -1832,7 +1866,7 @@ export class Execution {
     if (stage?.phase === phases.send) {
       for (const goal of this.goals()) if (runsOnce(this.run, goal.key) === (item === this.run.once)) stage.approved.delete(goal.key + refSeparator + String(item.index));
     }
-    for (const later of this.goals()) if (!runsOnce(this.run, later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: outcomes.not_sent, note });
+    for (const later of this.goals()) if (appliesToItem(later, item) && !runsOnce(this.run, later.key) && !item.steps.has(later.key)) item.steps.set(later.key, { outcome: outcomes.not_sent, note });
   }
 
   private passed(result: StepResult | undefined): boolean {

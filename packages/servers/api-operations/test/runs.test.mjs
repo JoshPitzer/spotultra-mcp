@@ -2416,3 +2416,20 @@ test("an uncertain record attempt in a large set cannot replay", async () => {
   assert.deepEqual([another.status, another.stop.reason], ["stopped", "uncertain_earlier"]);
   assert.deepEqual(deletedReports(invoker), records.slice(0, boundary + 1).map(({ id }) => id));
 });
+
+test("an empty read selection does not block review of an independent write selection", async () => {
+  const { start, call, invoker } = setup({ ...deleteHandlers([]), ...namedHandlers([]) });
+  const goal = { operations: ["fabric/72", "power-bi/12"], need: { said: "Read every connection and delete every report in ABC" } };
+  const answers = {
+    "g1/path_parameters:connectionId": { from: "person", said: "every connection", set: "all" },
+    "g2/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"],
+    "g2/path_parameters:reportId": deleteAll["g1/path_parameters:reportId"],
+  };
+  const waiting = await start(goal, answers);
+  assert.equal(waiting.status, "needs_confirmation", JSON.stringify(waiting.stop));
+  assert.deepEqual(waiting.confirmation.sets.map((set) => set.count), [0, manyReports.length]);
+  assert.deepEqual(deletedReports(invoker), []);
+  const done = await call({ run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deletedReports(invoker), manyReports.map((report) => report.id));
+});

@@ -29,6 +29,7 @@ export interface ReadRecord {
 }
 
 export interface ProgressLine {
+  readonly scope?: readonly unknown[];
   readonly event: string;
   readonly item: number;
   readonly name: string;

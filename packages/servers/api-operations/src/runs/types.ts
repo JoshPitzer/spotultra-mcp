@@ -83,6 +83,7 @@ export interface OutsideList {
 }
 
 export interface Selection {
+  readonly owners?: readonly OuterRecord[];
   readonly records: readonly unknown[];
   readonly identities: readonly JsonValue[];
   readonly names: readonly string[];
@@ -184,12 +185,15 @@ export interface Chosen {
 }
 
 export interface OuterRecord {
+  readonly ref: string;
+  readonly outer?: OuterRecord;
   readonly record: unknown;
   readonly identity: JsonValue;
   readonly name: string;
 }
 
 export interface RunItem {
+  readonly setRef?: string;
   readonly index: number;
   readonly name: string;
   readonly localFile?: LocalFile;

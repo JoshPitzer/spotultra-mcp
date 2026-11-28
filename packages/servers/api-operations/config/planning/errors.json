@@ -68,8 +68,8 @@
   "second_set": {
     "code": "plan_set_limit",
     "parts": [
-      "A plan selects one set, or one set inside another: a set whose list is read for each record of the other set. ",
-      " is a third set, or is not read for each record of the other set. Plan it as its own run."
+      "The operation needs an explicit relationship for the selected inputs ",
+      " before it can assign values to the same request."
     ]
   },
   "nested_fill": {
