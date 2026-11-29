@@ -137,7 +137,7 @@ export function delay(response: LifecycleResponse, limits: LifecycleLimits, name
   if (text === undefined || !retryAfterSeconds.test(text)) return limits.default_delay_ms;
   const milliseconds = Number(text) * timing.milliseconds_per_second;
   if (!Number.isSafeInteger(milliseconds)) return limits.default_delay_ms;
-  return Math.min(limits.max_delay_ms, Math.max(limits.min_delay_ms, milliseconds));
+  return Math.max(limits.min_delay_ms, milliseconds);
 }
 
 export function bytes(value: unknown): number {
