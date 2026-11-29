@@ -1,14 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { contractsConfig, GatewayError, type CredentialProvider, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, type CredentialProvider, type ResolvedUpstream } from "@spotultra/gateway-core";
 import type { Agent } from "undici";
 import { abortable } from "../../lifecycle/abort.js";
 import { lifecycleConfig } from "../../lifecycle/config.js";
 import { streamableHttpConfig } from "./config.js";
 
 const { codes, messages } = streamableHttpConfig.errors;
-const { kinds, protocols, headers: headerNames, patterns } = streamableHttpConfig.http;
+const { kinds, protocols, headers: headerNames } = streamableHttpConfig.http;
 const cancelled = lifecycleConfig.errors.codes.cancelled;
-const CONTENT_LENGTH = new RegExp(patterns.content_length.source, patterns.content_length.flags);
 const abortEvent = contractsConfig.platform.events.abort;
 
 const callSignals = new AsyncLocalStorage<AbortSignal>();
@@ -59,17 +58,11 @@ function requestSignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
   return AbortSignal.any(signals.filter((signal): signal is AbortSignal => signal !== undefined));
 }
 
-function boundedBody(response: Response, limit: number, signal: AbortSignal): Response {
+function streamingResponse(response: Response, signal: AbortSignal): Response {
   if (response.body === null) {
     return response;
   }
-  const length = response.headers.get(headerNames.content_length);
-  if (length !== null && CONTENT_LENGTH.test(length) && Number(length) > limit) {
-    void response.body.cancel().catch(() => undefined);
-    throw new GatewayError(codes.response_too_large, messages.response_too_large);
-  }
   const reader = response.body.getReader();
-  let bytes = 0;
   let closed = false;
   let onAbort: (() => void) | undefined;
   const finish = (): void => {
@@ -98,13 +91,6 @@ function boundedBody(response: Response, limit: number, signal: AbortSignal): Re
           controller.close();
           return;
         }
-        bytes += next.value.byteLength;
-        if (bytes > limit) {
-          finish();
-          await reader.cancel().catch(() => undefined);
-          controller.error(new GatewayError(codes.response_too_large, messages.response_too_large));
-          return;
-        }
         controller.enqueue(next.value);
       } catch {
         if (!closed) {
@@ -130,7 +116,6 @@ export function createUpstreamFetch(input: {
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
   readonly private_headers?: () => Readonly<Record<string, string>>;
-  readonly limits: UpstreamLimits;
   readonly transport: UpstreamTransportSettings;
   readonly dispatcher: Agent;
   readonly lifetime: AbortSignal;
@@ -180,6 +165,6 @@ export function createUpstreamFetch(input: {
       throw transportError(errors.response_endpoint_refused);
     }
     signal.throwIfAborted();
-    return boundedBody(response, input.limits.response_max_bytes, signal);
+    return streamingResponse(response, signal);
   };
 }

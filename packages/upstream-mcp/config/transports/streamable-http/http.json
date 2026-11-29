@@ -9,8 +9,5 @@
   "headers": {
     "content_length": "content-length",
     "content_encoding": "content-encoding"
-  },
-  "patterns": {
-    "content_length": { "source": "^\\d+$", "flags": "u" }
   }
 }

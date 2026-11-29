@@ -60,7 +60,6 @@ export interface GatewayLimits {
 export interface UpstreamLimits {
   readonly connect_timeout_ms: number;
   readonly client_library_longest_timer_ms: number;
-  readonly response_max_bytes: number;
   readonly max_catalog_pages: number;
   readonly max_tools: number;
   readonly max_connections: number;

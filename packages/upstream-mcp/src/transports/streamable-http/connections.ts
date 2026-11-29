@@ -1,6 +1,6 @@
 import { Agent } from "undici";
 import { StreamableHTTPClientTransport, type StreamableHTTPClientTransportOptions } from "@modelcontextprotocol/client";
-import type { CredentialProvider, ResolvedUpstream, UpstreamLimits } from "@spotultra/gateway-core";
+import type { CredentialProvider, ResolvedUpstream } from "@spotultra/gateway-core";
 import { streamableHttpConfig } from "./config.js";
 import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer, type UpstreamTransportSettings } from "./fetch.js";
 
@@ -8,7 +8,6 @@ export interface HttpTransportInput {
   readonly credentials: CredentialProvider;
   readonly authorize_private_request?: PrivateRequestAuthorizer;
   readonly private_headers?: () => Readonly<Record<string, string>>;
-  readonly limits: UpstreamLimits;
   readonly transport: UpstreamTransportSettings;
   readonly allowed_origins: readonly string[];
   readonly allowed_loopback_hosts: readonly string[];

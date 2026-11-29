@@ -2,14 +2,12 @@
   "codes": {
     "endpoint_refused": "upstream_endpoint_refused",
     "credential_binding_refused": "upstream_credential_binding_refused",
-    "response_too_large": "upstream_response_too_large",
     "response_failed": "upstream_response_failed"
   },
   "messages": {
     "endpoint_parts": "An upstream endpoint must not contain credentials, a query, or a fragment.",
     "credential_binding_refused": "Microsoft access tokens must not be forwarded to a private authored-server endpoint. Dedicated local identity must be configured before authenticated private hosting is enabled.",
     "endpoint_outside_policy": "The upstream endpoint is outside the permitted origin and transport policy.",
-    "response_too_large": "The upstream HTTP response exceeded its configured byte limit.",
     "response_cancelled": "The upstream response was cancelled or exceeded its time limit.",
     "response_failed": "The upstream HTTP response could not be read completely.",
     "endpoint_left": "The MCP transport attempted to leave its configured endpoint."

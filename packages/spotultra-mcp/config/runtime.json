@@ -94,7 +94,6 @@
   "upstream_limits": {
     "connect_timeout_ms": 30000,
     "client_library_longest_timer_ms": 2147483647,
-    "response_max_bytes": 8388608,
     "max_catalog_pages": 20,
     "max_tools": 1000,
     "max_connections": 8,

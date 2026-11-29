@@ -129,6 +129,15 @@ test("the broker delivers every row of a successful large upstream reply", async
   assert.equal(fixture.state.calls, 1);
 });
 
+test("the broker returns a complete report definition larger than eight MiB in a single tool call", async (t) => {
+  const definition = { parts: [{ path: "StaticResources/image.png", payloadType: "InlineBase64", payload: Buffer.alloc(7 * 1024 * 1024, 1).toString("base64") }] };
+  const text = JSON.stringify(definition);
+  const { result, fixture } = await upstreamGateway(t, { content: [{ type: "text", text }] });
+  assert.equal(result.isError, false);
+  assert.ok(JSON.parse(result.content[0].text).result.content[0].text === text);
+  assert.equal(fixture.state.calls, 1);
+});
+
 test("a Microsoft protocol error too large for the reply is flagged as shortened and saved complete and redacted", async (t) => {
   const credential = "fixture-credential-value";
   const data = { ...microsoftError.data, "x-unfamiliar": { large: "x".repeat(8192), password: credential } };

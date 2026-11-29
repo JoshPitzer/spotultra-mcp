@@ -5,7 +5,6 @@ import { GatewayError } from "@spotultra/gateway-core";
 import { Agent } from "undici";
 import { admittedEndpoint, createUpstreamFetch, withCallSignal } from "../dist/transports/streamable-http/fetch.js";
 
-const limits = { response_max_bytes: 1024 };
 const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 test.after(() => dispatcher.close());
 
@@ -32,7 +31,6 @@ function transport(target, overrides = {}) {
     target,
     endpoint: new URL(target.endpoint),
     credentials: { acquire: async () => { throw new Error("Unexpected Microsoft credential request"); } },
-    limits,
     transport: transportSettings,
     dispatcher,
     lifetime: new AbortController().signal,
@@ -169,4 +167,29 @@ test("two active private calls keep independent cancellation signals", async (t)
   responses[0].response.resolve(new Response(null, { status: 204 }));
   responses[1].response.resolve(new Response("second response"));
   assert.equal(await (await completed).text(), "second response");
+});
+
+test("a Microsoft endpoint can return a complete reply with a declared length above eight MiB", async (t) => {
+  const target = selected("microsoft");
+  const payload = Buffer.alloc(8 * 1024 * 1024 + 1, 97);
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(payload, { headers: { "content-length": String(payload.length) } }));
+  const response = await transport(target)(target.endpoint);
+  assert.ok(Buffer.from(await response.arrayBuffer()).equals(payload));
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("an interrupted response fails its reader without replaying the request", async (t) => {
+  const target = selected("microsoft");
+  let source;
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(controller) {
+      source = controller;
+      controller.enqueue(Buffer.from("partial reply"));
+    },
+  })));
+  const reader = (await transport(target)(target.endpoint)).body.getReader();
+  assert.equal(Buffer.from((await reader.read()).value).toString(), "partial reply");
+  source.error(new Error("lost connection"));
+  await assert.rejects(reader.read(), { code: "upstream_response_failed" });
+  assert.equal(fetch.mock.callCount(), 1);
 });

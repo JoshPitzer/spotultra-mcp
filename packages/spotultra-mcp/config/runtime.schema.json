@@ -339,7 +339,6 @@
       "required": [
         "connect_timeout_ms",
         "client_library_longest_timer_ms",
-        "response_max_bytes",
         "max_catalog_pages",
         "max_tools",
         "max_connections",
@@ -355,11 +354,6 @@
         "client_library_longest_timer_ms": {
           "type": "integer",
           "const": 2147483647
-        },
-        "response_max_bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
         },
         "max_catalog_pages": {
           "type": "integer",

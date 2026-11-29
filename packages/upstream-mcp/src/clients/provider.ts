@@ -1,11 +1,12 @@
 import { Client, isInputRequiredResult, type Tool } from "@modelcontextprotocol/client";
-import { contractsConfig, GatewayError, type JsonObject, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
+import { contractsConfig, GatewayError, type JsonObject, type UpstreamLimits, type UpstreamProvider, type UpstreamTool } from "@spotultra/gateway-core";
 import { ConnectionPool } from "../lifecycle/pool.js";
 import { httpConnections, type HttpTransportInput } from "../transports/streamable-http/connections.js";
 import { withCallSignal } from "../transports/streamable-http/fetch.js";
 import { clientsConfig } from "./config.js";
 
 export interface UpstreamProviderInput extends HttpTransportInput {
+  readonly limits: UpstreamLimits;
   readonly identity: { readonly name: string; readonly version: string };
 }
 
