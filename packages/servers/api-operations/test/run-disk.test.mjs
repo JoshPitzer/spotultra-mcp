@@ -498,3 +498,46 @@ test("a write not sent because the sign-in could not be used is not uncertain af
   assert.equal((await second.call({ run_id: started.run_id, status: true })).status, "completed");
   assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), ["m-0", "m-1", "m-1"]);
 });
+
+test("independent report and connection writes retain their own targets, approvals and outcomes after restart", async (t) => {
+  const root = await folder(t);
+  const connections = [{ id: reports[0].id, displayName: reports[0].name }];
+  const invoker = fakeInvoker(listHandlers({
+    "power-bi/11": () => completed({ value: reports }),
+    "power-bi/12": () => completed(null),
+    "fabric/70": () => completed({ value: connections }),
+    "fabric/71": () => completed(null),
+  }));
+  const first = await instance(root, invoker);
+  const goal = { operations: ["power-bi/12", "fabric/71"], need: { said: "Delete the reports in ABC and delete every connection" } };
+  const answers = { ...deleteAll, "g2/path_parameters:connectionId": { from: "person", said: "every connection", set: "all" } };
+  const { run_id } = await first.start(goal, answers);
+  await first.runner.idle();
+  const pending = await first.call({ run_id, status: true });
+  assert.equal(pending.status, "needs_confirmation");
+  assert.deepEqual(pending.confirmation.sets.map((set) => set.count), [2, 1]);
+  const page = await first.call({ run_id, read: { targets: true, offset: 1, limit: 2 } });
+  assert.equal(page.total, 3);
+  assert.deepEqual(page.targets.map((row) => [row.set, row.id]), [
+    ["g1/path_parameters:reportId", reports[1].id], ["g2/path_parameters:connectionId", connections[0].id],
+  ]);
+  assert.deepEqual(sentTo(invoker, "power-bi/12"), []);
+  assert.deepEqual(sentTo(invoker, "fabric/71"), []);
+  await first.call({ run_id, confirm: pending.confirmation.digest });
+  await first.runner.idle();
+  const done = await first.call({ run_id, status: true });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(done.counts.records, { completed: 3 });
+  assert.deepEqual(done.items.map((item) => item.outcomes), [{ g1: "completed" }, { g1: "completed" }, { g2: "completed" }]);
+  const writes = () => invoker.sent.filter((call) => ["power-bi/12", "fabric/71"].includes(call.id)).map((call) => [call.id, call.values["path:reportId"] ?? call.values["path:connectionId"]]);
+  const expected = [["power-bi/12", reports[0].id], ["power-bi/12", reports[1].id], ["fabric/71", connections[0].id]];
+  assert.deepEqual(writes(), expected);
+  await shutDown(first);
+  const second = await instance(root, invoker);
+  try {
+    const restored = await second.call({ run_id, status: true });
+    assert.equal(restored.status, "completed");
+    assert.deepEqual(restored.items.map((item) => item.outcomes), done.items.map((item) => item.outcomes));
+    assert.deepEqual(writes(), expected);
+  } finally { await shutDown(second); }
+});

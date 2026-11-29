@@ -219,6 +219,15 @@ export interface PlannedOperation {
   readonly value_source_sha256: string;
 }
 
+export interface PlanSet {
+  readonly ref: string;
+  readonly step: string;
+  readonly fills: boolean;
+  readonly outer?: string;
+  readonly ancestors?: readonly string[];
+  readonly once?: readonly string[];
+}
+
 export interface Plan {
   readonly goal: Goal;
   readonly answers: Readonly<Record<string, Answer>>;
@@ -233,7 +242,8 @@ export interface Plan {
   readonly read_conditions: readonly ReadConditions[];
   readonly written_lists: readonly WrittenList[];
   readonly without_content: readonly string[];
-  readonly set?: { readonly ref: string; readonly step: string; readonly fills: boolean; readonly outer?: string; readonly once?: readonly string[] };
+  readonly set?: PlanSet;
+  readonly sets?: readonly PlanSet[];
   readonly follow_ups: readonly FollowUp[];
   readonly operations: readonly PlannedOperation[];
   readonly rules_sha256: string;

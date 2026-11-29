@@ -153,11 +153,11 @@ export function lookupCandidates(records: readonly unknown[], source: IdentitySo
   });
 }
 
-function decided(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): boolean {
+function decided(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): boolean {
   return condition.value !== undefined || condition.tests !== undefined || condition.resource_step !== undefined && resolved.has(condition.resource_step);
 }
 
-function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
+function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): (value: unknown) => boolean {
   const of = condition.alternatives?.of;
   if (of === undefined) return singleTest(condition, resolved);
   const tests = of.map((alternative) => singleTest(alternative, resolved));
@@ -168,7 +168,7 @@ export function carried(record: unknown, records: string, condition: SetConditio
   return memberValues(record, records, condition.member).some(singleTest(condition, new Map()));
 }
 
-function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue>): (value: unknown) => boolean {
+function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): (value: unknown) => boolean {
   if (condition.tests !== undefined) return testsMet(condition);
   if (condition.compare === compareModes.date || condition.compare === compareModes.number) return () => false;
   if (condition.compare === compareModes.fixed_values) return (value) => value === condition.value;
@@ -177,7 +177,7 @@ function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonV
   return (value) => target !== undefined && equalValue(value, target);
 }
 
-export function satisfies(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue>): boolean {
+export function satisfies(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue | undefined>): boolean {
   const tests: PathTest[] = [];
   for (const condition of conditions) {
     const parts = recordMemberPath(records, condition.member);

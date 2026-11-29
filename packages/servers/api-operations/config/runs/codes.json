@@ -1,4 +1,5 @@
 {
+  "access_denied_status": 403,
   "statuses": {
     "needs_answer": "needs_answer",
     "needs_confirmation": "needs_confirmation",

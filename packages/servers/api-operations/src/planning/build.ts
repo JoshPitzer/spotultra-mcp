@@ -6,7 +6,7 @@ import { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effec
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { refuse, formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe } from "./types.js";
 import { excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedAs, statedIn, type ValueNames } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
@@ -124,7 +124,8 @@ class Planner {
   private readonly handOverContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from_producer: string }[] }[] = [];
   private readonly producerContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from?: string }[] }[] = [];
   private set?: PlannedSet;
-  private outer?: PlannedSet;
+  private readonly selected: PlannedSet[] = [];
+  private readonly groups: PlannedSet[][] = [];
   private once: readonly string[] = [];
   private readonly proposals: ProposedBinding[] = [];
   private readonly dormantChoices = new Set<string>();
@@ -553,7 +554,7 @@ class Planner {
       return;
     }
     const provenance = this.provenance(answer);
-    const binding = identityAnswer(context, member, source, answer, this.set !== undefined && (this.outer !== undefined || this.set.source === undefined), (source) => this.listOf(source));
+    const binding = identityAnswer(context, member, source, answer, this.set !== undefined && this.set.source === undefined, (source) => this.listOf(source));
     if (binding.kind === bindings.same_as) {
       this.sameAs.push({ ref: key, target: binding.ref });
       this.record(this.base(context, member, required, states.same_as, { binding, ...provenance }));
@@ -565,7 +566,7 @@ class Planner {
       const where = binding.where === undefined ? [] : await this.conditions(key, list?.[KEYS.conditions] ?? [], list, binding.where, binding.said, context.depth, false);
       const chosen: PlannedSet = { ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source, ...(list === undefined ? {} : { list }) };
       if (this.set === undefined) this.set = chosen;
-      else this.outer = chosen;
+      this.selected.push(chosen);
       this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where }, ...provenance }));
       return;
     }
@@ -980,6 +981,7 @@ class Planner {
         if (this.set !== undefined) refuse(errors.second_set, [key]);
         if (("folder" in named ? [named.folder] : named.files).some((path) => !statedIn(path, said))) notStated(key);
         this.set = { ref: key, step: context.key, fills: false };
+        this.selected.push(this.set);
         this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named }, ...this.provenance(answer) }));
         return;
       }
@@ -1230,20 +1232,25 @@ class Planner {
     });
   }
 
-  private nestSets(): void {
-    const first = this.set;
-    const second = this.outer;
-    if (first === undefined || second === undefined) return;
-    const inner = this.readBy(first, second) ? first : this.readBy(second, first) ? second : undefined;
-    if (inner === undefined) refuse(errors.second_set, [second.ref]);
-    const outer = inner === first ? second : first;
-    if (inner.fills || outer.fills) throw new PlanRefusal(errors.nested_fill.code, errors.nested_fill.message);
-    const binding = this.byRef.get(inner.ref)?.binding;
-    if (inner.source === undefined || outer.source === undefined) refuse(errors.second_set, [second.ref]);
-    const perRecord = binding?.kind === bindings.set ? binding.where.find((condition) => resourceSteps(condition).length > 0 || condition.child !== undefined) : undefined;
-    if (perRecord !== undefined) refuse(errors.nested_condition, [perRecord.ref]);
-    this.set = inner;
-    this.outer = outer;
+  private orderedSets(sets: PlannedSet[]): PlannedSet[] {
+    if (sets.length <= 1) return sets;
+    if (sets.some((set) => set.fills)) throw new PlanRefusal(errors.nested_fill.code, errors.nested_fill.message);
+    const chain: PlannedSet[] = [];
+    const pending = new Set(sets);
+    while (pending.size) {
+      const ready = [...pending].filter((set) => ![...pending].some((parent) => this.readBy(set, parent)));
+      const next = ready[0];
+      const parent = chain.at(-1);
+      if (ready.length !== 1 || next === undefined || parent !== undefined && !this.readBy(next, parent)) refuse(errors.second_set, [sets.map((set) => set.ref).join(texts.list_separator)]);
+      chain.push(next);
+      pending.delete(next);
+    }
+    return chain;
+  }
+
+  private groupOf(step: string): readonly PlannedSet[] {
+    const repeat = this.steps.get(step)?.repeat;
+    return this.groups.find((group) => group.at(-1)?.ref === repeat) ?? [];
   }
 
   private recordMembers(set: PlannedSet): string[] {
@@ -1257,21 +1264,46 @@ class Planner {
   }
 
   private finishSet(): void {
-    this.nestSets();
-    const set = this.set;
-    if (set === undefined) return;
+    if (!this.selected.length) return;
+    let start = 0;
+    let previous: PlannedSet | undefined;
+    for (const [index, key] of this.goalSteps.entries()) {
+      const sets = this.selected.filter((set) => set.step === key);
+      if (!sets.length) continue;
+      if (previous) {
+        this.finishGroup(previous, this.goalSteps.slice(start, index));
+        start = index;
+      }
+      const chain = this.orderedSets(sets);
+      this.groups.push(chain);
+      previous = chain.at(-1)!;
+    }
+    this.finishGroup(previous!, this.goalSteps.slice(start));
+    this.set = this.groups[0]!.at(-1)!;
+    for (const input of this.inputs) {
+      const binding = input.binding;
+      if (!binding || !this.goalSteps.includes(input.step)) continue;
+      const other = binding.kind === bindings.same_as ? this.byRef.get(this.resolveSameAs(binding.ref))?.step
+        : binding.kind === bindings.hand_over ? binding.step : undefined;
+      if (other && this.steps.get(other)?.repeat && this.steps.get(other)?.repeat !== this.steps.get(input.step)?.repeat
+        && (binding.kind === bindings.hand_over || this.throughSet(input))) refuse(errors.second_set, [input.ref]);
+    }
+  }
+
+  private finishGroup(set: PlannedSet, goals: readonly string[]): void {
     const once: string[] = [];
-    for (const key of this.goalSteps) {
+    for (const key of goals) {
       if (key === set.step || this.tiedToSet(key, set) || !this.handsOn(key)) break;
       once.push(key);
     }
-    this.once = once;
+    this.once = [...this.once, ...once];
     if (set.fills) {
-      if (this.goalSteps.some((key) => key !== set.step && !once.includes(key))) throw new PlanRefusal(errors.set_with_many_goals.code, errors.set_with_many_goals.message);
+      if (goals.some((key) => key !== set.step && !once.includes(key))) throw new PlanRefusal(errors.set_with_many_goals.code, errors.set_with_many_goals.message);
+      if (this.selected.some((other) => other.step !== set.step)) this.steps.get(set.step)!.repeat = set.ref;
       return;
     }
     const repeating = new Set<string>([set.step]);
-    for (const key of this.goalSteps) {
+    for (const key of goals) {
       if (key === set.step || once.includes(key)) continue;
       const tied = this.tiedToSet(key, set) || this.inputs.some((input) => input.step === key && input.binding?.kind === bindings.hand_over && repeating.has(input.binding.step));
       const open = this.inputs.filter((input) => input.step === key && input.kind === valueKinds.identity && input.state === states.unresolved);
@@ -1287,7 +1319,7 @@ class Planner {
       }
       repeating.add(key);
     }
-    for (const key of this.goalSteps) if (!once.includes(key)) this.steps.get(key)!.repeat = set.ref;
+    for (const key of goals) if (!once.includes(key)) this.steps.get(key)!.repeat = set.ref;
   }
 
   private tiedToSet(key: string, set: PlannedSet): boolean {
@@ -1319,11 +1351,12 @@ class Planner {
 
   private finishFromRecord(): void {
     for (const entry of this.fromRecord) {
-      const set = this.outer?.ref === entry.set ? this.outer : this.set;
+      const group = this.groupOf(entry.step);
+      const set = group.find((candidate) => candidate.ref === entry.set);
       const step = this.steps.get(entry.step);
       const members = set === undefined ? [] : this.recordMembers(set);
       const full = set === undefined ? undefined : members.find((candidate) => this.shortOf(set, candidate) === entry.member);
-      if (set === undefined || entry.set !== set.ref || step?.repeat !== this.set?.ref || full === undefined) {
+      if (set === undefined || entry.set !== set.ref || step?.repeat !== group.at(-1)?.ref || full === undefined) {
         formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => this.shortOf(set, candidate)))].join(texts.list_separator)));
       }
       const input = this.byRef.get(entry.ref)!;
@@ -1346,10 +1379,13 @@ class Planner {
   }
 
   private withRecordForm(stepKey: string, question: Question): Question {
-    const set = this.set;
-    if (set === undefined || this.steps.get(stepKey)?.repeat !== set.ref) return question;
+    const group = this.groupOf(stepKey);
+    const set = group.at(-1);
+    if (set === undefined) return question;
+    const ancestors = group.slice(0, -1);
+    const parent = ancestors.at(-1);
     const form = (target: PlannedSet): JsonObject => ({ set: target.ref, members: [...new Set(this.recordMembers(target).map((entry) => this.shortOf(target, entry)))] });
-    return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, from_record: { ...form(set), ...(this.outer === undefined ? {} : { outer: form(this.outer) }) } } };
+    return { ...question, ask: interleave(texts.person_per_record_ask, [question.ref]), answer_forms: { ...question.answer_forms, from_record: { ...form(set), ...(parent ? { outer: form(parent) } : {}), ...(ancestors.length > 1 ? { ancestors: ancestors.map(form) } : {}) } } };
   }
 
   private producer(key: string, seen = new Set<string>()): string | undefined {
@@ -1413,7 +1449,7 @@ class Planner {
     seen.add(input.ref);
     switch (binding.kind) {
       case bindings.each: return 1;
-      case bindings.set: return this.set?.ref === input.ref && this.set.fills ? 1 : 0;
+      case bindings.set: return this.selected.some((set) => set.ref === input.ref && set.fills) ? 1 : 0;
       case bindings.value: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
@@ -1461,6 +1497,13 @@ class Planner {
       else if (step.role === roles.lookup && this.inputs.some((input) => input.step === step.key && this.throughSet(input))) this.block(step.key, step.role, interleave(texts.blocked_lookup_under_set, [step.serves ?? step.key, this.set?.ref ?? ""]));
     }
     this.unplaceable(goals);
+    const sets: PlanSet[] = this.groups.map((chain) => {
+      const leaf = chain.at(-1)!;
+      const ancestors = chain.slice(0, -1).map((set) => set.ref);
+      const outer = ancestors.at(-1);
+      return { ref: leaf.ref, step: leaf.step, fills: leaf.fills, ...(outer ? { outer } : {}),
+        ...(ancestors.length > 1 ? { ancestors } : {}) };
+    });
     const operations = [...this.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
     const rules = this.corpus.layer.rules_sha256 ?? "";
     const plan_sha256 = digestHex(canonicalJson({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) }));
@@ -1474,7 +1517,8 @@ class Planner {
       proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(this.referencedLists()), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze(this.writtenLists.map((entry) => this.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.withoutContent()),
       goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.blocked.map((entry) => this.credentials.withSecretNotice(entry))),
       secret_inputs: Object.freeze(this.credentials.secretInputsForPlan()),
-      ...(this.set === undefined ? {} : { set: { ref: this.set.ref, step: this.set.step, fills: this.set.fills, ...(this.outer === undefined ? {} : { outer: this.outer.ref }), ...(this.once.length ? { once: this.once } : {}) } }),
+      ...(sets.length ? { set: { ...sets[0]!, ...(this.once.length ? { once: this.once } : {}) } } : {}),
+      ...(sets.length > 1 ? { sets } : {}),
       follow_ups: this.followUps(),
       operations, rules_sha256: rules, runnable: this.questions.length === 0 && this.blocked.length === 0, plan_sha256,
     });

@@ -217,20 +217,26 @@ test("a set whose list is read for each record of another set is planned inside 
   assert.deepEqual(asked.questions.find((question) => question.ref === "g1/body:name").answer_forms.from_record, { set: "g1/path_parameters:reportId", members: ["name"], outer: { set: "g1/path_parameters:groupId", members: ["name"] } });
 });
 
-test("two sets that are not one inside the other, a nested set that fills a list and a nested condition on another list are refused with a reason", async () => {
+test("separate goals can select their own records while a nested selection keeps its input and condition rules", async () => {
   const named = { from: "person", said: "in ABC", match: { name: "ABC" } };
-  await assert.rejects(plan(goal(["power-bi/12", "power-bi/12"], "delete every report in ABC twice"), {
+  const separate = await plan(goal(["power-bi/12", "power-bi/12"], "delete every report in ABC twice"), {
     "g1/path_parameters:groupId": named, "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
     "g2/path_parameters:groupId": named, "g2/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
-  }), { code: "plan_set_limit", message: /g2\/path_parameters:reportId is a third set, or is not read for each record of the other set/u });
+  });
+  assert.deepEqual(separate.sets.map((set) => set.ref), ["g1/path_parameters:reportId", "g2/path_parameters:reportId"]);
+  await assert.rejects(plan(goal(["power-bi/10"], "clone the reports to other workspaces"), {
+    "g1/path_parameters:groupId": named,
+    "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+    "g1/body:targetWorkspaceId": { from: "person", said: "every destination", set: "all" },
+  }), { code: "plan_set_limit", message: /explicit relationship/u });
   await assert.rejects(plan(goal(["fabric/3"], "move every report of every workspace"), {
     "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
     "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
   }), { code: "plan_set_limit", message: /neither of the two sets can fill a list input/u });
-  await assert.rejects(plan(goal(["fabric/77"], "remove every assignment granted in folder Archive from every workspace"), {
+  assert.equal((await plan(goal(["fabric/77"], "remove every assignment granted in folder Archive from every workspace"), {
     "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
     "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "granted in folder Archive", set: { where: { "grant.origin.folderId": { match: { displayName: "Archive" } } } } },
-  }), { code: "plan_set_limit", message: /g1\/path_parameters:workspaceRoleAssignmentId\/where:grant\.origin\.folderId is a condition on another list/u });
+  })).runnable, true);
   await assert.rejects(plan(goal(["fabric/3", "fabric/3"]), { ...moveAnswers }), { code: "plan_set_limit" });
 });
 
@@ -675,12 +681,12 @@ test("none_of on a field inside a list of the record stands alone on that list",
   assert.equal(included.runnable, true);
 });
 
-test("an inner set of a set inside a set takes several of its own values but no value looked up in another list", async () => {
+test("a nested set accepts alternatives resolved from a related list", async () => {
   const outer = { "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" } };
   const assignment = "g1/path_parameters:workspaceRoleAssignmentId";
   const own = await plan(goal(["fabric/77"], kellySaid), { ...outer, [assignment]: { from: "person", said: "everyone except kelly@example.com", set: { where: { "principal.userDetails.userPrincipalName": { none_of: ["kelly@example.com"] } } } } });
   assert.equal(own.runnable, true, JSON.stringify(own.blocked));
-  await assert.rejects(plan(goal(["fabric/77"], kellySaid), { ...outer, [assignment]: { from: "person", said: "granted in folder Q1", set: { where: { "grant.origin.folderId": { any_of: [{ match: { displayName: "Q1" } }] } } } } }), { code: "plan_set_limit" });
+  assert.equal((await plan(goal(["fabric/77"], kellySaid), { ...outer, [assignment]: { from: "person", said: "granted in folder Q1", set: { where: { "grant.origin.folderId": { any_of: [{ match: { displayName: "Q1" } }] } } } } })).runnable, true);
 });
 
 const workspaceRef = "g1/path_parameters:workspaceId";

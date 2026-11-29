@@ -68,20 +68,13 @@
   "second_set": {
     "code": "plan_set_limit",
     "parts": [
-      "A plan selects one set, or one set inside another: a set whose list is read for each record of the other set. ",
-      " is a third set, or is not read for each record of the other set. Plan it as its own run."
+      "The operation needs an explicit relationship for the selected inputs ",
+      " before it can assign values to the same request."
     ]
   },
   "nested_fill": {
     "code": "plan_set_limit",
     "message": "A set inside another set gives one record to each request; neither of the two sets can fill a list input. Name the outer record, or plan each outer record as its own run."
-  },
-  "nested_condition": {
-    "code": "plan_set_limit",
-    "parts": [
-      "A set that is read for each record of another set takes only conditions on its own records' values; ",
-      " is a condition on another list. Name the outer record, or select the inner set by its own fields."
-    ]
   },
   "set_not_goal": {
     "code": "answer_form_invalid",
