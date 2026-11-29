@@ -1,10 +1,10 @@
 {
-  "run_ttl_ms": 3600000,
-  "max_runs": 32,
+  "finished_run_ttl_ms": 2592000000,
+  "run_cache_target": 32,
   "token_ttl_ms": 3600000,
   "max_tokens": 20000,
   "random_bytes": 16,
-  "confirmation_ttl_ms": 900000,
+  "review_recheck_ms": 900000,
   "read_limits": {
     "max_pages": null,
     "max_items": null,
@@ -36,8 +36,7 @@
   },
   "max_message_length": 300,
   "skip_failures": {
-    "max_consecutive": 3,
-    "digest_marker": "skip_failures"
+    "digest_marker": "continue_after_known_failures"
   },
   "state_poll_delay_ms": 2000,
   "read_default_limit": 50,

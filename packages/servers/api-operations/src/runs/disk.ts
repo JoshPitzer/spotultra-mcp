@@ -6,8 +6,9 @@ import { pipeline } from "node:stream/promises";
 import { stringifyChunked } from "@discoveryjs/json-ext";
 import Assembler from "stream-json/assembler.js";
 import { parser, type Token } from "stream-json/parser.js";
+import { runLifetime } from "./codes.js";
 import { runsConfig } from "./config.js";
-import type { ListRead, Pick, RecordToken, StepResult } from "./types.js";
+import type { ListRead, Pick as RunPick, RecordToken, StepResult } from "./types.js";
 
 const { disk, limits } = runsConfig;
 
@@ -25,9 +26,8 @@ export interface RunRecord {
   readonly stop?: JsonObject;
   readonly questions?: JsonValue;
   readonly result?: JsonValue;
-  readonly picks?: readonly Pick[];
+  readonly picks?: readonly RunPick[];
   readonly on_failure?: typeof runsConfig.codes.on_failure.skip;
-  readonly failure_base?: number;
 }
 
 export interface ReadRecord {
@@ -44,15 +44,17 @@ export interface ProgressLine {
   readonly once?: boolean;
   readonly step: string;
   readonly sha256?: string;
+  readonly target_digest?: string;
   readonly result?: Omit<StepResult, "continuation">;
 }
 
 export interface RunDisk {
+  readonly finishedTtlMs: number;
   record(id: string, snapshot: () => RunRecord): Promise<void>;
   read(id: string, entry: ReadRecord): Promise<void>;
   tokens(id: string, tokens: ReadonlyMap<string, RecordToken>): Promise<void>;
   progress(id: string, line: ProgressLine): Promise<void>;
-  remove(id: string): Promise<void>;
+  remove(id: string, expiredAt?: number): Promise<void>;
   records(): Promise<readonly RunRecord[]>;
   load(id: string): Promise<SavedRun | undefined>;
   hold(id: string): Promise<boolean>;
@@ -105,42 +107,55 @@ function recordOf(id: string, value: unknown): RunRecord | undefined {
   return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
 }
 
-export function expiresAt(record: RunRecord, found: number): number {
-  return (record.status === limits.running_status ? found : record.stopped_at ?? record.written_at) + limits.run_ttl_ms;
+export function expiresAt(record: Pick<RunRecord, "status" | "stopped_at" | "written_at">, finishedTtlMs = limits.finished_run_ttl_ms): number {
+  return (record.stopped_at ?? record.written_at) + runLifetime(record.status, finishedTtlMs);
 }
 
 export async function removeExpired(runs: RunDisk, now: number): Promise<readonly RunRecord[]> {
   const kept: RunRecord[] = [];
   for (const record of await runs.records()) {
-    if (expiresAt(record, now) <= now) await runs.remove(record.run_id);
+    if (expiresAt(record, runs.finishedTtlMs) <= now) await runs.remove(record.run_id, now);
     else kept.push(record);
   }
-  return kept.sort((first, second) => expiresAt(first, now) - expiresAt(second, now));
+  return kept.sort((first, second) => (first.stopped_at ?? first.written_at) - (second.stopped_at ?? second.written_at));
 }
 
 function text(value: unknown): string {
   return JSON.stringify(value, null, disk.indent);
 }
 
-export function createRunDisk(root: string): RunDisk {
+export function createRunDisk(root: string, finishedTtlMs = limits.finished_run_ttl_ms): RunDisk {
   const writer = createReplacingWriter(root);
   const chains = new Map<string, Promise<void>>();
   const counts = new Map<string, number>();
   const instance = randomHex(limits.random_bytes);
   const holding = new Set<string>();
-  async function holderOf(id: string): Promise<Holder | undefined> {
-    const value = parsed(await writer.read([id, disk.holder_file]));
+  function holderOf(content: string | undefined): Holder | undefined {
+    const value = parsed(content);
     return isObject(value) && typeof value.pid === "number" && typeof value.instance === "string" ? { pid: value.pid, instance: value.instance } : undefined;
   }
-  async function elsewhere(id: string): Promise<boolean> {
-    const holder = await holderOf(id);
-    return holder !== undefined && holder.instance !== instance && alive(holder.pid);
+  async function claim(id: string): Promise<boolean> {
+    if (holding.has(id)) return true;
+    const mine = JSON.stringify({ pid: process.pid, instance });
+    if (!await writer.create([id, disk.holder_file], mine)) {
+      const content = await writer.read([id, disk.holder_file]);
+      const holder = holderOf(content);
+      if (holder?.instance !== instance) {
+        if (holder && alive(holder.pid)) return false;
+        if (content !== undefined) await writer.delete([id, disk.holder_file]);
+        if (!await writer.create([id, disk.holder_file], mine)) return false;
+      }
+    }
+    holding.add(id);
+    return true;
+  }
+  async function releaseHeld(id: string): Promise<void> {
+    if (!holding.delete(id)) return;
+    counts.delete(id);
+    if (holderOf(await writer.read([id, disk.holder_file]))?.instance === instance) await writer.delete([id, disk.holder_file]);
   }
   function release(id: string): Promise<void> {
-    return queued(id, async () => {
-      if (!holding.delete(id)) return;
-      if ((await holderOf(id))?.instance === instance) await writer.delete([id, disk.holder_file]);
-    });
+    return queued(id, () => releaseHeld(id));
   }
   function queued<T>(id: string, work: () => Promise<T>): Promise<T> {
     const before = chains.get(id) ?? Promise.resolve();
@@ -158,6 +173,7 @@ export function createRunDisk(root: string): RunDisk {
     return found;
   }
   return Object.freeze({
+    finishedTtlMs,
     record: (id: string, snapshot: () => RunRecord) => queued(id, async () => { await writer.write([id, disk.run_file], text(snapshot())); }),
     read: (id: string, entry: ReadRecord) => queued(id, async () => {
       const number = await readsWritten(id) + 1;
@@ -167,25 +183,24 @@ export function createRunDisk(root: string): RunDisk {
     }),
     tokens: (id: string, tokens: ReadonlyMap<string, RecordToken>) => queued(id, async () => { await writer.write([id, disk.tokens_file], text(Object.fromEntries(tokens))); }),
     progress: (id: string, line: ProgressLine) => queued(id, async () => { await writer.append([id, disk.progress_file], JSON.stringify(line) + disk.line_end); }),
-    remove: (id: string) => queued(id, async () => {
-      if (await elsewhere(id)) return;
-      counts.delete(id);
-      holding.delete(id);
-      await writer.remove([id]);
-    }),
-    hold: (id: string) => queued(id, async () => {
-      if (holding.has(id)) return true;
-      const mine = JSON.stringify({ pid: process.pid, instance });
-      if (!await writer.create([id, disk.holder_file], mine)) {
-        if (await elsewhere(id)) return false;
-        if ((await holderOf(id))?.instance !== instance) {
-          await writer.delete([id, disk.holder_file]);
-          if (!await writer.create([id, disk.holder_file], mine)) return false;
-        }
+    remove: (id: string, expiredAt?: number) => queued(id, async () => {
+      const alreadyHeld = holding.has(id);
+      const expired = async () => {
+        const record = recordOf(id, parsed(await writer.read([id, disk.run_file])));
+        return record !== undefined && expiredAt !== undefined && expiresAt(record, finishedTtlMs) <= expiredAt;
+      };
+      if (expiredAt !== undefined && !alreadyHeld && !await expired()) return;
+      if (!await claim(id)) return;
+      try {
+        if (expiredAt !== undefined && !await expired()) return;
+        await writer.remove([id]);
+        counts.delete(id);
+        holding.delete(id);
+      } finally {
+        if (!alreadyHeld) await releaseHeld(id);
       }
-      holding.add(id);
-      return true;
     }),
+    hold: (id: string) => queued(id, () => claim(id)),
     release,
     async releaseAll(): Promise<void> {
       await Promise.all([...holding].map(release));

@@ -51,7 +51,7 @@ A plan whose `set` says `repeats_goal` or `read_for_each_record_of` is run by th
 
 Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. A list cut at 50 says so; page through the rest with `read` before the user agrees to a set they cannot see in full. Writes are sent once and never resent.
 
-Pass the `skip_failures` digest only when the user said, in their own words, to carry on past records that fail; never choose it for them, and never offer it as the easier way. When a run confirms twice, the second yes is as much the user's as the first. When the user does not agree, call the run with `discard`.
+When confirmation includes `failure_question`, present both choices in everyday English as part of the write approval. If the user already specified what to do, repeat their choice when asking for approval. If their answer leaves the choice unclear, ask which they want before sending any write. Use the `skip_failures` digest only for an explicit choice to continue past known failures. Use the ordinary digest for stop. An uncertain write still stops the run. When a run confirms twice, the second yes is as much the user's as the first. When the user does not agree, call the run with `discard`.
 
 Load `servers/rest-api/plans/run` before starting a run.
 
@@ -61,8 +61,14 @@ Load `servers/rest-api/plans/run` before starting a run.
 - Within each selected list, its goal operations act on that list's records or run once before them and hand a value on (see `servers/rest-api/plans/stages`). An operation acts on the set's records when one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over; content such an operation returns ties the operation that takes it in the same way. Any other operation is refused with `goal_not_tied`: plan it separately.
 - A set, a condition, or a lookup after an operation that repeats over a set cannot use a value an earlier operation of the same plan returns; it is blocked. Run that operation first, then plan the rest.
 - Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see `servers/rest-api/plans/copy-content`). Changing part of it on the way is not possible.
-- At most 8 goal operations per plan; a set of files is one goal operation however many files it holds. Runs live in memory, for an hour after their work last stopped (a run that is working does not expire), and are lost when the server restarts.
+- At most 8 goal operations per plan; a set of files is one goal operation however many files it holds. Unfinished saved runs can be recovered by run ID after a restart. Restored pending writes receive a fresh review; an active review has no approval deadline.
 
 ## Loading the detail
 
-The topics listed below hold the detail: load only those a plan or run response shows you need, together in one call with `topics`. Two of them have topics of their own beneath them: `servers/rest-api/plans/sets/values` (`any_of`, `none_of`, `starts_with`, `ends_with`, `contains`), `servers/rest-api/plans/sets/dates-and-missing` (`before`, `after`, `below`, `above`, `absent`), `servers/rest-api/plans/sets/child-lists` (`child_list`, `none`), `servers/rest-api/plans/sets/nested` (a set inside a set) and `servers/rest-api/plans/run/outcomes` (`skip_failures`, `failure_limit`, a set write, or a run that did not complete).
+The topics listed below hold the detail: load only those a plan or run response shows you need, together in one call with `topics`. Two of them have topics of their own beneath them: `servers/rest-api/plans/sets/values` (`any_of`, `none_of`, `starts_with`, `ends_with`, `contains`), `servers/rest-api/plans/sets/dates-and-missing` (`before`, `after`, `below`, `above`, `absent`), `servers/rest-api/plans/sets/child-lists` (`child_list`, `none`), `servers/rest-api/plans/sets/nested` (a set inside a set) and `servers/rest-api/plans/run/outcomes` (`skip_failures`, `failure_question`, a set write, or a run that did not complete).
+
+## Finished run history
+
+SpotUltra keeps completed, failed, and terminally stopped API-operation runs for 30 days by default. The period starts when the run finishes. Cleanup removes its local run folder, including the progress history and saved reads. Unfinished runs remain available for recovery.
+
+To choose another period, create or edit `spotultra-data/user/servers/api-operations/run-retention.json`. For example, `{"days": 90}` keeps finished runs for 90 days. Fractional days are supported. Use `{"days": 0}` to make a run eligible for cleanup as soon as it finishes, or `{"days": "forever"}` to keep finished runs indefinitely. Stop all SpotUltra MCP instances using this data folder before changing the file, then start them again. The new policy applies to existing and future run folders. Deleting the settings file restores the 30-day default.

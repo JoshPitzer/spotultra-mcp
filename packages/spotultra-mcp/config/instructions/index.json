@@ -162,7 +162,7 @@
     },
     {
       "name": "servers/rest-api/plans/run/outcomes",
-      "description": "`skip_failures`, `failure_limit`, `accepted`, `not_completed`, paging, and paused, stopped or failed runs. Load for a set write, or when a run did not complete."
+      "description": "`skip_failures`, `failure_question`, `accepted`, `not_completed`, paging, and paused, stopped or failed runs. Load for a set write, or when a run did not complete."
     },
     {
       "name": "servers/rest-api/corpus-updates",

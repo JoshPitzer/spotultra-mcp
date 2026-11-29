@@ -1,3 +1,5 @@
+import { canonicalJson, digestHex } from "@spotultra/server-core";
+import type { ProgressLine } from "./disk.js";
 import type { PlanStep } from "../planning/index.js";
 import type { RecordOrigin, RunItem, RunState } from "./types.js";
 
@@ -14,6 +16,15 @@ export function targetScope(item: RunItem): readonly unknown[] | undefined {
 
 export function appliesToItem(step: PlanStep, item: RunItem): boolean {
   return item.setRef === undefined || step.repeat === item.setRef;
+}
+
+export function progressPlace(run: RunState, item: RunItem, step: string): Omit<ProgressLine, "event"> {
+  const complex = item.batch !== undefined || item.outer !== undefined;
+  return {
+    item: item.index, name: item.name, step, ...(targetScope(item) ? { scope: targetScope(item)! } : {}), ...(item === run.once ? { once: true } : {}),
+    ...(item.identity === undefined ? {} : { identity: item.identity }),
+    ...(complex ? { target_digest: digestHex(canonicalJson([item.batch?.identities ?? null, item.outer?.identity ?? null])) } : {}),
+  };
 }
 
 export function runsOnce(run: RunState, key: string): boolean {

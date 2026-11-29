@@ -48,21 +48,14 @@
     " each. Each has its own outcome; one that is refused is reported with its reason and the later ones are still sent. A request is counted as one record."
   ],
   "on_failure_stop": "The run stops at the first record that does not complete, and the records after it are not sent.",
-  "on_failure_skip": [
-    "A record the service refused with a definite answer, or whose request could not be sent, is passed over: the rest of that record's steps are not sent, the run goes on with the next record, and the result names every record that did not complete with the service's reason. Nothing is sent twice. An uncertain outcome still stops the run, and so do ",
-    " records in a row that do not complete."
-  ],
-  "skip_failures_choice": " Pass this digest instead of the confirmation's own only when the person said, in their own words, to carry on past records that fail; never choose it for them.",
+  "failure_question": "If an item fails, should I stop there or keep working on the other items and tell you which ones failed? If I cannot tell whether a change went through, I will stop and tell you.",
+  "on_failure_skip": "An item that definitely failed is passed over. Its remaining steps are skipped. The other items go ahead, and the result names the failed items and explains why. If it is unclear whether a change went through, the run stops.",
+  "skip_failures_choice": " Use this choice only when the user explicitly chooses to continue past known failures.",
   "record_skipped": "Not sent, because an earlier step for this record did not complete.",
   "records_failed": [
     "",
     " of ",
     " records did not complete; not_completed names each with the reason. The other records are done and nothing was sent twice."
-  ],
-  "failure_limit": [
-    "Stopped after ",
-    " records in a row did not complete, the last at ",
-    ". The records after it were not sent, and the run has ended. not_completed names every record that is not done: the ones the service refused, with its reason, and the ones not sent. To go on with the records not yet sent, call the run with continue: it gives a new confirmation for those records only, the count of failures in a row starts again, and the person agrees again. Nothing already sent is sent again."
   ],
   "throttled_pause": [
     "Paused for throttling: the service asked to wait ",
@@ -98,13 +91,9 @@
   "not_sent_cancelled": "Not sent, because the run was cancelled.",
   "sign_in_paused": "The run paused because the signed-in account could not be used for its next request (the sign-in may have expired). Nothing more was sent. Have the person sign in again (spotultra_status says how), then continue the run; nothing already sent is sent again.",
   "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
-  "not_sent_limit": [
-    "Not sent: the run stopped after ",
-    " records in a row did not complete. Call the run with continue to get a new confirmation for the records not yet sent."
-  ],
-  "stage_needs_confirmation": "Writes this run already sent are done and stay as they are; each is listed with its outcome. The writes in this confirmation have not been sent. Show it to the person and pass its digest only after they agree. If it expires first, call the run with continue for a new confirmation of the same writes. Nothing already sent is sent again, and nothing already written is removed.",
-  "stage_expired": "This confirmation expired. Writes this run already sent are done and stay as they are; the writes this confirmation lists were not sent. Call the run with continue for a new confirmation of the same writes. Nothing already sent is sent again, and nothing already written is removed.",
-  "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Ask which record the person means. Give their name, ID or chosen token and their words in said. The run will carry on from this step. No other answer can change now.",
+  "stage_needs_confirmation": "Writes this run already sent are done and stay as they are; each is listed with its outcome. The writes in this confirmation have not been sent. Show it to the person and pass its digest only after they agree. Nothing already sent is sent again, and nothing already written is removed.",
+  "approval_changed": "The current targets, requests or supporting evidence differ from the review you approved. Review the current confirmation and approve it to send the remaining writes.",
+  "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Ask which record the person means. Give their name, ID or chosen token and their words in said; the run then goes on without sending anything again. No other answer can change now.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
   "accepted": "The service accepted the request and works on it after answering. This server cannot see when it finishes or whether it succeeds; read the result from the service, through the operation that lists or reports it.",
   "steps_after_accepted": [

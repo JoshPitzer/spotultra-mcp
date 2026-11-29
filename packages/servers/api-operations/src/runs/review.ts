@@ -2,9 +2,10 @@ import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/index.js";
 import { RunStop } from "./run-errors.js";
 import { targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
-import { executionConfig, runningDigest, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, RunState, PendingWrite, ReviewedStage, ReviewedWrite, RunItem } from "./types.js";
+import { targetsOf } from "./view.js";
 import { filesIn } from "./file-evidence.js";
 
 const { codes, limits, members, texts } = runsConfig;
@@ -31,7 +32,7 @@ export function clearFileStage(files: FileRun): void {
 }
 
 export class RunReview {
-  constructor(private readonly run: RunState, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItem) => readonly unknown[]) {}
+  constructor(private readonly run: RunState, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItem) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
 
   private recordOriginProof(record: unknown): unknown {
     const found = recordOrigin(this.run, record);
@@ -99,25 +100,36 @@ export class RunReview {
 
   confirm(pending: readonly PendingWrite[]): void {
     const outside = [...this.run.selections.values()].flatMap((selection) => selection.outside_list ?? []).map((entry) => [entry.list, entry.id, entry.proven_by.operation]);
-    const bound = [pending.map((write) => [write.step, write.item, write.composed.sha256, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
-    this.issue(() => bound, (this.run.items ?? []).filter((item) => item.withheld === undefined).length, pending);
+    const bound = [pending.map((write) => [write.step, write.item, write.composed.sha256, write.composed.review_sha256 ?? null, write.accepted_only ?? false, write.after ?? null]), this.run.withheld.map((entry) => entry.id), [...this.run.kinFailures.keys()].sort(), ...(outside.length ? [outside] : [])];
+    this.issue(bound, (this.run.items ?? []).filter((item) => item.withheld === undefined).length, pending);
   }
 
   confirmReviewed(stage: ReviewedStage): void {
-    const bound = (expires: number) => [stage.digest, stage.reviewed.length, expires, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
+    const bound = [stage.digest, stage.reviewed.length, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
     const eligible = this.run.recordRun === undefined ? this.run.items?.length ?? 0 : this.run.items?.filter((item) => item.withheld === undefined).length ?? 0;
     this.issue(bound, eligible, [], stage.reviewed);
   }
 
-  private issue(binding: (expires: number) => readonly unknown[], eligible: number, writes: readonly PendingWrite[], reviewed?: readonly ReviewedWrite[]): void {
-    const expires = this.now() + limits.confirmation_ttl_ms;
-    const bound = [this.run.id, this.run.owner, this.run.plan.plan_sha256, ...binding(expires)];
+  private issue(binding: readonly unknown[], eligible: number, writes: readonly PendingWrite[], reviewed?: readonly ReviewedWrite[]): void {
+    const targets = runningDigest();
+    for (const [key, selection] of this.run.selections) {
+      targets.update(Buffer.from(canonicalJson([key, selection.read.complete, selection.read.first_page_only, selection.read.stop, selection.read.in_kind, selection.read.parents, selection.excluded, selection.outside_list, selection.undecided, selection.unreadable, selection.gone, selection.child_reads])));
+      const step = this.run.plan.steps.find((candidate) => candidate.key === key);
+      const shown = targetsOf(this.run, step, selection);
+      for (const [i, record] of selection.records.entries()) {
+        targets.update(Buffer.from(canonicalJson([selection.identities[i], selection.names[i], shown.get(record), this.recordOriginProof(record)])));
+      }
+    }
     const canSkip = this.run.on_failure === undefined && eligible > 1 && (reviewed ?? writes).some((write) => !runsOnce(this.run, write.step));
-    const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
+    const evidence = digestHex(canonicalJson([this.run.id, this.run.owner, this.run.plan.plan_sha256, this.run.on_failure ?? null, canSkip, targets.hex(), ...binding]));
+    let approval = this.run.previousApproval;
+    if (!approval || approval.evidence !== evidence) {
+      const bound = [evidence, this.nonce()];
+      const passing = digestHex(JSON.stringify([...bound, limits.skip_failures.digest_marker]));
+      approval = { evidence, digest: this.run.on_failure === undefined ? digestHex(JSON.stringify(bound)) : passing, ...(canSkip ? { skip_digest: passing } : {}) };
+    }
     this.run.confirmation = {
-      digest: this.run.on_failure === undefined ? digestHex(JSON.stringify(bound)) : passing,
-      expires, writes, ...(reviewed === undefined ? {} : { reviewed }),
-      ...(canSkip ? { skip_digest: passing } : {}),
+      ...approval, recheckAfter: this.now() + limits.review_recheck_ms, writes, ...(reviewed === undefined ? {} : { reviewed }),
     };
     this.run.status = statuses.needs_confirmation;
   }
@@ -156,7 +168,7 @@ export class RunReview {
     stage.reviewed.push(write);
     stage.approved.set(key, write);
     stage.requestCounts.set(write.step, (stage.requestCounts.get(write.step) ?? 0) + 1);
-    stage.digest = digestHex(JSON.stringify([stage.digest, key, write.review_sha256, write.after ?? null, ...(write.targetProof === undefined ? [] : [write.targetProof])]));
+    stage.digest = digestHex(JSON.stringify([stage.digest, key, write.review_sha256, write.after ?? null, write.accepted_only ?? false, ...(write.targetProof === undefined ? [] : [write.targetProof])]));
     const files = this.run.fileRun;
     if (files === undefined) return;
     const max = limits.file_batch.confirmation_files_bytes;

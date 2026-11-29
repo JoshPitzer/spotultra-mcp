@@ -23,5 +23,5 @@ A run in stages confirms each stage separately, and the second yes is as much th
 
 Once a run has written, its response carries `between_stages`: what has been sent, what has not, and how to go on. Read it to the user when they ask where things stand.
 
-- A confirmation lasts 15 minutes. When it has expired, `confirm` is refused and nothing is sent; call the run with `continue` for a new confirmation of the same writes, show it, and pass its digest after the user agrees. Writes already sent are not sent again.
-- A run is kept for an hour after it was last used and is lost when the server restarts. When it is gone (`run_unknown`), its last report is the record of what it did: plan the remaining operations as a new run and name what the first stage created, by the name the user gave it.
+- A pending review has no approval deadline. After the user agrees, send its digest once. SpotUltra rechecks an older review in that call. If the targets, requests or supporting evidence changed, show the updated review and obtain approval for it. Restoring a run after a restart or cache eviction produces a fresh review. Writes already sent are not sent again.
+- After a server restart, use the same run ID to recover an unfinished saved run. SpotUltra checks its progress and presents a fresh confirmation for pending writes.

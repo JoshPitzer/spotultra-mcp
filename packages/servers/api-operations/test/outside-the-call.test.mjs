@@ -129,25 +129,30 @@ test("a start made again with the same start_token starts nothing and replies wi
   await assert.rejects(start(deleteAll, { start_token: "" }), { code: "run_request_invalid" });
 });
 
-test("a working run never expires and is never dropped for a new one; with every held run working a start is refused with runs_full, and the hour counts from when the work stopped", async () => {
+test("a new run starts even when all 32 earlier runs are busy, and memory-only reviews survive cache pressure", async () => {
   let time = 0;
   const held = gate();
   const { runner, start, call } = setup({ now: () => time, handlers: { "power-bi/11": async () => { await held.opened; return completed({ value: reports }); } } });
   const runs = [];
-  for (let count = 0; count < limits.max_runs; count += 1) runs.push(await start());
-  await assert.rejects(start(), { code: "runs_full" });
-  time += limits.run_ttl_ms * 2;
+  for (let count = 0; count < limits.run_cache_target; count += 1) runs.push(await start());
+  runs.push(await start());
+  assert.equal(runs.at(-1).status, running);
+  time += limits.finished_run_ttl_ms * 2;
   assert.equal((await call({ run_id: runs[0].run_id, status: true })).status, running);
   held.open();
   await runner.idle();
-  time += limits.run_ttl_ms - 1;
-  assert.equal((await call({ run_id: runs[0].run_id, status: true })).status, "needs_confirmation");
+  time += limits.finished_run_ttl_ms - 1;
+  assert.ok((await call({ run_id: runs[0].run_id, read: { items: true } })).items.length);
   const next = await start();
   await runner.idle();
   assert.equal((await call({ run_id: next.run_id, status: true })).status, "needs_confirmation");
-  await assert.rejects(call({ run_id: runs[0].run_id, status: true }), { code: "run_unknown" });
+  await call({ run_id: runs[0].run_id, status: true });
+  await runner.idle();
+  assert.equal((await call({ run_id: runs[0].run_id, status: true })).status, "needs_confirmation");
   time += 1;
-  await assert.rejects(call({ run_id: runs[1].run_id, status: true }), { code: "run_unknown" });
+  await call({ run_id: runs[1].run_id, status: true });
+  await runner.idle();
+  assert.equal((await call({ run_id: runs[1].run_id, status: true })).status, "needs_confirmation");
 });
 
 test("a run whose plan does not repeat the goal for each record works inside the call, never replies running, and status gives its view", async () => {

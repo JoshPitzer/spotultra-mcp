@@ -4,7 +4,7 @@ Reads run on their own. A read goal that returns a list shows the first records 
 
 To show a whole stage for approval, page reviewed requests with `read: { confirmation: true }`, selected records with `read: { targets: true }`, and any in-kind reports or outside-list proof with `read: { evidence: true }`. Follow `next_offset`. A request's `request_item` links it to its records, including the records carried in one request under a contract's array limit.
 
-Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. Writes are sent once and never resent. For a set, records run one at a time, and the run stops at the first one that does not complete, reporting each record.
+Before anything is written, the run stops with a confirmation. Show it to the user. The confirmation is the user's yes to what it shows, never yours: pass its digest only after the user has seen it and agreed. Writes are sent once and never resent. When the confirmation includes `failure_question`, show the user both options as part of this approval. If they already told you how to handle failures, state their choice and ask them to approve the work. Wait for a clear choice and approval before sending the corresponding digest.
 
 Read a confirmation's targets with care, because a name alone can mislead:
 
@@ -19,4 +19,4 @@ Read a confirmation's targets with care, because a name alone can mislead:
 - When a list returns no value at all for the member a record was named by, the question says so (`facts.not_returned`): the name is not wrong, the list just does not carry it. Offer the user the candidates, or find the record's ID through another operation that lists the same records with names.
 - An identity question whose operation does not take some records of its list says so under `answer_forms.records_not_taken`, with the reason.
 - When the user does not agree, call the run with `discard`: the confirmation's writes are released and never sent, and the run ends. The reply is short: the status, the reason, `released` (the number of requests) and `record_count`.
-- When a later write depends on what an earlier one returns, the run confirms it separately after the earlier writes are done; see `servers/rest-api/plans/stages` for a confirmation that expires in between.
+- When a later write depends on what an earlier one returns, the run confirms it separately after the earlier writes are done; see `servers/rest-api/plans/stages` for how approvals work between stages.

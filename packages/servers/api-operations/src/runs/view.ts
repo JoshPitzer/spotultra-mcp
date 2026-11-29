@@ -91,7 +91,7 @@ function unnamedNames(run: RunState, step: PlanStep, selection: Selection): Json
   return summary;
 }
 
-function targetsOf(run: RunState, step: PlanStep | undefined, selection: Selection | undefined): Map<unknown, JsonObject> {
+export function targetsOf(run: RunState, step: PlanStep | undefined, selection: Selection | undefined): Map<unknown, JsonObject> {
   const targets = new Map<unknown, JsonObject>();
   const source = step?.source;
   if (step === undefined || source === undefined || selection === undefined) return targets;
@@ -241,11 +241,11 @@ function statedView(run: RunState): JsonObject[] {
   ];
 }
 
-function stageView(run: RunState, now: number): JsonObject {
+function stageView(run: RunState): JsonObject {
   if (!run.sent) return {};
   if (run.status === statuses.needs_answer) return { between_stages: texts.stage_needs_answer };
   if (run.status !== statuses.needs_confirmation || run.confirmation === undefined) return {};
-  return { between_stages: run.confirmation.expires <= now ? texts.stage_expired : texts.stage_needs_confirmation };
+  return { between_stages: texts.stage_needs_confirmation };
 }
 
 function pendingItem(run: RunState, write: PendingWrite): RunItem | undefined {
@@ -444,7 +444,7 @@ function waitingOn(run: RunState): JsonObject {
 }
 
 function skipSays(accepted = false): string {
-  return interleave(texts.on_failure_skip, [String(limits.skip_failures.max_consecutive)]) + (accepted ? texts.on_failure_skip_accepted : "");
+  return texts.on_failure_skip + (accepted ? texts.on_failure_skip_accepted : "");
 }
 
 function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
@@ -602,7 +602,7 @@ function reviewedRequest(run: RunState, write: ReviewedWrite): JsonObject {
   };
 }
 
-function reviewedConfirmation(run: RunState, now: number, reviewed: readonly ReviewedWrite[]): JsonObject {
+function reviewedConfirmation(run: RunState, reviewed: readonly ReviewedWrite[]): JsonObject {
   const confirmation = run.confirmation!;
   const first = reviewed.slice(0, limits.max_shown_writes).map((write) => reviewedRequest(run, write));
   const shown = bytePage(first, limits.file_batch.manifest_page_bytes);
@@ -617,7 +617,7 @@ function reviewedConfirmation(run: RunState, now: number, reviewed: readonly Rev
   const startsWork = reviewed.some((write) => write.accepted_only === true);
   const count = run.items?.length ?? 0;
   return {
-    digest: confirmation.digest, expires_in_ms: Math.max(confirmation.expires - now, 0), requests: reviewed.length, [sections.writes]: writes,
+    digest: confirmation.digest, requests: reviewed.length, [sections.writes]: writes,
     goal: { need: run.request.goal.need.said },
     ...(shown.length < reviewed.length ? { shown_count: shown.length, rest: texts.file_review_rest } : {}),
     ...(files.length ? { files } : {}),
@@ -626,7 +626,7 @@ function reviewedConfirmation(run: RunState, now: number, reviewed: readonly Rev
     },
     ...filledBy(run, new Set(shown.map((write) => String(write.step)))),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays(startsWork) }),
-    ...(confirmation.skip_digest === undefined ? {} : { on_failure: texts.on_failure_stop, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice } }),
+    ...(confirmation.skip_digest === undefined ? {} : { on_failure: texts.on_failure_stop, failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice } }),
   };
 }
 
@@ -635,10 +635,10 @@ function filesOf(writes: readonly PendingWrite[]): JsonObject {
   return files.length ? { files } : {};
 }
 
-function confirmationView(run: RunState, now: number, targets: Targets): JsonObject | undefined {
+function confirmationView(run: RunState, targets: Targets): JsonObject | undefined {
   const confirmation = run.confirmation;
   if (confirmation === undefined) return undefined;
-  if (confirmation.reviewed !== undefined && run.fileRun !== undefined) return reviewedConfirmation(run, now, confirmation.reviewed);
+  if (confirmation.reviewed !== undefined && run.fileRun !== undefined) return reviewedConfirmation(run, confirmation.reviewed);
   const items = run.items ?? [];
   const entries = confirmation.reviewed ?? confirmation.writes;
   const byStep = new Map<string, { count: number; sample: (PendingWrite | ReviewedWrite)[]; after?: string; startsWork: boolean }>();
@@ -677,8 +677,7 @@ function confirmationView(run: RunState, now: number, targets: Targets): JsonObj
   return {
     digest: confirmation.digest,
     ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays(startsWork) : texts.on_failure_stop } : {}),
-    ...(confirmation.skip_digest === undefined ? {} : { skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
-    expires_in_ms: Math.max(confirmation.expires - now, 0),
+    ...(confirmation.skip_digest === undefined ? {} : { failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
     goal: { need: run.request.goal.need.said },
     stated: statedView(run),
     ...filledBy(run, new Set(byStep.keys())),
@@ -883,12 +882,12 @@ function readAs(run: RunState, confirmed: boolean): JsonObject {
   return sentences.length ? { conditions_read_as: sentences } : {};
 }
 
-export function runView(run: RunState, _deps: unknown, now: number, read?: unknown): JsonObject {
+export function runView(run: RunState, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
   const items = run.items ?? [];
   const targets = setTargets(run);
-  const confirmation = confirmationView(run, now, targets);
+  const confirmation = confirmationView(run, targets);
   const repeated = run.fileRun === undefined ? repeatedReads(run) : { per: new Map<RunItem, JsonObject[]>(), result: undefined };
   const nothing = readOnly(run) && run.status === statuses.completed && run.plan.set !== undefined && items.length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
   const result = run.plan.sets ? repeated.result : resultView(run) ?? repeated.result ?? nothing;
@@ -910,7 +909,7 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...(file === undefined ? {} : { file_set: { phase: file.phase, files_found: file.inventory?.found.size ?? items.length, ...(file.inventory === undefined ? { bytes: file.totalBytes, files_in_phase: file.cursor } : {}), ...(file.phase === phases.review ? { requests_reviewed: file.reviewed.length } : {}), ...(file.phase === phases.send ? { approved_requests_remaining: file.approved.size } : {}) } }),
     stated: statedView(run),
     ...(run.on_failure === undefined ? {} : { on_failure: skipSays() }),
-    ...stageView(run, now),
+    ...stageView(run),
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { [sections.items]: file === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),

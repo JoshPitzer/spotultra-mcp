@@ -1,3 +1,4 @@
+import { finishedRunRetentionMs } from "./run-retention.js";
 import { loadApiLayers } from "./layers.js";
 import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
 import type { PlanningCorpus } from "../planning/index.js";
@@ -31,6 +32,7 @@ export interface CorpusComposition {
 }
 
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
+  const retentionMs = await finishedRunRetentionMs(input.user_root);
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
   const { catalog, sources } = corpus;
   const spool = createSpool(input.spool_root, input.spool_registry);
@@ -57,11 +59,11 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     return granted !== undefined && holdsAny(await documentedScopes(catalog.readText, entry.contract_path), granted);
   };
   const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
-  const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root);
+  const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root, retentionMs);
   const started = Date.now();
   const kept = disk === undefined ? [] : await removeExpired(disk, started);
-  const store = createRunStore(Date.now, (id) => { void disk?.remove(id).catch(() => undefined); });
-  for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, started), record.start_token);
+  const store = createRunStore(Date.now, (id) => { void disk?.remove(id, Date.now()).catch(() => undefined); }, retentionMs);
+  for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
   const acceptedReads = createAcceptedReads(catalog, planning.operation);
   const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {

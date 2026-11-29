@@ -1,0 +1,10 @@
+{
+  "filename": "run-retention.json",
+  "days": "days",
+  "forever": "forever",
+  "milliseconds_per_day": 86400000,
+  "invalid": {
+    "code": "run_retention_invalid",
+    "message": "The API operations run-retention.json setting could not be read. Use a JSON object with a single days setting. Give a nonnegative number of days or the string \"forever\"."
+  }
+}
