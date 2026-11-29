@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { followPagination, pollFabricOperation } from "../dist/src/lifecycle/index.js";
+import { createOperationTransport } from "../dist/src/execution/transport.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
 const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
@@ -131,4 +132,53 @@ test("cancelling a Fabric wait during the polling delay preserves the operation 
   assert.equal(result.complete, false);
   assert.equal(result.operation_id, operationId);
   assert.equal(result.stop_reason, "poll_unavailable");
+});
+
+
+test("Fabric polling honors accepted and pending Retry-After beyond the configured delay maximum", async () => {
+  const slept = [];
+  let polls = 0;
+  const result = await poll({ "x-ms-operation-id": operationId, "retry-after": "20" }, {
+    limits: { ...limits, min_delay_ms: 1000, max_delay_ms: 10000, default_delay_ms: 2000 },
+    sleep: async (milliseconds) => { slept.push(milliseconds); },
+    dispatch: async () => ({ status: 200, headers: { "retry-after": "30" }, body: { status: ++polls === 1 ? "Running" : "Succeeded" } }),
+  });
+  assert.deepEqual(slept, [20000, 30000]);
+  assert.equal(result.result.outcome, "completed");
+  assert.equal(result.result.operation_id, operationId);
+  assert.equal(polls, 2);
+});
+
+
+test("accepted polling and throttled reads wait for each service interval without repeating the accepted request", async () => {
+  let time = 0;
+  const requests = [];
+  const slept = [];
+  const responses = [
+    new Response(null, { status: 202, headers: { "x-ms-operation-id": operationId, "retry-after": "20" } }),
+    new Response("{}", { status: 429, headers: { "content-type": "application/json", "retry-after": "30" } }),
+    new Response(JSON.stringify({ status: "Running" }), { headers: { "content-type": "application/json", "retry-after": "40" } }),
+    new Response(JSON.stringify({ status: "Succeeded" }), { headers: { "content-type": "application/json" } }),
+  ];
+  const sleep = async (milliseconds) => { slept.push(milliseconds); time += milliseconds; };
+  const dispatch = createOperationTransport({
+    providers: settings.providers,
+    credentials: { acquire: async () => "test-token" },
+    limits: {}, sleep,
+    fetch: async (url, init) => {
+      requests.push({ method: init.method, path: new URL(url).pathname, time });
+      return responses.shift();
+    },
+  }, { tenant_id: "tenant", account_id: "account" }, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false);
+  const request = { method: "POST", url: `${origin}/v1/workspaces/a/notebooks/b/getDefinition`, headers: {} };
+  const response = await dispatch(request);
+  const result = await pollFabricOperation({
+    policy, contract: { responseVariants: [] }, variant: { status: 202, lifecycle: { kind: "fabric_core_lro" } },
+    request, response, limits: settings.lifecycle, dispatch, sleep,
+  });
+  assert.equal(result.outcome, "completed");
+  assert.equal(result.operation_id, operationId);
+  assert.deepEqual(slept, [20000, 30000, 40000]);
+  assert.deepEqual(requests.map(({ method, time }) => [method, time]), [["POST", 0], ["GET", 20000], ["GET", 50000], ["GET", 90000]]);
+  assert.ok(requests.slice(1).every(({ path }) => path === `/v1/operations/${operationId}`));
 });
