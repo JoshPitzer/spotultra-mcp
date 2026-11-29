@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createApiOperationsServer } from "../dist/src/index.js";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
@@ -198,4 +199,46 @@ test("all prepared report writes remain available after the entire set is review
   assert.equal(attempts.filter((reply) => reply.error?.code === "digest_unknown_or_expired").length, 1);
   for (const handle of handles.slice(1)) assert.equal((await send(handle)).http_status, 201);
   assert.deepEqual(received, expected);
+});
+
+test("a complete saved report definition can be reviewed and copied on either side of the former review cutoff", async (t) => {
+  let definition;
+  let reads = 0;
+  const writes = [];
+  const runtime = await corpusRuntime(t, async (url, init) => {
+    if (new URL(url).pathname.endsWith("/getDefinition")) {
+      reads++;
+      return json({ definition });
+    }
+    assert.equal(new URL(url).pathname, "/v1/workspaces/" + guid(2) + "/items");
+    writes.push(JSON.parse(await new Response(init.body).text()).definition);
+    return json({ id: guid(4), displayName: "Sales copy", type: "Report", workspaceId: guid(2) }, 201);
+  });
+  const { call, operation } = await connect(t, runtime);
+  const read = await operation("fabric/365");
+  const create = await operation("fabric/344");
+  for (const count of [1398, 1399]) {
+    definition = { format: "PBIR", parts: Array.from({ length: count }, (_, i) => ({
+      path: "definition/pages/" + String(Math.floor(i / 20)).padStart(4, "0") + "/visuals/" + String(i).padStart(5, "0") + "/visual.json",
+      payload: Buffer.from(JSON.stringify({ name: "visual" + i })).toString("base64"), payloadType: "InlineBase64",
+    })) };
+    const saved = await call("operation_call", { ...read, input: { "path:workspaceId": guid(1), "path:itemId": guid(3) }, select: ["response:definition.parts[].path"] });
+    const before = writes.length;
+    const composed = await call("operation_compose", {
+      ...create, input: { "path:workspaceId": guid(2), "body:displayName": "Sales copy", "body:type": "Report" },
+      from_result: {
+        "body:definition.format": { result: saved.result, path: "response:definition.format" },
+        "body:definition.parts": { result: saved.result, path: "response:definition.parts" },
+      },
+    });
+    assert.ok(composed.digest, JSON.stringify(composed.error));
+    assert.equal(writes.length, before);
+    const review = JSON.parse(await readFile(composed.review_file.path, "utf8"));
+    assert.equal(review.request.body.displayName, "Sales copy");
+    assert.deepEqual(review.request.body.definition.parts.map(({ path }) => path), definition.parts.map(({ path }) => path));
+    assert.equal((await call("operation_send", { digest: composed.digest })).http_status, 201);
+    assert.deepEqual(writes[before], definition);
+  }
+  assert.equal(reads, 2);
+  assert.equal(writes.length, 2);
 });

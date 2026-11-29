@@ -828,14 +828,53 @@ function manyParts(count, seed) {
   return Array.from({ length: count }, (_, index) => ({ path: `Many/${seed}/${index}.json`, payloadType: "InlineBase64", payload: Buffer.from(`{"part":${index},"seed":${seed},"pad":"${"x".repeat(40)}"}`).toString("base64") }));
 }
 
-test("a compose whose review is larger than one reply carries is refused with nothing kept, whether the REST operations server refuses its review or the private hop refuses its reply after a digest was issued", async (t) => {
+test("a large review crosses the gateway as one complete review file and one single-use send digest", async (t) => {
   const h = await harness(t, { threshold: 16 });
-  for (const [count, layer, code] of [[2400, "server", "json_too_large"], [1100, "private hop", "result_too_large"]]) {
-    const refused = await h.called("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": manyParts(count, count) } });
-    assert.equal(refused.error?.code ?? JSON.parse(refused.result.content[0].text).code, code, `${count} parts are refused by the ${layer}`);
-    assert.equal(refused.error === undefined, layer === "server");
-    assert.deepEqual(await filesUnder(h.spoolAt), [], `${count} parts left content on disk`);
+  const shown = (text) => ({ bytes: Buffer.byteLength(text), sha256: sha256(text) });
+  for (const count of [1100, 2400]) {
+    const parts = manyParts(count, count);
+    const before = h.records.length;
+    const composed = await h.upstream("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: {
+      "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": parts,
+    } });
+    assert.ok(composed.digest, JSON.stringify(composed.error));
+    assert.equal(h.records.length, before);
+    const file = await readFile(composed.review_file.path);
+    assert.equal((await fsPromises.stat(composed.review_file.path)).mode & 0o077, 0);
+    assert.equal(file.length, composed.review_file.bytes);
+    assert.equal(sha256(file), composed.review_file.sha256);
+    assert.ok(!file.toString().includes(composed.digest));
+    const review = JSON.parse(file);
+    assert.equal(review.operation_sha256, h.operation_sha256);
+    assert.equal(review.request.method, "POST");
+    assert.equal(review.request.url, "https://api.fabric.microsoft.com/v1/workspaces/" + workspaceId + "/reports/" + reportId + "/updateDefinition");
+    assert.deepEqual(review.request.body.definition.parts, parts.map(({ path, payload, payloadType }) => ({
+      path: Buffer.byteLength(path) > 16 ? shown(path) : path, payload: shown(payload), payloadType,
+    })));
+    const sent = await h.upstream("operation_send", { digest: composed.digest });
+    assert.equal(sent.http_status, 200);
+    const payloads = new Map(parts.flatMap(({ path, payload }) => [path, payload].map((value) => [sha256(value), JSON.stringify(value)])));
+    const wire = expectedSegments(review.request.body, payloads).join("");
+    assert.deepEqual(JSON.parse(wire).definition.parts, parts);
+    assert.equal(h.records.at(-1).sha256, sha256(wire));
+    assert.equal((await h.upstream("operation_send", { digest: composed.digest })).error?.code, "digest_unknown_or_expired");
+    assert.equal(h.records.length, before + 1);
+    assert.deepEqual(await filesUnder(h.spoolAt), []);
   }
+});
+
+test("a review file that cannot be saved issues no digest and releases the held input", async (t) => {
+  const h = await harness(t, { threshold: 32 });
+  const folder = join(h.configuration.data_home, settings.data.downloads_directory, "fabric");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "573"), "blocked");
+  const refused = await h.upstream("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: {
+    "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": manyParts(1100, 1),
+  } });
+  assert.equal(refused.error?.code, "download_write_failed");
+  assert.equal(refused.digest, undefined);
+  assert.equal(h.records.length, 0);
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
 test("the Azure SQL token gets the same verdict and the same bytes on the wire whether a text beside it is held in memory or spooled, and its placeholder text inside a spooled text is refused as it is in memory", async (t) => {

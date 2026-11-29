@@ -30,7 +30,6 @@ export const executorConfig = {
     file_reference_invalid: codes.file_reference_invalid,
     file_too_large: codes.file_too_large,
     invalid_input: codes.invalid_input,
-    json_too_large: codes.json_too_large,
     operation_cancelled: codes.operation_cancelled,
     reference_invalid: codes.reference_invalid,
     result_unknown: codes.result_unknown,
@@ -56,6 +55,7 @@ export const executorConfig = {
   },
   results: {
     more: results.more,
+    review: results.review,
     next_request: results.next_request,
     placeholders: results.placeholders,
     precondition: results.precondition,

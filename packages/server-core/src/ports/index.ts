@@ -61,6 +61,7 @@ export interface DownloadRequest {
   readonly number: string;
   readonly folder?: string;
   readonly filenames: readonly string[];
+  readonly owner_only?: boolean;
   readonly media_type: string;
 }
 
