@@ -41,6 +41,7 @@ export interface ProgressLine {
 }
 
 export interface RunDisk {
+  readonly finishedTtlMs: number;
   record(id: string, snapshot: () => RunRecord): Promise<void>;
   read(id: string, entry: ReadRecord): Promise<void>;
   tokens(id: string, tokens: ReadonlyMap<string, RecordToken>): Promise<void>;
@@ -83,14 +84,14 @@ function recordOf(id: string, value: unknown): RunRecord | undefined {
   return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
 }
 
-export function expiresAt(record: Pick<RunRecord, "status" | "stopped_at" | "written_at">): number {
-  return (record.stopped_at ?? record.written_at) + runLifetime(record.status);
+export function expiresAt(record: Pick<RunRecord, "status" | "stopped_at" | "written_at">, finishedTtlMs = limits.finished_run_ttl_ms): number {
+  return (record.stopped_at ?? record.written_at) + runLifetime(record.status, finishedTtlMs);
 }
 
 export async function removeExpired(runs: RunDisk, now: number): Promise<readonly RunRecord[]> {
   const kept: RunRecord[] = [];
   for (const record of await runs.records()) {
-    if (expiresAt(record) <= now) await runs.remove(record.run_id, now);
+    if (expiresAt(record, runs.finishedTtlMs) <= now) await runs.remove(record.run_id, now);
     else kept.push(record);
   }
   return kept.sort((first, second) => (first.stopped_at ?? first.written_at) - (second.stopped_at ?? second.written_at));
@@ -100,7 +101,7 @@ function text(value: unknown): string {
   return JSON.stringify(value, null, disk.indent);
 }
 
-export function createRunDisk(root: string): RunDisk {
+export function createRunDisk(root: string, finishedTtlMs = limits.finished_run_ttl_ms): RunDisk {
   const writer = createReplacingWriter(root);
   const chains = new Map<string, Promise<void>>();
   const counts = new Map<string, number>();
@@ -149,6 +150,7 @@ export function createRunDisk(root: string): RunDisk {
     return found;
   }
   return Object.freeze({
+    finishedTtlMs,
     record: (id: string, snapshot: () => RunRecord) => queued(id, async () => { await writer.write([id, disk.run_file], text(snapshot())); }),
     read: (id: string, entry: ReadRecord) => queued(id, async () => {
       const number = await readsWritten(id) + 1;
@@ -161,7 +163,7 @@ export function createRunDisk(root: string): RunDisk {
       const alreadyHeld = holding.has(id);
       const expired = async () => {
         const record = recordOf(id, parsed(await writer.read([id, disk.run_file])));
-        return record !== undefined && expiredAt !== undefined && expiresAt(record) <= expiredAt;
+        return record !== undefined && expiredAt !== undefined && expiresAt(record, finishedTtlMs) <= expiredAt;
       };
       if (expiredAt !== undefined && !alreadyHeld && !await expired()) return;
       if (!await claim(id)) return;

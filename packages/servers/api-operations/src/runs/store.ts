@@ -111,6 +111,7 @@ class EntryStore<T> {
 }
 
 export interface RunStore {
+  readonly finishedTtlMs: number;
   readonly origins: WeakMap<object, RecordOrigin>;
   create(owner: string, build: (id: string) => RunState): RunState;
   run(id: string, owner: string): RunState | undefined;
@@ -126,10 +127,11 @@ export interface RunStore {
   clear(): void;
 }
 
-export function createRunStore(now: () => number = Date.now, dropped: (id: string) => void = () => undefined): RunStore {
-  const runs = new EntryStore<RunState>((run) => runLifetime(run.status), undefined, now, (run) => run.busy, false, dropped);
+export function createRunStore(now: () => number = Date.now, dropped: (id: string) => void = () => undefined, finishedTtlMs = limits.finished_run_ttl_ms): RunStore {
+  const runs = new EntryStore<RunState>((run) => runLifetime(run.status, finishedTtlMs), undefined, now, (run) => run.busy, false, dropped);
   const tokens = new EntryStore<RecordToken>(() => limits.token_ttl_ms, limits.max_tokens, now, () => false, true, () => undefined);
   return Object.freeze({
+    finishedTtlMs,
     origins: new WeakMap<object, RecordOrigin>(),
     create(owner: string, build: (id: string) => RunState): RunState {
       const id = randomHex(limits.random_bytes);

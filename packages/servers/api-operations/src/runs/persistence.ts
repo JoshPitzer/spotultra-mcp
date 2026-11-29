@@ -39,7 +39,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
       deps.store.forgetUnloaded(known, owner);
     }
     const record = (await deps.disk?.records() ?? []).find((entry) =>
-      entry.owner === owner && entry.start_token === startToken && entry.run_id !== known && expiresAt(entry) > now()
+      entry.owner === owner && entry.start_token === startToken && entry.run_id !== known && expiresAt(entry, deps.store.finishedTtlMs) > now()
     );
     if (!record) return undefined;
     pin(record.run_id);
@@ -55,8 +55,8 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
         await disk.release(id);
         return undefined;
       }
-      if (current.record.owner !== owner || expiresAt(current.record) <= now()) {
-        if (current.record.owner === owner) await disk.remove(id);
+      if (current.record.owner !== owner || expiresAt(current.record, deps.store.finishedTtlMs) <= now()) {
+        if (current.record.owner === owner) await disk.remove(id, now());
         await disk.release(id);
         return undefined;
       }
@@ -75,7 +75,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     for (const [key, token] of Object.entries(tokens)) run.tokens.set(key, token);
     if (record.status === statuses.needs_confirmation) run.recheckTargets = true;
     else for (const entry of reads) run.reads.set(entry.key, entry.read);
-    if (record.stopped_at !== undefined) run.stopped_at = record.stopped_at;
+    if (record.stopped_at !== undefined || ended.includes(record.status)) run.stopped_at = record.stopped_at ?? record.written_at;
     if (record.on_failure !== undefined) run.on_failure = record.on_failure;
     run.sent = replayed.sent;
     if (computed.plan.plan_sha256 !== record.plan_sha256) {
@@ -103,7 +103,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
   async function adoptRestored(run: RunState, record: RunRecord): Promise<RunState> {
     if (ended.includes(run.status) && run.status !== record.status) run.stopped_at = now();
     await persist(run);
-    deps.store.adopt(run, expiresAt({ status: run.status, stopped_at: run.stopped_at ?? record.written_at, written_at: record.written_at }));
+    deps.store.adopt(run, expiresAt({ status: run.status, stopped_at: run.stopped_at ?? record.written_at, written_at: record.written_at }, deps.store.finishedTtlMs));
     return run;
   }
   function settleLoaded(run: RunState, record: RunRecord, replayed: Replayed, restored: Restored): void {

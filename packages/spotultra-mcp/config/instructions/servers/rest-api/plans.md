@@ -66,3 +66,9 @@ Load `servers/rest-api/plans/run` before starting a run.
 ## Loading the detail
 
 The topics listed below hold the detail: load only those a plan or run response shows you need, together in one call with `topics`. Two of them have topics of their own beneath them: `servers/rest-api/plans/sets/values` (`any_of`, `none_of`, `starts_with`, `ends_with`, `contains`), `servers/rest-api/plans/sets/dates-and-missing` (`before`, `after`, `below`, `above`, `absent`), `servers/rest-api/plans/sets/child-lists` (`child_list`, `none`), `servers/rest-api/plans/sets/nested` (a set inside a set) and `servers/rest-api/plans/run/outcomes` (`skip_failures`, `failure_question`, a set write, or a run that did not complete).
+
+## Finished run history
+
+SpotUltra keeps completed, failed, and terminally stopped API-operation runs for 30 days by default. The period starts when the run finishes. Cleanup removes its local run folder, including the progress history and saved reads. Unfinished runs remain available for recovery.
+
+To choose another period, create or edit `spotultra-data/user/servers/api-operations/run-retention.json`. For example, `{"days": 90}` keeps finished runs for 90 days. Fractional days are supported. Use `{"days": 0}` to make a run eligible for cleanup as soon as it finishes, or `{"days": "forever"}` to keep finished runs indefinitely. Stop all SpotUltra MCP instances using this data folder before changing the file, then start them again. The new policy applies to existing and future run folders. Deleting the settings file restores the 30-day default.
