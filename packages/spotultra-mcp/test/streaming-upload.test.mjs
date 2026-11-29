@@ -863,6 +863,22 @@ test("a large review crosses the gateway as one complete review file and one sin
   }
 });
 
+test("the public gateway preserves every report part beyond the former request node limit", async (t) => {
+  const h = await harness(t);
+  const parts = manyParts(8192, 1);
+  const prepared = await h.upstream("operation_compose", inlineArguments(h, parts));
+  assert.ok(prepared.digest, JSON.stringify(prepared.error));
+  const review = JSON.parse(await readFile(prepared.review_file.path, "utf8"));
+  const payloads = new Map(parts.map(({ payload }) => [sha256(payload), JSON.stringify(payload)]));
+  const wire = expectedSegments(review.request.body, payloads).join("");
+  assert.deepEqual(JSON.parse(wire).definition.parts, parts);
+  assert.equal(h.records.length, 0);
+  const sent = await h.upstream("operation_send", { digest: prepared.digest });
+  assert.equal(sent.http_status, 200);
+  assert.equal(h.records.length, 1);
+  assert.equal(h.records[0].sha256, sha256(wire));
+});
+
 test("a review file that cannot be saved issues no digest and releases the held input", async (t) => {
   const h = await harness(t, { threshold: 32 });
   const folder = join(h.configuration.data_home, settings.data.downloads_directory, "fabric");

@@ -201,7 +201,7 @@ test("all prepared report writes remain available after the entire set is review
   assert.deepEqual(received, expected);
 });
 
-test("a complete saved report definition can be reviewed and copied on either side of the former review cutoff", async (t) => {
+test("a complete saved report definition can be reviewed and copied across the former review and input-count cutoffs", async (t) => {
   let definition;
   let reads = 0;
   const writes = [];
@@ -217,7 +217,8 @@ test("a complete saved report definition can be reviewed and copied on either si
   const { call, operation } = await connect(t, runtime);
   const read = await operation("fabric/365");
   const create = await operation("fabric/344");
-  for (const count of [1398, 1399]) {
+  const counts = [1398, 1399, 8190, 8191, 8192];
+  for (const count of counts) {
     definition = { format: "PBIR", parts: Array.from({ length: count }, (_, i) => ({
       path: "definition/pages/" + String(Math.floor(i / 20)).padStart(4, "0") + "/visuals/" + String(i).padStart(5, "0") + "/visual.json",
       payload: Buffer.from(JSON.stringify({ name: "visual" + i })).toString("base64"), payloadType: "InlineBase64",
@@ -239,6 +240,33 @@ test("a complete saved report definition can be reviewed and copied on either si
     assert.equal((await call("operation_send", { digest: composed.digest })).http_status, 201);
     assert.deepEqual(writes[before], definition);
   }
-  assert.equal(reads, 2);
-  assert.equal(writes.length, 2);
+  assert.equal(reads, counts.length);
+  assert.equal(writes.length, counts.length);
+});
+
+test("a long Fabric item list is validated through its last ID before one bulk write", async (t) => {
+  const items = Array.from({ length: 32769 }, (_, i) => guid(i + 3));
+  const writes = [];
+  const runtime = await corpusRuntime(t, async (url, init) => {
+    assert.equal(init.method, "POST");
+    assert.equal(new URL(url).pathname, "/v1/workspaces/" + guid(1) + "/items/bulkMove");
+    writes.push(JSON.parse(await new Response(init.body).text()));
+    return json(undefined, 200);
+  });
+  const { call, operation } = await connect(t, runtime);
+  const move = await operation("fabric/347");
+  const prepare = (ids) => call("operation_compose", { ...move, input: {
+    "path:workspaceId": guid(1), "body:targetFolderId": guid(2), "body:items": ids,
+  } });
+  const invalid = await prepare(items.with(-1, "invalid-id"));
+  assert.equal(invalid.digest, undefined);
+  assert.deepEqual(invalid.violations, [{ key: "body:items", path: "items[32768]", code: "constraint_violated", bound: "format" }]);
+  const prepared = await prepare(items);
+  assert.ok(prepared.digest, JSON.stringify(prepared.error));
+  assert.equal(writes.length, 0);
+  const review = JSON.parse(await readFile(prepared.review_file.path, "utf8"));
+  assert.deepEqual(review.request.body.items, items);
+  const sent = await call("operation_send", { digest: prepared.digest });
+  assert.equal(sent.http_status, 200, JSON.stringify(sent.error));
+  assert.deepEqual(writes, [{ targetFolderId: guid(2), items }]);
 });

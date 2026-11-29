@@ -47,8 +47,9 @@ function pathValues(values: object, path: string): readonly unknown[] {
         const found = flattened.present ? flattened : readOwnDataValue(container, name);
         if (!found.present) continue;
         if (flattened.present) { next.push(found.value); flat = true; }
-        else if (array && Array.isArray(found.value)) next.push(...found.value);
-        else next.push(found.value);
+        else if (array && Array.isArray(found.value)) {
+          for (const item of found.value) next.push(item);
+        } else next.push(found.value);
       }
       level = next;
       if (flat) break;

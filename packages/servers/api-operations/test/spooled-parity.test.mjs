@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { validateValue } from "@spotultra/server-core";
+import { executorSettings, validateValue } from "@spotultra/server-core";
 import { contractOf, liveOperations } from "./support/generate.mjs";
 
 const classified = JSON.parse(readFileSync(new URL("./fixtures/spooled-parity.json", import.meta.url), "utf8"));
 const runtime = JSON.parse(readFileSync(new URL("../../../spotultra-mcp/config/runtime.json", import.meta.url), "utf8"));
 const ceiling = runtime.stdio.spool.check_max_bytes;
-const limits = { max_value_nodes: 1024 };
+const limits = executorSettings.limits.requests;
 const unavailable = "spooled_check_unavailable";
 
 function texts(visit) {

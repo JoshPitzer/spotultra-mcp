@@ -27,8 +27,9 @@ function contexts(body: unknown, path: string): readonly Context[] {
     for (const entry of level) {
       const found = dotted(entry.value, name);
       if (!found.present) continue;
-      if (array && Array.isArray(found.value)) next.push(...found.value.map((element: unknown) => ({ value: element, elements: new Map(entry.elements).set(at, element) })));
-      else if (!array) next.push({ value: found.value, elements: entry.elements });
+      if (array && Array.isArray(found.value)) {
+        for (const element of found.value) next.push({ value: element, elements: new Map(entry.elements).set(at, element) });
+      } else if (!array) next.push({ value: found.value, elements: entry.elements });
     }
     level = next;
   }

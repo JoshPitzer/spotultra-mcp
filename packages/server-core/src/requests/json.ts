@@ -1,7 +1,7 @@
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES } from "../shared/addresses.js";
 import { requestsConfig } from "./config.js";
-import { RequestCompositionError, type RequestLimits } from "./types.js";
+import { RequestCompositionError } from "./types.js";
 
 const errors = requestsConfig.errors;
 
@@ -13,18 +13,14 @@ export function dataKeys(value: object): readonly string[] {
   return keys as string[];
 }
 
-export function measure(value: unknown, limits: RequestLimits): { nodes: number; depth: number } {
+export function validateJsonValue(value: unknown, maxDepth: number): void {
   const seen = new Set<object>();
-  let nodes = 0;
-  let depth = 0;
   function inspect(member: unknown, currentDepth: number): void {
-    nodes += 1;
-    depth = Math.max(depth, currentDepth);
-    if (nodes > limits.max_value_nodes || depth > limits.max_value_depth) throw new RequestCompositionError(errors.value_limit);
+    if (currentDepth > maxDepth) throw new RequestCompositionError(errors.value_limit);
     if (member === null || typeof member === "string" || typeof member === "boolean" || (typeof member === "number" && Number.isFinite(member))) return;
     if (typeof member !== "object" || seen.has(member)) throw new RequestCompositionError(errors.json_invalid);
     seen.add(member);
-    if (isPlainJsonArray(member, limits.max_value_nodes)) {
+    if (isPlainJsonArray(member)) {
       for (const entry of member) inspect(entry, currentDepth + 1);
     } else if (isPlainJsonObject(member)) {
       for (const key of dataKeys(member)) inspect(readOwnDataValue(member, key).value, currentDepth + 1);
@@ -32,7 +28,6 @@ export function measure(value: unknown, limits: RequestLimits): { nodes: number;
     seen.delete(member);
   }
   inspect(value, 1);
-  return { nodes, depth };
 }
 
 export function dotted(value: unknown, name: string): { present: boolean; value: unknown } {
