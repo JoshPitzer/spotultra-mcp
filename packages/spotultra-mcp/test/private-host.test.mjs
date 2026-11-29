@@ -57,7 +57,7 @@ test("private hosting refuses absent or wrong credentials, origins, wrong paths 
   }
 });
 
-test("private hosting accepts a real SDK connection with its own credential and sets no size on a request", async (t) => {
+test("private hosting accepts a real SDK connection with its own credential and returns a complete multi-megabyte echo", async (t) => {
   const host = await hosted(t);
   const client = new Client({ name: "private-host-client", version: "0.0.0" });
   t.after(() => client.close());
@@ -66,25 +66,32 @@ test("private hosting accepts a real SDK connection with its own credential and 
   const result = await client.callTool({ name: "echo", arguments: { value: "isolated" } }, { toolDefinition: listed.tools[0] });
   assert.equal(result.content[0].text, "isolated");
   assert.equal(Object.hasOwn(settings, "request_max_bytes"), false);
-  const { response_max_bytes: _bounded, ...unbounded } = settings;
-  const open = await hosted(t, { settings: unbounded });
   const large = "x".repeat(2 * 1048576);
-  const echoed = await rawRequest(open.endpoint, { Authorization: `Bearer ${credential}`, accept: "application/json, text/event-stream" }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "echo", arguments: { value: large } } }));
-  assert.equal(echoed.status, 200);
-  const data = echoed.body.split("\n").find((line) => line.startsWith("data: "));
-  assert.equal(JSON.parse(data.slice("data: ".length)).result.content[0].text, large);
+  const echoed = await client.callTool({ name: "echo", arguments: { value: large } }, { toolDefinition: listed.tools[0] });
+  assert.equal(echoed.content[0].text, large);
 });
 
 const call = (value) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "echo", arguments: { value } } });
 const accept = { Authorization: `Bearer ${credential}`, accept: "application/json, text/event-stream" };
 
-test("a reply over the host's limit is refused whole as result_too_large", async (t) => {
-  const host = await hosted(t, { settings: { ...settings, response_max_bytes: 512 } });
-  const small = await rawRequest(host.endpoint, accept, call("short"));
-  assert.equal(small.status, 200, small.body);
-  const large = await rawRequest(host.endpoint, accept, call("x".repeat(1024)));
-  assert.equal(large.status, 500);
-  assert.deepEqual(JSON.parse(large.body), { error: refusals.result_too_large });
+test("the private host delivers the first reply chunk before completion and cancels the producer on disconnect", async (t) => {
+  const cancelled = Promise.withResolvers();
+  let calls = 0;
+  const host = await hosted(t, { async call() {
+    calls += 1;
+    return new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Buffer.from("first")); },
+      cancel() { cancelled.resolve(); },
+    }));
+  } });
+  const abort = new AbortController();
+  t.after(() => abort.abort());
+  const response = await fetch(host.endpoint, { method: "POST", headers: accept, body: call("read"), signal: abort.signal });
+  const reader = response.body.getReader();
+  assert.equal(Buffer.from((await reader.read()).value).toString(), "first");
+  abort.abort();
+  await cancelled.promise;
+  assert.equal(calls, 1);
 });
 
 test("a host's readiness check runs before each request is served, and its failure is refused with the failure's code and message", async (t) => {

@@ -828,14 +828,28 @@ function manyParts(count, seed) {
   return Array.from({ length: count }, (_, index) => ({ path: `Many/${seed}/${index}.json`, payloadType: "InlineBase64", payload: Buffer.from(`{"part":${index},"seed":${seed},"pad":"${"x".repeat(40)}"}`).toString("base64") }));
 }
 
-test("a compose whose review is larger than one reply carries is refused with nothing kept, whether the REST operations server refuses its review or the private hop refuses its reply after a digest was issued", async (t) => {
+test("the private host delivers a large report review and the approved report definition is sent once", async (t) => {
   const h = await harness(t, { threshold: 16 });
-  for (const [count, layer, code] of [[2400, "server", "json_too_large"], [1100, "private hop", "result_too_large"]]) {
-    const refused = await h.called("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": manyParts(count, count) } });
-    assert.equal(refused.error?.code ?? JSON.parse(refused.result.content[0].text).code, code, `${count} parts are refused by the ${layer}`);
-    assert.equal(refused.error === undefined, layer === "server");
-    assert.deepEqual(await filesUnder(h.spoolAt), [], `${count} parts left content on disk`);
+  const parts = manyParts(1100, 1100);
+  const result = await composeAndSend(h, inlineArguments(h, parts));
+  const reviewed = result.composed.request.body.definition.parts;
+  assert.equal(reviewed.length, parts.length);
+  for (const [i, part] of parts.entries()) {
+    const path = Buffer.byteLength(part.path) > 16 ? { bytes: Buffer.byteLength(part.path), sha256: sha256(part.path) } : part.path;
+    assert.deepEqual(reviewed[i], { path, payloadType: part.payloadType, payload: { bytes: Buffer.byteLength(part.payload), sha256: sha256(part.payload) } });
   }
+  const originals = new Map(parts.flatMap(({ path, payload }) => [path, payload].map((value) => [sha256(value), JSON.stringify(value)])));
+  const expected = await digestOf(checkWire(result, originals));
+  assert.equal(result.record.sha256, expected.sha256);
+  assert.equal(h.records.length, 1);
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
+});
+
+test("a review refused by the REST operations server leaves no spooled content", async (t) => {
+  const h = await harness(t, { threshold: 16 });
+  const refused = await h.upstream("operation_compose", inlineArguments(h, manyParts(2400, 2400)));
+  assert.equal(refused.code, "json_too_large");
+  assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
 test("the Azure SQL token gets the same verdict and the same bytes on the wire whether a text beside it is held in memory or spooled, and its placeholder text inside a spooled text is refused as it is in memory", async (t) => {

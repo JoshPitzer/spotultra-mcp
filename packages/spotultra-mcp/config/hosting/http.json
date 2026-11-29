@@ -19,7 +19,6 @@
     "method_not_allowed": 405,
     "timeout": 408,
     "bad_request": 400,
-    "result_too_large": 500,
     "unavailable": 503
   },
   "value_separator": ", ",

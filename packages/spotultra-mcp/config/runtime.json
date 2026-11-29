@@ -349,7 +349,6 @@
   "authored_host": {
     "hostname": "127.0.0.1",
     "path": "/mcp",
-    "response_max_bytes": 1048576,
     "no_time_limit": 0,
     "shutdown_timeout_ms": 5000
   },

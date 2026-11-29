@@ -130,11 +130,10 @@ export interface RuntimeSettings {
   readonly authored_host: {
     readonly hostname: string;
     readonly path: string;
-    readonly response_max_bytes: number;
     readonly no_time_limit: number;
     readonly shutdown_timeout_ms: number;
   };
-  readonly direct_host: Omit<RuntimeSettings["authored_host"], "response_max_bytes"> & {
+  readonly direct_host: RuntimeSettings["authored_host"] & {
     readonly servers: readonly string[];
     readonly file_extension: string;
   };

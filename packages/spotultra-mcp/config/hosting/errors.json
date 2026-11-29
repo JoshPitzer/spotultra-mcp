@@ -6,7 +6,6 @@
   "refusals": {
     "denied": { "code": "denied", "message": "The key, Host, path or Origin of the request is not accepted." },
     "method_not_allowed": { "code": "method_not_allowed", "message": "This endpoint accepts only POST." },
-    "result_too_large": { "code": "result_too_large", "message": "The reply is larger than this endpoint returns." },
     "cancelled": { "code": "request_cancelled", "message": "The request was cancelled before it was answered." },
     "refused": { "code": "request_refused", "message": "The request could not be read or answered." },
     "unavailable": { "code": "server_unavailable", "message": "The server behind this endpoint cannot be started now." }

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
+import { Writable } from "node:stream";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
 import { contractsConfig, GatewayError } from "@spotultra/gateway-core";
@@ -21,8 +22,6 @@ interface Refusal {
 function failure(error: Refusal): GatewayError {
   return new GatewayError(error.code, error.message);
 }
-
-export type HostSettings = Omit<RuntimeSettings["authored_host"], "response_max_bytes"> & Partial<Pick<RuntimeSettings["authored_host"], "response_max_bytes">>;
 
 export interface HostWire {
   readonly admitted_hosts: readonly string[];
@@ -81,7 +80,7 @@ async function limited<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
 export async function hostPrivateServer(input: {
   readonly createServer: () => McpServer;
   readonly credential: string;
-  readonly settings: HostSettings;
+  readonly settings: RuntimeSettings["authored_host"];
   readonly wire: HostWire;
   readonly ready?: (signal: AbortSignal) => Promise<void>;
   readonly call?: <T>(id: string | undefined, run: () => Promise<T>) => Promise<T>;
@@ -157,31 +156,13 @@ export async function hostPrivateServer(input: {
         refuse(response, statuses.unavailable, refusalOf(error));
         return;
       }
-      const output: Uint8Array[] = [];
-      let outputBytes = 0;
-      if (result.body !== null) {
-        const reader = result.body.getReader();
-        try {
-          while (true) {
-            const next = await limited(reader.read(), signal);
-            if (next.done) break;
-            outputBytes += next.value.byteLength;
-            if (settings.response_max_bytes !== undefined && outputBytes > settings.response_max_bytes) {
-              await reader.cancel();
-              refuse(response, statuses.result_too_large, refusals.result_too_large);
-              return;
-            }
-            output.push(next.value);
-          }
-        } finally {
-          reader.releaseLock();
-        }
-      }
       if (signal.aborted) throw failure(errors.cancelled);
       response.writeHead(result.status, { ...Object.fromEntries(result.headers), [http.headers.cache_control]: http.values.no_store });
-      response.end(Buffer.concat(output));
+      if (result.body === null) response.end();
+      else await result.body.pipeTo(Writable.toWeb(response), { signal });
     })().catch(() => {
-      if (signal.aborted) refuse(response, statuses.timeout, refusals.cancelled);
+      if (response.headersSent) response.destroy();
+      else if (signal.aborted) refuse(response, statuses.timeout, refusals.cancelled);
       else refuse(response, statuses.bad_request, refusals.refused);
     }).finally(() => {
       response.removeListener(http.events.close, disconnected);
