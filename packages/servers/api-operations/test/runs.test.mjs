@@ -1860,24 +1860,31 @@ test("a lookup with no match after a write stops with candidates, and only the p
   assert.equal(writes(invoker, "fabric/10")[0].values["path:stageId"], "st-test");
 });
 
-test("a confirmation that expired between stages is renewed by continue, and nothing already sent is sent again", async () => {
-  let time = 1_000_000;
+test("the same planned-move approval works before and at fifteen minutes and a day later", async () => {
+  for (const elapsed of [899999, 900000, 86400000]) {
+    let time = 1000;
+    const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => completed(null) }), () => time);
+    const review = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
+    time += elapsed;
+    const approved = { run_id: review.run_id, confirm: review.confirmation.digest };
+    const done = await call(approved);
+    assert.equal(done.status, "completed");
+    assert.equal(writes(invoker, "fabric/3").length, 2);
+    await assert.rejects(call(approved), { code: "confirmation_mismatch" });
+    assert.equal(writes(invoker, "fabric/3").length, 2);
+  }
+});
+
+test("an unchanged later stage accepts the original approval and skips the completed folder creation", async () => {
+  let time = 1000;
   const { invoker, start, call } = setup(archiveHandlers(), () => time);
   const first = await start(goal(["fabric/6", "fabric/3"], archiveNeed), archiveAll);
   const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
-  time += runLimits.confirmation_ttl_ms + 1;
-  await assert.rejects(call({ run_id: first.run_id, confirm: second.confirmation.digest }), { code: "confirmation_mismatch", message: /continue/u });
-  assert.equal(writes(invoker, "fabric/3").length, 0);
-  const expired = await call({ run_id: first.run_id, read: { items: true } });
-  assert.deepEqual(expired.items.map((item) => item.outcomes.g2), ["awaiting_confirmation", "awaiting_confirmation"]);
-  const renewed = await call({ run_id: first.run_id, continue: true });
-  assert.equal(renewed.status, "needs_confirmation");
-  assert.equal(renewed.confirmation.expires_in_ms, runLimits.confirmation_ttl_ms);
-  assert.deepEqual(renewed.confirmation.writes.map((entry) => [entry.step, entry.requests]), [["g2", 2]]);
-  assert.equal(renewed.once[0].outcome, "completed");
-  assert.equal(writes(invoker, "fabric/6").length, 1);
-  assert.equal(writes(invoker, "fabric/3").length, 0);
-  const done = await call({ run_id: first.run_id, confirm: renewed.confirmation.digest });
+  time += 86400000;
+  const status = await call({ run_id: first.run_id, status: true });
+  assert.equal(status.confirmation.digest, second.confirmation.digest);
+  assert.equal(status.confirmation.expires_in_ms, undefined);
+  const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(writes(invoker, "fabric/6").length, 1);
   assert.equal(writes(invoker, "fabric/3").length, 2);
@@ -1892,8 +1899,10 @@ test("a long pause between approvals rechecks the remaining reports and preserve
   assert.equal(pending.status, "needs_confirmation");
   time += 24 * 60 * 60 * 1000;
   current = [{ id: "now", displayName: "Now", type: "Report" }];
-  const renewed = await call({ run_id: first.run_id, continue: true });
+  const renewed = await call({ run_id: first.run_id, confirm: pending.confirmation.digest });
   assert.equal(renewed.status, "needs_confirmation");
+  assert.ok(renewed.review_changed);
+  assert.notEqual(renewed.confirmation.digest, pending.confirmation.digest);
   assert.deepEqual(renewed.confirmation.writes[0].shown[0].body["body:items"], ["now"]);
   assert.equal(writes(invoker, "fabric/6").length, 1);
   assert.equal(writes(invoker, "fabric/3").length, 0);
@@ -1903,18 +1912,38 @@ test("a long pause between approvals rechecks the remaining reports and preserve
   assert.deepEqual(writes(invoker, "fabric/3")[0].values["body:items"], ["now"]);
 });
 
-test("a confirmation that expired before anything was sent is renewed by continue as well", async () => {
-  let time = 1_000_000;
+test("concurrent overnight approvals cannot send the same stage twice", async () => {
+  let time = 1000;
   const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => completed(null) }), () => time);
-  const pending = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
-  time += runLimits.confirmation_ttl_ms + 1;
-  const renewed = await call({ run_id: pending.run_id, continue: true });
-  assert.equal(renewed.status, "needs_confirmation");
-  assert.equal(renewed.between_stages, undefined);
-  assert.equal(writes(invoker, "fabric/3").length, 0);
-  const done = await call({ run_id: pending.run_id, confirm: renewed.confirmation.digest });
-  assert.equal(done.status, "completed");
+  const review = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
+  time += 86400000;
+  const approval = { run_id: review.run_id, confirm: review.confirmation.digest };
+  await Promise.allSettled([call(approval), call(approval)]);
+  assert.equal((await call({ run_id: review.run_id, status: true })).status, "completed");
   assert.equal(writes(invoker, "fabric/3").length, 2);
+});
+
+test("discarding or cancelling during the automatic target recheck withdraws the waiting approval", async () => {
+  for (const mode of ["cancel", "discard"]) {
+    let time = 1000;
+    const started = Promise.withResolvers(), release = Promise.withResolvers();
+    const { invoker, start, call } = setup(listHandlers({
+      "fabric/2": async () => {
+        if (time > 1000) { started.resolve(); await release.promise; }
+        return completed({ value: items });
+      },
+      "fabric/3": () => completed(null),
+    }), () => time);
+    const review = await start(goal(["fabric/3"], "move every report in ABC into Archive"), move);
+    time += 86400000;
+    const approval = call({ run_id: review.run_id, confirm: review.confirmation.digest });
+    await started.promise;
+    const withdrawing = call({ run_id: review.run_id, [mode]: true });
+    release.resolve();
+    await assert.rejects(approval, { code: "confirmation_mismatch" });
+    assert.equal((await withdrawing).status, "stopped");
+    assert.equal(writes(invoker, "fabric/3").length, 0);
+  }
 });
 
 const acceptedOnly = { status: "accepted", sent: true, http_status: 202 };

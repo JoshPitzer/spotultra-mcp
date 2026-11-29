@@ -274,9 +274,9 @@ export class Execution {
     }
     const attempt = await this.deps.invoker.compose({
       plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files.key),
-      ...(stage === undefined ? {} : { review: {
-        key: reviewKey!, state: stage.preparing!.state, signal: this.signal, withinBudget,
-        authenticateBlocks: stage.phase === phases.send,
+      ...(reviewKey === undefined ? {} : { review: {
+        key: reviewKey, state: stage?.preparing?.state ?? {}, signal: this.signal, withinBudget,
+        authenticateBlocks: stage === undefined || stage.phase === phases.send,
         ...(expectedFile === undefined ? {} : { expectedFile }),
       } }),
     });
@@ -1632,7 +1632,7 @@ export class Execution {
           item.steps.set(goal.key, { outcome: outcomes.withheld, note: reason });
           throw new RunStop(stops.in_kind_only, reason);
         }
-        const composed = await this.compose(goal.operation, values, item.name, stage === undefined ? undefined : this.reviewKey(key), item.localFile);
+        const composed = await this.compose(goal.operation, values, item.name, this.reviewKey(key), item.localFile);
         if (this.deps.invoker.uncertain(composed, this.context)) {
           this.deps.invoker.release(composed);
           throw new RunStop(stops.uncertain_earlier, uncertainMessage);

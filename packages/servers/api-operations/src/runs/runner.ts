@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { ApiOperationsError, WorkRegistry, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, provenances, repeatsPerRecord, roles, parsePlanRequest, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import type { RunState } from "./types.js";
+import type { Confirmation, RunState } from "./types.js";
 import { runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies, Runner } from "./runner-types.js";
@@ -98,7 +98,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       trimIdle();
     }
   }
-  const refreshing = new Map<string, Promise<JsonObject>>();
+  const refreshing = new Map<string, { original: Confirmation; done: Promise<RunState>; withdrawn?: true }>();
   function view(run: RunState): JsonObject {
     const shown = runView(run, deps, now());
     return working.holds(run.id) || run.status === running ? { ...shown, status: running, wait_seconds: limits.wait_seconds } : shown;
@@ -137,6 +137,17 @@ export function createRunner(deps: RunnerDependencies): Runner {
     begin(run, context);
     await persist(run);
     return view(run);
+  }
+  async function recheck(run: RunState, original: Confirmation, context: InvocationContext, signal: AbortSignal): Promise<RunState> {
+    const renewed = await renewReview(run, context, signal);
+    if (renewed.status === running || renewed.stop?.reason === limits.restarted_reason) {
+      renewed.previousApproval = { evidence: original.evidence, digest: original.digest, ...(original.skip_digest ? { skip_digest: original.skip_digest } : {}) };
+      try {
+        await proceed(renewed, context, signal);
+        await working.done(renewed.id);
+      } finally { delete renewed.previousApproval; }
+    }
+    return renewed;
   }
   function endCancelled(run: RunState): void {
     for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
@@ -214,20 +225,29 @@ export function createRunner(deps: RunnerDependencies): Runner {
         return proceed(run, context, signal);
       }
       pin(runId);
-      const run = await held(runId, owner, context);
+      let run = await held(runId, owner, context);
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
-      if (request[modeNames.status] !== undefined || request[modeNames.continue] !== undefined) {
-        const existing = refreshing.get(run.id);
-        if (existing) return existing;
-        if (!run.busy && run.status === statuses.needs_confirmation && run.confirmation && run.confirmation.expires <= now()) {
-          const refresh = renewReview(run, context, signal).then((renewed) =>
-            renewed.status === running || renewed.stop?.reason === limits.restarted_reason ? proceed(renewed, context, signal) : view(renewed)
-          ).finally(() => refreshing.delete(run.id));
-          refreshing.set(run.id, refresh);
-          return refresh;
+      const confirmed = request[modeNames.confirm];
+      const checking = request[modeNames.status] !== undefined || request[modeNames.continue] !== undefined || confirmed !== undefined;
+      let refresh = refreshing.get(run.id);
+      const original = refresh?.original ?? run.confirmation;
+      if (confirmed !== undefined && (!original || confirmed !== original.digest && confirmed !== original.skip_digest)) refuse(errors.confirm_mismatch);
+      if (!refresh && checking && !run.busy && run.status === statuses.needs_confirmation && original && original.recheckAfter <= now()) {
+        const id = run.id;
+        refresh = { original, done: recheck(run, original, context, signal).finally(() => refreshing.delete(id)) };
+        refreshing.set(id, refresh);
+      }
+      if (refresh) {
+        if (request[modeNames.cancel] !== undefined || request[modeNames.discard] !== undefined || request[requestNames.answers] !== undefined) refresh.withdrawn = true;
+        run = await refresh.done;
+        signal.throwIfAborted();
+        if (confirmed !== undefined && refresh.withdrawn) refuse(errors.confirm_mismatch);
+        if (checking && run.confirmation && run.confirmation.evidence !== refresh.original.evidence) {
+          return { ...view(run), review_changed: texts.approval_changed };
         }
+        if (checking && (confirmed === undefined || !run.confirmation)) return view(run);
       }
       if (request[modeNames.read] !== undefined) return runView(run, deps, now(), request[modeNames.read]);
       if (request[modeNames.status] !== undefined) {
@@ -253,7 +273,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
           for (const result of item.steps.values()) if (result.continuation !== undefined) deps.invoker.release(result.continuation.composed);
         }
-        if (run.stopped_at !== undefined && now() - run.stopped_at >= limits.confirmation_ttl_ms) {
+        if (run.stopped_at !== undefined && now() - run.stopped_at >= limits.review_recheck_ms) {
           run.reads.clear();
           run.unions.clear();
           run.ownReads.clear();
@@ -304,11 +324,10 @@ export function createRunner(deps: RunnerDependencies): Runner {
         await persist(run);
         return runView(run, deps, now());
       }
-      const confirmed = request[modeNames.confirm];
       if (confirmed !== undefined) {
         const confirmation = run.confirmation;
         const passing = confirmation?.skip_digest !== undefined && confirmation.skip_digest === confirmed;
-        if (run.status !== statuses.needs_confirmation || confirmation === undefined || !passing && confirmation.digest !== confirmed || confirmation.expires <= now()) refuse(errors.confirm_mismatch);
+        if (run.status !== statuses.needs_confirmation || confirmation === undefined || !passing && confirmation.digest !== confirmed) refuse(errors.confirm_mismatch);
         if (passing) run.on_failure = codes.on_failure.skip;
         if (confirmation.reviewed !== undefined) {
           const stage = (run.fileRun ?? run.recordRun)!;

@@ -277,12 +277,16 @@ export interface OffsetReadProgress {
   status?: number;
 }
 
-export interface Confirmation {
+export interface Approval {
   readonly digest: string;
-  readonly expires: number;
+  readonly skip_digest?: string;
+  readonly evidence: string;
+}
+
+export interface Confirmation extends Approval {
+  readonly recheckAfter: number;
   readonly writes: readonly PendingWrite[];
   readonly reviewed?: readonly ReviewedWrite[];
-  readonly skip_digest?: string;
 }
 
 export interface RunStop {
@@ -327,6 +331,7 @@ export interface RunState {
   chosen: Chosen[];
   confirmed: Map<string, PendingWrite>;
   confirmation?: Confirmation;
+  previousApproval?: Approval;
   on_failure?: typeof runsConfig.codes.on_failure.skip;
   discarded?: number;
   questions: Question[];

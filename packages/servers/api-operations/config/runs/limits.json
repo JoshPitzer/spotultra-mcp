@@ -4,7 +4,7 @@
   "token_ttl_ms": 3600000,
   "max_tokens": 20000,
   "random_bytes": 16,
-  "confirmation_ttl_ms": 900000,
+  "review_recheck_ms": 900000,
   "read_limits": {
     "max_pages": 1000,
     "max_items": 100000,

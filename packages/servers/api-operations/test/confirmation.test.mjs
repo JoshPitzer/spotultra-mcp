@@ -30,9 +30,8 @@ test("one run review method issues the confirmation and enters needs_confirmatio
   assert.deepEqual(transitions, issuers);
 });
 
-test("ordinary, record and file confirmations bind their evidence and expiry with the original skip eligibility", () => {
+test("ordinary, record and file confirmations bind their evidence and nonce with the original skip eligibility", () => {
   const now = 1700000000000;
-  const expires = now + runsConfig.limits.confirmation_ttl_ms;
   const digest = (values) => createHash("sha256").update(JSON.stringify(values)).digest("hex");
   for (const stage of ["ordinary", "records", "files"]) {
     for (const count of [1, 2]) for (const once of [false, true]) for (const skip of [false, true]) for (const withheld of [false, true]) {
@@ -46,19 +45,22 @@ test("ordinary, record and file confirmations bind their evidence and expiry wit
       const review = new RunReview(run, () => now, () => [], () => "nonce");
       const request = { step, item: 0, composed: { sha256: "request" } };
       const reviewed = [{ step, item: 0 }];
-      const bound = [run.id, run.owner, run.plan.plan_sha256, "nonce", expires];
+      const binding = [];
       if (stage === "ordinary") {
         review.confirm([request]);
-        bound.push([[step, 0, "request", null]], run.withheld.map((entry) => entry.id), []);
+        binding.push([[step, 0, "request", null, false, null]], run.withheld.map((entry) => entry.id), []);
       } else {
         review.confirmReviewed({ digest: "stage", reviewed });
-        bound.push("stage", 1);
-        if (stage === "records") bound.push("records", createHash("sha256").digest("hex"));
+        binding.push("stage", 1);
+        if (stage === "records") binding.push("records", createHash("sha256").digest("hex"));
       }
-      const passing = digest([...bound, runsConfig.limits.skip_failures.digest_marker]);
       const eligible = count - (withheld && stage !== "files" ? 1 : 0);
+      const canSkip = !skip && eligible > 1 && !once;
+      const evidence = digest([run.id, run.owner, run.plan.plan_sha256, run.on_failure ?? null, canSkip, createHash("sha256").digest("hex"), ...binding]);
+      const bound = [evidence, "nonce"];
+      const passing = digest([...bound, runsConfig.limits.skip_failures.digest_marker]);
       const expected = {
-        digest: skip ? passing : digest(bound), expires, writes: stage === "ordinary" ? [request] : [],
+        digest: skip ? passing : digest(bound), recheckAfter: now + runsConfig.limits.review_recheck_ms, evidence, writes: stage === "ordinary" ? [request] : [],
         ...(stage === "ordinary" ? {} : { reviewed }),
         ...(!skip && eligible > 1 && !once ? { skip_digest: passing } : {}),
       };

@@ -438,14 +438,16 @@ for (const restart of [false, true]) for (const changed of [false, true]) {
     assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
     assert.equal(renewed.run_id, id);
     assert.equal((await server.start(deleteGoal, deleteAll, { start_token: "overnight" })).run_id, id);
-    assert.notEqual(renewed.confirmation.digest, before.confirmation.digest);
+    const replaced = restart || changed;
+    assert.equal(renewed.confirmation.digest !== before.confirmation.digest, replaced);
+    assert.equal(renewed.confirmation.skip_failures.digest !== before.confirmation.skip_failures.digest, replaced);
     const targets = renewed.confirmation.writes.flatMap((write) => write.shown.map((entry) => entry.body["path:reportId"]));
     assert.deepEqual(targets, current.map((r) => r.id));
-    for (const stale of [before.confirmation.digest, before.confirmation.skip_failures.digest]) {
+    for (const stale of replaced ? [before.confirmation.digest, before.confirmation.skip_failures.digest] : []) {
       await assert.rejects(server.call({ run_id: id, confirm: stale }), { code: "confirmation_mismatch" });
     }
     assert.equal(sentTo(invoker, "power-bi/12").length, 0);
-    await server.call({ run_id: id, confirm: renewed.confirmation.digest });
+    await server.call({ run_id: id, confirm: replaced ? renewed.confirmation.digest : before.confirmation.skip_failures.digest });
     await server.runner.idle();
     assert.equal((await server.call({ run_id: id, status: true })).status, "completed");
     assert.deepEqual(sentTo(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]), targets);

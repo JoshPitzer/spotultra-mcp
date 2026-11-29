@@ -361,7 +361,25 @@ test("the byte budget isolates an oversized-for-batch file in review and send, o
   assert.deepEqual([retry.status, retry.stop?.reason, writes.length], ["stopped", "uncertain_earlier", 3]);
 });
 
-test("discard, expiry and a same-size edit after approval never dispatch a changed file", async (t) => {
+test("a day-old approval uploads both reviewed files in one public confirm call", async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, "now", () => time);
+  const calls = [];
+  const fixture = folder({ "batch/a.csv": "a", "batch/b.csv": "b" });
+  const api = await corpusRuntime(t, service(calls), { files_root: fixture });
+  const call = await publicTools(t, api);
+  const made = await planFor(api, "upload the folder batch", { folder: "batch" });
+  const plan = await call(planTool, planArgs(made));
+  const waiting = await call(runTool, runArgs(made, plan));
+  assert.equal(waiting.confirmation.expires_in_ms, undefined);
+  time += 86400000;
+  assert.deepEqual(calls, []);
+  const done = await call(runTool, { run_id: waiting.run_id, confirm: waiting.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(calls.map((entry) => [entry.path, entry.body.toString()]), [["batch/a.csv", "a"], ["batch/b.csv", "b"]]);
+});
+
+test("discard and same-size edits during delayed file review protect the reviewed contents", async (t) => {
   let milliseconds = 1000;
   t.mock.method(Date, "now", () => milliseconds);
   const calls = [];
@@ -374,9 +392,13 @@ test("discard, expiry and a same-size edit after approval never dispatch a chang
   assert.deepEqual([discarded.status, discarded.stop.reason, discarded.released], ["stopped", "discarded", 2]);
   await assert.rejects(confirm(api, first), { code: "confirmation_mismatch" });
   const stale = await run(api, made);
-  milliseconds += runs.confirmation_ttl_ms + 1;
+  milliseconds += 86400000;
+  fixture.data.set("batch/b.csv", "z");
+  const renewed = await confirm(api, stale);
+  assert.equal(renewed.status, "needs_confirmation");
+  assert.ok(renewed.review_changed);
+  assert.equal(calls.length, 0);
   await assert.rejects(confirm(api, stale), { code: "confirmation_mismatch" });
-  const renewed = await resume(api, stale);
   assert.equal(renewed.run_id, stale.run_id);
   assert.notEqual(renewed.confirmation.digest, stale.confirmation.digest);
   fixture.data.set("batch/b.csv", "x");
