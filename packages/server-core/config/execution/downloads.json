@@ -1,4 +1,7 @@
 {
+  "stream_json_after_bytes": 67108864,
+  "start_array": "startArray",
+  "invalid_encoding_code": "ERR_ENCODING_INVALID_ENCODED_DATA",
   "disposition_header": "content-disposition",
   "extended_filename": {
     "source": "(?:^|;)\\s*filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)",

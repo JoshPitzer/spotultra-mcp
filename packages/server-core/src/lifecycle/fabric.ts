@@ -2,7 +2,7 @@ import { isBinaryRoot } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { FabricLroPolicy, LifecycleInput, LifecycleResult } from "./types.js";
-import { active, cleanHttps, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath } from "./support.js";
+import { active, trackingUrl, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath } from "./support.js";
 
 const { errors, fabric, stopReasons, timing } = lifecycleConfig;
 
@@ -25,7 +25,7 @@ function operationUrl(input: FabricLroInput, id: string, result: boolean): strin
   if (!token || !template.startsWith(shared.paths.separator) || template.startsWith(shared.paths.network_prefix)) throw new LifecycleError(errors.invalid_lro_policy);
   placeholderPieces(template, token);
   const origin = new URL(input.request.url).origin;
-  const target = cleanHttps(template.replace(token, encodeURIComponent(id)), input.limits.max_continuation_uri_bytes, origin);
+  const target = trackingUrl(template.replace(token, encodeURIComponent(id)), input.limits, origin);
   if (target.origin !== origin || target.search) throw new LifecycleError(errors.invalid_lro_policy);
   return target.href;
 }
@@ -37,12 +37,12 @@ function operationId(input: FabricLroInput): string {
   const location = header(input.response, shared.http.headers.location);
   if (supplied !== undefined) {
     if (!pattern.test(supplied)) throw new LifecycleError(errors.invalid_lro_operation_id);
-    if (input.operation_id === undefined && location !== undefined && cleanHttps(location, input.limits.max_continuation_uri_bytes, new URL(input.request.url).origin).pathname !== new URL(operationUrl(input, supplied, false)).pathname) throw new LifecycleError(errors.invalid_lro_location);
+    if (input.operation_id === undefined && location !== undefined && trackingUrl(location, input.limits, new URL(input.request.url).origin).pathname !== new URL(operationUrl(input, supplied, false)).pathname) throw new LifecycleError(errors.invalid_lro_location);
     return supplied;
   }
   if (location === undefined) throw new LifecycleError(errors.lro_operation_id_missing);
   const pieces = placeholderPieces(input.policy.status_path_template, input.policy.operation_id_placeholder);
-  const parsed = cleanHttps(location, input.limits.max_continuation_uri_bytes, new URL(input.request.url).origin);
+  const parsed = trackingUrl(location, input.limits, new URL(input.request.url).origin);
   if (parsed.origin !== new URL(input.request.url).origin || parsed.search || !parsed.pathname.startsWith(pieces[0]) || !parsed.pathname.endsWith(pieces[1])) throw new LifecycleError(errors.invalid_lro_location);
   const encoded = parsed.pathname.slice(pieces[0].length, pieces[1].length ? -pieces[1].length : undefined);
   let id: string;

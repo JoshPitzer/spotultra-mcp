@@ -24,7 +24,7 @@
     "bytes_constraint": "max_bytes"
   },
   "match_refused": {
-    "shape": "match takes exactly {\"path\", \"equals\"}: path is a response: path with one [] for the record collection and a member after it, and equals is a string, number or boolean.",
+    "shape": "match takes path and equals, with an optional positive whole-number slice_ms: path is a response: path with one [] for the record collection and a member after it, and equals is a string, number or boolean.",
     "method": "match works only on GET operations.",
     "path": "The path is not a selectable member of this operation's record collection.",
     "discriminated": "The path is a member of a discriminated branch and cannot be matched.",

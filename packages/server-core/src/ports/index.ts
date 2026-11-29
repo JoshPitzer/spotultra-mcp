@@ -44,7 +44,7 @@ export interface ProviderPolicy {
 export interface OperationExecutorLimits {
   readonly enum_max_bytes: number;
   readonly value_directory_max_bytes: number;
-  readonly response_max_bytes: number;
+  readonly response_max_bytes?: number;
   readonly result_max_bytes: number;
   readonly ticket_ttl_ms: number;
   readonly result_ttl_ms: number;
@@ -75,6 +75,7 @@ export interface DownloadedFile {
 export interface OperationDownloadWriter {
   write(request: DownloadRequest, signal?: AbortSignal): Promise<DownloadedFile>;
   read(file: DownloadedFile): Promise<Uint8Array>;
+  chunks?(file: DownloadedFile, signal?: AbortSignal): AsyncIterable<Uint8Array>;
 }
 
 export interface LocalFile {
@@ -245,7 +246,7 @@ export interface OperationExecutor {
   form(input: unknown): Promise<CapabilityExecution>;
   compose(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   send(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
-  read(input: unknown, context: InvocationContext): Promise<CapabilityExecution>;
+  read(input: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution>;
   close(): Promise<void>;
 }
 

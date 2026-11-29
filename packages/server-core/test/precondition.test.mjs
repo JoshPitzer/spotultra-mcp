@@ -55,7 +55,7 @@ function resolved(value) {
   return { contract: value, enums: new Map(), entry: { provider: "fabric", reference_id: value.spotultraId, contract_sha256: `sha-${value.spotultraId}` } };
 }
 
-function setup(shape, etag, answer) {
+function setup(shape, etag, answer, lifecycle = limits) {
   const policy = { kind: "etag", read: { plane: "Fabric", spotultraId: shape.read.id, bindings: shape.read.bindings, etag }, apply: { location: "header", name: "If-Match" } };
   const operations = new Map([
     [shape.read.id, resolved(contract(shape.read.id, "GET", shape.read.path))],
@@ -65,12 +65,23 @@ function setup(shape, etag, answer) {
   const sent = [];
   const dispatch = async (request) => { sent.push(request); return answer; };
   const operation = operations.get(shape.write.id);
-  const prepare = (headers = {}) => preconditionRequest({ lifecycle: limits }, resolver, operation, { method: shape.write.method, url: origin + shape.write.path, headers, body: "{}" }, values, {}, dispatch);
+  const prepare = (headers = {}) => preconditionRequest({ lifecycle }, resolver, operation, { method: shape.write.method, url: origin + shape.write.path, headers, body: "{}" }, values, {}, dispatch);
   return { operation, sent, prepare };
 }
 
 const header = (shape) => ({ source: "header", name: shape.read.header });
 const answered = (headers, body = null) => ({ status: 200, headers, body });
+
+test("the shipped ETag budget remains independent of paging-token size", async () => {
+  const { lifecycle } = await json("../config/execution/settings.json");
+  const shape = shapes[0];
+  for (const size of [8192, 8193]) {
+    const value = '"' + "e".repeat(size - 2) + '"';
+    const { prepare } = setup(shape, header(shape), answered({ etag: value }), lifecycle);
+    if (size === 8192) assert.equal((await prepare()).precondition.etag, value);
+    else await assert.rejects(prepare(), { code: errors.etag_unavailable });
+  }
+});
 
 for (const shape of shapes) {
   test(`${shape.label}: a quoted etag header reaches If-Match byte for byte, read from the bound GET`, async () => {

@@ -188,7 +188,7 @@ export function validProjectionLimits(value: ProjectionLimits | undefined): valu
     value.defaultMaxItems, value.defaultMaxBytes, value.minMaxItems, value.maxMaxItems,
     value.minMaxBytes, value.maxMaxBytes, value.maxSelectPaths, value.maxPathBytes,
     value.workUnits, value.storedMaxItems, value.storedMaxBytes, value.storedWorkUnits,
-    value.maxResponseMatchScanItems, value.maxCollectionScanContainers,
+    value.maxCollectionScanContainers,
   ].every((bound) => Number.isSafeInteger(bound) && bound > 0)
     && value.minMaxItems <= value.defaultMaxItems && value.defaultMaxItems <= value.maxMaxItems
     && value.minMaxBytes <= value.defaultMaxBytes && value.defaultMaxBytes <= value.maxMaxBytes

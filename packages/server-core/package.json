@@ -11,6 +11,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "stream-json": "3.7.0",
     "undici": "8.13.1"
   }
 }

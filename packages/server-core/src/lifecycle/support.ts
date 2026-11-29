@@ -42,8 +42,8 @@ export function own(value: unknown, key: string): { readonly present: boolean; r
   return descriptor !== undefined && "value" in descriptor ? { present: true, value: descriptor.value } : { present: false };
 }
 
-export function boundedText(value: unknown, maximum: number): value is string {
-  return typeof value === "string" && !!value && value.trim() === value && !controlCharacters.test(value) && Buffer.byteLength(value) <= maximum;
+export function boundedText(value: unknown, maximum?: number): value is string {
+  return typeof value === "string" && !!value && value.trim() === value && !controlCharacters.test(value) && (maximum === undefined || Buffer.byteLength(value) <= maximum);
 }
 
 function unprefixed(path: string): string {
@@ -155,17 +155,21 @@ export function sameJson(left: unknown, right: unknown): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index] && sameJson(own(left, key).value, own(right, key).value));
 }
 
-export function cleanHttps(value: string, maxBytes: number, base?: string): URL {
+export function trackingUrl(value: string, limits: LifecycleLimits, base?: string): URL {
+  return cleanHttps(value, limits.max_tracking_uri_bytes ?? limits.max_continuation_uri_bytes, base);
+}
+
+export function cleanHttps(value: string, maxBytes?: number, base?: string): URL {
   const unsafe = (): LifecycleError => new LifecycleError(errors.unsafe_lifecycle_url);
-  if (!value || value.trim() !== value || Buffer.byteLength(value) > maxBytes || unsafeUrlCharacters.test(value) || incompletePercentEscape.test(value)) throw unsafe();
+  if (!value || value.trim() !== value || (maxBytes !== undefined && Buffer.byteLength(value) > maxBytes) || unsafeUrlCharacters.test(value) || incompletePercentEscape.test(value)) throw unsafe();
   const absolute = absoluteUrl.test(value);
   if (absolute && !httpsUrl.test(value)) throw unsafe();
   if (!absolute && (base === undefined || !value.startsWith(shared.paths.separator) || value.startsWith(shared.paths.network_prefix))) throw unsafe();
   const afterScheme = absolute ? value.slice(value.indexOf(url.authority_marker) + url.authority_marker.length) : "";
-  const host = absolute ? afterScheme.split(authorityEnd)[0] ?? "" : "";
+  const host = absolute ? afterScheme.split(authorityEnd, 1)[0] ?? "" : "";
   if (absolute && host.includes(url.port_separator)) throw unsafe();
   const rawPath = absolute ? afterScheme.replace(authority, "") : value;
-  for (const segment of rawPath.split(queryOrFragment)[0]?.split(shared.paths.separator) ?? []) {
+  for (const segment of rawPath.split(queryOrFragment, 1)[0]?.split(shared.paths.separator) ?? []) {
     let decoded: string;
     try { decoded = decodeURIComponent(segment); } catch { throw unsafe(); }
     if (decoded === shared.paths.current_segment || decoded === shared.paths.parent_segment || unsafePathSegment.test(decoded)) throw unsafe();

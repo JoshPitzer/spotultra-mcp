@@ -1,4 +1,4 @@
-import { applyConcurrency, followPagination, header, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type ReconciliationTracking } from "../lifecycle/index.js";
+import { applyConcurrency, followPagination, header, pollFabricOperation, reconcileAccepted, type FabricLroPolicy, type LifecycleDispatch, type LifecycleRequest, type LifecycleResponse, type LifecycleResult, type LinkedOperation, type PageSearch, type ReconciliationTracking } from "../lifecycle/index.js";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleConfig } from "../lifecycle/config.js";
 import type { OperationExecutorInput } from "../ports/index.js";
@@ -62,7 +62,7 @@ export function contractStatus(operation: ResolvedOperation, observed: number): 
   return observed;
 }
 
-export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly follow?: boolean; readonly whole_pages?: boolean; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
+export async function operationLifecycle(input: OperationExecutorInput, resolver: OperationResolver, operation: ResolvedOperation, request: LifecycleRequest, response: LifecycleResponse, values: Readonly<Record<string, unknown>>, dispatch: LifecycleDispatch, options: { readonly signal?: AbortSignal; readonly defer?: boolean; readonly once?: boolean; readonly follow?: boolean; readonly search?: PageSearch; readonly operation_id?: string; readonly resume?: ReconciliationTracking; readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse> } = {}): Promise<LifecycleResult> {
   const status = contractStatus(operation, response.status);
   const variant = operation.contract.responseVariants.find((candidate) => candidate.status === status);
   if (!variant) {
@@ -89,6 +89,6 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
     const next = { reference: operationKey(operation.entry.provider, operation.entry.reference_id), digest: operation.entry.contract_sha256, values: { ...scope, [continuation.to]: token } };
     return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.continuation_pending as LifecycleResult["outcome"], stop_reason: lifecycleConfig.stopReasons.continuation_returned, follow_up_requests: 0, retry_safe: false, response_contract_status: status, next_request: next };
   }
-  if (variant.pagination) return followPagination(options.whole_pages ? { ...shared, whole_pages: true } : shared);
+  if (variant.pagination) return followPagination(options.search ? { ...shared, search: options.search } : shared);
   return { response, complete: true, operation_complete: true, result_complete: true, outcome: outcomes.completed as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
 }

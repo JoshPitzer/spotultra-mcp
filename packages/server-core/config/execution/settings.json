@@ -73,7 +73,6 @@
   "limits": {
     "enum_max_bytes": 16384,
     "value_directory_max_bytes": 65536,
-    "response_max_bytes": 67108864,
     "result_max_bytes": 262144,
     "ticket_ttl_ms": 900000,
     "result_ttl_ms": 3600000,
@@ -99,7 +98,6 @@
       "storedMaxItems": 10000,
       "storedMaxBytes": 67108864,
       "storedWorkUnits": 1048576,
-      "maxResponseMatchScanItems": 1000,
       "maxCollectionScanContainers": 256
     }
   },
@@ -142,14 +140,11 @@
     }
   },
   "lifecycle": {
-    "max_pages": 50,
-    "max_items": 100,
-    "max_response_bytes": 67108864,
     "min_delay_ms": 1000,
     "max_delay_ms": 10000,
     "default_delay_ms": 2000,
-    "max_continuation_uri_bytes": 16384,
-    "max_continuation_token_bytes": 8192,
+    "max_tracking_uri_bytes": 16384,
+    "max_etag_bytes": 8192,
     "max_continuation_query_names": 8,
     "max_continuation_query_name_bytes": 256
   }

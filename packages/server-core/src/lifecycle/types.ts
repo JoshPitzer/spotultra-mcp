@@ -22,8 +22,10 @@ export interface LifecycleLimits {
   readonly min_delay_ms: number;
   readonly max_delay_ms: number;
   readonly default_delay_ms: number;
-  readonly max_continuation_uri_bytes: number;
-  readonly max_continuation_token_bytes: number;
+  readonly max_continuation_uri_bytes?: number;
+  readonly max_continuation_token_bytes?: number;
+  readonly max_tracking_uri_bytes?: number;
+  readonly max_etag_bytes?: number;
   readonly max_continuation_query_names: number;
   readonly max_continuation_query_name_bytes: number;
 }
@@ -66,12 +68,20 @@ export interface LifecycleServices {
   readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse>;
 }
 
+export interface PageSearch {
+  readonly matches: readonly unknown[];
+  readonly scanned: number;
+  readonly received: number;
+  visit(items: readonly unknown[]): Promise<string | undefined>;
+}
+
 export interface LifecycleInput extends LifecycleServices {
   readonly contract: LoadedOperationContract;
   readonly variant: ResponseVariant;
   readonly request: LifecycleRequest;
   readonly response: LifecycleResponse;
   readonly limits: LifecycleLimits;
+  readonly search?: PageSearch;
   readonly whole_pages?: boolean;
 }
 
