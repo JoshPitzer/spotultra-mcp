@@ -1,4 +1,5 @@
 {
   "token_bytes": 32,
-  "resume_ttl_ms": 900000
+  "resume_ttl_ms": 900000,
+  "max_resume_tickets": 256
 }

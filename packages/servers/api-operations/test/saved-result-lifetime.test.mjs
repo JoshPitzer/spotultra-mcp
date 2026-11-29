@@ -161,3 +161,41 @@ test("a prepared report copy can wait for review and only its owner can send it 
   }
   assert.equal(reads, 1);
 });
+
+test("all prepared report writes remain available after the entire set is reviewed", async (t) => {
+  const owner = { ...context };
+  const received = [];
+  const runtime = await corpusRuntime(t, async (url, init) => {
+    assert.equal(init.method, "POST");
+    assert.equal(new URL(url).pathname, "/v1/workspaces/" + guid(1) + "/items");
+    const body = JSON.parse(await new Response(init.body).text());
+    received.push(body);
+    return json({ id: guid(received.length + 1), displayName: body.displayName, type: "Report", workspaceId: guid(1) }, 201);
+  }, { invocation: async () => ({ ...owner }) });
+  const { call, operation } = await connect(t, runtime);
+  const create = await operation("fabric/344");
+  const expected = [];
+  const handles = [];
+  for (let i = 1; i <= 513; i++) {
+    const displayName = "Migration report " + i;
+    const parts = [{ path: "report.json", payload: Buffer.from(displayName).toString("base64"), payloadType: "InlineBase64" }];
+    expected.push({ displayName, type: "Report", definition: { format: "PBIR-Legacy", parts } });
+    const prepared = await call("operation_compose", { ...create, input: {
+      "path:workspaceId": guid(1), "body:displayName": displayName, "body:type": "Report",
+      "body:definition.format": "PBIR-Legacy", "body:definition.parts": parts,
+    } });
+    assert.ok(prepared.digest, JSON.stringify(prepared.error));
+    handles.push(prepared.digest);
+  }
+  const send = (digest) => call("operation_send", { digest });
+  assert.equal(received.length, 0);
+  owner.account_id = "another reviewer";
+  assert.equal((await send(handles[0])).error?.code, "digest_unknown_or_expired");
+  owner.account_id = context.account_id;
+  assert.equal(received.length, 0);
+  const attempts = await Promise.all([send(handles[0]), send(handles[0])]);
+  assert.equal(attempts.filter((reply) => reply.http_status === 201).length, 1);
+  assert.equal(attempts.filter((reply) => reply.error?.code === "digest_unknown_or_expired").length, 1);
+  for (const handle of handles.slice(1)) assert.equal((await send(handle)).http_status, 201);
+  assert.deepEqual(received, expected);
+});

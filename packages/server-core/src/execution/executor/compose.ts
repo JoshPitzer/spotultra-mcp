@@ -38,7 +38,8 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
         refuseUncertain();
       }
       signal?.throwIfAborted();
-      const digest = parts.digests.issue(ticket, context);
+      const { entry, provider, enums } = ticket.operation;
+      const digest = parts.digests.issue({ ...ticket, operation: { entry, provider, enums } }, context);
       const document = compositionDocument(ticket, digest, parts.input.limits.ticket_ttl_ms);
       try { finiteJson(document, parts.input.limits.result_max_bytes, parts.input.limits.json_max_depth); }
       catch (error) {

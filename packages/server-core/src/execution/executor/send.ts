@@ -32,9 +32,11 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
   try {
     if (write && parts.uncertain.has(context, request)) refuseUncertain();
     const entry = ticket.operation.entry;
-    requireOperationDigest({ [args.operation_sha256]: entry.contract_sha256 }, await parts.resolver.load(entry.provider, entry.reference_id));
+    const current = await parts.resolver.load(entry.provider, entry.reference_id);
+    requireOperationDigest({ [args.operation_sha256]: entry.contract_sha256 }, current);
     await verifyLinkedDigests(ticket.linked, parts.resolver);
-    return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal);
+    const verified = { ...ticket, operation: { ...ticket.operation, contract: current.contract } };
+    return await sendComposed(parts, verified, context, observation, input[args.wait_for_completion], signal);
   } catch (error) {
     const details = error instanceof OperationExecutorError ? error.details : {};
     if (uncertainOutcome(write, observation, details)) parts.uncertain.mark(context, request);

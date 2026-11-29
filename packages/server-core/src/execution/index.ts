@@ -6,7 +6,7 @@ import type { ExecutorParts } from "./executor/parts.js";
 import { send } from "./executor/send.js";
 import { read } from "./executor/stored.js";
 import { createOperationResolver } from "./resolve.js";
-import { createTicketDisposal, type ComposedTicket, type ResumeTicket, type SavedResultStore } from "./state.js";
+import { createTicketDisposal, type PreparedTicket, type ResumeTicket, type SavedResultStore } from "./state.js";
 import { createTicketStore } from "./tickets.js";
 import { createOperationInvoker } from "./invoke.js";
 import { createUncertainWrites } from "./uncertain.js";
@@ -18,8 +18,12 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
     input, requestMember,
     release: disposal.release,
     resolver: createOperationResolver(input),
-    digests: createTicketStore<ComposedTicket>({ ...settings, dispose: disposal.release }),
-    resumes: createTicketStore<ResumeTicket>({ ...settings, ttl_ms: settings.ttl_ms ?? executionConfig.tickets.resume_ttl_ms }),
+    digests: createTicketStore<PreparedTicket>({ ...settings, dispose: disposal.release }),
+    resumes: createTicketStore<ResumeTicket>({
+      ...settings,
+      ttl_ms: settings.ttl_ms ?? executionConfig.tickets.resume_ttl_ms,
+      max_entries: settings.max_entries ?? executionConfig.tickets.max_resume_tickets,
+    }),
     results,
     uncertain: createUncertainWrites(input.now),
   };
