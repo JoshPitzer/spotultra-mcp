@@ -730,7 +730,7 @@ export class Execution {
     const binding = served?.binding;
     const keptPick = this.run.picks.findLast((pick) => pick.ref === step.serves);
     const tokenKey = keptPick?.token ?? (binding?.kind === bindings.select ? binding.token : step.condition_match?.token);
-    if (tokenKey !== undefined && !this.run.recheckTargets) {
+    if (correction === undefined && tokenKey !== undefined && !this.run.recheckTargets) {
       this.run.selections.set(step.key, chosen(this.tokens.token(tokenKey, step.key, step.operation)));
       return;
     }
@@ -776,7 +776,7 @@ export class Execution {
     const constraints = this.constraints(step, source, item);
     const meanings = served === undefined ? undefined : this.memberDocument(served)?.[KEYS.meanings];
     const fit = served === undefined ? undefined : this.forms.get(planStep(this.run, served.step)?.operation ?? "")?.fit;
-    return (records: readonly unknown[], spec: SelectSpec) => lookupCandidates(records, source, spec, narrow, constraints, meanings,
+    return (records: readonly unknown[], spec: Pick<SelectSpec, "match" | "id">) => lookupCandidates(records, source, spec, narrow, constraints, meanings,
       fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
   }
 

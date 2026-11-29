@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createApiOperationsServer } from "../dist/src/index.js";
+import { createRunDisk } from "../dist/src/runs/index.js";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -59,7 +60,7 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
     const completed = await call("operation_run", { ...inventory, start_token: "list-" + i });
     assert.equal(completed.status, "completed");
   }
-  assert.equal((await readdir(root)).length, 33);
+  assert.equal((await createRunDisk(root).records()).length, 33);
   targets = [guid(3), guid(4)];
   const oldReads = reportReads;
   const duplicate = await call("operation_run", start);

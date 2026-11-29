@@ -120,7 +120,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     failure = failed;
     stopReason = stopReasons.page_unavailable;
   }
-  const aggregated: LifecycleResponse = { ...input.response, body: aggregate };
+  const aggregated: LifecycleResponse = { ...input.response, body: aggregate() };
   return {
     response: aggregated,
     complete,

@@ -19,9 +19,10 @@ export function appliesToItem(step: PlanStep, item: RunItem): boolean {
 }
 
 export function progressPlace(run: RunState, item: RunItem, step: string): Omit<ProgressLine, "event"> {
+  const scope = targetScope(item);
   const complex = item.batch !== undefined || item.outer !== undefined;
   return {
-    item: item.index, name: item.name, step, ...(targetScope(item) ? { scope: targetScope(item)! } : {}), ...(item === run.once ? { once: true } : {}),
+    item: item.index, name: item.name, step, ...(scope ? { scope } : {}), ...(item === run.once ? { once: true } : {}),
     ...(item.identity === undefined ? {} : { identity: item.identity }),
     ...(complex ? { target_digest: digestHex(canonicalJson([item.batch?.identities ?? null, item.outer?.identity ?? null])) } : {}),
   };
