@@ -622,6 +622,7 @@
     "item": "item",
     "type": "type",
     "time": "time",
+    "times": "times",
     "timezone": "timezone",
     "days": "days",
     "display_name": "display_name",

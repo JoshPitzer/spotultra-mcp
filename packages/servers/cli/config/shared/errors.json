@@ -27,6 +27,8 @@
   "uncertain": { "code": "outcome_uncertain", "message": "The change was sent and no answer came back, so it may or may not have been made. It was not sent again." },
   "daily_refresh_limit": { "code": "daily_refresh_limit", "message": "Power BI refused another refresh of this model now; shared (Pro) capacity allows 8 refreshes per model per day." },
   "query_failed": { "code": "query_failed", "message": "The query was refused." },
+  "schedule_time_conflict": { "code": "schedule_time_conflict", "message": "Give the full schedule using times, or give a single time using time." },
+  "schedule_mismatch": { "code": "schedule_mismatch", "message": "Power BI accepted the update, but the schedule it returned differs from the requested schedule. The saved schedule shows what Power BI returned." },
   "schedule_time_invalid": { "code": "schedule_time_invalid", "message": "The refresh time must use HH:00 or HH:30 in the selected time zone." },
   "schedule_incomplete": { "code": "schedule_incomplete", "message": "A refresh schedule needs a time zone and at least one day, each a day of the week written in full." }
 }

@@ -1156,7 +1156,7 @@
     {
       "key": "configure_refresh_schedule",
       "name": "configure_refresh_schedule",
-      "description": "Set a semantic model's refresh schedule to one time on the given days in a time zone, then read it back and save it as the model's refresh/schedule.json. time is HH:00 or HH:30 and defaults to 06:30; days default to Monday through Friday. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule, which has no enabled setting, for a model the service reports as not refreshable (isRefreshable false); the refresh schedule, enabled, for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it set. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call schedule_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
+      "description": "Set a semantic model's complete refresh schedule in one update. Give all daily slots in times, or a single slot in time. Each entry uses HH:00 or HH:30 in the selected time zone. Omitting both uses 06:30. Days default to Monday through Friday. These times replace the existing daily slots. The tool reads back the schedule, saves it as refresh/schedule.json and verifies the days, times, time zone and enabled setting when applicable. It reads the model first and picks the schedule itself: the DirectQuery refresh schedule, which has no enabled setting, for a model the service reports as not refreshable (isRefreshable false); the refresh schedule, enabled, for every other model, Direct Lake included. The final reply's values give schedule: refresh or directquery, the one it set. It acts at once when called: call it only when the human's authorization for this subject is already held, and change an item the subject did not author only with the human's explicit approval. Called with subject and no run_id it starts a run on that subject, which ends a run the CLI has paused there, unless a step of that run is still under way (then it refuses with run_in_progress); to add a step to the current run instead, pass its run_id and the next unused step. It replies running at once and the server carries the work on its own. Call schedule_status with the same subject, run_id and step until it no longer replies running: pass hold_seconds to have it reply as soon as the step ends, or wait the wait_seconds it gives (at least {wait_seconds} seconds) before each call. Never call this tool again for the same step: a repeat sends nothing and replies step_already_done. The reply never holds the tenant's content: it lists the answer files saved under spotultra-data/downloads/cli, each an object with run_id and answer, or error when the tenant gave no answer.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -1221,7 +1221,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 5,
-            "description": "HH:00 or HH:30 in the time zone. Defaults to 06:30."
+            "description": "One daily refresh time in HH:00 or HH:30 format. Use either time or times."
+          },
+          "times": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" },
+            "description": "All daily refresh times in HH:00 or HH:30 format, for example [\"07:30\", \"16:30\"]. Repeat entries count once. Use either times or time."
           },
           "timezone": {
             "type": "string",

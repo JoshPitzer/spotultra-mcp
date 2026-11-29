@@ -2,7 +2,7 @@ import { isObject, pattern, type JsonObject, type JsonValue } from "@spotultra/s
 import { body, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { operationFor, rolesFor, scheduleRoles, slotValues, type ConfiguredOperation, type ScheduleType } from "../operations/table.js";
-import { errors, refuse } from "../shared/errors.js";
+import { errors, refuse, type StepError } from "../shared/errors.js";
 import { completed, failed, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
 import { fileFailure, fileItem, isPersonal, readFor, refreshable, target, type Target } from "./common.js";
 import { toolsConfig } from "./config.js";
@@ -15,7 +15,7 @@ const time = pattern(settings.time);
 const kinds = settings.kinds as Readonly<Record<keyof typeof settings.kinds, ScheduleType>>;
 
 interface Schedule {
-  readonly time: string;
+  readonly times: readonly string[];
   readonly timezone: string;
   readonly days: readonly string[];
 }
@@ -30,12 +30,13 @@ interface ScheduleValues {
 }
 
 export function scheduleOf(args: JsonObject): Schedule {
-  const given = args[names.time] ?? settings.default_time;
-  if (typeof given !== "string" || !time.test(given)) refuse(errors.schedule_time_invalid);
+  if (args[names.time] !== undefined && args[names.times] !== undefined) refuse(errors.schedule_time_conflict);
+  const times = args[names.times] === undefined ? [args[names.time] ?? settings.default_time] : args[names.times];
+  if (!Array.isArray(times) || !times.length || !times.every((slot): slot is string => typeof slot === "string" && time.test(slot))) refuse(errors.schedule_time_invalid);
   const timezone = args[names.timezone];
   const days = args[names.days] ?? settings.default_days;
   if (typeof timezone !== "string" || !timezone.trim() || !Array.isArray(days) || !days.length || !days.every((day) => typeof day === "string" && settings.days.includes(day))) refuse(errors.schedule_incomplete);
-  return { time: given, timezone, days: [...new Set(days as string[])] };
+  return { times: [...new Set(times)], timezone, days: [...new Set(days as string[])] };
 }
 
 async function scheduleKind(call: Call, on: Target, personal: boolean): Promise<ScheduleType> {
@@ -55,11 +56,23 @@ export async function readRefreshSchedule(step: StepContext): Promise<Final> {
   });
 }
 
-function sent(schedule: Schedule, operation: ConfiguredOperation): JsonObject {
-  const members = settings.members;
-  const taken = Object.entries(members).filter(([slot]) => Object.hasOwn(operation.slots, slot)).map(([, member]) => member);
-  const all = { [members.days]: [...schedule.days], [members.times]: [schedule.time], [members.enabled]: operationsConfig.schedule_body.enabled, [members.timezone]: schedule.timezone, [members.notify]: operationsConfig.schedule_body.notify };
-  return Object.fromEntries(Object.entries(all).filter(([member]) => taken.includes(member)));
+function sent(values: JsonObject, operation: ConfiguredOperation): JsonObject {
+  const members = Object.entries(settings.members).filter(([slot]) => Object.hasOwn(operation.slots, slot) && Object.hasOwn(values, slot));
+  return Object.fromEntries(members.map(([slot, member]) => [member, values[slot]!]));
+}
+
+function sameSlots(expected: JsonValue | undefined, actual: JsonValue | undefined): boolean {
+  if (!Array.isArray(expected) || !Array.isArray(actual)) return false;
+  const slots = new Set(actual);
+  return slots.size === new Set(expected).size && expected.every((slot) => slots.has(slot));
+}
+
+async function verifySchedule(step: StepContext, on: Target, kind: string, asked: JsonObject, actual: unknown, mismatch: StepError): Promise<Final> {
+  await fileItem(step, on, places.schedule, { answer: actual });
+  const { days, times, timezone, enabled } = settings.members;
+  if (!isObject(actual) || !sameSlots(asked[days], actual[days]) || !sameSlots(asked[times], actual[times])
+    || asked[timezone] !== actual[timezone] || Object.hasOwn(asked, enabled) && asked[enabled] !== actual[enabled]) return failed(mismatch);
+  return completed({ schedule: kind } satisfies ScheduleValues);
 }
 
 export async function configureSchedule(step: StepContext): Promise<Final> {
@@ -70,19 +83,16 @@ export async function configureSchedule(step: StepContext): Promise<Final> {
     const kind = await scheduleKind(call, on, personal);
     const roles = rolesFor(kind);
     const operation = operationFor(roles.write, personal);
-    await step.record({ schedule_kind: kind, sent_schedule: sent(schedule, operation) } satisfies ScheduleHandle);
-    const answer = await write(call, operation, slotValues(operation, { ...on, days: [...schedule.days], times: [schedule.time], enabled: operationsConfig.schedule_body.enabled, timezone: schedule.timezone, notify: operationsConfig.schedule_body.notify }));
+    const values = { days: [...schedule.days], times: [...schedule.times], timezone: schedule.timezone, ...operationsConfig.schedule_body };
+    const asked = sent(values, operation);
+    await step.record({ schedule_kind: kind, sent_schedule: asked } satisfies ScheduleHandle);
+    const answer = await write(call, operation, slotValues(operation, { ...on, ...values }));
     if (!answer.ok) return endOf(answer);
     const readBack = operationFor(roles.read, personal);
     const current = await read(call, readBack, slotValues(readBack, on));
     if (!current.ok) return fileFailure(step, on, places.schedule, current);
-    await fileItem(step, on, places.schedule, { answer: await body(current) });
-    return completed({ schedule: kind } satisfies ScheduleValues);
+    return verifySchedule(step, on, kind, asked, await body(current), errors.schedule_mismatch);
   });
-}
-
-function same(left: JsonValue | undefined, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 export async function settleSchedule(step: StepContext, ends: Ends): Promise<Final> {
@@ -95,11 +105,6 @@ export async function settleSchedule(step: StepContext, ends: Ends): Promise<Fin
   return withCall(step.environment, undefined, async (call) => {
     const current = await readFor(call, roles.read, on);
     if (!current.ok) return uncertain(ends.unknown);
-    const value = await body(current);
-    const members = settings.members;
-    const compared = [members.days, members.times, members.enabled, members.timezone].filter((member) => Object.hasOwn(asked, member));
-    if (!isObject(value) || !compared.every((member) => same(asked[member], value[member]))) return failed(ends.not_made);
-    await fileItem(step, on, places.schedule, { answer: value });
-    return completed({ schedule: kind } satisfies ScheduleValues);
+    return verifySchedule(step, on, kind, asked, await body(current), ends.not_made);
   });
 }
