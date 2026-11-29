@@ -14,7 +14,7 @@ const limits = {
   max_continuation_uri_bytes: 2048, max_continuation_token_bytes: 2048, max_continuation_query_names: 8, max_continuation_query_name_bytes: 64,
 };
 
-function poll(headers) {
+function poll(headers, options = {}) {
   const requested = [];
   const input = {
     policy,
@@ -26,7 +26,7 @@ function poll(headers) {
     sleep: async () => undefined,
     dispatch: async (request) => { requested.push(request.url); return { status: 200, headers: {}, body: { status: "Succeeded" } }; },
   };
-  return pollFabricOperation(input).then((result) => ({ result, requested }));
+  return pollFabricOperation({ ...input, ...options }).then((result) => ({ result, requested }));
 }
 
 test("a status location on a regional host is accepted and polling still goes only to the request's own origin", async () => {
@@ -116,19 +116,19 @@ test("a lifecycle result counts the requests made after the first one under a na
   assert.ok(read.result.follow_up_requests >= 1);
 });
 
-test("a Fabric operation that stays running ends its wait at the configured poll limit, in progress with its operation id", async () => {
-  const timing = JSON.parse(await readFile(new URL("../config/lifecycle/timing.json", import.meta.url), "utf8"));
-  const requested = [];
-  const result = await pollFabricOperation({
-    policy,
-    contract: { responseVariants: [] },
-    variant: { status: 202, lifecycle: { kind: "fabric_core_lro" } },
-    request: { method: "POST", url: `${origin}/v1/workspaces/a/semanticModels/b/getDefinition`, headers: {} },
-    response: { status: 202, headers: { "x-ms-operation-id": operationId }, body: null },
-    limits,
-    sleep: async () => undefined,
-    dispatch: async (request) => { requested.push(request.url); return { status: 200, headers: {}, body: { status: "Running" } }; },
+test("cancelling a Fabric wait during the polling delay preserves the operation ID and sends no further read", async () => {
+  const controller = new AbortController();
+  let polls = 0;
+  const { result } = await poll({ "x-ms-operation-id": operationId }, {
+    signal: controller.signal,
+    sleep: async () => { if (polls === 1) controller.abort(); },
+    dispatch: async () => {
+      polls++;
+      return { status: 200, headers: {}, body: { status: polls === 1 ? "Running" : "Succeeded" } };
+    },
   });
-  assert.deepEqual([result.outcome, result.stop_reason, result.operation_id], ["in_progress", "poll_limit", operationId]);
-  assert.equal(requested.length, timing.max_polls_per_wait);
+  assert.equal(polls, 1);
+  assert.equal(result.complete, false);
+  assert.equal(result.operation_id, operationId);
+  assert.equal(result.stop_reason, "poll_unavailable");
 });

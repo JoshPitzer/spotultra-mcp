@@ -6,7 +6,7 @@ import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, out
 import { composeLocation, followsItself, linkedValues, readMethod, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
-const { errors, stopReasons, timing } = lifecycleConfig;
+const { errors, stopReasons } = lifecycleConfig;
 const contracted = contractsConfig.grammar.location_target_origins.contracted;
 
 type ReadDefinition = ReconciliationRead | ReconciliationReadCandidate;
@@ -136,7 +136,6 @@ export async function reconcileAccepted(input: ReconciliationInput): Promise<Lif
   if (itself && once && input.resume === undefined) return pending(stopReasons.checked_once);
   let wait = !once && (input.resume !== undefined || definition.target !== undefined || itself);
   for (;;) {
-    if (polls >= timing.max_polls_per_wait) return pending(stopReasons.poll_limit);
     try {
       if (wait) await pause(delayMs, input);
       active(input.signal);

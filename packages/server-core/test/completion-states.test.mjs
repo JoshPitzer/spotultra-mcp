@@ -136,13 +136,28 @@ test("a pending copy is read with HEAD on the destination and interpreted only w
   assert.deepEqual(calls, ["HEAD /v1/spaces/s1/files/a.bin", "HEAD /v1/spaces/s1/files/a.bin"]);
 });
 
-test("a wait that the service keeps answering pending ends at the configured poll limit, in progress and resumable", async () => {
-  const timing = await json("../config/lifecycle/timing.json");
-  const contract = load(documents.copy(copyRead()));
+for (const terminal of ["success", "failed"]) {
+  test(`an accepted copy reports ${terminal} on status read 1801 within the original wait`, async () => {
+    const contract = load(documents.copy(copyRead()));
+    const calls = [];
+    const answers = { shift: () => properties(calls.length < 1801 ? "pending" : terminal) };
+    const result = await follow(contract, accepted("pending"), file, answers, calls);
+    assert.equal(result.outcome, terminal === "success" ? outcomes.completed : outcomes.failed);
+    assert.equal(result.operation_complete, true);
+    assert.equal(result.polls_fetched, 1801);
+    assert.equal(calls.length, 1801);
+    assert.ok(calls.every((call) => call === "HEAD /v1/spaces/s1/files/a.bin"));
+  });
+}
+
+test("cancelling a reconciliation wait stops status reads and retains the accepted copy identity", async () => {
+  const controller = new AbortController();
   const calls = [];
-  const answers = { shift: () => properties("pending") };
-  const waited = await follow(contract, accepted("pending"), file, answers, calls);
-  assert.deepEqual([waited.outcome, waited.stop_reason, waited.polls_fetched], [outcomes.in_progress, stopReasons.poll_limit, timing.max_polls_per_wait]);
-  assert.equal(calls.length, timing.max_polls_per_wait);
-  assert.equal(waited.tracking.identity, "c1");
+  const result = await follow(load(documents.copy(copyRead())), accepted("pending"), file, [properties("pending"), properties("success")], calls, {
+    signal: controller.signal, sleep: async () => controller.abort(),
+  });
+  assert.deepEqual(calls, ["HEAD /v1/spaces/s1/files/a.bin"]);
+  assert.equal(result.stop_reason, stopReasons.poll_unavailable);
+  assert.equal(result.operation_complete, false);
+  assert.equal(result.tracking.identity, "c1");
 });
