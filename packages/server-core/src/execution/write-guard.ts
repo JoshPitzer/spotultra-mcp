@@ -1,0 +1,80 @@
+import { shared } from "../shared/config.js";
+import type { LifecycleDispatch } from "../lifecycle/index.js";
+import { catalogConfig } from "../catalog/config.js";
+import { refreshCorrelation, recoverRefresh } from "./recovery.js";
+import { RESPONSE_PREFIX } from "../shared/addresses.js";
+import { lifecycleKinds } from "../lifecycle/support.js";
+import type { InvocationContext } from "../ports/index.js";
+import { executionConfig } from "./config.js";
+import { OperationExecutorError } from "./errors.js";
+import type { ExecutorParts } from "./executor/parts.js";
+import type { ComposedTicket } from "./state.js";
+import type { TransportObservation, TransportResponse } from "./transport.js";
+import { decision, uncertainOutcome, writeKey } from "./uncertain.js";
+
+export async function dispatchWrite(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, send: () => Promise<TransportResponse>, signal?: AbortSignal): Promise<TransportResponse> {
+  if (ticket.operation.entry.effect !== catalogConfig.effects.write) return send();
+  const key = writeKey(ticket.operation.entry.id, ticket.request.display);
+  const previous = parts.uncertain.get(context, key);
+  const attempt = parts.uncertain.begin(context, key, ticket.retryConfirmation);
+  let keep = previous !== undefined;
+  let correlation = previous?.correlation;
+  async function verify(id: string | undefined, status?: number) {
+    const found = id ? await recoverRefresh(parts, ticket, context, observation, id, signal) : undefined;
+    if (!found) return undefined;
+    keep = false;
+    observation.earlier_write_verified = true;
+    if (status !== undefined) observation.original_write_http_status = status;
+    observation.verified_poll = { url: found.url, response: found.observed };
+    return found.accepted;
+  }
+  try {
+    const earlier = correlation ? await verify(correlation) : undefined;
+    if (earlier) return earlier;
+    let response: TransportResponse;
+    try { response = await send(); }
+    catch (error) {
+      const details = error instanceof OperationExecutorError ? error.details : {};
+      if (uncertainOutcome(true, observation, details)) {
+        keep = true;
+        correlation = refreshCorrelation(ticket, observation.write_request_id);
+        const recovered = await verify(correlation, typeof details.http_status === "number" ? details.http_status : undefined);
+        if (recovered) return recovered;
+      } else if (observation.successful_write_response) keep = false;
+      throw error;
+    }
+    if (response.status >= executionConfig.invoke.server_error_minimum || response.status === executionConfig.invoke.timeout_status) {
+      keep = true;
+      correlation = refreshCorrelation(ticket, observation.write_request_id);
+      const recovered = await verify(correlation, response.status);
+      if (recovered) return recovered;
+    } else if (observation.successful_write_response) keep = false;
+    return response;
+  } finally {
+    parts.uncertain.settle(context, key, attempt, keep, correlation);
+    if (keep) {
+      const { message, ...choice } = decision({ token: attempt, active: false });
+      observation.retry_decision = { ...choice, retry_guidance: message, earlier_write_uncertain: true };
+    }
+  }
+}
+
+export function withVerifiedPoll(dispatch: LifecycleDispatch, observation: TransportObservation): LifecycleDispatch {
+  return (request, signal, intake) => {
+    const poll = observation.verified_poll;
+    if (poll && request.method === shared.http.methods.get && request.url === poll.url) {
+      delete observation.verified_poll;
+      return Promise.resolve(poll.response);
+    }
+    return dispatch(request, signal, intake);
+  };
+}
+
+export function headerTracking(ticket: ComposedTicket) {
+  return (status: number, headers: Readonly<Record<string, string>>): boolean => {
+    const variant = ticket.operation.contract.responseVariants.find((candidate) => candidate.status === status);
+    if (variant?.root !== null || variant.lifecycle.kind !== lifecycleKinds.accepted_with_reconciliation_read) return false;
+    const read = variant.lifecycle.read;
+    return !!read?.target && (!read.initial || !read.initial.startsWith(RESPONSE_PREFIX)) && (!read.match || !read.match.from.startsWith(RESPONSE_PREFIX)) && !!headers[read.target.header.toLowerCase()] && read.bindings.every((binding) => !binding.from.startsWith(RESPONSE_PREFIX));
+  };
+}

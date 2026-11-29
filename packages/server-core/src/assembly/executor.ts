@@ -5,6 +5,7 @@ import { shared } from "../shared/config.js";
 import { isLoaded, KEYS, refusedValues, requestMember } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
+import { createUncertainWrites } from "../storage/uncertain-writes.js";
 import { createSavedResultStore } from "../storage/results.js";
 import { assemblyConfig } from "./config.js";
 import type { OperationCorpus } from "./corpus.js";
@@ -12,6 +13,7 @@ import type { OperationCorpus } from "./corpus.js";
 export interface CorpusExecutorInput {
   readonly corpus: OperationCorpus;
   readonly downloads_root: string;
+  readonly uncertain_root?: string;
   readonly files_root?: string;
   readonly files?: OperationFileReader;
   readonly spool?: OperationSpool;
@@ -23,8 +25,8 @@ export interface CorpusExecutorInput {
 
 const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = assemblyConfig.wire_policies.operations;
 
-export function createOperationExecutor(input: OperationExecutorInput): OperationExecutor & OperationFormResolver {
-  return assembleExecutor(input, requestMember, createSavedResultStore(input.limits, input.now));
+export function createOperationExecutor(input: OperationExecutorInput, uncertainRoot?: string): OperationExecutor & OperationFormResolver {
+  return assembleExecutor(input, requestMember, createSavedResultStore(input.limits, input.now), createUncertainWrites(uncertainRoot));
 }
 
 export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecutor & OperationFormResolver {
@@ -62,5 +64,5 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     },
     ...(input.bindings === undefined ? {} : { bindings: input.bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
-  });
+  }, input.uncertain_root);
 }

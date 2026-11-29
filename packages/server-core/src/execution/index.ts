@@ -9,9 +9,9 @@ import { createOperationResolver } from "./resolve.js";
 import { createTicketDisposal, type PreparedTicket, type ResumeTicket, type SavedResultStore } from "./state.js";
 import { createTicketStore } from "./tickets.js";
 import { createOperationInvoker } from "./invoke.js";
-import { createUncertainWrites } from "./uncertain.js";
+import type { UncertainWrites } from "./uncertain.js";
 
-export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string, results: SavedResultStore): OperationExecutor & OperationFormResolver {
+export function createOperationExecutor(input: OperationExecutorInput, requestMember: (key: string) => string, results: SavedResultStore, uncertain: UncertainWrites): OperationExecutor & OperationFormResolver {
   const settings = { ttl_ms: input.limits.ticket_ttl_ms, max_entries: input.limits.max_tickets, ...(input.now ? { now: input.now } : {}) };
   const disposal = createTicketDisposal(input.spool);
   const parts: ExecutorParts = {
@@ -25,7 +25,7 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
       max_entries: settings.max_entries ?? executionConfig.tickets.max_resume_tickets,
     }),
     results,
-    uncertain: createUncertainWrites(input.now),
+    uncertain,
   };
   return {
     invoker: createOperationInvoker(parts),

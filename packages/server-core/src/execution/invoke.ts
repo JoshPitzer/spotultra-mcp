@@ -20,7 +20,8 @@ import type { ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation } from "./transport.js";
 import { responseOverlay } from "./wire.js";
 import { verifyLinkedDigests } from "./links.js";
-import { appliedWrite, followedWrite, requestDigest, uncertainOutcome } from "./uncertain.js";
+import { dispatchWrite, headerTracking, withVerifiedPoll } from "./write-guard.js";
+import { appliedWrite, followedWrite, requestDigest, uncertainOutcome, writeKey, decision } from "./uncertain.js";
 import { scopeAdvice } from "./scopes.js";
 import { attachedServiceError } from "./service-error.js";
 
@@ -86,19 +87,18 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   }
   function failure(input: OperationExecutorInput, ticket: ComposedTicket, observation: TransportObservation, error: unknown, context: InvocationContext, signal?: AbortSignal): InvocationOutcome {
     const raw = errorDetails(error);
-    const details = { ...raw, ...scopeAdvice(raw, observation.granted), ...appliedWrite(observation, raw) };
+    const details = { ...raw, ...observation.retry_decision, ...scopeAdvice(raw, observation.granted), ...appliedWrite(observation, raw) };
     const write = ticket.operation.entry.effect === effects.write;
-    const sent = observation.attempted > 0;
+    const sent = write ? observation.write_attempted === true || observation.successful_write_response || observation.earlier_write_verified === true : observation.attempted > 0;
     const httpStatus = typeof details.http_status === "number" ? details.http_status : undefined;
     let status: InvocationStatus;
     if (!sent) status = statuses.refused as InvocationStatus;
     else if (observation.successful_write_response && signal?.aborted === true) status = statuses.in_progress as InvocationStatus;
-    else if (observation.successful_write_response) status = (httpStatus === contractsConfig.bounds.accepted_status ? statuses.accepted : statuses.completed) as InvocationStatus;
+    else if (observation.successful_write_response || observation.earlier_write_verified) status = (httpStatus === contractsConfig.bounds.accepted_status ? statuses.accepted : statuses.completed) as InvocationStatus;
     else if (uncertainOutcome(write, observation, details)) status = statuses.uncertain as InvocationStatus;
     else if (httpStatus === settings.throttled_status) status = statuses.throttled as InvocationStatus;
     else status = statuses.failed as InvocationStatus;
     const wait = retryAfter(input, details.retry_after);
-    if (status === statuses.uncertain) parts.uncertain.mark(context, requestDigest(ticket.request.display));
     return { status, sent, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), error: details, ...(wait === undefined ? {} : { retry_after_ms: wait }) };
   }
   async function complete(local: ExecutorParts, ticket: ComposedTicket, composed: ComposedInvocation, status: number, result: LifecycleResult, context: InvocationContext, options: InvokeOptions, signal?: AbortSignal, pages: readonly DownloadedFile[] = [], precondition?: AppliedPrecondition): Promise<InvocationOutcome> {
@@ -170,9 +170,9 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
         const download = (status: number): boolean => isBinaryResponse(operation.contract, contractStatus(operation, status));
         const final = (status: number): boolean => isFinalResponse(operation.contract, contractStatus(operation, status));
-        const response = await dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final });
+        const response = await dispatchWrite(local, ticket, context, observation, () => dispatch(request, signal, { ...responseOverlay(operation.entry.wire_policy), download, final, headerTracked: headerTracking(ticket) }), signal);
         const pager = createPager(local, { operation, policy: ticket.policy, linked: ticket.linked }, signal);
-        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, dispatch, { page: pager.page, follow: true, ...(signal ? { signal } : {}) });
+        const result = await operationLifecycle(local.input, local.resolver, operation, prepared, response, values, withVerifiedPoll(dispatch, observation), { once: observation.earlier_write_verified === true, page: pager.page, follow: true, ...(signal ? { signal } : {}) });
         return complete(local, ticket, composed, contractStatus(operation, response.status), result, context, options, signal, pager.files, precondition);
       });
     },
@@ -193,8 +193,14 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
         }
       });
     },
-    uncertain(composed: ComposedInvocation, context: InvocationContext): boolean {
-      return composed.effect === effects.write && parts.uncertain.has(context, composed.sha256);
+    uncertain(composed, context): boolean {
+      return invoker.uncertainDecision!(composed, context) !== undefined;
+    },
+    uncertainDecision(composed, context) {
+      if (composed.effect !== effects.write) return undefined;
+      const id = [composed.plane, composed.id].join(shared.paths.separator);
+      const attempt = parts.uncertain.get(context, writeKey(id, composed.display));
+      return attempt && { ...decision(attempt), operation: id };
     },
     async *files(named) {
       if ("folder" in named) { yield* parts.input.files.list(named.folder); return; }

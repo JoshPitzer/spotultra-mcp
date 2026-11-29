@@ -10,7 +10,10 @@ import { active, finiteJson, object } from "../errors.js";
 import { run } from "./outcome.js";
 import { referencedValues } from "./stored.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
-import { refuseUncertain, requestDigest } from "../uncertain.js";
+import { checkApproval, writeKey } from "../uncertain.js";
+import { followVerifiedRefresh } from "./dispatch.js";
+import { recoverRefresh } from "../recovery.js";
+import { executionConfig } from "../config.js";
 
 const args = executorConfig.arguments;
 
@@ -41,8 +44,8 @@ async function reviewReply(parts: ExecutorParts, ticket: ComposedTicket, signal?
 }
 
 export function compose(parts: ExecutorParts, request: unknown, context: InvocationContext, signal?: AbortSignal): Promise<CapabilityExecution> {
-  return run(parts, request, async () => {
-    const { [args.from_result]: references, [args.from_file]: fromFile, ...input } = await textsOutsideValues(parts, requestRecord(request));
+  return run(parts, request, async (observation) => {
+    const { [args.retry_confirmation]: approval, [args.from_result]: references, [args.from_file]: fromFile, ...input } = await textsOutsideValues(parts, requestRecord(request));
     const stated = input[args.values];
     const original = object(stated) ? stated : {};
     const referenced = references === undefined ? {} : await referencedValues(parts, references, original, context);
@@ -56,15 +59,28 @@ export function compose(parts: ExecutorParts, request: unknown, context: Invocat
       const shown = spooled === undefined ? local?.shown : new Map([...spooled.shown, ...local?.shown ?? []]);
       const held = spooled === undefined ? local?.held : new Map([...spooled.held, ...local?.held ?? []]);
       ticket = await composeOperation(parts.input, parts.resolver, references === undefined && local === undefined && spooled === undefined ? input : { ...input, [args.values]: { ...given, ...referenced, ...local?.values } }, undefined, shown, held);
-      if (ticket.operation.entry.effect === catalogConfig.effects.write && parts.uncertain.has(context, requestDigest(ticket.request.display))) refuseUncertain();
+      if (ticket.operation.entry.effect === catalogConfig.effects.write || approval !== undefined) {
+        const key = writeKey(ticket.operation.entry.id, ticket.request.display);
+        const previous = parts.uncertain.get(context, key);
+        if (previous?.correlation && !previous.active) {
+          const recovered = await recoverRefresh(parts, ticket, context, observation, previous.correlation, signal);
+          if (recovered) {
+            const outcome = await followVerifiedRefresh(parts, ticket, context, observation, recovered, signal);
+            parts.uncertain.resolved(context, key, previous.token);
+            await parts.release(ticket);
+            return outcome;
+          }
+        }
+        checkApproval(previous, approval);
+      }
       active(signal);
       const review = await reviewReply(parts, ticket, signal);
       active(signal);
       const { entry, provider, enums } = ticket.operation;
-      const digest = parts.digests.issue({ ...ticket, operation: { entry, provider, enums } }, context);
+      const digest = parts.digests.issue({ ...ticket, ...(typeof approval === "string" ? { retryConfirmation: approval } : {}), operation: { entry, provider, enums } }, context);
       try {
         const ttl = parts.input.limits.ticket_ttl_ms;
-        const reply = { ...review, digest, ...(ttl === undefined ? {} : { expires_in_ms: ttl }) };
+        const reply = { ...review, digest, ...(approval === undefined ? {} : { retry_warning: executionConfig.invoke.retry_review }), ...(ttl === undefined ? {} : { expires_in_ms: ttl }) };
         finiteJson(reply, parts.input.limits.result_max_bytes, parts.input.limits.json_max_depth);
         return reply;
       } catch (error) {

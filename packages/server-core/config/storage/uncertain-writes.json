@@ -1,0 +1,11 @@
+{
+  "directory": ".write-outcomes",
+  "file": "attempts.sqlite",
+  "no_process": "ESRCH",
+  "create": "CREATE TABLE IF NOT EXISTS writes (owner TEXT NOT NULL, request TEXT NOT NULL, attempt TEXT NOT NULL, pid INTEGER NOT NULL, correlation TEXT, PRIMARY KEY(owner,request)) WITHOUT ROWID",
+  "lookup": "SELECT attempt,pid,correlation FROM writes WHERE owner=? AND request=?",
+  "add": "INSERT INTO writes(owner,request,attempt,pid) VALUES (?,?,?,?) ON CONFLICT(owner,request) DO NOTHING",
+  "replace": "UPDATE writes SET attempt=?, pid=?, correlation=NULL WHERE owner=? AND request=? AND attempt=? AND pid=?",
+  "retain": "UPDATE writes SET pid=0, correlation=? WHERE owner=? AND request=? AND attempt=?",
+  "remove": "DELETE FROM writes WHERE owner=? AND request=? AND attempt=?"
+}

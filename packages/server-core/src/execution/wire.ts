@@ -7,6 +7,8 @@ export interface ResponseWirePolicy {
 }
 
 export interface ResponseOverlay extends ResponseIntake {
+  readonly evidenceCheck?: boolean;
+  readonly headerTracked?: (status: number, headers: Readonly<Record<string, string>>) => boolean;
   readonly no_entity?: boolean;
   readonly media_types?: readonly string[];
 }

@@ -38,6 +38,7 @@
   "ticket_settings_invalid": "ticket_settings_invalid",
   "ticket_store_closed": "ticket_store_closed",
   "ticket_clock_invalid": "ticket_clock_invalid",
+  "retry_confirmation_invalid": "retry_confirmation_invalid",
   "write_outcome_uncertain": "write_outcome_uncertain",
   "sql_token_identity_refused": "sql_token_identity_refused",
   "sql_token_unavailable": "sql_token_unavailable",

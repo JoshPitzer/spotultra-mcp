@@ -11,6 +11,7 @@ const { executor: outcomes, item_not_found: notFound, collection_member: collect
 const encoding = layoutConfig.encoding as BufferEncoding;
 
 export interface CallEnvironment {
+  readonly uncertain_root?: string;
   readonly corpus: OperationCorpus;
   readonly credentials: OperationCredentialSource;
   readonly invocation: () => Promise<InvocationContext>;
@@ -46,6 +47,7 @@ export async function withCall<T>(environment: CallEnvironment, filesRoot: strin
   const { max_pages: _pages, max_items: _items, ...uncounted } = executorSettings.lifecycle;
   const executor = createCorpusExecutor({
     corpus: environment.corpus,
+    ...(environment.uncertain_root === undefined ? {} : { uncertain_root: environment.uncertain_root }),
     lifecycle: uncounted,
     downloads_root: await environment.downloads.make(raw),
     ...(filesRoot === undefined ? {} : { files_root: filesRoot }),
@@ -100,6 +102,7 @@ export async function read(call: Call, operation: ConfiguredOperation, values: R
 export async function write(call: Call, operation: ConfiguredOperation, values: Readonly<Record<string, unknown>>, fromFile?: JsonObject, deferred = false): Promise<Reply> {
   const composed = await call.executor.compose({ ...target(call, operation), values, ...(fromFile === undefined ? {} : { from_file: fromFile }) }, call.context);
   const composition = reply(call, composed.outcome, composed.text);
+  if (composition.document.earlier_write_verified === true) return composition;
   if (composed.outcome !== outcomes.succeeded || typeof composition.document.digest !== "string") return { ...composition, ok: false, in_progress: false };
   const sent = await call.executor.send({ digest: composition.document.digest, ...(deferred ? { wait_for_completion: false } : {}) }, call.context);
   return reply(call, sent.outcome, sent.text);

@@ -6,6 +6,7 @@ import type { DownloadedFile, OperationSpool } from "../ports/index.js";
 import type { TicketStore } from "./tickets.js";
 
 export interface PreparedTicket {
+  readonly retryConfirmation?: string;
   readonly operation: Omit<ResolvedOperation, "contract">;
   readonly request: ComposedOperationRequest;
   readonly policy: ResponsePolicy;

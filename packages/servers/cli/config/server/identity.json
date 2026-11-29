@@ -3,6 +3,7 @@
   "takes": {
     "roots": {
       "user_root": "user",
+      "uncertain_root": "run_history",
       "catalog_root": "catalog",
       "downloads_root": "server_downloads"
     },

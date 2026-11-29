@@ -10,7 +10,6 @@ import { verifyLinkedDigests } from "../links.js";
 import { responsePolicy, selectedPaths } from "../projection.js";
 import type { TransportObservation } from "../transport.js";
 import { continueLifecycle, sendComposed } from "./dispatch.js";
-import { refuseUncertain, requestDigest, uncertainOutcome } from "../uncertain.js";
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 
@@ -27,20 +26,13 @@ function text(value: unknown): string {
 const byDigest: Mode = async (parts, input, context, observation, signal) => {
   const ticket = parts.digests.consume(text(input[args.digest]), context);
   if (!ticket) throw new OperationExecutorError(codes.digest_unknown);
-  const request = requestDigest(ticket.request.display);
-  const write = ticket.operation.entry.effect === catalogConfig.effects.write;
   try {
-    if (write && parts.uncertain.has(context, request)) refuseUncertain();
     const entry = ticket.operation.entry;
     const current = await parts.resolver.load(entry.provider, entry.reference_id);
     requireOperationDigest({ [args.operation_sha256]: entry.contract_sha256 }, current);
     await verifyLinkedDigests(ticket.linked, parts.resolver);
     const verified = { ...ticket, operation: { ...ticket.operation, contract: current.contract } };
     return await sendComposed(parts, verified, context, observation, input[args.wait_for_completion], signal);
-  } catch (error) {
-    const details = error instanceof OperationExecutorError ? error.details : {};
-    if (uncertainOutcome(write, observation, details)) parts.uncertain.mark(context, request);
-    throw error;
   } finally { await parts.release(ticket); }
 };
 

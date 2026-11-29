@@ -227,6 +227,7 @@ export interface OperationInvoker {
   compose(target: InvocationTarget): Promise<ComposeAttempt>;
   send(composed: ComposedInvocation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
   resume(continuation: InvocationContinuation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
+  uncertainDecision?(composed: ComposedInvocation, context: InvocationContext): Readonly<Record<string, string>> | undefined;
   uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
   release(composed: ComposedInvocation): void;
   files(named: FileSet): AsyncGenerator<LocalFile | undefined>;

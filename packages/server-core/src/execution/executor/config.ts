@@ -17,6 +17,7 @@ export const executorConfig = {
     reference: argumentNames.reference,
     result: argumentNames.result,
     resume_token: argumentNames.resume_token,
+    retry_confirmation: argumentNames.retry_confirmation,
     search: argumentNames.search,
     values: argumentNames.values,
     wait_for_completion: argumentNames.wait_for_completion,

@@ -1583,7 +1583,7 @@ export class Execution {
             }
             if (this.deps.invoker.uncertain(composed, this.context)) {
               this.deps.invoker.release(composed);
-              throw new RunStop(stops.uncertain_earlier, uncertainMessage);
+              throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.deps.invoker.uncertainDecision?.(composed, this.context));
             }
             if (this.signal.aborted) {
               this.deps.invoker.release(composed);
@@ -1631,7 +1631,7 @@ export class Execution {
         const composed = await this.compose(goal.operation, values, item.name, stage === undefined ? undefined : this.reviewKey(key), item.localFile);
         if (this.deps.invoker.uncertain(composed, this.context)) {
           this.deps.invoker.release(composed);
-          throw new RunStop(stops.uncertain_earlier, uncertainMessage);
+          throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.deps.invoker.uncertainDecision?.(composed, this.context));
         }
         const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }), ...(this.forms.get(goal.operation)?.accepted_only === true && this.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
         if (stage === undefined) pending.push(write);

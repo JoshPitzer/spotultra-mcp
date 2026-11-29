@@ -51,6 +51,7 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
 export interface AuthoredServerStart {
   readonly corpus_root: string;
   readonly user_root?: string;
+  readonly uncertain_root?: string;
   readonly downloads_root?: string;
   readonly files_root?: string;
   readonly spool_root?: string;

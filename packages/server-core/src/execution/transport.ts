@@ -68,6 +68,13 @@ export interface TransportResponse extends LifecycleResponse {
 
 export interface TransportObservation {
   attempted: number;
+  write_attempted?: boolean;
+  write_response_status?: number;
+  earlier_write_verified?: boolean;
+  original_write_http_status?: number;
+  write_request_id?: string;
+  verified_poll?: { readonly url: string; readonly response: TransportResponse };
+  retry_decision?: Readonly<Record<string, string | boolean>>;
   last_status?: number;
   granted?: readonly string[];
   successful_write_response: boolean;
@@ -232,7 +239,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     for (;;) {
       const response = await once(request, signal, overlay);
       const stated = statedThrottle(response.status, response.headers[http.headers.retry_after]);
-      if (stated === undefined) return response;
+      if (stated === undefined || overlay.evidenceCheck) return response;
       try { await sleep(stated, signal); }
       catch { throw new OperationExecutorError(codes.timeout_or_cancelled, { request_attempted: true }); }
     }
@@ -293,6 +300,12 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const source = streamed !== undefined ? fileBody(input, streamed, sending, deadline) : undefined;
     let response: Response;
     observation.attempted += 1;
+    const mutation = write && !http.read_methods.includes(request.method);
+    if (mutation) {
+      observation.write_attempted = true;
+      delete observation.write_response_status;
+      delete observation.write_request_id;
+    }
     try {
       const content = source !== undefined ? { body: streamOf(source), duplex: transport.stream_duplex }
         : body === undefined ? {} : { body: typeof body === "string" ? body : Buffer.from(body as Uint8Array) };
@@ -307,13 +320,19 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       throw new OperationExecutorError(sending.changed ? shared.codes.file_changed : codes.api_unavailable, { request_attempted: true, outcome_uncertain: true, ...(sending.changed ? { message: executionConfig.files.messages.changed } : {}) });
     }
     observation.last_status = response.status;
+    if (mutation) {
+      observation.write_response_status = response.status;
+      const requestId = response.headers.get(executionConfig.invoke.refresh_evidence.header);
+      if (requestId) observation.write_request_id = requestId;
+      else delete observation.write_request_id;
+    }
     if (write && request.method !== http.methods.get && request.method !== http.methods.head && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
     const resultHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
     const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");
     if (fill !== undefined && filledToken !== undefined) return filledResponse(response, resultHeaders, mediaType, filledToken, input.limits, deadline);
     const failed = errorStatus(response.status);
-    if (request.method === http.methods.head || overlay.no_entity === true && !failed) {
+    if (request.method === http.methods.head || !failed && (overlay.no_entity === true || overlay.headerTracked?.(response.status, resultHeaders) === true)) {
       await response.body?.cancel().catch(() => undefined);
       return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
     }

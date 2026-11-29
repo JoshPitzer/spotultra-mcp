@@ -31,11 +31,11 @@ export async function run(parts: ExecutorParts, request: unknown, step: Executor
   try {
     const document = await step(observation);
     truncated = document.truncated === true;
-    text = finiteJson(document, limits.result_max_bytes, limits.json_max_depth);
+    text = finiteJson(observation.earlier_write_verified ? { ...document, earlier_write_verified: true, ...(observation.original_write_http_status === undefined ? {} : { original_write_http_status: observation.original_write_http_status }) } : document, limits.result_max_bytes, limits.json_max_depth);
   } catch (error) {
     code = errorCode(error);
     const details = errorDetails(error);
-    text = JSON.stringify({ ...details, ...scopeAdvice(details, observation.granted), ...appliedWrite(observation, details), code, requests_attempted: observation.attempted, successful_write_response: observation.successful_write_response });
+    text = JSON.stringify({ ...details, ...observation.retry_decision, ...scopeAdvice(details, observation.granted), ...appliedWrite(observation, details), code, requests_attempted: observation.attempted, successful_write_response: observation.successful_write_response });
   } finally {
     await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
   }
