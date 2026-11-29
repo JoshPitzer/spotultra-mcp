@@ -129,6 +129,67 @@ test("caller cancellation does not replay a started tool and the same session re
   assert.ok(fixture.state.requests.filter((request) => request.method === "tools/call").every((request) => request.session === fixture.state.session));
 });
 
+test("waiting requests run in order after a failure, and cancelling one removes only that request", async (t) => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const seen = [];
+  const fixture = await legacyFixture(t, { async call(message) {
+    const value = message.params.arguments.value;
+    seen.push(value);
+    if (value === "first") {
+      started.resolve();
+      await release.promise;
+      return { rpcError: { code: -32602, message: "fixture refused" } };
+    }
+    return { content: [{ type: "text", text: value }] };
+  } });
+  const upstream = provider({ limits: { max_concurrent_requests: 1 } });
+  t.after(() => upstream.close());
+  const [definition] = await upstream.listTools(fixture.target);
+  const run = (value, signal) => upstream.callTool(fixture.target, tool.name, { value }, signal, definition);
+  const first = assert.rejects(run("first"), errorWith("upstream_protocol_error"));
+  await started.promise;
+  const caller = new AbortController();
+  const second = run("second");
+  const cancelled = assert.rejects(run("cancelled", caller.signal), errorWith("upstream_cancelled"));
+  const third = run("third");
+  caller.abort();
+  try {
+    await cancelled;
+    assert.deepEqual(seen, ["first"]);
+  } finally {
+    release.resolve();
+  }
+  await first;
+  assert.deepEqual((await Promise.all([second, third])).map((r) => r.content[0].text), ["second", "third"]);
+  assert.deepEqual(seen, ["first", "second", "third"]);
+});
+
+test("closing the provider settles queued calls without sending them", async (t) => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const fixture = await legacyFixture(t, { async call() {
+    started.resolve();
+    await release.promise;
+    return { content: [] };
+  } });
+  const upstream = provider({ limits: { max_concurrent_requests: 1 } });
+  t.after(() => upstream.close());
+  const run = () => upstream.callTool(fixture.target, tool.name, {}, undefined, tool);
+  const active = assert.rejects(run());
+  await started.promise;
+  const pending = [assert.rejects(run(), errorWith("upstream_closed")), assert.rejects(upstream.listTools(fixture.target), errorWith("upstream_closed"))];
+  const closing = upstream.close();
+  try {
+    await Promise.all(pending);
+  } finally {
+    release.resolve();
+  }
+  await Promise.all([active, closing]);
+  assert.equal(fixture.state.calls, 1);
+  assert.equal(fixture.state.lists, 0);
+});
+
 for (const fixtureCase of [
   {
     name: "a protocol error after execution",

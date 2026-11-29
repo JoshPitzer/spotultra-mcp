@@ -1,3 +1,4 @@
+import { addAbortListener } from "node:events";
 import { ProtocolError, type Client, type Transport } from "@modelcontextprotocol/client";
 import { GatewayError, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import { abortable, deadlineSignal, upstreamError } from "./abort.js";
@@ -30,6 +31,7 @@ interface Connection {
 export class ConnectionPool {
   private readonly entries = new Map<string, Connection>();
   private readonly retiring = new Set<Promise<void>>();
+  private readonly waiting = new Set<(error?: GatewayError) => void>();
   private active = 0;
   private closed = false;
   private cleanupFailures = 0;
@@ -144,15 +146,37 @@ export class ConnectionPool {
     return entry;
   }
 
-  async use<T>(target: ResolvedUpstream, signal: AbortSignal | undefined, operation: (client: Client, signal: AbortSignal) => Promise<T>): Promise<T> {
+  private acquireSlot(signal: AbortSignal | undefined): Promise<void> {
     if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
     if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
-    if (this.active >= this.limits.max_concurrent_requests) {
-      throw new GatewayError(codes.busy, messages.busy);
+    if (this.active < this.limits.max_concurrent_requests) {
+      this.active += 1;
+      return Promise.resolve();
     }
-    this.active += 1;
+    return new Promise<void>((resolve, reject) => {
+      const settle = (error?: GatewayError): void => {
+        this.waiting.delete(settle);
+        subscription?.[Symbol.dispose]();
+        if (error === undefined) resolve();
+        else reject(error);
+      };
+      const subscription = signal && addAbortListener(signal, () => settle(new GatewayError(codes.cancelled, messages.caller_cancelled)));
+      this.waiting.add(settle);
+    });
+  }
+
+  private releaseSlot(): void {
+    const next = this.waiting.values().next();
+    if (next.done) this.active -= 1;
+    else next.value();
+  }
+
+  async use<T>(target: ResolvedUpstream, signal: AbortSignal | undefined, operation: (client: Client, signal: AbortSignal) => Promise<T>): Promise<T> {
+    await this.acquireSlot(signal);
     let entry: Connection | undefined;
     try {
+      if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
+      if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
       entry = this.reserve(target);
       const operationSignal = AbortSignal.any(signal === undefined ? [] : [signal]);
       await abortable(entry.ready, operationSignal);
@@ -168,7 +192,7 @@ export class ConnectionPool {
       if (entry !== undefined && !(error instanceof GatewayError) && !(error instanceof ProtocolError)) entry.unhealthy = true;
       throw failure;
     } finally {
-      this.active -= 1;
+      this.releaseSlot();
       if (entry !== undefined) {
         entry.active -= 1;
         entry.last_used = Date.now();
@@ -189,6 +213,7 @@ export class ConnectionPool {
   close(): Promise<void> {
     if (this.closing !== undefined) return this.closing;
     this.closed = true;
+    for (const settle of this.waiting) settle(new GatewayError(codes.closed, messages.provider_closed));
     const entries = [...this.entries.values()];
     this.entries.clear();
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);

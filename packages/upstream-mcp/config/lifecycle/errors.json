@@ -11,7 +11,6 @@
     "connection_mismatch": "upstream_connection_mismatch",
     "connection_recovering": "upstream_connection_recovering",
     "capacity_reached": "upstream_capacity_reached",
-    "busy": "upstream_busy",
     "cleanup_failed": "upstream_cleanup_failed"
   },
   "messages": {
@@ -31,7 +30,6 @@
     "closed_during_initialization": "The upstream connection closed during initialization.",
     "caller_cancelled": "The upstream request was cancelled by its caller.",
     "provider_closed": "The upstream provider has closed.",
-    "busy": "The upstream request limit has been reached. Try again after an active request finishes.",
     "closed_before_request": "The upstream connection closed before the request could run.",
     "cleanup_failed": "An upstream connection did not close cleanly within its configured time limit."
   },
