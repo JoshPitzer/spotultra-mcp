@@ -44,22 +44,31 @@ export function createRunner(deps: RunnerDependencies): Runner {
   const { plan, fresh } = factory;
   const { held, startedRun, persist } = createRunPersistence(deps, now, sleep, factory);
 
-  function choose(run: RunState, answers: JsonObject, owner: string): void {
-    const picks = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers).map(([ref, answer]) => {
-      const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === ref);
-      const token = answer.token === undefined ? undefined : deps.store.resolve(answer.token, owner);
-      const asked = run.questions.some((question) => question.ref === ref) && run.plan.inputs.find((input) => input.ref === ref)?.binding?.kind === bindings.select;
-      if (step === undefined || !asked || answer.from !== provenances.person || answer.said === undefined || token === undefined || token.kind !== tokenKinds.record || token.operation !== step.operation) refuse(errors.answers_after_writes);
-      return { step: step.key, token, pick: { ref, said: answer.said, name: token.name }, kept: { ref, said: answer.said, token: answer.token! } };
-    });
-    if (run.status !== statuses.needs_answer || !picks.length) refuse(errors.answers_after_writes);
-    for (const entry of picks) {
-      run.selections.set(entry.step, chosen(entry.token));
-      run.chosen.push(entry.pick);
-      run.picks.push(entry.kept);
+  async function choose(run: RunState, answers: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<boolean> {
+    const entries = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers);
+    if (run.status !== statuses.needs_answer || entries.length !== 1) refuse(errors.answers_after_writes);
+    const [ref, answer] = entries[0]!;
+    const question = run.questions.find((entry) => entry.ref === ref);
+    const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === ref);
+    if (question === undefined || step?.source === undefined || run.plan.inputs.find((input) => input.ref === ref)?.binding?.kind !== bindings.select ||
+        answer.from !== provenances.person || !answer.said) refuse(errors.answers_after_writes);
+    let key = answer.token;
+    if (key !== undefined) {
+      const offered = question.facts?.candidates;
+      if (!Array.isArray(offered) || !offered.some((candidate) => isObject(candidate) && candidate.token === key)) refuse(errors.answers_after_writes);
+    } else {
+      if (answer.match === undefined && answer.id === undefined) refuse(errors.answers_after_writes);
+      key = await new Execution(deps, run, context, signal, now, sleep).clarify(step, ref, answer);
+      if (key === undefined) return false;
     }
+    const token = run.tokens.get(key);
+    if (token === undefined || token.kind !== tokenKinds.record || token.operation !== step.operation) refuse(errors.answers_after_writes);
+    run.selections.set(step.key, chosen(token));
+    run.chosen.push({ ref, said: answer.said, name: token.name });
+    run.picks.push({ ref, said: answer.said, token: key });
     if (run.fileRun?.phase === phases.review) clearFileStage(run.fileRun);
     if (run.recordRun?.phase === phases.review) clearStage(run.recordRun);
+    return true;
   }
 
   function stopped(run: RunState): void {
@@ -191,7 +200,22 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (run === undefined) refuse(errors.run_unknown);
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
-      if (request[modeNames.read] !== undefined) return runView(run, deps, now(), request[modeNames.read]);
+      const read = request[modeNames.read];
+      if (read !== undefined) {
+        if (isObject(read) && read[toolArguments.read.choices] === true) {
+          const question = run.questions[0];
+          const choices = question?.facts?.candidates;
+          if (question !== undefined && Array.isArray(choices) && choices.length < Number(question.facts?.candidate_count)) {
+            if (run.busy) refuse(errors.run_busy);
+            run.busy = true;
+            try {
+              run.questions = [await new Execution(deps, run, context, signal, now, sleep).expandChoices(question)];
+              await persist(run);
+            } finally { run.busy = false; }
+          }
+        }
+        return runView(run, deps, now(), read);
+      }
       if (request[modeNames.status] !== undefined) {
         if (run.status === running && !run.busy) {
           begin(run, context);
@@ -205,7 +229,13 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (answers !== undefined) {
         if (!isObject(answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
         if (run.sent) {
-          choose(run, answers, owner);
+          run.busy = true;
+          try {
+            if (!await choose(run, answers, context, signal)) {
+              await persist(run);
+              return runView(run, deps, now());
+            }
+          } finally { run.busy = false; }
           return proceed(run, context, signal);
         }
         const merged: Record<string, unknown> = { ...run.request.answers as unknown as Record<string, unknown>, ...answers };

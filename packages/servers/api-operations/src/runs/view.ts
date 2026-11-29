@@ -770,6 +770,11 @@ function filePage(run: RunState, offset: number, total: number, key: string, ent
 function readView(run: RunState, read: unknown): JsonObject {
   if (!isObject(read)) throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
   const { offset, limit } = page(read);
+  if (read[readNames.choices] === true) {
+    const question = run.questions.find((entry) => typeof entry.facts?.records_read === "number");
+    if (question === undefined) throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
+    return { run_id: run.id, ref: question.ref, total: question.facts!.candidate_count ?? 0, candidates: question.facts!.candidates ?? [] };
+  }
   const readStep = read[readNames.step];
   if (read[readNames.evidence] === true && run.recordRun !== undefined) return recordEvidencePage(run, offset, limit);
   if (read[readNames.targets] === true && run.recordRun !== undefined) return recordTargetPage(run, offset, limit);
@@ -888,7 +893,11 @@ export function runView(run: RunState, _deps: unknown, now: number, read?: unkno
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { [sections.items]: file === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
-    ...(run.questions.length ? { questions: json(run.questions) } : {}),
+    ...(run.questions.length ? { questions: json(run.questions.map(({ lookup: _lookup, ...question }) => {
+      const candidates = question.facts?.candidates;
+      return Array.isArray(candidates) && candidates.length > limits.candidate_preview_size
+        ? { ...question, facts: { ...question.facts, candidates: candidates.slice(0, limits.candidate_preview_size) } } : question;
+    })) } : {}),
     ...conditionForms(Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)))),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...readAs(run, confirmation !== undefined),

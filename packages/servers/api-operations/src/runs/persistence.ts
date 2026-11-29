@@ -76,7 +76,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     }
     for (const kept of record.picks ?? []) {
       const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === kept.ref);
-      const token = deps.store.resolve(kept.token, owner);
+      const token = run.tokens.get(kept.token);
       if (step === undefined || token === undefined) continue;
       run.selections.set(step.key, chosen(token));
       run.chosen.push({ ref: kept.ref, said: kept.said, name: token.name });
@@ -84,9 +84,11 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     }
     run.busy = true;
     let restored: Restored;
-    try { restored = await new Execution(deps, run, context, new AbortController().signal, now, sleep).restore(replayed); }
+    const execution = new Execution(deps, run, context, new AbortController().signal, now, sleep);
+    try { restored = await execution.restore(replayed); }
     finally { run.busy = false; }
     settleLoaded(run, record, replayed, restored);
+    if (run.sent && run.status === statuses.needs_answer) run.questions = await Promise.all(run.questions.map((question) => execution.restoreChoices(question)));
     deps.store.adopt(run, expires);
     await persist(run);
     return run;
@@ -128,7 +130,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
       plan_sha256: run.plan.plan_sha256, status: run.busy && repeatsPerRecord(run.plan) ? running : run.status, written_at: now(),
       ...(run.stopped_at === undefined ? {} : { stopped_at: run.stopped_at }),
       ...(run.stop === undefined ? {} : { stop: run.stop as unknown as JsonObject }),
-      ...(shown.questions === undefined ? {} : { questions: shown.questions }),
+      ...(shown.questions === undefined ? {} : { questions: run.questions as unknown as JsonValue }),
       ...(shown.result === undefined ? {} : { result: shown.result }),
       ...(run.picks.length ? { picks: [...run.picks] } : {}),
       ...(run.on_failure === undefined ? {} : { on_failure: run.on_failure }),

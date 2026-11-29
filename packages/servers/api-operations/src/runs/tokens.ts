@@ -24,10 +24,19 @@ export class RunTokens {
 
   constructor(private readonly deps: RunnerDependencies, private readonly run: RunState) {}
 
-  issue(value: RecordToken): string {
+  register(value: RecordToken): string {
     const key = this.deps.store.token(value, this.run.owner);
     this.run.tokens.set(key, value);
+    return key;
+  }
+
+  save(): void {
     if (this.deps.disk !== undefined) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
+  }
+
+  issue(value: RecordToken): string {
+    const key = this.register(value);
+    this.save();
     return key;
   }
 
@@ -37,7 +46,8 @@ export class RunTokens {
   }
 
   token(key: string, ref: string, operation?: string): RecordToken {
-    const token = this.deps.store.resolve(key, this.run.owner);
+    const local = this.run.tokens.get(key);
+    const token = local?.kind === tokenKinds.record ? local : this.deps.store.resolve(key, this.run.owner);
     if (token === undefined || operation !== undefined && (token.kind !== tokenKinds.record || token.operation !== operation)) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
     return token;
   }

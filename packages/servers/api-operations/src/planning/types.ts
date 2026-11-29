@@ -96,6 +96,7 @@ export type Binding =
   | { readonly kind: "runtime"; readonly handled_by: string };
 
 export interface Question {
+  readonly lookup?: SelectSpec;
   readonly ref: string;
   readonly kind: ValueKind | "choice" | "condition";
   readonly ask: string;

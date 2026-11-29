@@ -45,7 +45,7 @@ Before you answer, read the texts the plan carries under `lists`, `condition_for
 
 ## Running
 
-Start `operation_run` with the same `goal` and `answers` plus the returned `plan_sha256`, and a new random `start_token`. If a start ends with no reply, make the same call again with the same `start_token`: you get the run it started, never a second one. When a name matches no record or several, show the candidates to the user and answer with the token of the one they choose; the run never picks.
+Start `operation_run` with the same `goal` and `answers` plus the returned `plan_sha256`, and a new random `start_token`. If a start ends with no reply, make the same call again with the same `start_token`: you get the run it started, never a second one. When a name matches no record or several, ask which record the user means. Give their corrected name, ID or chosen token. Use `read: {choices: true}` to show all choices when requested.
 
 A plan whose `set` says `repeats_goal` or `read_for_each_record_of` is run by the server outside your call. The start, and `answers`, `confirm` or `continue` on such a run, reply at once with status `running` and `wait_seconds`. Wait at least `wait_seconds` before you call `operation_run` with `run_id` and `status: true`, and at least as long again before each further call; stop asking only when the status is no longer `running`, then act on that reply as on any other. `cancel: true` with the `run_id` ends the run; cancelling or losing your own call does not.
 

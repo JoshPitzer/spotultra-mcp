@@ -25,7 +25,7 @@
   },
   "in_kind_max_reads": 50,
   "max_values_seen": 20,
-  "max_candidates": 20,
+  "candidate_preview_size": 20,
   "max_names": 50,
   "max_given_length": 200,
   "max_shown_writes": 10,

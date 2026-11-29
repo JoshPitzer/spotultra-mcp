@@ -20,6 +20,7 @@
     "limit": "limit",
     "step": "step",
     "records_read": "records_read",
+    "choices": "choices",
     "evidence": "evidence",
     "targets": "targets",
     "confirmation": "confirmation",

@@ -71,7 +71,7 @@ export function fittingValues(word: JsonValue, allowed: readonly JsonValue[], me
   const spoken = normalized(text);
   const names = (candidate: JsonValue): readonly string[] => meanings !== undefined && Object.hasOwn(meanings, String(candidate)) ? meanings[String(candidate)]! : [];
   const ending = (candidate: JsonValue): boolean => splitWords(text).endsWith(words.word_joiner + splitWords(String(candidate)));
-  const longest = Math.max(...allowed.filter(ending).map((candidate) => splitWords(String(candidate)).length));
+  const longest = allowed.reduce<number>((length, candidate) => ending(candidate) ? Math.max(length, splitWords(String(candidate)).length) : length, 0);
   const steps: ((candidate: JsonValue) => boolean)[] = [
     (candidate) => names(candidate).some((name) => normalized(name) === spoken),
     (candidate) => names(candidate).some((name) => compact(name) === compact(text)),

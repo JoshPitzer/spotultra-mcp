@@ -97,7 +97,7 @@ test("a name that matches nothing or several stops with a question and the perso
   assert.equal(missing.questions[0].ref, "g1/path_parameters:workspaceId");
   assert.deepEqual(none.invoker.sent.map((entry) => entry.id), ["fabric/1"]);
   const forms = missing.questions[0].facts;
-  assert.deepEqual(missing.questions[0].answer_forms, { token: true, match: ["displayName"] });
+  assert.deepEqual(missing.questions[0].answer_forms, { id: true, token: true, match: ["displayName"] });
   assert.deepEqual(forms.candidates.map((candidate) => candidate.name), workspaces.map((workspace) => workspace.displayName));
   assert.equal(forms.candidates_are, "all_records");
   assert.equal(forms.records_read, workspaces.length);
@@ -148,7 +148,7 @@ test("a field several records share stops with those records as candidates, each
   assert.equal(question.ref, connectionRef);
   assert.equal(question.ask, "Several records of /v1/connections (fabric/70) have connectionDetails.type \"AzureBlobs\". The person must choose one.");
   const forms = question.facts;
-  assert.deepEqual(question.answer_forms, { token: true, match: ["displayName", "connectionDetails.path", "connectionDetails.type"] });
+  assert.deepEqual(question.answer_forms, { id: true, token: true, match: ["displayName", "connectionDetails.path", "connectionDetails.type"] });
   assert.equal(forms.candidates_are, "matching_records");
   assert.equal(forms.candidate_count, 3);
   assert.equal(forms.candidates_cut_short, false);
@@ -227,17 +227,21 @@ test("several fields in one answer must all match, a value that is only part of 
   assert.deepEqual(named.steps.find((step) => step.step === connectionRef).names, ["Site"]);
 });
 
-test("more matching records than a question may list are cut at the limit, and the question says so in words and in its facts", async () => {
-  const crowd = Array.from({ length: runLimits.max_candidates + 3 }, (_, index) => ({ id: `b-${index}`, displayName: null, connectionDetails: { type: "AzureBlobs", path: `https://one.example/${index}` } }));
-  const { invoker, start } = setup(namedHandlers([...crowd, namedConnections[0]]));
+test("a question previews matching connections and gives all their distinguishing fields in one read", async () => {
+  const crowd = Array.from({ length: runLimits.candidate_preview_size + 3 }, (_, index) => ({ id: `b-${index}`, displayName: null, connectionDetails: { type: "AzureBlobs", path: `https://one.example/${index}` } }));
+  const { invoker, start, call } = setup(namedHandlers([...crowd, namedConnections[0]]));
   const asked = await start(goal(["fabric/71"], "delete the AzureBlobs connection"), byType("AzureBlobs"));
   assert.equal(asked.status, "needs_answer");
   const forms = asked.questions[0].facts;
-  assert.equal(forms.candidates.length, runLimits.max_candidates);
+  assert.equal(forms.candidates.length, runLimits.candidate_preview_size);
   assert.equal(forms.candidate_count, crowd.length);
   assert.equal(forms.candidates_cut_short, true);
-  assert.ok(asked.questions[0].ask.endsWith(` ${crowd.length} records match and only the first ${runLimits.max_candidates} are listed here.`), asked.questions[0].ask);
-  assert.match(forms.for_client, /cannot be chosen by token\. Ask the person for another of the match members/u);
+  assert.match(asked.questions[0].ask, /choose any of them by name or ID/u);
+  const full = await call({ run_id: asked.run_id, read: forms.read });
+  assert.equal(full.total, crowd.length);
+  assert.deepEqual(full.candidates.map((choice) => choice.id), crowd.map((row) => row.id));
+  assert.equal(full.candidates.at(-1).name, crowd.at(-1).connectionDetails.path);
+  assert.deepEqual(full.candidates.at(-1).show, { "connectionDetails.type": "AzureBlobs" });
   assert.equal(writes(invoker, "fabric/71").length, 0);
 });
 
@@ -350,15 +354,17 @@ test("a write that depends on an earlier write's result is confirmed separately 
   assert.equal(writes(invoker, "fabric/21").length, 1);
 });
 
-test("a list too long to offer in full says how many records were read and leaves them readable", async () => {
+test("a miss previews real choices and lets the person see all of them in one call", async () => {
   const many = Array.from({ length: 25 }, (_, index) => ({ id: `ws-${index}`, displayName: `Workspace ${index}` }));
   const { start, call } = setup(listHandlers({ "fabric/1": () => completed({ value: many }) }));
   const missing = await start(goal(["fabric/2"], "what is in workspace Nope"), { "g1/path_parameters:workspaceId": { from: "person", said: "workspace Nope", match: { displayName: "Nope" } } });
   const question = missing.questions[0];
-  assert.equal(question.facts.candidates, undefined);
-  assert.equal(question.answer_forms.token, false);
+  assert.equal(question.facts.candidates.length, runLimits.candidate_preview_size);
+  assert.equal(question.answer_forms.token, true);
   assert.equal(question.facts.records_read, many.length);
-  assert.match(question.ask, /25 records were read, too many to list here\.$/u);
+  assert.equal(question.facts.candidate_count, 25);
+  const all = await call({ run_id: missing.run_id, read: { choices: true } });
+  assert.deepEqual(all.candidates.map((row) => row.id), many.map((row) => row.id));
   const page = await call({ run_id: missing.run_id, read: { step: "g1/path_parameters:workspaceId", offset: 20, limit: 10 } });
   assert.equal(page.total, many.length);
   assert.deepEqual(page.records.map((record) => record.id), many.slice(20).map((record) => record.id));
@@ -1858,7 +1864,7 @@ test("a lookup after a write reads the list bound to the new value, and the writ
   assert.equal(done.once, undefined);
 });
 
-test("a lookup with no match after a write stops with candidates, and only the person's token answer resumes, without sending anything again", async () => {
+test("a lookup with no match after a write stops with candidates, and the person's token answer resumes, without sending anything again", async () => {
   const { invoker, start, call } = setup(pipelineHandlers());
   const answers = { ...release, "g2/path_parameters:stageId": { from: "person", said: "its Staging stage", match: { displayName: "Staging" } } };
   const first = await start(goal(["fabric/8", "fabric/10"], "create a pipeline named Release and assign workspace ABC to its Staging stage"), answers);
@@ -1873,7 +1879,7 @@ test("a lookup with no match after a write stops with candidates, and only the p
   assert.deepEqual(question.facts.candidates.map((candidate) => candidate.name), ["Development", "Test", "Production"]);
   const token = question.facts.candidates[1].token;
   await assert.rejects(call({ run_id: first.run_id, answers: { "g2/body:workspaceId": { from: "person", said: "workspace XYZ", match: { displayName: "XYZ" } } } }), { code: "run_answers_refused" });
-  await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "its Test stage", match: { displayName: "Test" } } } }), { code: "run_answers_refused" });
+  await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "client", said: "its Test stage", match: { displayName: "Test" } } } }), { code: "run_answers_refused" });
   await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", token } } }), { code: "run_answers_refused" });
   await assert.rejects(call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "the Test one", token: "0".repeat(32) } } }), { code: "run_answers_refused" });
   const still = await call({ run_id: first.run_id, read: { items: true } });
@@ -1886,6 +1892,50 @@ test("a lookup with no match after a write stops with candidates, and only the p
   assert.equal(done.status, "completed");
   assert.equal(writes(invoker, "fabric/8").length, 1);
   assert.equal(writes(invoker, "fabric/10")[0].values["path:stageId"], "st-test");
+});
+
+test("a unique similar workspace beyond the preview is suggested, and only the person's answer selects it", async () => {
+  const ref = "g1/path_parameters:workspaceId";
+  const many = Array.from({ length: 20 }, (_, i) => ({ id: `ws-${i}`, displayName: `Workspace ${i}` }));
+  many.push({ id: "ws-finance", displayName: "Finance Reporting" });
+  for (const answer of [{ said: "Finance Reporting", match: { displayName: "Finance Reporting" } }, { said: "ws-finance", id: "ws-finance" }]) {
+    const { start, call, invoker } = setup(listHandlers({ "fabric/1": () => completed({ value: many }), "fabric/2": () => completed({ value: [] }) }));
+    const paused = await start(goal(["fabric/2"], "List items in Finance Reports"), { [ref]: { from: "person", said: "Finance Reports", match: { displayName: "Finance Reports" } } });
+    assert.match(paused.questions[0].ask, /Did you mean Finance Reporting/u);
+    assert.equal(writes(invoker, "fabric/2").length, 0);
+    const done = await call({ run_id: paused.run_id, answers: { [ref]: { from: "person", ...answer } } });
+    assert.equal(done.status, "completed");
+    assert.equal(writes(invoker, "fabric/2")[0].values["path:workspaceId"], "ws-finance");
+    assert.equal(writes(invoker, "fabric/1").length, 1);
+  }
+});
+
+test("after a completed write a corrected name, ID or full-list token can choose beyond the preview without replay", async () => {
+  const ref = "g2/path_parameters:stageId";
+  const records = Array.from({ length: 23 }, (_, i) => ({ id: `row-${i}`, displayName: i < 2 ? "Shared" : `Row ${i}` }));
+  for (const mode of ["name", "id", "token"]) {
+    const { start, call, invoker } = setup(pipelineHandlers({ "fabric/9": () => completed({ value: records }) }));
+    const first = await start(goal(["fabric/8", "fabric/10"], pipelineNeed), release);
+    const request = { run_id: first.run_id };
+    const asked = await call({ ...request, confirm: first.confirmation.digest });
+    assert.equal(asked.status, "needs_answer");
+    const all = await call({ ...request, read: { choices: true } });
+    assert.equal(all.total, 23);
+    const answer = (said, value) => call({ ...request, answers: { [ref]: { from: "person", said, ...value } } });
+    if (mode !== "token") {
+      const missing = await answer("row-absent", { id: "row-absent" });
+      assert.equal(missing.status, "needs_answer");
+      const duplicate = await answer("Shared", { match: { displayName: "Shared" } });
+      assert.deepEqual(duplicate.questions[0].facts.candidates.map((entry) => entry.id), ["row-0", "row-1"]);
+    }
+    const picked = mode === "token" ? await answer("the last one", { token: all.candidates[20].token }) :
+      mode === "id" ? await answer("row-20", { id: "row-20" }) : await answer("Row 20", { match: { displayName: "Row 20" } });
+    assert.equal(picked.status, "needs_confirmation");
+    assert.equal(picked.confirmation.writes[0].shown[0].body["path:stageId"], "row-20");
+    assert.equal(writes(invoker, "fabric/10").length, 0);
+    assert.equal((await call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
+    for (const id of ["fabric/8", "fabric/9", "fabric/10"]) assert.equal(writes(invoker, id).length, 1);
+  }
 });
 
 test("a confirmation that expired between stages is renewed by continue, and nothing already sent is sent again", async () => {

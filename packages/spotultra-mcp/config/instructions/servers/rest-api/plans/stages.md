@@ -16,7 +16,7 @@ A run in stages confirms each stage separately, and the second yes is as much th
 "Create a deployment pipeline and assign workspace X to its Test stage": the stage is looked up in a list that exists only once the pipeline does. Answer it as any named record, `{"match":{"displayName":"Test"}}`, with the user's words. The plan shows the lookup with the create under `after` and stays runnable.
 
 - The run confirms and sends the first write, then reads the list under the new record, matches the user's words, and confirms the write that uses the record it found.
-- When the name matches no record or several, the run stops with `needs_answer` after the first write has happened, and lists the candidates. Show them to the user and answer that question's ref with the token of the one they choose and their words in `said`. That is the only answer a run accepts once it has written; anything else is refused with `run_answers_refused`. Nothing is sent again.
+- When the name matches no record or several, the run stops with `needs_answer` after the first write has happened, and lists the candidates. Ask which record the user means. Answer the open question with their words and their chosen name, ID or candidate token. The server checks the full list. Use `read: {choices: true}` when the user wants all the choices. Nothing is sent again.
 - This works for one named record, or named records, of a goal operation's input, after an operation that runs once. A `set`, a condition, or a lookup after an operation that repeats over a set is still blocked: plan that part as its own run after the first.
 
 ## Stopped between two confirmations
