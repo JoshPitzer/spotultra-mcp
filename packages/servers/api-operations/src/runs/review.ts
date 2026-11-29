@@ -64,6 +64,7 @@ export class RunReview {
     for (const [key, selection] of this.run.selections) {
       proof.update(Buffer.from(canonicalJson([key, selection.read.complete])));
       for (const report of selection.read.in_kind ?? []) proof.update(Buffer.from(canonicalJson(report)));
+      for (const entry of selection.unverified ?? []) proof.update(Buffer.from(canonicalJson(entry)));
       for (const outside of selection.outside_list ?? []) proof.update(Buffer.from(canonicalJson(outside)));
     }
     for (const key of this.run.kinFailures.keys()) proof.update(Buffer.from(canonicalJson(key)));

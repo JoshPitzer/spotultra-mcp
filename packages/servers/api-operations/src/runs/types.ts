@@ -60,10 +60,10 @@ export interface ListRead {
   readonly parents?: readonly Parent[];
 }
 
-export interface Parent {
+export type Parent = {
   readonly name: string;
   readonly id: JsonValue;
-}
+};
 
 export interface ProbeRead {
   readonly operation: string;
@@ -82,7 +82,15 @@ export interface OutsideList {
   readonly tried: readonly ProbeRead[];
 }
 
+export type UnverifiedLookup = {
+  readonly owner: Parent;
+  readonly record?: Parent;
+  readonly operation: string;
+  readonly http_status: number;
+};
+
 export interface Selection {
+  readonly unverified?: readonly UnverifiedLookup[];
   readonly owners?: readonly OuterRecord[];
   readonly records: readonly unknown[];
   readonly identities: readonly JsonValue[];
@@ -193,6 +201,7 @@ export interface OuterRecord {
 }
 
 export interface RunItem {
+  readonly conditionValues?: ReadonlyMap<string, JsonValue | undefined>;
   readonly setRef?: string;
   readonly index: number;
   readonly name: string;
@@ -254,6 +263,7 @@ export interface RecordRun extends ReviewedStage {
 }
 
 export interface NestedSelectionProgress {
+  readonly unverified: UnverifiedLookup[];
   cursor: number;
   readonly owners: OuterRecord[];
   readonly reads: ListRead[];

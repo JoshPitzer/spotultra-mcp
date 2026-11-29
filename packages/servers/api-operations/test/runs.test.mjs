@@ -12,8 +12,7 @@ const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.m
 const largeSet = 256;
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
-function setup(handlers, now) {
-  const corpus = planningCorpus();
+function setup(handlers, now, corpus = planningCorpus()) {
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) }));
@@ -1149,6 +1148,114 @@ test("nested selection and writes resume across many parents in one run, and a f
   assert.equal(refused.stop.reason, "failed");
   assert.match(refused.stop.detail, /^While reading \/v1\/workspaces\/\{workspaceId\}\/roleAssignments for the record of \/v1\/workspaces named XYZ: Reading fabric\/75 failed: HTTP 403, code InsufficientPrivileges\./u);
   assert.deepEqual(deleted(denied.invoker), []);
+});
+
+test("nested refresh history uses each workspace and model, follows pages, and identifies an inaccessible history before approval", async () => {
+  const corpus = planningCorpus();
+  const operation = "power-bi/183";
+  const history = corpus.valueSource(operation);
+  const paged = { ...history, document: { ...history.document, lists: history.document.lists.map((list) => ({ ...list, paging: { by: "offset", top: "query_parameters:$top", skip: "query_parameters:$skip", page_size: 1 } })) } };
+  const getForm = corpus.form;
+  const fixture = { ...corpus, valueSource: (id) => id === operation ? paged : corpus.valueSource(id), async form(id) {
+    const form = await getForm(id);
+    if (id === operation) form.slot_keys.add("query:$skip");
+    return form;
+  } };
+  const { invoker, start, call } = setup(refreshHandlers({
+    "power-bi/132": () => completed({ value: groups.slice(0, 2) }),
+    "power-bi/160": (values) => completed({ value: values["path:groupId"] === "g-abc" ? [{ id: "same", name: "Sales" }, { id: "locked", name: "Private" }] : [{ id: "same", name: "Sales" }] }),
+    [operation]: (values) => {
+      if (values["path:datasetId"] === "locked") return { status: "failed", sent: true, http_status: 403, error: { error_code: "Forbidden" } };
+      const statuses = values["path:groupId"] === "g-xyz" ? ["Completed", "Failed"] : ["Completed"];
+      return completed({ value: statuses.slice(values["query:$skip"], values["query:$skip"] + 1).map((status) => ({ status })) });
+    },
+  }), undefined, fixture);
+  const request = goal(["power-bi/184"], "Refresh models with a Failed refresh in every workspace");
+  const pending = await start(request, { ...failedRefresh, "g1/path_parameters:groupId": { from: "person", said: "every workspace", set: "all" } });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.confirmation.set.count, 1);
+  assert.deepEqual(pending.confirmation.set.unverified, [{ owner: { name: "ABC", id: "g-abc" }, record: { name: "Private", id: "locked" }, operation, http_status: 403 }]);
+  assert.deepEqual(writes(invoker, operation).filter((entry) => entry.values["path:groupId"] === "g-xyz").map((entry) => entry.values["query:$skip"]), [0, 1, 2]);
+  assert.equal(writes(invoker, "power-bi/184").length, 0);
+  const [target] = await recordPages(call, pending.run_id, "targets", 1);
+  assert.deepEqual([target.parent.id, target.id], ["g-xyz", "same"]);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(writes(invoker, "power-bi/184").map(({ values }) => [values["path:groupId"], values["path:datasetId"]]), [["g-xyz", "same"]]);
+});
+
+test("related names in nested identity conditions resolve separately under each owner, including alternatives and exclusions", async () => {
+  for (const operator of ["single", "any_of", "none_of"]) {
+    const folders = operator === "single" ? "Archive" : "Archive or Old";
+    const said = "remove assignments " + (operator === "none_of" ? "not " : "") + "granted through " + folders + " from every workspace";
+    const archive = { match: { displayName: "Archive" } };
+    const lookup = operator === "single" ? archive : { [operator]: [archive, { match: { displayName: "Old" } }] };
+    const { invoker, start, call } = setup(roleHandlers({
+      "fabric/1": () => completed({ value: workspaces.slice(0, 2) }),
+      "fabric/4": (values) => completed({ value: [{ id: values["path:workspaceId"], displayName: "Archive" }] }),
+      "fabric/75": () => completed({ value: workspaces.slice(0, 2).map(({ id }) => ({ id, grant: { origin: { folderId: id } } })) }),
+    }));
+    const pending = await start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { "grant.origin.folderId": lookup }) });
+    assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+    assert.deepEqual(writes(invoker, "fabric/4").map(({ values }) => values["path:workspaceId"]), ["ws-abc", "ws-xyz"]);
+    assert.deepEqual(deleted(invoker), []);
+    const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+    assert.equal(done.status, "completed");
+    assert.deepEqual(deleted(invoker), operator === "none_of" ? [["ws-abc", "ws-xyz"], ["ws-xyz", "ws-abc"]] : [["ws-abc", "ws-abc"], ["ws-xyz", "ws-xyz"]]);
+  }
+});
+
+test("an inaccessible related list cannot satisfy a negative condition or trigger a write", async () => {
+  const { invoker, start } = setup(refreshHandlers({
+    "power-bi/160": () => completed({ value: [{ id: "locked", name: "Private" }] }),
+    "power-bi/183": () => ({ status: "failed", sent: true, http_status: 403, error: { error_code: "Forbidden" } }),
+  }));
+  const said = "refresh models with no failed refreshes across all workspaces";
+  const stopped = await start(goal(["power-bi/184"], said), {
+    "g1/path_parameters:groupId": { from: "person", said: "all workspaces", set: "all" },
+    "g1/path_parameters:datasetId": { from: "person", said, set: { where: { "power-bi/183": { none: { status: "Failed" } } } } },
+  });
+  assert.equal(stopped.status, "stopped");
+  assert.match(stopped.stop.detail, /verified/u);
+  assert.deepEqual(stopped.stop.facts.unverified.map(({ owner, record }) => [owner.id, record.id]), groups.map(({ id }) => [id, "locked"]));
+  assert.equal(stopped.confirmation, undefined);
+  assert.equal(writes(invoker, "power-bi/184").length, 0);
+});
+
+test("a nested identity condition can bind a lookup from the inner record itself", async () => {
+  const corpus = planningCorpus();
+  const entry = structuredClone(corpus.valueSource("fabric/75"));
+  const condition = entry.document.lists[0].conditions.find((c) => c.member.endsWith("grant.origin.folderId"));
+  condition.resource.context = [{ input: "path_parameters:workspaceId", from_member: "response:value[].sourceWorkspace" }];
+  const fixture = { ...corpus, valueSource: (id) => id === "fabric/75" ? entry : corpus.valueSource(id) };
+  const said = "remove assignments granted through Archive from every workspace";
+  const { invoker, start, call } = setup(roleHandlers({
+    "fabric/1": () => completed({ value: workspaces.slice(0, 2) }),
+    "fabric/75": (values) => completed({ value: [
+      { id: "included", sourceWorkspace: "other", grant: { origin: { folderId: "f-other" } } },
+      { id: "excluded", sourceWorkspace: values["path:workspaceId"], grant: { origin: { folderId: "f-other" } } },
+    ] }),
+    "fabric/4": (values) => completed({ value: [{ id: "f-" + values["path:workspaceId"], displayName: "Archive" }] }),
+  }), undefined, fixture);
+  const pending = await start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { "grant.origin.folderId": { match: { displayName: "Archive" } } }) });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+  assert.deepEqual(writes(invoker, "fabric/4").map(({ values }) => values["path:workspaceId"]), ["other", "ws-abc", "ws-xyz"]);
+  assert.deepEqual(deleted(invoker), []);
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(deleted(invoker), [["ws-abc", "included"], ["ws-xyz", "included"]]);
+});
+
+test("ambiguous names within a nested parent stop before any write", async () => {
+  const said = "remove assignments granted through Archive from every workspace";
+  const { invoker, start } = setup(roleHandlers({
+    "fabric/4": () => completed({ value: [{ id: "one", displayName: "Archive" }, { id: "two", displayName: "Archive" }] }),
+  }));
+  const stopped = await start(removeGoal(said), { ...everyWorkspace, ...assignments(said, { "grant.origin.folderId": { match: { displayName: "Archive" } } }) });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.stop.reason, "record_condition_ambiguous");
+  assert.match(stopped.stop.detail, /ABC/u);
+  assert.deepEqual(deleted(invoker), []);
 });
 
 test("a value of the outer record fills an input of each inner record's request", async () => {

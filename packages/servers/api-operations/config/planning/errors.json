@@ -76,13 +76,6 @@
     "code": "plan_set_limit",
     "message": "A set inside another set gives one record to each request; neither of the two sets can fill a list input. Name the outer record, or plan each outer record as its own run."
   },
-  "nested_condition": {
-    "code": "plan_set_limit",
-    "parts": [
-      "A set that is read for each record of another set takes only conditions on its own records' values; ",
-      " is a condition on another list. Name the outer record, or select the inner set by its own fields."
-    ]
-  },
   "set_not_goal": {
     "code": "answer_form_invalid",
     "parts": [

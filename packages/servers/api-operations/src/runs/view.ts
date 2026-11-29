@@ -135,11 +135,12 @@ function origin(run: RunState, record: unknown): string | undefined {
 }
 
 function kinView(run: RunState, read: ListRead | undefined, selection?: Selection): JsonObject {
-  if (read?.in_kind === undefined) return {};
+  const verification = selection?.unverified?.length ? { unverified: json(selection.unverified), unverified_reason: texts.unverified_conditions } : {};
+  if (read?.in_kind === undefined) return verification;
   const only = (selection?.records ?? []).map((record, index) => origin(run, record) === undefined ? undefined : selection!.names[index] ?? "").filter((name): name is string => name !== undefined);
   const reports = run.recordRun === undefined ? read.in_kind : bytePage(capped(read.in_kind), pageBytes(run));
   return {
-    in_kind: json(reports), in_kind_complete: kinComplete(read),
+    ...verification, in_kind: json(reports), in_kind_complete: kinComplete(read),
     ...(reports.length < read.in_kind.length ? { in_kind_reports: read.in_kind.length } : {}),
     ...(selection === undefined ? {} : { selected_in_kind_only: only.length, ...(only.length ? { in_kind_only_names: capped(only) } : {}) }),
     ...(selection?.undecided === undefined ? {} : { undecided: selection.undecided.length, undecided_names: capped(selection.undecided) }),

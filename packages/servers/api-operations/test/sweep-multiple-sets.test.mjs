@@ -71,3 +71,54 @@ test("tile reads retain the correct workspace and dashboard through three select
   assert.equal(run.item_count, 2);
 });
 
+
+test("a cross-workspace model inventory applies the real refresh-history condition before reading model details", async (t) => {
+  const root = "/v1.0/myorg/groups";
+  const workspaces = [{ id: guid(1), name: "Sales West" }, { id: guid(2), name: "Sales East" }];
+  const model = { id: guid(3), name: "Sales" };
+  const paths = workspaces.map(({ id }) => root + "/" + id + "/datasets");
+  const routes = new Map([[root, { value: workspaces }]]);
+  for (const [i, path] of paths.entries()) {
+    routes.set(path, { value: [model] });
+    routes.set(path + "/" + model.id + "/refreshes", { value: [{ requestId: guid(4), id: 1, startTime: "2026-11-01T00:00:00Z", refreshType: "Scheduled", status: i ? "Failed" : "Completed" }] });
+  }
+  const selected = paths[1] + "/" + model.id;
+  routes.set(selected, model);
+  const { calls, run } = await inventory(t, ["power-bi/164"], {
+    "g1/path_parameters:groupId": all("all workspaces"),
+    "g1/path_parameters:datasetId": { from: "person", said: "every semantic model with a Failed refresh in its history", set: { where: { "power-bi/183": { where: { status: "Failed" } } } } },
+  }, routes, "Get details for each model that has a Failed refresh in all workspaces");
+  assert.equal(run.item_count, 1);
+  assert.deepEqual(calls, [root, ...paths.flatMap((path) => [path, path + "/" + model.id + "/refreshes"]), selected]);
+});
+
+test("Fabric item selection passes the matching folder ID to each workspace's list filter", async (t) => {
+  const groups = [1, 2].map((n) => ({ id: guid(n), displayName: "Workspace " + n, type: "Workspace" }));
+  const queries = [];
+  const api = await corpusRuntime(t, (url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/v1/workspaces") return json({ value: groups });
+    const index = groups.findIndex(({ id }) => pathname.startsWith("/v1/workspaces/" + id + "/"));
+    assert.ok(index >= 0, pathname);
+    const folder = { id: guid(10 + index), displayName: "Archive", workspaceId: groups[index].id };
+    const item = { id: guid(20 + index), workspaceId: groups[index].id, type: "Report", displayName: "Sales", folderId: folder.id };
+    if (pathname.endsWith("/folders")) return json({ value: [folder] });
+    if (pathname.endsWith("/items")) {
+      queries.push([groups[index].id, searchParams.get("rootFolderId"), searchParams.get("recursive")]);
+      return json({ value: [item] });
+    }
+    assert.ok(pathname.endsWith("/items/" + item.id), pathname);
+    return json(item);
+  });
+  const goal = { operations: ["fabric/350"], need: { said: "Read the items in Archive in every workspace" } };
+  const answers = {
+    "g1/path_parameters:workspaceId": all("every workspace"),
+    "g1/path_parameters:itemId": { from: "person", said: "items in Archive", set: { where: { folderId: { match: { displayName: "Archive" } } } } },
+  };
+  const plan = await operationHandlers.operation_plan(api, { goal, answers });
+  assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
+  const run = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+  assert.equal(run.status, "completed", JSON.stringify(run.stop ?? run.questions));
+  assert.equal(run.item_count, 2);
+  assert.deepEqual(queries, groups.map((workspace, index) => [workspace.id, guid(10 + index), "false"]));
+});

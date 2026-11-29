@@ -72,6 +72,8 @@
     "The list read for each record by the condition ",
     " is not part of this plan, so no record can be tested against it. Nothing was concluded from it; plan again."
   ],
+  "unverified_conditions": "SpotUltra could not check these conditions because access was denied. The affected records were excluded.",
+  "no_verified_matches": "No records could be verified as matching the requested conditions.",
   "nested_item": [
     "",
     " in ",

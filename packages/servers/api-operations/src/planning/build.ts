@@ -1242,11 +1242,6 @@ class Planner {
       const next = ready[0];
       const parent = chain.at(-1);
       if (ready.length !== 1 || next === undefined || parent !== undefined && !this.readBy(next, parent)) refuse(errors.second_set, [sets.map((set) => set.ref).join(texts.list_separator)]);
-      if (parent !== undefined) {
-        const binding = this.byRef.get(next.ref)?.binding;
-        const condition = binding?.kind === bindings.set ? binding.where.find((entry) => resourceSteps(entry).length > 0 || entry.child !== undefined) : undefined;
-        if (condition !== undefined) refuse(errors.nested_condition, [condition.ref]);
-      }
       chain.push(next);
       pending.delete(next);
     }
