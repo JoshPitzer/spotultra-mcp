@@ -400,10 +400,9 @@ export class Execution {
       const value = entries.find((entry) => entry.member === input[KEYS.from_input])?.value;
       if (value !== undefined) fixed.push({ member: input[KEYS.input], value });
     }
-    let combos: MemberValue[][] = [fixed];
+    const parents = new Map<string, unknown>();
     const fromRecords = fan?.[KEYS.from_records];
     if (fan !== undefined && fromRecords !== undefined) {
-      const parents = new Map<string, unknown>();
       const keep = (value: unknown): void => { const key = this.kinKey(value); if (key !== undefined && !parents.has(key)) parents.set(key, value); };
       for (const record of base.records) keep(memberValue(record, join[KEYS.list][KEYS.records], fromRecords));
       const source = fan[KEYS.and_own_source] === true ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === fan[KEYS.input])?.[KEYS.source] : undefined;
@@ -411,18 +410,18 @@ export class Execution {
         const own = await this.kinBase(report, source[KEYS.operation], source[KEYS.records], source[KEYS.paging], []);
         if (own !== undefined && own !== "refused") for (const record of own.records) keep(memberValue(record, source[KEYS.records], source[KEYS.identity]));
       }
-      const all = [...parents.values()];
-      report.skipped = Math.max(all.length - limits.in_kind_max_reads, 0);
-      combos = all.slice(0, limits.in_kind_max_reads).map((value) => [...fixed, { member: fan[KEYS.input], value }]);
     }
     const index = new Map<string, unknown>();
     for (const record of merged) { const key = this.kinKey(memberValue(record, join[KEYS.list][KEYS.records], join[KEYS.list][KEYS.key])); if (key !== undefined) index.set(key, record); }
     const members = new Set(join[KEYS.members].map((member) => member[KEYS.to]));
     const writes = (join[KEYS.writes] ?? []).map((write) => write[KEYS.operation]);
     const matched = new Set<string>();
-    for (const [position, combo] of combos.entries()) {
-      const read = await this.kinBase(report, join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records], paging, combo, fan?.[KEYS.input], fan === undefined ? undefined : combo.at(-1)?.value);
-      if (read === "refused") { report.skipped += combos.length - position - 1; break; }
+    let remaining = fan === undefined ? 1 : parents.size;
+    for (const value of fan === undefined ? [undefined] : parents.values()) {
+      remaining -= 1;
+      const inputs = fan === undefined ? fixed : [...fixed, { member: fan[KEYS.input], value }];
+      const read = await this.kinBase(report, join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records], paging, inputs, fan?.[KEYS.input], value);
+      if (read === "refused") { report.skipped = remaining; break; }
       if (read === undefined) continue;
       report.reads += 1;
       if (!read.complete) report.incomplete = true;
