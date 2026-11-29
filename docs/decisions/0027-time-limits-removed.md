@@ -31,6 +31,8 @@ Under the owner's standing rule, "The client LLM should not need to hand hold wh
 
 These stay, by the owner's decision: `unreadable_read_retries`, `in_kind_max_reads`, and the two pauses of a file-set send stage that stalls.
 
+On November 28, 2026, the owner superseded the decision on `in_kind_max_reads` in MCP limits review item 70. A planned inventory now checks every distinct gateway it discovers.
+
 ## What stays
 
 - Every value that sizes the work: page, item, byte, depth and count limits; the delays between polls (`min_delay_ms`, `max_delay_ms`, `default_delay_ms`); connection set-up (`connect_timeout_ms`), idle and shutdown times.

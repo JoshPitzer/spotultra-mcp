@@ -335,14 +335,27 @@ test("a cancelled call is not turned into a skipped in-kind read", async () => {
   assert.equal(sentTo(invoker, "power-bi/71").length, 1);
 });
 
-test("the fan-out stops at the configured number of reads and says how many were not made", async () => {
-  const many = Array.from({ length: 60 }, (_, index) => ({ id: `m-${index}`, displayName: `M${index}`, gatewayId: `gw-${index}`, connectionDetails: { type: "Web" } }));
-  const handlers = connectionHandlers({ "fabric/70": () => completed({ value: many }), "power-bi/71": () => completed({ value: [] }) });
-  const { invoker, start } = await setup(handlers);
-  const result = await start(goal(["fabric/70"], "show my connections"));
+test("a connection inventory reads each distinct gateway once and returns sources beyond gateway 50", async () => {
+  const gateways = Array.from({ length: 73 }, (_, index) => ({ id: `gw-${index + 1}`, name: `Gateway ${index + 1}` }));
+  const late = [gateways[50].id, gateways.at(-1).id];
+  const handlers = connectionHandlers({
+    "fabric/70": () => completed({ value: [{ id: "primary", gatewayId: gateways[0].id, displayName: "Primary", connectionDetails: { type: "Web" } }] }),
+    "power-bi/70": () => completed({ value: gateways }),
+    "power-bi/71": (values) => {
+      const gatewayId = values["path:gatewayId"];
+      return completed({ value: late.includes(gatewayId) ? [{ id: `source-${gatewayId}`, gatewayId, datasourceType: "Web" }] : [] });
+    },
+  });
+  const { invoker, start, call } = await setup(handlers);
+  const result = await start(goal(["fabric/70"], "show all my connections"));
   assert.equal(result.status, "completed");
-  assert.equal(sentTo(invoker, "power-bi/71").length, 50);
-  assert.equal(result.result.in_kind[0].skipped, 12);
+  const checked = sentTo(invoker, "power-bi/71").map((entry) => entry.values["path:gatewayId"]);
+  assert.deepEqual(checked, gateways.map((gateway) => gateway.id));
+  const [report] = result.result.in_kind;
+  assert.deepEqual([report.reads, report.added, report.skipped], [73, 2, 0]);
+  assert.equal(result.result.total, 3);
+  const held = await call({ run_id: result.run_id, read: { step: "g1" } });
+  assert.deepEqual(held.records.map((record) => record.id), ["primary", "source-gw-51", "source-gw-73"]);
 });
 
 test("a join whose other operation has no usable value source is shown as unavailable and the list is read alone", async () => {

@@ -23,7 +23,6 @@
     "confirmation_files_bytes": 16384,
     "manifest_page_bytes": 65536
   },
-  "in_kind_max_reads": 50,
   "max_values_seen": 20,
   "candidate_preview_size": 20,
   "max_names": 50,
