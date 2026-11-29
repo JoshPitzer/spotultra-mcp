@@ -20,7 +20,7 @@ function continuationKey(request: LifecycleRequest): string {
   return digestHex(JSON.stringify([request.url, request.body ?? null]));
 }
 
-export async function followPagination(input: LifecycleInput): Promise<LifecycleResult> {
+export async function followPagination(input: LifecycleInput & { readonly continuation_token_only_body?: boolean }): Promise<LifecycleResult> {
   const declaration = input.variant.pagination;
   if (declaration === undefined || input.contract.method !== shared.http.methods.get && input.contract.effect !== contractsConfig.grammar.read_effect) throw new LifecycleError(errors.pagination_not_permitted);
   const items: unknown[] = [];
@@ -44,7 +44,7 @@ export async function followPagination(input: LifecycleInput): Promise<Lifecycle
     return value;
   };
   const continuation = (controls: ReturnType<typeof continuationControls>) => {
-    const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits);
+    const request = nextPageRequest(controls, input.contract, declaration, input.request, input.limits, input.continuation_token_only_body);
     if (request === null) throw new LifecycleError(errors.invalid_pagination_continuation);
     if (seen.size === 0) seen.add(continuationKey(input.request));
     const identity = continuationKey(request);

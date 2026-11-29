@@ -56,7 +56,7 @@ function transformedToken(value: string, declaration: PaginationDeclaration, lim
   return quoted;
 }
 
-export function nextPageRequest(controls: ContinuationControls, contract: LoadedOperationContract, declaration: PaginationDeclaration, original: LifecycleRequest, limits: LifecycleLimits): LifecycleRequest | null {
+export function nextPageRequest(controls: ContinuationControls, contract: LoadedOperationContract, declaration: PaginationDeclaration, original: LifecycleRequest, limits: LifecycleLimits, tokenOnlyBody = false): LifecycleRequest | null {
   const initial = new URL(original.url);
   let advisory: unknown;
   if (declaration.continuationMode !== paging.continuation_mode && controls.uri !== null) {
@@ -81,7 +81,7 @@ export function nextPageRequest(controls: ContinuationControls, contract: Loaded
   }
   if (declaration.tokenBodyMember === undefined || original.method !== shared.http.methods.post || typeof original.body !== "string") throw advisory ?? new LifecycleError(errors.continuation_binding_missing);
   let body: unknown;
-  try { body = JSON.parse(original.body); } catch { throw new LifecycleError(errors.invalid_continuation_body); }
+  try { body = tokenOnlyBody ? {} : JSON.parse(original.body); } catch { throw new LifecycleError(errors.invalid_continuation_body); }
   if (!isObject(body) || !setPath(body, declaration.tokenBodyMember, controls.token)) throw new LifecycleError(errors.invalid_continuation_body);
   return withBody(original, JSON.stringify(body));
 }

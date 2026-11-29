@@ -2,6 +2,13 @@
   "authority": "supplemental-operation-wire-policy",
   "reviewed_on": "2026-11-12",
   "operations": {
+    "fabric/14": {
+      "source_contract_sha256": "202a6b160e6110ea62cf0d5999e258390f8fe5dd6dc975846499ff95082f28ce",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/rest/api/fabric/core/catalog/search"
+      ],
+      "continuation_token_only_body": true
+    },
     "fabric/165": {
       "source_contract_sha256": "124b93cd8feeaa09e109ac80960f1f98cf2c4af21406df47bf4d3132e52a26c2",
       "evidence": [

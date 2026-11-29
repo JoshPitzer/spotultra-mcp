@@ -89,6 +89,10 @@ export async function operationLifecycle(input: OperationExecutorInput, resolver
     const next = { reference: operationKey(operation.entry.provider, operation.entry.reference_id), digest: operation.entry.contract_sha256, values: { ...scope, [continuation.to]: token } };
     return { response, complete: false, operation_complete: false, result_complete: false, outcome: outcomes.continuation_pending as LifecycleResult["outcome"], stop_reason: lifecycleConfig.stopReasons.continuation_returned, follow_up_requests: 0, retry_safe: false, response_contract_status: status, next_request: next };
   }
-  if (variant.pagination) return followPagination(options.search ? { ...shared, search: options.search } : shared);
+  if (variant.pagination) return followPagination({
+    ...shared,
+    continuation_token_only_body: operation.entry.wire_policy?.continuation_token_only_body === true,
+    ...(options.search ? { search: options.search } : {}),
+  });
   return { response, complete: true, operation_complete: true, result_complete: true, outcome: outcomes.completed as LifecycleResult["outcome"], stop_reason: variant.lifecycle.kind, follow_up_requests: 0, retry_safe: false, response_contract_status: status };
 }
