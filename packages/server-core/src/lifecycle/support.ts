@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { serviceWait } from "../shared/wait.js";
 import { contractsConfig } from "../contracts/config.js";
 import type { LifecycleKind } from "../contracts/index.js";
 import { isObject } from "../shared/json.js";
@@ -112,11 +112,8 @@ export function active(signal?: AbortSignal): void {
 
 export async function pause(milliseconds: number, services: LifecycleServices): Promise<void> {
   active(services.signal);
-  if (services.sleep !== undefined) await services.sleep(milliseconds, services.signal);
-  else {
-    try { await sleep(milliseconds, undefined, services.signal === undefined ? {} : { signal: services.signal }); }
-    catch { throw new LifecycleError(errors.operation_aborted); }
-  }
+  try { await serviceWait(milliseconds, services.signal, services.sleep); }
+  catch (error) { active(services.signal); throw error; }
   active(services.signal);
 }
 

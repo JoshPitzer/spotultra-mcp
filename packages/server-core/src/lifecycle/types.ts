@@ -20,7 +20,6 @@ export interface LifecycleLimits {
   readonly max_items?: number | null;
   readonly max_response_bytes?: number | null;
   readonly min_delay_ms: number;
-  readonly max_delay_ms: number;
   readonly default_delay_ms: number;
   readonly max_continuation_uri_bytes?: number;
   readonly max_continuation_token_bytes?: number;

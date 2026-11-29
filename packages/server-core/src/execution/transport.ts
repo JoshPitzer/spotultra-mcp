@@ -1,6 +1,6 @@
 import { lanes, type ExecutionLane } from "./identity.js";
 import { Agent } from "undici";
-import { setTimeout as wait } from "node:timers/promises";
+import { serviceWait } from "../shared/wait.js";
 import { statedThrottle, type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
 import type { OperationExecutorInput, OperationExecutorLimits, OperationFileReader, ProviderPolicy } from "../ports/index.js";
 import type { BodyFile, StreamedBody } from "../requests/index.js";
@@ -234,13 +234,12 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     if (!matches.length || matches.some((provider) => provider.resource !== matches[0]!.resource)) throw new OperationExecutorError(codes.endpoint_refused);
     return matches[0]!;
   }
-  const sleep = input.sleep ?? ((milliseconds: number, cancel?: AbortSignal) => wait(milliseconds, undefined, cancel === undefined ? {} : { signal: cancel }));
   async function dispatch(request: LifecycleRequest, signal?: AbortSignal, overlay: ResponseOverlay = {}): Promise<TransportResponse> {
     for (;;) {
       const response = await once(request, signal, overlay);
       const stated = statedThrottle(response.status, response.headers[http.headers.retry_after]);
       if (stated === undefined || overlay.evidenceCheck) return response;
-      try { await sleep(stated, signal); }
+      try { await serviceWait(stated, signal, input.sleep); }
       catch { throw new OperationExecutorError(codes.timeout_or_cancelled, { request_attempted: true }); }
     }
   }

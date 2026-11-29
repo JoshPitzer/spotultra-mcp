@@ -11,7 +11,7 @@ const regional = "https://wabi-us-east2-b-primary-redirect.analysis.windows.net"
 const operationId = "62e06905-da1b-44c4-81f5-9cc23cdfcaf0";
 const otherId = "11111111-2222-4333-8444-555555555555";
 const limits = {
-  max_pages: 10, max_items: 100, max_response_bytes: 1048576, min_delay_ms: 0, max_delay_ms: 0, default_delay_ms: 0,
+  max_pages: 10, max_items: 100, max_response_bytes: 1048576, min_delay_ms: 0, default_delay_ms: 0,
   max_continuation_uri_bytes: 2048, max_continuation_token_bytes: 2048, max_continuation_query_names: 8, max_continuation_query_name_bytes: 64,
 };
 
@@ -134,12 +134,11 @@ test("cancelling a Fabric wait during the polling delay preserves the operation 
   assert.equal(result.stop_reason, "poll_unavailable");
 });
 
-
-test("Fabric polling honors accepted and pending Retry-After beyond the configured delay maximum", async () => {
+test("Fabric polling honors accepted and pending Retry-After intervals", async () => {
   const slept = [];
   let polls = 0;
   const result = await poll({ "x-ms-operation-id": operationId, "retry-after": "20" }, {
-    limits: { ...limits, min_delay_ms: 1000, max_delay_ms: 10000, default_delay_ms: 2000 },
+    limits: { ...limits, min_delay_ms: 1000, default_delay_ms: 2000 },
     sleep: async (milliseconds) => { slept.push(milliseconds); },
     dispatch: async () => ({ status: 200, headers: { "retry-after": "30" }, body: { status: ++polls === 1 ? "Running" : "Succeeded" } }),
   });
@@ -149,6 +148,15 @@ test("Fabric polling honors accepted and pending Retry-After beyond the configur
   assert.equal(polls, 2);
 });
 
+test("a service interval longer than one Node timer elapses before the next poll", async () => {
+  const slept = [];
+  const { result, requested } = await poll({ "x-ms-operation-id": operationId, "retry-after": "2147484" }, {
+    sleep: async (milliseconds) => { slept.push(milliseconds); },
+  });
+  assert.deepEqual(slept, [2147483647, 353]);
+  assert.equal(requested.length, 1);
+  assert.equal(result.outcome, "completed");
+});
 
 test("accepted polling and throttled reads wait for each service interval without repeating the accepted request", async () => {
   let time = 0;
