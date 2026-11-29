@@ -186,7 +186,7 @@ test("a tool-returned error is redacted inside the JSON its text carries", async
 });
 
 test("an oversized diagnostic is saved only after redaction", async () => {
-  const { details, saved } = await protocolDetails({ large: "x".repeat(8192), note: "retry with password=s3cr3t" }, { limits: { output_max_bytes: 4096 } });
+  const { details, saved } = await protocolDetails({ large: "x".repeat(8192), note: "retry with password=s3cr3t" }, { limits: { diagnostic_inline_bytes: 4096 } });
   assert.equal(details.diagnostic_truncated, true);
   assert.equal(details.diagnostic_file, "/saved/diagnostic.json");
   assert.equal(saved.length, 1);
@@ -195,7 +195,7 @@ test("an oversized diagnostic is saved only after redaction", async () => {
 });
 
 test("an oversized diagnostic that cannot be saved says so", async () => {
-  const { details } = await protocolDetails({ large: "x".repeat(8192) }, { limits: { output_max_bytes: 4096 }, save: async () => { throw new Error("disk full"); } });
+  const { details } = await protocolDetails({ large: "x".repeat(8192) }, { limits: { diagnostic_inline_bytes: 4096 }, save: async () => { throw new Error("disk full"); } });
   assert.equal(details.diagnostic_truncated, true);
   assert.equal(details.diagnostic_file, undefined);
   assert.equal(typeof details.next_step, "string");

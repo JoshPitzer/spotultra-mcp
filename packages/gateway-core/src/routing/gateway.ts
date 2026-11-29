@@ -14,8 +14,6 @@ import { admitTools, describeTool, toolDigest, validateArguments } from "./tools
 
 const shared = contractsConfig.errors.codes;
 const { kinds, sources, execution_outcomes: outcomes } = contractsConfig.replies;
-const { canonical } = contractsConfig.json;
-const encoding = contractsConfig.json.encoding as BufferEncoding;
 const { json_kind: jsonKind, catalog_search_member: catalogMember, codes, messages } = routingConfig.gateway;
 const { modes } = routingConfig.requests;
 
@@ -46,7 +44,7 @@ export function createGateway(input: GatewayInput): Gateway {
     const request = parseRequest(value, limits);
     const finish = (reply: JsonObject): JsonObject => {
       assertActive(signal);
-      return jsonObject(reply, limits.output_max_bytes, limits.json_max_depth, jsonKind);
+      return jsonObject(reply, undefined, limits.json_max_depth, jsonKind);
     };
     if (request.mode === modes.search && request.server_id === undefined) {
       const items = searchServers(definitions, request.query, limits.summary_chars);
@@ -61,9 +59,7 @@ export function createGateway(input: GatewayInput): Gateway {
         const reply: JsonObject = { kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) };
         const declaration = target.definition.search_tool;
         if (request.query !== undefined && queryTerms(request.query).length > 0 && (request.offset ?? 0) === 0 && declaration !== undefined) {
-          const overhead = JSON.stringify(catalogMember) + canonical.key_separator + canonical.item_separator;
-          const budget = limits.output_max_bytes - Buffer.byteLength(JSON.stringify(reply), encoding) - Buffer.byteLength(overhead, encoding);
-          const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, max_bytes: budget, max_depth: limits.json_max_depth - 1, signal });
+          const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, max_depth: limits.json_max_depth - 1, signal });
           return finish({ ...reply, [catalogMember]: part });
         }
         return finish(reply);

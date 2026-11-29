@@ -103,7 +103,7 @@ export function redacted(value: JsonValue): JsonValue {
 
 function fits(value: JsonObject, limits: GatewayLimits): boolean {
   try {
-    jsonObject(value, limits.output_max_bytes, limits.json_max_depth, kind);
+    jsonObject(value, limits.diagnostic_inline_bytes, limits.json_max_depth, kind);
     return true;
   } catch (error) {
     if (error instanceof GatewayError) return false;

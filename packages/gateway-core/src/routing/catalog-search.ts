@@ -3,6 +3,7 @@ import { assertActive, GatewayError } from "../contracts/errors.js";
 import { isObject, jsonObject, parsed } from "../contracts/json.js";
 import type { JsonObject, JsonValue, ResolvedUpstream, SearchToolDeclaration, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
+import { redacted } from "./diagnostics.js";
 import { validateArguments } from "./tools.js";
 
 const shared = contractsConfig.errors.codes;
@@ -14,7 +15,6 @@ export interface CatalogSearchInput {
   readonly tools: readonly UpstreamTool[];
   readonly declaration: SearchToolDeclaration;
   readonly query: string;
-  readonly max_bytes: number;
   readonly max_depth: number;
   readonly signal: AbortSignal | undefined;
 }
@@ -41,7 +41,7 @@ function embedded(result: JsonObject): JsonValue {
 
 function fitted(input: CatalogSearchInput, part: JsonObject, withoutDetails?: JsonObject): JsonObject {
   try {
-    return jsonObject(part, input.max_bytes, input.max_depth, kind);
+    return jsonObject(part, undefined, input.max_depth, kind);
   } catch (error) {
     return withoutDetails ?? refusal(input.declaration.name, error);
   }
@@ -69,7 +69,8 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
   }
   const answer = embedded(result);
   if (result.isError === true) {
-    return fitted(input, failure(name, codes.catalog_search_failed, messages.catalog_search_failed, answer), failure(name, codes.catalog_search_failed, messages.catalog_search_failed));
+    const error = fitted(input, failure(name, codes.catalog_search_failed, messages.catalog_search_failed, answer), failure(name, codes.catalog_search_failed, messages.catalog_search_failed));
+    return redacted(error) as JsonObject;
   }
   return fitted(input, { tool: name, result: answer });
 }

@@ -127,6 +127,7 @@ test("selected-server discovery returns bounded summaries and contacts only the 
 const routing = JSON.parse(await readFile(new URL("../config/routing/gateway.json", import.meta.url), "utf8"));
 const contractsJson = JSON.parse(await readFile(new URL("../config/contracts/json.json", import.meta.url), "utf8"));
 const member = routing.catalog_search_member;
+const formerReplyLimit = 256 * 1024;
 const memberOverhead = Buffer.byteLength(JSON.stringify(member) + contractsJson.canonical.key_separator + contractsJson.canonical.item_separator, contractsJson.encoding);
 const assertDepth = (value, depth) => assertJson(value, Number.MAX_SAFE_INTEGER, depth, routing.catalog_search_kind);
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value), contractsJson.encoding);
@@ -216,6 +217,16 @@ test("a failed catalog search keeps the tool list and reports its error without 
   assert.equal(invalid.requests.calls.length, 0);
 });
 
+test("a large catalog error retains its explanation and redacts credentials", async () => {
+  const message = "x".repeat(formerReplyLimit);
+  const details = { message, password: "fixture-secret" };
+  const { gateway, requests } = catalogFixture({ callTool: () => ({ isError: true, ...textResult(details) }) });
+  const reply = await gateway.execute(catalogRequest());
+  assertCatalogError(reply, routing.codes.catalog_search_failed);
+  assert.deepEqual(reply[member].error.details, { message, password: "[redacted]" });
+  assert.equal(requests.calls.length, 1);
+});
+
 test("a catalog search answer within the depth limit on its own but not one level down is refused and the tool list is kept", async () => {
   let nested = 0;
   for (let level = 1; level < limitsFixture.json_max_depth; level += 1) nested = [nested];
@@ -226,17 +237,12 @@ test("a catalog search answer within the depth limit on its own but not one leve
   assertCatalogError(reply, `${routing.catalog_search_kind}${contractsJson.code_suffixes.too_deep}`);
 });
 
-test("a catalog search answer that fits only without the member key overhead is refused and the tool list is kept", async () => {
-  const base = await catalogFixture({ definition: defaultDefinition }).gateway.execute(catalogRequest());
-  const budget = limitsFixture.output_max_bytes - bytes(base) - memberOverhead;
-  const text = "x".repeat(budget - bytes({ tool: searchTool.name, result: "" }) + 1);
-  assert.ok(bytes({ tool: searchTool.name, result: text }) <= budget + memberOverhead);
-  const reply = await catalogFixture({ callTool: () => textResult(text) }).gateway.execute(catalogRequest());
-  assertCatalogError(reply, `${routing.catalog_search_kind}${contractsJson.code_suffixes.too_large}`);
-  const fits = "x".repeat(budget - bytes({ tool: searchTool.name, result: "" }));
-  const kept = await catalogFixture({ callTool: () => textResult(fits) }).gateway.execute(catalogRequest());
-  assert.equal(kept[member].result, fits);
-  assert.equal(bytes(kept), limitsFixture.output_max_bytes);
+test("a catalog search returns the complete matching answer beyond the former reply limit", async () => {
+  const operations = ["€".repeat(formerReplyLimit), "final operation"];
+  const { gateway, requests } = catalogFixture({ callTool: () => textResult({ operations }) });
+  const reply = await gateway.execute(catalogRequest());
+  assert.deepEqual(reply[member], { tool: searchTool.name, result: { operations } });
+  assert.equal(requests.calls.length, 1);
 });
 
 test("cancellation during the catalog search call is re-raised and no reply is returned", async () => {
@@ -484,12 +490,31 @@ test("invalid request shapes reject before discovery", async () => {
   assert.deepEqual(requests, { lists: [], calls: [] });
 });
 
-test("oversized completed results retain completion facts and execute once", async () => {
-  const { gateway, requests } = fixture({ callTool: () => ({ body: "x".repeat(limitsFixture.output_max_bytes) }) });
+test("large completed results reach the caller intact after a single call", async () => {
+  const result = { body: "x".repeat(formerReplyLimit), last: "final record" };
+  const { gateway, requests } = fixture({ callTool: () => result });
   const description = await gateway.execute(descriptionRequest());
-  await rejectsCode(gateway.execute(callRequest(description)), "result_too_large", { upstream_call_completed: true });
+  const reply = await gateway.execute(callRequest(description));
+  assert.deepEqual(reply.result, result);
   assert.equal(requests.calls.length, 1);
-  assert.equal(requests.lists.length, 2);
+});
+
+test("large descriptions and schemas remain discoverable and callable with the reviewed digest", async () => {
+  const text = "description ".repeat(Math.ceil(formerReplyLimit / "description ".length));
+  const tool = {
+    ...cases.tool, description: text,
+    inputSchema: { ...cases.tool.inputSchema, description: text },
+    outputSchema: { ...cases.tool.outputSchema, description: text },
+  };
+  const { gateway, requests } = fixture({ tools: [tool] });
+  const found = await gateway.execute({ mode: "search", server_id: defaultDefinition.id });
+  assert.equal(found.items[0].tool, tool.name);
+  const described = await gateway.execute(descriptionRequest());
+  assert.equal(described.description, text);
+  assert.deepEqual(described.inputSchema, tool.inputSchema);
+  assert.deepEqual(described.outputSchema, tool.outputSchema);
+  assert.deepEqual((await gateway.execute(callRequest(described))).result, { accepted: true });
+  assert.equal(requests.calls.length, 1);
 });
 
 test("excessively nested completed results retain completion facts", async () => {
@@ -501,7 +526,7 @@ test("excessively nested completed results retain completion facts", async () =>
 
 test("cancellation after an oversized call result still records upstream completion", async () => {
   const controller = new AbortController();
-  const { gateway, requests } = fixture({ callTool: () => { controller.abort(); return { body: "x".repeat(limitsFixture.output_max_bytes) }; } });
+  const { gateway, requests } = fixture({ callTool: () => { controller.abort(); return { body: "x".repeat(formerReplyLimit) }; } });
   const description = await gateway.execute(descriptionRequest());
   await rejectsCode(gateway.execute(callRequest(description), controller.signal), "request_cancelled", { upstream_call_completed: true });
   assert.equal(requests.calls.length, 1);

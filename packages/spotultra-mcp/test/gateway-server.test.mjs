@@ -119,10 +119,20 @@ test("a Microsoft protocol error reaches the caller with its code, message and d
   });
 });
 
+test("the broker delivers every row of a successful large upstream reply", async (t) => {
+  const rows = Array.from({ length: 4500 }, (_, index) => ({ id: index, name: `Regional sales reporting workspace ${index}` }));
+  assert.ok(Buffer.byteLength(JSON.stringify(rows)) > 256 * 1024);
+  const response = { content: [{ type: "text", text: JSON.stringify({ rows }) }] };
+  const { result, fixture } = await upstreamGateway(t, response);
+  assert.equal(result.isError, false);
+  assert.deepEqual(JSON.parse(result.content[0].text).result.content, response.content);
+  assert.equal(fixture.state.calls, 1);
+});
+
 test("a Microsoft protocol error too large for the reply is flagged as shortened and saved complete and redacted", async (t) => {
   const credential = "fixture-credential-value";
   const data = { ...microsoftError.data, "x-unfamiliar": { large: "x".repeat(8192), password: credential } };
-  const { result, downloads } = await upstreamGateway(t, { rpcError: { ...microsoftError, data } }, { output_max_bytes: 4096 });
+  const { result, downloads } = await upstreamGateway(t, { rpcError: { ...microsoftError, data } }, { diagnostic_inline_bytes: 4096 });
   assert.equal(result.isError, true);
   const text = result.content[0].text;
   assert.equal(text.includes(credential), false);
@@ -152,7 +162,7 @@ test("a tool-returned error reaches the caller unchanged except for redacted cre
   assert.deepEqual(reply.result.structuredContent, { detail: { client_secret: "[redacted]", kept: true } });
   assert.deepEqual(JSON.parse(JSON.parse(reply.result.content[0].text).error.details.error_text), { requestId: "00000000-0000-0000-0000-000000000000", password: "[redacted]" });
   const large = { ...response, structuredContent: { ...response.structuredContent, large: "x".repeat(8192) } };
-  const shortened = await upstreamGateway(t, large, { output_max_bytes: 4096 });
+  const shortened = await upstreamGateway(t, large, { diagnostic_inline_bytes: 4096 });
   assert.equal(shortened.result.isError, true);
   const { result: kept, diagnostic_truncated: truncated, diagnostic_file: file } = JSON.parse(shortened.result.content[0].text);
   assert.deepEqual(kept, { isError: true });

@@ -193,7 +193,7 @@
       "flags": "gu"
     },
     {
-      "source": "(?<kept>[A-Za-z][A-Za-z0-9+.-]*://[^\\s:/@]+:)(?<value>[^\\s@/]+)(?=@)",
+      "source": "(?<kept>(?<=[A-Za-z][A-Za-z0-9+.-]*)://[^\\s:/@]+:)(?<value>[^\\s@/]+)(?=@)",
       "flags": "gu"
     },
     {
@@ -214,8 +214,8 @@
     "next_step": "next_step"
   },
   "messages": {
-    "saved": "This diagnostic was shortened to fit the reply limit. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest.",
-    "unsaved": "This diagnostic was shortened to fit the reply limit, and the complete diagnostic could not be saved. Repeat the read that produced it only if the operation is safe to repeat."
+    "saved": "This reply shows a diagnostic summary. The complete diagnostic, with credentials redacted, is saved as the file in diagnostic_file; read that file for the rest.",
+    "unsaved": "This reply shows a diagnostic summary. The complete diagnostic could not be saved. Repeat the read that produced it only if the operation is safe to repeat."
   },
   "pairs": {
     "names": [

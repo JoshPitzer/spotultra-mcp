@@ -87,14 +87,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "output_max_bytes",
+        "diagnostic_inline_bytes",
         "json_max_depth",
         "search_results",
         "max_page_size",
         "summary_chars"
       ],
       "properties": {
-        "output_max_bytes": {
+        "diagnostic_inline_bytes": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991

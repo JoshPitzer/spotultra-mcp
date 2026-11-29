@@ -18,14 +18,14 @@ export function admitTools(value: readonly UpstreamTool[], limits: GatewayLimits
   if (!Array.isArray(value)) throw new GatewayError(shared.upstream_catalog_invalid, messages.catalog_not_array);
   const names = new Set<string>();
   return value.map((entry) => {
-    const tool = jsonObject(entry, limits.output_max_bytes, limits.json_max_depth, kinds.tool);
+    const tool = jsonObject(entry, undefined, limits.json_max_depth, kinds.tool);
     if (typeof tool.name !== "string" || tool.name.length === 0 || names.has(tool.name)) {
       throw new GatewayError(shared.upstream_catalog_invalid, messages.tool_names);
     }
     names.add(tool.name);
-    jsonObject(tool.inputSchema, limits.output_max_bytes, limits.json_max_depth, kinds.schema);
-    if (tool.outputSchema !== undefined) jsonObject(tool.outputSchema, limits.output_max_bytes, limits.json_max_depth, kinds.schema);
-    if (tool.annotations !== undefined) jsonObject(tool.annotations, limits.output_max_bytes, limits.json_max_depth, kinds.annotations);
+    jsonObject(tool.inputSchema, undefined, limits.json_max_depth, kinds.schema);
+    if (tool.outputSchema !== undefined) jsonObject(tool.outputSchema, undefined, limits.json_max_depth, kinds.schema);
+    if (tool.annotations !== undefined) jsonObject(tool.annotations, undefined, limits.json_max_depth, kinds.annotations);
     if ((tool.description !== undefined && typeof tool.description !== "string") || (tool.title !== undefined && typeof tool.title !== "string")) {
       throw new GatewayError(shared.upstream_catalog_invalid, messages.tool_metadata);
     }
