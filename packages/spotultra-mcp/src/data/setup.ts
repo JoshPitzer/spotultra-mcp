@@ -28,6 +28,7 @@ export interface ServerDataPaths {
   readonly files: string;
   readonly catalog: string;
   readonly runs: string;
+  readonly run_history: string;
   readonly spool: string;
 }
 
@@ -87,6 +88,7 @@ export function serverDataPaths(root: string, id: string, settings: DataLayoutSe
     files: join(directory, settings.files_directory),
     catalog: join(directory, settings.catalog_directory),
     runs: join(directory, settings.runs_directory, id),
+    run_history: join(directory, settings.runs_directory),
     spool: spoolFolder(directory, settings),
   };
 }

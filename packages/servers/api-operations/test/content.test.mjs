@@ -93,7 +93,7 @@ async function setup(t, largest = 30000, extend = async () => {}) {
     id: "fabric/344", operation_sha256: sha("fabric/344"), input: { "path:workspaceId": workspaceB, "body:displayName": "Sales copy", "body:type": "Report", ...input }, from_result,
   }, signal);
   const whole = (result) => ({ "body:definition.format": { result, path: "response:definition.format" }, "body:definition.parts": { result, path: "response:definition.parts" } });
-  return { runtime, state, read, compose, whole, data, dataRoot };
+  return { runtime, state, read, compose, whole, data, dataRoot, root };
 }
 
 function shown(text) {
@@ -126,6 +126,18 @@ test("a body filled from a saved response is reviewed by path, size and SHA-256,
   assert.equal(state.sent.length, 1);
   assert.ok(state.sent[0].url.includes(workspaceB));
   assert.deepEqual(state.sent[0].body, { displayName: "Sales copy", type: "Report", definition: state.definition });
+});
+
+test("a prepared write is refused if its operation contract changes before send", async (t) => {
+  const { runtime, state, read, compose, whole, root } = await setup(t);
+  const { result } = await read();
+  const prepared = await compose(whole(result));
+  assert.ok(prepared.digest);
+  await write(root, "fabric/344/operation-contract/operation-contract.json", { ...consumer, path: "/v1/changed" });
+  const refused = await operationHandlers.operation_send(runtime, { digest: prepared.digest }, signal);
+  assert.equal(refused.error?.code, "operation_contract_changed");
+  assert.equal(refused.requests_attempted, 0);
+  assert.equal(state.sent.length, 0);
 });
 
 test("the same content through two handles gives the same reviewed request", async (t) => {

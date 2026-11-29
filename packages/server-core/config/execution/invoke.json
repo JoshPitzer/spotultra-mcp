@@ -1,9 +1,13 @@
 {
   "throttled_status": 429,
   "server_error_minimum": 500,
-  "uncertain_ttl_ms": 86400000,
-  "max_uncertain": 10000,
-  "uncertain_message": "An earlier write of exactly this request had an uncertain outcome for this account, so it is not composed or sent again. Read the current state of the target before doing anything further.",
+  "timeout_status": 408,
+  "refresh_evidence": { "header": "x-ms-request-id", "binding": "response_header:x-ms-request-id", "slot": "path:refreshId" },
+  "active_message": "An identical write is still being dispatched. Check its outcome before requesting another write.",
+  "retry_question": "The original request may already have taken effect. Sending it again could perform the action twice. Do you explicitly authorize one more attempt?",
+  "verified_message": "The status read for the original request confirms the write reached Microsoft. Continue tracking that instance.",
+  "retry_review": "This is one more attempt at a write whose original outcome is unknown. Only send this reviewed digest with the person's explicit authorization of that risk.",
+  "uncertain_message": "An earlier write of exactly this request had an uncertain outcome for this account, so elapsed time cannot establish whether it happened. Read the current state when an exact status read is available. If evidence is inconclusive, ask retry_question immediately. Only after they explicitly agree, compose the same single operation with its retry_confirmation and send its reviewed digest once. For a stopped plan, retry only the affected operation.",
   "applied_message": "Microsoft answered this write with a success status (http_status), so the write was applied; a 202 means it was accepted and is under way. What failed came after that answer (see code). Read the current state of the target, and do not send this write again.",
   "identity_lanes": ["delegated", "application"],
   "statuses": {

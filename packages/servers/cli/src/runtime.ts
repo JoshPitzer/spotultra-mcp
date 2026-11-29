@@ -9,6 +9,7 @@ export interface CliRuntimeInput {
   readonly catalog_root?: string;
   readonly downloads_root?: string;
   readonly user_root?: string;
+  readonly uncertain_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly redact: (value: JsonObject) => JsonObject;
@@ -29,6 +30,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   const environment: Environment = {
     corpus,
     identities,
+    ...(input.uncertain_root === undefined ? {} : { uncertain_root: input.uncertain_root }),
     credentials: input.credentials,
     redact: input.redact,
     downloads: createReplacingWriter(input.downloads_root),

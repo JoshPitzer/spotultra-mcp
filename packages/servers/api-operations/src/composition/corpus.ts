@@ -8,6 +8,7 @@ import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, 
 export interface CorpusCompositionInput {
   readonly corpus_root: string;
   readonly user_root?: string;
+  readonly uncertain_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
   readonly files?: OperationFileReader;
@@ -34,9 +35,11 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const { catalog, sources } = corpus;
   const spool = createSpool(input.spool_root, input.spool_registry);
   const bindings = input.user_root === undefined ? undefined : await readCredentialBindings(input.user_root);
+  const uncertainRoot = input.uncertain_root ?? input.runs_root;
   const executor = createCorpusExecutor({
     corpus,
     downloads_root: input.downloads_root,
+    ...(uncertainRoot === undefined ? {} : { uncertain_root: uncertainRoot }),
     ...(input.files === undefined ? {} : { files: input.files }),
     ...(input.files_root === undefined ? {} : { files_root: input.files_root }),
     ...(spool === undefined ? {} : { spool }),

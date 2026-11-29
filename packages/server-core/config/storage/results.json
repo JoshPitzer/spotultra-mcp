@@ -1,0 +1,5 @@
+{
+  "create": "CREATE TABLE results (token TEXT PRIMARY KEY, owner TEXT NOT NULL, metadata TEXT NOT NULL) WITHOUT ROWID",
+  "insert": "INSERT INTO results (token, owner, metadata) VALUES (?, ?, ?)",
+  "lookup": "SELECT metadata FROM results WHERE token = ? AND owner = ?"
+}

@@ -219,3 +219,34 @@ test("a write the service accepted, whose follow is cut by the caller's own canc
   t.diagnostic(`cut follows reported in progress: ${proven.join(", ")}`);
   assert.ok(proven.length >= reconciled.length - 2, `${proven.length} of ${reconciled.length}`);
 });
+
+test("review and follow-up lifetimes are independent by default and an explicit ticket lifetime is honored", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const input = { "path:workspaceId": guid(1), "path:dataBuildToolJobId": guid(2) };
+  const id = "fabric/196";
+  const writes = [];
+  const accepted = (address, init) => {
+    assert.equal(init.method, "POST");
+    writes.push(String(address));
+    return json(undefined, 202, { location: String(address) + "/" + guid(3), "retry-after": "1" });
+  };
+  const api = await corpusRuntime(t, accepted);
+  const request = { id, operation_sha256: api.catalog.entry(id).contract_sha256, input };
+  const prepared = await operationHandlers.operation_compose(api, request, signal);
+  now += 86400000;
+  const sent = await operationHandlers.operation_send(api, { digest: prepared.digest, wait_for_completion: false }, signal);
+  assert.ok(sent.resume_token, JSON.stringify(sent.error));
+  now += 900000;
+  const expired = await operationHandlers.operation_send(api, { resume_token: sent.resume_token, wait_for_completion: false }, signal);
+  assert.equal(expired.error?.code, "resume_token_unknown_or_expired");
+
+  t.mock.property(settings, "limits", { ...settings.limits, ticket_ttl_ms: 2000 });
+  const timed = await corpusRuntime(t, accepted);
+  const preview = await operationHandlers.operation_compose(timed, request, signal);
+  assert.equal(preview.expires_in_ms, 2000);
+  now += 2000;
+  const refused = await operationHandlers.operation_send(timed, { digest: preview.digest }, signal);
+  assert.equal(refused.error?.code, "digest_unknown_or_expired");
+  assert.equal(writes.length, 1);
+});

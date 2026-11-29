@@ -17,6 +17,7 @@ export const executorConfig = {
     reference: argumentNames.reference,
     result: argumentNames.result,
     resume_token: argumentNames.resume_token,
+    retry_confirmation: argumentNames.retry_confirmation,
     search: argumentNames.search,
     values: argumentNames.values,
     wait_for_completion: argumentNames.wait_for_completion,
@@ -30,7 +31,6 @@ export const executorConfig = {
     file_reference_invalid: codes.file_reference_invalid,
     file_too_large: codes.file_too_large,
     invalid_input: codes.invalid_input,
-    json_too_large: codes.json_too_large,
     operation_cancelled: codes.operation_cancelled,
     reference_invalid: codes.reference_invalid,
     result_unknown: codes.result_unknown,
@@ -56,6 +56,7 @@ export const executorConfig = {
   },
   results: {
     more: results.more,
+    review: results.review,
     next_request: results.next_request,
     placeholders: results.placeholders,
     precondition: results.precondition,

@@ -36,7 +36,7 @@ export function isPlainJsonObject(value: unknown): value is Record<string, unkno
   }
 }
 
-export function isPlainJsonArray(value: unknown, maxLength: number): value is unknown[] {
+export function isPlainJsonArray(value: unknown, maxLength?: number): value is unknown[] {
   if (typeof value !== "object" || value === null) {
     return false;
   }
@@ -49,7 +49,7 @@ export function isPlainJsonArray(value: unknown, maxLength: number): value is un
     }
     const arr = value as unknown[];
     const length = arr.length;
-    if (!Number.isSafeInteger(length) || length < 0 || length > maxLength) {
+    if (!Number.isSafeInteger(length) || length < 0 || (maxLength !== undefined && length > maxLength)) {
       return false;
     }
     const keys = Reflect.ownKeys(arr);

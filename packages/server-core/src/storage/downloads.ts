@@ -37,12 +37,12 @@ async function writeAll(handle: FileHandle, bytes: Uint8Array): Promise<void> {
   }
 }
 
-async function stream(path: string, body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<{ readonly sha256: string; readonly bytes: number }> {
-  const handle = await open(path, exclusive);
+async function stream(path: string, request: DownloadRequest, signal?: AbortSignal): Promise<{ readonly sha256: string; readonly bytes: number }> {
+  const handle = await open(path, exclusive, request.owner_only ? constants.S_IRUSR | constants.S_IWUSR : undefined);
   const digest = runningDigest();
   let bytes = 0;
   try {
-    await body.pipeTo(new WritableStream<Uint8Array>({
+    await request.body.pipeTo(new WritableStream<Uint8Array>({
       async write(chunk) {
         await writeAll(handle, chunk);
         digest.update(chunk);
@@ -82,7 +82,7 @@ export function createDownloadWriter(root: string): OperationDownloadWriter {
     const temporary = join(directory, downloads.temporary_prefix + randomHex(downloads.temporary_bytes) + downloads.temporary_suffix);
     try {
       for (const path of [root, plane, operation, directory]) await folder(path);
-      const content = await stream(temporary, request.body, signal);
+      const content = await stream(temporary, request, signal);
       const filename = await publish(directory, temporary, safeFilename(request.filenames));
       return Object.freeze({ path: join(directory, filename), filename, media_type: request.media_type, sha256: content.sha256, bytes: content.bytes });
     } catch (error) {

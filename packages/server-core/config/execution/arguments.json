@@ -6,6 +6,7 @@
   "from_result": "from_result",
   "from_file": "from_file",
   "digest": "digest",
+  "retry_confirmation": "retry_confirmation",
   "resume_token": "resume_token",
   "lro_operation_id": "lro_operation_id",
   "wait_for_completion": "wait_for_completion",

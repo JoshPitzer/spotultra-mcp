@@ -46,10 +46,10 @@ export interface OperationExecutorLimits {
   readonly value_directory_max_bytes: number;
   readonly response_max_bytes?: number;
   readonly result_max_bytes: number;
-  readonly ticket_ttl_ms: number;
-  readonly result_ttl_ms: number;
-  readonly max_results: number;
-  readonly max_tickets: number;
+  readonly ticket_ttl_ms?: number;
+  readonly result_ttl_ms?: number;
+  readonly max_results?: number;
+  readonly max_tickets?: number;
   readonly json_max_depth: number;
   readonly requests: RequestLimits;
   readonly projection: ProjectionLimits;
@@ -61,6 +61,7 @@ export interface DownloadRequest {
   readonly number: string;
   readonly folder?: string;
   readonly filenames: readonly string[];
+  readonly owner_only?: boolean;
   readonly media_type: string;
 }
 
@@ -227,6 +228,7 @@ export interface OperationInvoker {
   compose(target: InvocationTarget): Promise<ComposeAttempt>;
   send(composed: ComposedInvocation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
   resume(continuation: InvocationContinuation, context: InvocationContext, signal: AbortSignal | undefined, options: InvokeOptions): Promise<InvocationOutcome>;
+  uncertainDecision?(composed: ComposedInvocation, context: InvocationContext): Readonly<Record<string, string>> | undefined;
   uncertain(composed: ComposedInvocation, context: InvocationContext): boolean;
   release(composed: ComposedInvocation): void;
   files(named: FileSet): AsyncGenerator<LocalFile | undefined>;

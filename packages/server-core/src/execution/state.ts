@@ -3,12 +3,18 @@ import type { ResponsePolicy } from "./projection.js";
 import type { ResolvedOperation } from "./resolve.js";
 import type { ReconciliationTracking } from "../lifecycle/index.js";
 import type { DownloadedFile, OperationSpool } from "../ports/index.js";
+import type { TicketStore } from "./tickets.js";
 
-export interface ComposedTicket {
-  readonly operation: ResolvedOperation;
+export interface PreparedTicket {
+  readonly retryConfirmation?: string;
+  readonly operation: Omit<ResolvedOperation, "contract">;
   readonly request: ComposedOperationRequest;
   readonly policy: ResponsePolicy;
   readonly linked: Readonly<Record<string, string>>;
+}
+
+export interface ComposedTicket extends PreparedTicket {
+  readonly operation: ResolvedOperation;
 }
 
 export interface ResumeTicket {
@@ -21,6 +27,8 @@ export interface ResumeTicket {
   readonly linked: Readonly<Record<string, string>>;
 }
 
+export type SavedResultStore = Pick<TicketStore<StoredTicket>, "issue" | "read" | "close">;
+
 export interface StoredTicket {
   readonly provider: string;
   readonly id: string;
@@ -31,7 +39,7 @@ export interface StoredTicket {
   readonly paged: boolean;
 }
 
-async function clearTicket(ticket: ComposedTicket, spool: OperationSpool | undefined): Promise<void> {
+async function clearTicket(ticket: PreparedTicket, spool: OperationSpool | undefined): Promise<void> {
   const body = ticket.request.body;
   if (body instanceof Uint8Array) body.fill(0);
   else if (typeof body === "object") {
@@ -47,7 +55,7 @@ async function clearTicket(ticket: ComposedTicket, spool: OperationSpool | undef
 export function createTicketDisposal(spool: OperationSpool | undefined) {
   const pending = new Set<Promise<void>>();
   return {
-    release(ticket: ComposedTicket): Promise<void> {
+    release(ticket: PreparedTicket): Promise<void> {
       const work = clearTicket(ticket, spool).catch(() => undefined).finally(() => { pending.delete(work); });
       pending.add(work);
       return work;

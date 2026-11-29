@@ -7,6 +7,7 @@ import type { Runner } from "./runs/index.js";
 export interface ApiOperationsRuntimeInput {
   readonly corpus_root: string;
   readonly user_root?: string;
+  readonly uncertain_root?: string;
   readonly downloads_root: string;
   readonly files_root?: string;
   readonly files?: OperationFileReader;

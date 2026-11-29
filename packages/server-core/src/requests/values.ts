@@ -4,13 +4,13 @@ import { isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
 import { refuseSecrets } from "./credentials.js";
 import { deriveDirectDiscriminators } from "./discriminators.js";
-import { dataKeys, measure } from "./json.js";
+import { dataKeys, validateJsonValue } from "./json.js";
 import { normalizeStructure } from "./structure.js";
 import { RequestCompositionError, type ComposeRequestInput, type RequestSlot, type RequestViolation } from "./types.js";
 import { validateValue } from "./validation.js";
 
 const errors = requestsConfig.errors;
-const { codes, bounds, aggregate_key: aggregateKey } = requestsConfig.violations;
+const { codes } = requestsConfig.violations;
 
 function settled(violations: readonly RequestViolation[]): readonly RequestViolation[] {
   const entries = new Map(violations.map((entry) => [JSON.stringify([entry.key, entry.path, entry.code, entry.bound, entry.actual, entry.limit]), entry]));
@@ -26,16 +26,14 @@ export function requestValues(input: ComposeRequestInput, slots: readonly Reques
   const known = new Map(slots.map((slot) => [slot.key, slot]));
   const violations: RequestViolation[] = [];
   const binaryRoot = isBinaryBody(input.contract.body);
-  let totalNodes = 0;
   for (const key of supplied) {
     const slot = known.get(key);
     if (!slot || slot.server_owned) { violations.push({ key, path: slot?.name ?? ADDRESS_ROOT, code: codes.unknown_member }); continue; }
     const raw = readOwnDataValue(input.values, key).value;
     if (binaryRoot && key === BODY_ROOT) { values[key] = raw; continue; }
-    totalNodes += measure(raw, input.limits).nodes;
+    validateJsonValue(raw, input.limits.max_value_depth);
     values[key] = normalizeStructure(JSON.parse(JSON.stringify(raw)) as unknown, slot.descriptor, key, slot.name, violations);
   }
-  if (totalNodes > input.limits.max_value_nodes) violations.push({ key: aggregateKey, path: ADDRESS_ROOT, code: codes.constraint_violated, bound: bounds.max_value_nodes });
   for (const slot of slots) {
     if (slot.descriptor.fixedValue !== undefined) values[slot.key] = slot.descriptor.fixedValue;
   }

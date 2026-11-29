@@ -828,27 +828,68 @@ function manyParts(count, seed) {
   return Array.from({ length: count }, (_, index) => ({ path: `Many/${seed}/${index}.json`, payloadType: "InlineBase64", payload: Buffer.from(`{"part":${index},"seed":${seed},"pad":"${"x".repeat(40)}"}`).toString("base64") }));
 }
 
-test("the private host delivers a large report review and the approved report definition is sent once", async (t) => {
+test("a large review crosses the gateway as one complete review file and one single-use send digest", async (t) => {
   const h = await harness(t, { threshold: 16 });
-  const parts = manyParts(1100, 1100);
-  const result = await composeAndSend(h, inlineArguments(h, parts));
-  const reviewed = result.composed.request.body.definition.parts;
-  assert.equal(reviewed.length, parts.length);
-  for (const [i, part] of parts.entries()) {
-    const path = Buffer.byteLength(part.path) > 16 ? { bytes: Buffer.byteLength(part.path), sha256: sha256(part.path) } : part.path;
-    assert.deepEqual(reviewed[i], { path, payloadType: part.payloadType, payload: { bytes: Buffer.byteLength(part.payload), sha256: sha256(part.payload) } });
+  const shown = (text) => ({ bytes: Buffer.byteLength(text), sha256: sha256(text) });
+  for (const count of [1100, 2400]) {
+    const parts = manyParts(count, count);
+    const before = h.records.length;
+    const composed = await h.upstream("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: {
+      "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": parts,
+    } });
+    assert.ok(composed.digest, JSON.stringify(composed.error));
+    assert.equal(h.records.length, before);
+    const file = await readFile(composed.review_file.path);
+    assert.equal((await fsPromises.stat(composed.review_file.path)).mode & 0o077, 0);
+    assert.equal(file.length, composed.review_file.bytes);
+    assert.equal(sha256(file), composed.review_file.sha256);
+    assert.ok(!file.toString().includes(composed.digest));
+    const review = JSON.parse(file);
+    assert.equal(review.operation_sha256, h.operation_sha256);
+    assert.equal(review.request.method, "POST");
+    assert.equal(review.request.url, "https://api.fabric.microsoft.com/v1/workspaces/" + workspaceId + "/reports/" + reportId + "/updateDefinition");
+    assert.deepEqual(review.request.body.definition.parts, parts.map(({ path, payload, payloadType }) => ({
+      path: Buffer.byteLength(path) > 16 ? shown(path) : path, payload: shown(payload), payloadType,
+    })));
+    const sent = await h.upstream("operation_send", { digest: composed.digest });
+    assert.equal(sent.http_status, 200);
+    const payloads = new Map(parts.flatMap(({ path, payload }) => [path, payload].map((value) => [sha256(value), JSON.stringify(value)])));
+    const wire = expectedSegments(review.request.body, payloads).join("");
+    assert.deepEqual(JSON.parse(wire).definition.parts, parts);
+    assert.equal(h.records.at(-1).sha256, sha256(wire));
+    assert.equal((await h.upstream("operation_send", { digest: composed.digest })).error?.code, "digest_unknown_or_expired");
+    assert.equal(h.records.length, before + 1);
+    assert.deepEqual(await filesUnder(h.spoolAt), []);
   }
-  const originals = new Map(parts.flatMap(({ path, payload }) => [path, payload].map((value) => [sha256(value), JSON.stringify(value)])));
-  const expected = await digestOf(checkWire(result, originals));
-  assert.equal(result.record.sha256, expected.sha256);
-  assert.equal(h.records.length, 1);
-  assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 
-test("a review refused by the REST operations server leaves no spooled content", async (t) => {
-  const h = await harness(t, { threshold: 16 });
-  const refused = await h.upstream("operation_compose", inlineArguments(h, manyParts(2400, 2400)));
-  assert.equal(refused.code, "json_too_large");
+test("the public gateway preserves every report part beyond the former request node limit", async (t) => {
+  const h = await harness(t);
+  const parts = manyParts(8192, 1);
+  const prepared = await h.upstream("operation_compose", inlineArguments(h, parts));
+  assert.ok(prepared.digest, JSON.stringify(prepared.error));
+  const review = JSON.parse(await readFile(prepared.review_file.path, "utf8"));
+  const payloads = new Map(parts.map(({ payload }) => [sha256(payload), JSON.stringify(payload)]));
+  const wire = expectedSegments(review.request.body, payloads).join("");
+  assert.deepEqual(JSON.parse(wire).definition.parts, parts);
+  assert.equal(h.records.length, 0);
+  const sent = await h.upstream("operation_send", { digest: prepared.digest });
+  assert.equal(sent.http_status, 200);
+  assert.equal(h.records.length, 1);
+  assert.equal(h.records[0].sha256, sha256(wire));
+});
+
+test("a review file that cannot be saved issues no digest and releases the held input", async (t) => {
+  const h = await harness(t, { threshold: 32 });
+  const folder = join(h.configuration.data_home, settings.data.downloads_directory, "fabric");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "573"), "blocked");
+  const refused = await h.upstream("operation_compose", { id: operation, operation_sha256: h.operation_sha256, input: {
+    "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.parts": manyParts(1100, 1),
+  } });
+  assert.equal(refused.error?.code, "download_write_failed");
+  assert.equal(refused.digest, undefined);
+  assert.equal(h.records.length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
 

@@ -21,6 +21,7 @@ export interface AuthoredServerRoots {
   readonly spool_root?: string;
   readonly catalog_root?: string;
   readonly runs_root?: string;
+  readonly uncertain_root?: string;
 }
 
 export interface SpoolRegistry {
@@ -39,7 +40,7 @@ export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly redact: (value: JsonObject) => JsonObject;
 }
 
-const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, spool_root: true, catalog_root: true, runs_root: true };
+const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, spool_root: true, catalog_root: true, runs_root: true, uncertain_root: true };
 
 export interface StartedAuthoredServer {
   createServer(): McpServer;

@@ -62,7 +62,7 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
     : descriptor.type === memberTypes.integer ? typeof value === "number" && Number.isSafeInteger(value)
     : descriptor.type === memberTypes.number ? typeof value === "number" && Number.isFinite(value)
     : descriptor.type === memberTypes.boolean ? typeof value === "boolean"
-    : descriptor.type === memberTypes.array ? isPlainJsonArray(value, limits.max_value_nodes)
+    : descriptor.type === memberTypes.array ? isPlainJsonArray(value)
     : descriptor.type === memberTypes.binary ? typeof value === "string"
     : isPlainJsonObject(value);
   if (!matches) { violations.push({ key, path, code: codes.wrong_type }); return; }
