@@ -61,7 +61,7 @@ Load `servers/rest-api/plans/run` before starting a run.
 - Within each selected list, its goal operations act on that list's records or run once before them and hand a value on (see `servers/rest-api/plans/stages`). An operation acts on the set's records when one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over; content such an operation returns ties the operation that takes it in the same way. Any other operation is refused with `goal_not_tied`: plan it separately.
 - A set, a condition, or a lookup after an operation that repeats over a set cannot use a value an earlier operation of the same plan returns; it is blocked. Run that operation first, then plan the rest.
 - Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see `servers/rest-api/plans/copy-content`). Changing part of it on the way is not possible.
-- At most 8 goal operations per plan; a set of files is one goal operation however many files it holds. Unfinished saved runs can be recovered by run ID after a restart. Restored pending writes receive a fresh review; an active review has no approval deadline.
+- A goal can name one or more operations. SpotUltra adds the lookup steps they require. Unfinished saved runs can be recovered by run ID after a restart. Restored pending writes receive a fresh review; an active review has no approval deadline.
 
 ## Loading the detail
 

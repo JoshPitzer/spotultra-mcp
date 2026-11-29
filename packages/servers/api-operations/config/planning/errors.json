@@ -103,7 +103,7 @@
   },
   "plan_too_large": {
     "code": "plan_too_large",
-    "message": "The plan exceeds the configured number of steps or nesting depth."
+    "message": "The plan exceeds the configured nesting depth."
   },
   "scope_disagrees": {
     "parts": [

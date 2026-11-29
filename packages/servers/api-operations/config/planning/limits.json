@@ -4,9 +4,7 @@
     "max_distance_share": 0.34,
     "max_asked": 12
   },
-  "max_goal_operations": 8,
   "max_answers": 256,
   "max_said_bytes": 4096,
-  "max_depth": 8,
-  "max_steps": 64
+  "max_depth": 8
 }
