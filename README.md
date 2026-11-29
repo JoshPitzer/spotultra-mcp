@@ -20,7 +20,7 @@ Explicit browser sign-in uses MSAL and an OS-protected token cache. A user-owned
 
 The product is used by a client LLM agent over MCP; it is not a command-line tool for a person. The few commands below exist so that the client agent can build, set up and check the installation on the user's behalf. The user's part is to answer what only they can decide, such as where `spotultra-data` lives, and to sign in.
 
-Installation is moving toward one published npm package: a new user will need only Node.js and one MCP client entry that starts the package, with no clone and no build. That package is not published yet, so the steps below, which need a copy of this repository, are the only working path today. See [installation from one published package](docs/decisions/0007-published-package-installation.md).
+Installation is moving toward one published npm package: a new user will need Node.js, Git and one MCP client entry that starts the package, with no clone and no build. That package is not published yet, so the steps below, which need a copy of this repository, are the only working path today. See [installation from one published package](docs/decisions/0007-published-package-installation.md).
 
 The implementation targets Node.js 26 and npm 11. The client agent builds and sets up from the repository root:
 

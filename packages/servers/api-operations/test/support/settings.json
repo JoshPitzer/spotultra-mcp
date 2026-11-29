@@ -1,5 +1,5 @@
 {
   "corpus_environment_variable": "SPOTULTRA_TEST_CORPUS_ROOT",
-  "sibling_corpus": "../../../../../../spotultra-mcp-corpus",
-  "missing": "The corpus-wide tests need the operations corpus. It was not found at {path}: check out spotultra-mcp-corpus beside spotultra-mcp, or set {variable} to a corpus folder that holds index.json."
+  "sibling_corpus": "../../../../../../spotultra-corpus",
+  "missing": "The corpus-wide tests need the operations corpus. It was not found at {path}: check out spotultra-corpus beside spotultra-mcp, or set {variable} to a corpus folder that holds index.json."
 }

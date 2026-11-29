@@ -13,7 +13,7 @@ import { createApplication } from "../dist/composition/application.js";
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.json", import.meta.url), "utf8")).refusals;
-const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
+const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
 const cli = settings.authored_servers.cli;
 const extension = settings.direct_host.file_extension;
 

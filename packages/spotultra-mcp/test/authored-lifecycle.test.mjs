@@ -64,7 +64,7 @@ test("a corpus folder without an index fails selection without affecting other u
   assert.equal(learn.items[0].server_id, "microsoft/learn");
 });
 
-const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-mcp-corpus", import.meta.url));
+const siblingCorpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
 
 const catalogErrors = JSON.parse(await readFile(new URL("../../gateway-core/config/catalog/errors.json", import.meta.url), "utf8"));
 

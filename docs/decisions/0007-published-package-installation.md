@@ -11,7 +11,7 @@ Every documented installation step assumes the user already has this repository 
 ## Decision
 
 1. **The product is installed as one published npm package.** The artifact is the `packages/spotultra-mcp` package: the bundled CLI, its shipped `config/` and `data/`, and its declared runtime dependencies, which npm installs with it.
-2. **The user needs only Node.js.** No clone, no build, and no other Spotultra or third-party MCP server software.
+2. **The user needs Node.js and Git.** Git is used to fetch the operations corpus. No clone, no build, and no other Spotultra or third-party MCP server software.
 3. **The MCP client starts the published package.** The user registers one stdio entry that launches the package through npm's runner, in place of today's `node` plus an absolute path into a checkout. The intended shape, with the package name still to be settled, is:
 
    ```json

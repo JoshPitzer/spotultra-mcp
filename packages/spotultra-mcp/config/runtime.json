@@ -495,7 +495,7 @@
     "section_command": "onboarding"
   },
   "corpus": {
-    "repository": "https://github.com/JoshPitzer/spotultra-mcp-corpus.git",
+    "repository": "https://github.com/JoshPitzer/spotultra-corpus.git",
     "git_command": "git",
     "timeout_ms": 120000,
     "max_buffer_bytes": 16777216,

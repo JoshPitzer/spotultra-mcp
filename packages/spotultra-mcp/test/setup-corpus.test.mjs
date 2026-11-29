@@ -34,7 +34,7 @@ const exists = (path) => stat(path).then(() => true, () => false);
 const contentOnly = ["enum", "fabric", "index.json", "power-bi", "routing-index.json", "value-source-rules.json"];
 
 test("the shipped default corpus repository is the official corpus repository", () => {
-  assert.equal(shippedRepository, "https://github.com/JoshPitzer/spotultra-mcp-corpus.git");
+  assert.equal(shippedRepository, "https://github.com/JoshPitzer/spotultra-corpus.git");
 });
 
 test("a plain setup creates spotultra-data, creates _operations in it and installs the corpus from the shipped default", { skip }, async (t) => {
