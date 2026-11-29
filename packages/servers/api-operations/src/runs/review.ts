@@ -1,7 +1,7 @@
 import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/index.js";
 import { RunStop } from "./run-errors.js";
-import { targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { targetScope, selectionRefs, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, RunState, PendingWrite, ReviewedStage, ReviewedWrite, RunItem } from "./types.js";
@@ -46,6 +46,7 @@ export class RunReview {
       item.name, item.identity ?? null, item.outer?.identity ?? null, this.recordOriginProof(item.outer?.record),
       item.batch?.identities ?? [], (item.batch?.records ?? [item.record]).map((record) => this.recordOriginProof(record)),
       item.withheld ?? null,
+      ...item.batches === undefined ? [] : [[...item.batches].map(([ref, selection]) => [ref, selection.identities, selection.records.map((record) => this.recordOriginProof(record))])],
     ]));
   }
 
@@ -78,9 +79,9 @@ export class RunReview {
     let offset = 0;
     const starts = new Map<string, number>();
     let total = 0;
-    for (const set of this.run.plan.sets ?? []) {
-      starts.set(set.ref, total);
-      total += this.run.selections.get(set.ref)?.records.length ?? 0;
+    for (const ref of selectionRefs(this.run)) {
+      starts.set(ref, total);
+      total += this.run.selections.get(ref)?.records.length ?? 0;
     }
     let previous: string | undefined;
     for (const item of items) {
@@ -88,6 +89,14 @@ export class RunReview {
       if (item.setRef !== previous) {
         previous = item.setRef;
         offset = 0;
+      }
+      if (item.batches !== undefined) {
+        for (const [ref, selection] of item.batches) {
+          for (const index of selection.indices ?? selection.records.map((record) => this.run.selections.get(ref)?.records.indexOf(record) ?? -1)) {
+            if (index >= 0) targetItems.set((starts.get(ref) ?? 0) + index, item);
+          }
+        }
+        continue;
       }
       const setStart = item.setRef === undefined ? 0 : starts.get(item.setRef)!;
       if (item.batch === undefined) targetItems.set(setStart + offset, item);

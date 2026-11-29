@@ -1,4 +1,6 @@
 {
+  "selection_scope_mismatch": "This request names a different owner from the one used to select its records. Use the selected owner or choose records from the requested owner.",
+  "relationship_unresolved": "A requested pairing could not be uniquely matched to the selected records. Check the pair against the selected names or IDs before continuing.",
   "zero_match": [
     "No record of ",
     " has ",
@@ -263,6 +265,7 @@
     ". Why: ",
     " Nothing was sent."
   ],
+  "joint_collection_limit": ["Input ", " accepts up to ", " entries per request. The selection contains ", ". Splitting the request would change which resources the result covers."],
   "element_limit": [
     "The operation accepts at most ",
     " elements per request across ",

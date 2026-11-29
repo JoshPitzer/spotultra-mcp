@@ -2,7 +2,7 @@ import { KEYS, compareModes, interleave, isGapResource, isObject, shortMember, s
 import { bindings, manyFills, provenances, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
-import { formInvalid, notStated, refuse, requireSaid } from "./request.js";
+import { formInvalid, notStated, requireSaid } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { Answer, InputState, PlanInput, Question, SelectSpec } from "./types.js";
 import { formsFor, typedMatch } from "./where.js";
@@ -81,7 +81,7 @@ export function selectSpec(key: string, answer: Answer, source: IdentitySource, 
   return { step: key, match };
 }
 
-export function identityAnswer(context: StepContext, member: ValueMember, source: IdentitySource, answer: Answer, setUnavailable: boolean, listFor: ListForIdentity) {
+export function identityAnswer(context: StepContext, member: ValueMember, source: IdentitySource, answer: Answer, listFor: ListForIdentity) {
   const key = ref(context.key, member[KEYS.member]);
   if (answer.same_as !== undefined) {
     requireSaid(answer, key);
@@ -89,8 +89,6 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
   }
   if (answer.set !== undefined) {
     const said = requireSaid(answer, key);
-    if (context.goalIndex === undefined) refuse(errors.set_not_goal, [key]);
-    if (setUnavailable) refuse(errors.second_set, [key]);
     if (answer.set !== wholeSet && !("where" in answer.set)) formInvalid(key, reasons.set_not_allowed);
     if (member[KEYS.many]?.[KEYS.fill] === manyFills.named) formInvalid(key, reasons.named_only);
     return { kind: bindings.set, where: answer.set === wholeSet ? undefined : answer.set.where, said };
@@ -133,7 +131,6 @@ function recordRules(source: IdentitySource, rules: RecordRules): JsonObject {
 
 export function identityQuestion(context: StepContext, member: ValueMember, source: IdentitySource, facts: QuestionFacts): Question {
   const { list, candidates, listed } = facts;
-  const goal = context.goalIndex !== undefined;
   const narrow = (source[KEYS.select_by] ?? []).map((entry, index) => {
     const meanings = list?.[KEYS.conditions].find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
     return { member: shortMember(source[KEYS.records], entry[KEYS.member]), values: [...facts.enumValues[index]!], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) };
@@ -150,7 +147,7 @@ export function identityQuestion(context: StepContext, member: ValueMember, sour
       ...(narrow.length ? { narrow_by: narrow } : {}),
       ...matchAs(source, list),
       id: shortMember(source[KEYS.records], source[KEYS.identity]),
-      ...(goal ? { set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) } } : {}),
+      set: { ...(listed === undefined ? { conditions: [] } : { conditions_in: listed }), ...(many === undefined ? {} : { fills_list: true, ...(maxItems === undefined ? {} : { max_items_per_request: maxItems }) }) },
       ...(many !== undefined ? { each: true } : {}),
       ...(candidates.length ? { same_as: candidates } : {}),
       ...(rules === undefined ? {} : { records_not_taken: recordRules(source, rules) }),
@@ -163,15 +160,5 @@ export function lookupQuestion(context: StepContext, member: ValueMember, kind: 
   return {
     ref: key, kind: member[KEYS.kind], ask: interleave(texts.lookup_ask, [String(kind), inputLabel(context, member[KEYS.member]), listLabel(source)]), why: inputReason(context),
     answer_forms: { match: matchNames(source), value: true, ...(member[KEYS.gap] === undefined ? {} : { gap: member[KEYS.gap] }) },
-  };
-}
-
-export function untiedIdentityQuestion(question: Question, step: string, related: string | undefined, content: string): Question {
-  const candidates = Array.isArray(question.answer_forms.same_as) ? question.answer_forms.same_as : [];
-  const offered = related === undefined ? candidates : [related, ...candidates.filter((candidate) => candidate !== related)];
-  return {
-    ...question,
-    why: question.why + texts.sentence_separator + interleave(errors.goal_not_tied.parts, [step]) + content,
-    answer_forms: { ...question.answer_forms, ...(offered.length ? { same_as: offered } : {}) },
   };
 }

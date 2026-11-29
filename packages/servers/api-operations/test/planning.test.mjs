@@ -224,20 +224,34 @@ test("separate goals can select their own records while a nested selection keeps
     "g2/path_parameters:groupId": named, "g2/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
   });
   assert.deepEqual(separate.sets.map((set) => set.ref), ["g1/path_parameters:reportId", "g2/path_parameters:reportId"]);
-  await assert.rejects(plan(goal(["power-bi/10"], "clone the reports to other workspaces"), {
+  const clone = goal(["power-bi/10"], "clone the reports to other workspaces");
+  const inputs = {
     "g1/path_parameters:groupId": named,
     "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
     "g1/body:targetWorkspaceId": { from: "person", said: "every destination", set: "all" },
-  }), { code: "plan_set_limit", message: /explicit relationship/u });
-  await assert.rejects(plan(goal(["fabric/3"], "move every report of every workspace"), {
+    "g1/body:name": { from: "person", said: "copy", value: "copy" },
+  };
+  const ambiguous = await plan(clone, inputs);
+  assert.equal(ambiguous.runnable, false);
+  const question = ambiguous.questions.find((entry) => entry.answer_forms.value?.pairs);
+  assert.ok(question);
+  const pairs = [{ parent: "Sales", child: "West" }, { parent: "Costs", child: "East" }];
+  const clarified = await plan(clone, { ...inputs, [question.ref]: { from: "person", said: "Sales to West and Costs to East", value: pairs } });
+  assert.equal(clarified.runnable, true);
+  assert.deepEqual(clarified.set.relations[0].pairs, pairs);
+  const nested = await plan(goal(["fabric/3"], "move every report of every workspace"), {
     "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
     "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
-  }), { code: "plan_set_limit", message: /neither of the two sets can fill a list input/u });
+  });
+  assert.equal(nested.runnable, true);
+  assert.equal(nested.set.outer, "g1/path_parameters:workspaceId");
+  assert.equal(nested.set.fills, true);
   assert.equal((await plan(goal(["fabric/77"], "remove every assignment granted in folder Archive from every workspace"), {
     "g1/path_parameters:workspaceId": { from: "person", said: "every workspace", set: "all" },
     "g1/path_parameters:workspaceRoleAssignmentId": { from: "person", said: "granted in folder Archive", set: { where: { "grant.origin.folderId": { match: { displayName: "Archive" } } } } },
   })).runnable, true);
-  await assert.rejects(plan(goal(["fabric/3", "fabric/3"]), { ...moveAnswers }), { code: "plan_set_limit" });
+  const unfinished = await plan(goal(["fabric/3", "fabric/3"]), { ...moveAnswers });
+  assert.ok(unfinished.questions.some((question) => question.ref.startsWith("g2/")));
 });
 
 const kellySaid = "remove kelly@example.com from the role assignments of every workspace";
@@ -854,7 +868,7 @@ test("a goal that runs once before a set is accepted when it hands a value to th
   assert.equal(filling.set.fills, true);
   assert.deepEqual(filling.proposed.map((entry) => [entry.ref, entry.step, entry.returns]), [["g2/body:targetFolderId", "g1", "response:id"]]);
   assert.deepEqual(input(filling, "g2/path_parameters:workspaceId").binding, { kind: "context", ref: "g1/path_parameters:workspaceId" });
-  assert.ok(filling.steps.filter((step) => step.role === "goal").every((step) => step.repeat === undefined));
+  assert.deepEqual(filling.steps.filter((step) => step.role === "goal").map((step) => step.repeat), [undefined, "g2/body:items"]);
   const repeating = await plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, "g2/path_parameters:itemId": everyReportInto });
   assert.equal(repeating.runnable, true);
   assert.deepEqual(repeating.set.once, ["g1"]);
@@ -862,17 +876,23 @@ test("a goal that runs once before a set is accepted when it hands a value to th
   assert.equal(repeating.steps.find((step) => step.key === "g2").repeat, "g2/path_parameters:itemId");
   const asked = await plan(goal(["fabric/6", "fabric/7"], archiveNeed), { "g1/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g2/path_parameters:itemId": everyReportInto });
   assert.equal(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.from_record, undefined);
-  await assert.rejects(plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, "g2/path_parameters:itemId": everyReportInto, "g1/body:displayName": { from: "person", said: "named like each report", from_record: { set: "g2/path_parameters:itemId", member: "displayName" } } }), { code: "answer_form_invalid" });
+  const perReport = await plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, "g2/path_parameters:itemId": everyReportInto, "g1/body:displayName": { from: "person", said: "named like each report", from_record: { set: "g2/path_parameters:itemId", member: "displayName" } } });
+  assert.deepEqual(perReport.steps.filter((step) => step.role === "goal").map((step) => step.repeat), ["g2/path_parameters:itemId", "g2/path_parameters:itemId"]);
 });
 
-test("a goal that runs once is still refused when it hands nothing to the set's goals or comes after them", async () => {
+test("independent once goals keep their position around scalar and bulk selections", async () => {
   const own = { "g2/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } } };
-  await assert.rejects(plan(goal(["fabric/6", "fabric/3"], archiveNeed), { ...archive, ...own, "g2/body:items": everyReportInto, "g2/body:targetFolderId": intoQ1 }), { code: "plan_set_limit", message: /run once and hand it a value/u });
-  await assert.rejects(plan(goal(["fabric/6", "fabric/7"], archiveNeed), { ...archive, ...own, "g2/path_parameters:itemId": everyReportInto, "g2/body:targetFolderId": intoQ1 }), { code: "goal_not_tied", message: /runs once before them/u });
-  await assert.rejects(plan(goal(["fabric/3", "fabric/6"], archiveNeed), {
+  for (const [operation, slot] of [["fabric/3", "g2/body:items"], ["fabric/7", "g2/path_parameters:itemId"]]) {
+    const before = await plan(goal(["fabric/6", operation], archiveNeed), { ...archive, ...own, [slot]: everyReportInto, "g2/body:targetFolderId": intoQ1 });
+    assert.equal(before.runnable, true);
+    assert.deepEqual(before.set.once, ["g1"]);
+  }
+  const after = await plan(goal(["fabric/3", "fabric/6"], archiveNeed), {
     "g1/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g1/body:items": everyReportInto, "g1/body:targetFolderId": intoQ1,
     "g2/path_parameters:workspaceId": archive["g1/path_parameters:workspaceId"], "g2/body:displayName": archive["g1/body:displayName"],
-  }), { code: "plan_set_limit" });
+  });
+  assert.equal(after.runnable, true);
+  assert.deepEqual(after.set.once, ["g2"]);
 });
 
 test("a lookup that needs a value a goal that runs once returns is planned for the run, not blocked", async () => {
@@ -890,11 +910,10 @@ test("a lookup that needs a value a goal that runs once returns is planned for t
   assert.deepEqual(everyWorkspace.set.once, ["g1"]);
 });
 
-test("a set or a value returned for each record that waits on an earlier goal operation stays blocked", async () => {
+test("a selection lists which earlier goal supplies its inventory context", async () => {
   const everyStage = await plan(goal(["fabric/8", "fabric/10"], pipelineNeed), { ...pipeline, "g2/path_parameters:stageId": { from: "person", said: "every stage", set: "all" } });
-  assert.equal(everyStage.runnable, false);
-  assert.deepEqual(everyStage.blocked.map((entry) => entry.ref), ["g2/path_parameters:stageId"]);
-  assert.match(everyStage.blocked[0].detail, /an operation that runs once/u);
+  assert.equal(everyStage.runnable, true);
+  assert.deepEqual(everyStage.set.after, ["g1"]);
 });
 
 test("a runnable plan whose set is written to says the confirmation will offer the choice to carry on", async () => {

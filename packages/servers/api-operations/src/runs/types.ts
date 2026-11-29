@@ -90,6 +90,7 @@ export type UnverifiedLookup = {
 };
 
 export interface Selection {
+  readonly indices?: readonly number[];
   readonly unverified?: readonly UnverifiedLookup[];
   readonly owners?: readonly OuterRecord[];
   readonly records: readonly unknown[];
@@ -201,6 +202,9 @@ export interface OuterRecord {
 }
 
 export interface RunItem {
+  readonly batches?: ReadonlyMap<string, Selection>;
+  selections?: Map<string, Selection>;
+  lookups?: Map<string, ListRead>;
   readonly conditionValues?: ReadonlyMap<string, JsonValue | undefined>;
   readonly setRef?: string;
   readonly index: number;
@@ -335,6 +339,7 @@ export interface RunState {
   readonly unlisted: WeakMap<object, OutsideList>;
   withheld: Withheld[];
   items?: RunItem[];
+  loadedScopes?: Set<string>;
   fileRun?: FileRun;
   recordRun?: RecordRun;
   nestedSelection?: NestedSelectionProgress;
@@ -359,6 +364,9 @@ export interface RunState {
 }
 
 export interface Pick {
+  readonly item?: number;
+  readonly scope?: string;
+  readonly selection?: JsonObject;
   readonly ref: string;
   readonly said: string;
   readonly token: string;

@@ -1,3 +1,4 @@
+import { choiceItem, choiceScope } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -49,7 +50,9 @@ export function createRunner(deps: RunnerDependencies): Runner {
     const [ref, answer] = entries[0]!;
     const question = run.questions.find((entry) => entry.ref === ref);
     const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === ref);
-    if (question === undefined || step?.source === undefined || run.plan.inputs.find((input) => input.ref === ref)?.binding?.kind !== bindings.select ||
+    const binding = run.plan.inputs.find((input) => input.ref === ref)?.binding;
+    const item = choiceItem(run, question);
+    if (question === undefined || step?.source === undefined || binding?.kind !== bindings.select && !(step.repeat !== undefined && binding?.kind === bindings.each) || step.repeat !== undefined && item === undefined ||
         answer.from !== provenances.person || !answer.said) refuse(errors.answers_after_writes);
     let key = answer.token;
     if (key !== undefined) {
@@ -62,9 +65,14 @@ export function createRunner(deps: RunnerDependencies): Runner {
     }
     const token = run.tokens.get(key);
     if (token === undefined || token.kind !== tokenKinds.record || token.operation !== step.operation) refuse(errors.answers_after_writes);
-    run.selections.set(step.key, chosen(token));
+    if (step.repeat !== undefined) {
+      if (binding?.kind === bindings.select) (item!.selections ??= new Map()).set(step.key, chosen(token));
+      else item!.selections?.delete(step.key);
+    } else run.selections.set(step.key, chosen(token));
     run.chosen.push({ ref, said: answer.said, name: token.name });
-    run.picks.push({ ref, said: answer.said, token: key });
+    run.picks.push({ ref, said: answer.said, token: key,
+      ...(step.repeat === undefined ? {} : { item: item!.index, scope: choiceScope(run, item!, step), ...(isObject(question.facts?.selection_spec) ? { selection: question.facts.selection_spec } : {}) }),
+    });
     if (run.fileRun?.phase === phases.review) clearFileStage(run.fileRun);
     if (run.recordRun?.phase === phases.review) clearStage(run.recordRun);
     return true;
@@ -288,7 +296,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       const answers = request[requestNames.answers];
       if (answers !== undefined) {
         if (!isObject(answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
-        if (run.sent) {
+        if (run.sent || run.questions.some((question) => typeof question.facts?.request_item === "number")) {
           run.busy = true;
           try {
             if (!await choose(run, answers, context, signal)) {
@@ -317,6 +325,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         run.selections = new Map();
         run.withheld = [];
         delete run.items;
+        delete run.loadedScopes;
         delete run.once;
         for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
         delete run.confirmation;

@@ -2,7 +2,7 @@ import { RunStop } from "./run-errors.js";
 import { ApiOperationsError, catalogConfig, shared, type FileSet, type OperationInvoker } from "@spotultra/server-core";
 import type { PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import type { FileRun, RunItem, RunState } from "./types.js";
+import type { FileRun, RunItem, RunState, Selection } from "./types.js";
 
 const { codes, limits, texts } = runsConfig;
 const stops = codes.stop_reasons;
@@ -17,8 +17,7 @@ export function fileStage(run: RunState, invoker: OperationInvoker, named: FileS
   };
 }
 
-export async function inventoryFiles(run: RunState, files: FileRun, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
-  const inventory = files.inventory!;
+async function collectFiles(inventory: NonNullable<FileRun["inventory"]>, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<{ selection: Selection; items: RunItem[]; totalBytes: number }> {
   for (;;) {
     checkBudget();
     const next = await inventory.scan.next().catch((error: unknown) => {
@@ -27,7 +26,6 @@ export async function inventoryFiles(run: RunState, files: FileRun, named: FileS
     if (next.done) break;
     if (next.value !== undefined && !inventory.found.has(next.value.path)) inventory.found.set(next.value.path, next.value);
   }
-  delete files.inventory;
   const paths = [...inventory.found.keys()];
   if ("folder" in named) paths.sort();
   if (paths.length === 0 && goals.some((goal) => goal.effect === effects.write)) throw new RunStop(stops.empty_set, texts.no_files);
@@ -37,9 +35,22 @@ export async function inventoryFiles(run: RunState, files: FileRun, named: FileS
     return { path, name: path.slice(at + separator.length), folder: at < 0 ? "" : path.slice(0, at), bytes: inventory.found.get(path)!.bytes };
   });
   const read = { records, complete: true, first_page_only: false, pages: 0 };
-  run.selections.set(run.plan.set!.ref, { records, identities: paths, names: paths, read });
-  files.totalBytes = records.reduce((total, record) => total + record.bytes, 0);
-  run.items = records.map((record, index) => ({ index, name: record.path, record, identity: record.path, localFile: inventory.found.get(record.path)!, steps: new Map() }));
+  const items = records.map((record, index) => ({ index, name: record.path, record, identity: record.path, localFile: inventory.found.get(record.path)!, steps: new Map() }));
+  return { selection: { records, identities: paths, names: paths, read }, items, totalBytes: records.reduce((total, record) => total + record.bytes, 0) };
+}
+
+export async function inventoryFileSelection(invoker: OperationInvoker, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void) {
+  const scan = invoker.files(named);
+  try { return await collectFiles({ scan, found: new Map() }, named, goals, checkBudget); }
+  finally { await scan.return(undefined); }
+}
+
+export async function inventoryFiles(run: RunState, files: FileRun, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
+  const { selection, items, totalBytes } = await collectFiles(files.inventory!, named, goals, checkBudget);
+  delete files.inventory;
+  run.selections.set(run.plan.set!.ref, selection);
+  run.items = items;
+  files.totalBytes = totalBytes;
   files.phase = phases.review;
 }
 

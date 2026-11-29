@@ -40,6 +40,10 @@ export function planView(plan: Plan): JsonObject {
       && !plan.set?.once?.includes(step.key) && (!plan.sets || step.repeat === set.ref));
     return {
       ref: set.ref, ...(set.fills ? { fills_list: true } : { repeats_goal: true }),
+      ...(set.after ? { after: [...set.after] } : {}),
+      ...(set.collections ? { collections: [...set.collections] } : {}),
+      ...(set.source_ref ? { source_ref: set.source_ref } : {}),
+      ...(set.relations ? { relationships: set.relations.map((relation) => ({ parent: relation.parent, child: relation.child, ...(relation.ancestors ? { ancestors: [...relation.ancestors] } : {}), ...(relation.pairs ? { pairs: relation.pairs.map((pair) => ({ ...pair })) } : { all_combinations: true }) })) } : {}),
       ...(set.outer ? { read_for_each_record_of: set.outer } : {}),
       ...(set.ancestors ? { ancestors: [...set.ancestors] } : {}),
       ...(repeatsPerRecord(plan) ? { outside_the_call: planningConfig.texts.set_outside_the_call } : {}),

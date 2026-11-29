@@ -219,7 +219,19 @@ export interface PlannedOperation {
   readonly value_source_sha256: string;
 }
 
+export interface SetRelation {
+  readonly ancestors?: readonly string[];
+  readonly parent: string;
+  readonly child: string;
+  readonly pairs?: readonly { readonly parent: string; readonly child: string }[];
+}
+
 export interface PlanSet {
+  readonly after?: readonly string[];
+  readonly collections?: readonly string[];
+  readonly sources?: Readonly<Record<string, string>>;
+  readonly source_ref?: string;
+  readonly relations?: readonly SetRelation[];
   readonly ref: string;
   readonly step: string;
   readonly fills: boolean;

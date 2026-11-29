@@ -94,22 +94,18 @@ test("a record a one-time write creates is never proposed as the source of a rea
 test("a goal that cannot take the read planned before it says which reads the corpus pairs with its content, for every write that takes content", async () => {
   const consumers = [...new Set(pairs.map((pair) => pair.consumer))];
   const reads = [...new Set(pairs.map((pair) => pair.operation))];
-  let refused = 0;
-  const seen = {};
+  let checked = 0;
   for (const consumer of consumers) {
     const own = new Set(pairs.filter((pair) => pair.consumer === consumer).map((pair) => pair.operation));
     const other = reads.find((read) => !own.has(read) && valueSourceOf(read).members.some((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined && member.many === undefined && !member.member.includes("[]")));
     if (other === undefined) continue;
     const setInput = valueSourceOf(other).members.filter((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined).at(-1);
-    let said;
-    try {
-      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [other, consumer], need: { said: "copy every one of them" } }, answers: { [`g1/${setInput.member}`]: { from: "person", said: "copy every one of them", set: "all" } } });
-      said = plan.questions.map((question) => question.why).find((why) => /neither acts on the selected records/u.test(why ?? ""));
-    } catch (caught) { said = caught.code === "goal_not_tied" ? caught.message : undefined; seen[caught.code] = (seen[caught.code] ?? 0) + 1; }
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [other, consumer], need: { said: "copy every one of them" } }, answers: { [`g1/${setInput.member}`]: { from: "person", said: "copy every one of them", set: "all" } } });
+    const said = plan.questions.map((question) => question.why).find((why) => /Its content can be copied/u.test(why ?? ""));
     if (said === undefined) continue;
     for (const read of own) assert.ok(said.includes(`(${read})`), `${other} -> ${consumer}: names ${read}: ${said}`);
     assert.match(said, /Its content can be copied from a read the corpus pairs with it/u);
-    refused += 1;
+    checked += 1;
   }
-  assert.ok(refused >= 20, `${refused} of ${consumers.length}: ${JSON.stringify(seen)}`);
+  assert.ok(checked >= 20, `${checked} of ${consumers.length}`);
 });

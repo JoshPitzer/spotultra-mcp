@@ -1,4 +1,4 @@
-import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, untiedIdentityQuestion, listLabel, lookupQuestion, matchNames, selectSpec } from "./identity-inputs.js";
+import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, listLabel, lookupQuestion, matchNames, selectSpec } from "./identity-inputs.js";
 import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
 import { ref, type StepContext } from "./step-context.js";
 import { KEYS, canonicalJson, catalogConfig, compareModes, digestHex, interleave, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
@@ -6,7 +6,7 @@ import { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effec
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { refuse, formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type StepRole, type UnlistedProbe } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type SetRelation, type StepRole, type UnlistedProbe } from "./types.js";
 import { excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedAs, statedIn, type ValueNames } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
@@ -50,6 +50,7 @@ interface MutableStep {
 }
 
 interface PlannedSet {
+  readonly source_ref?: string;
   readonly ref: string;
   readonly step: string;
   readonly fills: boolean;
@@ -123,10 +124,12 @@ class Planner {
   private readonly identitySources = new Map<string, IdentitySource>();
   private readonly handOverContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from_producer: string }[] }[] = [];
   private readonly producerContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from?: string }[] }[] = [];
-  private set?: PlannedSet;
   private readonly selected: PlannedSet[] = [];
   private readonly groups: PlannedSet[][] = [];
-  private once: readonly string[] = [];
+  private readonly once: string[] = [];
+  private readonly relations = new Map<string, SetRelation>();
+  private readonly collections = new Map<string, string[]>();
+  private readonly listInputs = new Set<string>();
   private readonly proposals: ProposedBinding[] = [];
   private readonly dormantChoices = new Set<string>();
   private readonly unanswerable = new Set<string>();
@@ -478,7 +481,7 @@ class Planner {
     const context = this.plannedContexts.find((candidate) => candidate.key === key);
     const reads = [...new Set((context?.loaded.document[KEYS.content] ?? []).flatMap((entry) => entry[KEYS.handed_over_by].map((handOver) => handOver[KEYS.operation])))];
     if (!reads.length) return "";
-    return interleave(texts.goal_not_tied_content, [reads.map((id) => interleave(texts.list_label, [this.corpus.operation(id)?.name ?? id, id])).join(texts.list_separator)]);
+    return interleave(texts.content_source_hint, [reads.map((id) => interleave(texts.list_label, [this.corpus.operation(id)?.name ?? id, id])).join(texts.list_separator)]);
   }
 
   private earlierProducer(context: StepContext, operations: readonly string[]): string[] {
@@ -514,6 +517,7 @@ class Planner {
     const source = member[KEYS.source] as IdentitySource;
     const key = ref(context.key, member[KEYS.member]);
     this.identitySources.set(key, source);
+    if (member[KEYS.many] !== undefined) this.listInputs.add(key);
     const answer = this.answer(key);
     if (answer === undefined) {
       const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0);
@@ -543,13 +547,13 @@ class Planner {
       this.record(this.base(context, member, required, states.unresolved));
       const list = this.listOf(source);
       const enumValues = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.corpus.enumValues(entry[KEYS.enum_ref])));
-      const listed = context.goalIndex !== undefined && list !== undefined ? await this.listConditions(source, list) : undefined;
+      const listed = list !== undefined ? await this.listConditions(source, list) : undefined;
       const candidates = this.sameAsCandidates(key, source);
       this.questions.push(identityQuestion(context, member, source, { list, enumValues, listed, candidates }));
       return;
     }
     const provenance = this.provenance(answer);
-    const binding = identityAnswer(context, member, source, answer, this.set !== undefined && this.set.source === undefined, (source) => this.listOf(source));
+    const binding = identityAnswer(context, member, source, answer, (source) => this.listOf(source));
     if (binding.kind === bindings.same_as) {
       this.sameAs.push({ ref: key, target: binding.ref });
       this.record(this.base(context, member, required, states.same_as, { binding, ...provenance }));
@@ -560,7 +564,6 @@ class Planner {
       this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
       const where = binding.where === undefined ? [] : await this.conditions(key, list?.[KEYS.conditions] ?? [], list, binding.where, binding.said, context.depth, false);
       const chosen: PlannedSet = { ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source, ...(list === undefined ? {} : { list }) };
-      if (this.set === undefined) this.set = chosen;
       this.selected.push(chosen);
       this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where }, ...provenance }));
       return;
@@ -973,10 +976,9 @@ class Planner {
       if (answer.set !== undefined) {
         const named = answer.set;
         if (named === wholeSet || "where" in named || exact || !takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
-        if (this.set !== undefined) refuse(errors.second_set, [key]);
         if (("folder" in named ? [named.folder] : named.files).some((path) => !statedIn(path, said))) notStated(key);
-        this.set = { ref: key, step: context.key, fills: false };
-        this.selected.push(this.set);
+        const chosen = { ref: key, step: context.key, fills: false };
+        this.selected.push(chosen);
         this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named }, ...this.provenance(answer) }));
         return;
       }
@@ -1209,6 +1211,7 @@ class Planner {
     for (const entry of this.sameAs) {
       const target = this.byRef.get(entry.target);
       const source = this.identitySources.get(entry.ref)!;
+      if (this.byRef.get(this.resolveSameAs(entry.ref))?.binding?.kind === bindings.same_as) formInvalid(entry.ref, texts.selection_dependency_cycle);
       checkSameAsTarget(entry.ref, target, this.compatible(source, this.identitySources.get(entry.target)), () => this.sameAsCandidates(entry.ref, source));
     }
   }
@@ -1220,25 +1223,98 @@ class Planner {
     return this.resolveSameAs(input.binding.ref, seen);
   }
 
-  private readBy(inner: PlannedSet, outer: PlannedSet): boolean {
-    return inner.step === outer.step && (inner.source?.[KEYS.context] ?? []).some((entry) => {
-      const bound = this.byRef.get(ref(inner.ref, entry[KEYS.input]))?.binding;
-      return bound?.kind === bindings.context && bound.ref === outer.ref;
-    });
+  private inputSets(input: PlanInput | undefined, seen = new Set<string>()): PlannedSet[] {
+    if (input === undefined || seen.has(input.ref)) return [];
+    seen.add(input.ref);
+    const own = this.selected.find((set) => set.ref === input.ref);
+    if (own !== undefined) return [own];
+    const binding = input.binding;
+    switch (binding?.kind) {
+      case bindings.context: case bindings.same_as: return this.inputSets(this.byRef.get(binding.ref), seen);
+      case bindings.same_record: return this.inputSets(this.byRef.get(binding.anchor), seen);
+      case bindings.from_record: return this.inputSets(this.byRef.get(binding.set), seen);
+      case bindings.hand_over: return [...this.groupOf(binding.step)];
+      case bindings.select: case bindings.each:
+        return this.inputs.filter((entry) => entry.step === input.ref).flatMap((entry) => this.inputSets(entry, seen));
+      default: return [];
+    }
   }
 
-  private orderedSets(sets: PlannedSet[]): PlannedSet[] {
-    if (sets.length <= 1) return sets;
-    if (sets.some((set) => set.fills)) throw new PlanRefusal(errors.nested_fill.code, errors.nested_fill.message);
+  private pairing(step: string, parent: PlannedSet, child: PlannedSet): SetRelation | undefined {
+    const key = ref(step, refs.relationship_marker, parent.ref, child.ref);
+    const answer = this.answer(key);
+    if (answer === undefined) {
+      this.questions.push({
+        ref: key, kind: questionKinds.choice,
+        ask: interleave(texts.relationship_ask, [parent, child].map((set) => this.byRef.get(set.source_ref ?? set.ref)?.said ?? set.ref)), why: texts.relationship_why,
+        facts: { parent: parent.ref, child: child.ref },
+        answer_forms: { value: { pairs: texts.relationship_pairs, all_combinations: texts.relationship_all } },
+      });
+      return undefined;
+    }
+    const said = requireSaid(answer, key);
+    if (answer.value === refs.all_combinations) return { parent: parent.ref, child: child.ref };
+    if (!Array.isArray(answer.value) || !answer.value.length) formInvalid(key, reasons.relationship_answer);
+    const pairs = answer.value.map((pair) => {
+      if (!isObject(pair) || Object.keys(pair).some((key) => !refs.relationship_fields.includes(key)) || typeof pair.parent !== "string" || !pair.parent.trim()
+          || typeof pair.child !== "string" || !pair.child.trim()) formInvalid(key, reasons.relationship_answer);
+      if (!statedIn(pair.parent, said) || !statedIn(pair.child, said)) notStated(key);
+      return { parent: pair.parent, child: pair.child };
+    });
+    return { parent: parent.ref, child: child.ref, pairs };
+  }
+
+  private nativeOwners(set: PlannedSet, found = new Set<PlannedSet>()): Set<PlannedSet> {
+    for (const input of this.inputs) {
+      if (input.step !== (set.source_ref ?? set.ref)) continue;
+      for (const owner of this.inputSets(input)) {
+        if (found.has(owner)) continue;
+        found.add(owner);
+        this.nativeOwners(owner, found);
+      }
+    }
+    return found;
+  }
+
+  private scopeChain(step: string, targets: readonly PlannedSet[]): PlannedSet[] {
+    const parents = new Map<PlannedSet, Set<PlannedSet>>();
+    const visit = (set: PlannedSet): void => {
+      if (parents.has(set)) return;
+      const previous = this.groups.find((group) => group.at(-1)?.ref === (set.source_ref ?? set.ref));
+      const inputs = this.inputs.filter((input) => input.step === (set.source_ref ?? set.ref));
+      const dependencies = new Set(previous?.slice(0, -1) ?? inputs.flatMap((input) => this.inputSets(input)));
+      parents.set(set, dependencies);
+      for (const parent of dependencies) visit(parent);
+    };
+    const reused = new Set(targets.flatMap((set) => set.source_ref === undefined ? [] : [set.source_ref]));
+    for (const set of targets) if (!reused.has(set.ref)) visit(set);
     const chain: PlannedSet[] = [];
-    const pending = new Set(sets);
-    while (pending.size) {
-      const ready = [...pending].filter((set) => ![...pending].some((parent) => this.readBy(set, parent)));
-      const next = ready[0];
-      const parent = chain.at(-1);
-      if (ready.length !== 1 || next === undefined || parent !== undefined && !this.readBy(next, parent)) refuse(errors.second_set, [sets.map((set) => set.ref).join(texts.list_separator)]);
+    const done = new Set<PlannedSet>();
+    while (done.size !== parents.size) {
+      const ready = [...parents].filter(([set, needs]) => !done.has(set) && [...needs].every((parent) => done.has(parent)));
+      const entry = ready.find(([set]) => !set.fills) ?? ready[0];
+      if (entry === undefined) formInvalid(step, texts.selection_dependency_cycle);
+      const [selection, needs] = entry;
+      const outer = chain.at(-1);
+      const seenAt = this.groups.find((group) => group.some((set) => set.ref === selection.ref));
+      const prior = seenAt?.slice(0, seenAt.findIndex((set) => set.ref === selection.ref));
+      const differentOwners = prior !== undefined && (prior.length !== chain.length || prior.some((set, i) => set.ref !== chain[i]?.ref));
+      const next = differentOwners
+        ? { ...selection, ref: ref(step, refs.relationship_marker, selection.ref), source_ref: selection.source_ref ?? selection.ref, step }
+        : selection;
+      if (outer && ![...needs].some((set) => set.ref === outer.ref || set.ref === outer.source_ref)) {
+        const existing = this.relations.get(next.ref);
+        if (!existing || existing.parent !== outer.ref) {
+          const relationship = this.pairing(step, outer, selection);
+          if (relationship) {
+            const native = this.nativeOwners(selection);
+            const ancestors = chain.filter((candidate) => [...native].some((set) => set.ref === candidate.ref || set.ref === candidate.source_ref)).map((set) => set.ref);
+            this.relations.set(next.ref, { ...relationship, child: next.ref, ...(ancestors.length ? { ancestors } : {}) });
+          }
+        }
+      }
       chain.push(next);
-      pending.delete(next);
+      done.add(selection);
     }
     return chain;
   }
@@ -1258,71 +1334,70 @@ class Planner {
     return set.source === undefined ? member : shortMember(set.source[KEYS.records], member);
   }
 
+  private requestCollections(step: string, targets: readonly PlannedSet[]): PlannedSet[] {
+    const lists = [...new Set(targets)].filter((set) => set.step === step && set.fills);
+    if (lists.length <= 1) return [];
+    const containers = new Set(lists.map((set) => this.byRef.get(set.ref)!.member.split(refs.array_marker)[0]));
+    if (containers.size !== lists.length) return [];
+    const parentsOf = (set: PlannedSet) => this.inputs
+      .filter((input) => input.step === (set.source_ref ?? set.ref))
+      .flatMap((input) => this.inputSets(input).map((parent) => parent.ref));
+    const ownership = canonicalJson([...new Set(parentsOf(lists[0]!))].sort());
+    return lists.every((set) => canonicalJson([...new Set(parentsOf(set))].sort()) === ownership) ? lists : [];
+  }
+
   private finishSet(): void {
     if (!this.selected.length) return;
-    let start = 0;
-    let previous: PlannedSet | undefined;
-    for (const [index, key] of this.goalSteps.entries()) {
-      const sets = this.selected.filter((set) => set.step === key);
-      if (!sets.length) continue;
-      if (previous) {
-        this.finishGroup(previous, this.goalSteps.slice(start, index));
-        start = index;
-      }
-      const chain = this.orderedSets(sets);
-      this.groups.push(chain);
-      previous = chain.at(-1)!;
-    }
-    this.finishGroup(previous!, this.goalSteps.slice(start));
-    this.set = this.groups[0]!.at(-1)!;
-    for (const input of this.inputs) {
-      const binding = input.binding;
-      if (!binding || !this.goalSteps.includes(input.step)) continue;
-      const other = binding.kind === bindings.same_as ? this.byRef.get(this.resolveSameAs(binding.ref))?.step
-        : binding.kind === bindings.hand_over ? binding.step : undefined;
-      if (other && this.steps.get(other)?.repeat && this.steps.get(other)?.repeat !== this.steps.get(input.step)?.repeat
-        && (binding.kind === bindings.hand_over || this.throughSet(input))) refuse(errors.second_set, [input.ref]);
-    }
-  }
-
-  private finishGroup(set: PlannedSet, goals: readonly string[]): void {
-    const once: string[] = [];
-    for (const key of goals) {
-      if (key === set.step || this.tiedToSet(key, set) || !this.handsOn(key)) break;
-      once.push(key);
-    }
-    this.once = [...this.once, ...once];
-    if (set.fills) {
-      if (goals.some((key) => key !== set.step && !once.includes(key))) throw new PlanRefusal(errors.set_with_many_goals.code, errors.set_with_many_goals.message);
-      if (this.selected.some((other) => other.step !== set.step)) this.steps.get(set.step)!.repeat = set.ref;
-      return;
-    }
-    const repeating = new Set<string>([set.step]);
-    for (const key of goals) {
-      if (key === set.step || once.includes(key)) continue;
-      const tied = this.tiedToSet(key, set) || this.inputs.some((input) => input.step === key && input.binding?.kind === bindings.hand_over && repeating.has(input.binding.step));
-      const open = this.inputs.filter((input) => input.step === key && input.kind === valueKinds.identity && input.state === states.unresolved);
-      if (!tied && open.length === 0) throw new PlanRefusal(errors.goal_not_tied.code, interleave(errors.goal_not_tied.parts, [key]) + this.contentReads(key));
-      if (!tied) {
-        for (const input of open) {
-          const index = this.questions.findIndex((question) => question.ref === input.ref);
-          const question = this.questions[index];
-          if (question === undefined) continue;
-          const related = set.source !== undefined && this.compatible(this.identitySources.get(input.ref), set.source) ? set.ref : undefined;
-          this.questions[index] = untiedIdentityQuestion(question, key, related, this.contentReads(key));
+    for (const key of this.goalSteps) {
+      const inputs = this.inputs.filter((input) => input.step === key);
+      for (const input of inputs) {
+        const binding = input.binding;
+        if (binding?.kind !== bindings.same_as) continue;
+        const source = this.selected.find((set) => set.ref === binding.ref) ?? this.selected.find((set) => set.ref === this.resolveSameAs(binding.ref));
+        const fills = this.listInputs.has(input.ref);
+        if (source && (fills || source.fills !== fills)) {
+          this.selected.push({ ...source, ref: input.ref, source_ref: source.ref, step: key, fills });
         }
       }
-      repeating.add(key);
+      const targets = inputs.flatMap((input) => this.inputSets(input));
+      const lists = this.requestCollections(key, targets);
+      const chain = this.scopeChain(key, targets.filter((target) => !lists.slice(1).includes(target)));
+      if (lists.length) this.collections.set(chain.at(-1)!.ref, lists.map((set) => set.ref));
+      const leaf = chain.at(-1);
+      if (!leaf) {
+        this.once.push(key);
+        const guidance = this.contentReads(key);
+        if (guidance && this.groups.length) {
+          for (const [index, question] of this.questions.entries()) {
+            if (this.byRef.get(question.ref)?.step === key) this.questions[index] = { ...question, why: question.why + guidance };
+          }
+        }
+        continue;
+      }
+      this.steps.get(key)!.repeat = leaf.ref;
+      if (!this.groups.some((group) => group.at(-1)?.ref === leaf.ref)) this.groups.push(chain);
     }
-    for (const key of goals) if (!once.includes(key)) this.steps.get(key)!.repeat = set.ref;
-  }
-
-  private tiedToSet(key: string, set: PlannedSet): boolean {
-    return this.inputs.some((input) => input.step === key && input.binding?.kind === bindings.same_as && this.resolveSameAs(input.ref) === set.ref);
-  }
-
-  private handsOn(key: string): boolean {
-    return this.inputs.some((input) => input.binding?.kind === bindings.hand_over && input.binding.step === key);
+    const used = new Set(this.groups.flatMap((group) => group.flatMap((set) => [set.ref, set.source_ref ?? set.ref, ...(this.collections.get(set.ref) ?? [])])));
+    for (const selection of this.selected) {
+      if (!used.has(selection.ref)) this.block(selection.ref, states.set, texts.selection_consumer_missing);
+    }
+    for (const step of this.steps.values()) {
+      if (step.role !== roles.lookup) continue;
+      const targets = this.inputs.filter((input) => input.step === step.key).flatMap((input) => this.inputSets(input));
+      const served = step.serves === undefined ? undefined : this.byRef.get(step.serves)?.step;
+      const chain = served === undefined ? [] : this.groupOf(served);
+      const scope = chain.findLast((candidate) => targets.some((target) => target.ref === candidate.ref || target.ref === candidate.source_ref));
+      if (!scope) continue;
+      step.repeat = scope.ref;
+      const input = this.byRef.get(step.serves!);
+      if (input?.binding?.kind !== bindings.select || !this.listInputs.has(input.ref)) continue;
+      const end = input.member.lastIndexOf(refs.array_marker);
+      if (end < 0) continue;
+      const row = input.member.slice(0, end + refs.array_marker.length);
+      if (!this.inputs.some((other) => other.step === input.step && other.member.startsWith(row) && this.arrayDepth(other) > 0)) {
+        this.replace({ ...input, binding: { kind: bindings.each, elements: [input.binding] } });
+      }
+    }
   }
 
   private throughSet(input: PlanInput | undefined, seen = new Set<string>()): boolean {
@@ -1340,18 +1415,17 @@ class Planner {
   private duringRun(step: PlanStep, waited: readonly string[], goals: ReadonlySet<string>): boolean {
     const served = step.serves === undefined ? undefined : this.byRef.get(step.serves);
     return step.role === roles.lookup && served !== undefined && goals.has(served.step)
-      && waited.every((key) => this.set === undefined || this.once.includes(key))
-      && !this.inputs.some((input) => input.step === step.key && this.throughSet(input));
+      && waited.every((key) => !this.selected.length || this.once.includes(key) || this.groupOf(served.step).some((set) => set.ref === this.steps.get(key)?.repeat));
   }
 
   private finishFromRecord(): void {
     for (const entry of this.fromRecord) {
       const group = this.groupOf(entry.step);
-      const set = group.find((candidate) => candidate.ref === entry.set);
+      const set = group.find((candidate) => candidate.ref === entry.set || candidate.source_ref === entry.set);
       const step = this.steps.get(entry.step);
       const members = set === undefined ? [] : this.recordMembers(set);
       const full = set === undefined ? undefined : members.find((candidate) => this.shortOf(set, candidate) === entry.member);
-      if (set === undefined || entry.set !== set.ref || step?.repeat !== group.at(-1)?.ref || full === undefined) {
+      if (set === undefined || step?.repeat !== group.at(-1)?.ref || full === undefined) {
         formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => this.shortOf(set, candidate)))].join(texts.list_separator)));
       }
       const input = this.byRef.get(entry.ref)!;
@@ -1442,9 +1516,10 @@ class Planner {
     const binding = input.binding;
     if (binding === undefined || seen.has(input.ref)) return 0;
     seen.add(input.ref);
+    const selection = this.selected.find((set) => set.ref === input.ref);
+    if (selection) return selection.fills ? 1 : 0;
     switch (binding.kind) {
       case bindings.each: return 1;
-      case bindings.set: return this.selected.some((set) => set.ref === input.ref && set.fills) ? 1 : 0;
       case bindings.value: { let depth = 0; for (let value: JsonValue | undefined = binding.value; Array.isArray(value); value = value[0]) depth += 1; return depth; }
       case bindings.same_record: case bindings.same_as: {
         const anchor = this.byRef.get(binding.kind === bindings.same_record ? binding.anchor : binding.ref);
@@ -1485,20 +1560,41 @@ class Planner {
   private result(): Plan {
     const goals = new Set(this.goalSteps);
     const steps = this.ordered();
-    for (const step of steps) {
-      if (goals.has(step.key)) continue;
-      const waited = goalsBefore(steps, step.key);
-      if (waited.length && !this.duringRun(step, waited, goals)) this.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
-      else if (step.role === roles.lookup && this.inputs.some((input) => input.step === step.key && this.throughSet(input))) this.block(step.key, step.role, interleave(texts.blocked_lookup_under_set, [step.serves ?? step.key, this.set?.ref ?? ""]));
-    }
     this.unplaceable(goals);
     const sets: PlanSet[] = this.groups.map((chain) => {
       const leaf = chain.at(-1)!;
       const ancestors = chain.slice(0, -1).map((set) => set.ref);
       const outer = ancestors.at(-1);
-      return { ref: leaf.ref, step: leaf.step, fills: leaf.fills, ...(outer ? { outer } : {}),
-        ...(ancestors.length > 1 ? { ancestors } : {}) };
+      const relations = chain.flatMap((set) => this.relations.get(set.ref) ?? []);
+      const collections = this.collections.get(leaf.ref);
+      const sources = Object.fromEntries([...chain.slice(0, -1), ...this.selected.filter((set) => collections?.includes(set.ref))].flatMap((set) => set.source_ref ? [[set.ref, set.source_ref]] : []));
+      const selectors = new Set([...chain.map((set) => set.source_ref ?? set.ref), ...(collections ?? [])]);
+      const after = [...new Set([...selectors].flatMap((key) => goalsBefore(steps, key)))];
+      const consumer = this.goalSteps.findIndex((key) => this.steps.get(key)?.repeat === leaf.ref);
+      if (after.some((key) => this.goalSteps.indexOf(key) >= consumer)) this.block(leaf.ref, states.set, texts.selection_dependency_cycle);
+      return {
+        ref: leaf.ref, step: leaf.step, fills: leaf.fills,
+        ...(outer ? { outer } : {}), ...(ancestors.length > 1 ? { ancestors } : {}),
+        ...(after.length ? { after } : {}), ...(collections ? { collections } : {}),
+        ...(Object.keys(sources).length ? { sources } : {}), ...(leaf.source_ref ? { source_ref: leaf.source_ref } : {}),
+        ...(relations.length ? { relations } : {}),
+      };
     });
+    const stagedReads = readPrerequisites(steps, sets.flatMap((set) => {
+      if (!set.after?.length) return [];
+      const ancestors = set.ancestors ?? (set.outer ? [set.outer] : []);
+      return [set.source_ref ?? set.ref, ...ancestors, ...(set.collections ?? [])].map((key) => set.sources?.[key] ?? key);
+    }));
+    for (const step of steps) {
+      if (goals.has(step.key)) continue;
+      const waited = goalsBefore(steps, step.key);
+      if (waited.length && !stagedReads.has(step.key) && !this.duringRun(step, waited, goals)) this.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+      else if (step.role === roles.lookup && step.repeat === undefined && this.inputs.some((input) => input.step === step.key && this.throughSet(input))) {
+        const served = step.serves ?? step.key;
+        const owner = this.byRef.get(served)?.step;
+        this.block(step.key, step.role, interleave(texts.blocked_lookup_under_set, [served, owner ? this.steps.get(owner)?.repeat ?? "" : ""]));
+      }
+    }
     const operations = [...this.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
     const rules = this.corpus.layer.rules_sha256 ?? "";
     const plan_sha256 = digestHex(canonicalJson({ goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) }));
@@ -1522,6 +1618,19 @@ class Planner {
 
 function name(condition: ListCondition): string {
   return memberName(condition[KEYS.member]);
+}
+
+export function readPrerequisites(steps: readonly PlanStep[], roots: readonly string[]): ReadonlySet<string> {
+  const byKey = new Map(steps.map((step) => [step.key, step]));
+  const reads = new Set<string>();
+  const visit = (key: string): void => {
+    const step = byKey.get(key);
+    if (!step || step.role === roles.goal || reads.has(key)) return;
+    reads.add(key);
+    for (const before of step.after) visit(before);
+  };
+  for (const root of roots) visit(root);
+  return reads;
 }
 
 export function goalsBefore(steps: readonly PlanStep[], key: string): string[] {

@@ -55,11 +55,11 @@ When confirmation includes `failure_question`, present both choices in everyday 
 
 Load `servers/rest-api/plans/run` before starting a run.
 
-## Limits today
+## How steps and selections fit together
 
 - Different goal operations can each select their own list of records. Each operation runs against the records selected for it. For related lists, the planner follows the parent records named by the operation contract. See `servers/rest-api/plans/sets/nested`.
-- Within each selected list, its goal operations act on that list's records or run once before them and hand a value on (see `servers/rest-api/plans/stages`). An operation acts on the set's records when one of its inputs is the set itself, `same_as` the set, or a value an operation that repeats over the set hands over; content such an operation returns ties the operation that takes it in the same way. Any other operation is refused with `goal_not_tied`: plan it separately.
-- A set, a condition, or a lookup after an operation that repeats over a set cannot use a value an earlier operation of the same plan returns; it is blocked. Run that operation first, then plan the rest.
+- Independent goals run once in their stated position. A goal bound to selected records repeats for those records or their batches. When two selections need a pairing, ask the relationship question and return the person’s answer to the same plan. See `servers/rest-api/plans/sets/nested`.
+- A later lookup or selection can use the result of an earlier goal. When a write creates the resource to enumerate, show the first approval, then use the same run for discovery and approval of the actual dependent requests. See `servers/rest-api/plans/stages`.
 - Content is carried between operations only whole and unchanged, and only between pairs the corpus declares (see `servers/rest-api/plans/copy-content`). Changing part of it on the way is not possible.
 - A goal can name one or more operations. SpotUltra adds the lookup steps they require. Unfinished saved runs can be recovered by run ID after a restart. Restored pending writes receive a fresh review; an active review has no approval deadline.
 

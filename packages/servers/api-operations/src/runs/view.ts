@@ -1,5 +1,5 @@
 import { filesIn } from "./file-evidence.js";
-import { appliesToItem, runsOnce } from "./run-facts.js";
+import { appliesToItem, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isArrayMember, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionForms, excludesValues, fragmentSays, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
@@ -116,8 +116,8 @@ function setTargets(run: RunState): Targets {
   const held = run.recordRun === undefined ? undefined : recordTargets.get(run.recordRun);
   if (held !== undefined) return held;
   const targets = new Map<unknown, JsonObject>();
-  for (const group of run.plan.sets ?? [set]) {
-    for (const [record, facts] of targetsOf(run, run.plan.steps.find((step) => step.key === group.ref), run.selections.get(group.ref))) targets.set(record, facts);
+  for (const ref of selectionRefs(run)) {
+    for (const [record, facts] of targetsOf(run, run.plan.steps.find((step) => step.key === sourceRef(run, ref)), run.selections.get(ref))) targets.set(record, facts);
   }
   if (run.recordRun !== undefined) recordTargets.set(run.recordRun, targets);
   return targets;
@@ -736,7 +736,7 @@ function reviewedRecordRequest(run: RunState, write: ReviewedWrite, paging: bool
 
 function recordTargetPage(run: RunState, offset: number, limit: number): JsonObject {
   const first = run.plan.set?.ref ?? run.items?.[0]?.batch_for;
-  const refs = run.plan.sets?.map((set) => set.ref) ?? (first === undefined ? [] : [first]);
+  const refs = run.plan.set === undefined ? (first === undefined ? [] : [first]) : selectionRefs(run);
   const targets = run.plan.set === undefined ? targetsOf(run, run.plan.steps.find((step) => step.key === first), first ? run.selections.get(first) : undefined) : setTargets(run);
   let total = 0;
   const rows: JsonObject[] = [];
@@ -751,7 +751,7 @@ function recordTargetPage(run: RunState, offset: number, limit: number): JsonObj
       const proof = record !== null && typeof record === "object" ? run.unlisted.get(record) : undefined;
       const provenance = origin(run, record);
       rows.push({
-        ...(run.plan.sets ? { set: ref } : {}),
+        ...(run.plan.sets || run.plan.set?.collections ? { set: ref } : {}),
         ...(targets.get(record) ?? { name: selection.names[at] ?? "", id: selection.identities[at] ?? null }),
         ...(item === undefined || item.withheld !== undefined ? { withheld: true } : { request_item: item.index }),
         ...(item?.outer === undefined ? {} : { parent: { name: item.outer.name, id: item.outer.identity } }),

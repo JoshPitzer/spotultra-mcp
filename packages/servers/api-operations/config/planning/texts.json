@@ -1,4 +1,10 @@
 {
+  "selection_consumer_missing": "The selected records have no binding to a goal request. Specify which goal input should receive them.",
+  "relationship_ask": ["Which records from ", " go with which records from ", "?"],
+  "relationship_why": "Both selections supply the same request. Specify the pairs to use, or confirm that every record from the first selection goes with every record from the second.",
+  "relationship_pairs": "An array of objects with parent and child, each an exact ID or unique display name from its selection. Only the listed pairs will be used.",
+  "relationship_all": "Use the value all_combinations only when the person requests every combination.",
+  "selection_dependency_cycle": "These selections depend on each other in a cycle. Supply an independent source for one of the inputs.",
   "identity_ask": [
     "Which record of ",
     " is meant for ",
@@ -147,7 +153,7 @@
     ")"
   ],
   "name_separator": " or ",
-  "goal_not_tied_content": [
+  "content_source_hint": [
     " Its content can be copied from a read the corpus pairs with it, planned as the goal before it: ",
     ". A read of another operation hands it nothing; where the read you planned is not one of these, use the operation that takes that read's content."
   ],

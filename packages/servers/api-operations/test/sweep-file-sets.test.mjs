@@ -650,3 +650,22 @@ test("the public Fabric dataflow upgrade packs a large record set at its actual 
   assert.deepEqual([done.run_id, done.status], [run_id, "completed"], JSON.stringify(done.stop));
   assert.deepEqual(writes, expected);
 });
+
+test("independent file selections in successive goals upload only their own files", async (t) => {
+  const calls = [];
+  const api = await corpusRuntime(t, service(calls), { files_root: folder({ "a.csv": "first", "b.csv": "second" }) });
+  const said = "Upload a.csv, then b.csv, with their original paths";
+  const preset = {};
+  for (const [goal, file] of [["g1", "a.csv"], ["g2", "b.csv"]]) {
+    const body = goal + "/body:$root";
+    preset[body] = { from: "person", said, set: { files: [file] } };
+    preset[goal + "/path_parameters:itemRelativePath"] = { from: "person", said, from_record: { set: body, member: "path" } };
+  }
+  const made = await answered(api, [upload, upload], { set: false, preset });
+  assert.equal(made.plan.runnable, true, JSON.stringify(made.plan.questions));
+  let view = await run(api, made);
+  assert.deepEqual(calls, []);
+  while (view.status === "needs_confirmation") view = await confirm(api, view);
+  assert.equal(view.status, "completed", JSON.stringify(view.stop));
+  assert.deepEqual(calls.map(({ path, body }) => [path, body.toString()]), [["a.csv", "first"], ["b.csv", "second"]]);
+});

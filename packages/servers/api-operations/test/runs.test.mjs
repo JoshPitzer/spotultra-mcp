@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
-import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { createRunner, createRunStore, createRunDisk } from "../dist/src/runs/index.js";
 import { recordName } from "../dist/src/runs/match.js";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { completed, connectionHandlers, connections as connectionRecords, context, fakeInvoker, groups, items, listHandlers, namedConnections, otherContext, planningCorpus, refreshes, refreshHandlers, roleAssignments, roleHandlers, stages as pipelineStages, workspaces } from "./fixtures/chains.mjs";
 import { running, settledRunner } from "./support/runs.mjs";
 
@@ -12,10 +14,10 @@ const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.m
 const largeSet = 256;
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
-function setup(handlers, now, corpus = planningCorpus()) {
+function setup(handlers, now, corpus = planningCorpus(), disk) {
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) }));
+  const runner = settledRunner(createRunner({ corpus, invoker, ...(disk ? { disk } : {}), store: createRunStore(now), sleep: async (milliseconds) => { sleeps.push(milliseconds); }, ...(now === undefined ? {} : { now }) }));
   async function start(goal, answers, extra = {}) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, context, signal);
@@ -1936,6 +1938,41 @@ test("under the choice to carry on, a refused record of the second stage is pass
   const failed = await failing.call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(failed.stop.reason, "failed");
   assert.equal(writes(failing.invoker, "fabric/7").length, 0);
+});
+
+test("a selection that needs a new resource rebuilds its review on restart without repeating the approved write", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "deferred-selection-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const disk = createRunDisk(root);
+  const firstProcess = setup(pipelineHandlers(), undefined, planningCorpus(), disk);
+  const { invoker, start, call } = firstProcess;
+  t.after(() => firstProcess.runner.close());
+  const answers = { ...release, "g2/path_parameters:stageId": { from: "person", said: "every stage", set: "all" } };
+  const first = await start(goal(["fabric/8", "fabric/10"], "Create Release and assign ABC to every returned stage"), answers);
+  assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop));
+  assert.deepEqual(first.confirmation.writes.map((write) => write.step), ["g1"]);
+  assert.deepEqual(writes(invoker, "fabric/9"), []);
+  const second = await call({ run_id: first.run_id, confirm: first.confirmation.digest });
+  assert.equal(second.status, "needs_confirmation", JSON.stringify(second.stop));
+  assert.notEqual(second.confirmation.digest, first.confirmation.digest);
+  assert.deepEqual(writes(invoker, "fabric/9").map((read) => read.values["path:deploymentPipelineId"]), ["p-new"]);
+  assert.deepEqual(writes(invoker, "fabric/10"), []);
+  await firstProcess.runner.close();
+  await disk.releaseAll();
+  const resumed = setup(pipelineHandlers(), undefined, planningCorpus(), createRunDisk(root));
+  t.after(() => resumed.runner.close());
+  let renewed = await resumed.call({ run_id: first.run_id, status: true });
+  if (renewed.status === "running") {
+    await resumed.runner.idle();
+    renewed = await resumed.call({ run_id: first.run_id, status: true });
+  }
+  assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed.stop));
+  assert.notEqual(renewed.confirmation.digest, second.confirmation.digest);
+  const done = await resumed.call({ run_id: first.run_id, confirm: renewed.confirmation.digest });
+  assert.equal(writes(resumed.invoker, "fabric/8").length, 0);
+  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.deepEqual(writes(resumed.invoker, "fabric/10").map((write) => write.values["path:stageId"]), pipelineStages.map((stage) => stage.id));
+  assert.equal(writes(invoker, "fabric/8").length, 1);
 });
 
 test("a lookup after a write reads the list bound to the new value, and the write it serves is confirmed with the record it found", async () => {

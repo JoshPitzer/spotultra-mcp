@@ -89,7 +89,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
       if (!step) continue;
       run.picks.push(kept);
       if (!token) continue;
-      if (!run.recheckTargets) run.selections.set(step.key, chosen(token));
+      if (!run.recheckTargets && step.repeat === undefined) run.selections.set(step.key, chosen(token));
       run.chosen.push({ ref: kept.ref, said: kept.said, name: token.name });
     }
     run.busy = true;

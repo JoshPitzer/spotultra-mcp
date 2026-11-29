@@ -65,35 +65,6 @@
       ""
     ]
   },
-  "second_set": {
-    "code": "plan_set_limit",
-    "parts": [
-      "The operation needs an explicit relationship for the selected inputs ",
-      " before it can assign values to the same request."
-    ]
-  },
-  "nested_fill": {
-    "code": "plan_set_limit",
-    "message": "A set inside another set gives one record to each request; neither of the two sets can fill a list input. Name the outer record, or plan each outer record as its own run."
-  },
-  "set_not_goal": {
-    "code": "answer_form_invalid",
-    "parts": [
-      "A set can be selected only for an identity of a goal operation, not for ",
-      "."
-    ]
-  },
-  "set_with_many_goals": {
-    "code": "plan_set_limit",
-    "message": "A set that fills a list input applies to one goal operation, after any goal operations that run once and hand it a value; plan the other goal operations separately."
-  },
-  "goal_not_tied": {
-    "code": "goal_not_tied",
-    "parts": [
-      "Goal operation ",
-      " neither acts on the selected records nor runs once before them and hands a value to an operation that does. Tie one of its identities to the set with same_as, or plan it separately."
-    ]
-  },
   "branch_conflict": {
     "code": "answer_branch_conflict",
     "parts": [
@@ -161,6 +132,7 @@
     ],
     "branch_unknown": "branch must be one of: ",
     "same_as_target": "same_as must name another identity input of this plan that is read from the same list, with the same scope and context: ",
+    "relationship_answer": "Specify all_combinations or a nonempty list of parent and child pairs named by the person.",
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by: ",
     "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
     "token_form": "a token is passed exactly as a run returned it, with from set to person or run",
