@@ -152,5 +152,5 @@ export function cliNotice(cli: RegisteredCli): string {
 export const cliDiscoveryTopic = config.topic;
 
 export function cliDetails(cli: RegisteredCli): string {
-  return fill(config.details, { invocation: JSON.stringify({ executable: cli.launcher, args: [config.catalog_command] }) });
+  return fill(config.details, { invocation: JSON.stringify({ executable: cli.launcher, args: [config.capabilities_command] }) });
 }

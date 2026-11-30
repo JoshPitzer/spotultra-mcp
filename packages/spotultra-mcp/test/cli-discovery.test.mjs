@@ -120,7 +120,8 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
     assert.doesNotMatch((await instructions(client, ["servers"])).content[0].text, /local-cli|SpotUltra CLI/u);
     const detail = await instructions(client, [config.topic, "servers"]);
     assert.equal(Boolean(detail.isError), false);
-    assert.ok(detail.content[0].text.includes(JSON.stringify({ executable: await realpath(where.launcher), args: ["catalog"] })));
+    const invocation = JSON.parse(detail.content[0].text.split("\n").find((line) => line.startsWith('{"executable":')));
+    assert.deepEqual(invocation, { executable: await realpath(where.launcher), args: ["capabilities"] });
     const status = await client.callTool({ name: runtime.tools.status.name, arguments: {} });
     assert.equal(Object.hasOwn(JSON.parse(status.content[0].text), "cli"), false);
 

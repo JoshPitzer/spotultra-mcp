@@ -2,7 +2,7 @@
   "schema_version": 1,
   "package": "spotultra",
   "command": "mcp-discovery",
-  "catalog_command": "catalog",
+  "capabilities_command": "capabilities",
   "descriptor_file": "mcp-discovery.json",
   "descriptor_directory": "data",
   "receipt_directory": "cli-discovery",
@@ -20,7 +20,7 @@
   "windows_platform": "win32",
   "topic": "local-cli",
   "notice": "Registered SpotUltra CLI {version} supports {capabilities}. For matching work, call spotultra_instructions with topics [\"local-cli\"] before selecting an authoring route.",
-  "details": "Run the registered SpotUltra CLI with the arguments below for matching work. Follow the CLI's workflow and use MCP for tenant operations as it directs. If the command fails, report the blocker before changing methods.\n\n{invocation}",
+  "details": "Run the registered SpotUltra CLI with the arguments below to find the workflow for the requested capability. Follow the installed CLI's guidance and use MCP for tenant operations as it directs. If the command fails, report the blocker before changing methods.\n\n{invocation}",
   "errors": {
     "launcher_invalid": { "code": "cli_discovery_launcher_invalid", "message": "Use the absolute path of the selected SpotUltra CLI executable." },
     "discovery_failed": { "code": "cli_discovery_failed", "message": "The selected CLI executable did not return supported discovery information." },
