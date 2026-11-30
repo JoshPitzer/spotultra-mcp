@@ -167,7 +167,7 @@
     "coalesce": "$coalesce",
     "minimum": 2
   },
-  "expressions_says": "Use $or with at least two nonempty where branches; ordinary sibling fields are AND. On text fields use all_of or $or alone with at least two predicates. present:true is the inverse of absent:true. $coalesce takes fields in fallback order and one test. Numeric tests accept equal, above, below, at_least, at_most; field operands use {field: path} and require declared compatible comparison metadata. Child lists accept count_where with explicit where, count, optional distinct_by; latest_where requires declared ordering evidence.",
+  "expressions_says": "Use $or with at least two nonempty where branches; ordinary sibling fields are AND. Every scalar field supports $or alone with at least two predicates using its advertised operators; text fields also support all_of. present:true is the inverse of absent:true. $coalesce takes fields in fallback order and one test. Numeric tests accept equal, above, below, at_least, at_most; field operands use {field: path} and require declared compatible comparison metadata. Child lists accept count_where with explicit where, count, optional distinct_by; latest_where requires declared ordering evidence.",
   "field_path": "<compatible scalar schema path>",
   "syntax": {
     "count": "count_where",

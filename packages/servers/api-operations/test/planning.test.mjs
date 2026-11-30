@@ -263,9 +263,9 @@ test("a set question offers members three and more levels deep by their short me
   assert.deepEqual(offered.filter((condition) => condition.member.split(".").length > 2), [
     { member: "principal.userDetails.userPrincipalName", compare: "value", operators: text, groups: ["all_of", "$or"] },
     { member: "principal.groupDetails.groupType", compare: "value", operators: text, groups: ["all_of", "$or"] },
-    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", operators: several, gap: "external:microsoft-entra" },
-    { member: "grant.origin.channel.review.state", compare: "fixed_values", operators: several, values: ["Direct", "Inherited"] },
-    { member: "grant.origin.folderId", compare: "identity", operators: several },
+    { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", groups: ["$or"], operators: several, gap: "external:microsoft-entra" },
+    { member: "grant.origin.channel.review.state", compare: "fixed_values", groups: ["$or"], operators: several, values: ["Direct", "Inherited"] },
+    { member: "grant.origin.folderId", compare: "identity", groups: ["$or"], operators: several },
   ]);
 });
 
@@ -501,8 +501,8 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
   assert.match(setOf(asked, "g1/path_parameters:connectionId").bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
   assert.deepEqual(asked.lists["fabric/70"].forms, ["absent", "several_values", "fragment", "bounds", "expressions"]);
-  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent", "present"], or_absent: true });
-  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent", "present", "equal", "at_least", "at_most"], or_absent: true });
+  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent", "present"], or_absent: true, groups: ["$or"] });
+  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent", "present", "equal", "at_least", "at_most"], or_absent: true, groups: ["$or"] });
   assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text, groups: ["all_of", "$or"] });
 });
 

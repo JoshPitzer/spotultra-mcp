@@ -295,7 +295,7 @@ export function countRange(condition: SetCondition, minimum: number, maximum: nu
     if (primitive === "less") upper = Math.min(upper, operand - 1);
     if (primitive === "less_equal") upper = Math.min(upper, operand);
   }
-  if (maximum < lower || minimum > upper) return false;
+  if (lower > upper || maximum < lower || minimum > upper) return false;
   if (minimum >= lower && maximum <= upper) return true;
   return undefined;
 }

@@ -28,6 +28,11 @@
       "ordering": {
         "member": "response:value[].startTimeUtc",
         "basis": "https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/list-item-job-instances; recency is documented job start time in UTC, compared after completing pagination."
+      },
+      "coverage": {
+        "complete": false,
+        "complete_below": 100,
+        "basis": "https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/list-item-job-instances: most items retain at most 100 recently completed entities; active entities are unlimited. Exhausting pagination at or above this cap does not establish historical coverage. A fully read list below the cap establishes completeness."
       }
     }
   },

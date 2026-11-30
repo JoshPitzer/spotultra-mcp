@@ -1,3 +1,4 @@
+import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { evaluateChildren } from "./child-selection.js";
 import { conditionLeaves, conditionMembers } from "../planning/where.js";
 import { jointCollectionItems } from "./joint-collections.js";
@@ -268,7 +269,7 @@ export class Execution {
     for (const ref of [...nested]) {
       const binding = this.input(ref)?.binding;
       if (binding?.kind !== bindings.set) continue;
-      for (const condition of binding.where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
+      for (const condition of conditionLeaves(binding.where).flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
         if (condition.resource_step !== undefined) nested.add(condition.resource_step);
       }
     }
@@ -1205,7 +1206,7 @@ export class Execution {
   private unmatchedValues(source: IdentitySource, read: ListRead, where: readonly SetCondition[]): void {
     for (const condition of conditionLeaves(where)) {
       const stated = (condition.alternatives?.of ?? []).filter((alternative) => (alternative.value !== undefined || fragmentSays(alternative) !== undefined) && alternative.compare !== compareModes.fixed_values);
-      const missing = stated.filter((alternative) => !read.records.some((record) => carried(record, source[KEYS.records], alternative)));
+      const missing = stated.filter((alternative) => !read.records.some((record) => carried(record, source[KEYS.records], condition.coalesce === undefined ? alternative : { ...alternative, coalesce: condition.coalesce })));
       const groups = [
         { unmatched: missing.flatMap((alternative) => fragmentSays(alternative) ?? []), excluded: texts.exclusion_fragment_unmatched, included: texts.included_fragment_unmatched },
         { unmatched: missing.filter((alternative) => fragmentSays(alternative) === undefined).map((alternative) => JSON.stringify(alternative.value)), excluded: texts.exclusion_unmatched, included: texts.included_unmatched },
@@ -1284,7 +1285,7 @@ export class Execution {
   private async resolveNestedConditions(inner: string, context: NestedContext): Promise<boolean> {
     const binding = (this.input(inner) ?? this.input(sourceRef(this.run, inner)))?.binding;
     if (binding?.kind !== bindings.set) return true;
-    for (const group of binding.where) {
+    for (const group of conditionLeaves(binding.where)) {
       for (const condition of group.alternatives?.of ?? [group]) {
         if (condition.resource_step === undefined || condition.token !== undefined) continue;
         const step = planStep(this.run, condition.resource_step);
@@ -1301,7 +1302,6 @@ export class Execution {
           throw error;
         }
         if (matches.length > 1) throw new RunStop(stops.record_condition_ambiguous, interleave(texts.record_condition_ambiguous, [context.name, resource[KEYS.collection], matches.map((record) => recordName(record, resource)).join(texts.list_separator)]));
-        if (matches.length === 0 && group.alternatives === undefined) return false;
         context.conditionValues.set(step.key, matches.length ? this.bound(matches[0], resource[KEYS.records], resource[KEYS.identity], step.key) as JsonValue : undefined);
       }
     }
@@ -1398,8 +1398,11 @@ export class Execution {
       this.unreadable(child.latest === undefined ? read.records : evaluated.meeting, list[KEYS.records], child.where);
       const meeting = evaluated.meeting;
       if (record !== null && typeof record === "object") {
-        const members = [...new Set([...list[KEYS.show], ...conditionLeaves(child.where).map((entry) => entry.member), ...(child.distinct_by === undefined ? [] : [child.distinct_by]), ...(child.latest === undefined ? [] : [child.latest.member])])];
-        this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.list !== step.name), { list: step.name, count: evaluated.matching, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => recordShow(candidate, list[KEYS.records], members) as JsonObject),
+        const members = [...new Set([...list[KEYS.show], ...evidenceMembers(child.where), ...(child.distinct_by === undefined ? [] : [child.distinct_by]), ...(child.latest === undefined ? [] : [child.latest.member])])];
+        this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.list !== step.name), { list: step.name, count: evaluated.matching, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => {
+          const fallback = fallbackEvidence(candidate, list[KEYS.records], child.where);
+          return { ...recordShow(candidate, list[KEYS.records], members), ...(fallback.length ? { coalesce: fallback } : {}) } as JsonObject;
+        }),
           ...(evaluated.minimum === undefined ? {} : { says: interleave(evaluated.minimum === evaluated.maximum ? texts.condition_says.exact_count : texts.condition_says.lower_bound, [String(evaluated.minimum)]), lower_bound: evaluated.minimum, upper_bound: Number.isFinite(evaluated.maximum) ? evaluated.maximum! : null }),
           ...(child.distinct_by === undefined ? {} : { distinct_count: evaluated.minimum!, missing_values: evaluated.missing! }),
           ...(child.latest === undefined ? {} : { ordering: child.latest as unknown as JsonObject }),

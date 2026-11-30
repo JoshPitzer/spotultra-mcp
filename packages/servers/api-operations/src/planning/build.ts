@@ -7,7 +7,7 @@ import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { refuse, formInvalid, fragmentNotStated, notStated, requireSaid } from "./request.js";
 import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Provenance, type Question, type SelectSpec, type SetCondition, type SetRelation, type StepRole, type UnlistedProbe } from "./types.js";
-import { expressionBranches, conditionLeaves, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
+import { countRange, expressionBranches, conditionLeaves, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, standing, statedAs, statedIn, type ValueNames } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
 
@@ -636,7 +636,7 @@ class Planner {
         const branches: SetCondition[][] = [];
         for (const [index, branch] of raw.entries()) {
           if (!isObject(branch) || Object.keys(branch).length === 0) formInvalid(setRef, reasons.where_group);
-          branches.push(await this.conditions(ref(setRef, name + String(index)), offered, list, branch as Readonly<Record<string, JsonValue>>, said, depth + 1, child, consumer));
+          branches.push(await this.conditions(ref(setRef, name + String(index)), offered, list, branch as Readonly<Record<string, JsonValue>>, said, depth + 1, child, consumer ?? setRef));
         }
         result.push({ member: list![KEYS.records], compare: compareModes.value, applied: appliedModes["after-reading"], ref: ref(setRef, name), branches });
         continue;
@@ -689,7 +689,7 @@ class Planner {
     if (isObject(given) && (Object.hasOwn(given, "all_of") || Object.hasOwn(given, "$or"))) {
       const operator = Object.hasOwn(given, "all_of") ? "all_of" : "$or";
       const branches = given[operator];
-      if (condition[KEYS.compare] !== compareModes.value || Object.keys(given).length !== 1 || !Array.isArray(branches) || branches.length < planningConfig.where.groups.minimum) formInvalid(conditionRef, reasons.where_group);
+      if (operator === "all_of" && condition[KEYS.compare] !== compareModes.value || Object.keys(given).length !== 1 || !Array.isArray(branches) || branches.length < planningConfig.where.groups.minimum) formInvalid(conditionRef, reasons.where_group);
       const of: SetCondition[] = [];
       for (const [index, branch] of (branches as readonly JsonValue[]).entries()) of.push(await this.condition(setRef, ref(conditionRef, refs.element_marker + String(index)), condition, branch, givenSaid, depth + 1, child, false, beside));
       return { ...read, group: { operator, of } };
@@ -798,6 +798,7 @@ class Planner {
         const parsed = parseTests(spec.count as JsonValue, conditionRef, compareModes.number);
         if (parsed.or_absent || parsed.tests?.some((test) => typeof test.operand !== "number" || !Number.isInteger(test.operand) || test.operand < 0)) formInvalid(conditionRef, reasons.where_count);
         count = { ...base, compare: compareModes.number, ...parsed };
+        if (countRange(count, 0, Number.POSITIVE_INFINITY) === false) formInvalid(conditionRef, reasons.where_interval);
         if (spec.distinct_by !== undefined) {
           if (typeof spec.distinct_by !== "string") formInvalid(conditionRef, reasons.where_count);
           const field = this.scalarField(list, list[KEYS.conditions], spec.distinct_by as string, conditionRef);
@@ -844,7 +845,7 @@ class Planner {
     const compatible = (await Promise.all(fields.map(async (field) => first[KEYS.compare] === field[KEYS.compare] && (first[KEYS.compare] === compareModes.value ? first[KEYS.basis] === field[KEYS.basis] : first[KEYS.compare] === compareModes.fixed_values ? canonicalJson(await this.allowedValues(field)) === allowed && canonicalJson(first[KEYS.meanings] ?? {}) === canonicalJson(field[KEYS.meanings] ?? {}) : this.compatibleComparison(first, field))))).every(Boolean);
     if (!compatible) formInvalid(conditionRef, reasons.where_expression);
     const parsed = await this.condition(setRef, conditionRef, first, raw.test as JsonValue, said, depth + 1, child, false, { list, offered, where: {}, ...(consumer === undefined ? {} : { consumer }) });
-    if (parsed.group || parsed.alternatives || parsed.resource_step || parsed.child) formInvalid(conditionRef, reasons.where_expression);
+    if (parsed.group || resourceSteps(parsed).length > 0 || parsed.child) formInvalid(conditionRef, reasons.where_expression);
     return { ...parsed, applied: appliedModes["after-reading"], coalesce: fields.map((field) => field[KEYS.member]) };
   }
 
@@ -986,7 +987,7 @@ class Planner {
     return {
       member: conditionKey(list, condition), compare: condition[KEYS.compare],
       ...(takesOperators(condition[KEYS.compare]) ? { operators: [...operatorsFor(condition[KEYS.compare])], or_absent: true } : several.length || unary.length ? { operators: [...several, ...unary] } : {}),
-      ...(condition[KEYS.compare] === compareModes.value ? { groups: ["all_of", "$or"] } : {}),
+      groups: [...(condition[KEYS.compare] === compareModes.value ? ["all_of"] : []), "$or"],
       ...(condition.comparison === undefined ? {} : { comparison: condition.comparison as unknown as JsonValue }),
       ...(list[KEYS.conditions].some((other) => other !== condition && !isArrayMember(other[KEYS.member].slice(list[KEYS.records].length)) && this.compatibleComparison(condition, other)) ? { field_operand: { field: planningConfig.where.field_path } } : {}),
       ...(condition[KEYS.compare] === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) } : {}),

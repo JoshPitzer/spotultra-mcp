@@ -343,3 +343,91 @@ test("01/02 field groups retain array-path absence semantics", async () => {
   const records = [{ id: "empty", values: [] }, { id: "missing" }, { id: "match", values: [{ value: "Test" }] }, { id: "other", values: [{ value: "wanted" }] }];
   await parity({ "values[].value": { $or: [{ absent: true }, "Test"] } }, records, ["empty", "missing", "match"], { corpus });
 });
+
+for (const write of [false, true]) {
+  test(`QA F3 child evidence retains fallback suppliers and right operands write=${write}`, async () => {
+    const corpus = childCorpus();
+    const cases = [
+      [{ $coalesce: { fields: ["endTime", "startTime"], test: { after: "2026-11-03" } } }, [{ status: "Failed", startTime: "2026-11-04T00:00:00Z" }, { status: "Completed", startTime: "2026-11-01T00:00:00Z", endTime: "2026-11-01T01:00:00Z" }], "startTime"],
+      [{ sequence: { above: { field: "timeout" } } }, [{ status: "Failed", sequence: 75, timeout: 60 }], "timeout"],
+    ];
+    for (const [predicate, data, member] of cases) {
+      const result = await run({ "power-bi/183": { count_where: { where: predicate, count: { at_least: 1 } } } }, parents, { corpus, write, handlers: { "power-bi/183": () => completed({ value: data }) } });
+      assert.deepEqual(result.ids, ["0", "1"]);
+      const evidence = write ? result.view.confirmation.set.targets : result.view.steps.find((step) => step.step === "g1").selection_evidence;
+      const child = evidence[0].matched_in[0].records[0];
+      assert.equal(child[member], data[0][member]);
+      if (member === "startTime") assert.deepEqual(child.coalesce, [{ fields: ["endTime", "startTime"], supplied_by: "startTime", value: data[0].startTime }]);
+    }
+  });
+}
+
+test("QA F4 numeric and temporal field OR use the field operators and operands", async () => {
+  const corpus = corpusFor([condition("threshold", "number", { comparison: numberMeta }), condition("other", "number", { comparison: numberMeta }), condition("occurred", "date", { comparison: dateMeta })]);
+  await parity({ threshold: { $or: [{ below: 0 }, { above: 10 }] } }, rows([-1, 5, 11], "threshold"), ["0", "2"], { corpus });
+  await parity({ threshold: { $or: [{ below: 0 }, { above: { field: "other" } }] } }, [{ id: "0", threshold: 75, other: 60 }, { id: "1", threshold: 75, other: 90 }], ["0"], { corpus });
+  await parity({ occurred: { $or: [{ before: "2026-01-01" }, { after: "2026-12-01" }] } }, rows(["2025-12-01", "2026-06-01", "2027-01-01"], "occurred"), ["0", "2"], { corpus });
+  await assert.rejects(planned({ threshold: { all_of: [{ below: 0 }, { above: 10 }] } }, corpus));
+});
+
+test("QA F5 count validation rejects every empty nonnegative integer interval before reading", async () => {
+  for (const count of [{ above: 2, below: 3 }, { below: 0 }, { above: 0, below: 1 }]) await assert.rejects(planned({ "power-bi/183": { count_where: { where: {}, count } } }, childCorpus()), (error) => error.code === "answer_form_invalid");
+  for (const count of [{ above: 2, at_most: 3 }, { at_least: 2, below: 3 }, { equal: 0 }]) assert.equal((await planned({ "power-bi/183": { count_where: { where: {}, count } } }, childCorpus())).plan.runnable, true);
+});
+
+test("QA F6 coalesce accepts membership and exclusions on its selected scalar", async () => {
+  const corpus = corpusFor([condition("alias")]);
+  const data = [{ id: "0", displayName: "Test", alias: "wanted" }, { id: "1", alias: "wanted" }, { id: "2", displayName: "Other", alias: "Test" }, { id: "3" }];
+  await parity({ $coalesce: { fields: ["displayName", "alias"], test: { any_of: ["Test", "wanted"] } } }, data, ["0", "1"], { corpus });
+  await parity({ $coalesce: { fields: ["displayName", "alias"], test: { none_of: ["Test", "wanted"] } } }, data, ["2", "3"], { corpus });
+  const typo = await run({ $coalesce: { fields: ["displayName", "alias"], test: { none_of: ["Failed"] } } }, data, { corpus });
+  assert.equal(typo.view.stop.reason, "exclusion_unmatched");
+});
+
+for (const operation of ["power-bi/183", "power-bi/186"]) {
+  test(`count and distinct recover across a process restart during child page enumeration: ${operation}`, async (t) => {
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { createRunDisk } = await import("../dist/src/runs/index.js");
+    const root = await mkdtemp(join(tmpdir(), "planner-filter-midpage-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const corpus = childCorpus({ operation, paging: { by: "offset", top: "query_parameters:$top", skip: "query_parameters:$skip", page_size: 2 } });
+    const form = corpus.form;
+    corpus.form = async (id) => {
+      const entry = await form(id);
+      return id === operation ? { ...entry, slot_keys: new Set([...entry.slot_keys, "query:$top", "query:$skip"]) } : entry;
+    };
+    const history = [...failures(1, "A"), ...failures(1, "B"), ...failures(1, "a")];
+    const invoker = fakeInvoker(connectionHandlers({ "fabric/70": () => completed({ value: parents.slice(0, 1) }), [operation]: (values) => completed({ value: history.slice(values["query:$skip"], values["query:$skip"] + values["query:$top"]) }) }));
+    const send = invoker.send;
+    let reached;
+    const boundary = new Promise((resolve) => { reached = resolve; });
+    invoker.send = async (entry, as, cut) => {
+      if (`${entry.plane}/${entry.id}` !== operation || entry.display.body["query:$skip"] !== 2) return send(entry, as, cut);
+      reached();
+      return new Promise((_, reject) => {
+        if (cut.aborted) reject(cut.reason);
+        else cut.addEventListener("abort", () => reject(cut.reason), { once: true });
+      });
+    };
+    const disk = createRunDisk(root);
+    const first = createRunner({ corpus, invoker, store: createRunStore(), disk });
+    const request = await planned({ [operation]: { count_where: { where: { status: "Failed" }, distinct_by: "itemId", count: { equal: 2 } } } }, corpus);
+    const started = await first.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, new AbortController().signal);
+    await boundary;
+    first.close();
+    await first.idle();
+    await disk.releaseAll();
+    invoker.send = send;
+    const nextDisk = createRunDisk(root);
+    const second = createRunner({ corpus, invoker, store: createRunStore(), disk: nextDisk });
+    t.after(async () => { second.close(); await second.idle(); await nextDisk.releaseAll(); });
+    let renewed = await second.handle({ run_id: started.run_id, status: true }, context, new AbortController().signal);
+    if (renewed.status === "running") { await second.idle(); renewed = await second.handle({ run_id: started.run_id, status: true }, context, new AbortController().signal); }
+    assert.equal(renewed.status, "needs_confirmation", JSON.stringify(renewed));
+    assert.deepEqual(renewed.confirmation.set.targets.map((target) => [target.id, target.matched_in[0].count, target.matched_in[0].distinct_count]), [["0", 3, 2]]);
+    assert.deepEqual(invoker.sent.filter((entry) => entry.id === operation).map((entry) => entry.values["query:$skip"]), [0, 0, 2]);
+    assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false);
+  });
+}

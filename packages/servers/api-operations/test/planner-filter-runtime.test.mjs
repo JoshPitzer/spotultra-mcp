@@ -43,6 +43,7 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
     [{ "power-bi/183": { latest_where: { where: { $coalesce: { fields: ["endTime", "startTime"], test: { after: "2026-11-03" } } } } } }, [records[1].id]],
     [{ "power-bi/183": { count_where: { where: { endTime: { after: { field: "startTime" } } }, count: { at_least: 1 } } } }, records.map((record) => record.id)],
   ];
+  cases.push(...cases.filter(([where]) => where["power-bi/183"]).map(([where, expected]) => [{ $or: [{ $or: [where, { name: "first" }] }, { name: "second" }] }, records.map((record) => record.id)]));
   for (const [where, expected] of cases) {
     const choose = { from: "person", said, set: { where } };
     const readGoal = { operations: ["power-bi/160"], need: { said } };
@@ -97,3 +98,44 @@ test("a second ordered relationship uses job startTimeUtc and child ID distinct 
     }
   }
 });
+
+for (const write of [false, true]) {
+  test(`QA F1 capped Fabric jobs preserve count, distinct and latest uncertainty write=${write}`, async (t) => {
+    let size = 100;
+    const api = await corpusRuntime(t, (address, init) => {
+      assert.equal(init.method, "GET");
+      const url = new URL(address);
+      if (url.pathname === "/v1/workspaces") return json({ value: [{ id: groupId, displayName: "ABC", type: "Workspace" }] });
+      if (url.pathname.endsWith("/dataPipelines")) return json({ value: [{ id: records[0].id, displayName: "first", type: "DataPipeline", workspaceId: groupId }] });
+      assert.ok(url.pathname.endsWith("/jobs/instances"), url.pathname);
+      return json({ value: Array.from({ length: size }, (_, index) => ({ id: guid(100 + index), itemId: records[0].id, jobType: "Pipeline", invokeType: "Manual", status: index < 2 ? "Failed" : "Completed", startTimeUtc: new Date(Date.UTC(2026, 10, 29, 0, index)).toISOString(), endTimeUtc: new Date(Date.UTC(2026, 10, 29, 0, index, 30)).toISOString() })) });
+    });
+    const execute = async (test) => {
+      const goal = { operations: [write ? "fabric/201" : "fabric/199"], need: { said } };
+      const answers = {
+        "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } },
+        [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: { from: "person", said, set: { where: { "fabric/367": test } } },
+      };
+      const plan = await operationHandlers.operation_plan(api, { goal, answers });
+      assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
+      return settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    };
+    const count = (threshold, distinct = false) => ({ count_where: { where: { status: "Failed", startTimeUtc: { after: "2026-11-23" } }, count: threshold, ...(distinct ? { distinct_by: "itemId" } : {}) } });
+    for (const predicate of [count({ at_most: 2 }), count({ equal: 2 }), count({ equal: 1 }, true), { latest_where: { where: { status: "Failed" } } }]) {
+      const view = await execute(predicate);
+      if (write) assert.equal(view.confirmation, undefined, JSON.stringify(view));
+      else {
+        assert.deepEqual(view.result.records, []);
+        assert.equal(view.steps.find((step) => step.step === "g1").undecided, 1);
+        const evidence = view.steps.find((step) => step.step === "g1").selection_evidence[0].matched_in[0];
+        assert.equal(evidence.outcome, "undetermined");
+        if (predicate.count_where) assert.equal(evidence.upper_bound, null);
+      }
+    }
+    const lower = await execute(count({ at_least: 2 }));
+    assert.deepEqual((write ? lower.confirmation.set.targets : lower.result.records).map((entry) => entry.id), [records[0].id]);
+    size = 99;
+    const complete = await execute(count({ equal: 2 }));
+    assert.deepEqual((write ? complete.confirmation.set.targets : complete.result.records).map((entry) => entry.id), [records[0].id]);
+  });
+}

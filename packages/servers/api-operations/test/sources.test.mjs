@@ -151,7 +151,7 @@ test("comparison, ordering and coverage metadata load through the maintained sou
   const parent = structuredClone(documentOf("power-bi/160"));
   const relationship = parent.lists[0].conditions.find((condition) => condition.child?.operation === "power-bi/183").child;
   relationship.ordering = { member: "response:value[].startTime", basis: "fixture source contract", newest_first: true, tie_breaker: "response:value[].requestId", tie_direction: "descending" };
-  relationship.coverage = { complete: false, basis: "retained history", retained_from: "response:value[].startTime" };
+  relationship.coverage = { complete: false, complete_below: 100, basis: "retained history", retained_from: "response:value[].startTime" };
   const history = structuredClone(documentOf("power-bi/183"));
   history.lists[0].conditions.find((condition) => condition.member.endsWith(".startTime")).comparison = { quantity: "time", unit: "UTC instant", semantics: "timestamp", precision: "instant" };
   const layer = await loadValueSources(reader({ documents: { "power-bi/160": parent, "power-bi/183": history } }), operations);

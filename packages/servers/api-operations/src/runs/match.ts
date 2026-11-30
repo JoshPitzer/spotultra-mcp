@@ -173,7 +173,8 @@ function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, Js
 }
 
 export function carried(record: unknown, records: string, condition: SetCondition): boolean {
-  return memberValues(record, records, condition.member).some(conditionTest(condition, new Map()));
+  const member = condition.coalesce === undefined ? condition.member : suppliedMember(record, records, condition);
+  return (member === undefined ? [undefined] : memberValues(record, records, member)).some(conditionTest(condition, new Map()));
 }
 
 function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): (value: unknown) => boolean {
@@ -211,18 +212,12 @@ function satisfiesLeaves(record: unknown, records: string, conditions: readonly 
     const parts = recordMemberPath(records, condition.member);
     if (parts === undefined) return false;
     if ((condition.alternatives?.of ?? []).some((alternative) => !decided(alternative, resolved))) return false;
-    const testsWithFields = condition.tests?.map((test) => {
-      const field = fieldOperand(test.operand);
-      if (field === undefined) return test;
-      const value = orderedReading(condition.compare, memberValue(record, records, field));
-      const operand = value === undefined ? null : condition.compare === compareModes.date ? new Date(value).toISOString() : value;
-      return { ...test, operand };
-    });
-    const local = testsWithFields === undefined ? condition : { ...condition, tests: testsWithFields };
+    const local = conditionWithValues(condition, record, records);
     if (condition.coalesce !== undefined) {
       const member = suppliedMember(record, records, condition);
       const value = member === undefined ? undefined : memberValue(record, records, member);
-      if (!conditionTest(local, resolved)(value)) return false;
+      const met = conditionTest(local, resolved)(value);
+      if (excludesValues(local.alternatives?.operator) ? met : !met) return false;
       continue;
     }
     const entry = { parts, test: conditionTest(local, resolved) };
@@ -241,4 +236,15 @@ function satisfiesLeaves(record: unknown, records: string, conditions: readonly 
 
 export function suppliedMember(record: unknown, records: string, condition: SetCondition): string | undefined {
   return condition.coalesce?.find((member) => !absentValue(condition.compare, memberValue(record, records, member)));
+}
+
+function conditionWithValues(condition: SetCondition, record: unknown, records: string): SetCondition {
+  const tests = condition.tests?.map((test) => {
+    const field = fieldOperand(test.operand);
+    if (field === undefined) return test;
+    const value = orderedReading(condition.compare, memberValue(record, records, field));
+    return { ...test, operand: value === undefined ? null : condition.compare === compareModes.date ? new Date(value).toISOString() : value };
+  });
+  const group = condition.group === undefined ? undefined : { ...condition.group, of: condition.group.of.map((entry) => conditionWithValues(entry, record, records)) };
+  return { ...condition, ...(tests === undefined ? {} : { tests }), ...(group === undefined ? {} : { group }) };
 }

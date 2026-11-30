@@ -33,7 +33,7 @@ A `set` question lists `any_of` and `none_of` under `operators` for each conditi
 
 Use record-level `$or: [where, where, ...]` for alternatives. Each branch must be nonempty, and there must be at least two. Ordinary sibling fields still apply with AND. Nested alternatives preserve correlation within each list element. `$or` is reserved; use a full schema member address to refer to a literal field named `$or`.
 
-Text fields accept `all_of: [predicate, predicate, ...]` and `$or: [predicate, predicate, ...]`, alone in the field object. Children may be whole values, supported operator objects or nested field groups. Every child is checked against the person's words. Exclusions are checked against the whole source even inside a group.
+Scalar fields accept `$or: [predicate, predicate, ...]`, using the field’s advertised operators. Text fields also accept `all_of: [predicate, predicate, ...]`. Either group stands alone in the field object. Children may be whole values, supported operator objects or nested field groups. Every child is checked against the person's words. Exclusions are checked against the whole source even inside a group.
 
 Every field supporting `absent:true` supports `present:true`, its inverse. Numbers accept `equal`, `above`, `below`, `at_least`, and `at_most`. Equality stands alone. Combine at most one lower and one upper bound; inclusive equal endpoints are allowed. Count thresholds are nonnegative integers.
 
@@ -41,6 +41,6 @@ Child-list conditions support `count_where: {where: {...}, count: {at_least: 3},
 
 Use `latest_where: {where: {...}}` only when discovery publishes ordering metadata for the relationship. Select the newest child before testing the predicate. Ties without a declared tie-breaker and an unproven newest record remain undetermined. Empty verified histories do not match.
 
-At record scope use `$coalesce: {fields: ["firstPath", "fallbackPath"], test: {before: "2026-12-01"}}`. Preserve the person's fallback order. Fields must be distinct scalar schema paths with compatible comparison semantics. The first present value supplies the comparison, including zero and false; an unreadable present value does not fall through. Ordinary sibling predicates apply with AND. It can also appear inside a record-level `$or` branch.
+At record scope use `$coalesce: {fields: ["firstPath", "fallbackPath"], test: {before: "2026-12-01"}}`. Preserve the person's fallback order. Fields must be distinct scalar schema paths with compatible comparison semantics. The test may be an ordinary membership predicate such as `any_of` or `none_of`. The first present value supplies the comparison, including zero and false; an unreadable present value does not fall through. Ordinary sibling predicates apply with AND. It can also appear inside a record-level `$or` branch.
 
 Numeric comparisons and date `before` or `after` accept `{field: "otherPath"}` as an operand when discovery declares compatible units and semantics for both scalar fields. Both operands come from the same record, including the current child for a child predicate. Missing operands do not satisfy an ordinary ordered comparison. Unverified units, precision, and time semantics are refused. Literal bounds keep their ordinary meaning.

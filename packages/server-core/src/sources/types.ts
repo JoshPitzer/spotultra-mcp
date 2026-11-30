@@ -243,6 +243,7 @@ export interface ChildOrdering {
 }
 
 export interface ChildCoverage {
+  readonly complete_below?: number;
   readonly retained_from?: string;
   readonly complete: boolean;
   readonly basis: string;

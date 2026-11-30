@@ -947,7 +947,8 @@
         "basis": "text"
       },
       "optional": {
-        "retained_from": "pattern:response_address"
+        "retained_from": "pattern:response_address",
+        "complete_below": "integer"
       }
     },
     "comparison_semantics": {

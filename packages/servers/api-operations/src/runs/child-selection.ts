@@ -16,7 +16,7 @@ export interface ChildEvaluation {
 
 export function evaluateChildren(condition: SetCondition, records: readonly unknown[], complete: boolean): ChildEvaluation {
   const child = condition.child!;
-  const covered = complete && (child.coverage?.complete !== false || windowCovered(condition, records));
+  const covered = complete && (child.coverage?.complete !== false || child.coverage.complete_below !== undefined && records.length < child.coverage.complete_below || windowCovered(condition, records));
   if (child.latest !== undefined) {
     const order = child.latest;
     const values = records.map((record) => ({ record, at: orderedReading(compareModes.date, memberValue(record, child.records, order.member)) }));
