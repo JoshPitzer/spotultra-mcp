@@ -111,8 +111,10 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
   const client = await where.connection();
   try {
     const standard = client.getInstructions();
-    assert.ok(standard.startsWith(runtime.instructions));
-    assert.match(standard, /Registered SpotUltra CLI 0\.1\.2 supports semantic models, interactive reports and source profiling/u);
+    assert.ok(standard.endsWith(runtime.instructions));
+    const prefix = standard.slice(0, 512);
+    assert.match(prefix, /^Call spotultra_status first\. Registered SpotUltra CLI 0\.1\.2 supports semantic models, interactive reports and source profiling/u);
+    assert.ok(prefix.includes('spotultra_instructions with topics ["local-cli"]'));
     assert.equal((standard.match(/local-cli/gu) ?? []).length, 1);
     assert.ok(!standard.includes(await realpath(where.launcher)));
     assert.doesNotMatch(JSON.stringify(await client.listTools()), /local-cli|mcp-discovery|SpotUltra CLI/u);
@@ -130,14 +132,16 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
       "open:mcp-discovery.json", "open:receipt", "stat:selected interpreter", "stat:selected launcher",
     ]);
 
-    await where.setVersion("0.1.3");
+    await where.setVersion("0.1.3", "x".repeat(config.max_summary_chars));
     assert.equal(client.getInstructions(), standard);
     const fresh = await where.connection(["--data-home", join(where.folder, "changed data root")], {
       versionNegotiation: { mode: "pin", protocolVersion: "2026-07-28" },
     });
     try {
       assert.equal(fresh.getProtocolEra(), "modern");
-      assert.match(fresh.getInstructions(), /Registered SpotUltra CLI 0\.1\.3/u);
+      const freshPrefix = fresh.getInstructions().slice(0, 512);
+      assert.match(freshPrefix, /^Call spotultra_status first\. Registered SpotUltra CLI 0\.1\.3/u);
+      assert.ok(freshPrefix.includes('spotultra_instructions with topics ["local-cli"]'));
     } finally {
       await fresh.close();
     }

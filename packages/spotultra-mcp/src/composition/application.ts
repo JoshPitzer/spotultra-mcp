@@ -99,7 +99,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const registeredCli = registration.state === "registered" ? registration.cli : undefined;
   const lineEnd = configurationConfig.files.line_end;
   const instructions = registeredCli === undefined ? configuration.settings.instructions
-    : configuration.settings.instructions + lineEnd + lineEnd + cliNotice(registeredCli);
+    : cliNotice(registeredCli) + lineEnd + lineEnd + configuration.settings.instructions;
   const startedWith = await restartKey(configuration, await authentication.status().catch(() => ({})));
   const status = async (): Promise<JsonObject> => {
     const current = await reload();
