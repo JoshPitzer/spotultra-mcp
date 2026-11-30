@@ -49,12 +49,13 @@ export function renderPage(configuration: ApplicationConfiguration, topic?: stri
   return parts.join(blockBreak) + lineEnd;
 }
 
-export function renderPages(configuration: ApplicationConfiguration, topics: readonly string[]): string {
-  if (topics.length <= 1) return renderPage(configuration, topics[0]);
-  const unknown = topics.filter((topic) => !configuration.instructions.topics.some((page) => page.name === topic));
+export function renderPages(configuration: ApplicationConfiguration, topics: readonly string[], detail?: { readonly topic: string; readonly text: string }): string {
+  const render = (topic?: string): string => detail !== undefined && topic === detail.topic ? detail.text : renderPage(configuration, topic);
+  if (topics.length <= 1) return render(topics[0]);
+  const unknown = topics.filter((topic) => topic !== detail?.topic && !configuration.instructions.topics.some((page) => page.name === topic));
   const [first] = unknown;
   if (first !== undefined) throw unknownTopic(configuration, first, unknown);
-  return topics.map((topic) => renderPage(configuration, topic)).join(lineEnd);
+  return topics.map(render).join(lineEnd);
 }
 
 export function renderSequence(set: InstructionSet, values: Readonly<Record<string, string>>): string {

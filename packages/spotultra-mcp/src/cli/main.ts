@@ -10,6 +10,8 @@ import { loadSetupGuidance } from "../instructions/setup.js";
 import { programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
+import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";
+import { cliCatalogStatus } from "../data/cli-install.js";
 import { recordTenant } from "../data/tenant.js";
 import { privateJsonEncoding } from "../configuration/files.js";
 import { loadConfiguration, loadRuntimeSettings, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
@@ -63,6 +65,18 @@ try {
       const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });
       process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
       if (reply.error !== undefined || reply.state === corpusStates.not_installed || reply.state === corpusStates.not_managed) process.exitCode = 1;
+    } else if (arguments_.command === "cli_register") {
+      const cli = await registerCli(configuration, arguments_.cli_executable);
+      process.stdout.write(`${JSON.stringify({ state: "registered", ...cli }, null, indent)}${lineEnd}`);
+    } else if (arguments_.command === "cli_unregister") {
+      await unregisterCli(configuration);
+      process.stdout.write(`${JSON.stringify({ state: "unregistered" }, null, indent)}${lineEnd}`);
+    } else if (arguments_.command === "cli_status") {
+      const [registration, catalog] = await Promise.all([
+        cliRegistration(configuration),
+        dataLocationState(configuration).then((location) => cliCatalogStatus(configuration, location)),
+      ]);
+      process.stdout.write(`${JSON.stringify({ registration, catalog }, null, indent)}${lineEnd}`);
     } else if (arguments_.command === "serve") {
       const application = await createApplication(configuration, () => loadConfiguration(import.meta.url, arguments_.configuration));
       try {

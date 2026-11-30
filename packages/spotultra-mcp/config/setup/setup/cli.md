@@ -16,8 +16,8 @@ On a yes:
 
    If the file already exists, keep the rest of it and set only `mcp.data_root`.
 5. Run `<CLI folder>/.venv/bin/spotultra catalog init`. It writes the catalog's scaffolding inside the `catalog` folder.
-6. Call `spotultra_status`: `cli.installed` is now true. Tell the user where the CLI was installed and that its catalog is the `catalog` folder in `spotultra-data`.
+6. On the selected installation, register the exact local executable with `{program} cli register --cli-executable "<absolute path>"`, using the same MCP profile and state options. Use an executable inside the selected environment when pipx exposes several copies. `{program} cli status` reports the registration and catalog separately. Tell the user which CLI was registered and where its catalog is. A new MCP connection picks up CLI discovery at the setup handoff.
 
-**Adding it later, to an installation that already works.** Do the same steps, when the user asks for the CLI. The rest of setup is not repeated: the MCP stays operational throughout, and no restart of the MCP client is needed.
+**Adding it later, to an installation that already works.** Do the same steps, when the user asks for the CLI. The rest of setup is not repeated: the MCP stays operational throughout, and a fresh MCP-enabled session receives the registered CLI notice.
 
 Next: `setup/finish`.

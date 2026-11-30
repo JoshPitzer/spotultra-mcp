@@ -10,6 +10,7 @@ export interface Arguments {
   readonly section?: string;
   readonly consent: boolean;
   readonly update_corpus: boolean;
+  readonly cli_executable?: string;
 }
 
 function invalid(message: string, token = ""): never {
@@ -71,7 +72,8 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
   if (command !== "help" && (flags.has("consent") || strings.resource || strings.directory_lookup) && command !== "login") invalid(cli.messages.login_only);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
-  const { resource, directory_lookup, ...configuration } = strings;
+  if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage);
+  const { resource, directory_lookup, cli_executable, ...configuration } = strings;
   const selected = directory_lookup === undefined ? undefined : directory_lookup === lookup.none ? []
     : [...new Set(directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
   const section = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
@@ -81,6 +83,7 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
     consent: flags.has("consent"),
     update_corpus: flags.has("update_corpus"),
     ...(resource ? { resource } : {}),
+    ...(cli_executable === undefined ? {} : { cli_executable }),
     configuration: selected === undefined ? configuration : { ...configuration, directory_lookup: selected },
   };
 }

@@ -5,7 +5,6 @@ import type { ApplicationConfiguration, OnboardingStep } from "../configuration/
 import { dataLocationState, dataStatus, type DataLocationState } from "../data/status.js";
 import { corpusStatus, type CorpusInspector } from "../data/corpus.js";
 import { programFor } from "../instructions/pages.js";
-import { cliInstallStatus } from "../data/cli-install.js";
 import { dataConfig } from "../data/config.js";
 import { onboardingConfig } from "./config.js";
 
@@ -112,7 +111,6 @@ interface StatusReport {
   readonly data: JsonObject;
   readonly corpus: JsonObject;
   readonly directory_lookup: JsonObject;
-  readonly cli: JsonObject;
   readonly authentication: JsonObject;
 }
 
@@ -139,7 +137,6 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
     data: dataStatus(configuration, location),
     corpus: await corpusStatus(configuration, inspector, programFor(configuration)),
     directory_lookup: directoryLookup(configuration, signIn),
-    cli: await cliInstallStatus(configuration, location, programFor(configuration)),
     authentication: signIn,
   } satisfies StatusReport;
 }
@@ -189,7 +186,6 @@ interface OperationalStatus {
   readonly corpus_root: string | null;
   readonly corpus: JsonObject;
   readonly directory_lookup: JsonObject;
-  readonly cli: JsonObject;
   readonly program: string;
 }
 
@@ -218,7 +214,6 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     corpus_root: (report.install as unknown as { readonly corpus_root: string | null }).corpus_root,
     corpus: compactCorpus(report.corpus as JsonObject),
     directory_lookup: report.directory_lookup as JsonObject,
-    cli: report.cli as JsonObject,
     program: programFor(configuration),
   } satisfies OperationalStatus;
 }

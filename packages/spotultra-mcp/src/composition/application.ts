@@ -20,6 +20,7 @@ import { compositionConfig } from "./config.js";
 import { dataConfig } from "../data/config.js";
 import { configurationConfig } from "../configuration/config.js";
 import { endpointFolder } from "../data/endpoints.js";
+import { cliNotice, cliRegistration, type RegisteredCli } from "../data/cli-discovery.js";
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
@@ -29,6 +30,7 @@ export interface Application {
   readonly gateway: Gateway;
   readonly authentication: Authentication;
   readonly instructions: string;
+  readonly registeredCli?: RegisteredCli;
   readonly spool?: Spool;
   status(): Promise<JsonObject>;
   close(): Promise<void>;
@@ -93,7 +95,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
   const definitions: UpstreamDefinition[] = [...configuration.definitions];
   const notice = downloadsNotice(configuration, await dataLocationState(configuration));
-  const instructions = configuration.settings.instructions;
+  const registration = await cliRegistration(configuration);
+  const registeredCli = registration.state === "registered" ? registration.cli : undefined;
+  const lineEnd = configurationConfig.files.line_end;
+  const instructions = registeredCli === undefined ? configuration.settings.instructions
+    : configuration.settings.instructions + lineEnd + lineEnd + cliNotice(registeredCli);
   const startedWith = await restartKey(configuration, await authentication.status().catch(() => ({})));
   const status = async (): Promise<JsonObject> => {
     const current = await reload();
@@ -314,7 +320,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       closing ??= Promise.allSettled(directs.map((direct) => direct.close())).then(() => upstream.close());
       return closing;
     };
-    return { gateway, authentication, instructions, ...(spool === undefined ? {} : { spool }), status, close };
+    return { gateway, authentication, instructions, ...(registeredCli === undefined ? {} : { registeredCli }), ...(spool === undefined ? {} : { spool }), status, close };
   } catch (error) {
     await upstream.close();
     throw error;

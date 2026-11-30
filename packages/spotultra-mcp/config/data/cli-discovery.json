@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "package": "spotultra",
+  "command": "mcp-discovery",
+  "catalog_command": "catalog",
+  "descriptor_file": "mcp-discovery.json",
+  "descriptor_directory": "data",
+  "receipt_directory": "cli-discovery",
+  "receipt_suffix": ".json",
+  "scope_hash": "sha256",
+  "scope_encoding": "hex",
+  "max_bytes": 4096,
+  "max_summary_chars": 160,
+  "summary_pattern": "^[^\\p{C}\\r\\n]+$",
+  "pattern_flags": "u",
+  "version_pattern": "^[0-9][A-Za-z0-9.+!_-]{0,47}$",
+  "registration_timeout_ms": 10000,
+  "execute_mode_mask": 73,
+  "descriptor_encoding": "utf8",
+  "windows_platform": "win32",
+  "topic": "local-cli",
+  "notice": "Registered SpotUltra CLI {version} supports {capabilities}. For matching work, call spotultra_instructions with topics [\"local-cli\"] before selecting an authoring route.",
+  "details": "Run the registered SpotUltra CLI with the arguments below for matching work. Follow the CLI's workflow and use MCP for tenant operations as it directs. If the command fails, report the blocker before changing methods.\n\n{invocation}",
+  "errors": {
+    "launcher_invalid": { "code": "cli_discovery_launcher_invalid", "message": "Use the absolute path of the selected SpotUltra CLI executable." },
+    "discovery_failed": { "code": "cli_discovery_failed", "message": "The selected CLI executable did not return supported discovery information." },
+    "record_unavailable": { "code": "cli_discovery_record_unavailable", "message": "The selected CLI's interpreter or packaged capability descriptor is unavailable." },
+    "json_invalid": { "code": "cli_discovery_json_invalid", "message": "The CLI discovery file is unreadable or exceeds its size limit." }
+  }
+}

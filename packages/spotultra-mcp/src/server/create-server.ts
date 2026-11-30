@@ -3,6 +3,7 @@ import { contractsConfig, GatewayError, isObject, type Gateway, type GatewayRequ
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { renderPages } from "../instructions/pages.js";
 import { serverConfig } from "./config.js";
+import { cliDetails, cliDiscoveryTopic, type RegisteredCli } from "../data/cli-discovery.js";
 
 const { errors, format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
@@ -14,6 +15,7 @@ export interface CallServices {
 
 export interface ServerServices {
   readonly instructions?: string;
+  readonly registeredCli?: RegisteredCli;
   readonly status?: () => Promise<JsonObject>;
   readonly call?: CallServices;
 }
@@ -79,7 +81,10 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     try {
       const topic = request[pages.arguments.topic as "topic"];
       const topics = request[pages.arguments.topics as "topics"];
-      return { content: [{ type: format.content_type as "text", text: renderPages(configuration, [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])]) }] };
+      const selected = [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])];
+      const detail = services.registeredCli !== undefined && selected.includes(cliDiscoveryTopic)
+        ? { topic: cliDiscoveryTopic, text: cliDetails(services.registeredCli) } : undefined;
+      return { content: [{ type: format.content_type as "text", text: renderPages(configuration, selected, detail) }] };
     } catch (error) {
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }

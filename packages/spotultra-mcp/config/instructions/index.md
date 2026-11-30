@@ -10,7 +10,7 @@ Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Mic
 
 ## How to use this guidance
 
-- Topic names are only the tool's allowed values for `topic`; a product, operation, workspace or item name is never a topic.
+- Use exact topic names from SpotUltra's instructions. A product, operation, workspace or item name is never a topic.
 - Load only what the request needs, all at once when you can, and keep it for the session.
 - A page ends with its next topics, the related topics worth loading with it, and the way back up. The deepest pages cover one server or one part of a guide.
 

@@ -43,19 +43,22 @@ test("a tenant given only for one run is not recorded in the tenant file", { ski
   assert.equal(await exists(join(where.data, settings.data.tenant_file)), false);
 });
 
-test("status reports the CLI as optional and not installed until the catalog holds its scaffold file, and never as something to do", { skip }, async (t) => {
+test("CLI catalog diagnostics are explicit and catalog scaffolding does not establish registration", { skip }, async (t) => {
   const repo = await corpusRepository(t);
   const where = await place(t);
   const env = cliEnvironment({ shippedTo: repo });
   await run(["setup", "--data-home", where.parent, ...where.flags], env, where.directory);
-  const before = await run(["status", ...where.flags], env, where.directory);
-  assert.equal(before.cli.installed, false);
-  assert.match(before.cli.message, /onboarding setup\/cli/u);
-  assert.ok(!before.onboarding.pending.includes("cli"));
+  const base = await run(["status", ...where.flags], env, where.directory);
+  assert.equal("cli" in base, false);
+  assert.ok(!base.onboarding.pending.includes("cli"));
+  const before = await run(["cli", "status", ...where.flags], env, where.directory);
+  assert.equal(before.catalog.ready, false);
+  assert.equal(before.registration.state, "unregistered");
   await writeFile(join(where.data, settings.data.catalog_directory, settings.cli_install.scaffold_file), "{}");
-  const after = await run(["status", ...where.flags], env, where.directory);
-  assert.equal(after.cli.installed, true);
-  assert.match(after.cli.message, new RegExp(settings.data.catalog_directory, "u"));
+  const after = await run(["cli", "status", ...where.flags], env, where.directory);
+  assert.equal(after.catalog.ready, true);
+  assert.equal(after.registration.state, "unregistered");
+  assert.equal(after.catalog.path, join(where.data, settings.data.catalog_directory));
 });
 
 test("the setup/cli section prints alone, ends with setup/finish, and the parts that led to setup/finish lead to it", async (t) => {

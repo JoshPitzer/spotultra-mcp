@@ -23,7 +23,12 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
   const settings = configuration.settings;
   const spool = application.spool;
   if (spool !== undefined) void sweepSpool(spool.folder).catch(() => undefined);
-  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(spool) }), {
+  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, {
+    instructions: application.instructions,
+    status: application.status,
+    ...(application.registeredCli === undefined ? {} : { registeredCli: application.registeredCli }),
+    ...callServices(spool),
+  }), {
     transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,
     onerror: () => process.stderr.write(`${JSON.stringify(errorResult(undefined))}${serverConfig.format.line_end}`),
