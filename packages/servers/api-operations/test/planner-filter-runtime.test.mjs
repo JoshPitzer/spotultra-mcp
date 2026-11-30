@@ -139,3 +139,33 @@ for (const write of [false, true]) {
     assert.deepEqual((write ? complete.confirmation.set.targets : complete.result.records).map((entry) => entry.id), [records[0].id]);
   });
 }
+
+for (const write of [false, true]) for (const reverse of [false, true]) {
+  test(`QA R2 child branch evidence remains separate in normal handlers write=${write} reverse=${reverse}`, async (t) => {
+    const api = await corpusRuntime(t, (address, init) => {
+      assert.equal(init.method, "GET");
+      const url = new URL(address);
+      if (url.pathname === "/v1.0/myorg/groups") return json({ value: [{ id: groupId, name: "ABC" }] });
+      if (url.pathname.endsWith("/datasets")) return json({ value: [records[0]] });
+      assert.ok(url.pathname.endsWith("/refreshes"));
+      return json({ value: [{ status: "Failed", startTime: "2026-11-29T00:00:00Z" }, { status: "Completed", startTime: "2026-11-01T00:00:00Z" }] });
+    });
+    const statuses = reverse ? ["Completed", "Failed"] : ["Failed", "Completed"];
+    const choose = { from: "person", said, set: { where: { $or: statuses.map((status) => ({ "power-bi/183": { count_where: { where: { status, startTime: { after: "2026-11-23" } }, count: { equal: 1 } } } })) } } };
+    const goal = { operations: [write ? "power-bi/184" : "power-bi/160"], need: { said } };
+    const answers = { ...group, [write ? "g1/path_parameters:datasetId" : "g1/list"]: choose };
+    const plan = await operationHandlers.operation_plan(api, { goal, answers });
+    const view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+    const selected = write ? view.confirmation.set.targets : view.result.records;
+    assert.deepEqual(selected.map((record) => record.id), [records[0].id]);
+    const evidence = (write ? view.confirmation.set.targets : view.steps.find((step) => step.step === "g1").selection_evidence)[0].matched_in;
+    assert.equal(evidence.length, 2);
+    assert.equal(new Set(evidence.map((entry) => entry.condition_ref)).size, 2);
+    evidence.forEach((entry, index) => {
+      assert.ok(entry.condition_ref.includes(`/$or${index}/where:power-bi/183`));
+      assert.equal(entry.outcome, statuses[index] === "Failed" ? "match" : "no_match");
+      assert.equal(entry.count, statuses[index] === "Failed" ? 1 : 0);
+    });
+    assert.equal(evidence.find((entry) => entry.outcome === "match").records[0].status, "Failed");
+  });
+}

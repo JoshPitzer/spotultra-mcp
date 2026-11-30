@@ -106,6 +106,7 @@ export interface Selection {
 }
 
 export interface MatchedChild {
+  readonly condition_ref: string;
   readonly says?: string;
   readonly lower_bound?: number;
   readonly upper_bound?: number | null;

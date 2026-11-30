@@ -431,3 +431,61 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false);
   });
 }
+
+for (const reverse of [false, true]) {
+  test(`QA R2 repeated relationship evidence remains distinct and idempotent across resume reverse=${reverse}`, async (t) => {
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { createRunDisk } = await import("../dist/src/runs/index.js");
+    const root = await mkdtemp(join(tmpdir(), "planner-branch-evidence-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const corpus = childCorpus();
+    const count = (status, distinct = false) => ({ "power-bi/183": { count_where: { where: { status }, count: { equal: 1 }, ...(distinct ? { distinct_by: "itemId" } : {}) } } });
+    const branches = [count("Failed"), count("Completed"), count("Failed", true), { "power-bi/183": { latest_where: { where: { status: "Failed" } } } }];
+    if (reverse) branches.reverse();
+    const request = await planned({ $or: branches }, corpus);
+    let interrupted = false;
+    const invoker = fakeInvoker(connectionHandlers({ "fabric/70": () => completed({ value: parents }), "power-bi/183": (values) => {
+      if (values["path:datasetId"] === "1" && !interrupted) {
+        interrupted = true;
+        return { status: "refused", sent: false, error: { code: "delegated_identity_unavailable" } };
+      }
+      return completed({ value: [{ status: values["path:datasetId"] === "0" ? "Failed" : "Completed", itemId: "A", startTime: "2026-11-29T00:00:00Z" }] });
+    } }));
+    const disk = createRunDisk(root);
+    const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk }));
+    t.after(() => runner.close());
+    const signal = new AbortController().signal;
+    const paused = await runner.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, signal);
+    assert.equal(paused.status, "paused", JSON.stringify(paused));
+    const resumed = await runner.handle({ run_id: paused.run_id, continue: true }, context, signal);
+    const expectedRefs = request.plan.inputs.find((input) => input.ref === request.ref).binding.where[0].branches.map((branch) => branch[0].ref);
+    const verify = (view) => {
+      assert.equal(view.status, "needs_confirmation", JSON.stringify(view));
+      assert.deepEqual(view.confirmation.set.targets.map((target) => target.id), ["0", "1"]);
+      for (const target of view.confirmation.set.targets) {
+        assert.equal(target.matched_in.length, 4);
+        assert.deepEqual(target.matched_in.map((entry) => entry.condition_ref), expectedRefs);
+        assert.equal(new Set(target.matched_in.map((entry) => entry.condition_ref)).size, 4);
+        assert.ok(target.matched_in.some((entry) => entry.distinct_count !== undefined));
+        assert.ok(target.matched_in.some((entry) => entry.ordering !== undefined));
+        const expectedStatus = target.id === "0" ? "Failed" : "Completed";
+        assert.ok(target.matched_in.some((entry) => entry.outcome === "match" && entry.records[0].status === expectedStatus));
+      }
+    };
+    verify(resumed);
+    verify(await runner.handle({ run_id: paused.run_id, status: true }, context, signal));
+    runner.close();
+    await runner.idle();
+    await disk.releaseAll();
+    const nextDisk = createRunDisk(root);
+    const next = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), disk: nextDisk }));
+    t.after(async () => { next.close(); await next.idle(); await nextDisk.releaseAll(); });
+    let reloaded = await next.handle({ run_id: paused.run_id, status: true }, context, signal);
+    if (reloaded.status === "running") { await next.idle(); reloaded = await next.handle({ run_id: paused.run_id, status: true }, context, signal); }
+    verify(reloaded);
+    assert.deepEqual(reloaded.confirmation.set.targets.map((target) => target.matched_in), resumed.confirmation.set.targets.map((target) => target.matched_in));
+    assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false);
+  });
+}

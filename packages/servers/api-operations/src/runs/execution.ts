@@ -1399,7 +1399,7 @@ export class Execution {
       const meeting = evaluated.meeting;
       if (record !== null && typeof record === "object") {
         const members = [...new Set([...list[KEYS.show], ...evidenceMembers(child.where), ...(child.distinct_by === undefined ? [] : [child.distinct_by]), ...(child.latest === undefined ? [] : [child.latest.member])])];
-        this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.list !== step.name), { list: step.name, count: evaluated.matching, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => {
+        this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.condition_ref !== condition.ref), { condition_ref: condition.ref, list: step.name, count: evaluated.matching, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => {
           const fallback = fallbackEvidence(candidate, list[KEYS.records], child.where);
           return { ...recordShow(candidate, list[KEYS.records], members), ...(fallback.length ? { coalesce: fallback } : {}) } as JsonObject;
         }),
