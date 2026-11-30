@@ -237,7 +237,7 @@
   ],
   "undecided": [
     " ",
-    " records found only through the in-kind list were left out, because a stated condition uses a member that list does not supply."
+    " records have conditions that remain undetermined and were left out."
   ],
   "unknown_status": "unknown",
   "list_separator": ", ",
@@ -265,7 +265,12 @@
     ". Why: ",
     " Nothing was sent."
   ],
-  "joint_collection_limit": ["Input ", " accepts up to ", " entries per request. The selection contains ", ". Splitting the request would change which resources the result covers."],
+  "joint_collection_limit": [
+    "Input ",
+    " accepts up to ",
+    " entries per request. The selection contains ",
+    ". Splitting the request would change which resources the result covers."
+  ],
   "element_limit": [
     "The operation accepts at most ",
     " elements per request across ",
@@ -286,7 +291,10 @@
     " choices are available. Showing ",
     " here. You can choose any of them by name or ID, or ask to see all choices."
   ],
-  "suggest_record": [" Did you mean ", "?"],
+  "suggest_record": [
+    " Did you mean ",
+    "?"
+  ],
   "all_listed": " Every record of the list is offered as a candidate; the person must choose one.",
   "candidates_all": "all_records",
   "candidates_matching": "matching_records",
@@ -407,15 +415,42 @@
     " that the signed-in account can access were read."
   ],
   "read_wording": [
-    { "of_a_write": ", so nothing was concluded from it and nothing was sent.", "of_a_read": ", so nothing was concluded from it." },
-    { "of_a_write": ", so nothing was concluded and nothing was sent.", "of_a_read": ", so nothing was concluded." },
-    { "of_a_write": " Nothing was selected and nothing was sent.", "of_a_read": " Nothing was selected." },
-    { "of_a_write": ", so nothing was sent for it.", "of_a_read": "." },
-    { "of_a_write": ", so nothing was sent.", "of_a_read": "." },
-    { "of_a_write": " Nothing was sent;", "of_a_read": " Nothing was returned;" },
-    { "of_a_write": " Nothing was sent.", "of_a_read": "" },
-    { "of_a_write": "Not sent, because", "of_a_read": "Not read, because" },
-    { "of_a_write": "Not sent:", "of_a_read": "Not read:" }
+    {
+      "of_a_write": ", so nothing was concluded from it and nothing was sent.",
+      "of_a_read": ", so nothing was concluded from it."
+    },
+    {
+      "of_a_write": ", so nothing was concluded and nothing was sent.",
+      "of_a_read": ", so nothing was concluded."
+    },
+    {
+      "of_a_write": " Nothing was selected and nothing was sent.",
+      "of_a_read": " Nothing was selected."
+    },
+    {
+      "of_a_write": ", so nothing was sent for it.",
+      "of_a_read": "."
+    },
+    {
+      "of_a_write": ", so nothing was sent.",
+      "of_a_read": "."
+    },
+    {
+      "of_a_write": " Nothing was sent;",
+      "of_a_read": " Nothing was returned;"
+    },
+    {
+      "of_a_write": " Nothing was sent.",
+      "of_a_read": ""
+    },
+    {
+      "of_a_write": "Not sent, because",
+      "of_a_read": "Not read, because"
+    },
+    {
+      "of_a_write": "Not sent:",
+      "of_a_read": "Not read:"
+    }
   ],
   "unnamed_names": [
     "",
@@ -531,6 +566,75 @@
       " ",
       " of the ",
       " selected records have no value for it."
+    ],
+    "present": [
+      "",
+      " is present."
+    ],
+    "equal": [
+      "",
+      " equals ",
+      "."
+    ],
+    "less_equal": [
+      "",
+      " is at most ",
+      "."
+    ],
+    "greater_equal": [
+      "",
+      " is at least ",
+      "."
+    ],
+    "field": [
+      "",
+      " compared with this record: ",
+      "."
+    ],
+    "group": [
+      "(",
+      ")"
+    ],
+    "all_join": " AND ",
+    "any_join": " OR ",
+    "coalesce": [
+      "First present value in order ",
+      "; ",
+      "."
+    ],
+    "count_where": [
+      "Count in ",
+      " matching (",
+      ") in the declared population: ",
+      "."
+    ],
+    "distinct_where": [
+      "; distinct by ",
+      "."
+    ],
+    "latest_where": [
+      "Newest child in ",
+      " ordered by ",
+      " (",
+      "); test (",
+      ")."
+    ],
+    "fallback_evidence": [
+      "First present field: ",
+      " = ",
+      ""
+    ],
+    "lower_bound": [
+      "at least ",
+      " observed"
+    ],
+    "exact_count": [
+      "",
+      " observed"
+    ],
+    "units": [
+      " Units: ",
+      "."
     ]
   },
   "match_pair": [
@@ -703,7 +807,7 @@
   "file_review_rest": "Read all reviewed requests with read {\"confirmation\": true} and follow next_offset to finish reviewing this stage before confirming.",
   "writes_rest": "Only the first requests are shown here; requests gives their number. Page through all of them with read {\"confirmation\": true}; set.targets names every record up to its own limit.",
   "parents_say": "Each entry holds record, as the list returned it, and parent, the name and ID of the record of the outer list under which it was read.",
-  "message_cut": " …",
+  "message_cut": " \u2026",
   "compared_as": {
     "date": "dates",
     "number": "numbers"

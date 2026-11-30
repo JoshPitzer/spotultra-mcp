@@ -4,7 +4,7 @@ import { formInvalid } from "./request.js";
 import type { ConditionTest, SetCondition } from "./types.js";
 import { normalized } from "./words.js";
 
-type Primitive = "less" | "greater" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains" | "some" | "none";
+type Primitive = "less" | "greater" | "equal" | "less_equal" | "greater_equal" | "present" | "absent" | "one_of" | "none_of" | "starts" | "ends" | "contains" | "some" | "none";
 type FragmentCheck = (value: string, fragment: string) => boolean;
 
 const listPrimitives: readonly Primitive[] = ["one_of", "none_of"];
@@ -62,7 +62,7 @@ export function fragmentOperatorsFor(compare: CompareMode): readonly string[] {
 
 function isAbsent(word: string): boolean {
   const absent: Primitive = "absent";
-  return operators[word]?.primitive === absent;
+  return operators[word]?.primitive === absent || operators[word]?.primitive === "present";
 }
 
 export function takesOperators(compare: CompareMode): boolean {
@@ -74,7 +74,7 @@ export function absentWord(compare: CompareMode): string | undefined {
 }
 
 export function parseAbsent(given: JsonValue, ref: string, compare: CompareMode): Pick<SetCondition, "tests"> | undefined {
-  const word = absentWord(compare);
+  const word = operatorsFor(compare).find((word) => isAbsent(word) && isObject(given) && Object.hasOwn(given, word));
   if (word === undefined || !isObject(given) || !Object.hasOwn(given, word)) return undefined;
   if (Object.keys(given).length !== 1 || (given as Readonly<Record<string, JsonValue>>)[word] !== true) formInvalid(ref, reasons.where_absent);
   return { tests: [{ operator: word, operand: true }] };
@@ -91,7 +91,7 @@ export function fragmentSays(condition: Pick<SetCondition, "tests">): string | u
 }
 
 export interface TestReading {
-  readonly kind: "less" | "greater" | "absent";
+  readonly kind: "less" | "greater" | "absent" | "present" | "equal" | "less_equal" | "greater_equal" | "field";
   readonly operand: JsonValue;
   readonly at?: string;
   readonly whole_day: boolean;
@@ -100,7 +100,9 @@ export interface TestReading {
 export function testReadings(condition: Pick<SetCondition, "compare" | "tests">): readonly TestReading[] {
   return (condition.tests ?? []).flatMap((test): TestReading[] => {
     const primitive = operators[test.operator]?.primitive as Primitive | undefined;
-    if (primitive === "absent") return [{ kind: "absent", operand: test.operand, whole_day: false }];
+    if (primitive === "absent" || primitive === "present") return [{ kind: primitive, operand: test.operand, whole_day: false }];
+    if (isObject(test.operand)) return [{ kind: "field", operand: { [test.operator]: test.operand }, whole_day: false }];
+    if (primitive === "equal" || primitive === "less_equal" || primitive === "greater_equal") return [{ kind: primitive, operand: test.operand, whole_day: false }];
     if (primitive !== "less" && primitive !== "greater") return [];
     const bound = boundOf(condition.compare, test.operand);
     if (bound === undefined) return [];
@@ -132,7 +134,8 @@ function boundOf(compare: CompareMode, operand: JsonValue): Bound | undefined {
 function reading(compare: CompareMode, value: unknown): number | undefined {
   if (compare === compareModes.date) return typeof value === "string" ? instant(value.trim()) : undefined;
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  return typeof value === "string" && numberText.test(value.trim()) ? Number(value.trim()) : undefined;
+  const parsed = typeof value === "string" && numberText.test(value.trim()) ? Number(value.trim()) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function listed(words: readonly string[]): string {
@@ -194,14 +197,15 @@ export function parseTests(given: JsonValue, ref: string, compare: CompareMode):
   if (unknown.length) formInvalid(ref, reasons.where_operator + listed(allowed));
   if (stated.length === 0) form();
   const primitives = stated.map(([word]) => operators[word]!);
-  const absent = primitives.some((operator) => operator.primitive === "absent");
+  const absent = primitives.some((operator) => operator.primitive === "absent" || operator.primitive === "present");
   if (modifier !== undefined && (modifier[1] !== true || absent)) form();
   if (absent && (stated.length !== 1 || stated[0]![1] !== true)) form();
   if (new Set(primitives.map((operator) => operator.bound)).size !== stated.length) form();
   const tests: ConditionTest[] = stated.map(([operator, operand]) => {
-    if (!absent && boundOf(compare, operand) === undefined) formInvalid(ref, reasons.where_bound);
+    if (!absent && fieldOperand(operand) === undefined && boundOf(compare, operand) === undefined) formInvalid(ref, reasons.where_bound);
     return { operator, operand };
   });
+  validateInterval(compare, tests, ref);
   return { tests, ...(modifier === undefined ? {} : { or_absent: true }) };
 }
 
@@ -209,6 +213,9 @@ function check(compare: CompareMode, test: ConditionTest): (value: number) => bo
   const primitive = operators[test.operator]?.primitive as Primitive | undefined;
   const bound = boundOf(compare, test.operand);
   if (bound === undefined) return () => false;
+  if (primitive === "equal") return (value) => value === bound.from;
+  if (primitive === "less_equal") return (value) => value <= bound.from;
+  if (primitive === "greater_equal") return (value) => value >= bound.until;
   if (primitive === "less") return (value) => value < bound.from;
   if (primitive === "greater") return bound.until > bound.from ? (value) => value >= bound.until : (value) => value > bound.until;
   return () => false;
@@ -246,11 +253,67 @@ export function absentOnly(condition: Pick<SetCondition, "tests">): boolean {
 export function testsMet(condition: SetCondition): (value: unknown) => boolean {
   const tests = condition.tests ?? [];
   if (tests.some((test) => fragmentCheck(test.operator) !== undefined)) return fragmentsMet(tests);
+  const present = tests.some((test) => operators[test.operator]?.primitive === "present");
   const absent = condition.or_absent === true || tests.some((test) => operators[test.operator]?.primitive === "absent");
   const checks = tests.map((test) => check(condition.compare, test));
   return (value) => {
-    if (value === undefined || value === null || value === where.empty_text && !ordered.includes(condition.compare)) return absent;
+    if (absentValue(condition.compare, value)) return absent;
+    if (present) return true;
     const read = reading(condition.compare, value);
     return read !== undefined && checks.every((met) => met(read));
   };
+}
+
+export function fieldOperand(operand: JsonValue): string | undefined {
+  return isObject(operand) && Object.keys(operand).length === 1 && typeof operand.field === "string" ? operand.field : undefined;
+}
+
+function validateInterval(compare: CompareMode, tests: readonly ConditionTest[], ref: string): void {
+  if (tests.some((test) => operators[test.operator]?.primitive === "equal") && tests.length !== 1) formInvalid(ref, reasons.where_interval);
+  const bounds = tests.filter((test) => boundOf(compare, test.operand) !== undefined);
+  const lower = bounds.find((test) => operators[test.operator]?.bound === where.syntax.lower);
+  const upper = bounds.find((test) => operators[test.operator]?.bound === where.syntax.upper);
+  if (lower === undefined || upper === undefined) return;
+  const left = boundOf(compare, lower.operand)!;
+  const right = boundOf(compare, upper.operand)!;
+  const minimum = left.until;
+  const maximum = right.from;
+  const inclusive = operators[lower.operator]?.primitive === "greater_equal" && operators[upper.operator]?.primitive === "less_equal";
+  if (minimum > maximum || minimum === maximum && !inclusive) formInvalid(ref, reasons.where_interval);
+}
+
+export function countRange(condition: SetCondition, minimum: number, maximum: number): boolean | undefined {
+  const tests = condition.tests ?? [];
+  let lower = 0;
+  let upper = Number.POSITIVE_INFINITY;
+  for (const test of tests) {
+    const operand = test.operand as number;
+    const primitive = operators[test.operator]?.primitive;
+    if (primitive === "equal") { lower = Math.max(lower, operand); upper = Math.min(upper, operand); }
+    if (primitive === "greater") lower = Math.max(lower, operand + 1);
+    if (primitive === "greater_equal") lower = Math.max(lower, operand);
+    if (primitive === "less") upper = Math.min(upper, operand - 1);
+    if (primitive === "less_equal") upper = Math.min(upper, operand);
+  }
+  if (maximum < lower || minimum > upper) return false;
+  if (minimum >= lower && maximum <= upper) return true;
+  return undefined;
+}
+
+export function conditionLeaves(conditions: readonly SetCondition[]): SetCondition[] {
+  return conditions.flatMap((condition) => condition.branches !== undefined ? condition.branches.flatMap(conditionLeaves) : condition.group !== undefined ? conditionLeaves(condition.group.of) : [condition]);
+}
+
+export const orderedReading = reading;
+
+export function conditionMembers(condition: SetCondition): string[] {
+  return [...new Set([...(condition.coalesce ?? [condition.member]), ...(condition.tests ?? []).flatMap((test) => fieldOperand(test.operand) ?? [])])];
+}
+
+export function absentValue(compare: CompareMode, value: unknown): boolean {
+  return value === undefined || value === null || value === where.empty_text && !ordered.includes(compare);
+}
+
+export function expressionBranches(conditions: readonly SetCondition[]): number {
+  return conditions.reduce((count, condition) => count * (condition.branches === undefined ? 1 : condition.branches.reduce((sum, branch) => sum + expressionBranches(branch), 0)), 1);
 }

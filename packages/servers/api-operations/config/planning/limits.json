@@ -6,5 +6,6 @@
   },
   "max_answers": 256,
   "max_said_bytes": 4096,
-  "max_depth": 8
+  "max_depth": 8,
+  "max_condition_branches": 256
 }

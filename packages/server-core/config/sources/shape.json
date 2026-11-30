@@ -129,6 +129,10 @@
     "unbound_why": [
       "producer-path-differs",
       "not-in-path"
+    ],
+    "tie_direction": [
+      "ascending",
+      "descending"
     ]
   },
   "shapes": {
@@ -567,6 +571,10 @@
         "operation": "pattern:operation_ref",
         "records": "pattern:response_address",
         "context": "list:object:child_context"
+      },
+      "optional": {
+        "ordering": "object:child_ordering",
+        "coverage": "object:child_coverage"
       }
     },
     "child_context": {
@@ -627,7 +635,8 @@
       },
       "optional": {
         "basis": "text",
-        "reason": "text"
+        "reason": "text",
+        "comparison": "object:comparison_semantics"
       }
     },
     "gap_resource": {
@@ -918,6 +927,35 @@
       "required": {
         "operation": "pattern:operation_ref",
         "is": "text"
+      }
+    },
+    "child_ordering": {
+      "required": {
+        "member": "pattern:response_address",
+        "basis": "text"
+      },
+      "optional": {
+        "newest_first": "boolean",
+        "tie_breaker": "pattern:response_address",
+        "tie_direction": "vocabulary:tie_direction",
+        "includes_newest": "boolean"
+      }
+    },
+    "child_coverage": {
+      "required": {
+        "complete": "boolean",
+        "basis": "text"
+      },
+      "optional": {
+        "retained_from": "pattern:response_address"
+      }
+    },
+    "comparison_semantics": {
+      "required": {
+        "quantity": "text",
+        "unit": "text",
+        "semantics": "text",
+        "precision": "text"
       }
     }
   }

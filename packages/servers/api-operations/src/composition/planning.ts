@@ -1,3 +1,4 @@
+import { listSchema } from "../planning/schema.js";
 import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
@@ -271,7 +272,10 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
         ...(entry.retired === undefined ? {} : { retired: entry.retired.message }),
       };
     },
-    valueSource: (id: string) => layer.operation(id),
+    valueSource: (id: string) => {
+      const loaded = layer.operation(id);
+      return !isLoaded(loaded) ? loaded : { ...loaded, document: { ...loaded.document, ...(loaded.document.lists === undefined ? {} : { lists: loaded.document.lists.map((list) => listSchema(id, list)) }) } };
+    },
     enumValues(ref: number) {
       if (!enums.has(ref)) enums.set(ref, readEnum(ref));
       return enums.get(ref)!;

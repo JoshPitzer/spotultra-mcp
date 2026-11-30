@@ -1,0 +1,78 @@
+{
+  "relationships": {
+    "power-bi/110": {
+      "ordering": {
+        "member": "response:value[].startTime",
+        "basis": "https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/get-refresh-history; recency is refresh start time in UTC; the response contains the last available refresh entries.",
+        "includes_newest": true
+      },
+      "coverage": {
+        "complete": false,
+        "basis": "Refresh history is retained and capped; reading all returned entries does not establish a requested historical window.",
+        "retained_from": "response:value[].startTime"
+      }
+    },
+    "power-bi/183": {
+      "ordering": {
+        "member": "response:value[].startTime",
+        "basis": "https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/get-refresh-history-in-group; recency is refresh start time in UTC; the response contains the last available refresh entries.",
+        "includes_newest": true
+      },
+      "coverage": {
+        "complete": false,
+        "basis": "Refresh history returns only the last available entries; OneDrive history is excluded.",
+        "retained_from": "response:value[].startTime"
+      }
+    },
+    "fabric/367": {
+      "ordering": {
+        "member": "response:value[].startTimeUtc",
+        "basis": "https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/list-item-job-instances; recency is documented job start time in UTC, compared after completing pagination."
+      }
+    }
+  },
+  "comparisons": {
+    "power-bi/110": {
+      "response:value[].startTime": {
+        "quantity": "time",
+        "unit": "UTC instant",
+        "semantics": "timestamp",
+        "precision": "instant"
+      },
+      "response:value[].endTime": {
+        "quantity": "time",
+        "unit": "UTC instant",
+        "semantics": "timestamp",
+        "precision": "instant"
+      }
+    },
+    "power-bi/183": {
+      "response:value[].startTime": {
+        "quantity": "time",
+        "unit": "UTC instant",
+        "semantics": "timestamp",
+        "precision": "instant"
+      },
+      "response:value[].endTime": {
+        "quantity": "time",
+        "unit": "UTC instant",
+        "semantics": "timestamp",
+        "precision": "instant"
+      }
+    },
+    "fabric/367": {
+      "response:value[].startTimeUtc": {
+        "quantity": "time",
+        "unit": "UTC instant",
+        "semantics": "timestamp",
+        "precision": "instant"
+      },
+      "response:value[].endTimeUtc": {
+        "quantity": "time",
+        "unit": "UTC instant",
+        "semantics": "timestamp",
+        "precision": "instant"
+      }
+    }
+  }
+}

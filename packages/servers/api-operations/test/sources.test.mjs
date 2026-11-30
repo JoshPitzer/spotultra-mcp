@@ -146,3 +146,15 @@ test("a child-list condition loads, and one without its child list or with a val
   assert.deepEqual(second.failures.map((failure) => failure.id), ["power-bi/160"]);
   assert.equal(second.operation("power-bi/183").document.spotultra_id, "183");
 });
+
+test("comparison, ordering and coverage metadata load through the maintained source shape", async () => {
+  const parent = structuredClone(documentOf("power-bi/160"));
+  const relationship = parent.lists[0].conditions.find((condition) => condition.child?.operation === "power-bi/183").child;
+  relationship.ordering = { member: "response:value[].startTime", basis: "fixture source contract", newest_first: true, tie_breaker: "response:value[].requestId", tie_direction: "descending" };
+  relationship.coverage = { complete: false, basis: "retained history", retained_from: "response:value[].startTime" };
+  const history = structuredClone(documentOf("power-bi/183"));
+  history.lists[0].conditions.find((condition) => condition.member.endsWith(".startTime")).comparison = { quantity: "time", unit: "UTC instant", semantics: "timestamp", precision: "instant" };
+  const layer = await loadValueSources(reader({ documents: { "power-bi/160": parent, "power-bi/183": history } }), operations);
+  assert.equal(layer.status, "available", JSON.stringify(layer.failures));
+  assert.deepEqual(layer.operation("power-bi/160").document.lists[0].conditions[2].child.ordering, relationship.ordering);
+});

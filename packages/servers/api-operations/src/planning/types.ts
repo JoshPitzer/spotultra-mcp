@@ -49,12 +49,16 @@ export interface ConditionTest {
 }
 
 export interface SetCondition {
+  readonly comparison?: import("@spotultra/server-core").ComparisonSemantics;
   readonly member: string;
   readonly compare: CompareMode;
   readonly applied: "filter" | "after-reading";
   readonly filter?: { readonly input: string; readonly with?: readonly { readonly input: string; readonly value: JsonValue }[] };
   readonly value?: JsonValue;
   readonly mapped_from?: JsonValue;
+  readonly group?: { readonly operator: "all_of" | "$or"; readonly of: readonly SetCondition[] };
+  readonly branches?: readonly (readonly SetCondition[])[];
+  readonly coalesce?: readonly string[];
   readonly tests?: readonly ConditionTest[];
   readonly or_absent?: true;
   readonly alternatives?: ConditionAlternatives;
@@ -72,6 +76,12 @@ export interface ConditionAlternatives {
 }
 
 export interface ChildCondition {
+  readonly count?: SetCondition;
+  readonly distinct_by?: string;
+  readonly distinct_compare?: CompareMode;
+  readonly latest_tie_compare?: CompareMode;
+  readonly latest?: import("@spotultra/server-core").ChildOrdering;
+  readonly coverage?: import("@spotultra/server-core").ChildCoverage;
   readonly none?: true;
   readonly step: string;
   readonly operation: string;

@@ -106,6 +106,13 @@ export interface Selection {
 }
 
 export interface MatchedChild {
+  readonly says?: string;
+  readonly lower_bound?: number;
+  readonly upper_bound?: number | null;
+  readonly distinct_count?: number;
+  readonly missing_values?: number;
+  readonly ordering?: JsonObject;
+  readonly outcome?: "match" | "no_match" | "undetermined";
   readonly list: string;
   readonly count: number;
   readonly records: readonly JsonObject[];
@@ -276,6 +283,7 @@ export interface NestedSelectionProgress {
 }
 
 export interface ChildMatchProgress {
+  readonly undecided: unknown[];
   cursor: number;
   readonly kept: unknown[];
   readonly seen: unknown[];

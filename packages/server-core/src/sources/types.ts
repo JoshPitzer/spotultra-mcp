@@ -226,13 +226,38 @@ export interface ConditionFilter {
   readonly with?: readonly { readonly input: string; readonly value: JsonValue }[];
 }
 
+export interface ComparisonSemantics {
+  readonly quantity: string;
+  readonly unit: string;
+  readonly semantics: string;
+  readonly precision: string;
+}
+
+export interface ChildOrdering {
+  readonly member: string;
+  readonly basis: string;
+  readonly newest_first?: boolean;
+  readonly includes_newest?: boolean;
+  readonly tie_breaker?: string;
+  readonly tie_direction?: "ascending" | "descending";
+}
+
+export interface ChildCoverage {
+  readonly retained_from?: string;
+  readonly complete: boolean;
+  readonly basis: string;
+}
+
 export interface ChildList {
+  readonly ordering?: ChildOrdering;
+  readonly coverage?: ChildCoverage;
   readonly operation: string;
   readonly records: string;
   readonly context: readonly ContextBinding[];
 }
 
 export interface ListCondition {
+  readonly comparison?: ComparisonSemantics;
   readonly member: string;
   readonly compare: CompareMode;
   readonly applied: AppliedMode;

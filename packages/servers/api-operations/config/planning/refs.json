@@ -2,7 +2,10 @@
   "separator": "/",
   "goal_prefix": "g",
   "choice_marker": "choice:",
-  "relationship_fields": ["parent", "child"],
+  "relationship_fields": [
+    "parent",
+    "child"
+  ],
   "relationship_marker": "relationship",
   "all_combinations": "all_combinations",
   "where_marker": "where:",
@@ -21,7 +24,8 @@
     "several_values": "several_values",
     "fragment": "fragment",
     "bounds": "bounds",
-    "child_list": "child_list"
+    "child_list": "child_list",
+    "expressions": "expressions"
   },
   "element_forms": {
     "match": "match",

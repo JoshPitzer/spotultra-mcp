@@ -24,9 +24,9 @@ function input(result, ref) {
   return result.inputs.find((entry) => entry.ref === ref);
 }
 
-const several = ["any_of", "none_of"];
+const several = ["any_of", "none_of", "absent", "present"];
 const fragments = ["starts_with", "ends_with", "contains"];
-const text = [...several, ...fragments];
+const text = ["any_of", "none_of", ...fragments, "absent", "present"];
 
 const moveAnswers = {
   "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } },
@@ -261,8 +261,8 @@ test("a set question offers members three and more levels deep by their short me
   const result = await plan(goal(["fabric/77"], kellySaid));
   const offered = setOf(result, "g1/path_parameters:workspaceRoleAssignmentId").conditions;
   assert.deepEqual(offered.filter((condition) => condition.member.split(".").length > 2), [
-    { member: "principal.userDetails.userPrincipalName", compare: "value", operators: text },
-    { member: "principal.groupDetails.groupType", compare: "value", operators: text },
+    { member: "principal.userDetails.userPrincipalName", compare: "value", operators: text, groups: ["all_of", "$or"] },
+    { member: "principal.groupDetails.groupType", compare: "value", operators: text, groups: ["all_of", "$or"] },
     { member: "principal.servicePrincipalDetails.aadAppId", compare: "identity", operators: several, gap: "external:microsoft-entra" },
     { member: "grant.origin.channel.review.state", compare: "fixed_values", operators: several, values: ["Direct", "Inherited"] },
     { member: "grant.origin.folderId", compare: "identity", operators: several },
@@ -410,7 +410,7 @@ test("a set question offers top-level and nested text value conditions by their 
   assert.equal(items.answer_forms.set.conditions, undefined);
   const values = setOf(result, "g1/body:items").conditions.filter((condition) => condition.compare === "value");
   assert.deepEqual(values, ["displayName", "configuredBy", "connectionDetails.type", "tags[].displayName", "users[].identifier", "subscriptions[].title", "subscriptions[].users[].identifier", "subscriptions[].users[].role", "admins[]"]
-    .map((member) => ({ member, compare: "value", operators: text })));
+    .map((member) => ({ member, compare: "value", operators: text, groups: ["all_of", "$or"] })));
 });
 
 test("a nested value condition is kept as stated, compared after reading, never bound as a filter, and refused when not stated", async () => {
@@ -500,10 +500,10 @@ test("a bound answered on the condition's own ref is read the same way, and the 
   const asked = await plan(goal(["fabric/71"], "delete connections"));
   const conditions = setOf(asked, "g1/path_parameters:connectionId").conditions;
   assert.match(setOf(asked, "g1/path_parameters:connectionId").bounds, /Bounds are exclusive.*whole day in UTC.*"or_absent": true beside a bound adds them/u);
-  assert.deepEqual(asked.lists["fabric/70"].forms, ["absent", "several_values", "fragment", "bounds"]);
-  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent"], or_absent: true });
-  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent"], or_absent: true });
-  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text });
+  assert.deepEqual(asked.lists["fabric/70"].forms, ["absent", "several_values", "fragment", "bounds", "expressions"]);
+  assert.deepEqual(conditions.find((condition) => condition.member === lastUsed), { member: lastUsed, compare: "date", operators: ["before", "after", "absent", "present"], or_absent: true });
+  assert.deepEqual(conditions.find((condition) => condition.member === "usageCount"), { member: "usageCount", compare: "number", operators: ["below", "above", "absent", "present", "equal", "at_least", "at_most"], or_absent: true });
+  assert.deepEqual(conditions.find((condition) => condition.member === "displayName"), { member: "displayName", compare: "value", operators: text, groups: ["all_of", "$or"] });
 });
 
 const datasetRef = "g1/path_parameters:datasetId";
@@ -517,13 +517,15 @@ test("a set question offers each child list of the records with that list's own 
   const result = await plan(goal(["power-bi/184"], "refresh datasets"), inGroup);
   const set = setOf(result, datasetRef);
   assert.match(set.child_list, /at least one record/u);
-  assert.match(set.child_list, /never means the latest/u);
+  assert.match(set.child_list, /where form never means the latest/u);
   const offered = set.conditions.filter((condition) => condition.compare === "child_list");
   assert.deepEqual(offered.map((condition) => condition.member), ["power-bi/183", "power-bi/186"]);
   const history = offered[0];
   assert.equal(history.list, "Datasets_GetRefreshHistoryInGroup");
-  assert.deepEqual(history, { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup" });
-  assert.match(set.child_list, /operation_describe of that operation shows them under value_sources\.lists/u);
+  assert.deepEqual(history.operators, ["where", "none", "count_where"]);
+  assert.deepEqual(history.conditions.map((entry) => entry.member), ["refreshType", "startTime", "status"]);
+  assert.ok(history.count_comparisons.includes("at_least"));
+  assert.match(set.child_list, /operation_describe of that operation also shows fields under value_sources\.lists/u);
 });
 
 test("a child-list condition on power-bi/160 against its refresh history power-bi/183 gives a runnable plan", async () => {
@@ -671,9 +673,9 @@ test("a set question lists any_of and none_of on each condition that takes them,
   assert.ok(set.conditions.every((condition) => JSON.stringify(condition.operators) === JSON.stringify(condition.compare === "value" ? text : several)));
   const perRecord = setOf(await plan(goal(["fabric/49"], "tag items")));
   assert.equal(perRecord.several_values, undefined);
-  assert.ok(perRecord.conditions.every((condition) => condition.operators === undefined));
+  assert.ok(perRecord.conditions.every((condition) => JSON.stringify(condition.operators) === JSON.stringify(["absent", "present"])));
   const history = setOf(await plan(goal(["power-bi/184"], "refresh datasets"), inGroup), datasetRef).conditions[2];
-  assert.equal(history.operators, undefined);
+  assert.deepEqual(history.operators, ["where", "none", "count_where"]);
 });
 
 test("several values are refused for a condition looked up for each record, and none_of is refused inside a child list", async () => {
@@ -759,8 +761,8 @@ test("a fragment answered on the condition's own ref is read the same way, and t
   assert.match(set.fragment, /separate piece of text/u);
   assert.match(set.fragment, /part of a name selects nothing/u);
   assert.deepEqual(set.conditions.find((condition) => condition.member === "displayName").operators, text);
-  assert.deepEqual(set.conditions.find((condition) => condition.member === "timeZoneId"), { member: "timeZoneId", compare: "value", operators: several });
-  assert.deepEqual(set.conditions.find((condition) => condition.member === lastUsed).operators, ["before", "after", "absent"]);
+  assert.deepEqual(set.conditions.find((condition) => condition.member === "timeZoneId"), { member: "timeZoneId", compare: "value", operators: several, groups: ["all_of", "$or"] });
+  assert.deepEqual(set.conditions.find((condition) => condition.member === lastUsed).operators, ["before", "after", "absent", "present"]);
   const noText = setOf(await plan(goal(["fabric/49"], "tag items")));
   assert.equal(noText.conditions.some((condition) => condition.compare === "value"), noText.fragment !== undefined);
 });

@@ -1,3 +1,4 @@
+import { absentValue, orderedReading, fieldOperand } from "../planning/where.js";
 import { absentOnly, excludesValues, sameReading, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
 import { KEYS, allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, sameNameKey, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
@@ -158,6 +159,13 @@ function decided(condition: SetCondition, resolved: ReadonlyMap<string, JsonValu
 }
 
 function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): (value: unknown) => boolean {
+  if (condition.group !== undefined) {
+    const tests = condition.group.of.map((entry) => {
+      const test = conditionTest(entry, resolved);
+      return excludesValues(entry.alternatives?.operator) ? (value: unknown) => !test(value) : test;
+    });
+    return (value) => condition.group!.operator === "all_of" ? tests.every((test) => test(value)) : tests.some((test) => test(value));
+  }
   const of = condition.alternatives?.of;
   if (of === undefined) return singleTest(condition, resolved);
   const tests = of.map((alternative) => singleTest(alternative, resolved));
@@ -165,7 +173,7 @@ function conditionTest(condition: SetCondition, resolved: ReadonlyMap<string, Js
 }
 
 export function carried(record: unknown, records: string, condition: SetCondition): boolean {
-  return memberValues(record, records, condition.member).some(singleTest(condition, new Map()));
+  return memberValues(record, records, condition.member).some(conditionTest(condition, new Map()));
 }
 
 function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonValue | undefined>): (value: unknown) => boolean {
@@ -177,15 +185,49 @@ function singleTest(condition: SetCondition, resolved: ReadonlyMap<string, JsonV
   return (value) => target !== undefined && equalValue(value, target);
 }
 
+export type SelectionTruth = boolean | undefined;
+export type ChildResults = ReadonlyMap<string, ReadonlyMap<unknown, SelectionTruth>>;
+
+export function selectionTruth(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue | undefined>, children: ChildResults = new Map(), unavailable: ReadonlySet<string> = new Set()): SelectionTruth {
+  const grouped = conditions.find((condition) => condition.branches !== undefined);
+  if (grouped !== undefined) {
+    const others = conditions.filter((condition) => condition !== grouped);
+    const results = grouped.branches!.map((branch) => selectionTruth(record, records, [...others, ...branch], resolved, children, unavailable));
+    return results.some((result) => result === true) ? true : results.every((result) => result === false) ? false : undefined;
+  }
+  const childResults = conditions.filter((condition) => condition.child !== undefined).map((condition) => children.get(condition.ref)?.get(record));
+  const scalar = satisfiesLeaves(record, records, conditions.filter((condition) => condition.child === undefined && !unavailable.has(condition.member)), resolved);
+  const unknown = conditions.some((condition) => unavailable.has(condition.member));
+  return !scalar || childResults.some((result) => result === false) ? false : !unknown && childResults.every((result) => result === true) ? true : undefined;
+}
+
 export function satisfies(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue | undefined>): boolean {
+  return selectionTruth(record, records, conditions, resolved) === true;
+}
+
+function satisfiesLeaves(record: unknown, records: string, conditions: readonly SetCondition[], resolved: ReadonlyMap<string, JsonValue | undefined>): boolean {
   const tests: PathTest[] = [];
   for (const condition of conditions) {
     const parts = recordMemberPath(records, condition.member);
     if (parts === undefined) return false;
     if ((condition.alternatives?.of ?? []).some((alternative) => !decided(alternative, resolved))) return false;
-    const entry = { parts, test: conditionTest(condition, resolved) };
+    const testsWithFields = condition.tests?.map((test) => {
+      const field = fieldOperand(test.operand);
+      if (field === undefined) return test;
+      const value = orderedReading(condition.compare, memberValue(record, records, field));
+      const operand = value === undefined ? null : condition.compare === compareModes.date ? new Date(value).toISOString() : value;
+      return { ...test, operand };
+    });
+    const local = testsWithFields === undefined ? condition : { ...condition, tests: testsWithFields };
+    if (condition.coalesce !== undefined) {
+      const member = suppliedMember(record, records, condition);
+      const value = member === undefined ? undefined : memberValue(record, records, member);
+      if (!conditionTest(local, resolved)(value)) return false;
+      continue;
+    }
+    const entry = { parts, test: conditionTest(local, resolved) };
     if (excludesValues(condition.alternatives?.operator)) { if (allMet(record, [entry])) return false; continue; }
-    if (condition.tests !== undefined && isArrayMember(condition.member.slice(records.length)) && entry.test(undefined)) {
+    if ((condition.tests !== undefined || condition.group !== undefined) && isArrayMember(condition.member.slice(records.length)) && entry.test(undefined)) {
       const present = valuesAt(record, parts).filter((value) => value !== undefined && value !== null && !(absentOnly(condition) && entry.test(value)));
       if (present.length === 0) continue;
       if (!present.some((value) => entry.test(value) && !absentOnly(condition))) return false;
@@ -195,4 +237,8 @@ export function satisfies(record: unknown, records: string, conditions: readonly
     tests.push(entry);
   }
   return allMet(record, tests);
+}
+
+export function suppliedMember(record: unknown, records: string, condition: SetCondition): string | undefined {
+  return condition.coalesce?.find((member) => !absentValue(condition.compare, memberValue(record, records, member)));
 }

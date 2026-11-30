@@ -243,7 +243,12 @@
       " To name the principal instead of giving its ID, answer with match on one of: ",
       ""
     ],
-    "file_not_allowed": "only a request-body input that holds free text of any length or a file's bytes takes a file; this input is answered with value"
+    "file_not_allowed": "only a request-body input that holds free text of any length or a file's bytes takes a file; this input is answered with value",
+    "where_group": "A group must stand alone at field scope and contain at least two valid conditions.",
+    "where_expression": "Invalid expression, incompatible fields, or undeclared comparison semantics.",
+    "where_count": "count_where requires where and count, optional scalar distinct_by, and nonnegative integer thresholds.",
+    "where_latest": "latest_where requires one nonempty where and declared source ordering evidence.",
+    "where_interval": "The comparison interval is empty or equality is combined with a bound."
   },
   "fields": {
     "operations": "goal.operations",

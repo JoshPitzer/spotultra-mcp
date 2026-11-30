@@ -19,7 +19,7 @@ function stepView(step: PlanStep): JsonObject {
 export function conditionForms(lists: Readonly<Record<string, JsonObject>>): JsonObject {
   if (!Object.keys(lists).length) return {};
   const names: Readonly<Record<string, string>> = planningConfig.refs.condition_forms;
-  const says: Readonly<Record<string, string>> = { [names.absent!]: planningConfig.texts.absent_says, [names.several_values!]: planningConfig.texts.several_values_says, [names.fragment!]: planningConfig.texts.fragment_says, [names.bounds!]: planningConfig.texts.bounds_says, [names.child_list!]: planningConfig.texts.child_list_says };
+  const says: Readonly<Record<string, string>> = { [names.expressions!]: planningConfig.where.expressions_says, [names.absent!]: planningConfig.texts.absent_says, [names.several_values!]: planningConfig.texts.several_values_says, [names.fragment!]: planningConfig.texts.fragment_says, [names.bounds!]: planningConfig.texts.bounds_says, [names.child_list!]: planningConfig.texts.child_list_says };
   const used = new Set(Object.values(lists).flatMap((list) => Array.isArray(list.forms) ? list.forms as string[] : []));
   const forms = Object.fromEntries(Object.entries(says).filter(([name]) => used.has(name)));
   return { lists: lists as unknown as JsonValue, ...(Object.keys(forms).length ? { condition_forms: forms } : {}) };

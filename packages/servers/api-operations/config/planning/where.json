@@ -1,35 +1,181 @@
 {
   "operators": {
-    "before": { "compare": ["date"], "primitive": "less", "bound": "upper" },
-    "after": { "compare": ["date"], "primitive": "greater", "bound": "lower" },
-    "below": { "compare": ["number"], "primitive": "less", "bound": "upper" },
-    "above": { "compare": ["number"], "primitive": "greater", "bound": "lower" },
-    "absent": { "compare": ["date", "number", "identity", "fixed_values", "value"], "primitive": "absent" },
-    "where": { "compare": ["child_list"], "primitive": "some" },
-    "none": { "compare": ["child_list"], "primitive": "none" },
-    "any_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "one_of" },
-    "none_of": { "compare": ["identity", "fixed_values", "value"], "primitive": "none_of" },
-    "starts_with": { "compare": ["value"], "primitive": "starts", "says": "starts with" },
-    "ends_with": { "compare": ["value"], "primitive": "ends", "says": "ends with" },
-    "contains": { "compare": ["value"], "primitive": "contains", "says": "contains" }
+    "before": {
+      "compare": [
+        "date"
+      ],
+      "primitive": "less",
+      "bound": "upper"
+    },
+    "after": {
+      "compare": [
+        "date"
+      ],
+      "primitive": "greater",
+      "bound": "lower"
+    },
+    "below": {
+      "compare": [
+        "number"
+      ],
+      "primitive": "less",
+      "bound": "upper"
+    },
+    "above": {
+      "compare": [
+        "number"
+      ],
+      "primitive": "greater",
+      "bound": "lower"
+    },
+    "absent": {
+      "compare": [
+        "date",
+        "number",
+        "identity",
+        "fixed_values",
+        "value"
+      ],
+      "primitive": "absent"
+    },
+    "where": {
+      "compare": [
+        "child_list"
+      ],
+      "primitive": "some"
+    },
+    "none": {
+      "compare": [
+        "child_list"
+      ],
+      "primitive": "none"
+    },
+    "any_of": {
+      "compare": [
+        "identity",
+        "fixed_values",
+        "value"
+      ],
+      "primitive": "one_of"
+    },
+    "none_of": {
+      "compare": [
+        "identity",
+        "fixed_values",
+        "value"
+      ],
+      "primitive": "none_of"
+    },
+    "starts_with": {
+      "compare": [
+        "value"
+      ],
+      "primitive": "starts",
+      "says": "starts with"
+    },
+    "ends_with": {
+      "compare": [
+        "value"
+      ],
+      "primitive": "ends",
+      "says": "ends with"
+    },
+    "contains": {
+      "compare": [
+        "value"
+      ],
+      "primitive": "contains",
+      "says": "contains"
+    },
+    "present": {
+      "compare": [
+        "date",
+        "number",
+        "identity",
+        "fixed_values",
+        "value"
+      ],
+      "primitive": "present"
+    },
+    "equal": {
+      "compare": [
+        "number"
+      ],
+      "primitive": "equal",
+      "bound": "equal"
+    },
+    "at_least": {
+      "compare": [
+        "number"
+      ],
+      "primitive": "greater_equal",
+      "bound": "lower"
+    },
+    "at_most": {
+      "compare": [
+        "number"
+      ],
+      "primitive": "less_equal",
+      "bound": "upper"
+    }
   },
   "fragment": {
     "min_length": 1,
-    "reads": ["", " ", ""]
+    "reads": [
+      "",
+      " ",
+      ""
+    ]
   },
   "or_absent": "or_absent",
-  "ordered": ["date", "number"],
-  "match_as": ["date", "number", "fixed_values"],
+  "ordered": [
+    "date",
+    "number"
+  ],
+  "match_as": [
+    "date",
+    "number",
+    "fixed_values"
+  ],
   "array_marker": "[]",
   "empty_text": "",
   "date": {
-    "day": { "source": "^\\d{4}-\\d{2}-\\d{2}$", "flags": "u" },
-    "zoned": { "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}:\\d{2})$", "flags": "u" },
-    "unzoned": { "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?$", "flags": "u" },
+    "day": {
+      "source": "^\\d{4}-\\d{2}-\\d{2}$",
+      "flags": "u"
+    },
+    "zoned": {
+      "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}:\\d{2})$",
+      "flags": "u"
+    },
+    "unzoned": {
+      "source": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?$",
+      "flags": "u"
+    },
     "utc_suffix": "Z",
     "day_step": 1
   },
   "number": {
-    "text": { "source": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$", "flags": "u" }
+    "text": {
+      "source": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+      "flags": "u"
+    }
+  },
+  "groups": {
+    "all": "all_of",
+    "any": "$or",
+    "coalesce": "$coalesce",
+    "minimum": 2
+  },
+  "expressions_says": "Use $or with at least two nonempty where branches; ordinary sibling fields are AND. On text fields use all_of or $or alone with at least two predicates. present:true is the inverse of absent:true. $coalesce takes fields in fallback order and one test. Numeric tests accept equal, above, below, at_least, at_most; field operands use {field: path} and require declared compatible comparison metadata. Child lists accept count_where with explicit where, count, optional distinct_by; latest_where requires declared ordering evidence.",
+  "field_path": "<compatible scalar schema path>",
+  "syntax": {
+    "count": "count_where",
+    "latest": "latest_where",
+    "where": "where",
+    "threshold": "count",
+    "distinct": "distinct_by",
+    "lower": "lower",
+    "upper": "upper"
   }
 }
