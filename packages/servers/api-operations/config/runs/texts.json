@@ -602,16 +602,6 @@
       "; ",
       "."
     ],
-    "count_where": [
-      "Count in ",
-      " matching (",
-      ") in the declared population: ",
-      "."
-    ],
-    "distinct_where": [
-      "; distinct by ",
-      "."
-    ],
     "latest_where": [
       "Newest child in ",
       " ordered by ",
@@ -635,7 +625,45 @@
     "units": [
       " Units: ",
       "."
-    ]
+    ],
+    "aggregate": {
+      "description": [
+        "In ",
+        ": ",
+        " ",
+        ". Child predicate: ",
+        ""
+      ],
+      "records": "the number of matching child records",
+      "distinct": [
+        "the number of distinct values of ",
+        " among matching child records"
+      ],
+      "all_children": "all child records (empty predicate).",
+      "join": " and ",
+      "comparisons": {
+        "equal": [
+          "equals ",
+          ""
+        ],
+        "greater": [
+          "is greater than ",
+          ""
+        ],
+        "less": [
+          "is less than ",
+          ""
+        ],
+        "greater_equal": [
+          "is at least ",
+          ""
+        ],
+        "less_equal": [
+          "is at most ",
+          ""
+        ]
+      }
+    }
   },
   "match_pair": [
     "",

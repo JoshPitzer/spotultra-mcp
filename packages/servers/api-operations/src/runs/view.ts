@@ -2,7 +2,7 @@ import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
 import { appliesToItem, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isArrayMember, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, conditionForms, excludesValues, fragmentSays, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
+import { bindings, conditionForms, excludesValues, fragmentSays, roles, testReadings, type TestReading, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
@@ -507,6 +507,17 @@ function boundSays(condition: SetCondition, member: string): string {
   return clauses.join(says.clause_separator) + (condition.comparison === undefined ? "" : interleave(says.units, [condition.comparison.unit])) + (absentOnly ? "" : condition.or_absent === true ? says.or_absent : says.unreadable_not_selected);
 }
 
+function countSays(child: NonNullable<SetCondition["child"]>, named: string, predicate: string): string {
+  const says = texts.condition_says.aggregate;
+  const comparisons: Readonly<Partial<Record<TestReading["kind"], readonly string[]>>> = says.comparisons;
+  const threshold = testReadings(child.count!).flatMap((reading) => {
+    const parts = comparisons[reading.kind];
+    return parts === undefined ? [] : [interleave(parts, [JSON.stringify(reading.operand)])];
+  }).join(says.join);
+  const subject = child.distinct_by === undefined ? says.records : interleave(says.distinct, [shortMember(child.records, child.distinct_by)]);
+  return interleave(says.description, [named, subject, threshold, predicate || says.all_children]);
+}
+
 function conditionSays(run: RunState, records: string, condition: SetCondition): string {
   const says = texts.condition_says;
   if (condition.branches !== undefined) return interleave(says.group, [condition.branches.map((branch) => branch.map((entry) => conditionSays(run, records, entry)).join(says.all_join)).join(says.any_join)]);
@@ -523,7 +534,7 @@ function conditionSays(run: RunState, records: string, condition: SetCondition):
     const step = run.plan.steps.find((candidate) => candidate.key === child.step);
     const inner = child.where.map((entry) => conditionSays(run, child.records, entry)).join(says.clause_separator);
     const named = step === undefined ? child.operation : interleave(says.list_named, [step.name, step.operation]);
-    if (child.count !== undefined) return interleave(says.count_where, [named, inner, boundSays(child.count, member)]) + (child.distinct_by === undefined ? "" : interleave(says.distinct_where, [shortMember(child.records, child.distinct_by)]));
+    if (child.count !== undefined) return countSays(child, named, inner);
     if (child.latest !== undefined) return interleave(says.latest_where, [named, shortMember(child.records, child.latest.member), child.latest.basis, inner]);
     if (child.none === true) return child.where.length === 0 ? interleave(says.child_empty, [named]) : interleave(says.child_none, [named, inner]);
     return interleave(says.child_list, [named, inner]);

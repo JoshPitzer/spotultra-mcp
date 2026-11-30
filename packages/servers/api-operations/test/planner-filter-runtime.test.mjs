@@ -169,3 +169,51 @@ for (const write of [false, true]) for (const reverse of [false, true]) {
     assert.equal(evidence.find((entry) => entry.outcome === "match").records[0].status, "Failed");
   });
 }
+
+for (const write of [false, true]) for (const empty of [false, true]) for (const distinct of [false, true]) {
+  test(`aggregate count descriptions identify the population and thresholds write=${write} empty=${empty} distinct=${distinct}`, async (t) => {
+    let noChildren = false;
+    const api = await corpusRuntime(t, (address, init) => {
+      assert.equal(init.method, "GET");
+      const url = new URL(address);
+      if (url.pathname === "/v1/workspaces") return json({ value: [{ id: groupId, displayName: "ABC", type: "Workspace" }] });
+      if (url.pathname.endsWith("/dataPipelines")) return json({ value: [{ id: records[0].id, displayName: "first", type: "DataPipeline", workspaceId: groupId }] });
+      assert.ok(url.pathname.endsWith("/jobs/instances"));
+      return json({ value: noChildren ? [] : Array.from({ length: 3 }, (_, index) => ({ id: guid(400 + index), itemId: records[0].id, jobType: "Pipeline", invokeType: "Manual", status: index < 2 ? "Failed" : "Completed", startTimeUtc: "2026-11-29T00:00:00Z" })) });
+    });
+    const expectedSubject = distinct ? "the number of distinct values of jobType among matching child records" : "the number of matching child records";
+    const execute = async (count, phrase) => {
+      const goal = { operations: [write ? "fabric/201" : "fabric/199"], need: { said } };
+      const answers = {
+        "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } },
+        [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: { from: "person", said, set: { where: { "fabric/367": { count_where: { where: empty ? {} : { status: "Failed" }, count, ...(distinct ? { distinct_by: "jobType" } : {}) } } } } },
+      };
+      const plan = await operationHandlers.operation_plan(api, { goal, answers });
+      assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
+      const view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
+      assert.deepEqual((write ? view.confirmation.set.targets : view.result.records).map((record) => record.id), [records[0].id]);
+      const descriptions = write ? view.confirmation.set.conditions_read_as : view.conditions_read_as;
+      assert.equal(descriptions.length, 1);
+      const description = descriptions[0];
+      assert.ok(description.includes(expectedSubject + " " + phrase), description);
+      assert.ok(description.includes("JobScheduler_ListItemJobInstances (fabric/367)"), description);
+      assert.ok(description.includes(empty ? "Child predicate: all child records (empty predicate)." : 'status is exactly "Failed"'), description);
+      assert.doesNotMatch(description, /\bid (?:equals|is at least|is at most|is above|is below)\b/u);
+      assert.doesNotMatch(description, /without a value that can be read|Units:/u);
+    };
+    const amount = distinct ? 1 : empty ? 3 : 2;
+    for (const [count, phrase] of [
+      [{ equal: amount }, `equals ${amount}`],
+      [{ above: amount - 1 }, `is greater than ${amount - 1}`],
+      [{ below: amount + 1 }, `is less than ${amount + 1}`],
+      [{ at_least: amount }, `is at least ${amount}`],
+      [{ at_most: amount }, `is at most ${amount}`],
+      [{ above: amount - 1, below: amount + 1 }, `is greater than ${amount - 1} and is less than ${amount + 1}`],
+      [{ at_least: amount, at_most: amount }, `is at least ${amount} and is at most ${amount}`],
+      [{ at_least: amount, below: amount + 1 }, `is at least ${amount} and is less than ${amount + 1}`],
+    ]) await execute(count, phrase);
+    noChildren = true;
+    await execute({ equal: 0 }, "equals 0");
+    await execute({ at_most: 0 }, "is at most 0");
+  });
+}
