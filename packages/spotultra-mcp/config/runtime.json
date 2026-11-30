@@ -552,6 +552,8 @@
       "installed": "installed"
     },
     "messages": {
+      "existing_invalid": "The existing corpus in {path} is not usable and was preserved. Setup is incomplete. Inspect the reported problem before choosing a supported recovery: {reason}",
+      "filesystem_failed": "Corpus {stage} failed during {operation} ({code}). Check the reported local paths and file access, then rerun setup with the same selected data parent. Existing corpus content is not removed to recover from this error. Do not change Microsoft credentials to resolve a local filesystem failure.",
       "not_configured": "No corpus repository is configured, so no corpus was installed. Run {program} setup --data-home {data_root} --corpus-repository <repository>, or set SPOTULTRA_CORPUS_REPOSITORY, then restart the MCP client.",
       "git_unavailable": "The corpus was not installed or updated: git is not available on this machine ({reason}). spotultra-data is set up, and everything except the REST operations server works without the corpus. Install git (on macOS, xcode-select --install installs it), then run {program} setup --data-home {data_root} again and restart the MCP client.",
       "retrieve_failed": "The corpus was not installed: it could not be retrieved from {repository}. {reason} spotultra-data is set up, and everything except the REST operations server works without the corpus. Once that is resolved, run {program} setup --data-home {data_root} again, then restart the MCP client.",

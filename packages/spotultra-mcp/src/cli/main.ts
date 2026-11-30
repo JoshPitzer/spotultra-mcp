@@ -58,8 +58,9 @@ try {
         settings: settings.corpus,
         inspector: corpusInspector,
       }).catch((error: unknown): JsonObject => ({ state: corpusStates.failed, ...errorResult(error) }));
-      process.stdout.write(`${JSON.stringify({ ...reply, source, recorded_in: configuration.data_location_path, corpus }, null, indent)}${lineEnd}`);
-      if (corpus.error !== undefined) process.exitCode = 1;
+      const corpusReady = corpus.error === undefined && [corpusStates.installed, corpusStates.updated, corpusStates.current, corpusStates.left_alone].includes(String(corpus.state));
+      process.stdout.write(`${JSON.stringify({ ...reply, setup_complete: corpusReady, setup_state: corpusReady ? dataConfig.corpus.setup_states.complete : dataConfig.corpus.setup_states.partial, source, recorded_in: configuration.data_location_path, corpus }, null, indent)}${lineEnd}`);
+      if (!corpusReady) process.exitCode = 1;
     } else if (arguments_.command === "corpus_check" || arguments_.command === "corpus_update") {
       const maintain = arguments_.command === "corpus_check" ? checkCorpus : updateCorpus;
       const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });

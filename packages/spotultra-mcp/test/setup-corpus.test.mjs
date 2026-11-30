@@ -266,3 +266,74 @@ test("a corpus whose rules this build cannot read is reported as plans unavailab
   assert.match(broken.reply.corpus.next_step, /cannot be read: .* neither single operations nor plans work/u);
   assert.match(broken.reply.corpus.next_step, / corpus check\./u);
 });
+
+
+test("a corpus promotion filesystem failure is diagnostic, partial, retryable and preserves data", { skip }, async (t) => {
+  const repo = await corpusRepository(t);
+  const { directory, state, parent, data } = await place(t);
+  await mkdir(data, { recursive: true });
+  await writeFile(join(data, "user-note"), "keep");
+  const hook = join(directory, "rename-failure.mjs");
+  await writeFile(hook, `import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+const move = fs.rename;
+fs.rename = async (from, to) => { if (String(to).endsWith("_operations")) throw Object.assign(new Error("SECRET_DO_NOT_PRINT"), { code: "EPERM", syscall: "rename" }); return move(from, to); };
+syncBuiltinESMExports();`);
+  const env = cliEnvironment({ shippedTo: repo });
+  const failed = await run(["setup", "--data-home", parent, ...state], { ...env, NODE_OPTIONS: `--import=${hook}` }, directory);
+  assert.equal(failed.code, 1, JSON.stringify(failed));
+  assert.equal(failed.reply.state, "ready");
+  assert.equal(failed.reply.setup_complete, false);
+  assert.equal(failed.reply.setup_state, "partial");
+  const error = failed.reply.corpus.error;
+  assert.equal(error.code, "corpus_filesystem_failed");
+  assert.equal(error.filesystem_code, "EPERM");
+  assert.equal(error.stage, "promote");
+  assert.equal(error.operation, "rename");
+  assert.equal(error.target_path, join(data, corpus));
+  assert.ok(error.staging_path.startsWith(join(data, settings.corpus.staging_prefix)));
+  assert.equal(JSON.stringify(failed).includes("SECRET_DO_NOT_PRINT"), false);
+  assert.equal((await readdir(data)).some((name) => name.startsWith(settings.corpus.staging_prefix)), false);
+  assert.equal(await readFile(join(data, "user-note"), "utf8"), "keep");
+  const recovered = await run(["setup", "--data-home", parent, ...state], env, directory);
+  assert.equal(recovered.code, 0, JSON.stringify(recovered));
+  assert.equal(recovered.reply.setup_complete, true);
+  assert.equal(recovered.reply.setup_state, "complete");
+  assert.equal(recovered.reply.corpus.state, "installed");
+  assert.equal(await readFile(join(data, "user-note"), "utf8"), "keep");
+});
+
+
+test("cleanup failure does not mask a corpus promotion error", { skip }, async (t) => {
+  const repo = await corpusRepository(t);
+  const { directory, state, parent, data } = await place(t);
+  const hook = join(directory, "cleanup-failure.mjs");
+  await writeFile(hook, `import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+const move = fs.rename, remove = fs.rm;
+fs.rename = async (from, to) => { if (String(to).endsWith("_operations")) throw Object.assign(new Error("SECRET"), { code: "EPERM", syscall: "rename" }); return move(from, to); };
+fs.rm = async (path, options) => { if (String(path).includes(".operations-")) throw Object.assign(new Error("SECRET"), { code: "EACCES", syscall: "rm" }); return remove(path, options); };
+syncBuiltinESMExports();`);
+  const failed = await run(["setup", "--data-home", parent, ...state], { ...cliEnvironment({ shippedTo: repo }), NODE_OPTIONS: `--import=${hook}` }, directory);
+  assert.equal(failed.code, 1, JSON.stringify(failed));
+  const error = failed.reply.corpus.error;
+  assert.equal(error.stage, "promote");
+  assert.equal(error.filesystem_code, "EPERM");
+  assert.equal(error.cleanup_error.stage, "cleanup");
+  assert.equal(error.cleanup_error.filesystem_code, "EACCES");
+  assert.equal(error.cleanup_error.staging_path, error.staging_path);
+  assert.equal(await exists(error.staging_path), true);
+  assert.equal(JSON.stringify(failed).includes("SECRET"), false);
+});
+
+
+test("an invalid existing corpus is preserved and cannot be reported as complete setup", { skip }, async (t) => {
+  const { directory, state, parent, data } = await place(t);
+  await mkdir(join(data, corpus), { recursive: true });
+  await writeFile(join(data, corpus, "index.json"), "invalid-user-content");
+  const result = await run(["setup", "--data-home", parent, ...state], cliEnvironment(), directory);
+  assert.equal(result.code, 1, JSON.stringify(result));
+  assert.equal(result.reply.setup_complete, false);
+  assert.equal(result.reply.setup_state, "partial");
+  assert.equal(await readFile(join(data, corpus, "index.json"), "utf8"), "invalid-user-content");
+});

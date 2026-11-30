@@ -2240,6 +2240,8 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "filesystem_failed",
+            "existing_invalid",
             "not_configured",
             "git_unavailable",
             "retrieve_failed",
@@ -2274,6 +2276,14 @@
             "status"
           ],
           "properties": {
+            "existing_invalid": {
+              "type": "string",
+              "minLength": 1
+            },
+            "filesystem_failed": {
+              "type": "string",
+              "minLength": 1
+            },
             "not_configured": {
               "type": "string",
               "minLength": 1

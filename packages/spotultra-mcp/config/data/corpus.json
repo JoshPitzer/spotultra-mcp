@@ -26,5 +26,43 @@
     "timeout": "timeout",
     "other": "other"
   },
-  "milliseconds_per_second": 1000
+  "milliseconds_per_second": 1000,
+  "rename_retry": {
+    "codes": [
+      "EPERM",
+      "EACCES",
+      "EBUSY"
+    ],
+    "delays_ms": [
+      100,
+      250,
+      500
+    ],
+    "platform": "win32",
+    "missing": "ENOENT",
+    "exists": "EEXIST",
+    "operation": "rename"
+  },
+  "setup_states": {
+    "complete": "complete",
+    "partial": "partial"
+  },
+  "stages": {
+    "clone": "clone",
+    "validate": "validate",
+    "promote": "promote",
+    "cleanup": "cleanup",
+    "maintenance": "maintenance"
+  },
+  "filesystem": {
+    "code_pattern": {
+      "source": "^E[A-Z0-9_]+$",
+      "flags": "u"
+    },
+    "operation_pattern": {
+      "source": "^[a-zA-Z_]+$",
+      "flags": "u"
+    },
+    "operation": "filesystem"
+  }
 }

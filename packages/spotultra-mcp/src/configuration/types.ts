@@ -39,7 +39,7 @@ export interface CliSettings {
 export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
   | "not_repository" | "foreign_origin" | "local_changes" | "local_commits" | "left_alone" | "installed" | "updated" | "current" | "root_missing" | "placeholder_data_home" | "no_default"
   | "changes_blocked" | "commits_blocked" | "update_available" | "up_to_date" | "not_managed"
-  | "change_summary" | "never_checked";
+  | "change_summary" | "never_checked" | "filesystem_failed" | "existing_invalid";
 export type CorpusStatusStep = Exclude<CorpusState, "missing"> | "current" | "update_available" | "check_due";
 export type CorpusWayForward = "forward_update" | "forward_checked" | "forward_unmanaged";
 

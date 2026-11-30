@@ -1,12 +1,13 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { realpath, rename, rm, stat } from "node:fs/promises";
+import { realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
 import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep, CorpusWayForward } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
+import { promoteCorpus } from "./corpus-promote.js";
 
 const { corpus: corpusCodes, git: gitArguments } = dataConfig;
 const states = corpusCodes.states;
@@ -209,14 +210,29 @@ async function usable(settings: CorpusSettings, inspector: CorpusInspector, dire
   return inspection.valid ? undefined : inspection.problem ?? "";
 }
 
+function filesystemFailure(settings: CorpusSettings, error: unknown, stage: string, paths: JsonObject): CorpusRefusal | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  if (typeof code !== "string" || !new RegExp(corpusCodes.filesystem.code_pattern.source, corpusCodes.filesystem.code_pattern.flags).test(code)) return undefined;
+  const operation = typeof syscall === "string" && new RegExp(corpusCodes.filesystem.operation_pattern.source, corpusCodes.filesystem.operation_pattern.flags).test(syscall) ? syscall : corpusCodes.filesystem.operation;
+  return new CorpusRefusal(codeOf("filesystem_failed"), message(settings, "filesystem_failed", { stage, operation, code }), {
+    stage, operation, filesystem_code: code, ...paths,
+  });
+}
+
 async function install(input: CorpusSetupInput, target: string, repository: string, base: Values): Promise<JsonObject> {
   const { settings, inspector } = input;
   const values = { ...base, repository };
   const staging = join(input.data_root, settings.staging_prefix + randomBytes(settings.staging_bytes).toString(settings.staging_encoding as BufferEncoding));
+  const paths = { staging_path: staging, target_path: target };
+  let stage = corpusCodes.stages.clone;
+  let result: JsonObject | undefined;
+  let primary: unknown;
   try {
     try { await remoteGit(settings, repository, [...gitArguments.clone, repository, staging]); }
     catch (error) { throw retrieval(settings, "retrieve_failed", values, error); }
     if (!await git(settings, [directoryOption, staging, ...gitArguments.any_ref])) throw refused(settings, "empty", values);
+    stage = corpusCodes.stages.validate;
     await sparse(settings, staging, [inspector.index_file]);
     const { label, commit } = await resolveRef(settings, staging, values, input.ref);
     const revision = await inspector.revision(readerAt(settings, staging, commit));
@@ -224,14 +240,25 @@ async function install(input: CorpusSetupInput, target: string, repository: stri
     if (problem !== undefined) throw refused(settings, "invalid", { ...values, commit: short(settings, commit), reason: problem });
     await git(settings, [directoryOption, staging, gitArguments.config, settings.ref_config_key, label]);
     await recordCheck(settings, staging);
-    await rename(staging, target);
-    return {
+    stage = corpusCodes.stages.promote;
+    await promoteCorpus(staging, target);
+    result = {
       state: states.installed, repository, ref: label, commit, operations: revision.operations.length,
       message: message(settings, "installed", { ...values, commit: short(settings, commit), operations: String(revision.operations.length) }),
     };
-  } finally {
-    await rm(staging, { recursive: true, force: true });
+  } catch (error) {
+    primary = filesystemFailure(settings, error, stage, paths) ?? error;
   }
+  try { await rm(staging, { recursive: true, force: true }); }
+  catch (error) {
+    const cleanup = filesystemFailure(settings, error, corpusCodes.stages.cleanup, paths);
+    if (primary === undefined) primary = cleanup ?? error;
+    else if (primary instanceof CorpusRefusal && cleanup !== undefined) {
+      primary = new CorpusRefusal(primary.code, primary.message, { ...primary.details, cleanup_error: cleanup.details });
+    }
+  }
+  if (primary !== undefined) throw primary;
+  return result!;
 }
 
 interface Managed {
@@ -302,6 +329,8 @@ function failure(settings: CorpusSettings, error: unknown, base: Values, target:
   if (error instanceof GitUnavailable) return { state: states.failed, path: target, error: { code: codeOf("git_unavailable"), message: message(settings, "git_unavailable", { ...base, reason: error.message }) } };
   if (error instanceof CorpusRefusal) return { state: states.failed, path: target, error: { code: error.code, message: error.message, ...error.details } };
   if (error instanceof GitFailure) return { state: states.failed, path: target, error: { code: codeOf("git_failed"), message: message(settings, "git_failed", { ...base, output: lastLine(error.output) }), git_output: error.output } };
+  const local = filesystemFailure(settings, error, corpusCodes.stages.maintenance, { target_path: target });
+  if (local !== undefined) return { state: states.failed, path: target, error: { code: local.code, message: local.message, ...local.details } };
   throw error;
 }
 
@@ -361,7 +390,11 @@ export async function setupCorpus(input: CorpusSetupInput): Promise<JsonObject> 
   try {
     if (unsafe(input.repository) || unsafe(input.ref)) throw refused(settings, "ref_unknown", { ...base, repository: input.repository ?? "", ref: input.ref ?? "" });
     if (await present(target)) {
-      if (!input.update) return { state: states.left_alone, path: target, message: message(settings, "left_alone", base) };
+      if (!input.update) {
+        const inspection = await input.inspector.inspect(target);
+        if (!inspection.valid) throw refused(settings, "existing_invalid", { ...base, reason: inspection.problem ?? "" });
+        return { state: states.left_alone, path: target, message: message(settings, "left_alone", base) };
+      }
       return { path: target, ...await update(input, target, base) };
     }
     if (input.repository === undefined) return { state: states.not_installed, path: target, message: message(settings, "not_configured", base) };

@@ -1,6 +1,6 @@
 {
   "name": "spotultra-mcp",
-  "version": "0.0.0",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "spotultra-mcp": "dist/cli.mjs"
   },
   "files": [
+    "verify-auth.mjs",
     "dist/cli.mjs",
     "dist/cli.mjs.LEGAL.txt",
     "config",

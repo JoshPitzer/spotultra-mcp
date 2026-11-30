@@ -11,3 +11,5 @@ Keeping the corpus current later is not part of setup: `spotultra_status` says w
 A running MCP server reads the folder location and the corpus when it starts. The `spotultra_status` tool lists `restart` under `to_do` when the client must be restarted to pick them up.
 
 Next: `setup/azure-cli` if `sign_in` is pending.
+
+Inspect `setup_complete` and `setup_state` as well as data/corpus readiness. A local corpus filesystem error reports its stage, operation, filesystem code and relevant paths; preserve that diagnostic in the setup summary. Resolve local access/locking issues and rerun setup with the same selected parent. Do not diagnose OneDrive as the cause without evidence, change credentials for a filesystem failure, instrument installed code, or replace the managed sparse checkout with a full direct clone.

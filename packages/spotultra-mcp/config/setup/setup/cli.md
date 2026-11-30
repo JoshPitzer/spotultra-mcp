@@ -67,3 +67,5 @@ Tell the user which CLI version was installed, which catalog folder it uses, and
 **Adding it later, to an installation that already works.** Follow this section with the existing MCP account, data folder, and client registration.
 
 Next: `setup/finish`.
+
+Before offering persistent execution approval, state that the CLI is already installed, show its version and exact executable, and explain that this is a choice about future execution outside the sandbox. Offer Allow or Skip for that scope; retain separate task authorization for tenant changes.
