@@ -73,5 +73,3 @@ Internal workspaces must not become separate setup tasks for users. `spotultra-m
 Shipped application configuration and data live inside that package. Authored server configuration is compiled into it. The reference corpus is external and supplied through a configured root. Third-party Microsoft servers remain remote services; users do not install them or their runtimes. Package separation establishes ownership without introducing one process or release per server.
 
 The first pass supplies a local build and bundled executable, with manifests still private. Public publication, licensing, and clean consumer-artifact verification remain deferred; package separation does not authorize publishing internal packages independently.
-
-See the [central open-decisions list](../decisions/open-decisions.md) for implementation and distribution choices requiring resolution.

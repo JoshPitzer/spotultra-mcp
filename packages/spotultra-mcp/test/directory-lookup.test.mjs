@@ -115,7 +115,15 @@ test("the setup guidance asks the directory lookup question between the rights c
   assert.ok(at("setup/entra-app/check-rights") > 0);
   assert.ok(at("setup/entra-app/check-rights") < at("setup/entra-app/directory-lookup"));
   assert.ok(at("setup/entra-app/directory-lookup") < at("setup/entra-app/ask-permission"));
-  assert.match(stdout, /Do you want Spotultra to look up users, groups and service principals by name\? It is optional\./u);
+  const lookupGuidance = stdout.slice(at("setup/entra-app/directory-lookup"), at("setup/entra-app/ask-permission"));
+  const prompt = lookupGuidance.indexOf(
+    "Do you want Spotultra to look up users, groups and service principals by name? It is optional.",
+  );
+  assert.ok(prompt > 0);
+  const beforePrompt = lookupGuidance.slice(0, prompt);
+  assert.match(beforePrompt, /You can approve user name lookup yourself at sign-in if your tenant allows user consent/u);
+  assert.match(beforePrompt, /Entra group and service principal name lookups require a tenant administrator to grant consent/u);
+  assert.match(beforePrompt, /still use Entra groups and service principals in operations that support them by providing their Microsoft Entra object IDs \(GUIDs\)/u);
   assert.match(stdout, /Nothing is added without a yes/u);
   assert.ok(stdout.includes(`az ad sp show --id ${graph.app_id}`));
   assert.ok(stdout.includes("'User.ReadBasic.All','GroupMember.Read.All','Application.Read.All'"));

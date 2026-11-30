@@ -19,7 +19,9 @@
   "descriptor_encoding": "utf8",
   "windows_platform": "win32",
   "topic": "local-cli",
-  "notice": "Call spotultra_status first. Registered SpotUltra CLI {version} supports {capabilities}. For matching work, call spotultra_instructions with topics [\"local-cli\"] for the CLI workflow.",
+  "notice": "Call spotultra_status first. If the task requires creating or modifying a semantic model or an interactive report, use the SpotUltra CLI for that work. Registered SpotUltra CLI {version} supports {capabilities}. For matching work, call spotultra_instructions with topics [\"local-cli\"] for the CLI workflow.",
+  "starter_route": "The registered SpotUltra CLI supports {capabilities}. For matching work, load `spotultra_instructions` with `topics: [\"{topic}\"]` and follow that workflow. Otherwise, continue with server discovery.",
+  "topic_description": "Workflow for the capabilities of the registered SpotUltra CLI.",
   "details": "Run the registered SpotUltra CLI with the arguments below to find the workflow for the requested capability. Follow the installed CLI's guidance and use MCP for tenant operations as it directs. If the command fails, report the blocker before changing methods.\n\n{invocation}",
   "errors": {
     "launcher_invalid": { "code": "cli_discovery_launcher_invalid", "message": "Use the absolute path of the selected SpotUltra CLI executable." },

@@ -6,8 +6,6 @@ One installable TypeScript application on Node.js provides one MCP client entry 
 
 The public gateway supports stdio for local clients and Streamable HTTP for shared Azure hosting. Authored servers remain complete MCP servers in separate packages, reached through private loopback Streamable HTTP. Third-party upstreams are exclusively remote Microsoft MCP servers reached over Streamable HTTP over HTTPS.
 
-See the [current decision record](../decisions/0002-single-process-gateway-and-upstreams.md) for accepted requirements and rationale. The [open-decisions list](../decisions/open-decisions.md) is the sole live list of unresolved choices.
-
 ## Scaffold
 
 ```text
@@ -45,11 +43,9 @@ spotultra-mcp/
   test/
   docs/
     architecture/
-    development/
-    decisions/
 ```
 
-`packages/servers/api-operations/` implements the first authored server. Additional named server workspaces retain the same ownership model. `packages/servers/cli/` implements the second, the tenant work of the Spotultra CLI ([0026](../decisions/0026-cli-server.md)). `packages/server-core/` holds the modules the authored servers share. User-owned definitions and runtime state live outside the installed artifact and are not represented as tracked runtime directories here.
+`packages/servers/api-operations/` implements the first authored server. Additional named server workspaces retain the same ownership model. `packages/servers/cli/` implements the second, the tenant work of the Spotultra CLI. `packages/server-core/` holds the modules the authored servers share. User-owned definitions and runtime state live outside the installed artifact and are not represented as tracked runtime directories here.
 
 ## Architecture documentation
 
@@ -61,6 +57,6 @@ spotultra-mcp/
 
 ## Current implementation
 
-The [stdio-first pass](../decisions/0003-stdio-first-implementation.md) implements the gateway factory, progressive tool broker, Microsoft HTTP clients, configuration validation, and local authentication package. The [local API/data increment](../decisions/0004-local-api-operations-and-data.md) added authenticated private hosting and explicit data setup. The authored server interprets the [external reference corpus](../decisions/0005-corpus-driven-api-operations.md), computes [plans from its value sources](../decisions/0008-planned-operation-chains.md) on demand, and holds active runs in process memory. Shared Azure-hosted HTTP and its Azure Storage implementation remain deferred.
+The gateway provides tool discovery and routing, Microsoft HTTP clients, configuration validation, and local authentication. It hosts the authored servers on authenticated loopback endpoints. Setup creates the local data directories and installs the operations corpus. The API operations server builds plans from the corpus and persists run progress. See [local setup](../setup.md) and [API operations](../api-operations.md).
 
-Library packages expose deliberate public exports, the application has a bundled CLI, and static checks enforce declared import boundaries and the no-comments rule. See [limitations](../limitations.md) for verification status and deferred behavior.
+Library packages expose deliberate public exports, the application has a bundled CLI, and static checks enforce declared import boundaries and the no-comments rule. See [build and test](../testing.md) for verification coverage.

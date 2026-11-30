@@ -1,5 +1,7 @@
 Do not ask the user whether they have the rights. Establish it with the Azure CLI, signed in to the confirmed tenant. All of these are read-only.
 
+On Windows PowerShell, pass each `--query` value as one quoted argument. Keep the space before `value` inside each `contains(..., value)` expression so the `az.cmd` shim preserves the argument instead of parsing parentheses as shell syntax.
+
 1. Confirm the CLI is still on the confirmed tenant **[O]**:
 
    ```sh

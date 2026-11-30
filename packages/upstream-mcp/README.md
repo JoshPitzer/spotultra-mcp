@@ -8,4 +8,4 @@ There is no upstream stdio adapter, child-process supervisor, or production in-m
 
 Implements lazy bounded connection pooling, explicit catalog pagination, per-request silent credential acquisition, endpoint checks, response bounds, and cancellation. The application owns the resource-to-origin admission policy.
 
-Composition registers Microsoft endpoints and the private authored API operations server. Authored targets retain `resource: null` and require a separate injected private-request authorizer. Microsoft token acquisition is never used for the loopback hop. See [workspace boundaries](../../docs/architecture/node-workspace.md), [MCP transport boundaries](../../docs/architecture/mcp-transports.md), and [limitations](../../docs/limitations.md).
+Composition registers Microsoft endpoints and the private authored API operations server. Authored targets retain `resource: null` and require a separate injected private-request authorizer. Microsoft token acquisition is never used for the loopback hop. See [workspace boundaries](../../docs/architecture/node-workspace.md) and [MCP transport boundaries](../../docs/architecture/mcp-transports.md).

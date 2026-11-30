@@ -1,20 +1,26 @@
 Needed only when status lists `sign_in` as pending. If status already shows a `tenant_id`, tell the user which tenant is recorded, ask them to confirm it, and go to `setup/sign-in-option`.
 
-1. Check whether the Azure CLI is already signed in, and to which tenant **[O]**:
+1. Ask which Microsoft work or school account the user wants to use if they have not already chosen one. Once they choose, check the Azure CLI session and compare its identity **[O]**:
 
    ```sh
-   az account show --query "{tenantId:tenantId, tenantDefaultDomain:tenantDefaultDomain, tenantDisplayName:tenantDisplayName, userType:user.type}" -o json
+   az account show --query "{tenantId:tenantId, tenantDefaultDomain:tenantDefaultDomain, tenantDisplayName:tenantDisplayName, userName:user.name, userType:user.type}" -o json
    ```
 
-2. **Ask** the user which Power BI tenant they want to work in. If the CLI is signed in, offer that tenant by display name and domain so they can simply confirm it. An organization name or a domain such as `contoso.com` is enough; the user does not need to know the tenant ID. If they send a Power BI link, its `ctid` value is the tenant ID.
-3. If the CLI is not signed in, or is signed in to a different tenant, **ask** the user before starting a sign-in, then run the command below and let the user finish in the browser **[N]**. `--allow-no-subscriptions` is needed because a Power BI tenant may have no Azure subscription.
+2. **Ask** the user which Power BI tenant they want to work in. If the CLI is signed in to the chosen account, show its current tenant as an option. Keep any tenant choice the user already explicitly made. An organization name or a domain such as `contoso.com` is enough; the user does not need to know the tenant ID. If they send a Power BI link, its `ctid` value is the tenant ID.
+3. If the CLI session does not match the selected account and tenant, **ask** before starting a sign-in, then run the command below for the selected tenant and let the user finish in their regular browser **[N]**. `--allow-no-subscriptions` is needed because a Power BI tenant may have no Azure subscription.
 
    ```sh
    az login --tenant <domain-or-tenant-id> --allow-no-subscriptions
    ```
 
-   Then run the `az account show` command again.
-4. Show the user the tenant's display name, default domain and tenant ID from the output, and **ask** them to confirm this is the tenant they mean. Require `userType` to be `user`. If it is the wrong tenant, return to item 2.
+   Then run the `az account show` command again. Once the session matches the chosen account and tenant, resolve missing display metadata from that tenant if needed:
+
+   ```sh
+   az rest --method GET --url https://graph.microsoft.com/v1.0/organization --query "value[].{id:id, name:displayName, domain:verifiedDomains[?isDefault].name | [0]}" -o json
+   ```
+
+   Use the entry whose ID matches the confirmed tenant. If the metadata read is unavailable, show the tenant ID for confirmation. Keep the sign-in scoped to that tenant.
+4. Show the user the tenant ID and any display name and default domain you verified, and **ask** them to confirm this is the tenant they mean. Require `userType` to be `user` and the username to match the chosen account. Resolve any mismatch with the user before saving the tenant or checking resources.
 5. Record the confirmed tenant ID in the profile as `authentication.tenant_id`. `{program} status` shows the file path as `install.profile`. Create the file if it does not exist; if it exists, change only that key and keep everything else. The file is JSON:
 
    ```json

@@ -1,8 +1,8 @@
 # Progressive gateway usage
 
-The client sees one broker, `spotultra_gateway`, beside two read-only guidance tools, `spotultra_status` and `spotultra_instructions` ([client agent guidance](client-agent-onboarding.md)). `spotultra_instructions` returns one page for `topic`, or several pages as one text for `topics`, so loading several topics costs one call. Adding a catalog entry does not add a client-facing tool or preload its schemas into the client's context.
+The client sees one broker, `spotultra_gateway`, beside two read-only guidance tools, `spotultra_status` and `spotultra_instructions`. `spotultra_instructions` returns one page for `topic`, or several pages as one text for `topics`, so loading several topics costs one call. Adding a catalog entry does not add a client-facing tool or preload its schemas into the client's context.
 
-Register the server with your MCP client as described in [local setup](local-setup.md#first-run). The client agent runs commands from the repository root as `npx spotultra-mcp …`. All gateway requests require a ready `spotultra-data` directory, configured by `npx spotultra-mcp setup --data-home <path>`. The broker reaches `spotultra/api-operations` when the installed corpus in `spotultra-data/_operations` or an explicitly configured corpus root is available. Search and describe its ten `operation_*` tools through the broker. The gateway's `schema_sha256` pins the MCP tool descriptor, and `operation_sha256` pins the REST contract. Saved responses live under `spotultra-data/downloads`, and the tool returns their paths. See [API operations](api-operations.md).
+Register the server with your MCP client as described in the [setup guide](setup.md#instructions-for-the-client-llm). All gateway requests require a ready `spotultra-data` directory, configured by `spotultra-mcp setup --data-home <path>`. The broker reaches `spotultra/api-operations` when the installed corpus in `spotultra-data/_operations` or an explicitly configured corpus root is available. Search and describe its ten `operation_*` tools through the broker. The gateway's `schema_sha256` pins the MCP tool descriptor, and `operation_sha256` pins the REST contract. Saved responses live under `spotultra-data/downloads`, and the tool returns their paths. See [API operations](api-operations.md).
 
 `spotultra_status` reports the current data state and file paths as `data_state`, `downloads`, and `files_to_send`. When the directory is unavailable, `spotultra_gateway` returns `data_folder_required` and `spotultra_status` gives the setup step under `to_do`.
 
@@ -42,4 +42,4 @@ The broker returns explicit errors when configured limits prevent complete deliv
 
 If the upstream returns `isError: true`, the broker preserves that body and also sets the outer MCP tool result's `isError` flag. Connection-time sign-in, permission, and HTTP errors retain their causes; cleanup cancellation must not replace them with a timeout diagnosis.
 
-Only tool discovery and calls are supported in this pass. See [limitations](../limitations.md) for protocol coverage and stateful-session constraints.
+The gateway exposes tool discovery and calls. See [MCP transports](architecture/mcp-transports.md) for connection and session behavior.

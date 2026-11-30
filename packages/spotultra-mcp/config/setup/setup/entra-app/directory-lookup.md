@@ -1,5 +1,11 @@
 Optional, and only for the own Entra app. With the Azure CLI identity the directory lookup is not offered; skip this page.
 
+**Before asking, explain the approval requirements.** You can approve user name lookup yourself at sign-in if your tenant allows user consent. If your tenant restricts user consent for this permission, a tenant administrator must approve it. Entra group and service principal name lookups require a tenant administrator to grant consent before they can work.
+
+If those name lookups are unavailable, you can still use Entra groups and service principals in operations that support them by providing their Microsoft Entra object IDs (GUIDs) from the selected tenant. For a service principal, use the object ID shown under Enterprise applications. You can choose user lookup only or skip directory lookup and continue setup.
+
+Use the permission types from `setup/entra-app/check-rights` item 9 to explain which choices require administrator approval.
+
 **Ask** the user one question: "Do you want Spotultra to look up users, groups and service principals by name? It is optional." The user may choose all three kinds, some of them, or none. Nothing is added without a yes, and a kind the user did not name is left out.
 
 If the user asks why, explain in plain words:
@@ -10,7 +16,7 @@ If the user asks why, explain in plain words:
 - **What it needs.** One permission on Microsoft Graph for each kind: users {graph_users_names}, groups {graph_groups_names}, service principals {graph_service_principals_names}. For each, say whether an administrator must approve it, from the `type` read in `setup/entra-app/check-rights` item 9: `User` means the user approves it themselves at sign-in; `Admin` means a tenant administrator must grant it.
 - **If the user says no.** Everything else works. Naming a user by email address still works where Power BI accepts it, such as workspace users. The lookup can be added later.
 
-For a kind whose permission is of type `Admin`, say this before the user chooses: the permission is added to the app, and the kind stays off until a tenant administrator grants consent for it. Sign-in never asks for an administrator permission, so adding it does not stop anyone from signing in, and the other kinds and everything else work meanwhile. Setup does not grant consent and does not ask an administrator on the user's behalf.
+For a kind whose permission is of type `Admin`, setup adds the permission to the app if the user chooses it. A tenant administrator grants consent separately. The other chosen kinds can work while approval is pending.
 
 Also tell the user that the lookup does not work for an account that is a guest in the tenant: Microsoft does not let a guest list the directory.
 

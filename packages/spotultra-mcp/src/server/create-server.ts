@@ -3,7 +3,7 @@ import { contractsConfig, GatewayError, isObject, type Gateway, type GatewayRequ
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { renderPages } from "../instructions/pages.js";
 import { serverConfig } from "./config.js";
-import { cliDetails, cliDiscoveryTopic, type RegisteredCli } from "../data/cli-discovery.js";
+import { cliGuidance, type RegisteredCli } from "../data/cli-discovery.js";
 
 const { errors, format } = serverConfig;
 const replyKinds = contractsConfig.replies.kinds;
@@ -73,6 +73,7 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
     }
   });
   const pages = settings.tools.instructions;
+  const guidance = services.registeredCli && cliGuidance(services.registeredCli);
   server.registerTool(pages.name, {
     description: pages.description,
     inputSchema: fromJsonSchema<{ topic?: string; topics?: string[] }>(topicSchema(configuration)),
@@ -82,9 +83,7 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
       const topic = request[pages.arguments.topic as "topic"];
       const topics = request[pages.arguments.topics as "topics"];
       const selected = [...new Set([...(topic === undefined ? [] : [topic]), ...(topics ?? [])])];
-      const detail = services.registeredCli !== undefined && selected.includes(cliDiscoveryTopic)
-        ? { topic: cliDiscoveryTopic, text: cliDetails(services.registeredCli) } : undefined;
-      return { content: [{ type: format.content_type as "text", text: renderPages(configuration, selected, detail) }] };
+      return { content: [{ type: format.content_type as "text", text: renderPages(configuration, selected, guidance) }] };
     } catch (error) {
       return { isError: true, content: [{ type: format.content_type as "text", text: JSON.stringify(errorResult(error)) }] };
     }

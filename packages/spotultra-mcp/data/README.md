@@ -4,7 +4,7 @@ Reserved for shipped upstream identities, supported capabilities, compatibility 
 
 Each dataset must have one documented owner, purpose, and consuming interface. Avoid duplicating records in component implementations or configuration.
 
-`microsoft-upstreams.json` contains 15 endpoint-context definitions derived from the reported Microsoft proofs. Tool schemas and counts are discovered live, not embedded in the catalog. See [catalog provenance](../../../docs/development/upstream-catalog-provenance.md) for evidence qualifications and the [open-decisions list](../../../docs/decisions/open-decisions.md) for remaining choices.
+[`microsoft-upstreams.json`](microsoft-upstreams.json) lists the Microsoft MCP endpoints, token resource selections, and any required workspace or item context. SpotUltra discovers tool schemas and counts at runtime. Access depends on Microsoft permissions, tenant settings, licensing, and capacity. See the [Microsoft Fabric MCP server directory](https://learn.microsoft.com/en-us/rest/api/fabric/articles/mcp-servers/fabric-mcp-servers-list) and [Power BI MCP server overview](https://learn.microsoft.com/en-us/power-bi/developer/mcp/mcp-servers-overview).
 
 Definitions refer to connection settings owned by configuration. Microsoft connections use Streamable HTTP over HTTPS; shipped authored servers are hosted in the application process and reached through private loopback Streamable HTTP. User-added definitions live outside the installed artifact and remain within the approved server categories.
 

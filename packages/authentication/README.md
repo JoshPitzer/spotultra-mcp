@@ -8,4 +8,4 @@ All application identities, resources, storage names, browser launch settings, a
 
 MSAL account and cache operations use one cancellation-aware lane per local authentication instance. Waiters retain individual deadlines, while active uncancellable SDK work retains exclusive cache access until it settles. The configured silent-attempt limit permits a bounded retry for recoverable authentication/cache failures; it does not retry upstream tool calls or launch a browser.
 
-See [local setup](../../docs/development/local-setup.md) and [limitations](../../docs/limitations.md) for unverified behavior and interactive login lifetime constraints.
+See the [setup guide](../../docs/setup.md) for browser sign-in.

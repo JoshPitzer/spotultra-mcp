@@ -1,0 +1,31 @@
+# Build and test SpotUltra MCP
+
+These steps are for work on a source checkout. The public installation flow is described in the [setup guide](setup.md).
+
+## Local build and tests
+
+From the repository root, use Node.js 26, npm 11, and Git.
+
+```sh
+npm ci
+npm run build
+npm run check:boundaries
+npm run check:source
+npm run check:literals
+```
+
+The build compiles the workspaces, bundles the CLI, and links the local `spotultra-mcp` executable. The checks cover package boundaries, source conventions, and configured literal rules.
+
+From a built checkout, `npx spotultra-mcp onboarding` prints the local setup workflow and `npx spotultra-mcp status` checks readiness.
+
+Run a targeted test after building. For example, the setup tests use temporary directories and fixture Git repositories.
+
+```sh
+node --experimental-test-module-mocks --test packages/spotultra-mcp/test/setup-corpus.test.mjs
+```
+
+`npm test` builds and runs the package test suites. Corpus-dependent tests use a sibling checkout named `spotultra-corpus` or the folder set by `SPOTULTRA_TEST_CORPUS_ROOT`. That folder must contain `index.json`. Local tests use fixtures, mocked Microsoft calls, and loopback HTTP listeners. These tests leave browser sign-in, OS credential storage, and live Microsoft endpoints to release verification.
+
+## Test a release package
+
+On a clean machine, start outside the source checkout and follow the release setup guide. Verify the installed executable, corpus download, Microsoft browser sign-in, and MCP registration. Confirm `spotultra_status` reports operational after restarting the client. Repeat for each operating system the release will support.

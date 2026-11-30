@@ -258,6 +258,43 @@ test("git that macOS has not installed yet is reported as missing git", { skip }
   assert.match(result.error.message, /Install git/u);
 });
 
+test("the public corpus ignores a cached authorization header during clone and update checks", { skip }, async (t) => {
+  const repo = await repository(t);
+  git(repo, "update-server-info");
+  const address = await listening(t, async (request, response) => {
+    if (request.headers.authorization !== undefined) {
+      response.writeHead(401);
+      response.end();
+      return;
+    }
+    const path = new URL(request.url, "http://127.0.0.1").pathname.slice("/corpus.git/".length);
+    const body = await readFile(join(repo, ".git", path)).catch(() => undefined);
+    response.writeHead(body === undefined ? 404 : 200);
+    response.end(body);
+  });
+  const withCachedHeader = {
+    ...settings,
+    git_environment: {
+      ...settings.git_environment,
+      ...isolated,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `http.${address}.extraHeader`,
+      GIT_CONFIG_VALUE_0: "Authorization: Bearer expired-test-token",
+    },
+  };
+
+  const other = await setupCorpus(input(await dataRoot(t), { repository: address, settings: withCachedHeader }));
+  assert.equal(other.error.reason, "access", JSON.stringify(other));
+
+  const publicSettings = { ...withCachedHeader, repository: address };
+  const data = await dataRoot(t);
+  const installed = await setupCorpus(input(data, { repository: address, settings: publicSettings }));
+  assert.equal(installed.state, "installed", JSON.stringify(installed));
+  const check = maintained(data, { settings: { corpus: publicSettings } });
+  const current = await checkCorpus(check);
+  assert.equal(current.state, "up_to_date", JSON.stringify(current));
+});
+
 test("a repository that needs credentials fails with a plain reason and never prompts", { skip }, async (t) => {
   const address = await listening(t, (request, response) => { response.writeHead(401, { "WWW-Authenticate": "Basic realm=\"corpus\"" }); response.end(); });
   const scratch = await dataRoot(t);

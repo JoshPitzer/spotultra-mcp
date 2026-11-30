@@ -18,7 +18,10 @@ function childrenOf(set: InstructionSet, topic: string | undefined): readonly In
   return set.topics.filter((page) => parentOf(page.name) === topic);
 }
 
-function entries(pages: readonly InstructionPage[]): string {
+type TopicEntry = Pick<InstructionPage, "name" | "description">;
+type CliGuidance = TopicEntry & { readonly route: string; readonly text: string };
+
+function entries(pages: readonly TopicEntry[]): string {
   return pages.map((page) => fill(layout.entry, { name: page.name, description: page.description })).join(lineEnd);
 }
 
@@ -31,15 +34,16 @@ function unknownTopic(configuration: ApplicationConfiguration, topic: string, un
   return new GatewayError(errors.topic_unknown, fill(configuration.settings.tools.instructions.unknown_topic, { topic }), unknown === undefined ? { topics } : { topics, unknown: [...unknown] });
 }
 
-export function renderPage(configuration: ApplicationConfiguration, topic?: string): string {
+export function renderPage(configuration: ApplicationConfiguration, topic?: string, cli?: CliGuidance): string {
   const set = configuration.instructions;
   const labels = configuration.settings.tools.instructions;
   const page = topic === undefined ? undefined : set.topics.find((candidate) => candidate.name === topic);
   if (topic !== undefined && page === undefined) throw unknownTopic(configuration, topic);
-  const values = { program: programFor(configuration) };
+  const values = { program: programFor(configuration), cli_route: cli ? cli.route + " " : "" };
   const parts = page === undefined ? [fill(set.content, values).trim()] : [fill(layout.title, { name: page.name }), fill(page.content, values).trim()];
   const children = childrenOf(set, topic);
-  if (children.length) parts.push(fill(layout.heading, { text: labels.next_heading }), labels.next_hint, entries(children));
+  const next = topic === undefined && cli ? [cli, ...children] : children;
+  if (next.length) parts.push(fill(layout.heading, { text: labels.next_heading }), labels.next_hint, entries(next));
   const related = (page?.related ?? []).flatMap((name) => set.topics.filter((candidate) => candidate.name === name));
   if (related.length) parts.push(fill(layout.heading, { text: labels.related_heading }), entries(related));
   if (page !== undefined) {
@@ -49,10 +53,10 @@ export function renderPage(configuration: ApplicationConfiguration, topic?: stri
   return parts.join(blockBreak) + lineEnd;
 }
 
-export function renderPages(configuration: ApplicationConfiguration, topics: readonly string[], detail?: { readonly topic: string; readonly text: string }): string {
-  const render = (topic?: string): string => detail !== undefined && topic === detail.topic ? detail.text : renderPage(configuration, topic);
+export function renderPages(configuration: ApplicationConfiguration, topics: readonly string[], cli?: CliGuidance): string {
+  const render = (topic?: string): string => cli !== undefined && topic === cli.name ? cli.text : renderPage(configuration, topic, cli);
   if (topics.length <= 1) return render(topics[0]);
-  const unknown = topics.filter((topic) => topic !== detail?.topic && !configuration.instructions.topics.some((page) => page.name === topic));
+  const unknown = topics.filter((topic) => topic !== cli?.name && !configuration.instructions.topics.some((page) => page.name === topic));
   const [first] = unknown;
   if (first !== undefined) throw unknownTopic(configuration, first, unknown);
   return topics.map(render).join(lineEnd);

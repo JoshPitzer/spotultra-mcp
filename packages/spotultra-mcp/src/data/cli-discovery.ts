@@ -149,8 +149,11 @@ export function cliNotice(cli: RegisteredCli): string {
   return fill(config.notice, { version: cli.version, capabilities: cli.capability_summary });
 }
 
-export const cliDiscoveryTopic = config.topic;
-
-export function cliDetails(cli: RegisteredCli): string {
-  return fill(config.details, { invocation: JSON.stringify({ executable: cli.launcher, args: [config.capabilities_command] }) });
+export function cliGuidance(cli: RegisteredCli) {
+  return {
+    name: config.topic,
+    description: config.topic_description,
+    route: fill(config.starter_route, { capabilities: cli.capability_summary, topic: config.topic }),
+    text: fill(config.details, { invocation: JSON.stringify({ executable: cli.launcher, args: [config.capabilities_command] }) }),
+  };
 }

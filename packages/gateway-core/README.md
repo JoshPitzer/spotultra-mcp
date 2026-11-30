@@ -6,4 +6,4 @@ The core receives upstream capabilities through its public contracts and uses th
 
 Implements offline server search, bounded live tool summaries, full selected-tool descriptions, canonical schema digests, argument validation, context binding, and single-attempt routing. Settings and catalogs are injected; the core performs no credential or HTTP work.
 
-See [workspace boundaries](../../docs/architecture/node-workspace.md) and [gateway usage](../../docs/development/gateway-usage.md).
+See [workspace boundaries](../../docs/architecture/node-workspace.md) and [gateway usage](../../docs/gateway-usage.md).

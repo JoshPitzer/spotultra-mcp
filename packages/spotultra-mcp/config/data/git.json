@@ -1,5 +1,6 @@
 {
   "directory_option": "-C",
+  "anonymous": ["-c", "credential.helper=", "-c", "core.askPass=", "-c", "http.extraHeader=", "-c", "http.{repository}.extraHeader="],
   "option_prefix": "-",
   "unsafe_value": { "source": "[\\s\\0]", "flags": "u" },
   "line_separator": "\n",

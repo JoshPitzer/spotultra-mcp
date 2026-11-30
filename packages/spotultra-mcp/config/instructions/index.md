@@ -17,7 +17,7 @@ Behind it are Microsoft's hosted Fabric and Power BI MCP servers, the public Mic
 ## For any request
 
 1. Call `spotultra_status` once per session. If `operational` is `false`, do what its `to_do` says and nothing else; this guidance does not cover setup.
-2. Pick the server: load `servers`, unless you already know which server to use.
+2. {cli_route}Pick the server: load `servers`, unless you already know which server to use.
 3. Find the tool, read its schema and call it: load `calling` the first time. Among REST operations, make a single call when you already hold every input the operation needs; plan instead when any input must be looked up first, when the outcome takes more than one operation, or when it applies to a set of records (`servers/rest-api/plans`).
 4. A server bound to one item needs that item's IDs (`calling/item-context`). A call that creates, changes or deletes needs the user's yes first. A request or work order that already authorizes those writes is that yes, except for a planned run's confirmation, which the user must see and agree to (`calling/writes`).
 5. A write that Microsoft rejected, or a job that failed, did not take effect: fix the cause and send the corrected request. Only when an outcome is unclear, check the current state first.

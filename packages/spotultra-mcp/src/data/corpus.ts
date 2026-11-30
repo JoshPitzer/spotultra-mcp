@@ -96,6 +96,11 @@ function git(settings: CorpusSettings, args: readonly string[]): Promise<string>
   });
 }
 
+function remoteGit(settings: CorpusSettings, repository: string, args: readonly string[]): Promise<string> {
+  if (repository !== settings.repository) return git(settings, args);
+  return git(settings, [...gitArguments.anonymous.map((argument) => fill(argument, { repository })), ...args]);
+}
+
 function lastLine(output: string): string {
   return output.split(gitArguments.line_separator).map((line) => line.trim()).filter((line) => line.length > 0).at(-1) ?? output;
 }
@@ -209,7 +214,7 @@ async function install(input: CorpusSetupInput, target: string, repository: stri
   const values = { ...base, repository };
   const staging = join(input.data_root, settings.staging_prefix + randomBytes(settings.staging_bytes).toString(settings.staging_encoding as BufferEncoding));
   try {
-    try { await git(settings, [...gitArguments.clone, repository, staging]); }
+    try { await remoteGit(settings, repository, [...gitArguments.clone, repository, staging]); }
     catch (error) { throw retrieval(settings, "retrieve_failed", values, error); }
     if (!await git(settings, [directoryOption, staging, ...gitArguments.any_ref])) throw refused(settings, "empty", values);
     await sparse(settings, staging, [inspector.index_file]);
@@ -260,8 +265,8 @@ function blockedRefusal(settings: CorpusSettings, state: Managed, values: Values
   return refused(settings, "local_commits", values);
 }
 
-async function fetched(settings: CorpusSettings, target: string, values: Values, code: "fetch_failed" | "check_failed", ref: string | undefined): Promise<{ readonly label: string; readonly commit: string }> {
-  try { await git(settings, [directoryOption, target, ...gitArguments.fetch]); }
+async function fetched(settings: CorpusSettings, target: string, repository: string, values: Values, code: "fetch_failed" | "check_failed", ref: string | undefined): Promise<{ readonly label: string; readonly commit: string }> {
+  try { await remoteGit(settings, repository, [directoryOption, target, ...gitArguments.fetch]); }
   catch (error) { throw retrieval(settings, code, values, error); }
   await recordCheck(settings, target);
   const stored = await git(settings, [directoryOption, target, gitArguments.config, gitArguments.config_get, settings.ref_config_key]).catch(() => "");
@@ -274,7 +279,7 @@ async function update(input: CorpusSetupInput, target: string, base: Values): Pr
   const values = { ...base, repository: state.repository, commit: short(settings, state.previous) };
   if (state.blocked !== undefined) throw blockedRefusal(settings, state, values);
   const { previous, repository } = state;
-  const { label, commit } = await fetched(settings, target, values, "fetch_failed", input.ref);
+  const { label, commit } = await fetched(settings, target, repository, values, "fetch_failed", input.ref);
   if (commit === previous) {
     await git(settings, [directoryOption, target, gitArguments.config, settings.ref_config_key, label]);
     return { state: states.current, repository, ref: label, commit, message: message(settings, "current", { ...values, commit: short(settings, commit) }) };
@@ -318,7 +323,7 @@ export async function checkCorpus(input: CorpusMaintenanceInput): Promise<JsonOb
   try {
     const state = await managed(settings, target, base);
     const values = { ...base, repository: state.repository, previous: short(settings, state.previous) };
-    const { label, commit } = await fetched(settings, target, values, "check_failed", undefined);
+    const { label, commit } = await fetched(settings, target, state.repository, values, "check_failed", undefined);
     const common = { path: target, repository: state.repository, ref: label, installed: state.previous, available: commit };
     if (commit === state.previous) return { state: states.up_to_date, ...common, message: message(settings, "up_to_date", { ...values, ref: label, commit: short(settings, commit) }) };
     const available = { ...values, ref: label, commit: short(settings, commit) };
