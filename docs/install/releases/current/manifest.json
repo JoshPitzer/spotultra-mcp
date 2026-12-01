@@ -16,12 +16,6 @@
         "metadata_url": "https://registry.npmjs.org/spotultra-mcp/0.1.2",
         "artifact_url": "https://registry.npmjs.org/spotultra-mcp/-/spotultra-mcp-0.1.2.tgz",
         "url": "https://www.npmjs.com/package/spotultra-mcp/v/0.1.2"
-      },
-      "azure": {
-        "account": "spotultra",
-        "container": "testing",
-        "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-mcp-0.1.2.tgz",
-        "auth_mode": "login"
       }
     },
     {
@@ -38,12 +32,6 @@
         "metadata_url": "https://pypi.org/pypi/spotultra/0.1.8/json",
         "artifact_url": "https://files.pythonhosted.org/packages/6d/d3/d7a144ea85874ac5a737644e0c4a22d5e36c2c2b9a563e7fec1116c3895d/spotultra-0.1.8-py3-none-any.whl",
         "url": "https://pypi.org/project/spotultra/0.1.8/"
-      },
-      "azure": {
-        "account": "spotultra",
-        "container": "testing",
-        "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-0.1.8-py3-none-any.whl",
-        "auth_mode": "login"
       }
     },
     {
@@ -60,12 +48,6 @@
         "metadata_url": "https://pypi.org/pypi/spotultra/0.1.8/json",
         "artifact_url": "https://files.pythonhosted.org/packages/9f/93/bcc03dd807483fd044c86965af43ea8e5f1ee638a12be9b70ac445283fd8/spotultra-0.1.8.tar.gz",
         "url": "https://pypi.org/project/spotultra/0.1.8/"
-      },
-      "azure": {
-        "account": "spotultra",
-        "container": "testing",
-        "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-0.1.8.tar.gz",
-        "auth_mode": "login"
       }
     }
   ],
@@ -132,16 +114,6 @@
     "routing": "Select exactly one native platform guide and one client guide for the target machine.",
     "artifact_verification": "Published npm and PyPI artifact bytes are verified against the recorded SHA-256 hashes.",
     "native_execution": "Verify installation, effective permissions and connectivity on the target machine. Prior release checks do not establish that a new installation works."
-  },
-  "bundle": {
-    "azure": {
-      "account": "spotultra",
-      "container": "testing",
-      "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-windows-install.zip",
-      "checksum_blob": "windows/releases/20261130-d1d9b5c25a8e/BUNDLE-SHA256.txt",
-      "auth_mode": "login"
-    },
-    "maintenance": "The bundle contains the current landing, platform, client and release files. Update it and its checksum together with these documents; do not retain an older documentation branch."
   },
   "sources": {
     "spotultra-corpus": {

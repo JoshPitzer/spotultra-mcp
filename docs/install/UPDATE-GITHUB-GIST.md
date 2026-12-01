@@ -1,6 +1,6 @@
 # Maintain the current SpotUltra installation guides
 
-The public Gist is the sole hosted installation entry point. Maintain one current guide set, manifest and installer bundle. The website links/redirects to the Gist; do not create a website-owned installation guide.
+The public Gist is the sole hosted installation entry point. Maintain one current guide set and registry release manifest. The website links/redirects to the Gist; do not create a website-owned installation guide.
 
 ## Local sources and ownership
 
@@ -15,11 +15,11 @@ The public Gist is the sole hosted installation entry point. Maintain one curren
 | `BUILD-MANIFEST.json` | Generated compatibility mirror of the current release manifest |
 | `INSTALL-WINDOWS.md`, `INSTALL-MACOS.md` | Small compatibility entries routing to the shared landing and platform guide; no duplicated installation procedure |
 | `SHA256SUMS.txt` | Checksums for current distributable files, excluding itself |
-| `spotultra-windows-install.zip` | Current package/document bundle |
+| `spotultra-windows-install.zip` | Retired pre-registry testing bundle |
 | `BUNDLE-SHA256.txt` | ZIP checksum outside the archive, avoiding a self-referential hash |
-| `DOWNLOAD-WINDOWS.md` | Private download handout; may contain temporary signed access and must not be copied into the public Gist |
+| `DOWNLOAD-WINDOWS.md` | Retired pre-registry download handout; may contain temporary signed access and must not be copied into the public Gist |
 
-Portable guide source owners are tracked in the MCP repository under `docs/install/`. Copy that guide set into this package directory before regenerating release metadata; commit guide changes with the MCP release. A local-only build uses included relative links and is not the published Azure/Gist release. During publication, assign verified revision-specific Gist URLs and authenticated artifact locators before publishing the manifest and landing.
+Portable guide source owners are tracked in the MCP repository under `docs/install/`. Copy that guide set into this package directory before regenerating release metadata; commit guide changes with the MCP release. A local-only build uses included relative links and is not the published registry/Gist release. During publication, assign verified revision-specific Gist URLs and public registry artifact URLs before publishing the manifest and landing.
 
 Resolve this package directory on the publishing machine. Never turn the maintainer's local paths, sign-ins or test results into installation defaults. Shared/platform/client instructions each have one owner; generated compatibility files and archive copies must be produced from those owners, not edited independently.
 
@@ -48,7 +48,7 @@ Gist filenames are flat. Publish explicit readable URLs rather than assuming raw
 
 1. Read the live Gist, local owner files, current manifest and any supplied platform corrections. Reconcile concurrent changes before overwriting.
 2. Apply Windows-only corrections in `platforms/windows.md`, client-policy corrections in the appropriate client guide, and shared workflow changes in the landing. Preserve the real-user Windows context checks and Python discovery with and without `py.exe`.
-3. Give changed application distributions a new version before promotion; do not overwrite a previously distributed version with different artifact bytes. Verify MCP application/lockfile identity and CLI project/module/installed metadata/discovery descriptor agree after rebuilding. Reject a different hash under an already-used version. Keep package versions, runtime requirements, Azure artifact locators and hashes in the release manifest. Verify actual artifacts; do not infer availability from an old instruction or use a source checkout instead.
+3. Give changed application distributions a new version before promotion; do not overwrite a previously distributed version with different artifact bytes. Verify MCP application/lockfile identity and CLI project/module/installed metadata/discovery descriptor agree after rebuilding. Reject a different hash under an already-used version. Keep package versions, runtime requirements, public registry artifact URLs and hashes in the release manifest. Verify actual artifacts; do not infer availability from an old instruction or use a source checkout instead.
 4. Preserve the review/installation boundary and required staged approvals, user-selected accounts/tenant/data root, regular-browser sign-in, and actual host authorization requirements. A guide cannot authorize session creation/deletion when the host requires an explicit user request or confirmation.
 5. Check for personal paths, preselected user identities, stale commands and private tokens. Do not publish SAS URLs, storage keys, auth caches, cleanup utilities or private download handouts to the public Gist. Authenticated artifact locations and hashes are different from bearer credentials.
 
@@ -70,18 +70,14 @@ gh gist edit 62c6cd944a4649db6cc0df90035c1eed --filename install.md ./install.md
 
 For a multi-file change, use `gh api --method PATCH gists/62c6cd944a4649db6cc0df90035c1eed --input <prepared JSON payload>` in the dependency order above. Resolve the payload path before execution. Confirm expected prior content to detect concurrent edits.
 
-## Keep the local and Azure bundle current
+## Keep local release files current
 
-Regenerate compatibility entries, the manifest mirror and checksums from the owner files. Rebuild the ZIP with the current landing, platform/client files, current release manifest, package files and checksum list. Extract and compare every member; do not assume editing a standalone guide updates an existing archive.
+Package distribution uses the public npm registry and PyPI. After publication, verify their artifact bytes and update the Gist manifest, landing, local package copies and checksums from the same verified release.
 
-Maintain the current Azure objects at the selected bundle location from the manifest. The current location is storage account `spotultra`, container `testing`, prefix `windows/releases/20261130-d1d9b5c25a8e/`. This is a distribution location, not a suggested user data directory or Fabric tenant.
-
-Update changed guide/manifest/checksum objects, the current ZIP, `BUNDLE-SHA256.txt`, and the private download handout together. Keep unchanged package binaries only after verifying their hashes. Do not create or advertise a separate older documentation snapshot. A temporary read-only ZIP link may continue targeting the same blob after an update, but its handout's expected ZIP hash must be refreshed too. Do not broaden or extend link access without the required approval.
-
-Download the uploaded files and compare hashes. Verify the remote ZIP's exact members against the local current set and test the user-facing download links. Keep the Azure container private. Preserve unrelated storage files and the separate cleanup-reference material.
+Azure storage was used before registry deployment and is retired from the release process. Do not upload packages, regenerate signed links or refresh the old Azure ZIP and download handout as part of future releases. The existing Azure testing material is not an alternative installer source. Azure CLI remains available for the user's Microsoft organization/app setup where the platform guide requires it; that is separate from package distribution.
 
 ## Validation and finish
 
 Validate Windows/Codex, Windows/Claude Code, macOS/Codex and macOS/Claude Code routing and required checks. Validate shell/PowerShell syntax where the appropriate parser is available; report when native execution was not performed. Static routing or hash checks do not prove native installation/runtime compatibility.
 
-Report the stable Gist entry, pinned manifest and guide revisions, current bundle hash, uploaded-byte verification, and any deferred native checks. Normal guide changes do not require a website deployment because the website hands off to the same stable Gist URL. Do not reintroduce a local website copy.
+Report the stable Gist entry, pinned manifest and guide revisions, verified registry package versions and hashes, and any deferred native checks. Normal guide changes do not require a website deployment because the website hands off to the same stable Gist URL. Do not reintroduce a local website copy.
