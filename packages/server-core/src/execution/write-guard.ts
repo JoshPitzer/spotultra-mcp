@@ -19,6 +19,7 @@ export async function dispatchWrite(parts: ExecutorParts, ticket: ComposedTicket
   const attempt = parts.uncertain.begin(context, key, ticket.retryConfirmation);
   let keep = previous !== undefined;
   let correlation = previous?.correlation;
+  let failure: unknown;
   async function verify(id: string | undefined, status?: number) {
     const found = id ? await recoverRefresh(parts, ticket, context, observation, id, signal) : undefined;
     if (!found) return undefined;
@@ -50,8 +51,21 @@ export async function dispatchWrite(parts: ExecutorParts, ticket: ComposedTicket
       if (recovered) return recovered;
     } else if (observation.successful_write_response) keep = false;
     return response;
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    parts.uncertain.settle(context, key, attempt, keep, correlation);
+    try { parts.uncertain.settle(context, key, attempt, keep, correlation); }
+    catch (error) {
+      const journal = error instanceof OperationExecutorError ? error : new OperationExecutorError(executionConfig.codes.write_journal_failed);
+      const original = failure instanceof OperationExecutorError ? failure : undefined;
+      throw new OperationExecutorError(original?.code ?? journal.code, {
+        ...journal.details, ...original?.details,
+        ...(observation.write_response_status === undefined ? {} : { http_status: observation.write_response_status }),
+        ...(uncertainOutcome(true, observation, original?.details ?? {}) ? { outcome_uncertain: true } : {}),
+        write_journal_error: { code: journal.code, ...journal.details },
+      });
+    }
     if (keep) {
       const { message, ...choice } = decision({ token: attempt, active: false });
       observation.retry_decision = { ...choice, retry_guidance: message, earlier_write_uncertain: true };

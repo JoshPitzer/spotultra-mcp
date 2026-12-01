@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createUncertainWrites } from "../dist/src/storage/uncertain-writes.js";
@@ -11,6 +12,110 @@ import settings from "../config/storage/uncertain-writes.json" with { type: "jso
 const context = { tenant_id: "fixture-tenant", account_id: "fixture-account" };
 const other = { ...context, tenant_id: "another-tenant" };
 const key = writeKey("fabric/196", { method: "POST", url: "https://example.invalid/item", headers: {}, body: { name: "private fixture name" } });
+
+async function directory(t) {
+  const dir = await mkdtemp(join(tmpdir(), "journal-contention-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const journal = createUncertainWrites(dir);
+  journal.get(context, "initialize");
+  journal.close();
+  return dir;
+}
+
+async function worker(t, mode, dir, id = "EXCLUSIVE") {
+  const child = spawn(process.execPath, [new URL("fixtures/journal-worker.mjs", import.meta.url).pathname, mode, dir, id], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  const exited = once(child, "exit");
+  t.after(async () => { if (child.exitCode === null && child.signalCode === null) child.kill(); await exited; });
+  const ready = once(child, "message");
+  await Promise.race([ready, exited.then(() => { throw new Error(stderr || "worker exited before ready"); })]);
+  return { child, exited: exited.then(([code]) => { assert.equal(code, 0, stderr); }) };
+}
+
+test("short locks are waited out during initialization, lookup, begin and settlement", async (t) => {
+  const dir = await directory(t);
+  for (const phase of ["initialize", "lookup", "begin", "settle"]) {
+    await t.test(phase, async (t) => {
+      const journal = createUncertainWrites(dir);
+      t.after(() => journal.close());
+      if (phase !== "initialize") journal.get(context, key);
+      const token = phase === "settle" ? journal.begin(context, key) : undefined;
+      const lock = await worker(t, "lock", dir, phase === "begin" || phase === "settle" ? "IMMEDIATE" : "EXCLUSIVE");
+      lock.child.send({ delay: 100 });
+      if (phase === "settle") journal.settle(context, key, token, false);
+      else if (phase === "begin") {
+        const issued = journal.begin(context, key);
+        journal.settle(context, key, issued, false);
+      } else assert.equal(journal.get(context, key), undefined);
+      await lock.exited;
+      assert.equal(journal.get(context, key), undefined);
+    });
+  }
+});
+
+test("lock timeout reports safe diagnostics and a failed settlement retains the durable guard", async (t) => {
+  const dir = await directory(t);
+  const journal = createUncertainWrites(dir);
+  const token = journal.begin(context, key);
+  const lock = await worker(t, "lock", dir, "IMMEDIATE");
+  const start = performance.now();
+  assert.throws(() => journal.settle(context, key, token, false), (error) => {
+    assert.equal(error.code, "write_journal_busy");
+    assert.equal(error.details.storage_operation, "settle");
+    assert.equal(error.details.sqlite_code, 5);
+    assert.equal(error.details.retry_after_ms, settings.retry_after_ms);
+    assert.ok(!JSON.stringify(error.details).includes(dir));
+    return true;
+  });
+  assert.ok(performance.now() - start >= settings.busy_timeout_ms - 100);
+  assert.ok(performance.now() - start < settings.busy_timeout_ms + 3000);
+  lock.child.send({});
+  await lock.exited;
+  journal.close();
+  const reopened = createUncertainWrites(dir);
+  try {
+    assert.deepEqual(reopened.get(context, key), { token, active: true });
+    assert.throws(() => reopened.begin(context, key), { code: "write_outcome_uncertain" });
+  } finally { reopened.close(); }
+});
+
+test("eight simultaneous processes can complete unrelated journal operations", async (t) => {
+  const dir = await directory(t);
+  const workers = await Promise.all(Array.from({ length: 8 }, (_, id) => worker(t, "stress", dir, String(id))));
+  const replies = workers.map(({ child }) => once(child, "message"));
+  for (const { child } of workers) child.send({});
+  for (const [reply] of await Promise.all(replies)) assert.equal(reply.completed, 100);
+  await Promise.all(workers.map(worker => worker.exited));
+});
+
+test("simultaneous claims for the same request permit only one sender", async (t) => {
+  const dir = await directory(t);
+  const workers = await Promise.all(Array.from({ length: 2 }, () => worker(t, "race", dir)));
+  const replies = workers.map(({ child }) => once(child, "message"));
+  for (const { child } of workers) child.send({});
+  const results = (await Promise.all(replies)).map(([reply]) => reply);
+  assert.equal(results.filter(reply => reply.acquired).length, 1);
+  assert.ok(["write_outcome_uncertain", "retry_confirmation_invalid"].includes(results.find(reply => !reply.acquired).code));
+  for (const { child } of workers) child.send({});
+  await Promise.all(workers.map(worker => worker.exited));
+});
+
+test("invalid database contents are reported as corruption without exposing paths or contents", async (t) => {
+  const dir = await directory(t);
+  await writeFile(join(dir, settings.directory, settings.file), "private fixture data is not a SQLite database");
+  const journal = createUncertainWrites(dir);
+  try {
+    assert.throws(() => journal.get(context, key), (error) => {
+      assert.equal(error.code, "write_journal_corrupt");
+      assert.equal(error.details.sqlite_code, 26);
+      assert.equal(error.details.storage_operation, "initialize");
+      assert.ok(!JSON.stringify(error.details).includes(dir));
+      assert.ok(!JSON.stringify(error.details).includes("private fixture"));
+      return true;
+    });
+  } finally { journal.close(); }
+});
 
 test("10,001 later outcomes leave earlier uncertainty and its consent intact", () => {
   const journal = createUncertainWrites();

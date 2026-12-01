@@ -7,5 +7,38 @@
   "add": "INSERT INTO writes(owner,request,attempt,pid) VALUES (?,?,?,?) ON CONFLICT(owner,request) DO NOTHING",
   "replace": "UPDATE writes SET attempt=?, pid=?, correlation=NULL WHERE owner=? AND request=? AND attempt=? AND pid=?",
   "retain": "UPDATE writes SET pid=0, correlation=? WHERE owner=? AND request=? AND attempt=?",
-  "remove": "DELETE FROM writes WHERE owner=? AND request=? AND attempt=?"
+  "remove": "DELETE FROM writes WHERE owner=? AND request=? AND attempt=?",
+  "busy_timeout_ms": 5000,
+  "retry_after_ms": 250,
+  "sqlite_primary_mask": 255,
+  "busy_codes": [
+    5,
+    6
+  ],
+  "access_codes": [
+    3,
+    8,
+    23
+  ],
+  "corrupt_codes": [
+    11,
+    26
+  ],
+  "io_codes": [
+    10,
+    13,
+    14
+  ],
+  "access_errors": [
+    "EACCES",
+    "EPERM",
+    "EROFS"
+  ],
+  "messages": {
+    "busy": "The local write journal remained busy after waiting. No Microsoft request is retried automatically.",
+    "access": "The local write journal could not be accessed.",
+    "corrupt": "The local write journal could not be read because its database format or integrity is invalid.",
+    "io": "The local write journal could not complete a storage operation.",
+    "failed": "The local write journal could not complete the operation."
+  }
 }

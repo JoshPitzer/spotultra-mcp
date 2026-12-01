@@ -11,6 +11,8 @@ This log starts with the current release in preparation; changes will be recorde
 ### Fixed
 
 - Keep the CLI instruction separator in instruction configuration, preserving rendered guidance and satisfying the source-literal check.
+- Wait for transient SQLite write-journal locks and report structured storage failures without exposing local paths or write contents.
+- Preserve the original write outcome and durable protection against duplicate sends when journal settlement fails.
 
 ## 0.1.2 — 2026-11-30
 
