@@ -12,29 +12,28 @@ Install approved missing prerequisites from official distributions or the user's
 
 Sources: [Node.js](https://nodejs.org/en/download/), [Python](https://www.python.org/downloads/macos/), [Git](https://git-scm.com/install/mac), [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos), [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html).
 
-## 2 Resolve artifacts and verify downloads
+## 2 Resolve public registry artifacts and verify downloads
 
-Use the selected manifest's filenames, versions, SHA-256 hashes and artifact locations. Verified supplied local packages can be installed directly. If a private Azure download is needed, the landing guide selects the download identity. Verify that identity and the manifest's storage tenant before downloading; neither selects the user's Fabric/Power BI account.
+Use the selected manifest's npm/PyPI package names, exact versions, artifact URLs, byte counts and SHA-256 hashes. Downloads from these public registries are anonymous; do not request Azure, GitHub or registry-account sign-in. Microsoft account selection belongs to the later connection setup.
 
-When an approved tenant-scoped Azure sign-in is needed, use its regular external-browser flow for the selected purpose. Ask before changing account/tenant context; do not silently change subscriptions, clear existing sessions or substitute identities. Onboarding may leave Azure CLI in another selected tenant, so recheck context before later private CLI downloads.
-
-Create a temporary package directory. Populate the variables below from the loaded release manifest and real local paths before execution; do not execute placeholders literally:
+Create a temporary package directory and populate these placeholders from the selected release before execution:
 
 ```sh
 spotultra_package_dir="$(mktemp -d)"
 spotultra_mcp_archive="$spotultra_package_dir/<manifest MCP filename>"
-az storage blob download --account-name '<manifest artifact account>' --container-name '<manifest artifact container>' --name '<manifest MCP blob>' --auth-mode login --file "$spotultra_mcp_archive" --only-show-errors --output none || exit 1
+curl --fail --location --proto '=https' '<manifest MCP registry artifact_url>' --output "$spotultra_mcp_archive" || exit 1
 printf '%s  %s\n' '<manifest MCP SHA-256>' "$spotultra_mcp_archive" | shasum -a 256 -c - || exit 1
+spotultra_mcp_target='<manifest npm package>@<manifest MCP version>'
 ```
 
-The package directory is not the chosen SpotUltra data directory. Retain its actual path in task state and restore the variable in any new shell. Stop on a failed download/hash check; do not install a different version or source checkout as a shortcut.
+Use the exact official npm registry URL and version from the manifest, not a moving `latest` query. For a supplied local archive, verify the same hash and set `spotultra_mcp_target` to its resolved path instead. Keep the real directory/target values in task state across shells. This temporary directory is separate from the user-selected SpotUltra data folder. Stop on a failed download or checksum; do not substitute another version or a source checkout.
 
 ## 3 Install and configure MCP
 
 After the applicable approval and existing-installation checks:
 
 ```sh
-npm install --global --ignore-scripts=false --allow-scripts=@azure/msal-node-extensions,keytar "$spotultra_mcp_archive" || exit 1
+npm install --global --registry=https://registry.npmjs.org/ --ignore-scripts=false --allow-scripts=@azure/msal-node-extensions,keytar "$spotultra_mcp_target" || exit 1
 spotultra_npm_root="$(npm root --global)" || exit 1
 node "$spotultra_npm_root/spotultra-mcp/verify-auth.mjs" || exit 1
 spotultra-mcp --help || exit 1
@@ -52,16 +51,17 @@ Complete corpus retrieval and Microsoft sign-in through the landing workflow and
 
 ## 4 Install and configure the optional CLI
 
-Only after MCP is operational and the CLI and prerequisites are accepted, inspect pipx installations. Download the manifest-selected CLI wheel using the verified release download identity if needed, verify its hash, and resolve an actual Python executable meeting the selected release's pipx requirement:
+Only after MCP is operational and the CLI and prerequisites are accepted, inspect pipx installations. Download the manifest-selected public PyPI wheel, verify its hash, and resolve an actual Python executable meeting the selected release's pipx requirement:
 
 ```sh
 spotultra_cli_wheel="$spotultra_package_dir/<manifest CLI filename>"
-az storage blob download --account-name '<manifest artifact account>' --container-name '<manifest artifact container>' --name '<manifest CLI blob>' --auth-mode login --file "$spotultra_cli_wheel" --only-show-errors --output none || exit 1
+curl --fail --location --proto '=https' '<manifest CLI registry artifact_url>' --output "$spotultra_cli_wheel" || exit 1
 printf '%s  %s\n' '<manifest CLI SHA-256>' "$spotultra_cli_wheel" | shasum -a 256 -c - || exit 1
-pipx install --python '<resolved supported Python executable>' "$spotultra_cli_wheel"
+spotultra_cli_target='<manifest PyPI package>==<manifest CLI version>'
+pipx install --python '<resolved supported Python executable>' --pip-args '--index-url https://pypi.org/simple/' "$spotultra_cli_target"
 ```
 
-Resolve every placeholder first and check the install exit code. Supplied local wheels use the same manifest verification without a download. Ask before replacing another installation, including a differently built wheel sharing the same version.
+Resolve every placeholder first and check the install exit code. For a supplied local wheel, verify the same manifest hash and set `spotultra_cli_target` to its resolved path instead of the registry version specifier. Ask before replacing another installation, including a differently built wheel sharing the same version.
 
 Use `pipx list --json` and `pipx environment --value PIPX_HOME` to locate the environment's own `bin/spotultra` and `bin/python`, rather than only an exposed symlink. Verify help, package version and import location. Use those actual paths for permissions and registration.
 

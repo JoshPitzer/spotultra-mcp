@@ -1,0 +1,157 @@
+{
+  "format_version": 2,
+  "release_id": "current",
+  "packages": [
+    {
+      "component": "mcp",
+      "version": "0.1.0",
+      "kind": "npm_tarball",
+      "filename": "spotultra-mcp-0.1.0.tgz",
+      "bytes": 411207,
+      "sha256": "632cac14dbfe865a508b7d99f7adeb6c27616249c78d1f26e145c38c8abdcf7e",
+      "registry": {
+        "name": "npm",
+        "package": "spotultra-mcp",
+        "metadata_url": "https://registry.npmjs.org/spotultra-mcp/0.1.0",
+        "artifact_url": "https://registry.npmjs.org/spotultra-mcp/-/spotultra-mcp-0.1.0.tgz",
+        "url": "https://www.npmjs.com/package/spotultra-mcp/v/0.1.0"
+      },
+      "azure": {
+        "account": "spotultra",
+        "container": "testing",
+        "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-mcp-0.1.0.tgz",
+        "auth_mode": "login"
+      }
+    },
+    {
+      "component": "cli",
+      "version": "0.1.6",
+      "kind": "python_wheel",
+      "filename": "spotultra-0.1.6-py3-none-any.whl",
+      "bytes": 1183111,
+      "sha256": "b3a61867e4960dcf1c77c8d0506611b8ab34c8864eed051571cecf17c36353dd",
+      "registry": {
+        "name": "pypi",
+        "package": "spotultra",
+        "metadata_url": "https://pypi.org/pypi/spotultra/0.1.6/json",
+        "artifact_url": "https://files.pythonhosted.org/packages/1a/f9/1bf850b1406929ae4309e5f42220d9c945ee39cdb3b86ac539aa6dc9af2f/spotultra-0.1.6-py3-none-any.whl",
+        "url": "https://pypi.org/project/spotultra/0.1.6/"
+      },
+      "azure": {
+        "account": "spotultra",
+        "container": "testing",
+        "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-0.1.6-py3-none-any.whl",
+        "auth_mode": "login"
+      }
+    },
+    {
+      "component": "cli",
+      "version": "0.1.6",
+      "kind": "python_sdist",
+      "filename": "spotultra-0.1.6.tar.gz",
+      "bytes": 1324405,
+      "sha256": "798de6e2fc8889aeadf85e3e2c1576c622978b03dccd9f4d403014fb7472b1f7",
+      "registry": {
+        "name": "pypi",
+        "package": "spotultra",
+        "metadata_url": "https://pypi.org/pypi/spotultra/0.1.6/json",
+        "artifact_url": "https://files.pythonhosted.org/packages/9e/2b/d45998a790f462f24c021a285154c91ff86cfbf701dada105c55d37c8223/spotultra-0.1.6.tar.gz",
+        "url": "https://pypi.org/project/spotultra/0.1.6/"
+      },
+      "azure": {
+        "account": "spotultra",
+        "container": "testing",
+        "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-0.1.6.tar.gz",
+        "auth_mode": "login"
+      }
+    }
+  ],
+  "requirements": {
+    "mcp_node": "26.x",
+    "mcp_npm": ">=11.19.1 <12",
+    "cli_python": ">=3.10",
+    "pipx_python": ">=3.11"
+  },
+  "distribution": {
+    "kind": "public_registries",
+    "npm": "https://registry.npmjs.org/",
+    "pypi": "https://pypi.org/",
+    "download_authentication": "anonymous",
+    "default_route": "Install the exact MCP npm version and CLI PyPI version; Microsoft sign-in is only for the later service connection."
+  },
+  "corpus": {
+    "repository": "https://github.com/JoshPitzer/spotultra-corpus.git",
+    "visibility": "public",
+    "authentication": "anonymous"
+  },
+  "guides": {
+    "platforms": {
+      "windows": {
+        "path": "platforms/windows.md",
+        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/2fe515ba74f2827a7bf45fd6af13e2519e0720df/platform-windows.md",
+        "sha256": "fffdd7ba15234d99ebfc8bf18c7dc4fa4fa6977e541806ca2abc76203006bcd7",
+        "gist_filename": "platform-windows.md"
+      },
+      "macos": {
+        "path": "platforms/macos.md",
+        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/eb000055daaece472d93304bd7ed47bc76a47fef/platform-macos.md",
+        "sha256": "4718639f1cad6912f1df28392e38b038f56ea37a46b2311e50b3286485245bdf",
+        "gist_filename": "platform-macos.md"
+      }
+    },
+    "clients": {
+      "codex": {
+        "path": "clients/codex.md",
+        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/dfafcaea606dcd6c97dbf166aaeaa9ac992f2ce8/client-codex.md",
+        "sha256": "809506a45afe29b4736292a596f6c4e44673a8f34c80ce742e16efbb287655ae",
+        "gist_filename": "client-codex.md"
+      },
+      "claude-code": {
+        "path": "clients/claude-code.md",
+        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/9944b8ad4f6f7b558d65da9598ca8811595965dd/client-claude-code.md",
+        "sha256": "d9df8362099a54c5cbc0dd0ce88ce3d2b05e8777467dfd3b43fd6e639453fc24",
+        "gist_filename": "client-claude-code.md"
+      }
+    }
+  },
+  "supported_targets": {
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "clients": [
+      "codex",
+      "claude-code"
+    ],
+    "other_environments": "No native Windows/macOS route is implied for WSL, Linux or remote-only execution."
+  },
+  "documentation_validation": {
+    "routing": "Select exactly one native platform guide and one client guide for the target machine.",
+    "artifact_verification": "Published npm and PyPI artifact bytes are verified against the recorded SHA-256 hashes.",
+    "native_execution": "Verify installation, effective permissions and connectivity on the target machine. Prior release checks do not establish that a new installation works."
+  },
+  "bundle": {
+    "azure": {
+      "account": "spotultra",
+      "container": "testing",
+      "blob": "windows/releases/20261130-d1d9b5c25a8e/spotultra-windows-install.zip",
+      "checksum_blob": "windows/releases/20261130-d1d9b5c25a8e/BUNDLE-SHA256.txt",
+      "auth_mode": "login"
+    },
+    "maintenance": "The bundle contains the current landing, platform, client and release files. Update it and its checksum together with these documents; do not retain an older documentation branch."
+  },
+  "sources": {
+    "spotultra-mcp": {
+      "repository": "JoshPitzer/spotultra-mcp",
+      "commit": "bf3846a576183f5b9e2896e26bedbfc65cbd9010"
+    },
+    "spotultra-cli": {
+      "repository": "JoshPitzer/spotultra-cli",
+      "commit": "e529d7bb572338eacafc4ed100cfa48cdfdc4d22"
+    },
+    "spotultra-corpus": {
+      "repository": "JoshPitzer/spotultra-corpus",
+      "commit": "097d80696978515a5db96b3caac3fd89c8eb0648"
+    }
+  }
+}

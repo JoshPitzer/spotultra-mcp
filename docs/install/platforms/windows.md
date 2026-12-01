@@ -16,7 +16,7 @@ Inspect the installed package's `config/runtime.json` when available. This MCP b
 
 Read Node.js/npm requirements from the selected release. Inspect Node.js, `npm.cmd`, Git, Azure CLI and the selected assistant/client locally after the landing guide's check approval. Show actual versions in the landing guide's prerequisite table. Install missing approved prerequisites from official distributions or the user's existing supported package manager. WinGet is optional. Reopen a normal-user shell after PATH changes and repeat discovery.
 
-For an accepted CLI installation, resolve one Python interpreter meeting the release's pipx requirement. In the shell running these examples, set `$release` to the parsed JSON from the exact pinned manifest URL supplied by the landing guide; do not assume it persists between tool calls. Do not require `py.exe`: it may be absent while Python is installed.
+For an accepted CLI installation, resolve one Python interpreter meeting the release's pipx requirement. This platform guide owns interpreter discovery: reuse the resolved `$setupPython` for generic onboarding examples too. An example using `py -3` does not make the launcher required when a compatible `python.exe` is available. In the shell running these examples, set `$release` to the parsed JSON from the exact pinned manifest URL supplied by the landing guide; do not assume it persists between tool calls. Do not require `py.exe`: it may be absent while Python is installed.
 
 ```powershell
 $requiredPython = [string]$release.requirements.pipx_python
@@ -86,43 +86,26 @@ When PATH is missing the application directory, explain the change and retain ex
 
 Official sources: [Node.js](https://nodejs.org/en/download/), [Python](https://www.python.org/downloads/windows/), [Git](https://git-scm.com/install/windows), [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-windows), [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html).
 
-## 3 Download approved artifacts
+## 3 Download approved public registry artifacts
 
-Use the selected release's metadata, not independently copied versions/hashes. The landing guide owns download-account selection and permission. Before private downloads verify that the Azure session's identity matches that selection and its tenant matches the release's artifact-storage tenant. This is separate from the user's Fabric/Power BI tenant. Ask before changing context; do not silently change subscriptions, clear sessions or substitute an identity.
+Use the selected manifest's registry package names, exact versions, filenames, artifact URLs and hashes. npm and PyPI package downloads are public and anonymous; do not ask for an Azure storage identity, a registry login, or a GitHub token. Microsoft account/organization choices are for the later connection setup.
 
-If sign-in is required, launch the selected storage tenant's interactive sign-in in the user's regular external browser. When Windows broker/subscription-selection behavior prevents that flow, use process-local overrides and restore them immediately:
-
-```powershell
-# $storageTenant comes from the selected release, not the user's Fabric tenant.
-$previousSelector = [Environment]::GetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2', 'Process')
-$previousBroker = [Environment]::GetEnvironmentVariable('AZURE_CORE_ENABLE_BROKER_ON_WINDOWS', 'Process')
-try {
-    $env:AZURE_CORE_LOGIN_EXPERIENCE_V2 = 'off'
-    $env:AZURE_CORE_ENABLE_BROKER_ON_WINDOWS = 'false'
-    az login --tenant $storageTenant --allow-no-subscriptions --output none
-    if ($LASTEXITCODE -ne 0) { throw 'Sign-in to the selected storage tenant failed.' }
-} finally {
-    [Environment]::SetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2', $previousSelector, 'Process')
-    [Environment]::SetEnvironmentVariable('AZURE_CORE_ENABLE_BROKER_ON_WINDOWS', $previousBroker, 'Process')
-}
-```
-
-The landing guide supplies the parsed manifest as `$release`; resolve its actual JSON in the assistant before running these examples. Create a temporary package directory; it is not the chosen data-storage directory. Download MCP only at this stage:
+Resolve the pinned manifest JSON as `$release` before these commands. Create a temporary package directory; it is not the chosen data folder. Download the exact published MCP artifact and verify it before installing the pinned npm version:
 
 ```powershell
 $packageFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('SpotUltraInstall-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $packageFolder -ErrorAction Stop
 $mcpPackage = @($release.packages | Where-Object { $_.component -eq 'mcp' })[0]
-if (!$mcpPackage) { throw 'MCP artifact is missing from the selected release.' }
+if (!$mcpPackage -or $mcpPackage.registry.name -ne 'npm') { throw 'npm MCP artifact is missing from the selected release.' }
 $mcpArchive = Join-Path $packageFolder $mcpPackage.filename
-az storage blob download --account-name $mcpPackage.azure.account --container-name $mcpPackage.azure.container --name $mcpPackage.azure.blob --auth-mode login --file $mcpArchive --only-show-errors --output none
-if ($LASTEXITCODE -ne 0) { throw 'MCP download failed.' }
+Invoke-WebRequest -Uri $mcpPackage.registry.artifact_url -OutFile $mcpArchive -UseBasicParsing -ErrorAction Stop
 if ((Get-FileHash -LiteralPath $mcpArchive -Algorithm SHA256).Hash -ine $mcpPackage.sha256) {
     throw 'MCP checksum mismatch; do not install.'
 }
+$mcpInstallTarget = "$($mcpPackage.registry.package)@$($mcpPackage.version)"
 ```
 
-If verified local files were supplied instead, use their resolved paths and check the same manifest hashes. Do not request an Azure download identity when no private download is needed.
+For a supplied local archive, check the same manifest hash and set `$mcpInstallTarget` to its resolved path. Retain the resolved paths in task state and recreate variables in later shells. Stop on a failed download/hash check; do not substitute an unlisted version or a source checkout.
 
 ### Windows Azure CLI argument handling
 
@@ -143,10 +126,10 @@ Keep the captured app object local; print only the needed non-secret summary. A 
 
 ## 4 Install and configure MCP
 
-After installation approval, inspect existing installations before replacement and install the verified archive:
+After installation approval, inspect existing installations before replacement and install the pinned npm package after verifying its published artifact:
 
 ```powershell
-npm.cmd install --global --ignore-scripts=false --allow-scripts=@azure/msal-node-extensions,keytar $mcpArchive
+npm.cmd install --global --registry=https://registry.npmjs.org/ --ignore-scripts=false --allow-scripts=@azure/msal-node-extensions,keytar $mcpInstallTarget
 if ($LASTEXITCODE -ne 0) { throw 'MCP installation failed.' }
 $npmRoot = (npm.cmd root --global).Trim()
 if ($LASTEXITCODE -ne 0 -or !$npmRoot) { throw 'Could not locate the npm package root.' }
@@ -165,11 +148,11 @@ Keep the required native authentication dependency scripts enabled during instal
 
 The landing guide asks the user where to store data. Resolve their selected parent and pass it to `setup --data-home`. MCP creates `spotultra-data` inside it. Record the exact status `data.data_root`; never infer it from a download folder or another machine. Preserve the selected state/profile options for all later commands.
 
-Use the landing guide's corpus and sign-in stages and the installed onboarding's product-specific instructions. For a Microsoft tenant-scoped Azure login needed by onboarding, reuse the process-local browser procedure with the user's explicitly chosen Fabric/Power BI tenant, not the storage tenant. Register MCP through the selected client guide using the exact server metadata from normal-user status.
+Use the landing guide's corpus and sign-in stages and the installed onboarding's product-specific instructions. For a Microsoft tenant-scoped Azure login needed by onboarding, use the user's explicitly chosen Fabric/Power BI tenant. If Windows broker or subscription-selection behavior prevents the regular external-browser flow, use process-local `AZURE_CORE_LOGIN_EXPERIENCE_V2=off` and `AZURE_CORE_ENABLE_BROKER_ON_WINDOWS=false` only around the approved `az login --tenant <chosen-tenant> --allow-no-subscriptions`, and restore each prior process value in a `finally` block. Package downloads never require that login. Register MCP through the selected client guide using the exact server metadata from normal-user status.
 
 ## 5 Install and configure the optional CLI
 
-After MCP is operational and the CLI and any missing prerequisites are approved, inspect existing pipx installations. If a private download is required, reverify the selected storage identity/context after onboarding; do not use a different current tenant silently.
+After MCP is operational and the CLI and any missing prerequisites are approved, inspect existing pipx installations. Use the public PyPI wheel and pinned package specifier from the selected manifest; no Microsoft account is used for this download.
 
 ```powershell
 & $setupPython -m pipx list --json
@@ -177,12 +160,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not inspect pipx installations.' }
 $cliPackage = @($release.packages | Where-Object { $_.component -eq 'cli' })[0]
 if (!$cliPackage) { throw 'CLI artifact is missing from the selected release.' }
 $cliWheel = Join-Path $packageFolder $cliPackage.filename
-az storage blob download --account-name $cliPackage.azure.account --container-name $cliPackage.azure.container --name $cliPackage.azure.blob --auth-mode login --file $cliWheel --only-show-errors --output none
-if ($LASTEXITCODE -ne 0) { throw 'CLI download failed.' }
+Invoke-WebRequest -Uri $cliPackage.registry.artifact_url -OutFile $cliWheel -UseBasicParsing -ErrorAction Stop
 if ((Get-FileHash -LiteralPath $cliWheel -Algorithm SHA256).Hash -ine $cliPackage.sha256) {
     throw 'CLI checksum mismatch; do not install.'
 }
-& $setupPython -m pipx install --python $setupPython $cliWheel
+$cliInstallTarget = "$($cliPackage.registry.package)==$($cliPackage.version)"
+& $setupPython -m pipx install --python $setupPython --pip-args '--index-url https://pypi.org/simple/' $cliInstallTarget
 if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed.' }
 $pipxHome = (& $setupPython -m pipx environment --value PIPX_HOME).Trim()
 if ($LASTEXITCODE -ne 0 -or !$pipxHome) { throw 'Could not resolve pipx home.' }
@@ -195,7 +178,7 @@ if (!(Test-Path -LiteralPath $cliExe) -or !(Test-Path -LiteralPath $cliPython)) 
 & $cliPython -c "import importlib.metadata; print(importlib.metadata.version('spotultra'))"
 ```
 
-Use pipx JSON metadata if the environment has a custom name/layout. Do not silently force-replace an installation. When the user approves replacement, install the verified selected wheel even if an old build has the same version; compare source/artifact metadata where available.
+For an already supplied local wheel, verify its hash and set `$cliInstallTarget` to that path before pipx installation. Use pipx JSON metadata if the environment has a custom name/layout. Do not silently force-replace an installation. When the user approves replacement, install the verified selected wheel even if an old build has the same version; compare source/artifact metadata where available.
 
 Merge `mcp.data_root` into the effective CLI YAML settings using the resolved pipx Python and a YAML writer, preserving other settings and Windows path encoding. The default file is `~/.spotultra/settings.yaml`; resolve overrides in the normal user context. `SPOTULTRA_CONFIG` means a JSON profile for MCP and a YAML settings file for CLI, so do not export one application's override globally for both.
 
