@@ -32,7 +32,7 @@ On Windows PowerShell, pass each `--query` value as one quoted argument. Keep th
    az ad app list --display-name spotultra-mcp --query "length(@)" -o tsv
    ```
 
-   Expect `0`. If it is `1` or more, **ask** the user whether to reuse that app or stop; do not create a second one.
+   If an app exists, verify its application ID, selected tenant, single-tenant public-client settings, callback, credentials and required permissions using `setup/entra-app/create` item 6. A display-name match alone is insufficient. Reuse one verified compatible app and continue without asking "reuse or stop" or creating a duplicate. Preserve an explicit app selection or instruction not to reuse it. Ask only if multiple compatible apps remain ambiguous or an actual settings/permission change needs approval. Configured permissions do not prove consent; check grants separately as directed in `setup/entra-app/directory-lookup`. Reuse does not authorize a tenant change.
 
 5. Look up the {fabric_user_count} user-consented delegated permission IDs on the {fabric_name} API by name **[O]**:
 

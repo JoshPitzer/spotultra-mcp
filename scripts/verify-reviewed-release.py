@@ -33,6 +33,7 @@ else:
         "pyproject.toml",
         "README.md",
         "LICENSE",
+        "NOTICE",
         "release-corpus.json",
     ]
     expected = {f"spotultra-{version}-py3-none-any.whl", f"spotultra-{version}.tar.gz"}

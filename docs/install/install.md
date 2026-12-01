@@ -83,7 +83,54 @@ If no data location is already chosen, explain: **“SpotUltra needs a place for
 
 Use installed MCP onboarding for product-specific app/sign-in instructions, with the chosen Fabric/Power BI identity and tenant. Ask before creating an Entra app or changing tenant permissions. Use the selected platform guide's tenant-scoped browser procedure when Azure sign-in is required; do not sign into other directories to discover choices.
 
-Before offering optional directory-name lookup, explain that user-name lookup can be user-consented when tenant policy allows it, while group and service-principal lookup require tenant-administrator consent. Offer users-only lookup and skipping lookup explicitly. Approval to create an app is not Graph consent. Skipping lookup does not block base setup or supported operations accepting Entra object IDs. A service principal uses its Enterprise applications Object ID in the selected tenant, not its client ID or app-registration Object ID. See [Microsoft Object ID guidance](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/application-properties#object-id) and [Graph consent](https://learn.microsoft.com/en-us/graph/permissions-overview).
+### Reuse a compatible existing sign-in app
+
+This rule applies equally on native Windows and macOS. After the user has chosen their Microsoft account, organization and own-app sign-in option, check for an existing compatible `spotultra-mcp` app in that selected organization. Verify its identity, required sign-in settings and configured permissions; a display-name match alone is insufficient.
+
+If exactly one compatible app is found, reuse it and continue without asking “reuse this app or stop setup.” Briefly explain that the existing app will be used, keeping the app ID and technical checks as supporting details. Reusing a compatible app requires no app creation or tenant-permission change. Do not create a duplicate, remove existing permissions or force renewed consent.
+
+Retain any explicit app selection or instruction not to reuse an existing app. If multiple compatible apps remain ambiguous, ask only which app to use. If settings are incompatible or permissions are missing, explain the specific issue and obtain approval for any proposed app/permission change; do not silently modify it. Check actual consent separately using the directory-lookup rules below rather than treating configured permissions as proof of consent.
+
+Apply this reuse rule when following installed onboarding too. An older onboarding instruction to ask whether to reuse or stop does not create an extra decision when the existing app is already verified compatible.
+
+### Directory lookup: check existing access before asking
+
+For a new setup using the user's own Entra app, use people lookup (`users`) by default. Do not ask a separate people-lookup question or announce that it is included. Normal Microsoft consent and tenant policy still apply. Preserve an explicit existing choice to disable lookup, and do not apply this default to the alternative Microsoft CLI identity, which does not support directory lookup.
+
+Before asking about Groups or Applications, inspect the selected app's configured Microsoft Graph delegated permissions and existing consent in the selected organization. Configuration alone does not prove consent. Resolve the client application's service-principal object ID and the Microsoft Graph resource service-principal object ID, then read the client's `oauth2PermissionGrants`, following all pages. Match the client and resource object IDs and the exact required scope names from the installed permission metadata. `consentType: AllPrincipals` establishes organization-wide consent; a `Principal` grant applies only to its specified user and must not be described as organization-wide. See [Microsoft's delegated-grant API](https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-oauth2permissiongrants?view=graph-rest-1.0) and [grant properties](https://learn.microsoft.com/en-us/graph/api/resources/oauth2permissiongrant?view=graph-rest-1.0).
+
+Apply these rules before presenting a question:
+
+- **Already configured and granted:** reuse the access and enable the corresponding lookup without asking for permission again. Preserve any explicit earlier Skip choice. Add no duplicate app permissions and do not force renewed consent.
+- **Only some access is available:** reuse it and ask only about the missing Group or Application lookup.
+- **Configured but not granted:** explain that administrator consent is still needed for that lookup. Do not ask to add a permission that is already configured.
+- **Missing configuration and consent:** ask whether the user wants the optional capability before proposing the missing permission. Groups and Applications require administrator consent; the assistant never grants it on the user's behalf.
+- **Unable to verify:** describe access as unverified, not missing. Use existing sign-in/status evidence where available. Do not request elevated directory-read permissions merely to inspect consent, change tenant permissions, or demand fresh administrator approval without evidence that it is needed.
+
+Only when there is an unresolved choice, ask about the relevant optional additions. If both need a decision, use:
+
+> Would you like your assistant to find **groups or applications by name** when needed? This requires your organization's administrator to approve the additional permissions. You can skip this and add it later.
+>
+> Choose **Groups**, **Applications**, **Both**, or **Skip**.
+
+Adapt the question to only the missing capability and actual consent state; do not imply new approval is needed for access already granted. Skip applies to these optional additions, not to default people lookup. If both optional lookups are already approved and no explicit preference excludes them, continue without this question.
+
+Record the effective lookup kinds and pass them explicitly to the supported own-app sign-in command with `--directory-lookup <kinds>`: normally `users`, adding `groups` and/or `service_principals` for reused or newly selected capabilities. This explicit flag implements the setup default using the installed MCP. Reuse existing consent during normal sign-in; do not add `--consent` merely because lookup is being configured. Use renewed consent only when actually needed. Verify `directory_lookup` and the granted scopes after sign-in before claiming a capability works. A pending or unavailable lookup does not by itself block base MCP setup.
+
+Apply this decision rule when following the installed onboarding sections too; do not repeat an older all-kinds lookup question. Keep permission names, object IDs and inspection results as supporting details. A service principal uses its Enterprise applications Object ID in the selected organization, not its client ID or app-registration Object ID. Approval to change an app is not Microsoft consent.
+
+
+### Sign-in and directory lookup verification
+
+These rules apply on both native Windows and macOS. Keep three checks separate: permissions configured on the app, consent granted in the selected organization, and permissions in SpotUltra's current credentials. None proves the next. Do not request consent again when the required grant is already verified.
+
+For selected Groups or Applications, prefer having the organization's administrator complete any missing consent before the first full SpotUltra sign-in. If consent is pending, continue base setup when possible and report only the affected lookup as pending. The assistant never grants administrator consent or changes tenant policy itself. Preserve the effective lookup list throughout sign-in and recovery: normally `users`, plus selected or already-approved `groups` and/or `service_principals`, unless the user explicitly excluded a kind.
+
+After sign-in, inspect `granted_scopes.graph` and status. A lookup is ready only when `directory_lookup.enabled` is true and every intended kind has its own true entry: `users`, `groups`, and/or `service_principals`. Application lookup is `service_principals`. `complete: true` describes base sign-in; Graph `ready: true` alone does not prove all chosen lookups work. Report partial availability accurately and retain pending choices rather than silently dropping them.
+
+**MCP 0.1.0 recovery:** this version can construct an invalid Graph-only request by combining Graph `.default` with explicit consent scopes for other services, causing `AADSTS70011`. Do not use `auth login --resource graph --consent` as its routine lookup-refresh procedure, and do not repeat it without `--consent` as though that fixes the request. Do not remove valid app permissions, recreate the app or request administrator consent again to address this error. Verify configuration and consent first, then try a full sign-in with the same selected tenant, app and effective `--directory-lookup <kinds>` list. A full sign-in in 0.1.0 can reuse an older Graph token. If the selected lookup remains unavailable despite confirmed consent, explain that refreshing SpotUltra's stored sign-in will require signing in again; obtain approval for `auth logout`, then perform a fresh full sign-in with those same choices. Reset only SpotUltra, preserving other Microsoft sessions, the app, its consent, data and client configuration. Do not edit the installed bundle or delete credential files manually.
+
+**MCP 0.1.1 and later builds containing the fix:** resource-specific requests exclude unrelated consent scopes, `.default` requests do not mix in explicit consent scopes, and full sign-in refreshes optional-resource tokens from Microsoft. After newly granted administrator consent, start with a normal full sign-in preserving the effective lookup list; logout and forced consent are not routine prerequisites. If a lookup is still unavailable, inspect the returned error and actual grant/status evidence before proposing recovery. Check the installed version; an unpublished candidate is not an available registry upgrade. Use only a release selected by the manifest or a separately authorized candidate.
 
 Do not collect credentials or grant consent on the user's behalf. Verify identity and tenant after sign-in. Use the client guide to register the exact installed server metadata with the intended state/profile context. Confirm the registered `spotultra_status` tool is available and reports Operational, with data/corpus Ready. An entry in a config file alone does not prove the client loaded the tools. Use a separate session only under the client guide's authorization and lifecycle rules.
 

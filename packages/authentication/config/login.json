@@ -1,4 +1,5 @@
 {
+  "default_scope_suffix": "/.default",
   "modes": { "microsoft_cli": "microsoft-cli" },
   "prompts": { "consent": "consent", "select_account": "select_account" }
 }

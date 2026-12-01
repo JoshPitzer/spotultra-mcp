@@ -60,4 +60,4 @@ For updates, return to [Try SpotUltra](https://www.spotultra.com/try-now/) and a
 
 ## License
 
-Copyright 2026 Joshua Pitzer. Distributed under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0/). The package includes the complete license and required notice in `LICENSE`.
+Copyright 2026 Joshua Pitzer. Licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0). The package includes `LICENSE` and `NOTICE`; third-party dependencies retain their own licenses.

@@ -195,7 +195,7 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
             try {
               const account = await accounts.resolve(current, selection, selectionGeneration);
               assertActive();
-              result = await current.app.acquireTokenSilent({ scopes, account });
+              result = await current.app.acquireTokenSilent({ scopes, account, ...(input.settings.resources[resource]?.optional === true ? { forceRefresh: true } : {}) });
               assertActive();
             } catch (error) {
               if (error instanceof GatewayError || !current.interactionRequired(error)) throw error;
@@ -204,7 +204,10 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           }
           if (!result) {
             assertActive();
-            const extra = (input.consent_scopes ?? []).filter((scope) => !scopes.includes(scope));
+            const staticConsent = scopes.some((scope) => scope.endsWith(authenticationConfig.login.default_scope_suffix));
+            const extra = options.resource === undefined && !staticConsent
+              ? (input.consent_scopes ?? []).filter((scope) => !scopes.includes(scope) && !scope.endsWith(authenticationConfig.login.default_scope_suffix))
+              : [];
             browser.push({ resource, ...(silentFailure === undefined ? {} : { after_silent: silentFailure }) });
             result = await current.app.acquireTokenInteractive({
               scopes,

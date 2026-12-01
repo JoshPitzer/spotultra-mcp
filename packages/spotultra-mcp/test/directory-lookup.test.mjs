@@ -108,7 +108,7 @@ test("status reports the lookup as not offered with the Microsoft CLI identity",
   assert.equal(report.message, lookup.messages.mode_unsupported);
 });
 
-test("the setup guidance asks the directory lookup question between the rights check and the request for permission, with every value filled in", async (t) => {
+test("the setup guidance checks lookup grants before asking optional choices, with every value filled in", async (t) => {
   const { home, env, flags } = await isolated(t);
   const { stdout } = await run(process.execPath, [cli, "onboarding", ...flags], { env, cwd: home });
   const at = (name) => stdout.indexOf(`\n# ${name}\n`);
@@ -116,15 +116,11 @@ test("the setup guidance asks the directory lookup question between the rights c
   assert.ok(at("setup/entra-app/check-rights") < at("setup/entra-app/directory-lookup"));
   assert.ok(at("setup/entra-app/directory-lookup") < at("setup/entra-app/ask-permission"));
   const lookupGuidance = stdout.slice(at("setup/entra-app/directory-lookup"), at("setup/entra-app/ask-permission"));
-  const prompt = lookupGuidance.indexOf(
-    "Do you want Spotultra to look up users, groups and service principals by name? It is optional.",
-  );
-  assert.ok(prompt > 0);
-  const beforePrompt = lookupGuidance.slice(0, prompt);
-  assert.match(beforePrompt, /You can approve user name lookup yourself at sign-in if your tenant allows user consent/u);
-  assert.match(beforePrompt, /Entra group and service principal name lookups require a tenant administrator to grant consent/u);
-  assert.match(beforePrompt, /still use Entra groups and service principals in operations that support them by providing their Microsoft Entra object IDs \(GUIDs\)/u);
-  assert.match(stdout, /Nothing is added without a yes/u);
+  assert.match(lookupGuidance, /use people lookup \(`users`\) by default/u);
+  assert.match(lookupGuidance, /Before asking about Groups or Applications/u);
+  assert.match(lookupGuidance, /oauth2PermissionGrants/u);
+  assert.match(lookupGuidance, /Do not ask a separate people-lookup question/u);
+  assert.match(lookupGuidance, /Microsoft Entra object IDs/u);
   assert.ok(stdout.includes(`az ad sp show --id ${graph.app_id}`));
   assert.ok(stdout.includes("'User.ReadBasic.All','GroupMember.Read.All','Application.Read.All'"));
   assert.equal(/\{[a-z_]+\}/u.test(stdout), false);

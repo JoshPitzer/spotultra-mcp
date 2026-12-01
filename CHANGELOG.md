@@ -1,30 +1,15 @@
-# SpotUltra MCP changelog
+# Changelog
 
-This changelog records user-visible changes by published npm version.
+This log starts with the current release in preparation; changes will be recorded here moving forward.
 
-## Unreleased
+## 0.1.1 — Unreleased
 
-## 0.1.0 - 2026-11-30
+### Changed
 
-- First public beta on npm, with user-facing README copy, registry publishing metadata, security-reporting guidance and manually initiated publishing workflows.
+- License changed to Apache 2.0, with package metadata, license text and notices included in the distribution.
+- Setup reuses a verified compatible existing app without a redundant confirmation, retains people lookup by default unless explicitly excluded, checks existing consent before optional lookup choices, and verifies each intended lookup kind.
 
-- MCP 0.0.3 reports corpus filesystem failures with sanitized stage, operation, error code and local paths, retries transient Windows promotion failures with bounded delays, and exposes overall setup completion separately from data readiness. Windows installation guidance validates Python candidates, checks pipx PATH and separates installation from persistent execution approval.
+### Fixed
 
-- MCP 0.0.2 ships an installed-package check for native authentication dependencies. The setup and upgrade instructions cover the install scripts required for Keychain access on macOS.
-
-- The initial rebuilt distribution was assigned version 0.0.1 rather than reusing 0.0.0, so package identity distinguishes that release.
-
-- Installation guidance resolves supplied package locations and current-user paths on each machine, asks for storage and identity choices without developer defaults, and keeps test history out of the installation procedure.
-
-- Setup walks through one decision at a time in visible chat, executes the chosen step before asking later questions, and avoids hidden question forms or “pending prompts” status-only responses.
-
-- The setup session names itself SpotUltra Setup Assistant and deletes the verification sub-sessions it created after collecting results and completing their dependencies.
-
-- Codex CLI setup offers persistent approval of the exact installed SpotUltra executable outside the shell sandbox, without a custom profile or repeated filesystem/network grants. Other sandboxed clients request the chosen data root as one directory.
-
-- Setup coordinates verification in a fresh separate sub-session, collects its results automatically, and distinguishes it from a subagent. Manual chat creation and result relaying are a fallback only when the host lacks the required capability.
-
-- Set up a local MCP client and sign in to Microsoft Fabric and Power BI through the browser.
-- Discover and call Microsoft MCP tools through the SpotUltra gateway.
-- Install the API reference corpus during setup. Use it to find REST operations and review plans for multi-step tasks.
-- Register the optional local CLI so MCP advertises its supported work only when a selected installation is present.
+- Graph-only sign-in no longer inherits consent scopes for unrelated Microsoft services. Interactive sign-in keeps `.default` consent separate from explicit permission scopes.
+- Full sign-in refreshes optional-resource tokens so newly granted Graph permissions can be checked without a routine logout. Normal tool operations retain silent token caching.

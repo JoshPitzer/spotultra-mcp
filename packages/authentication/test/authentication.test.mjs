@@ -462,3 +462,99 @@ test("invalid silent attempt limits are rejected at construction", () => {
     assert.throws(() => createAuthentication(authenticationInput({ silent_acquire_attempts })), gatewayCode("auth_configuration_invalid"));
   }
 });
+
+for (const [kind, graphScopes] of [
+  ["groups and applications", ["https://graph.example.test/.default"]],
+  ["people with optional additions", ["https://graph.example.test/User.ReadBasic.All"]],
+]) {
+  test(`sign-in scope isolation: Graph-only ${kind} excludes shared service consent scopes`, async () => {
+    const current = signingIn();
+    current.input.settings.resources.graph.scopes = graphScopes;
+    current.input.consent_scopes = ["https://fabric.example.test/Item.ReadWrite.All", "https://sql.example.test/user_impersonation"];
+    let requested;
+    current.runtime.app.acquireTokenInteractive = async (request) => {
+      requested = request;
+      return { ...current.result(), scopes: graphScopes };
+    };
+    const reply = await createAuthentication(current.input).login({ resource: "graph", consent: true });
+    assert.equal(reply.complete, true);
+    assert.deepEqual(requested.scopes, graphScopes);
+    assert.equal(requested.extraScopesToConsent, undefined);
+    assert.equal(requested.prompt, "consent");
+    assert.deepEqual(reply.resources, [{ resource: "graph", ready: true }]);
+    assert.equal(current.silentCalls.length, 0);
+  });
+}
+
+test("sign-in scope isolation: a static full login never appends explicit service consent scopes", async () => {
+  const current = signingIn();
+  current.input.consent_scopes = ["https://fabric.example.test/Item.ReadWrite.All", "https://sql.example.test/user_impersonation"];
+  const requests = [];
+  current.runtime.app.acquireTokenInteractive = async (request) => {
+    requests.push(request);
+    return current.result();
+  };
+  assert.equal((await createAuthentication(current.input).login()).complete, true);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].scopes[0], /\/\.default$/u);
+  assert.equal(requests[0].extraScopesToConsent, undefined);
+});
+
+test("sign-in scope isolation: a dynamic full login preserves shared explicit consent without static scopes", async () => {
+  const current = signingIn();
+  const primary = "https://fabric.example.test/Item.ReadWrite.All";
+  const extra = "https://sql.example.test/user_impersonation";
+  current.input.settings.resources.fabric.scopes = [primary];
+  current.input.consent_scopes = [primary, extra, "https://graph.example.test/.default"];
+  let requested;
+  current.runtime.app.acquireTokenInteractive = async (request) => {
+    requested = request;
+    return current.result();
+  };
+  assert.equal((await createAuthentication(current.input).login()).complete, true);
+  assert.deepEqual(requested.scopes, [primary]);
+  assert.deepEqual(requested.extraScopesToConsent, [extra]);
+});
+
+test("sign-in scope isolation: a later Graph interactive fallback excludes shared scopes", async () => {
+  const current = signingIn();
+  const primary = "https://fabric.example.test/Item.ReadWrite.All";
+  current.input.settings.resources.fabric.scopes = [primary];
+  current.input.consent_scopes = [primary, "https://sql.example.test/user_impersonation"];
+  const graphScopes = current.input.settings.resources.graph.scopes;
+  const requests = [];
+  current.silent = (request) => {
+    if (request.scopes[0] === graphScopes[0]) throw { kind: "interaction_required" };
+    return current.result();
+  };
+  current.runtime.app.acquireTokenInteractive = async (request) => {
+    requests.push(request);
+    return current.result();
+  };
+  assert.equal((await createAuthentication(current.input).login()).complete, true);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1].scopes, graphScopes);
+  assert.equal(requests[1].extraScopesToConsent, undefined);
+  assert.equal(requests[1].loginHint, current.account.username);
+});
+
+test("optional-token refresh: full login observes newly granted Graph scopes without logout", async () => {
+  const current = signingIn();
+  const oldScopes = ["https://graph.example.test/User.ReadBasic.All"];
+  const grantedScopes = [...oldScopes, "https://graph.example.test/GroupMember.Read.All", "https://graph.example.test/Application.Read.All"];
+  current.silent = (request) => ({
+    ...current.result(),
+    scopes: request.scopes[0] === current.input.settings.resources.graph.scopes[0]
+      ? (request.forceRefresh === true ? grantedScopes : oldScopes) : request.scopes,
+  });
+  const authentication = createAuthentication(current.input);
+  const reply = await authentication.login();
+  assert.deepEqual(reply.granted_scopes.graph, grantedScopes);
+  assert.deepEqual(await authentication.optional(), { graph: grantedScopes });
+  assert.equal(current.silentCalls.at(-1).forceRefresh, true);
+  assert.ok(current.silentCalls.slice(0, -1).every((request) => request.forceRefresh === undefined));
+  assert.equal(current.selectionRemoves, 0);
+  assert.equal(current.removals, 0);
+  await authentication.acquire("graph");
+  assert.equal(current.silentCalls.at(-1).forceRefresh, undefined);
+});

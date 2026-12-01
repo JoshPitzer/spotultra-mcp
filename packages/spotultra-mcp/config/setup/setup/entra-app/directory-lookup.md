@@ -1,43 +1,21 @@
-Optional, and only for the own Entra app. With the Azure CLI identity the directory lookup is not offered; skip this page.
+Only for the own Entra app. With the alternative Microsoft CLI identity, directory lookup is unsupported; skip this page.
 
-**Before asking, explain the benefit and then the approval requirements.** Start with: **“This optional feature lets your assistant find people, groups or applications by name when a task needs them, instead of asking you for Microsoft’s internal IDs.”** You can approve user name lookup yourself at sign-in if your tenant allows user consent. If your tenant restricts user consent for this permission, a tenant administrator must approve it. Entra group and service principal name lookups require a tenant administrator to grant consent before they can work.
+For a new setup, use people lookup (`users`) by default. Do not ask a separate people-lookup question or announce that it is included. Normal Microsoft consent and tenant policy still apply. Preserve an explicit choice to disable lookup or exclude a kind.
 
-If those name lookups are unavailable, you can still use Entra groups and service principals in operations that support them by providing their Microsoft Entra object IDs (GUIDs) from the selected tenant. For a service principal, use the object ID shown under Enterprise applications. You can choose user lookup only or skip directory lookup and continue setup.
+Before asking about Groups or Applications, check the selected app's configured Graph delegated permissions and existing consent in the selected organization. Resolve the client's service-principal object ID and Graph's resource service-principal object ID, then read the client's `oauth2PermissionGrants`, following every page. Match both IDs and the required scope names from `setup/entra-app/check-rights` item 9. `AllPrincipals` establishes organization-wide consent; `Principal` applies only to its named user. If inspection is blocked, describe the consent as unverified, not missing. Do not add directory-read permissions merely to inspect consent. See https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-oauth2permissiongrants and https://learn.microsoft.com/en-us/graph/api/resources/oauth2permissiongrant.
 
-Use the permission types from `setup/entra-app/check-rights` item 9 to explain which choices require administrator approval.
+- Reuse configured and granted access without asking again; retain any explicit earlier Skip choice. Do not add duplicate permissions or force consent.
+- Ask only about missing or unresolved Group/Application lookup. If the permission already exists but consent is missing, explain the administrator-consent step rather than asking to add it again.
+- Before adding a missing permission, explain its purpose and scope and obtain approval for the actual change. The assistant never grants consent.
 
-**Ask** the user one question: "Would you like to enable name lookup for people, groups or applications, or skip it for now?" The user may choose all three kinds, some of them, or none. Nothing is added without a yes, and a kind the user did not name is left out.
+If both optional kinds need a decision, ask: **“Would you like your assistant to find groups or applications by name when needed? This requires your organization's administrator to approve the additional permissions. You can skip this and add it later. Choose Groups, Applications, Both, or Skip.”** Adapt to only the unresolved capability and consent state. If both are already granted and no explicit preference excludes them, continue without this question. Skip applies to optional additions, not default people lookup.
 
-Explain the relevant purpose and actual permission scope before consent. Use the detail below to answer questions and support the choice; do not wait for the user to ask why:
+Permissions are users {graph_users_names}, groups {graph_groups_names}, and service principals {graph_service_principals_names}. These permit directory reads, not changes; Microsoft enforces delegated access for the signed-in account. Keep permission names and object IDs as supporting details. If lookup is unavailable, operations can use Microsoft Entra object IDs from the selected tenant; a service principal uses its Enterprise applications Object ID, not its client ID or app-registration Object ID. Do not infer lookup availability from guest/home labels alone; verify actual consent, sign-in results and status.
 
-- **What it is for.** Some Fabric operations identify a person, a group or an app only by an internal ID, its Microsoft Entra object ID. With the lookup the user can say "kelly@example.com" or "the Finance Analysts group" and Spotultra finds the ID. Without it the user gives the ID for those operations.
-- **Where it matters.** Roles on connections and gateways, any role given to a group or a service principal, and selecting role assignments by who holds them.
-- **What it lets the app do.** Read the basic profile of users (name, sign-in name, mail address), read groups, and read service principals in the user's directory, through Microsoft Graph. The app acts only as the signed-in user, so it reads only what that user can already read. It cannot change anything in the directory. Spotultra reads only the name, the sign-in name, the mail address and the ID, and only for the name it is asked to find.
-- **What it needs.** One permission on Microsoft Graph for each kind: users {graph_users_names}, groups {graph_groups_names}, service principals {graph_service_principals_names}. For each, say whether an administrator must approve it, from the `type` read in `setup/entra-app/check-rights` item 9: `User` means the user approves it themselves at sign-in; `Admin` means a tenant administrator must grant it.
-- **If the user says no.** Everything else works. Naming a user by email address still works where Power BI accepts it, such as workspace users. The lookup can be added later.
+Record the effective list as `users`, adding `groups` and/or `service_principals` for reused or selected capabilities. Use `none` only for an explicit choice to disable lookup. Pass the whole effective list with `--directory-lookup <kinds>` during every sign-in or recovery so optional additions do not accidentally disable people lookup. Only add missing configured permissions after the actual app-change approval in `setup/entra-app/ask-permission`; existing grants need no new approval.
 
-For a kind whose permission is of type `Admin`, setup adds the permission to the app if the user chooses it. A tenant administrator grants consent separately. The other chosen kinds can work while approval is pending.
+For Groups/Applications requiring new administrator consent, prefer completing that consent before the first full SpotUltra sign-in. If it is pending, continue base setup where possible and report those capabilities as pending; do not grant consent or change tenant policy yourself.
 
-Also tell the user that the lookup does not work for an account that is a guest in the tenant: Microsoft does not let a guest list the directory.
+For adding lookup after setup, retain the same selected tenant and application ID, inspect existing grants first, and use a normal full sign-in with the complete effective lookup list after any required consent is confirmed. Do not routinely append `--consent`, reset credentials or sign out other Microsoft sessions. Follow `setup/sign-in-problems` for an installed MCP 0.1.0 or a lookup that remains unavailable. Verify `directory_lookup.enabled` and each intended kind separately; base sign-in completion or Graph readiness alone is insufficient.
 
-Record the user's answer as a list of kinds, written exactly `users`, `groups`, `service_principals`, or `none`. It is used three times:
-
-1. `setup/entra-app/ask-permission` names the permissions of the chosen kinds with the others.
-2. `setup/entra-app/create` adds them to the app.
-3. `setup/sign-in` passes the list as `--directory-lookup <kinds>`, which Spotultra remembers.
-
-**Adding it later, to an installation that already works.** Ask the same question. Three things are needed, and say so before starting:
-
-- **The app.** It is the app registration whose application (client) ID `spotultra_status` shows as `client_id`. That value is the app's ID, not an object ID and not the tenant ID; find the app by it.
-- **The right to change that app.** Adding a permission to an app registration needs the user to be an owner of that app, or to hold a Microsoft Entra role that manages app registrations (Application Administrator, Cloud Application Administrator or Global Administrator). A user without it cannot add the lookup themselves: someone who has the right must add the permissions.
-- **Consent.** A permission of type `User` is approved by the user at the sign-in below. One of type `Admin` stays off until a tenant administrator grants consent for it; setup neither grants it nor asks an administrator.
-
-Look up the permission IDs as in `setup/entra-app/check-rights` item 9, get the user's explicit yes as in `setup/entra-app/ask-permission`, and add the permissions of the chosen kinds to the existing app as in `setup/entra-app/create` item 4. Then, with the user ready at the browser, run:
-
-```sh
-{program} auth login --directory-lookup <kinds> --resource graph --consent
-```
-
-It signs in to Microsoft Graph only and shows the consent prompt for the user permissions chosen. `spotultra_status` then reports under `directory_lookup` which kinds are enabled. To turn the lookup off again, run `{program} auth login --directory-lookup none`; the permissions stay on the app until someone removes them there.
-
-Next: `setup/entra-app/ask-permission`.
+Next: `setup/entra-app/ask-permission` only when an app change needs approval; otherwise `setup/sign-in`.

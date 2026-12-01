@@ -1,6 +1,6 @@
 {
   "name": "spotultra-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "engines": {
     "node": "26.x"
@@ -13,7 +13,8 @@
     "dist/cli.mjs",
     "dist/cli.mjs.LEGAL.txt",
     "config",
-    "data"
+    "data",
+    "NOTICE"
   ],
   "exports": {
     "./package.json": "./package.json"
@@ -47,7 +48,7 @@
     "@spotultra/upstream-mcp": "0.0.0"
   },
   "description": "SpotUltra MCP handles Microsoft sign-in and the operations your assistant performs in Fabric and Power BI.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "Apache-2.0",
   "author": "Joshua Pitzer",
   "homepage": "https://www.spotultra.com",
   "repository": {
