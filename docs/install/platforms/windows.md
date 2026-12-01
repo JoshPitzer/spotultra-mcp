@@ -146,7 +146,17 @@ if ($LASTEXITCODE -ne 0) { throw 'The installed MCP command did not start.' }
 
 Keep the required native authentication dependency scripts enabled during installations and upgrades. The scoped npm 11.19 allowlist above permits `@azure/msal-node-extensions` and `keytar`; do not use `--ignore-scripts`. Require `verify-auth.mjs` to exit successfully before sign-in, including when the selected version is already installed. A help/status check alone does not verify that the protected authentication dependencies can load. If verification fails, stop and report the installation error; repair the approved package installation with its required scripts enabled, then repeat the check.
 
-The landing guide asks the user where to store data. Resolve their selected parent and pass it to `setup --data-home`. MCP creates `spotultra-data` inside it. Record the exact status `data.data_root`; never infer it from a download folder or another machine. Preserve the selected state/profile options for all later commands.
+### Choose a local data folder outside OneDrive
+
+When asking where to create `spotultra-data`, recommend a local folder outside OneDrive before the person chooses a location. Use:
+
+> SpotUltra needs a place for your project files, templates and downloaded results. On Windows, I recommend a local folder outside OneDrive to keep its working files separate from OneDrive sync. I’ll create `spotultra-data` there. Which local folder would you like to use?
+
+Apply this recommendation to SpotUltra's data folder, not to the npm/pipx installation locations. Do not assume Documents or Desktop is local: Windows may redirect them into OneDrive. In the normal user's environment, inspect available OneDrive sync-root locations (including `OneDrive`, `OneDriveConsumer` and `OneDriveCommercial`) and resolve the chosen folder's actual location, including relevant redirections or links, before creating it. Compare Windows paths case-insensitively with directory boundaries.
+
+If the chosen location is within OneDrive, explain that it is synced and recommend another local location before continuing. Let the user make the choice; do not silently select or relocate folders, alter OneDrive settings, pause synchronization, or move/delete existing data. If the person explicitly keeps the OneDrive location after the recommendation, retain that informed choice. Give no machine-specific default or invented path. This is a preventive location recommendation; do not present OneDrive as a proven cause of an earlier error or bring previous test sessions into setup.
+
+Resolve the selected parent and pass it to `setup --data-home`. MCP creates `spotultra-data` inside it. Record the exact status `data.data_root`; never infer it from a download folder or another machine. Preserve the selected state/profile options for all later commands.
 
 Use the landing guide's corpus and sign-in stages and the installed onboarding's product-specific instructions. For a Microsoft tenant-scoped Azure login needed by onboarding, use the user's explicitly chosen Fabric/Power BI tenant. If Windows broker or subscription-selection behavior prevents the regular external-browser flow, use process-local `AZURE_CORE_LOGIN_EXPERIENCE_V2=off` and `AZURE_CORE_ENABLE_BROKER_ON_WINDOWS=false` only around the approved `az login --tenant <chosen-tenant> --allow-no-subscriptions`, and restore each prior process value in a `finally` block. Package downloads never require that login. Register MCP through the selected client guide using the exact server metadata from normal-user status.
 

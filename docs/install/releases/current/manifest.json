@@ -88,8 +88,8 @@
     "platforms": {
       "windows": {
         "path": "platforms/windows.md",
-        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/2fe515ba74f2827a7bf45fd6af13e2519e0720df/platform-windows.md",
-        "sha256": "fffdd7ba15234d99ebfc8bf18c7dc4fa4fa6977e541806ca2abc76203006bcd7",
+        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/10e5057ea2ae790e54af5a95f32fc55dbf2bb94f/platform-windows.md",
+        "sha256": "95ac84ecb0ee5d440952235fd88372a064464df784f2da42acee6123d25d1a9b",
         "gist_filename": "platform-windows.md"
       },
       "macos": {
