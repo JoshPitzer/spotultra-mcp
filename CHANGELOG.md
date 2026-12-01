@@ -4,6 +4,8 @@ This changelog records user-visible changes by published npm version.
 
 ## Unreleased
 
+- Prepare public beta 0.1.0 with user-facing README copy, registry publishing metadata, security-reporting guidance and manually initiated publishing workflows. This version has not been published.
+
 - MCP 0.0.3 reports corpus filesystem failures with sanitized stage, operation, error code and local paths, retries transient Windows promotion failures with bounded delays, and exposes overall setup completion separately from data readiness. Windows installation guidance validates Python candidates, checks pipx PATH and separates installation from persistent execution approval.
 
 - MCP 0.0.2 ships an installed-package check for native authentication dependencies. The setup and upgrade instructions cover the install scripts required for Keychain access on macOS.

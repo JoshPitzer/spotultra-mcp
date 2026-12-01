@@ -1,0 +1,54 @@
+# INACTIVE DRAFT: reviewed activation requires moving this file into .github/workflows/.
+name: Contributor CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: contributor-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CORPUS_REF: ${{ vars.SPOTULTRA_CI_CORPUS_REF }}
+      SPOTULTRA_TEST_CORPUS_ROOT: ${{ github.workspace }}/corpus
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: mcp
+          persist-credentials: false
+      - name: Require the reviewed corpus commit
+        shell: bash
+        run: '[[ "$CORPUS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "Set SPOTULTRA_CI_CORPUS_REF to a reviewed full corpus commit SHA."; exit 1; }'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: JoshPitzer/spotultra-corpus
+          ref: ${{ env.CORPUS_REF }}
+          path: corpus
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Linux credential-store build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+      - run: npm install --global npm@11.19.1
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:boundaries
+      - run: npm run check:source
+      - run: npm run check:literals
+      - run: node --experimental-test-module-mocks --test --test-concurrency=3 --test-timeout=30000 packages/*/test/*.test.mjs packages/servers/*/test/*.test.mjs

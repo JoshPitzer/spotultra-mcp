@@ -1,7 +1,6 @@
 {
   "name": "spotultra-mcp",
-  "version": "0.0.3",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
   "engines": {
     "node": "26.x"
@@ -46,5 +45,21 @@
     "@spotultra/server-api-operations": "0.0.0",
     "@spotultra/server-cli": "0.0.0",
     "@spotultra/upstream-mcp": "0.0.0"
+  },
+  "description": "A local MCP gateway for Microsoft Fabric and Power BI.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Joshua Pitzer",
+  "homepage": "https://www.spotultra.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JoshPitzer/spotultra-mcp.git",
+    "directory": "packages/spotultra-mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/JoshPitzer/spotultra-mcp/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }
