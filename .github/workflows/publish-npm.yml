@@ -1,78 +1,8 @@
 name: Build and publish npm beta
 on:
-  push:
-    tags: ['v0.1.*']
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the selected v0.1.x tag after all checks
-        type: boolean
-        default: false
-permissions:
-  contents: read
-concurrency:
-  group: npm-${{ github.ref }}
-  cancel-in-progress: false
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '26'
-          package-manager-cache: false
-      - run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
-      - run: npm install --global npm@11.19.1
-      - run: npm ci
-      - run: npm run build
-      - name: Validate release identity
-        run: node scripts/check-npm-release.mjs
-      - name: Focused release checks
-        run: node --experimental-test-module-mocks --test packages/spotultra-mcp/test/corpus-promote.test.mjs packages/spotultra-mcp/test/cli-install.test.mjs
-      - name: Pack the application only
-        run: |
-          mkdir -p release
-          npm pack ./packages/spotultra-mcp --pack-destination release
-          npm publish release/*.tgz --dry-run --ignore-scripts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: npm-release
-          path: release/*.tgz
-          if-no-files-found: error
-  smoke:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '26'
-          package-manager-cache: false
-      - run: npm install --global npm@11.19.1
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: npm-release
-          path: release
-      - name: Install and verify the exact artifact
-        shell: pwsh
-        run: |
-          $archive = @(Get-ChildItem release/*.tgz)
-          if ($archive.Count -ne 1) { throw 'Expected exactly one MCP archive.' }
-          npm install --global --ignore-scripts=false --allow-scripts=@azure/msal-node-extensions,keytar $archive[0].FullName
-          if ($LASTEXITCODE -ne 0) { throw 'MCP installation failed.' }
-          $root = (npm root --global).Trim()
-          node (Join-Path $root 'spotultra-mcp/verify-auth.mjs')
-          if ($LASTEXITCODE -ne 0) { throw 'Authentication dependency check failed.' }
-          spotultra-mcp --help
-          if ($LASTEXITCODE -ne 0) { throw 'MCP startup failed.' }
-  publish:
-    needs: [build, smoke]
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.publish
     runs-on: ubuntu-latest
     environment: npm
@@ -80,15 +10,24 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Download reviewed release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir reviewed --pattern RELEASE-MANIFEST.json --pattern '*.tgz'
+      - name: Verify reviewed source and artifact hashes
+        run: python scripts/verify-reviewed-release.py --component mcp --artifacts reviewed --publish-dir dist
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '26'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm install --global npm@11.19.1
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: npm-release
-          path: release
-      - name: Publish the tested artifact with OIDC
-        run: npm publish release/*.tgz --access public --tag latest --ignore-scripts
+      - name: Publish reviewed artifact using OIDC
+        run: npm publish dist/*.tgz --access public --tag latest --ignore-scripts
