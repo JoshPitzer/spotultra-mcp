@@ -6,7 +6,7 @@ SpotUltra MCP and CLI are set up and operated by the user's AI assistant. Public
 
 | Component | Registry name | Published version | Workflow | GitHub environment |
 | --- | --- | --- | --- | --- |
-| SpotUltra MCP | npm: `spotultra-mcp` | `0.1.2` | `publish-npm.yml` | `npm` |
+| SpotUltra MCP | npm: `spotultra-mcp` | `0.1.3` | `publish-npm.yml` | `npm` |
 | SpotUltra CLI | PyPI: `spotultra` | `0.1.8` | `publish-pypi.yml` | `pypi` |
 
 The versions above are published public betas. Later source edits do not publish a new release. Each component increments independently within `0.1.x` during beta. A changed distribution must receive a new version; do not replace already distributed bytes under a reused version.
