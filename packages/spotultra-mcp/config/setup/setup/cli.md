@@ -1,6 +1,6 @@
 Optional. The SpotUltra CLI develops semantic models and reports locally and uses SpotUltra MCP for work in the tenant.
 
-**Ask** whether the user wants the optional CLI while this setup session is still open. If they decline, go to `setup/finish`. If they opt in, keep this setup session open through installation and verification. Create and coordinate a fresh MCP-enabled verification sub-session for checks that need newly loaded tools or permissions, following `setup/rules`. This is a separate new chat/session, not a subagent; collect its result yourself.
+If the user already requested MCP and CLI, retain that choice and continue the approved CLI setup without asking them to choose it again. Otherwise explain: **“The SpotUltra CLI lets your working assistant create and manage local model and report files, using MCP for Microsoft connectivity. Would you like me to add it?”** Keep this setup session open for the answer. If they decline, go to `setup/finish`. If they opt in, keep this setup session open through installation and verification. Create and coordinate a fresh MCP-enabled verification sub-session for checks that need newly loaded tools or permissions, following `setup/rules`. This is a separate new chat/session, not a subagent; collect its result yourself.
 
 1. **Confirm MCP is ready.** In the connected client, call `spotultra_status` and check `operational: true`. Run `{program} status` with the same profile and state options used for MCP setup. Confirm `data.state` and `corpus.state` are `ready`, and record the exact `data.data_root`.
 
@@ -17,9 +17,25 @@ Optional. The SpotUltra CLI develops semantic models and reports locally and use
      data_root: <data.data_root>
    ```
 
-6. **Configure CLI execution permissions for the assistant running setup.** Resolve the installed CLI's own absolute executable path and the exact `data.data_root`. The CLI writes under several subdirectories of this root, including `catalog` and `_templates`. Use the matching assistant instructions below.
+6. **Configure CLI access for future working chats and verify it during setup.** Resolve the installed CLI's own absolute executable path and the exact `data.data_root`. The CLI writes under several subdirectories of this root, including `catalog` and `_templates`. Use the matching assistant instructions below.
 
-   **When running in Codex: approve the installed executable once.** Keep the existing approval mode; do not create a custom permission profile for this flow. Ask whether all commands from the exact installed SpotUltra executable may run outside the shell sandbox in future sessions. Show the path and explain the scope: this covers every SpotUltra subcommand, including local file writes and tenant deployment/replacement/removal commands; the process has the Mac/Windows user's filesystem and network access, rather than a data-root or localhost-only restriction. Task authorization for tenant changes still applies. Offer **Allow** and **Skip**.
+   **When running in Codex: explain why the saved execution permission helps.** Keep the existing approval mode; do not create a custom permission profile. Explain that the temporary Setup Assistant configures and verifies access for the assistants in later working chats. The saved permission belongs to Codex's user configuration and the installed executable; it does not depend on retaining the setup chat. Do not imply the Setup Assistant will remain to perform future tasks. Codex can restrict the file/network access these commands use. Saving approval for the exact installed executable lets Codex reuse it in future chats and reduces repeated execution prompts, subject to host policy. Describe a restriction as observed only when a command established it. Do not make this saved rule mandatory when existing permissions already allow the work.
+
+   Use this wording with the actual executable path and requested work; keep the program path as supporting detail rather than the opening explanation:
+
+   > **Let your assistant use SpotUltra**
+   >
+   > Your AI assistant uses SpotUltra to build models and reports for you. To do that, it needs to run the SpotUltra CLI, save project files, and connect to your signed-in MCP.
+   >
+   > **Allow SpotUltra** saves permission for Codex to run the installed SpotUltra CLI and its commands with your normal file and network access. This reduces repeated execution prompts in your working chats and remains saved after this setup chat is deleted.
+   >
+   > You still decide what work your assistant is authorized to perform.
+   >
+   > **Skip for now** keeps your current permissions, so some SpotUltra steps may require further approval or remain blocked.
+   >
+   > Would you like to **Allow SpotUltra** or **Skip for now**?
+
+   Keep the scope accurate: all subcommands and arguments of the exact installed executable run outside the shell sandbox with the normal user's file/network access. The rule is not a data-directory, localhost-only or read-only restriction. The assistant still needs authorization for the requested tenant changes. Do not guarantee that a saved rule overrides managed policy or eliminates every future prompt.
 
    On Allow, use the host's normal configuration-edit approval mechanism to save a dedicated `.rules` file under the active Codex user config layer's `rules/` directory, normally `~/.codex/rules/spotultra.rules`. Use the exact resolved executable as the only command prefix:
 
@@ -68,4 +84,6 @@ Tell the user which CLI version was installed, which catalog folder it uses, and
 
 Next: `setup/finish`.
 
-Before offering persistent execution approval, state that the CLI is already installed, show its version and exact executable, and explain that this is a choice about future execution outside the sandbox. Offer Allow or Skip for that scope; retain separate task authorization for tenant changes.
+Lead the execution-permission conversation with the purpose and benefit described in step 6. Keep installed versions, path discovery and check results as supporting facts. Ask the single Allow SpotUltra / Skip for now question after explaining its real scope; retain separate task authorization for tenant changes.
+
+For user-facing verification, explain: **“I’m checking that your working assistant can use SpotUltra’s files and connection. Any Microsoft access check here will only read information and won’t create or change your resources.”** Obtain the applicable authorization for the actual read operation. Keep endpoint IDs, synthetic response codes and import paths in diagnostic details; show the meaningful passed/pending results.

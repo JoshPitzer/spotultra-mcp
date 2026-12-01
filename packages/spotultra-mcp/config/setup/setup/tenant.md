@@ -1,5 +1,7 @@
 Needed only when status lists `sign_in` as pending. If status already shows a `tenant_id`, tell the user which tenant is recorded, ask them to confirm it, and go to `setup/sign-in-option`.
 
+Explain the purpose in ordinary language before the account/organization choice: **“SpotUltra will connect to the Fabric and Power BI resources in the organization you choose, using your Microsoft permissions.”** Ask which Microsoft work or school account they want if that is not already known, then show discovered organization names and ask which organization to connect to. Explain once that Microsoft calls its directory a tenant. Resolve IDs and technical metadata yourself, showing them as supporting details when needed to distinguish organizations. Retain an explicit choice already made for this installation; do not repeatedly ask for it or silently infer it from an existing Azure session.
+
 1. Ask which Microsoft work or school account the user wants to use if they have not already chosen one. Once they choose, check the Azure CLI session and compare its identity **[O]**:
 
    ```sh

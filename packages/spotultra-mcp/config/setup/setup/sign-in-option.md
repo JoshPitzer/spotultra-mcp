@@ -1,5 +1,7 @@
 Needed only when status lists `sign_in` as pending. The `authentication.mode` value in status is only the default until the user has chosen here.
 
+Start with the purpose: **“SpotUltra needs a connection to Microsoft so your working assistant can use the Fabric and Power BI resources you authorize. The recommended option creates a dedicated connection in your organization, which your organization can see, control and remove. I’ll prepare it for you; you complete Microsoft sign-in, and an administrator may need to approve it.”** Explain an app registration as Microsoft's record of that connection. Avoid presenting app IDs, public-client terminology or permission codes as the opening decision. Then explain both supported choices and their actual approval requirements before asking which to use. Do not claim administrator approval will always or never be needed.
+
 **Ask** the user which sign-in option they want. Explain both first, and say plainly which one is Microsoft best practice. Both options sign the user in through the system browser and keep tokens in the OS-protected store (Keychain on macOS). Both act only as the signed-in user: neither has access of its own, and neither uses the Azure CLI's session.
 
 | | Own Entra app (recommended) | Azure CLI identity (alternative) |

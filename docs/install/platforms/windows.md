@@ -212,3 +212,13 @@ if ($LASTEXITCODE -ne 0) { throw 'CLI registration failed.' }
 ```
 
 Use the same state/profile options as setup. Confirm registration and catalog readiness separately. Refresh an MCP connection for the capability notice. Return the actual paths, versions, execution mode and individual results to the landing workflow; do not claim deferred or blocked checks passed.
+
+## Explain this setup to the person
+
+The commands and technical paths in this guide are for the Setup Assistant to execute. Lead user-facing messages with the step's purpose, their actual choice and what happens next. Reuse the shared wording for prerequisites, data location, Microsoft account/organization, sign-in, CLI access and verification. Keep already-given decisions and approvals; do not repeat the CLI-installation question when the opening request included it. State concrete proposed software/settings changes before obtaining any required approval, and keep versions, identifiers and paths as supporting evidence.
+
+When something fails, explain the unavailable capability and next recovery step in ordinary language, retaining the exact error for diagnosis. Do not make the person troubleshoot command syntax, internal directory structure or package-manager messages when the assistant can handle them. Stop at a real host refusal and identify the manual step only when it is necessary. Make no machine-specific storage or identity assumptions.
+
+Explain a command-availability/PATH problem as: **“SpotUltra is installed, but this running app has not picked up its command location yet. I can continue the checks using the installed program's exact path.”** Use that wording only when those facts are verified. The assistant resolves Python candidates, command shims and pipx paths. Refresh or start a supported new shell/client context only when needed; explain any unavoidable user restart as loading the installed connection/settings, not as an unexplained instruction to open PowerShell and troubleshoot PATH.
+
+When Windows sign-in protection matters, explain that Microsoft sign-in is protected for the normal Windows user. Do not describe Codex's outside-sandbox mode as Windows Administrator access or ask the person to run the whole setup as Administrator. If a particular OS action requires a separate prompt, explain that specific action and let the person review it. Never request passwords or recovery codes in chat.

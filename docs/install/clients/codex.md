@@ -28,7 +28,23 @@ Use installed MCP status in the intended normal user/state/profile context. Regi
 
 ## Persistent approval for the installed CLI
 
-After the accepted CLI installation succeeds and its exact pipx environment executable is resolved, state: **“The CLI is already installed. This choice controls future execution outside the sandbox.”** Show the installed version and exact executable, retain the requested components and completed decisions, then offer **Allow** or **Skip** for all subcommands of that executable outside the shell sandbox. Explain that this includes local writes and deployment/replacement/removal commands and gives the process the user's filesystem/network access rather than only data-root and localhost access. Task authorization for tenant changes still applies.
+After the accepted CLI installation succeeds and its exact pipx environment executable is resolved, explain the purpose of this choice before its technical scope. The temporary Setup Assistant configures and verifies access; assistants in the user's later working chats use the CLI for project files and requested model/report work through the signed-in MCP. The saved rule belongs to the user's Codex configuration and exact CLI executable, not to the temporary setup chat. Describe future use as the working assistant's capability, never as work the Setup Assistant will continue doing after its deletion. Codex may restrict the file/network access used by these commands; a saved executable rule lets Codex reuse approval across sessions and reduces repeated execution prompts, subject to the effective host policy. If an actual restriction has not been observed, say that Codex *can* restrict access, not that it has blocked the command. Do not present this saved rule as mandatory when the user's current execution permissions already allow the intended work.
+
+Keep the already-installed CLI distinct from this execution choice. Use the following conversational wording, adapting only the requested work and observed machine state. Resolve the real executable path in the supporting program detail; do not lead with a path, version, import-check report, implementation jargon or a list of destructive commands:
+
+> **Let your assistant use SpotUltra**
+>
+> Your AI assistant uses SpotUltra to build models and reports for you. To do that, it needs to run the SpotUltra CLI, save project files, and connect to your signed-in MCP.
+>
+> **Allow SpotUltra** saves permission for Codex to run the installed SpotUltra CLI and its commands with your normal file and network access. This reduces repeated execution prompts in your working chats and remains saved after this setup chat is deleted.
+>
+> You still decide what work your assistant is authorized to perform.
+>
+> **Skip for now** keeps your current permissions, so some SpotUltra steps may require further approval or remain blocked.
+>
+> Would you like to **Allow SpotUltra** or **Skip for now**?
+
+The underlying rule covers every subcommand and argument of the exact installed executable. Do not describe it as restricted to the selected data directory, localhost, read-only operations, or particular MCP use cases. Do not imply that Allow separately authorizes deployments, replacement or removal tasks, or guarantees no future host prompts. Retain earlier task authorization for its actual scope. Use one visible question, wait for the answer, and preserve the existing host-policy limitations below.
 
 On Allow, resolve the active Codex user configuration directory (`CODEX_HOME` or the current user's `.codex`). Preserve unrelated policy and save a dedicated executable-only rule at `rules/spotultra.rules`:
 
@@ -56,6 +72,8 @@ Verify installed CLI catalog initialization/status, registration and a user-auth
 
 When needed, supported and authorized, create a separate new chat/session, not a subagent, worker, fork or resumed session. In Codex desktop, the exposed `create_thread` facility requires the user's explicit request; the guide alone does not authorize creating a chat. Ask one visible chat question explaining purpose and cleanup, retain any authorization already given, and respect the actual host/tool contract. If declined or unavailable, record deferred/blocked verification and continue independent authorized work.
 
+Explain the purpose of a required temporary chat before asking: **“I need to check that a fresh working chat can load your SpotUltra connection and saved settings. I’ll use a temporary verification chat, collect its result and remove it after its checks are finished.”** Retain the host's explicit creation/deletion authorization requirements. Keep configuration reload, policy matching and actual working access as separate observations.
+
 Once authorized, use `create_thread`, then `wait_threads` and `read_thread` as needed. Send the actual executable and selected state/data paths, expected checks, execution mode and relevant facts without secrets or answer history. Have the sub-session call registered `spotultra_status` and run the permitted CLI checks. It must not reinstall, alter settings, create new grants or change tenant resources. Keep a live MCP connection while checks depend on it. Retrieve results yourself; do not ask the user to relay prompts/results when the host supports coordination.
 
-The landing workflow owns cleanup. Track exact created IDs, collect results and finish dependencies, then request deletion through the supported tool after any required explicit user authorization/confirmation. In Codex desktop reconcile IDs with `list_threads` and call `delete_thread`; do not substitute archiving. If deletion is declined, unavailable or refused, preserve and identify the chat and limitation. Never delete pre-existing chats, user working sessions or the Setup Assistant. Do not claim a deletion without a successful receipt.
+The landing workflow owns cleanup. Track exact created IDs, collect results and finish dependencies, then request deletion through the supported tool after any required explicit user authorization/confirmation. In Codex desktop reconcile IDs with `list_threads` and call `delete_thread`; do not substitute archiving. If deletion is declined, unavailable or refused, preserve and identify the chat and limitation. Never delete pre-existing chats or user working sessions. Preserve the Setup Assistant until the final summary and handoff, then follow the landing workflow for its authorized deletion or the supported manual cleanup instruction. Do not claim a deletion without a successful receipt.

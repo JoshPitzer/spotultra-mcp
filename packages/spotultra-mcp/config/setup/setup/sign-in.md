@@ -1,6 +1,6 @@
 Needed when status lists `sign_in` or `account` as pending.
 
-1. Tell the user a browser window will open for the Spotultra sign-in and **ask** whether they are at the computer and ready. The command waits for the user to finish in the browser and gives up after a few minutes. Then run one of:
+1. Explain: **“Next, Microsoft will open in your browser so you can sign in and review the access SpotUltra requests. Please use the account and organization you selected. Your password stays in Microsoft’s sign-in page. Are you ready for me to open it?”** Retain an explicit ready/open-browser approval already given for this step. The command waits for the user to finish in the browser and gives up after a few minutes. Then run one of:
 
    ```sh
    {program} auth login --tenant <tenant-id> --client-id <app-id>
@@ -19,3 +19,5 @@ Needed when status lists `sign_in` or `account` as pending.
 6. If you reach Spotultra through its MCP tools, call `spotultra_status`. When it lists `restart` under `to_do`, the running server still holds the state it started with. Create a fresh verification sub-session to load the updated state using `setup/rules`, collect its result yourself, and keep this setup session open through the optional CLI decision and setup. Use a separate new chat/session, not a subagent.
 
 Next: `setup/register-client` if Spotultra is not yet registered in the user's MCP client, otherwise `setup/cli`.
+
+After sign-in, summarize the result in terms of the selected organization and available capability. Keep resource names, permission codes and raw response fields as supporting diagnostics. If approval is pending, explain who needs to act, what is still available and what will be deferred; do not describe a consent request as already granted.

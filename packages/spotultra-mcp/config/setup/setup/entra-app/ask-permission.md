@@ -1,4 +1,6 @@
-**Ask** the user for explicit permission before changing the tenant. State what will happen:
+**Ask** the user for explicit permission before changing the tenant. Lead with the outcome: **“I can prepare SpotUltra’s dedicated Microsoft connection in your selected organization. This lets your working assistant use Microsoft services through your signed-in account. Your organization can review or remove the connection. You’ll approve the requested access in Microsoft’s sign-in flow; your organization may require an administrator.”** Then state the concrete app creation and exact permissions below so the person can make an informed choice. Explain read/write and administrator access in ordinary language; keep permission names and IDs available for review without making an unexplained code list the opening message. Ask the app-creation question and the optional administrator-permission question separately, retaining decisions already made.
+
+State what will happen:
 
 - one app registration named `spotultra-mcp` is created in tenant `<display name>` (`<tenant-id>`);
 - it is single-tenant, a public client with redirect `http://localhost`, with no secret and no certificate, so it has no access of its own and acts only as the signed-in user;

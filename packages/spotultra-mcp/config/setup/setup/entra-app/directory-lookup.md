@@ -1,14 +1,14 @@
 Optional, and only for the own Entra app. With the Azure CLI identity the directory lookup is not offered; skip this page.
 
-**Before asking, explain the approval requirements.** You can approve user name lookup yourself at sign-in if your tenant allows user consent. If your tenant restricts user consent for this permission, a tenant administrator must approve it. Entra group and service principal name lookups require a tenant administrator to grant consent before they can work.
+**Before asking, explain the benefit and then the approval requirements.** Start with: **“This optional feature lets your assistant find people, groups or applications by name when a task needs them, instead of asking you for Microsoft’s internal IDs.”** You can approve user name lookup yourself at sign-in if your tenant allows user consent. If your tenant restricts user consent for this permission, a tenant administrator must approve it. Entra group and service principal name lookups require a tenant administrator to grant consent before they can work.
 
 If those name lookups are unavailable, you can still use Entra groups and service principals in operations that support them by providing their Microsoft Entra object IDs (GUIDs) from the selected tenant. For a service principal, use the object ID shown under Enterprise applications. You can choose user lookup only or skip directory lookup and continue setup.
 
 Use the permission types from `setup/entra-app/check-rights` item 9 to explain which choices require administrator approval.
 
-**Ask** the user one question: "Do you want Spotultra to look up users, groups and service principals by name? It is optional." The user may choose all three kinds, some of them, or none. Nothing is added without a yes, and a kind the user did not name is left out.
+**Ask** the user one question: "Would you like to enable name lookup for people, groups or applications, or skip it for now?" The user may choose all three kinds, some of them, or none. Nothing is added without a yes, and a kind the user did not name is left out.
 
-If the user asks why, explain in plain words:
+Explain the relevant purpose and actual permission scope before consent. Use the detail below to answer questions and support the choice; do not wait for the user to ask why:
 
 - **What it is for.** Some Fabric operations identify a person, a group or an app only by an internal ID, its Microsoft Entra object ID. With the lookup the user can say "kelly@example.com" or "the Finance Analysts group" and Spotultra finds the ID. Without it the user gives the ID for those operations.
 - **Where it matters.** Roles on connections and gateways, any role given to a group or a service principal, and selecting role assignments by who holds them.
