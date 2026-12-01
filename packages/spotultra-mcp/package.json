@@ -46,7 +46,7 @@
     "@spotultra/server-cli": "0.0.0",
     "@spotultra/upstream-mcp": "0.0.0"
   },
-  "description": "A local MCP gateway for Microsoft Fabric and Power BI.",
+  "description": "SpotUltra MCP handles Microsoft sign-in and the operations your assistant performs in Fabric and Power BI.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Joshua Pitzer",
   "homepage": "https://www.spotultra.com",

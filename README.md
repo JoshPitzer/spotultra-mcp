@@ -1,6 +1,6 @@
 # SpotUltra MCP
 
-SpotUltra MCP connects your AI assistant to Microsoft Fabric and Power BI. It helps the assistant find the right tools, inspect resources, query data, and carry out supported tasks using your Microsoft account's permissions.
+SpotUltra MCP handles Microsoft sign-in and the operations your assistant performs in Fabric and Power BI.
 
 Your AI assistant sets up and operates SpotUltra on your computer. You describe the work, approve the requested actions, choose your account and storage location, and complete Microsoft sign-in in your browser. SpotUltra handles the connection to Microsoft services.
 
