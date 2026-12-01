@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p release
           npm pack ./packages/spotultra-mcp --pack-destination release
-          npm publish release/*.tgz --dry-run --ignore-scripts
+          npm publish ./release/*.tgz --dry-run --ignore-scripts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: npm-release
@@ -102,4 +102,4 @@ jobs:
           package-manager-cache: false
       - run: npm install --global npm@11.19.1
       - name: Publish reviewed artifact using OIDC
-        run: npm publish dist/*.tgz --access public --tag latest --ignore-scripts
+        run: npm publish ./dist/*.tgz --access public --tag latest --ignore-scripts

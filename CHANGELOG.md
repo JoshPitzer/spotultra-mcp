@@ -2,7 +2,7 @@
 
 This log starts with the current release in preparation; changes will be recorded here moving forward.
 
-## 0.1.1 — Unreleased
+## 0.1.2 — Unreleased
 
 ### Changed
 
@@ -10,6 +10,9 @@ This log starts with the current release in preparation; changes will be recorde
 - Setup reuses a verified compatible existing app without a redundant confirmation, retains people lookup by default unless explicitly excluded, checks existing consent before optional lookup choices, and verifies each intended lookup kind.
 
 ### Fixed
+
+- Include the explicit copyright owner and year in the license file, replacing the appendix template fields.
+- Publish the local npm tarball using an explicit relative path so npm does not interpret it as a GitHub repository.
 
 - Graph-only sign-in no longer inherits consent scopes for unrelated Microsoft services. Interactive sign-in keeps `.default` consent separate from explicit permission scopes.
 - Full sign-in refreshes optional-resource tokens so newly granted Graph permissions can be checked without a routine logout. Normal tool operations retain silent token caching.
