@@ -8,7 +8,7 @@ import { requestsConfig } from "@spotultra/server-core";
 const credentialsConfig = requestsConfig.credentials;
 const api = await sharedRuntime();
 const where = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../config/planning/where.json", import.meta.url), "utf8"));
-const fits = (compare, operator) => where.operators[operator]?.compare.includes(compare) === true;
+const fits = (compare, operator) => where.operators[operator]?.compare.includes(compare) === true || compare === "child_list" && [where.syntax.count, where.syntax.latest].includes(operator);
 
 test("every live operation plans with no answers: the plan builds, each set question finds its list, and each condition offers only operators its comparison takes", async () => {
   const seen = { operations: 0, questions: 0, lists: new Set(), conditions: 0, refused: [] };
@@ -30,6 +30,7 @@ test("every live operation plans with no answers: the plan builds, each set ques
       for (const condition of list.conditions) {
         seen.conditions += 1;
         for (const operator of condition.operators ?? []) assert.ok(fits(condition.compare, operator), `${id} ${set.conditions_in} ${condition.member}: ${operator} on ${condition.compare}`);
+        if (condition.compare === "child_list") assert.equal(condition.operators.includes(where.syntax.latest), condition.ordering !== undefined, `${id} ${condition.member}: latest requires declared ordering`);
         if (condition.compare === "fixed_values") assert.ok(Array.isArray(condition.values) && condition.values.length > 0, `${id} ${condition.member} has no values`);
       }
     }
@@ -65,19 +66,25 @@ test("every input or wrapper a request cannot be sent without is either given, a
   assert.ok(asked >= 60, `questions for an input or wrapper nothing was given for: ${asked}`);
 });
 
-test("a plan reply stays small on the lists with the most child lists, and a question that takes no set carries no list", async () => {
-  const size = async (id) => { const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} }); return { plan, bytes: JSON.stringify(plan).length }; };
-  const sizes = [];
-  for (const id of liveOperations) sizes.push({ id, ...await size(id) });
-  sizes.sort((left, right) => right.bytes - left.bytes);
-  assert.ok(sizes[0].bytes < 32000, `${sizes[0].id}: ${sizes[0].bytes} bytes`);
-  assert.ok(sizes[Math.floor(sizes.length / 2)].bytes < 16000, `median ${sizes[Math.floor(sizes.length / 2)].bytes} bytes`);
-  for (const { id, plan } of sizes) {
+test("a plan publishes child predicate schemas and only the condition guidance its lists use", async () => {
+  const plans = [];
+  for (const id of liveOperations) plans.push({ id, plan: await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} }) });
+  let children = 0;
+  for (const { id, plan } of plans) {
     const child = Object.values(plan.lists ?? {}).flatMap((list) => list.conditions).filter((condition) => condition.compare === "child_list");
-    assert.ok(child.every((condition) => Object.keys(condition).sort().join() === "compare,list,member"), `${id}: a child list carries more than its key and name`);
+    for (const condition of child) {
+      children += 1;
+      assert.equal(typeof condition.list, "string", `${id} ${condition.member}`);
+      assert.ok(condition.operators.includes(where.syntax.count), `${id} ${condition.member}: count predicate missing`);
+      assert.ok(Array.isArray(condition.conditions), `${id} ${condition.member}: child schema missing`);
+      assert.ok(condition.conditions.every((entry) => typeof entry.member === "string" && typeof entry.compare === "string"), `${id} ${condition.member}: invalid child field`);
+      assert.ok(condition.count_comparisons.length > 0 && condition.count_comparisons.every((operator) => fits("number", operator)), `${id} ${condition.member}: invalid count comparisons`);
+      assert.ok(Array.isArray(condition.distinct_by) && condition.distinct_by.every((member) => typeof member === "string" && member.length > 0 && !member.includes("[]")), `${id} ${condition.member}: distinct fields must be scalar`);
+    }
     assert.equal(Object.keys(plan.condition_forms ?? {}).every((name) => Object.values(plan.lists).some((list) => (list.forms ?? []).includes(name))), true, id);
   }
-  const without = sizes.find(({ plan }) => plan.questions.length > 0 && plan.lists === undefined);
+  assert.ok(children > 0);
+  const without = plans.find(({ plan }) => plan.questions.length > 0 && plan.lists === undefined);
   assert.ok(without !== undefined && without.plan.condition_forms === undefined);
 });
 

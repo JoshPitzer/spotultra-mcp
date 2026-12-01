@@ -76,8 +76,10 @@ test("onboarding with a section name prints that section only, and an unknown se
   assert.match(result.stdout, /^Spotultra MCP setup, section setup\/entra-app\/directory-lookup only\./u);
   assert.match(result.stdout, /\n# setup\/entra-app\/directory-lookup\n/u);
   assert.equal((result.stdout.match(/^# setup/gmu) ?? []).length, 1);
-  assert.match(result.stdout, /application \(client\) ID `spotultra_status` shows as `client_id`/u);
-  assert.match(result.stdout, /an owner of that app, or to hold a Microsoft Entra role that manages app registrations/u);
+  assert.match(result.stdout, /use people lookup \(`users`\) by default/u);
+  assert.match(result.stdout, /Reuse configured and granted access without asking again/u);
+  assert.match(result.stdout, /Ask only about missing or unresolved Group\/Application lookup/u);
+  assert.match(result.stdout, /Before adding a missing permission, explain its purpose and scope and obtain approval for the actual change/u);
   assert.ok(!result.stdout.includes("{program}"));
   const unknown = await run(process.execPath, [cli, "onboarding", "setup/nothing", ...flags], { env, cwd: home }).then(() => undefined, (error) => error);
   assert.match(String(unknown?.stderr ?? unknown?.stdout ?? unknown), /has no section named setup\/nothing\. Its sections are: setup; setup\/rules/u);
@@ -271,5 +273,6 @@ test("every text that says where the status tool shows something names a field t
   const held = (field) => field.split(".").reduce((value, key) => value !== null && typeof value === "object" && Object.hasOwn(value, key) ? value[key] : undefined, report) !== undefined;
   assert.deepEqual(named.filter((entry) => !held(entry.field)).map((entry) => `${entry.path}: ${entry.field}`), []);
   assert.equal(report.files_to_send, join(await realpath(join(home, "chosen")), settings.data.directory, settings.data.files_directory));
-  assert.ok(named.some((entry) => entry.field === "files_to_send") && named.some((entry) => entry.field === "client_id"));
+  assert.ok(named.some((entry) => entry.field === "files_to_send"));
+  assert.equal(report.client_id, env[settings.environment.client_id]);
 });

@@ -39,7 +39,7 @@ export function renderPage(configuration: ApplicationConfiguration, topic?: stri
   const labels = configuration.settings.tools.instructions;
   const page = topic === undefined ? undefined : set.topics.find((candidate) => candidate.name === topic);
   if (topic !== undefined && page === undefined) throw unknownTopic(configuration, topic);
-  const values = { program: programFor(configuration), cli_route: cli ? cli.route + " " : "" };
+  const values = { program: programFor(configuration), cli_route: cli ? cli.route + layout.cli_route_separator : "" };
   const parts = page === undefined ? [fill(set.content, values).trim()] : [fill(layout.title, { name: page.name }), fill(page.content, values).trim()];
   const children = childrenOf(set, topic);
   const next = topic === undefined && cli ? [cli, ...children] : children;

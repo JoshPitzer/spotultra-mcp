@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -634,17 +634,25 @@ test("a null optional member and a null array item are accepted and kept; a null
   assert.equal(refused.diagnostic.path, "response:value[0].name");
 });
 
-test("a read that reached the end of the list is complete even when the collected items were trimmed", async (t) => {
+test("a read saves the complete list even when its displayed preview is trimmed", async (t) => {
   const many = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }));
   const finished = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }));
   assert.equal(finished.outcome, "completed");
   assert.equal(finished.operation_complete, true);
-  assert.equal(finished.result_complete, false);
-  assert.equal(finished.stop_reason, "max_items");
+  assert.equal(finished.result_complete, true);
+  assert.equal(finished.stop_reason, "end_of_results");
   assert.equal(finished.truncated, true);
-  const more = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many, continuationToken: "next" }), { status: 200, headers: { "content-type": "application/json" } }));
-  assert.equal(more.outcome, "in_progress");
-  assert.equal(more.operation_complete, false);
+  assert.deepEqual(finished.items, { total: many.length, returned: finished.response.data.value.length });
+  assert.ok(finished.items.returned < finished.items.total);
+  const saved = JSON.parse(await readFile(join(finished.download.path, finished.download.files[0]), "utf8"));
+  assert.deepEqual(saved.value, many);
+  let requests = 0;
+  const more = await bodyReply(t, paged, () => new Response(JSON.stringify(++requests === 1 ? { value: many, continuationToken: "next" } : { value: [{ id: "last" }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  assert.equal(requests, 2);
+  assert.equal(more.outcome, "completed");
+  assert.equal(more.operation_complete, true);
+  assert.equal(more.result_complete, true);
+  assert.equal(more.items.total, many.length + 1);
 });
 
 test("a refused call names the delegated scopes Microsoft documents for the operation", async (t) => {

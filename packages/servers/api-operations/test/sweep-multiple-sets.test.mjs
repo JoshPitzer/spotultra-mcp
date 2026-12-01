@@ -7,7 +7,7 @@ import { guid } from "./support/generate.mjs";
 
 const all = (said) => ({ from: "person", set: "all", said });
 
-async function inventory(t, operations, answers, routes, need) {
+async function inventory(t, operations, answers, routes, need, expected = "completed") {
   const calls = [];
   const api = await corpusRuntime(t, (url) => {
     const path = new URL(url).pathname;
@@ -19,7 +19,7 @@ async function inventory(t, operations, answers, routes, need) {
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   const run = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
-  assert.equal(run.status, "completed", JSON.stringify(run.stop));
+  assert.equal(run.status, expected, JSON.stringify(run.stop));
   const read = (step) => settledRun(api, { run_id: run.run_id, read: { step } }, signal);
   return { calls, plan, run, read };
 }
@@ -72,25 +72,37 @@ test("tile reads retain the correct workspace and dashboard through three select
 });
 
 
-test("a cross-workspace model inventory applies the real refresh-history condition before reading model details", async (t) => {
-  const root = "/v1.0/myorg/groups";
-  const workspaces = [{ id: guid(1), name: "Sales West" }, { id: guid(2), name: "Sales East" }];
-  const model = { id: guid(3), name: "Sales" };
-  const paths = workspaces.map(({ id }) => root + "/" + id + "/datasets");
-  const routes = new Map([[root, { value: workspaces }]]);
-  for (const [i, path] of paths.entries()) {
-    routes.set(path, { value: [model] });
-    routes.set(path + "/" + model.id + "/refreshes", { value: [{ requestId: guid(4), id: 1, startTime: "2026-11-01T00:00:00Z", refreshType: "Scheduled", status: i ? "Failed" : "Completed" }] });
-  }
-  const selected = paths[1] + "/" + model.id;
-  routes.set(selected, model);
-  const { calls, run } = await inventory(t, ["power-bi/164"], {
-    "g1/path_parameters:groupId": all("all workspaces"),
-    "g1/path_parameters:datasetId": { from: "person", said: "every semantic model with a Failed refresh in its history", set: { where: { "power-bi/183": { where: { status: "Failed" } } } } },
-  }, routes, "Get details for each model that has a Failed refresh in all workspaces");
-  assert.equal(run.item_count, 1);
-  assert.deepEqual(calls, [root, ...paths.flatMap((path) => [path, path + "/" + model.id + "/refreshes"]), selected]);
-});
+for (const bounded of [false, true]) {
+  test(`a cross-workspace model inventory ${bounded ? "applies a covered refresh-history window before reading model details" : "stops when retained history cannot rule out an older failed refresh"}`, async (t) => {
+    const root = "/v1.0/myorg/groups";
+    const workspaces = [{ id: guid(1), name: "Sales West" }, { id: guid(2), name: "Sales East" }];
+    const model = { id: guid(3), name: "Sales" };
+    const paths = workspaces.map(({ id }) => root + "/" + id + "/datasets");
+    const routes = new Map([[root, { value: workspaces }]]);
+    for (const [i, path] of paths.entries()) {
+      routes.set(path, { value: [model] });
+      routes.set(path + "/" + model.id + "/refreshes", { value: [
+        { requestId: guid(4), id: 1, startTime: "2026-11-02T00:00:00Z", refreshType: "Scheduled", status: i ? "Failed" : "Completed" },
+        { requestId: guid(5), id: 2, startTime: "2026-10-31T00:00:00Z", refreshType: "Scheduled", status: "Completed" },
+      ] });
+    }
+    const selected = paths[1] + "/" + model.id;
+    routes.set(selected, model);
+    const said = "every semantic model with a Failed refresh" + (bounded ? " after 2026-11-01" : " in its history");
+    const { calls, run } = await inventory(t, ["power-bi/164"], {
+      "g1/path_parameters:groupId": all("all workspaces"),
+      "g1/path_parameters:datasetId": { from: "person", said, set: { where: { "power-bi/183": { where: { status: "Failed", ...(bounded ? { startTime: { after: "2026-11-01" } } : {}) } } } } },
+    }, routes, `Get details for ${said} in all workspaces`, bounded ? "completed" : "stopped");
+    if (!bounded) {
+      assert.equal(run.stop.reason, "list_incomplete");
+      assert.deepEqual(calls, [root, paths[0], paths[0] + "/" + model.id + "/refreshes"]);
+      assert.ok(!calls.includes(selected));
+      return;
+    }
+    assert.equal(run.item_count, 1);
+    assert.deepEqual(calls, [root, ...paths.flatMap((path) => [path, path + "/" + model.id + "/refreshes"]), selected]);
+  });
+}
 
 test("Fabric item selection passes the matching folder ID to each workspace's list filter", async (t) => {
   const groups = [1, 2].map((n) => ({ id: guid(n), displayName: "Workspace " + n, type: "Workspace" }));

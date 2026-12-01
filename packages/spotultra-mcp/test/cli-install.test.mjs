@@ -61,14 +61,14 @@ test("CLI catalog diagnostics are explicit and catalog scaffolding does not esta
   assert.equal(after.catalog.path, join(where.data, settings.data.catalog_directory));
 });
 
-test("the setup/cli section prints alone, ends with setup/finish, and the parts that led to setup/finish lead to it", async (t) => {
+test("the setup/cli section prints alone, links to setup/finish, and retains setup and verification guidance", async (t) => {
   const where = await place(t);
   const env = cliEnvironment();
   const section = await run(["onboarding", "setup/cli", ...where.flags], env, where.directory);
   assert.match(section, /\n# setup\/cli\n/u);
   assert.equal((section.match(/^# setup/gmu) ?? []).length, 1);
   assert.match(section, /Adding it later, to an installation that already works\./u);
-  assert.match(section, /Next: `setup\/finish`\.\s*$/u);
+  assert.match(section, /^Next: `setup\/finish`\.$/mu);
   const whole = await run(["onboarding", ...where.flags], env, where.directory);
   const at = (name) => whole.indexOf(`\n# ${name}\n`);
   assert.ok(at("setup/register-client/other-clients") < at("setup/cli") && at("setup/cli") < at("setup/finish"));
@@ -85,13 +85,16 @@ test("the setup/cli section prints alone, ends with setup/finish, and the parts 
   assert.match(whole, /finish the reply with that one clear question/u);
   assert.match(whole, /not `request_user_input`, `request_user_input_async`, or a popup/u);
   assert.match(whole, /use `delete_thread`; do not substitute archiving/u);
-  assert.match(finish, /permanently delete it using `setup\/rules`/u);
+  assert.match(finish, /Follow `setup\/rules`, supported host controls and any required explicit named-chat confirmation/u);
+  assert.match(finish, /before permanently deleting only this setup's verification chats/u);
   assert.doesNotMatch(finish, /identify that existing sub-session for continued work/u);
   assert.match(whole, /wait for completion, retrieve its results, and continue setup here/u);
   assert.doesNotMatch(registration, /ask the user to open a second session/u);
   assert.match(section, /If they opt in, keep this setup session open through installation and verification/u);
-  assert.match(finish, /the optional CLI has been installed and verified, declined, or deferred by the user/u);
-  assert.match(finish, /As the last instruction, tell the user to close this setup session/u);
+  assert.match(finish, /once the chosen components have been verified or the user has explicitly deferred an unresolved component/u);
+  assert.match(finish, /Deliver the summary and handoff before deletion/u);
+  assert.match(finish, /If the active setup chat cannot delete itself or deletion is unavailable/u);
+  assert.match(finish, /Never delete a user working chat or a pre-existing chat/u);
   assert.equal(await exists(join(where.directory, "state")), false);
   await mkdir(where.parent, { recursive: true });
 });

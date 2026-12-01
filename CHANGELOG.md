@@ -2,6 +2,16 @@
 
 This log starts with the current release in preparation; changes will be recorded here moving forward.
 
+## 0.1.3 — Unreleased
+
+### Changed
+
+- Regression tests now cover complete saved inventories, expanded child predicates and metadata, retained-history coverage, and current setup and status guidance. Superseded plan-size and child-description restrictions have been removed from the tests.
+
+### Fixed
+
+- Keep the CLI instruction separator in instruction configuration, preserving rendered guidance and satisfying the source-literal check.
+
 ## 0.1.2 — 2026-11-30
 
 ### Changed
