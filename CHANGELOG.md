@@ -2,7 +2,7 @@
 
 This log starts with the current release in preparation; changes will be recorded here moving forward.
 
-## 0.1.2 — Unreleased
+## 0.1.2 — 2026-11-30
 
 ### Changed
 
