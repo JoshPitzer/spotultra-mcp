@@ -45,7 +45,7 @@
       }
     },
     {
-      "component": "cli",
+      "component": "cli_source",
       "version": "0.1.6",
       "kind": "python_sdist",
       "filename": "spotultra-0.1.6.tar.gz",
@@ -102,8 +102,8 @@
     "clients": {
       "codex": {
         "path": "clients/codex.md",
-        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/dfafcaea606dcd6c97dbf166aaeaa9ac992f2ce8/client-codex.md",
-        "sha256": "809506a45afe29b4736292a596f6c4e44673a8f34c80ce742e16efbb287655ae",
+        "url": "https://gist.githubusercontent.com/JoshPitzer/62c6cd944a4649db6cc0df90035c1eed/raw/26dca765d76ad43a3f8a36076afe741858b9f40a/client-codex.md",
+        "sha256": "0daeaf67c5355b0ec50c178b29c217ce686a687e6f295dfa35a0ae2dde29e6e4",
         "gist_filename": "client-codex.md"
       },
       "claude-code": {
