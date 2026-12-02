@@ -68,8 +68,8 @@ Use maintained data and configuration to describe supported Microsoft and author
 
 ## Installation boundary
 
-Internal workspaces must not become separate setup tasks for users. `spotultra-mcp` is the future single distribution target, and its eventual release must carry its required internal code and maintained resources.
+Internal workspaces must not become separate setup tasks for users. `spotultra-mcp` is the single distribution target, and each release carries its required internal code and maintained resources.
 
 Shipped application configuration and data live inside that package. Authored server configuration is compiled into it. The reference corpus is external and supplied through a configured root. Third-party Microsoft servers remain remote services; users do not install them or their runtimes. Package separation establishes ownership without introducing one process or release per server.
 
-The first pass supplies a local build and bundled executable, with manifests still private. Public publication, licensing, and clean consumer-artifact verification remain deferred; package separation does not authorize publishing internal packages independently.
+`spotultra-mcp` is published to npm under Apache 2.0. The internal workspace packages stay private; package separation does not authorize publishing them independently.

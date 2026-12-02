@@ -2,6 +2,8 @@
 
 This log starts with the current release in preparation; changes will be recorded here moving forward.
 
+## Unreleased
+
 ## 0.1.3 — 2026-12-01
 
 ### Changed
@@ -15,6 +17,8 @@ This log starts with the current release in preparation; changes will be recorde
 - Preserve the original write outcome and durable protection against duplicate sends when journal settlement fails.
 
 ## 0.1.2 — 2026-11-30
+
+Deprecated on npm: superseded; install 0.1.3 or later.
 
 ### Changed
 

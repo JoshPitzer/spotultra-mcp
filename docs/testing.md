@@ -28,8 +28,8 @@ node --experimental-test-module-mocks --test packages/spotultra-mcp/test/setup-c
 
 ## Test a release package
 
-Install the exact release tarball into an empty npm prefix outside the checkout, with the dependency scripts enabled as described in the setup guide. Run the installed `spotultra-mcp/verify-auth.mjs` with Node and require exit code zero. Linking the checkout’s dependencies into the extracted bundle invalidates this check.
+Install the exact release tarball into an empty npm prefix outside the checkout, with dependency scripts enabled: pass `--ignore-scripts=false --allow-scripts=@azure/msal-node-extensions,keytar` to `npm install`. Run the installed `spotultra-mcp/verify-auth.mjs` with Node and require exit code zero. Linking the checkout’s dependencies into the extracted bundle invalidates this check.
 
-On a clean machine, start outside the source checkout and follow the release setup guide. Verify the installed executable, corpus download, Microsoft browser sign-in, and MCP registration. Confirm `spotultra_status` reports operational after restarting the client. Repeat for each operating system the release will support.
+On a clean machine, start outside the source checkout and follow the website installation guide at https://www.spotultra.com/install.md. Verify the installed executable, corpus download, Microsoft browser sign-in, and MCP registration. Confirm `spotultra_status` reports operational after restarting the client. Repeat for each operating system the release will support.
 
 For corpus promotion and Windows failure diagnostics, run the focused `corpus-promote.test.mjs`, `corpus-install.test.mjs`, and `setup-corpus.test.mjs` files after building. They cover bounded transient retries, non-retryable errors, destination preservation, partial setup, safe diagnostics, cleanup failure and retry recovery. Windows-specific native behavior still needs verification on Windows.

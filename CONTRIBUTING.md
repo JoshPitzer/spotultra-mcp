@@ -13,3 +13,24 @@ Include the MCP version or source commit, operating system, Node.js version, and
 3. Describe the behavior change and list what you verified in the pull request. Update the relevant docs and add a note under **Unreleased** in the [changelog](CHANGELOG.md) for changes users will notice.
 
 Changes to Microsoft operation definitions belong in the [SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus).
+
+## Before you push
+
+Complete every item before pushing to `main`. Pushing does not publish a release; publishing follows [release preparation](docs/releasing.md).
+
+1. **Review the diff.** Run `git status` and `git diff --staged`, and stage only the files the change needs. Leave out local notes, dated reports, raw live responses, credentials, tokens, tenant identifiers and local paths.
+2. **Run the static checks.** All must pass.
+
+   ```sh
+   npm run build
+   npm run check:boundaries
+   npm run check:source
+   npm run check:literals
+   python3 scripts/check-source-config.py
+   node scripts/check-npm-release.mjs
+   ```
+
+3. **Run the tests.** For a code or configuration change, run `npm test` with a sibling `spotultra-corpus` checkout; the [testing guide](docs/testing.md) describes the setup. For a documentation-only change, check the affected links, paths and commands instead.
+4. **Update the docs and changelog.** Update the documentation the change affects, and add changes users will notice under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+5. **Coordinate the other repositories.** Changes to tool names, request or response shapes, shared file layouts or run behavior need matching work in `spotultra-cli`; operation definitions change in `spotultra-corpus`. Push a corpus change the MCP depends on first.
+6. **Push and confirm.** After pushing, confirm the `source-checks` run passed with `gh run list --limit 1`. If push protection blocks the push, follow [secret scanning](docs/security-scanning.md); never bypass it for a real credential.
