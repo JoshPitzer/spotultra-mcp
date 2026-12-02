@@ -23,17 +23,13 @@ Explain the purpose in ordinary language before the account/organization choice:
 
    Use the entry whose ID matches the confirmed tenant. If the metadata read is unavailable, show the tenant ID for confirmation. Keep the sign-in scoped to that tenant.
 4. Show the user the tenant ID and any display name and default domain you verified, and **ask** them to confirm this is the tenant they mean. Require `userType` to be `user` and the username to match the chosen account. Resolve any mismatch with the user before saving the tenant or checking resources.
-5. Record the confirmed tenant ID in the profile as `authentication.tenant_id`. `{program} status` shows the file path as `install.profile`. Create the file if it does not exist; if it exists, change only that key and keep everything else. The file is JSON:
+5. Save the confirmed tenant ID, without signing in:
 
-   ```json
-   {
-     "authentication": {
-       "tenant_id": "<tenant-id>"
-     }
-   }
+   ```sh
+   {program} tenant set --tenant <tenant-id>
    ```
 
-   Run `{program} status` and confirm `sign_in.tenant_id` shows it; a tenant recorded this way is picked up without `--tenant` from then on.
+   It saves only `authentication.tenant_id` in the profile, keeps everything else, and records the tenant in `spotultra-data` for the CLI. Do not edit the profile yourself. Its reply names a `previous_tenant_id` when it replaced another tenant, and a `warning` when an environment variable overrides the saved tenant; tell the user about either. Run `{program} status` and confirm `sign_in.tenant_id` shows it; `auth login` uses the saved tenant without `--tenant` from then on.
 6. Tell the user that the Azure CLI keeps its own sign-in in `~/.azure`, which is not encrypted on macOS and Linux, and that you will offer `az logout` at the end if you started that sign-in.
 
 Next: `setup/sign-in-option`.

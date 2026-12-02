@@ -1,0 +1,26 @@
+Run verification last: after the data folder, sign-in, adding the MCP to the client and, when chosen, the CLI's registration. This is the only verification session. A running chat does not load a server added during it, so the setup chat cannot check the tools itself; a fresh session that loads the saved client configuration does.
+
+1. **Ask once.** Explain the purpose and ask one question that covers both the temporary verification chat and, when the CLI was installed, the required Microsoft access check it runs: **“I need to check that a fresh working chat can load your SpotUltra connection and use the CLI. I’ll use a temporary verification chat that reads, without changing anything, which connections your organization lets you use, then collect its result and remove it. May I start it?”** Leave out the CLI and connections part when the CLI was not installed. Retain an approval already given.
+2. **Start one fresh verification session** following `setup/rules`, and give it this task with every `<...>` replaced by the values recorded during setup. Leave out checks 2 to 4 when the CLI was not installed.
+
+   ```text
+   This is a temporary SpotUltra verification chat. Do not install anything, change settings or permissions, or change anything in Microsoft. Run these read-only checks and report each as PASS or FAIL with a one-line reason:
+   1. Call the spotultra_status tool. PASS if it reports operational, with data and corpus ready.
+   2. Run: {program} cli status <recorded state/profile options>
+      PASS if it reports the CLI registered at <CLI executable>, version <CLI version>, and the catalog ready.
+   3. Run: "<CLI executable>" doctor --json
+      PASS if it exits 0 and reports ready. It checks the CLI's recorded data folder, the catalog, the saved tenant and a local round trip to the running MCP, and sends nothing to Microsoft. On FAIL, report each failed check's problem.
+   4. Run: "<CLI executable>" connections --tenant --json
+      PASS if it exits 0 and returns a connection list (an empty list counts). Do not print the list. If the CLI reached SpotUltra but Microsoft refused the request, report MICROSOFT ACCESS NOT AVAILABLE with the Microsoft error instead of FAIL.
+   End with one line: VERIFICATION PASS or VERIFICATION FAIL.
+   ```
+
+   Under the approved Codex executable rule, the verification session runs the CLI in its authorized outside-sandbox mode.
+3. **Judge the result.**
+   - `spotultra_status` not operational: the MCP part of setup is not complete; its `to_do` says what is missing.
+   - `doctor` failed: the CLI setup is not complete. A failed `mcp` check with `reachable: false` means the CLI cannot reach the MCP in that session; a failed `data_folder`, `catalog` or `tenant` check names what to fix in its `problem`. Fix it in the setup chat and verify again.
+   - `connections --tenant` is the required Microsoft access check for a completed CLI setup; `doctor` does not replace it. When the CLI reached SpotUltra but Microsoft refused the request, for example because the account has no Power BI or Fabric access or tenant policy blocks it, the installation works: report "CLI connected; Microsoft access not available for this account" with the Microsoft error, separately from installation readiness. When the user declined the check, report CLI Microsoft access as Not verified, not Ready.
+   - A command that exits successfully with failed checks in its JSON is still a failed check.
+4. **Keep the evidence.** Record each check's result in the setup summary: tools loaded, MCP operational, CLI registration, local CLI readiness, and Microsoft access, each separately. Then remove the verification session as `setup/rules` and `setup/finish` describe.
+
+Next: `setup/finish`.

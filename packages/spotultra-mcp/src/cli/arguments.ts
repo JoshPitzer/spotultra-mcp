@@ -73,6 +73,7 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
   if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage);
+  if (command === "tenant_set" && (strings.tenant_id === undefined || strings.client_id !== undefined || strings.auth_mode !== undefined)) invalid(cli.messages.tenant_set_usage);
   const { resource, directory_lookup, cli_executable, ...configuration } = strings;
   const selected = directory_lookup === undefined ? undefined : directory_lookup === lookup.none ? []
     : [...new Set(directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];

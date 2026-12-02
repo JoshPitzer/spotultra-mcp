@@ -13,8 +13,9 @@ import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data
 import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";
 import { cliCatalogStatus } from "../data/cli-install.js";
 import { recordTenant } from "../data/tenant.js";
-import { privateJsonEncoding } from "../configuration/files.js";
-import { loadConfiguration, loadRuntimeSettings, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { privateJsonEncoding, readJson, resourcePath } from "../configuration/files.js";
+import { loadConfiguration, loadRuntimeSettings, saveAuthenticationProfile, saveDataLocation, saveTenant } from "../configuration/load.js";
+import { appRequirements } from "../configuration/permissions.js";
 import { statusReport } from "../onboarding/state.js";
 import { errorResult } from "../server/create-server.js";
 import { serverConfig } from "../server/config.js";
@@ -26,11 +27,15 @@ const corpusStates = dataConfig.corpus.states;
 
 let loginCommand = false;
 try {
-  const { settings } = await loadRuntimeSettings(import.meta.url);
+  const { root, manifest, settings } = await loadRuntimeSettings(import.meta.url);
   const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, settings.directory_lookup);
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
+  else if (arguments_.command === "app_requirements") {
+    const requirements = appRequirements(await readJson(resourcePath(root, (manifest.spotultra as JsonObject).setup_permissions)));
+    process.stdout.write(`${JSON.stringify(requirements, null, indent)}${lineEnd}`);
+  }
   else {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}${lineEnd}`);
@@ -78,6 +83,21 @@ try {
         dataLocationState(configuration).then((location) => cliCatalogStatus(configuration, location)),
       ]);
       process.stdout.write(`${JSON.stringify({ registration, catalog }, null, indent)}${lineEnd}`);
+    } else if (arguments_.command === "tenant_set") {
+      const tenantId = configuration.authentication.tenant_id!;
+      privateJsonEncoding();
+      const previous = await saveTenant(configuration, tenantId);
+      await recordTenant(configuration, (await dataLocationState(configuration)).data_root, tenantId);
+      const variable = configuration.settings.environment.tenant_id;
+      const overridden = process.env[variable] !== undefined && process.env[variable] !== "" && process.env[variable] !== tenantId;
+      process.stdout.write(`${JSON.stringify({
+        state: cliConfig.tenant.saved,
+        tenant_id: tenantId,
+        ...(previous === undefined || previous === tenantId ? {} : { previous_tenant_id: previous }),
+        profile: configuration.profile_path,
+        ...(overridden ? { warning: fill(cliConfig.tenant.overridden, { variable }) } : {}),
+        next: cliConfig.tenant.next,
+      }, null, indent)}${lineEnd}`);
     } else if (arguments_.command === "serve") {
       const application = await createApplication(configuration, () => loadConfiguration(import.meta.url, arguments_.configuration));
       try {

@@ -29,4 +29,23 @@ export function lookupKinds(apis: readonly PermissionApi[], key: string): Readon
   return apis.find((api) => api.key === key)?.optional ?? {};
 }
 
+export function appRequirements(document: unknown): Readonly<Record<string, unknown>> {
+  const apis = permissionApis(document);
+  const app = isObject(document) ? document.app : undefined;
+  if (!isObject(app)) throw new GatewayError(invalid.code, invalid.message);
+  return {
+    app,
+    permissions: apis.map((api) => ({
+      api: api.key,
+      name: api.name,
+      resource_app_id: api.app_id,
+      required: api.optional === undefined ? [...api.scopes.user] : [],
+      optional: api.optional === undefined ? [...api.scopes.admin] : consents.flatMap((consent) => api.scopes[consent]),
+      consent: Object.fromEntries(consents.flatMap((consent) => api.scopes[consent].map((scope) => [scope, consent]))),
+      ...(api.optional === undefined ? {} : { optional_kinds: api.optional }),
+    })),
+    notes: configurationConfig.requirements.notes,
+  };
+}
+
 export class UnknownLookupKind extends Error {}

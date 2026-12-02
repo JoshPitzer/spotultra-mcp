@@ -1,12 +1,11 @@
 Explain the purpose before registration: **“I’m connecting SpotUltra to your assistant so it can find and use SpotUltra in your working chats.”** Keep configuration keys, executable paths and registration readback as supporting evidence. Explain a required reload as loading the newly installed connection, and request a user action only when supported tools cannot complete it. Do not describe a saved registration as proof that a working chat has loaded it.
 
-Needed only when Spotultra MCP is not yet registered in the user's MCP client. If you already reach Spotultra through its MCP tools, it is registered; skip this part.
+Needed only when Spotultra MCP is not yet registered in the user's MCP client.
 
 1. Run `{program} status` and read `server`. It is the entry to register: `name`, `command` and `args`, where `args` starts with the absolute path of the installed program. Use the values exactly as printed. Do not register `npx` as the command; it depends on the folder the client starts in.
 2. **Ask** the user which MCP client to register it in, and for permission to add this one entry to that client's configuration. If you are running inside an MCP client yourself, propose that one.
 3. Register it: `setup/register-client/claude-code` for Claude Code, `setup/register-client/other-clients` for any other client.
 4. If the client reports that it cannot find `node`, use its absolute path. On Windows PowerShell, get it with `(Get-Command node.exe -CommandType Application).Source`. In a POSIX shell, use `command -v node`.
-5. Keep the setup session open through the optional CLI decision and setup. If this session cannot load the registered tools, create a fresh verification sub-session in the chosen MCP client alongside it, following the coordination rules in `setup/rules`. Use a separate new chat/session, not a subagent. Send the task, wait, and retrieve the result yourself; do not ask the user to relay it. An independent stdio connection can diagnose the server process. The chosen client must verify that it loaded the tools.
-6. In the session that has the registered tools, call `spotultra_status` and verify that it reports `operational: true`. Then use `spotultra_instructions` to find the relevant tool for the next task. For an optional Microsoft access check, agree with the user on a small read-only scope and what tenant metadata the check may return. Use structured tool results and explicit error fields. Plain request metadata such as `RequestId` and `Date` can accompany a successful result.
+5. Keep the setup session open through the optional CLI decision and setup. Do not call `spotultra_status` or start a verification session here: a client does not load a server added during a chat, and an entry in the client's configuration does not prove a chat loaded its tools. `setup/verify` checks that, last, in a fresh verification session.
 
 Next: `setup/cli`.

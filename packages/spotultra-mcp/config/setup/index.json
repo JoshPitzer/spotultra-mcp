@@ -69,6 +69,10 @@
       "description": "Optional: ask whether to install the Spotultra CLI."
     },
     {
+      "name": "setup/verify",
+      "description": "Last: check in a fresh session that the tools load and the CLI reaches the MCP and Microsoft."
+    },
+    {
       "name": "setup/finish",
       "description": "Summarize and return to the request."
     }

@@ -160,14 +160,24 @@ export async function saveDataLocation(configuration: ApplicationConfiguration, 
   await writePrivateJson(configuration.data_location_path, { data_root: dataRoot });
 }
 
-export async function saveAuthenticationProfile(configuration: ApplicationConfiguration): Promise<void> {
+async function updateProfile(configuration: ApplicationConfiguration, change: (current: UserProfile) => UserProfile): Promise<UserProfile> {
   const files = await readJson(resolve(configuration.package_root, fileSettings.manifest_file));
   if (!isObject(files)) throw refusal(errors.package_metadata_invalid);
   const resources = files.spotultra;
   if (!isObject(resources)) throw refusal(errors.resource_metadata_invalid);
   const validate = validator(await readJson(resourcePath(configuration.package_root, resources.profile_schema)));
   const current = validated<UserProfile>(validate, await optionalProfile(configuration.profile_path, configuration.settings.profile_max_bytes));
-  const updated = { ...current, authentication: configuration.authentication };
+  const updated = change(current);
   validated(validate, updated);
   await writePrivateJson(configuration.profile_path, updated);
+  return current;
+}
+
+export async function saveAuthenticationProfile(configuration: ApplicationConfiguration): Promise<void> {
+  await updateProfile(configuration, (current) => ({ ...current, authentication: configuration.authentication }));
+}
+
+export async function saveTenant(configuration: ApplicationConfiguration, tenantId: string): Promise<string | undefined> {
+  const current = await updateProfile(configuration, (profile) => ({ ...profile, authentication: { ...profile.authentication, tenant_id: tenantId } }));
+  return current.authentication?.tenant_id;
 }

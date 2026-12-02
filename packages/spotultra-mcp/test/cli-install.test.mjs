@@ -61,24 +61,24 @@ test("CLI catalog diagnostics are explicit and catalog scaffolding does not esta
   assert.equal(after.catalog.path, join(where.data, settings.data.catalog_directory));
 });
 
-test("the setup/cli section prints alone, links to setup/finish, and retains setup and verification guidance", async (t) => {
+test("the setup/cli section prints alone, links to setup/verify, and retains setup and verification guidance", async (t) => {
   const where = await place(t);
   const env = cliEnvironment();
   const section = await run(["onboarding", "setup/cli", ...where.flags], env, where.directory);
   assert.match(section, /\n# setup\/cli\n/u);
   assert.equal((section.match(/^# setup/gmu) ?? []).length, 1);
   assert.match(section, /Adding it later, to an installation that already works\./u);
-  assert.match(section, /^Next: `setup\/finish`\.$/mu);
+  assert.match(section, /^Next: `setup\/verify`\.$/mu);
   const whole = await run(["onboarding", ...where.flags], env, where.directory);
   const at = (name) => whole.indexOf(`\n# ${name}\n`);
-  assert.ok(at("setup/register-client/other-clients") < at("setup/cli") && at("setup/cli") < at("setup/finish"));
+  assert.ok(at("setup/register-client/other-clients") < at("setup/cli") && at("setup/cli") < at("setup/verify") && at("setup/verify") < at("setup/finish"));
   assert.match(whole.slice(at("setup/register-client"), at("setup/register-client/claude-code")), /Next: `setup\/cli`\./u);
   assert.match(whole.slice(at("setup/sign-in"), at("setup/sign-in-problems")), /otherwise `setup\/cli`\./u);
   const registration = whole.slice(at("setup/register-client"), at("setup/register-client/claude-code"));
   const finish = whole.slice(at("setup/finish"));
   assert.match(registration, /Keep the setup session open through the optional CLI decision and setup/u);
-  assert.match(registration, /create a fresh verification sub-session in the chosen MCP client alongside it/u);
-  assert.match(registration, /not a subagent/u);
+  assert.match(registration, /`setup\/verify` checks that, last, in a fresh verification session/u);
+  assert.match(whole, /not a subagent/u);
   assert.match(whole, /Do not use `spawn_agent` or `fork_thread`/u);
   assert.match(whole, /rename this setup session exactly `SpotUltra Setup Assistant`/u);
   assert.match(whole, /Walk the user through setup in ordinary chat/u);
@@ -90,13 +90,39 @@ test("the setup/cli section prints alone, links to setup/finish, and retains set
   assert.doesNotMatch(finish, /identify that existing sub-session for continued work/u);
   assert.match(whole, /wait for completion, retrieve its results, and continue setup here/u);
   assert.doesNotMatch(registration, /ask the user to open a second session/u);
-  assert.match(section, /If they opt in, keep this setup session open through installation and verification/u);
+  assert.match(section, /If they opt in, keep this setup session open through installation, registration and `setup\/verify`/u);
   assert.match(finish, /once the chosen components have been verified or the user has explicitly deferred an unresolved component/u);
   assert.match(finish, /Deliver the summary and handoff before deletion/u);
   assert.match(finish, /If the active setup chat cannot delete itself or deletion is unavailable/u);
   assert.match(finish, /Never delete a user working chat or a pre-existing chat/u);
   assert.equal(await exists(join(where.directory, "state")), false);
   await mkdir(where.parent, { recursive: true });
+});
+
+test("setup guidance points at the supported commands and verifies last, never hand-editing or probing internals", async (t) => {
+  const where = await place(t);
+  const whole = await run(["onboarding", ...where.flags], cliEnvironment(), where.directory);
+  const at = (name) => whole.indexOf(`\n# ${name}\n`);
+  const part = (name, next) => whole.slice(at(name), at(next));
+  for (const name of ["setup/data-folder", "setup/sign-in", "setup/register-client", "setup/cli", "setup/verify", "setup/finish"]) assert.ok(at(name) > 0, name);
+  assert.ok(at("setup/data-folder") < at("setup/sign-in") && at("setup/sign-in") < at("setup/register-client") && at("setup/register-client") < at("setup/cli") && at("setup/cli") < at("setup/verify"));
+  assert.doesNotMatch(whole, /run_unknown|from spotultra\.exchange|settings\.yaml|YAML writer|Create the file if it does not exist/u);
+  assert.match(part("setup/tenant", "setup/sign-in-option"), / tenant set --tenant <tenant-id>\n/u);
+  assert.match(part("setup/tenant", "setup/sign-in-option"), /Do not edit the profile yourself/u);
+  assert.match(part("setup/entra-app/check-rights", "setup/entra-app/directory-lookup"), / app requirements` prints, as JSON/u);
+  assert.match(part("setup/cli", "setup/verify"), /catalog init --data-root "<data\.data_root>" --json/u);
+  assert.match(part("setup/cli", "setup/verify"), /Do not edit the CLI's settings file yourself/u);
+  for (const [name, next] of [["setup", "setup/rules"], ["setup/sign-in", "setup/sign-in-problems"], ["setup/register-client", "setup/register-client/claude-code"], ["setup/cli", "setup/verify"]]) {
+    const text = part(name, next);
+    assert.doesNotMatch(text.replace(/Do not call (the )?`spotultra_status`( tool)?/gu, ""), /call (the )?`spotultra_status`/u, name);
+  }
+  const verify = part("setup/verify", "setup/finish");
+  assert.match(verify, /This is the only verification session/u);
+  assert.match(verify, /Call the spotultra_status tool/u);
+  assert.match(verify, /" doctor --json/u);
+  assert.match(verify, /" connections --tenant --json/u);
+  assert.match(verify, /`doctor` does not replace it/u);
+  assert.match(verify, /^Next: `setup\/finish`\.$/mu);
 });
 
 test("setup resolves the private JSON encoding before changing the data home", { skip }, async (t) => {

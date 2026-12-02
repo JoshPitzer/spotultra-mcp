@@ -1,4 +1,15 @@
 {
+  "app": {
+    "display_name": "spotultra-mcp",
+    "sign_in_audience": "AzureADMyOrg",
+    "public_client_redirect_uris": [
+      "http://localhost"
+    ],
+    "is_fallback_public_client": false,
+    "web_redirect_uris": [],
+    "password_credentials": 0,
+    "key_credentials": 0
+  },
   "apis": [
     {
       "key": "fabric",
