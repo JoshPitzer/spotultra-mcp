@@ -6,5 +6,6 @@ import processSettings from "../../config/data/process.json" with { type: "json"
 import setup from "../../config/data/setup.json" with { type: "json" };
 import spool from "../../config/data/spool.json" with { type: "json" };
 import status from "../../config/data/status.json" with { type: "json" };
+import tenant from "../../config/data/tenant.json" with { type: "json" };
 
-export const dataConfig = { corpus, diagnostics, errors, git, process: processSettings, setup, spool, status };
+export const dataConfig = { corpus, diagnostics, errors, git, process: processSettings, setup, spool, status, tenant };

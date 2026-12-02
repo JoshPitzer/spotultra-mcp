@@ -191,6 +191,11 @@ export interface SignInSettings {
   readonly consent_scopes: readonly string[];
 }
 
+export interface TenantChange {
+  readonly previous_tenant_id?: string;
+  readonly removed_client_id?: string;
+}
+
 export interface UserProfile {
   readonly application_authentication?: ApplicationAuthenticationConfiguration;
   readonly authentication?: {

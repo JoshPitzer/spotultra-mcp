@@ -32,16 +32,29 @@ async function place(t, profile) {
   return { directory, config, flags: ["--home", join(directory, "state"), "--config", config], parent: join(directory, "Documents"), data: join(directory, "Documents", settings.data.directory) };
 }
 
-test("tenant set saves only the tenant, keeps the rest of the profile and reports the tenant it replaced", async (t) => {
+test("tenant set with a different tenant removes the old tenant's app ID, keeps the rest of the profile and says auth login needs a new app", async (t) => {
   const where = await place(t, { authentication: { mode: "own-app", client_id: client, tenant_id: earlier, directory_lookup: ["users"] }, corpus_root: "/elsewhere" });
   const reply = await run(["tenant", "set", "--tenant", tenant, ...where.flags], cliEnvironment(), where.directory);
   assert.equal(reply.code, 0);
   assert.equal(reply.stdout.state, "saved");
   assert.equal(reply.stdout.tenant_id, tenant);
   assert.equal(reply.stdout.previous_tenant_id, earlier);
+  assert.equal(reply.stdout.removed_client_id, client);
   assert.equal(reply.stdout.profile, where.config);
-  assert.equal("warning" in reply.stdout, false);
-  assert.deepEqual(JSON.parse(await readFile(where.config, "utf8")), { authentication: { mode: "own-app", client_id: client, tenant_id: tenant, directory_lookup: ["users"] }, corpus_root: "/elsewhere" });
+  assert.match(reply.stdout.next, new RegExp(`saved app ID ${client} belonged to the previous tenant and was removed: pass --client-id`, "u"));
+  assert.deepEqual(JSON.parse(await readFile(where.config, "utf8")), { authentication: { mode: "own-app", tenant_id: tenant, directory_lookup: ["users"] }, corpus_root: "/elsewhere" });
+  const status = await run(["status", ...where.flags], cliEnvironment(), where.directory);
+  assert.equal(status.stdout.sign_in.tenant_id, tenant);
+});
+
+test("tenant set with the same tenant in other letter case keeps the app ID and reports no change of tenant", async (t) => {
+  const where = await place(t, { authentication: { client_id: client, tenant_id: tenant } });
+  const reply = await run(["tenant", "set", "--tenant", tenant.toUpperCase(), ...where.flags], cliEnvironment(), where.directory);
+  assert.equal(reply.code, 0);
+  assert.equal("previous_tenant_id" in reply.stdout, false);
+  assert.equal("removed_client_id" in reply.stdout, false);
+  assert.equal(reply.stdout.next, "Run status and confirm sign_in.tenant_id shows this tenant. auth login now uses it without --tenant.");
+  assert.deepEqual(JSON.parse(await readFile(where.config, "utf8")), { authentication: { client_id: client, tenant_id: tenant.toUpperCase() } });
 });
 
 test("tenant set creates a missing profile, saves no default sign-in mode, and status then shows the tenant", async (t) => {
@@ -54,13 +67,18 @@ test("tenant set creates a missing profile, saves no default sign-in mode, and s
   assert.equal(status.stdout.sign_in.tenant_id, tenant);
 });
 
-test("tenant set records the tenant in a ready data folder for the CLI, and not in a folder that is not there", async (t) => {
+test("tenant set records the tenant in a ready data folder for the CLI, and says so when the folder is not there", async (t) => {
   const where = await place(t);
-  await run(["tenant", "set", "--tenant", tenant, "--data-home", where.parent, ...where.flags], cliEnvironment(), where.directory);
-  assert.equal(await exists(join(where.data, settings.data.tenant_file)), false);
+  const record = join(where.data, settings.data.tenant_file);
+  const missing = await run(["tenant", "set", "--tenant", tenant, "--data-home", where.parent, ...where.flags], cliEnvironment(), where.directory);
+  assert.equal(await exists(record), false);
+  assert.equal("recorded_for_cli" in missing.stdout, false);
+  assert.deepEqual(missing.stdout.warnings, [`${settings.data.directory} is not ready, so the tenant was not recorded there for the CLI. setup records it once the folder exists.`]);
   await mkdir(where.data, { recursive: true });
-  await run(["tenant", "set", "--tenant", tenant, "--data-home", where.parent, ...where.flags], cliEnvironment(), where.directory);
-  assert.deepEqual(JSON.parse(await readFile(join(where.data, settings.data.tenant_file), "utf8")), { [settings.data.tenant_key]: tenant });
+  const ready = await run(["tenant", "set", "--tenant", tenant, "--data-home", where.parent, ...where.flags], cliEnvironment(), where.directory);
+  assert.equal(ready.stdout.recorded_for_cli, record);
+  assert.equal("warnings" in ready.stdout, false);
+  assert.deepEqual(JSON.parse(await readFile(record, "utf8")), { [settings.data.tenant_key]: tenant });
 });
 
 test("tenant set warns when the environment overrides the saved tenant", async (t) => {
@@ -68,7 +86,7 @@ test("tenant set warns when the environment overrides the saved tenant", async (
   const env = cliEnvironment({ extra: { [settings.environment.tenant_id]: earlier } });
   const reply = await run(["tenant", "set", "--tenant", tenant, ...where.flags], env, where.directory);
   assert.equal(reply.code, 0);
-  assert.match(reply.stdout.warning, new RegExp(`${settings.environment.tenant_id} is set and overrides the saved tenant`, "u"));
+  assert.ok(reply.stdout.warnings.some((warning) => warning === `${settings.environment.tenant_id} is set and overrides the saved tenant until it is removed.`));
 });
 
 test("tenant set needs --tenant, refuses sign-in options and a tenant that is not a GUID, and then leaves the profile alone", async (t) => {
@@ -81,6 +99,8 @@ test("tenant set needs --tenant, refuses sign-in options and a tenant that is no
   }
   const invalid = await run(["tenant", "set", "--tenant", "contoso.com", ...where.flags], cliEnvironment(), where.directory);
   assert.equal(invalid.code, 1);
+  assert.equal(invalid.stderr.error.code, "configuration_invalid");
+  assert.match(invalid.stderr.error.message, /^The sign-in setting tenant_id is not valid\. Tenant and app IDs are GUIDs: a tenant domain name is not accepted/u);
   assert.deepEqual(JSON.parse(await readFile(where.config, "utf8")), { authentication: { tenant_id: earlier } });
 });
 
@@ -116,4 +136,25 @@ test("app requirements and tenant set appear in help", async (t) => {
   const reply = await run(["help"], cliEnvironment(), where.directory);
   assert.match(reply.stdout, /^ {2}tenant set --tenant <id> {3}/mu);
   assert.match(reply.stdout, /^ {2}app requirements {11}/mu);
+});
+
+test("the setup pages take the app's name, audience, redirect and credentials from the packaged app settings", async (t) => {
+  const where = await place(t);
+  const reply = await run(["onboarding", ...where.flags], cliEnvironment(), where.directory);
+  const app = requested.app;
+  assert.ok(reply.stdout.includes(`az ad app create --display-name ${app.display_name} --sign-in-audience ${app.sign_in_audience} --public-client-redirect-uris ${app.public_client_redirect_uris.join(" ")} --is-fallback-public-client ${app.is_fallback_public_client} `));
+  assert.ok(reply.stdout.includes(`Expect \`signInAudience\` \`${app.sign_in_audience}\`, \`publicClientRedirectUris\` \`${JSON.stringify(app.public_client_redirect_uris)}\`, \`isFallbackPublicClient\` \`${app.is_fallback_public_client}\`, \`webRedirects\` \`${JSON.stringify(app.web_redirect_uris)}\`, \`secrets\` \`${app.password_credentials}\` and \`certs\` \`${app.key_credentials}\``));
+  assert.ok(reply.stdout.includes(`az ad app list --display-name ${app.display_name} `));
+  assert.ok(reply.stdout.includes(`app registration named \`${app.display_name}\` in the user's own tenant`));
+  assert.ok(reply.stdout.includes(`a public client with redirect \`${app.public_client_redirect_uris.join(" ")}\``));
+  assert.equal(/\{app_[a-z_]+\}/u.test(reply.stdout), false);
+});
+
+test("the CLI setup asks a sandboxed Claude Code to allow writes to the CLI settings folder as well as the data folder", async (t) => {
+  const where = await place(t);
+  const reply = await run(["onboarding", "setup/cli", ...where.flags], cliEnvironment(), where.directory);
+  assert.match(reply.stdout, /doctor --json` to find that file: `checks\.data_folder\.settings` names it/u);
+  assert.match(reply.stdout, /write to the resolved SpotUltra data root and to the CLI settings folder/u);
+  assert.match(reply.stdout, /add both folders to `sandbox\.filesystem\.allowWrite`/u);
+  assert.match(reply.stdout, /request the one resolved `data\.data_root` directory, including its contents, and the CLI settings folder from item 5/u);
 });

@@ -1,0 +1,9 @@
+{
+  "names": {
+    "value": "app_{field}",
+    "json": "app_{field}_json"
+  },
+  "formats": {
+    "list_separator": " "
+  }
+}

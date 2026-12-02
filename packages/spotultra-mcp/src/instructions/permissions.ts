@@ -3,6 +3,7 @@ import { fill } from "../configuration/text.js";
 import { instructionsConfig } from "./config.js";
 
 const { names: valueNames, formats } = instructionsConfig.permissions;
+const { names: appNames, formats: appFormats } = instructionsConfig.app;
 
 function quoted(scopes: readonly string[]): string {
   return scopes.map((scope) => fill(formats.query_item, { scope })).join(formats.query_separator);
@@ -36,4 +37,11 @@ export function permissionValues(apis: readonly PermissionApi[]): Readonly<Recor
   for (const consent of consents) values[fill(valueNames.consent_total, { consent })] = String(totals[consent] ?? 0);
   values[valueNames.total] = String(Object.values(totals).reduce((sum, count) => sum + count, 0));
   return values;
+}
+
+export function appValues(app: Readonly<Record<string, unknown>>): Readonly<Record<string, string>> {
+  return Object.fromEntries(Object.entries(app).flatMap(([field, value]) => [
+    [fill(appNames.value, { field }), Array.isArray(value) ? value.join(appFormats.list_separator) : String(value)],
+    [fill(appNames.json, { field }), JSON.stringify(value)],
+  ]));
 }

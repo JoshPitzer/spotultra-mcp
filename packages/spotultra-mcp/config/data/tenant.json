@@ -1,0 +1,21 @@
+{
+  "states": {
+    "saved": "saved"
+  },
+  "reply": {
+    "state": "state",
+    "tenant_id": "tenant_id",
+    "previous_tenant_id": "previous_tenant_id",
+    "removed_client_id": "removed_client_id",
+    "profile": "profile",
+    "recorded_for_cli": "recorded_for_cli",
+    "warnings": "warnings",
+    "next": "next"
+  },
+  "messages": {
+    "next": "Run status and confirm sign_in.tenant_id shows this tenant. auth login now uses it without --tenant.",
+    "next_app_removed": "Run status and confirm sign_in.tenant_id shows this tenant. auth login now uses it without --tenant, but the saved app ID {client_id} belonged to the previous tenant and was removed: pass --client-id with an app registered in this tenant, or use --auth-mode microsoft-cli.",
+    "overridden": "{variable} is set and overrides the saved tenant until it is removed.",
+    "not_recorded": "{directory} is not ready, so the tenant was not recorded there for the CLI. setup records it once the folder exists."
+  }
+}

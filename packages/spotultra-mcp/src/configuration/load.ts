@@ -10,7 +10,7 @@ import { lookupKinds, permissionApis, UnknownLookupKind } from "./permissions.js
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
-import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, UserProfile } from "./types.js";
+import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, TenantChange, UserProfile } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
 const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
@@ -33,13 +33,18 @@ function expandHome(value: string, shorthand: string): string {
   return value;
 }
 
-export async function loadRuntimeSettings(entry: string): Promise<{ readonly root: string; readonly manifest: JsonObject; readonly identity: ApplicationConfiguration["identity"]; readonly settings: RuntimeSettings }> {
+export async function loadRuntimeSettings(entry: string): Promise<{ readonly root: string; readonly files: JsonObject; readonly identity: ApplicationConfiguration["identity"]; readonly settings: RuntimeSettings }> {
   const { root, manifest } = await applicationPackage(entry);
-  if (typeof manifest.name !== "string" || typeof manifest.version !== "string" || !isObject(manifest.spotultra)) {
+  const files = manifest.spotultra;
+  if (typeof manifest.name !== "string" || typeof manifest.version !== "string" || !isObject(files)) {
     throw refusal(errors.resources_undeclared);
   }
-  const runtimeValidator = validator(await readJson(resourcePath(root, manifest.spotultra.runtime_schema)));
-  return { root, manifest, identity: { name: manifest.name, version: manifest.version }, settings: validated<RuntimeSettings>(runtimeValidator, await readJson(resourcePath(root, manifest.spotultra.runtime))) };
+  const runtimeValidator = validator(await readJson(resourcePath(root, files.runtime_schema)));
+  return { root, files, identity: { name: manifest.name, version: manifest.version }, settings: validated<RuntimeSettings>(runtimeValidator, await readJson(resourcePath(root, files.runtime))) };
+}
+
+export async function loadSetupPermissions(root: string, files: JsonObject): Promise<unknown> {
+  return readJson(resourcePath(root, files.setup_permissions));
 }
 
 export async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {
@@ -60,8 +65,7 @@ export async function loadInstructionSet(root: string, files: JsonObject, index_
 }
 
 export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
-  const { root, manifest, identity, settings } = await loadRuntimeSettings(entry);
-  const files = manifest.spotultra as JsonObject;
+  const { root, files, identity, settings } = await loadRuntimeSettings(entry);
   const environment = settings.environment;
   const platform = settings.storage.platforms[process.platform];
   const homeOverride = options.home ?? process.env[environment.home];
@@ -80,7 +84,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const shipped = validated<{ upstreams: UpstreamDefinition[] }>(upstreamValidator, await readJson(resourcePath(root, files.catalog)));
   const extra = { upstreams: profile.additional_servers ?? [] };
   validated(upstreamValidator, extra);
-  const apis = permissionApis(await readJson(resourcePath(root, files.setup_permissions)));
+  const apis = permissionApis(await loadSetupPermissions(root, files));
   const lookupKindsOffered = lookupKinds(apis, settings.directory_lookup.permissions);
   const lookup = settings.directory_lookup;
   const chosenLookup = options.directory_lookup;
@@ -94,7 +98,10 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     ...(chosenLookup === undefined ? {} : { directory_lookup: chosenLookup }),
     mode: options.auth_mode ?? process.env[environment.auth_mode] ?? profile.authentication?.mode ?? settings.default_auth_mode,
   };
-  validated(profileValidator, { authentication });
+  if (!profileValidator({ authentication })) {
+    const field = profileValidator.errors?.[0]?.instancePath.split(load.pointer_separator).at(-1) ?? "";
+    throw new GatewayError(errors.sign_in_invalid.code, fill(errors.sign_in_invalid.message, { field }));
+  }
   const signIn = signInSettings(settings, authentication.mode as ApplicationConfiguration["authentication"]["mode"], apis, authentication.directory_lookup ?? []);
   const toolSchema = await readJson(resourcePath(root, files.tool_schema));
   if (!isObject(toolSchema)) throw refusal(errors.tool_schema_invalid);
@@ -177,7 +184,17 @@ export async function saveAuthenticationProfile(configuration: ApplicationConfig
   await updateProfile(configuration, (current) => ({ ...current, authentication: configuration.authentication }));
 }
 
-export async function saveTenant(configuration: ApplicationConfiguration, tenantId: string): Promise<string | undefined> {
-  const current = await updateProfile(configuration, (profile) => ({ ...profile, authentication: { ...profile.authentication, tenant_id: tenantId } }));
-  return current.authentication?.tenant_id;
+function movedFrom(authentication: UserProfile["authentication"], tenantId: string): boolean {
+  return authentication?.tenant_id !== undefined && authentication.tenant_id.toLowerCase() !== tenantId.toLowerCase();
+}
+
+export async function saveTenant(configuration: ApplicationConfiguration, tenantId: string): Promise<TenantChange> {
+  const current = await updateProfile(configuration, (profile) => {
+    const { client_id: clientId, ...authentication } = profile.authentication ?? {};
+    const kept = clientId === undefined || movedFrom(profile.authentication, tenantId) ? {} : { client_id: clientId };
+    return { ...profile, authentication: { ...authentication, ...kept, tenant_id: tenantId } };
+  });
+  const previous = current.authentication;
+  if (previous?.tenant_id === undefined || !movedFrom(previous, tenantId)) return {};
+  return { previous_tenant_id: previous.tenant_id, ...(previous.client_id === undefined ? {} : { removed_client_id: previous.client_id }) };
 }

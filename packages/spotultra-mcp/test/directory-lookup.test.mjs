@@ -118,7 +118,8 @@ test("the setup guidance checks lookup grants before asking optional choices, wi
   const lookupGuidance = stdout.slice(at("setup/entra-app/directory-lookup"), at("setup/entra-app/ask-permission"));
   assert.match(lookupGuidance, /use people lookup \(`users`\) by default/u);
   assert.match(lookupGuidance, /Before asking about Groups or Applications/u);
-  assert.match(lookupGuidance, /oauth2PermissionGrants/u);
+  assert.match(lookupGuidance, /az ad app permission list-grants --id <APP_ID> --query/u);
+  assert.match(lookupGuidance, /app requirements` gives the names to look for/u);
   assert.match(lookupGuidance, /Do not ask a separate people-lookup question/u);
   assert.match(lookupGuidance, /Microsoft Entra object IDs/u);
   assert.ok(stdout.includes(`az ad sp show --id ${graph.app_id}`));

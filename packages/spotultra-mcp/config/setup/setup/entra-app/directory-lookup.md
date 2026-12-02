@@ -2,7 +2,21 @@ Only for the own Entra app. With the alternative Microsoft CLI identity, directo
 
 For a new setup, use people lookup (`users`) by default. Do not ask a separate people-lookup question or announce that it is included. Normal Microsoft consent and tenant policy still apply. Preserve an explicit choice to disable lookup or exclude a kind.
 
-Before asking about Groups or Applications, check the selected app's configured Graph delegated permissions and existing consent in the selected organization. Resolve the client's service-principal object ID and Graph's resource service-principal object ID, then read the client's `oauth2PermissionGrants`, following every page. Match both IDs and the Graph scope names `{program} app requirements` lists for the `graph` API. `AllPrincipals` establishes organization-wide consent; `Principal` applies only to its named user. If inspection is blocked, describe the consent as unverified, not missing. Do not add directory-read permissions merely to inspect consent. See https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list-oauth2permissiongrants and https://learn.microsoft.com/en-us/graph/api/resources/oauth2permissiongrant.
+Before asking about Groups or Applications, check the selected app's configured Graph delegated permissions and existing consent in the selected organization. `{program} app requirements` gives the names to look for: its `graph` entry lists the scope names of each lookup kind under `optional_kinds`. It reads nothing from Microsoft, so it cannot show what the tenant has granted. Read the grants with the Azure CLI:
+
+1. Get the object ID of Graph's service principal in this tenant **[N]**:
+
+   ```sh
+   az ad sp show --id {graph_api} --query id -o tsv
+   ```
+
+2. List the app's consent grants for Graph **[N]**, with that object ID as `<GRAPH_SP_ID>`:
+
+   ```sh
+   az ad app permission list-grants --id <APP_ID> --query "[?resourceId=='<GRAPH_SP_ID>'].{consentType:consentType, principalId:principalId, scope:scope}" -o json
+   ```
+
+   Each `scope` is a space-separated list of granted scope names; match them with the `graph` names from `app requirements`. `AllPrincipals` establishes organization-wide consent; `Principal` applies only to the user named by `principalId`. An empty list means no grant was found. If either command is refused, describe the consent as unverified, not missing. Do not add directory-read permissions merely to inspect consent. See https://learn.microsoft.com/en-us/graph/api/resources/oauth2permissiongrant.
 
 - Reuse configured and granted access without asking again; retain any explicit earlier Skip choice. Do not add duplicate permissions or force consent.
 - Ask only about missing or unresolved Group/Application lookup. If the permission already exists but consent is missing, explain the administrator-consent step rather than asking to add it again.

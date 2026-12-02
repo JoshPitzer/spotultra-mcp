@@ -29,12 +29,16 @@ export function lookupKinds(apis: readonly PermissionApi[], key: string): Readon
   return apis.find((api) => api.key === key)?.optional ?? {};
 }
 
-export function appRequirements(document: unknown): Readonly<Record<string, unknown>> {
-  const apis = permissionApis(document);
+export function appSettings(document: unknown): Readonly<Record<string, unknown>> {
   const app = isObject(document) ? document.app : undefined;
   if (!isObject(app)) throw new GatewayError(invalid.code, invalid.message);
+  return app;
+}
+
+export function appRequirements(document: unknown): Readonly<Record<string, unknown>> {
+  const apis = permissionApis(document);
   return {
-    app,
+    app: appSettings(document),
     permissions: apis.map((api) => ({
       api: api.key,
       name: api.name,

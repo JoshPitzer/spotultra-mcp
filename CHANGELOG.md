@@ -6,13 +6,13 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Added
 
-- `spotultra-mcp tenant set --tenant <tenant-id>` saves the chosen tenant in the profile without signing in, keeping the profile's other settings, and records it in `spotultra-data` for the CLI. It reports a replaced tenant and warns when `SPOTULTRA_TENANT_ID` overrides it.
+- `spotultra-mcp tenant set --tenant <tenant-id>` saves the chosen tenant in the profile without signing in, keeping the profile's other settings, and records it in `spotultra-data` for the CLI. When the tenant changes, it removes the saved app ID, which belongs to the old tenant, and says so. It warns when `SPOTULTRA_TENANT_ID` overrides the saved tenant and when `spotultra-data` is not ready for the CLI record.
 - `spotultra-mcp app requirements` prints, as JSON, the settings and delegated permissions an own Entra app needs, with each permission's consent class and whether it is required or optional. It reads nothing from Microsoft and runs no Azure CLI command.
 
 ### Changed
 
 - Setup guidance follows the public install order: data folder, sign-in, adding the MCP to the client, the optional CLI, then a new `setup/verify` section last. The setup chat no longer calls `spotultra_status` or starts verification sessions before then.
-- Setup guidance uses the new commands instead of hand edits: `tenant set` replaces writing `profile.json`, `app requirements` supplies the expected app settings and permission names, and the CLI's `catalog init --data-root` replaces writing its `settings.yaml`.
+- Setup guidance uses the new commands instead of hand edits: `tenant set` replaces writing `profile.json`, `app requirements` supplies the expected app settings and permission names, and the CLI's `catalog init --data-root` replaces writing its `settings.yaml`. In Claude Code with sandboxing on, the CLI step grants write access to the CLI's settings folder as well as the data folder. The app's name, sign-in audience and redirect in the setup pages come from the packaged app settings, and the directory-lookup page gives the read-only commands that list the app's Graph consent grants.
 - Verification runs the CLI's `doctor --json` and the required read-only `connections --tenant --json` check. It replaces the helper that imported CLI internals and treated a synthetic run's `run_unknown` reply as a pass; this needs a CLI release that has `doctor` and `catalog init --data-root`.
 
 ## 0.1.3 — 2026-12-01

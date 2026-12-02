@@ -1,5 +1,0 @@
-{
-  "saved": "saved",
-  "next": "Run status and confirm sign_in.tenant_id shows this tenant. auth login now uses it without --tenant.",
-  "overridden": "{variable} is set and overrides the saved tenant until it is removed."
-}

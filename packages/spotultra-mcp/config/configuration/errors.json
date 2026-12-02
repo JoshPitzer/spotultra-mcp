@@ -10,6 +10,7 @@
   "resource_outside": { "code": "package_invalid", "message": "A resource is outside its package." },
   "schema_invalid": { "code": "schema_invalid", "message": "A maintained configuration schema is invalid." },
   "schema_mismatch": { "code": "configuration_invalid", "message": "Configuration does not match its declared schema." },
+  "sign_in_invalid": { "code": "configuration_invalid", "message": "The sign-in setting {field} is not valid. Tenant and app IDs are GUIDs: a tenant domain name is not accepted, and a Power BI link's ctid value is the tenant ID." },
   "resources_undeclared": { "code": "package_invalid", "message": "Application metadata is missing its resource declarations." },
   "topics_repeated": { "code": "package_invalid", "message": "Instruction topics must be unique." },
   "topic_without_parent": { "code": "package_invalid", "message": "An instruction topic has no parent topic." },

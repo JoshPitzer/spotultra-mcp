@@ -29,7 +29,7 @@ Explain the purpose in ordinary language before the account/organization choice:
    {program} tenant set --tenant <tenant-id>
    ```
 
-   It saves only `authentication.tenant_id` in the profile, keeps everything else, and records the tenant in `spotultra-data` for the CLI. Do not edit the profile yourself. Its reply names a `previous_tenant_id` when it replaced another tenant, and a `warning` when an environment variable overrides the saved tenant; tell the user about either. Run `{program} status` and confirm `sign_in.tenant_id` shows it; `auth login` uses the saved tenant without `--tenant` from then on.
+   It saves `authentication.tenant_id` in the profile, keeps the other settings, and records the tenant in `spotultra-data` for the CLI. Do not edit the profile yourself. When it replaces a different tenant, its reply names the `previous_tenant_id`, and it removes a saved app ID, which belongs to the old tenant's app, and names it as `removed_client_id`. Its `warnings` say when an environment variable overrides the saved tenant or when `spotultra-data` is not ready yet. Tell the user about each of these, then follow its `next`. Run `{program} status` and confirm `sign_in.tenant_id` shows it; `auth login` uses the saved tenant without `--tenant` from then on.
 6. Tell the user that the Azure CLI keeps its own sign-in in `~/.azure`, which is not encrypted on macOS and Linux, and that you will offer `az logout` at the end if you started that sign-in.
 
 Next: `setup/sign-in-option`.
