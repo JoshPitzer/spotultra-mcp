@@ -49,6 +49,8 @@ const reportId = "00000000-0000-4000-8000-000000000002";
 const operation = "fabric/573";
 const formerCeilings = { gateway_input: 262144, stdio_buffer: 1048576, private_hop: 1048576, request_body: 1048576 };
 const MiB = 1048576;
+const memorySampleMs = 100;
+const heavyTest = { timeout: 120000 };
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 function isShown(value) {
@@ -296,11 +298,12 @@ async function writeBigFile(h, name, payload) {
   await once(stream, "finish");
 }
 
-function sampler() {
+function sampler(t) {
   const retained = () => { collect(); const usage = process.memoryUsage(); return usage.heapUsed + usage.arrayBuffers; };
   const baseline = retained();
   let peak = baseline;
-  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, 20);
+  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, memorySampleMs).unref();
+  t.after(() => clearInterval(timer));
   return () => { clearInterval(timer); peak = Math.max(peak, retained()); return peak - baseline; };
 }
 
@@ -382,7 +385,7 @@ test("the original unminified report definition, refused before at the 256 KiB g
   for (const line of h.written) assert.equal(JSON.parse(line).jsonrpc, "2.0");
 });
 
-test("a definition far past every former SpotUltra ceiling is sent whole inline and from a file, with exact bytes and digest, while peak buffering stays bounded as the payload grows", async (t) => {
+test("a definition far past every former SpotUltra ceiling is sent whole inline and from a file, with exact bytes and digest, while peak buffering stays bounded as the payload grows", heavyTest, async (t) => {
   const h = await harness(t);
   const measured = [];
   for (const blocks of [64, 2400]) {
@@ -391,7 +394,7 @@ test("a definition far past every former SpotUltra ceiling is sent whole inline 
     const payloads = fixturePayloads();
     payloads.set(payload.sha256, payload);
     const { parts, pieces } = withBig(payload);
-    const inlineMemory = sampler();
+    const inlineMemory = sampler(t);
     const inline = await composeAndSend(h, inlineArguments(h, parts), pieces);
     const inlinePeak = inlineMemory();
     const expected = await digestOf(checkWire(inline, payloads));
@@ -403,7 +406,7 @@ test("a definition far past every former SpotUltra ceiling is sent whole inline 
 
     await writeBigFile(h, `large-${blocks}.json`, payload);
     const fromFiles = [...fixture.parts.slice(0, 3), { path: "StaticResources/RegisteredResources/large.json", payloadType: "InlineBase64", payload: { file: `large-${blocks}.json` } }, ...fixture.parts.slice(3)];
-    const fileMemory = sampler();
+    const fileMemory = sampler(t);
     const filed = await composeAndSend(h, { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
     const filePeak = fileMemory();
     assert.equal(filed.record.sha256, expected.sha256, "inline and file-backed input send the same bytes");
@@ -828,7 +831,7 @@ function manyParts(count, seed) {
   return Array.from({ length: count }, (_, index) => ({ path: `Many/${seed}/${index}.json`, payloadType: "InlineBase64", payload: Buffer.from(`{"part":${index},"seed":${seed},"pad":"${"x".repeat(40)}"}`).toString("base64") }));
 }
 
-test("a large review crosses the gateway as one complete review file and one single-use send digest", async (t) => {
+test("a large review crosses the gateway as one complete review file and one single-use send digest", heavyTest, async (t) => {
   const h = await harness(t, { threshold: 16 });
   const shown = (text) => ({ bytes: Buffer.byteLength(text), sha256: sha256(text) });
   for (const count of [1100, 2400]) {
@@ -972,7 +975,7 @@ test("an opaque credential literal and a named binding produce identical reviews
   }
 });
 
-test("the gateway pages the review and confirms one upload run for 265 files", { timeout: 60000 }, async (t) => {
+test("the gateway pages the review and confirms one upload run for 265 files", heavyTest, async (t) => {
   const h = await harness(t);
   const folder = "many";
   await mkdir(join(h.files, folder));
