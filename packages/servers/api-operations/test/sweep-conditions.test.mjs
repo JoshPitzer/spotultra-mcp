@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { satisfies } from "../dist/src/runs/match.js";
-import { sharedRuntime } from "./support/corpus.mjs";
+import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
 import { allLists, conditionCase, consumersOf, enumOf, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
 
 const lists = allLists();
@@ -57,7 +57,7 @@ function check(condition, records, generated, label) {
   assert.equal(satisfies({ id: "x" }, records, [condition], new Map()), false, `${label}: a record without the member is not selected`);
 }
 
-test("every condition of every list a set can be selected from is planned and matched: a record holding the value is selected, one holding another value or none is not", async () => {
+test("every condition of every list a set can be selected from is planned and matched: a record holding the value is selected, one holding another value or none is not", corpusSweep, async () => {
   const counts = { lists: 0, conditions: 0, byShape: {} };
   const unreached = [];
   for (const { operation, list } of lists) {

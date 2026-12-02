@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { corpusRuntime, signal } from "./support/corpus.mjs";
+import { corpusRuntime, corpusSweep, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
@@ -20,7 +20,7 @@ function pairs(api) {
   return [...found.values()];
 }
 
-test("a plan of two writes tied by a handed-over value never sends its first write when the second cannot be composed, and proposes no value for a member under a choice nobody opened; for every such pair of the corpus", async (t) => {
+test("a plan of two writes tied by a handed-over value never sends its first write when the second cannot be composed, and proposes no value for a member under a choice nobody opened; for every such pair of the corpus", corpusSweep, async (t) => {
   const calls = [];
   const api = await corpusRuntime(t, fakeService(calls));
   const counts = { pairs: 0, staged: 0, stopped_before_writing: 0, second_composed: 0, not_returned_by_the_generated_service: 0 };
