@@ -9,6 +9,7 @@ Every server is reached through `spotultra_gateway` by its `server_id`. Choose b
 | Rows read from or changed in a Warehouse or a Lakehouse's tables, with T-SQL | `microsoft/warehouse`, `microsoft/warehouse-item` | `servers/data-engines/warehouse` |
 | Events, logs or telemetry held in an Eventhouse database, with KQL | `microsoft/eventhouse`, `microsoft/eventhouse-item` | `servers/data-engines/eventhouse` |
 | Something about one particular Activator, Operations Agent, Data Agent or Ontology | one server per item | `servers/item-servers` |
+| Files, folders or table metadata in one Lakehouse or other OneLake item: browse, read, download or delete them | `microsoft/onelake` | `servers/item-servers/onelake` |
 | How a product works or how to do something, from Microsoft's public documentation | `microsoft/learn` | `servers/learn` |
 | Work the fitting Microsoft tools do not cover in full, including sets and repeated work that may fit a REST bulk operation or plan | `spotultra/api-operations` | `servers/rest-api` |
 

@@ -59,7 +59,7 @@
     },
     {
       "name": "servers/item-servers",
-      "description": "Microsoft's servers that each work on one existing item and need that item's IDs. Load when the request is about one particular Activator, Operations Agent, Data Agent or Ontology.",
+      "description": "Microsoft's servers that each work on one existing item and need that item's IDs. Load when the request is about one particular Activator, Operations Agent, Data Agent, Ontology, or the files in one Lakehouse or other OneLake item.",
       "related": [
         "calling/item-context"
       ]
@@ -92,6 +92,15 @@
       "description": "Microsoft's server for one Ontology item, a model of business concepts and how they relate. Search it when the user asks what that ontology holds or wants a question answered from it.",
       "related": [
         "calling/item-context"
+      ]
+    },
+    {
+      "name": "servers/item-servers/onelake",
+      "description": "Microsoft's preview server for the files, folders and table metadata stored in one OneLake item, such as a Lakehouse. Search it when the user wants to browse, read, download or delete files in that item, or see its tables' metadata rather than query their rows.",
+      "related": [
+        "calling/item-context",
+        "calling/writes",
+        "servers/rest-api"
       ]
     },
     {
