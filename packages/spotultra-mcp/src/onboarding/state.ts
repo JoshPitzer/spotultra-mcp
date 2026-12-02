@@ -55,7 +55,7 @@ export function onboardingStatus(configuration: ApplicationConfiguration, pendin
   } satisfies OnboardingStatus;
 }
 
-function permissionName(configuration: ApplicationConfiguration, scope: string): string {
+export function permissionName(configuration: ApplicationConfiguration, scope: string): string {
   return scope.slice(scope.lastIndexOf(configuration.settings.directory_lookup.scope_separator) + 1).toLowerCase();
 }
 

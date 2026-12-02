@@ -35,6 +35,14 @@ export function appSettings(document: unknown): Readonly<Record<string, unknown>
   return app;
 }
 
+export function requiredScopes(api: PermissionApi): readonly string[] {
+  return api.optional === undefined ? [...api.scopes.user] : [];
+}
+
+export function optionalScopes(api: PermissionApi): readonly string[] {
+  return api.optional === undefined ? [...api.scopes.admin] : consents.flatMap((consent) => api.scopes[consent]);
+}
+
 export function appRequirements(document: unknown): Readonly<Record<string, unknown>> {
   const apis = permissionApis(document);
   return {
@@ -43,8 +51,8 @@ export function appRequirements(document: unknown): Readonly<Record<string, unkn
       api: api.key,
       name: api.name,
       resource_app_id: api.app_id,
-      required: api.optional === undefined ? [...api.scopes.user] : [],
-      optional: api.optional === undefined ? [...api.scopes.admin] : consents.flatMap((consent) => api.scopes[consent]),
+      required: requiredScopes(api),
+      optional: optionalScopes(api),
       consent: Object.fromEntries(consents.flatMap((consent) => api.scopes[consent].map((scope) => [scope, consent]))),
       ...(api.optional === undefined ? {} : { optional_kinds: api.optional }),
     })),

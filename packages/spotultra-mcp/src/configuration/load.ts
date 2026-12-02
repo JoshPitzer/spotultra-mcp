@@ -159,6 +159,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     authentication: authentication as ApplicationConfiguration["authentication"],
     sign_in: signIn,
     lookup_kinds: lookupKindsOffered,
+    permission_apis: apis,
     ...(profile.application_authentication === undefined ? {} : { application_authentication: profile.application_authentication }),
   };
 }

@@ -108,7 +108,7 @@ test("status reports the lookup as not offered with the Microsoft CLI identity",
   assert.equal(report.message, lookup.messages.mode_unsupported);
 });
 
-test("the setup guidance checks lookup grants before asking optional choices, with every value filled in", async (t) => {
+test("the setup guidance reads lookup consent with app consent, after sign-in for an existing app, with every value filled in", async (t) => {
   const { home, env, flags } = await isolated(t);
   const { stdout } = await run(process.execPath, [cli, "onboarding", ...flags], { env, cwd: home });
   const at = (name) => stdout.indexOf(`\n# ${name}\n`);
@@ -117,9 +117,22 @@ test("the setup guidance checks lookup grants before asking optional choices, wi
   assert.ok(at("setup/entra-app/directory-lookup") < at("setup/entra-app/ask-permission"));
   const lookupGuidance = stdout.slice(at("setup/entra-app/directory-lookup"), at("setup/entra-app/ask-permission"));
   assert.match(lookupGuidance, /use people lookup \(`users`\) by default/u);
-  assert.match(lookupGuidance, /Before asking about Groups or Applications/u);
-  assert.match(lookupGuidance, /az ad app permission list-grants --id <APP_ID> --query/u);
-  assert.match(lookupGuidance, /app requirements` gives the names to look for/u);
+  assert.match(lookupGuidance, /Read whether Microsoft has granted a lookup kind with `[^`]+ app consent`, never with the Azure CLI/u);
+  assert.match(lookupGuidance, /\*\*Existing app\*\*[^\n]*Continue to `setup\/sign-in`[^\n]*then run `[^`]+ app consent`/u);
+  assert.match(lookupGuidance, /Missing administrator consent for a lookup kind therefore shows only after this first sign-in/u);
+  assert.match(lookupGuidance, /`unverified` means consent could not be read, never that it is missing/u);
+  assert.doesNotMatch(stdout, /list-grants|oauth2PermissionGrants/u);
+  const back = lookupGuidance.match(/^- \*\*Existing app, back here after its first sign-in:\*\*.*$/mu)?.[0] ?? "";
+  assert.match(back, /no second sign-in is needed: go on with the Next line of `setup\/sign-in`/u);
+  assert.match(back, /as in `setup\/entra-app\/create` item 5/u);
+  assert.match(back, /with the user's go-ahead because it opens a browser, run one more full `[^`]+ auth login --directory-lookup <kinds>`[^.]*, and run `[^`]+ app consent` again/u);
+  assert.match(back, /Do not return to this page after it\./u);
+  const next = lookupGuidance.match(/^Next: .*$/mu)?.[0] ?? "";
+  assert.match(next, /For an existing app on its first visit, .*otherwise `setup\/sign-in`; on its return after the first sign-in, follow the two ways out above\./u);
+  assert.doesNotMatch(next, /otherwise `setup\/sign-in`\.$/u);
+  const signIn = stdout.slice(at("setup/sign-in"), at("setup/sign-in-problems"));
+  assert.match(signIn, /Only after the first sign-in of an existing app, return to `setup\/entra-app\/directory-lookup`.*After any later sign-in, do not return to it\./u);
+  assert.doesNotMatch(signIn, /For an existing app, return to/u);
   assert.match(lookupGuidance, /Do not ask a separate people-lookup question/u);
   assert.match(lookupGuidance, /Microsoft Entra object IDs/u);
   assert.ok(stdout.includes(`az ad sp show --id ${graph.app_id}`));

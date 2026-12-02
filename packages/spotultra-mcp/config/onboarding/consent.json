@@ -1,0 +1,22 @@
+{
+  "next": {
+    "consented": "Microsoft has granted every required permission to the signed-in account for this app. Ask only about an optional permission listed under not_granted or unverified; one already granted needs no question.",
+    "incomplete": "Microsoft has not granted a required permission to the signed-in account for this app: see not_granted under required. Do not grant consent or add permissions yourself. {program} onboarding setup/sign-in-problems says who must act; after consent, run {program} auth login and check again.",
+    "unverified": "Consent could not be read, so it is unverified, not missing: see each reason. Do not report a permission as missing on this result.",
+    "not_applicable": "This profile signs in with the Microsoft CLI identity, so there is no own Entra app whose consent could be checked."
+  },
+  "reasons": {
+    "not_configured": "No tenant and app ID are set. Run {program} tenant set, then auth login with --client-id, or pass --tenant and --client-id.",
+    "not_signed_in": "There is no Spotultra sign-in for this tenant and app on this machine. Consent can be read only after {program} auth login.",
+    "not_granted": "Microsoft says the signed-in account has not consented to this API for this app.",
+    "account_unavailable": "The signed-in account is no longer in Spotultra's protected cache. Run {program} auth login again.",
+    "interaction_required": "Microsoft wants a browser interaction, such as multi-factor sign-in, before it issues a token, so consent could not be read. Run {program} auth login.",
+    "token_unavailable": "Microsoft did not answer the token request, so consent could not be read. Check the network and try again."
+  },
+  "notes": [
+    "Each permission comes from the token Microsoft issues to the signed-in account for this app: what Microsoft has granted to this account, whether a user or an administrator approved it.",
+    "unverified means consent could not be read; it never means missing.",
+    "The check reads the directory nowhere, so it needs no directory-read role. It never opens a browser, grants consent, changes the app or runs the Azure CLI.",
+    "App settings and configured permissions are not part of this check; setup/entra-app/check-rights reads them."
+  ]
+}
