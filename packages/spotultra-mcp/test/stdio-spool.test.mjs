@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -9,6 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createLineReader } from "../dist/transports/stdio/reader.js";
 import { SpoolingStdioTransport } from "../dist/transports/stdio/transport.js";
 import { createSpool, expandSpooled } from "../dist/data/spool.js";
+import { directoryIdentity } from "../dist/data/spool-directory.js";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createGatewayServer } from "../dist/server/create-server.js";
 import { callServices } from "../dist/transports/stdio/serve.js";
@@ -345,7 +346,7 @@ test("a spool path that no call of this process issued is an ordinary string, in
 
 test("a spool folder that is not a private real folder of this user is not used: nothing is spooled into a folder left open to others (Unix) or reached through a link or junction (every platform)", async (t) => {
   const openToOthers = (folder) => mkdir(folder, { recursive: true, mode: 0o777 }).then(() => chmod(folder, 0o777));
-  const throughLink = async (folder) => { const elsewhere = await mkdtemp(join(tmpdir(), "spotultra-elsewhere-")); t.after(() => rm(elsewhere, { recursive: true, force: true })); await mkdir(dirname(folder), { recursive: true }); await symlink(elsewhere, folder, "junction"); };
+  const throughLink = async (folder) => { const elsewhere = await mkdtemp(join(tmpdir(), "spotultra-elsewhere-")); t.after(() => rm(elsewhere, { recursive: true, force: true })); await mkdir(dirname(folder), { recursive: true, mode: 0o700 }); await symlink(elsewhere, folder, "junction"); await writeFile(`${folder}.identity`, await directoryIdentity(folder), { mode: 0o600 }); };
   for (const prepare of process.platform === "win32" ? [throughLink] : [openToOthers, throughLink]) {
     const spool = await spoolIn(t);
     await prepare(spool.folder);

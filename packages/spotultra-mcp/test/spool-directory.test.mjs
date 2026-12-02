@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSpool } from "../dist/data/spool.js";
-import { openDirectory, spoolDirectory } from "../dist/data/spool-directory.js";
+import { directoryIdentity, openDirectory, spoolDirectory } from "../dist/data/spool-directory.js";
 
 const realPlatform = process.platform;
 const why = "spooling would be silently turned off and large values kept in memory; see src/data/spool-directory.ts";
@@ -68,15 +68,33 @@ test("on Unix the same folders are refused, as before: the spool is used only wh
   assert.equal(await spoolDirectory(folder), true);
 });
 
-test("on Windows the structure checks still hold: a link or junction in place of the folder, a missing marker or a marker for another folder is refused", async (t) => {
+async function elsewhere(t) {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), "spotultra-elsewhere-")));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+async function markLink(link) {
+  await writeFile(`${link}.identity`, await directoryIdentity(link), { mode: 0o600 });
+}
+
+test("on Windows the structure checks still hold: a link or junction in place of the folder or its parent is refused even with a matching marker, and a missing marker or a marker for another folder is refused", async (t) => {
   asPlatform(t, "win32");
   const linked = await dataHome(t);
-  const elsewhere = await mkdtemp(join(tmpdir(), "spotultra-elsewhere-"));
-  t.after(() => rm(elsewhere, { recursive: true, force: true }));
   await mkdir(join(linked, ".."), { recursive: true });
-  await symlink(elsewhere, linked, "junction");
+  await symlink(await elsewhere(t), linked, "junction");
+  await markLink(linked);
+  assert.equal(await spoolDirectory(linked), false, "a link in place of the spool folder, with a marker that matches it, must be refused by the link check");
   assert.equal(await openDirectory(linked), false);
   assert.equal(await createSpool(linked, 1024).open(), undefined);
+
+  const underLinkedParent = await dataHome(t);
+  const target = await elsewhere(t);
+  await symlink(target, join(underLinkedParent, ".."), "junction");
+  await mkdir(underLinkedParent, { mode: 0o700 });
+  await writeFile(`${underLinkedParent}.identity`, await directoryIdentity(underLinkedParent), { mode: 0o600 });
+  assert.equal(await spoolDirectory(underLinkedParent), false, "a spool folder whose parent is a link must be refused by the link check");
+  assert.equal(await openDirectory(underLinkedParent), false);
 
   const folder = await dataHome(t);
   assert.equal(await openDirectory(folder), true);
