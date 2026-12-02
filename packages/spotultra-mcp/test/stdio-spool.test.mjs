@@ -204,8 +204,10 @@ test("a spooled string is written to a file only the user can read and is remove
   await arrived(2);
   const [first, second] = received.map(({ message }) => message.params.arguments.arguments.value);
   const facts = await stat(first);
-  assert.equal(facts.mode & 0o777, 0o600);
-  assert.equal((await stat(spool.folder)).mode & 0o777, 0o700);
+  if (process.platform !== "win32") {
+    assert.equal(facts.mode & 0o777, 0o600);
+    assert.equal((await stat(spool.folder)).mode & 0o777, 0o700);
+  }
   assert.equal(facts.size, 100);
   const answer = { jsonrpc: "2.0", id: 11, result: { content: [] } };
   await transport.send(answer);
@@ -341,16 +343,18 @@ test("a spool path that no call of this process issued is an ordinary string, in
   assert.equal(spool.facts(issued), undefined);
 });
 
-test("a spool folder that is not a private real folder of this user is not used: nothing is spooled into a folder left open to others or reached through a link", async (t) => {
-  for (const prepare of [(folder) => mkdir(folder, { recursive: true, mode: 0o777 }).then(() => chmod(folder, 0o777)), async (folder) => { const elsewhere = await mkdtemp(join(tmpdir(), "spotultra-elsewhere-")); t.after(() => rm(elsewhere, { recursive: true, force: true })); await mkdir(dirname(folder), { recursive: true }); await symlink(elsewhere, folder); }]) {
+test("a spool folder that is not a private real folder of this user is not used: nothing is spooled into a folder left open to others (Unix) or reached through a link or junction (every platform)", async (t) => {
+  const openToOthers = (folder) => mkdir(folder, { recursive: true, mode: 0o777 }).then(() => chmod(folder, 0o777));
+  const throughLink = async (folder) => { const elsewhere = await mkdtemp(join(tmpdir(), "spotultra-elsewhere-")); t.after(() => rm(elsewhere, { recursive: true, force: true })); await mkdir(dirname(folder), { recursive: true }); await symlink(elsewhere, folder, "junction"); };
+  for (const prepare of process.platform === "win32" ? [throughLink] : [openToOthers, throughLink]) {
     const spool = await spoolIn(t);
     await prepare(spool.folder);
     assert.equal(await spool.open(), undefined);
   }
   const spool = await spoolIn(t);
   const writer = await spool.open();
-  assert.notEqual(writer, undefined);
-  assert.equal((await lstat(spool.folder)).mode & 0o777, 0o700);
+  assert.notEqual(writer, undefined, "a fresh data home must spool on every platform; if this fails, see src/data/spool-directory.ts");
+  if (process.platform !== "win32") assert.equal((await lstat(spool.folder)).mode & 0o777, 0o700);
   await writer.discard();
 });
 

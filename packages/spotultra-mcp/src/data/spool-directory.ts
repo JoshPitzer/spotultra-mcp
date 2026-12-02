@@ -8,9 +8,13 @@ const files = configurationConfig.files;
 const settings = dataConfig.spool;
 const textEncoding = files.text_encoding as BufferEncoding;
 
+function privateOrUncheckedMode(mode: number, expected: number): boolean {
+  return process.platform === settings.windows_platform || (mode & files.permission_bits) === expected;
+}
+
 async function privateDirectory(path: string): Promise<boolean> {
   const info = await lstat(path).catch(() => undefined);
-  return info !== undefined && info.isDirectory() && (process.getuid === undefined || info.uid === process.getuid()) && (info.mode & files.permission_bits) === files.private_directory_mode;
+  return info !== undefined && info.isDirectory() && (process.getuid === undefined || info.uid === process.getuid()) && privateOrUncheckedMode(info.mode, files.private_directory_mode);
 }
 
 function marker(folder: string): string {
@@ -29,7 +33,7 @@ export async function spoolDirectory(folder: string, expectedIdentity?: string):
   if (!await privateDirectory(dirname(folder)) || !await privateDirectory(folder)) return false;
   const file = marker(folder);
   const identity = await lstat(file).catch(() => undefined);
-  if (!identity?.isFile() || (process.getuid !== undefined && identity.uid !== process.getuid()) || (identity.mode & files.permission_bits) !== files.private_file_mode) return false;
+  if (!identity?.isFile() || (process.getuid !== undefined && identity.uid !== process.getuid()) || !privateOrUncheckedMode(identity.mode, files.private_file_mode)) return false;
   const expected = await directoryIdentity(folder);
   if (expectedIdentity !== undefined && expected !== expectedIdentity) return false;
   return identity.size === Buffer.byteLength(expected) && await readFile(file, textEncoding) === expected;

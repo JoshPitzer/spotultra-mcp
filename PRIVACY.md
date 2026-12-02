@@ -1,6 +1,6 @@
 # SpotUltra MCP Privacy Policy
 
-Last updated: December 1, 2026
+Last updated: December 2, 2026
 
 This Privacy Policy explains how information is handled when you use SpotUltra MCP, including information processed on your device, sent to connected services, and made available to your AI agent.
 
@@ -21,7 +21,7 @@ This information supports authentication, requested operations, presentation of 
 
 Sign-in takes place through Microsoft. Persisted user sign-in tokens use macOS Keychain or Windows user-level data protection. Account-selection information, settings, permission metadata and working files are stored separately under ordinary filesystem controls. If you configure application authentication, its secret or private-key file remains under the controls of your environment.
 
-Your selected data folder contains input files, downloads and operation history. Protect access to these folders and consider copies retained by synchronization, backup and version-control services. Protected token storage does not encrypt all project files or operation results.
+Your selected data folder contains input files, downloads and operation history, and while a request is in progress it can hold the request's large values, which may include credentials. You are responsible for who else can read the data folder you choose. On macOS and Linux, SpotUltra MCP makes its temporary folders readable only by you. On Windows it does not change folder permissions: its folders inherit the access of the data folder you chose. A data folder inside your user profile is private to you by default; a folder on another drive or a shared location may be readable by other users of the machine or network. Protect access to these folders and consider copies retained by synchronization, backup and version-control services. Protected token storage does not encrypt all project files or operation results.
 
 ## Information sent to connected services
 

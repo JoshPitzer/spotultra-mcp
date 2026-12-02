@@ -1,4 +1,5 @@
 {
+  "windows_platform": "win32",
   "identity_suffix": ".identity",
   "exists_code": "EEXIST",
   "held_directory": "held",
