@@ -4,7 +4,7 @@ import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, 
 import type { PlanningCorpus } from "../planning/index.js";
 import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
-import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner } from "../runs/index.js";
+import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner, type RunnerDependencies } from "../runs/index.js";
 
 export interface CorpusCompositionInput {
   readonly corpus_root: string;
@@ -18,6 +18,7 @@ export interface CorpusCompositionInput {
   readonly runs_root?: string;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
+  readonly sleep?: RunnerDependencies["sleep"];
 }
 
 export interface CorpusComposition {
@@ -48,6 +49,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     credentials: input.credentials,
     ...(bindings === undefined ? {} : { bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
+    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   });
   const { kin, gaps } = await loadApiLayers(corpus);
   const enabled = async (id: string): Promise<boolean> => {
@@ -65,7 +67,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const store = createRunStore(Date.now, (id) => { void disk?.remove(id, Date.now()).catch(() => undefined); }, retentionMs);
   for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
   const acceptedReads = createAcceptedReads(catalog, planning.operation);
-  const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }) });
+  const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }) });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
     runner.close();
     store.clear();

@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { places } from "../layout/paths.js";
 import { body, lifecycleDelay, list, read, withCall, write, type Call } from "../operations/call.js";
@@ -75,7 +74,7 @@ async function awaitJob(step: StepContext, call: Call, on: Target, job: string, 
     const instance = await body(answer);
     if (!isObject(instance)) return uncertain(stepError(errors.uncertain));
     if (!pending(instance)) return settled(step, on, instance, adopted);
-    await sleep(lifecycleDelay());
+    await call.sleep(lifecycleDelay());
   }
 }
 

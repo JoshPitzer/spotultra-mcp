@@ -14,6 +14,7 @@ export interface CliRuntimeInput {
   readonly credentials: OperationCredentialSource;
   readonly redact: (value: JsonObject) => JsonObject;
   readonly fetch?: typeof fetch;
+  readonly sleep?: Environment["sleep"];
 }
 
 export interface CliRuntime {
@@ -38,6 +39,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
     locks: new SubjectLocks(),
     registry,
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
+    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
     async invocation() {
       if (closed) refuse(errors.closed);
       const context = await input.invocation();

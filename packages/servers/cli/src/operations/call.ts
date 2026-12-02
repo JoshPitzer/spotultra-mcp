@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as timer } from "node:timers/promises";
 import { createCorpusExecutor, executorSettings, isObject, randomHex, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type OperationExecutor, type ReplacingWriter } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
 import { rawFolder } from "../layout/paths.js";
@@ -19,6 +20,7 @@ export interface CallEnvironment {
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
   readonly fetch?: typeof fetch;
+  readonly sleep?: Sleep;
 }
 
 export interface Call {
@@ -26,7 +28,10 @@ export interface Call {
   readonly context: InvocationContext;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
+  readonly sleep: Sleep;
 }
+
+export type Sleep = (milliseconds: number, signal?: AbortSignal) => Promise<void>;
 
 export interface Reply {
   readonly ok: boolean;
@@ -42,6 +47,10 @@ export class ReplyUnread extends Error {
   }
 }
 
+async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  await timer(milliseconds, undefined, signal === undefined ? {} : { signal });
+}
+
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
   const raw = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
   const executor = createCorpusExecutor({
@@ -51,8 +60,9 @@ export async function withCall<T>(environment: CallEnvironment, filesRoot: strin
     ...(filesRoot === undefined ? {} : { files_root: filesRoot }),
     credentials: environment.credentials,
     ...(environment.fetch === undefined ? {} : { fetch: environment.fetch }),
+    ...(environment.sleep === undefined ? {} : { sleep: environment.sleep }),
   });
-  try { return await work({ executor, context: await environment.invocation(), identities: environment.identities, redact: environment.redact }); }
+  try { return await work({ executor, context: await environment.invocation(), identities: environment.identities, redact: environment.redact, sleep: environment.sleep ?? defaultSleep }); }
   finally {
     await executor.close();
     await environment.downloads.remove(raw);

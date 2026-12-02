@@ -15,6 +15,7 @@ export const errors = JSON.parse(readFileSync(new URL("../../config/shared/error
 export const layout = JSON.parse(readFileSync(new URL("../../config/layout/layout.json", import.meta.url), "utf8"));
 export const work = JSON.parse(readFileSync(new URL("../../config/work/steps.json", import.meta.url), "utf8"));
 export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
+export const sleep = async () => {};
 export const guid = (number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 
 const contracts = new Map();
@@ -105,7 +106,7 @@ export async function dataFolder(t) {
 
 export async function server(t, fake, folder, redact = (value) => value) {
   const data = folder ?? await dataFolder(t);
-  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact, fetch: fake.fetch });
+  const runtime = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, redact, fetch: fake.fetch, sleep });
   const client = new Client({ name: "cli-test", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const mcp = createCliServer(runtime);

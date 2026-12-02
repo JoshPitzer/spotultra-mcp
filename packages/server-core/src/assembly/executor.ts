@@ -21,6 +21,7 @@ export interface CorpusExecutorInput {
   readonly bindings?: NonNullable<OperationExecutorInput["bindings"]>;
   readonly lifecycle?: OperationExecutorInput["lifecycle"];
   readonly fetch?: typeof fetch;
+  readonly sleep?: OperationExecutorInput["sleep"];
 }
 
 const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = assemblyConfig.wire_policies.operations;
@@ -64,5 +65,6 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     },
     ...(input.bindings === undefined ? {} : { bindings: input.bindings }),
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
+    ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   }, input.uncertain_root);
 }

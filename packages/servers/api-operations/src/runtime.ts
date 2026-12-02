@@ -1,6 +1,6 @@
 import { runtimeConfig } from "./config.js";
 import { ApiOperationsError, validInvocationContext, type GapLayer, type InvocationContext, type OperationCatalog, type OperationFileReader, type OperationCredentialSource, type OperationExecutor, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
-import { createCorpusComposition } from "./composition/corpus.js";
+import { createCorpusComposition, type CorpusCompositionInput } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
 
@@ -17,6 +17,7 @@ export interface ApiOperationsRuntimeInput {
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
+  readonly sleep?: CorpusCompositionInput["sleep"];
 }
 
 export interface ApiOperationsRuntime {
