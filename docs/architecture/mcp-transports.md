@@ -1,6 +1,6 @@
 # MCP transport boundaries
 
-This document records accepted transport and execution boundaries. The current pass implements the local stdio gateway, remote Microsoft clients and same-process private authored-server hosting. Azure-hosted inbound HTTP remains deferred.
+This document records accepted transport and execution boundaries. SpotUltra MCP implements the local stdio gateway, remote Microsoft clients and same-process private authored-server hosting. Azure-hosted inbound HTTP is not implemented.
 
 ## Execution model
 
@@ -16,17 +16,17 @@ The official SDK documents factory-based serving over [stdio](https://ts.sdk.mod
 
 The client's connection to Spotultra is independent of the upstream server class. The accepted paths are:
 
-| Client to Spotultra | Upstream server | Spotultra to upstream | Current pass |
+| Client to Spotultra | Upstream server | Spotultra to upstream | Status |
 | --- | --- | --- | --- |
 | Local stdio | Spotultra-authored | Private loopback Streamable HTTP, in the same process, one endpoint per authored server. | Implemented for API operations and the CLI server. |
 | Local stdio | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Implemented. |
 | A local program on the direct endpoint, loopback Streamable HTTP with a key from an endpoint file | Spotultra-authored, named in `direct_host.servers` | None: the program calls the authored server, in the same process, without the gateway. | Implemented for the CLI server. |
-| Shared Azure-hosted Streamable HTTP | Spotultra-authored | Private loopback Streamable HTTP, in the same process. | Deferred. |
-| Shared Azure-hosted Streamable HTTP | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Deferred. |
+| Shared Azure-hosted Streamable HTTP | Spotultra-authored | Private loopback Streamable HTTP, in the same process. | Not implemented. |
+| Shared Azure-hosted Streamable HTTP | Microsoft-hosted | Remote Streamable HTTP over HTTPS. | Not implemented. |
 
 These are the two upstream categories. Third-party upstreams are remote Microsoft MCP servers; users do not install third-party MCP software or runtimes. User-added definitions remain within the same permitted categories and cannot introduce executable module loading.
 
-All upstream connections use Streamable HTTP. Endpoint definitions and connection settings are maintained inputs, described in [data and configuration ownership](data-and-configuration.md). The first pass supplies 15 Microsoft endpoint-context records, with explicit UUID bindings for item-scoped records.
+All upstream connections use Streamable HTTP. Endpoint definitions and connection settings are maintained inputs, described in [data and configuration ownership](data-and-configuration.md). The package supplies the Microsoft endpoint-context records, with explicit UUID bindings for item-scoped records.
 
 ## Runtime ownership
 

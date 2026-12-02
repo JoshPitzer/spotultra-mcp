@@ -1,6 +1,6 @@
 # Data and configuration ownership
 
-This document defines maintained input ownership. The first pass includes JSON loaders, schemas, runtime settings, and the Microsoft upstream catalog; no tenant-specific profile or credentials are shipped.
+This document defines maintained input ownership. The package includes JSON loaders, schemas, runtime settings, and the Microsoft upstream catalog; no tenant-specific profile or credentials are shipped.
 
 ## Maintained inputs and their owners
 
