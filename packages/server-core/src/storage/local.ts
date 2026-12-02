@@ -1,6 +1,6 @@
 import { constants, type BigIntStats } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, parse, relative, sep } from "node:path";
 import type { LocalFile, OperationFileReader } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
@@ -92,8 +92,10 @@ export function createFileReader(root: string | undefined): OperationFileReader 
     const spelled = [steps(folder), ...configured].map((head) => after(head, given)).find((rest) => rest !== undefined);
     if (spelled !== undefined) return spelled;
     const own = await attempt(resolution.root, () => stat(folder, { bigint: true }));
-    for (let length = 1; length < given.length; length += 1) {
-      const facts = await stat(join(sep, ...given.slice(0, length)), { bigint: true }).catch(() => undefined);
+    const top = parse(path).root;
+    const rooted = steps(top).length;
+    for (let length = rooted + 1; length < given.length; length += 1) {
+      const facts = await stat(join(top, ...given.slice(rooted, length)), { bigint: true }).catch(() => undefined);
       if (facts !== undefined && facts.dev === own.dev && facts.ino === own.ino) return given.slice(length);
     }
     return undefined;

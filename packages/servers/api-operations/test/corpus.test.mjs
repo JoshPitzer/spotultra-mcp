@@ -173,9 +173,9 @@ test("a write with an uncertain outcome on the single-operation path is refused 
 test("a run's folder holds its record, its reads and its progress, and no access token and no content of a write", async (t) => {
   const calls = [];
   const runs = await mkdtemp(join(tmpdir(), "corpus-test-runs-"));
-  t.after(() => rm(runs, { recursive: true, force: true }));
   const api = await runtime(calls, { runs_root: runs });
   t.after(() => api.close());
+  t.after(() => rm(runs, { recursive: true, force: true }));
   const signal = new AbortController().signal;
   const plan = await operationHandlers.operation_plan(api, { goal: moveGoal, answers: moveAnswers });
   const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, goal: moveGoal, answers: moveAnswers }, signal);

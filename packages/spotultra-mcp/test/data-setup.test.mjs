@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { dataRootFor, serverDataPaths, setupDataDirectory } from "../dist/data/setup.js";
 
@@ -30,8 +30,8 @@ async function fixture(t) {
 }
 
 test("the chosen path receives a spotultra-data directory unless it already is one", () => {
-  assert.equal(dataRootFor("/chosen/place", settings), "/chosen/place/spotultra-data");
-  assert.equal(dataRootFor("/chosen/spotultra-data", settings), "/chosen/spotultra-data");
+  assert.equal(dataRootFor("/chosen/place", settings), join(resolve("/chosen/place"), settings.directory));
+  assert.equal(dataRootFor(join("/chosen", settings.directory), settings), resolve("/chosen", settings.directory));
 });
 
 test("setup provisions user and downloads folders with private permissions", async (t) => {
@@ -48,7 +48,7 @@ test("setup provisions user and downloads folders with private permissions", asy
   assert.equal(paths.catalog, join(f.root, "catalog"));
   assert.equal(paths.runs, join(f.root, "runs", "api-operations"));
   assert.equal(paths.spool, join(f.root, "spool", String(process.pid)));
-  for (const path of [f.root, paths.user, paths.downloads, paths.files, paths.catalog, join(f.root, "runs")]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
+  if (process.platform !== "win32") for (const path of [f.root, paths.user, paths.downloads, paths.files, paths.catalog, join(f.root, "runs")]) assert.equal((await lstat(path)).mode & 0o777, 0o700);
   assert.deepEqual((await readdir(f.root)).sort(), ["catalog", "downloads", "files", "runs", "user"]);
   assert.deepEqual(await readdir(join(f.root, "runs")), []);
   assert.deepEqual(await readdir(paths.catalog), []);
@@ -109,8 +109,10 @@ test("setup leaves the permissions of existing folders unchanged", async (t) => 
   for (const path of [f.root, paths.downloads, join(f.root, "user")]) await chmod(path, 0o755);
   const report = await f.setup();
   assert.equal(report.created, false);
-  for (const path of [f.root, paths.downloads, join(f.root, "user")]) assert.equal((await lstat(path)).mode & 0o777, 0o755);
-  assert.equal((await lstat(paths.user)).mode & 0o777, 0o700);
+  if (process.platform !== "win32") {
+    for (const path of [f.root, paths.downloads, join(f.root, "user")]) assert.equal((await lstat(path)).mode & 0o777, 0o755);
+    assert.equal((await lstat(paths.user)).mode & 0o777, 0o700);
+  }
 });
 
 test("a regular file in the location is reported by path", async (t) => {
@@ -130,7 +132,7 @@ test("a dangling symbolic link in the location is reported by its own path and t
   await assert.rejects(lstat(target), { code: "ENOENT" });
 });
 
-test("an unwritable parent is reported with the path and reason", { skip: process.getuid?.() === 0 }, async (t) => {
+test("an unwritable parent is reported with the path and reason", { skip: process.getuid?.() === 0 || (process.platform === "win32" && "chmod cannot make a Windows folder unwritable") }, async (t) => {
   const f = await fixture(t);
   const parent = join(f.directory, "readonly");
   await mkdir(parent);

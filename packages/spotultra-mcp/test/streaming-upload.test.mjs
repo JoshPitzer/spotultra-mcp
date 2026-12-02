@@ -114,7 +114,6 @@ async function filesUnder(folder) {
 
 async function harness(t, { threshold, ceiling, binding } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-streaming-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
   const loaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json") });
   const spoolSettings = { ...loaded.settings.stdio.spool, ...(threshold === undefined ? {} : { threshold_bytes: threshold }), ...(ceiling === undefined ? {} : { check_max_bytes: ceiling }) };
   const configuration = { ...loaded, settings: { ...loaded.settings, stdio: { ...loaded.settings.stdio, spool: spoolSettings } }, corpus_root: corpus, corpus_source: "option" };
@@ -185,6 +184,7 @@ async function harness(t, { threshold, ceiling, binding } = {}) {
     maxSubscriptions: settings.stdio.max_subscriptions,
   });
   t.after(async () => { stdin.end(); await handle.close(); await application.close(); });
+  t.after(() => rm(directory, { recursive: true, force: true }));
 
   const waiting = new Map();
   const written = [];
@@ -843,7 +843,7 @@ test("a large review crosses the gateway as one complete review file and one sin
     assert.ok(composed.digest, JSON.stringify(composed.error));
     assert.equal(h.records.length, before);
     const file = await readFile(composed.review_file.path);
-    assert.equal((await fsPromises.stat(composed.review_file.path)).mode & 0o077, 0);
+    if (process.platform !== "win32") assert.equal((await fsPromises.stat(composed.review_file.path)).mode & 0o077, 0);
     assert.equal(file.length, composed.review_file.bytes);
     assert.equal(sha256(file), composed.review_file.sha256);
     assert.ok(!file.toString().includes(composed.digest));

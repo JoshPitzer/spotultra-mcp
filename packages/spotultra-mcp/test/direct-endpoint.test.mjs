@@ -69,8 +69,10 @@ test("the CLI server's direct endpoint opens with the application, is written to
   t.after(() => closed ? undefined : application.close());
   const folder = folderOf(configuration);
   assert.deepEqual(await readdir(folder), [`${process.pid}${extension}`]);
-  assert.equal((await stat(folder)).mode & 0o777, 0o700);
-  assert.equal((await stat(join(folder, `${process.pid}${extension}`))).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(folder)).mode & 0o777, 0o700);
+    assert.equal((await stat(join(folder, `${process.pid}${extension}`))).mode & 0o777, 0o600);
+  }
   const record = await recordOf(configuration);
   assert.deepEqual(Object.keys(record).sort(), ["endpoint", "key", "pid", "started_utc"]);
   assert.equal(record.pid, process.pid);

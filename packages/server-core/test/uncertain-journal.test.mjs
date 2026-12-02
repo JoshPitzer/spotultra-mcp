@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { createUncertainWrites } from "../dist/src/storage/uncertain-writes.js";
 import { writeKey } from "../dist/src/execution/uncertain.js";
 import settings from "../config/storage/uncertain-writes.json" with { type: "json" };
@@ -23,7 +24,7 @@ async function directory(t) {
 }
 
 async function worker(t, mode, dir, id = "EXCLUSIVE") {
-  const child = spawn(process.execPath, [new URL("fixtures/journal-worker.mjs", import.meta.url).pathname, mode, dir, id], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("fixtures/journal-worker.mjs", import.meta.url)), mode, dir, id], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
   const exited = once(child, "exit");
@@ -153,7 +154,7 @@ test("another process can recover an interrupted send but cannot override a live
     assert.throws(() => second.begin(context, key, token), { code: "retry_confirmation_invalid" });
   } finally { journal.close(); second.close(); }
   const file = join(dir, settings.directory, settings.file);
-  assert.equal((await stat(file)).mode & 0o077, 0);
+  if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o077, 0);
   const bytes = await readFile(file);
   assert.ok(!bytes.includes("fixture-account"));
   assert.ok(!bytes.includes("private fixture name"));

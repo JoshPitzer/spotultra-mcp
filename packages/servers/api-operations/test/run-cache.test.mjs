@@ -11,7 +11,6 @@ import { guid } from "./support/generate.mjs";
 
 test("a saved Power BI review survives 32 later Fabric inventories and rechecks targets before a write", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "capacity-review-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
   let targets = [guid(2), guid(3)];
   let reportReads = 0;
   const deletes = [];
@@ -30,6 +29,7 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
     assert.equal(path, "/v1/workspaces");
     return json({ value: [{ id: guid(1), displayName: "ABC", description: "" }] });
   }, { runs_root: root });
+  t.after(() => rm(root, { recursive: true, force: true }));
   const server = createApiOperationsServer(api);
   const client = new Client({ name: "capacity-review", version: "0.0.0" });
   t.after(() => Promise.allSettled([client.close(), server.close()]));

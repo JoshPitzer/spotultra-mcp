@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { cliEnvironment, corpusRepository, gitSkip as skip, temporary } from "./corpus-fixture.mjs";
 
@@ -134,7 +134,7 @@ test("setup resolves the private JSON encoding before changing the data home", {
   const preload = join(where.directory, "encoding.mjs");
   async function setup(label) {
     await writeFile(preload, 'import { configurationConfig } from ' + JSON.stringify(policy) + '; configurationConfig.files.decoder_label = ' + JSON.stringify(label) + ';');
-    return execute(process.execPath, ["--import", preload, main, "setup", "--data-home", where.parent, ...where.flags], { env, cwd: where.directory, timeout: 60000 });
+    return execute(process.execPath, ["--import", pathToFileURL(preload).href, main, "setup", "--data-home", where.parent, ...where.flags], { env, cwd: where.directory, timeout: 60000 });
   }
   await assert.rejects(setup("windows-1252"));
   assert.equal(await exists(where.parent), false);

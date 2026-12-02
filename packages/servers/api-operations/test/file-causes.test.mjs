@@ -184,7 +184,7 @@ test("any other filesystem failure met inside keeps its code as an unresolved ca
   }
 });
 
-test("a folder inside the folder for files to send that the process may not search, made with real permissions, is reported as access denied with EACCES: the walk meets the denial at an entry it has established to be inside", { skip: process.getuid?.() === 0 }, async (t) => {
+test("a folder inside the folder for files to send that the process may not search, made with real permissions, is reported as access denied with EACCES: the walk meets the denial at an entry it has established to be inside", { skip: process.getuid?.() === 0 || (process.platform === "win32" && "chmod cannot deny searching a Windows folder") }, async (t) => {
   const { compose, fetched, data } = await setup(t);
   await write(data, "locked/cover.bin", "cover bytes");
   await real.chmod(join(data, "locked"), 0o000);

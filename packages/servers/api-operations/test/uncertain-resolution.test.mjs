@@ -33,7 +33,6 @@ test("a lost job-start reply remains protected across the old cutoff and restart
   let now = Date.now(), writes = 0;
   t.mock.method(Date, "now", () => now);
   const runs = await mkdtemp(join(tmpdir(), "uncertain-job-"));
-  t.after(() => rm(runs, { recursive: true, force: true }));
   const fetch = (url, init) => {
     assert.equal(init.method, "POST");
     writes++;
@@ -48,6 +47,7 @@ test("a lost job-start reply remains protected across the old cutoff and restart
   now += 86400000;
   const identity = { ...context };
   const second = await tools(t, fetch, { runs_root: runs, invocation: async () => ({ ...identity }) });
+  t.after(() => rm(runs, { recursive: true, force: true }));
   const pending = await second.prepare(job, input);
   assert.equal(pending.error.code, "write_outcome_uncertain");
   assert.equal(pending.retry_confirmation, lost.retry_confirmation);
