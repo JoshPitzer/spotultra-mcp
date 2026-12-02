@@ -17,6 +17,7 @@ import { privateJsonEncoding } from "../configuration/files.js";
 import { loadConfiguration, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { appRequirements } from "../configuration/permissions.js";
 import { statusReport } from "../onboarding/state.js";
+import { appConsent } from "../onboarding/consent.js";
 import { errorResult } from "../server/create-server.js";
 import { serverConfig } from "../server/config.js";
 import { dataConfig } from "../data/config.js";
@@ -82,6 +83,10 @@ try {
       process.stdout.write(`${JSON.stringify({ registration, catalog }, null, indent)}${lineEnd}`);
     } else if (arguments_.command === "tenant_set") {
       process.stdout.write(`${JSON.stringify(await setTenant(configuration, configuration.authentication.tenant_id!), null, indent)}${lineEnd}`);
+    } else if (arguments_.command === "app_consent") {
+      const reply = await appConsent(configuration, createLocalAuthentication(configuration));
+      process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
+      if (reply.state === "incomplete") process.exitCode = 1;
     } else if (arguments_.command === "serve") {
       const application = await createApplication(configuration, () => loadConfiguration(import.meta.url, arguments_.configuration));
       try {

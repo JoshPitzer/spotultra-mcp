@@ -5,29 +5,20 @@ import { authenticationConfig } from "./config.js";
 import { cacheProtection, configuredIdentity, requireIdentity, scopesFor } from "./configuration.js";
 import { bounded } from "./deadline.js";
 import { refusal } from "./errors.js";
+import { inspectionRefusal, microsoftFailure } from "./failures.js";
 import { MsalOperationLane } from "./operations.js";
 import { createRuntime, openBrowser, type AuthenticationRuntime } from "./runtime.js";
 import { readGrants, removeGrants, writeGrants } from "./grants.js";
 import { readSelection, removeSelection, selectionKey, writeSelection } from "./selection.js";
-import type { AccountSelection, Authentication, AuthenticationContext, AuthenticationIdentity, AuthenticationInput, LoginOptions } from "./types.js";
+import type { AccountSelection, Authentication, AuthenticationContext, AuthenticationIdentity, AuthenticationInput, Inspection, LoginOptions } from "./types.js";
 
 const { errors, patterns } = authenticationConfig;
 const prompts = authenticationConfig.login.prompts;
 const tokenValidity = authenticationConfig.status.token_validity;
-const microsoftError = new RegExp(patterns.microsoft_error.source, patterns.microsoft_error.flags);
-const microsoftCode = new RegExp(patterns.microsoft_code.source, patterns.microsoft_code.flags);
 const placeholder = new RegExp(patterns.placeholder.source, patterns.placeholder.flags);
 
 function fill(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(placeholder, (whole, name: string) => values[name] ?? whole);
-}
-
-function microsoftFailure(error: unknown): JsonObject {
-  if (!(error instanceof Error)) return {};
-  const code = "errorCode" in error && typeof error.errorCode === "string" && microsoftError.test(error.errorCode) ? error.errorCode : undefined;
-  const text = "errorMessage" in error && typeof error.errorMessage === "string" ? error.errorMessage : error.message;
-  const service = microsoftCode.exec(text)?.[0];
-  return { ...(code === undefined ? {} : { microsoft_error: code }), ...(service === undefined ? {} : { microsoft_code: service }) };
 }
 
 function checkResult(result: AuthenticationResult, identity: AuthenticationIdentity, expectedAccount?: string): AccountSelection {
@@ -168,6 +159,35 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           }
         }
         throw refusal(errors.token_unavailable);
+      });
+    }, input.settings.token_timeout_ms, signal);
+  }
+
+  async function inspect(scopes: readonly string[], signal?: AbortSignal): Promise<Inspection> {
+    const identity = configuredIdentity(input);
+    if (!identity) return { refused: "not_configured" };
+    const selection = await readSelection(identity, input.settings.cache.metadata_max_bytes);
+    if (!selection) return { refused: "not_signed_in" };
+    return bounded(async (assertActive, deadline) => {
+      assertActive();
+      if (managementActive) throw refusal(errors.operation_in_progress);
+      const generation = selectionGeneration;
+      return cacheOperations.run(deadline, async () => {
+        assertActive();
+        const current = await runtime(identity);
+        assertActive();
+        try {
+          const account = await accounts.resolve(current, selection, generation);
+          assertActive();
+          const result = await current.app.acquireTokenSilent({ scopes: [...scopes], account, forceRefresh: true });
+          assertActive();
+          checkResult(result, identity, selection.homeAccountId);
+          return { granted: Array.isArray(result.scopes) ? [...result.scopes] : [] };
+        } catch (error) {
+          if (error instanceof GatewayError && error.code !== errors.login_required.code) throw error;
+          if (error instanceof GatewayError) return { refused: "account_unavailable" };
+          return inspectionRefusal(current, error);
+        }
       });
     }, input.settings.token_timeout_ms, signal);
   }
@@ -320,5 +340,5 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
     return pinnedSelection === undefined ? undefined : grants.get(grantKey(pinnedSelection, resource));
   }
 
-  return Object.freeze({ acquire, context, login, status, logout, granted, optional: optionalGrants });
+  return Object.freeze({ acquire, context, login, status, logout, granted, optional: optionalGrants, inspect });
 }

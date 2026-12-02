@@ -1,8 +1,9 @@
 import type { ApplicationAuthenticationConfiguration, AuthenticationSettings } from "@spotultra/authentication";
 import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } from "@spotultra/gateway-core";
 import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
+import type { PermissionApi } from "./permissions.js";
 
-export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "login" | "logout" | "onboarding" | "help";
+export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "app_consent" | "login" | "logout" | "onboarding" | "help";
 export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable";
 export type FlagOption = "consent" | "stdio" | "update_corpus";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
@@ -269,4 +270,5 @@ export interface ApplicationConfiguration {
   };
   readonly sign_in: SignInSettings;
   readonly lookup_kinds: Readonly<Record<string, readonly string[]>>;
+  readonly permission_apis: readonly PermissionApi[];
 }

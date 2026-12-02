@@ -558,3 +558,61 @@ test("optional-token refresh: full login observes newly granted Graph scopes wit
   await authentication.acquire("graph");
   assert.equal(current.silentCalls.at(-1).forceRefresh, undefined);
 });
+
+const inspected = ["https://fabric.example.test/.default"];
+
+function inspectionUntouched(current) {
+  noInteractive(current);
+  assert.equal(current.grantWrites, 0);
+}
+
+test("inspect asks Microsoft afresh, silently, and returns the scopes it granted without recording them", async () => {
+  const current = setup();
+  current.silent = () => ({ ...current.result(), scopes: ["Item.ReadWrite.All", "openid"] });
+  const reply = await createAuthentication(current.input).inspect(inspected);
+  assert.deepEqual(reply, { granted: ["Item.ReadWrite.All", "openid"] });
+  assert.deepEqual(current.silentCalls.map((request) => [request.scopes, request.forceRefresh]), [[inspected, true]]);
+  inspectionUntouched(current);
+});
+
+test("inspect reports consent Microsoft says is missing as not granted, with its codes", async () => {
+  const current = setup();
+  current.silent = () => {
+    throw Object.assign(new Error("consent_required: AADSTS65001: The user or administrator has not consented. Trace ID: synthetic"), { errorCode: "consent_required", kind: "interaction_required" });
+  };
+  assert.deepEqual(await createAuthentication(current.input).inspect(inspected), { refused: "not_granted", microsoft_error: "consent_required", microsoft_code: "AADSTS65001" });
+  assert.equal(current.silentCalls.length, 1);
+  inspectionUntouched(current);
+});
+
+test("inspect reports any other interaction Microsoft wants as a reason, never as missing consent", async () => {
+  const current = setup();
+  current.silent = () => {
+    throw Object.assign(new Error("interaction_required: AADSTS50076: Multi-factor authentication required. Trace ID: synthetic"), { errorCode: "interaction_required", kind: "interaction_required" });
+  };
+  assert.deepEqual(await createAuthentication(current.input).inspect(inspected), { refused: "interaction_required", microsoft_error: "interaction_required", microsoft_code: "AADSTS50076" });
+  inspectionUntouched(current);
+});
+
+test("inspect without a signed-in account or configuration never starts the token runtime", async () => {
+  const current = setup();
+  current.selection = undefined;
+  assert.deepEqual(await createAuthentication(current.input).inspect(inspected), { refused: "not_signed_in" });
+  const { client_id: _client, ...unconfigured } = current.input;
+  assert.deepEqual(await createAuthentication(unconfigured).inspect(inspected), { refused: "not_configured" });
+  assert.equal(current.runtimeCalls, 0);
+  inspectionUntouched(current);
+});
+
+test("inspect reports a cached account that is gone, and other failures, as reasons", async () => {
+  const current = setup();
+  current.lookup = () => null;
+  assert.deepEqual(await createAuthentication(current.input).inspect(inspected), { refused: "account_unavailable" });
+  assert.equal(current.silentCalls.length, 0);
+  current.lookup = undefined;
+  current.silent = () => {
+    throw Object.assign(new Error("network_error: synthetic"), { errorCode: "network_error" });
+  };
+  assert.deepEqual(await createAuthentication(current.input).inspect(inspected), { refused: "token_unavailable", microsoft_error: "network_error" });
+  inspectionUntouched(current);
+});

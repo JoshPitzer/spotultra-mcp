@@ -44,7 +44,19 @@ export interface Authentication extends CredentialProvider {
   logout(): Promise<JsonObject>;
   granted(resource: string): readonly string[] | undefined;
   optional(): Promise<Readonly<Record<string, readonly string[]>>>;
+  inspect(scopes: readonly string[], signal?: AbortSignal): Promise<Inspection>;
 }
+
+export type MicrosoftFailure = {
+  readonly microsoft_error?: string;
+  readonly microsoft_code?: string;
+};
+
+export type InspectionReason = "not_configured" | "not_signed_in" | "not_granted" | "account_unavailable" | "interaction_required" | "token_unavailable";
+
+export type InspectionRefusal = MicrosoftFailure & { readonly refused: InspectionReason };
+
+export type Inspection = { readonly granted: readonly string[] } | InspectionRefusal;
 
 export interface AuthenticationContext {
   readonly tenant_id: string;

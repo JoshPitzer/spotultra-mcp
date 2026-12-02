@@ -2,7 +2,7 @@
   "notes": [
     "required lists the delegated permissions every own-app sign-in needs; optional lists those added only by choice: an administrator permission for the admin APIs, or a directory lookup kind.",
     "consent gives each permission's consent class as its API publishes it: admin means a tenant administrator must approve it.",
-    "Configured permissions do not prove consent. Read consent grants separately; when they cannot be read, report consent as unverified, not missing.",
+    "Configured permissions do not prove consent. After sign-in, the app consent command reads what Microsoft has granted to the signed-in account; when it cannot, it reports consent as unverified, not missing.",
     "This output comes from the installed package. It reads nothing from Microsoft and changes nothing."
   ]
 }
