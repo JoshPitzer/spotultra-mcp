@@ -36,7 +36,7 @@ const { SpoolingStdioTransport } = await import("../dist/transports/stdio/transp
 const { callServices } = await import("../dist/transports/stdio/serve.js");
 const { spoolFolder } = await import("../dist/data/setup.js");
 
-setFlagsFromString("--expose-gc");
+for (const flag of ["--expose-gc", "--no-concurrent-array-buffer-sweeping"]) setFlagsFromString(flag);
 const collect = runInNewContext("gc");
 
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
