@@ -13,7 +13,7 @@ import { validatedSpooled, type SpooledStrings } from "./spooled.js";
 import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
 
 const shared = contractsConfig.errors.codes;
-const { kinds, sources, execution_outcomes: outcomes } = contractsConfig.replies;
+const { kinds, sources, execution_outcomes: outcomes, hints } = contractsConfig.replies;
 const { json_kind: jsonKind, catalog_search_member: catalogMember, codes, messages } = routingConfig.gateway;
 const { modes } = routingConfig.requests;
 
@@ -26,7 +26,7 @@ export interface GatewayInput {
 }
 
 function validateLimits(limits: GatewayLimits): void {
-  if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0) || limits.search_results > limits.max_page_size) {
+  if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0) || limits.search_results > limits.max_page_size || limits.server_search_results > limits.max_page_size) {
     throw new GatewayError(codes.configuration_invalid, messages.limits_invalid);
   }
 }
@@ -48,7 +48,7 @@ export function createGateway(input: GatewayInput): Gateway {
     };
     if (request.mode === modes.search && request.server_id === undefined) {
       const items = searchServers(definitions, request.query, limits.summary_chars);
-      return finish({ kind: kinds.server_search, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) });
+      return finish({ kind: kinds.server_search, ...page(items, request.offset ?? 0, request.limit ?? limits.server_search_results), ...(items.length === 0 ? { hint: hints.server_search_empty } : {}) });
     }
     const target = resolveUpstream(definitions, request.server_id!, request.context);
     try {

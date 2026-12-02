@@ -36,6 +36,7 @@ export function resolveUpstream(
   if (TEMPLATE_BRACE.test(endpoint)) throw new GatewayError(codes.catalog_invalid, messages.template_incomplete);
   return {
     definition,
+    context: Object.freeze(Object.fromEntries(definition.context.map((key) => [key, context[key]!]))),
     endpoint,
     connection_key: digestJson({ id: definition.id, kind: definition.kind, endpoint, resource: definition.resource }),
   };

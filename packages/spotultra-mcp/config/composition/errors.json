@@ -1,5 +1,11 @@
 {
   "readiness_cancelled": { "message": "Private server readiness was cancelled or exceeded its time limit." },
+  "discovery": {
+    "failed": { "code": "upstream_discovery_failed", "message": "Spotultra could not look up the endpoint of {server} for this item: Microsoft's endpoint lookup answered HTTP {status}. Check that the workspaceId and itemId are right, that the item is in that workspace and that the signed-in user can open it." },
+    "unavailable": { "code": "upstream_discovery_failed", "message": "Spotultra could not look up the endpoint of {server} for this item: the lookup did not complete or its answer could not be read. Try the request again." },
+    "no_endpoint": { "code": "upstream_discovery_no_endpoint", "message": "{server} has no endpoint for this item: Microsoft's endpoint lookup lists none for it. The item may not support this server." },
+    "refused": { "code": "upstream_discovery_refused", "message": "The endpoint that Microsoft's lookup returned for {server} is outside the permitted origin, path or token audience, so Spotultra did not connect to it." }
+  },
   "codes": {
     "data_folder_required": "data_folder_required",
     "corpus_root_unconfigured": "corpus_root_unconfigured",

@@ -10,6 +10,7 @@ export interface UpstreamDefinition {
   readonly endpoint: string;
   readonly resource: string | null;
   readonly context: readonly string[];
+  readonly discovery?: string;
   readonly keywords: readonly string[];
   readonly requirements: readonly string[];
   readonly search_tool?: SearchToolDeclaration;
@@ -22,6 +23,7 @@ export interface SearchToolDeclaration {
 
 export interface ResolvedUpstream {
   readonly definition: UpstreamDefinition;
+  readonly context: Readonly<Record<string, string>>;
   readonly endpoint: string;
   readonly connection_key: string;
 }
@@ -53,6 +55,7 @@ export interface GatewayLimits {
   readonly diagnostic_inline_bytes: number;
   readonly json_max_depth: number;
   readonly search_results: number;
+  readonly server_search_results: number;
   readonly max_page_size: number;
   readonly summary_chars: number;
 }

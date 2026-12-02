@@ -25,6 +25,7 @@
   "endpoint_invalid": { "code": "upstream_definition_invalid", "message": "An upstream endpoint is invalid." },
   "endpoint_refused": { "message": "An upstream endpoint does not match the maintained Microsoft resource policy." },
   "context_mismatch": { "code": "upstream_definition_invalid", "message": "Upstream context fields do not match the endpoint template." },
+  "discovery_invalid": { "code": "upstream_definition_invalid", "message": "An upstream's endpoint discovery is not a shipped setting, names an unknown setting, or does not match the upstream's resource or context." },
   "id_repeated": { "code": "upstream_id_conflict", "message": "An upstream identifier is declared more than once." },
   "disabled_unknown": { "code": "upstream_unknown", "message": "A disabled upstream identifier is not registered." },
   "codes": {

@@ -1,9 +1,9 @@
 {
-  "instructions": "Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles the user's passwords, keys or tokens, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema. Start each session by calling spotultra_status: it says whether the MCP is operational and, if not, exactly what to do. When it reports operational, do not run or offer setup. Call spotultra_instructions for guidance on the servers behind the gateway, Microsoft's Fabric, Power BI and Learn MCP servers and Spotultra's own REST operations server: no topic returns a short first page, then load only the topics the request needs, several in one call. Use spotultra_gateway to find and call their tools; calls may modify Microsoft resources, so review the described tool and its arguments first.",
+  "instructions": "Spotultra MCP gives an AI agent one secure, signed-in connection to a user's Power BI and Fabric tenant, so it never handles the user's passwords, keys or tokens, finds the right Microsoft MCP tool or REST operation on demand instead of guessing endpoints or loading hundreds of tool definitions, and runs each call against the tool's verified current schema. Start each session by calling spotultra_status: it says whether the MCP is operational and, if not, exactly what to do. When it reports operational, do not run or offer setup. Behind the gateway are Microsoft's Fabric, Power BI and OneLake MCP servers, the Microsoft Learn documentation server (public, no sign-in: use it for how a product works or how to do something) and Spotultra's own REST operations server. Call spotultra_instructions for guidance on them: no topic returns a short first page, then load only the topics the request needs, several in one call. Use spotultra_gateway to find and call their tools; calls may modify Microsoft resources, so review the described tool and its arguments first.",
   "tool": {
     "name": "spotultra_gateway",
     "limit_reference": "$limit",
-    "description": "Progressively discover, describe, and call Microsoft and Spotultra MCP tools through one gateway. Search is offline until a server is selected. Describe provides the exact schema digest required by call. Calls can perform administrative writes.",
+    "description": "Find, describe and call the tools of Microsoft's Fabric, Power BI, OneLake and Learn (public documentation) MCP servers and Spotultra's REST operations server, through one gateway. Server search is offline and matches server names, descriptions and keywords, not documentation: to search Microsoft documentation, call microsoft_docs_search on the server microsoft/learn. Describe returns the exact schema digest that call requires. Calls can perform administrative writes.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
@@ -14,7 +14,7 @@
   "tools": {
     "instructions": {
       "name": "spotultra_instructions",
-      "description": "Guidance on the upstream MCP servers behind spotultra_gateway (Microsoft's Fabric, Power BI and Learn servers and Spotultra's own): which server fits a request, what its tools do and need, and how to search, describe and call them. Read in small layers: call with no topic for the short first page, then load the listed topics you need; several load in one call with topics. It does not cover installing or setting up Spotultra; spotultra_status does. Offline and read-only.",
+      "description": "Guidance on the upstream MCP servers behind spotultra_gateway (Microsoft's Fabric, Power BI and OneLake servers, the Microsoft Learn documentation server and Spotultra's own): which server fits a request, what its tools do and need, and how to search, describe and call them. Read in small layers: call with no topic for the short first page, then load the listed topics you need; several load in one call with topics. It does not cover installing or setting up Spotultra; spotultra_status does. Offline and read-only.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -71,6 +71,7 @@
     "diagnostic_inline_bytes": 262144,
     "json_max_depth": 48,
     "search_results": 10,
+    "server_search_results": 25,
     "max_page_size": 25,
     "summary_chars": 240
   },
@@ -152,6 +153,9 @@
       "powerbi": [
         "https://api.fabric.microsoft.com",
         "https://fabriciq.svc.cloud.microsoft"
+      ],
+      "onelake": [
+        "https://onelake.dfs.fabric.microsoft.com"
       ]
     },
     "public_origins": [
@@ -166,7 +170,43 @@
       ],
       "https://learn.microsoft.com": [
         "/api/mcp"
+      ],
+      "https://onelake.dfs.fabric.microsoft.com": [
+        "/v1.0/workspaces/"
       ]
+    }
+  },
+  "endpoint_discovery": {
+    "onelake": {
+      "resource": "onelake",
+      "request": "https://onelake.table.fabric.microsoft.com/api/v2/{workspaceId}/{itemId}/endpoints",
+      "headers": {
+        "accept": "application/json"
+      },
+      "engine": "OneLake",
+      "server": "microsoft.fabric.oneLake",
+      "audience": "https://storage.azure.com/",
+      "origins": [
+        {
+          "source": "^https://([a-z0-9]+-)?onelake\\.dfs\\.fabric\\.microsoft\\.com$",
+          "flags": "u"
+        }
+      ],
+      "path": "/v1.0/workspaces/{workspaceId}/items/{itemId}/mcp",
+      "item": "itemId",
+      "members": {
+        "items": "items",
+        "id": "id",
+        "engines": "engines",
+        "name": "name",
+        "servers": "mcpServers",
+        "url": "url",
+        "auth": "auth",
+        "audience": "audience"
+      },
+      "cache_ms": 3600000,
+      "timeout_ms": 15000,
+      "max_bytes": 262144
     }
   },
   "authentication": {

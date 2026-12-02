@@ -86,6 +86,22 @@ export interface InstructionSet {
   readonly topics: readonly InstructionPage[];
 }
 
+export interface EndpointDiscoverySettings {
+  readonly resource: string;
+  readonly request: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly engine: string;
+  readonly server: string;
+  readonly audience: string;
+  readonly origins: readonly { readonly source: string; readonly flags: string }[];
+  readonly path: string;
+  readonly item: string;
+  readonly members: Readonly<Record<"items" | "id" | "engines" | "name" | "servers" | "url" | "auth" | "audience", string>>;
+  readonly cache_ms: number;
+  readonly timeout_ms: number;
+  readonly max_bytes: number;
+}
+
 export interface RuntimeSettings {
   readonly instructions: string;
   readonly tool: { readonly name: string; readonly limit_reference: string; readonly description: string; readonly annotations: Record<string, boolean> };
@@ -168,6 +184,7 @@ export interface RuntimeSettings {
     readonly private_hosts: readonly string[];
     readonly paths: Readonly<Record<string, readonly string[]>>;
   };
+  readonly endpoint_discovery: Readonly<Record<string, EndpointDiscoverySettings>>;
   readonly authentication: AuthenticationSettings;
   readonly sign_in_scopes: {
     readonly consent: "user";

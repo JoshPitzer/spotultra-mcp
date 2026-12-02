@@ -28,6 +28,15 @@ function admitEndpoint(server: UpstreamDefinition, settings: RuntimeSettings): v
   }
 }
 
+function admitDiscovery(server: UpstreamDefinition, settings: RuntimeSettings): void {
+  if (server.discovery === undefined) return;
+  const discovery = Object.hasOwn(settings.endpoint_discovery, server.discovery) ? settings.endpoint_discovery[server.discovery] : undefined;
+  const named = discovery === undefined ? [] : [...discovery.request.matchAll(placeholder), ...discovery.path.matchAll(placeholder)].map((entry) => entry[1]);
+  if (server.source !== settings.authored_composition.source || discovery === undefined || discovery.resource !== server.resource || named.some((key) => key === undefined || !server.context.includes(key)) || !server.context.includes(discovery.item)) {
+    throw new GatewayError(errors.discovery_invalid.code, errors.discovery_invalid.message);
+  }
+}
+
 export function composeCatalog(shipped: readonly UpstreamDefinition[], profile: UserProfile, settings: RuntimeSettings): readonly UpstreamDefinition[] {
   const entries = [
     ...shipped.map((entry) => ({ ...entry, source: settings.authored_composition.source })),
@@ -38,6 +47,7 @@ export function composeCatalog(shipped: readonly UpstreamDefinition[], profile: 
     if (identities.has(entry.id)) throw new GatewayError(errors.id_repeated.code, errors.id_repeated.message);
     identities.add(entry.id);
     admitEndpoint(entry, settings);
+    admitDiscovery(entry, settings);
   }
   for (const id of profile.disabled_servers ?? []) {
     if (!identities.has(id) && !Object.values(settings.authored_servers).some((entry) => entry.id === id)) throw new GatewayError(errors.disabled_unknown.code, errors.disabled_unknown.message);

@@ -12,6 +12,7 @@
     "environment",
     "storage",
     "endpoint_policy",
+    "endpoint_discovery",
     "authentication",
     "sign_in_scopes",
     "directory_lookup",
@@ -90,6 +91,7 @@
         "diagnostic_inline_bytes",
         "json_max_depth",
         "search_results",
+        "server_search_results",
         "max_page_size",
         "summary_chars"
       ],
@@ -105,6 +107,11 @@
           "maximum": 9007199254740991
         },
         "search_results": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "server_search_results": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
@@ -532,6 +539,149 @@
           "items": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    "endpoint_discovery": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "request",
+          "headers",
+          "engine",
+          "server",
+          "audience",
+          "origins",
+          "path",
+          "item",
+          "members",
+          "cache_ms",
+          "timeout_ms",
+          "max_bytes"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request": {
+            "type": "string",
+            "minLength": 1
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "engine": {
+            "type": "string",
+            "minLength": 1
+          },
+          "server": {
+            "type": "string",
+            "minLength": 1
+          },
+          "audience": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origins": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "flags"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "flags": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items",
+              "id",
+              "engines",
+              "name",
+              "servers",
+              "url",
+              "auth",
+              "audience"
+            ],
+            "properties": {
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "engines": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "servers": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1
+              },
+              "auth": {
+                "type": "string",
+                "minLength": 1
+              },
+              "audience": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "cache_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         }
       }

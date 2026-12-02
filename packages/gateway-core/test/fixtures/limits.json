@@ -2,6 +2,7 @@
   "diagnostic_inline_bytes": 262144,
   "json_max_depth": 48,
   "search_results": 2,
+  "server_search_results": 2,
   "max_page_size": 25,
   "summary_chars": 64
 }

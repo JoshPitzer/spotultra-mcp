@@ -73,7 +73,7 @@ test("offline server discovery uses supplied catalog data without touching the u
   const reply = await gateway.execute({ mode: "search" });
   assert.equal(reply.kind, "server_search");
   assert.equal(reply.total, definitions.length);
-  assert.equal(reply.limit, limitsFixture.search_results);
+  assert.equal(reply.limit, limitsFixture.server_search_results);
   assert.deepEqual(reply.items.map((entry) => entry.server_id), definitions.slice(0, reply.limit).map((entry) => entry.id));
   assert.deepEqual(reply.items[0].required_context, defaultDefinition.context);
   assert.deepEqual(reply.items[0].requirements, defaultDefinition.requirements);

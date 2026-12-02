@@ -10,5 +10,8 @@
   },
   "execution_outcomes": {
     "not_established": "not_established"
+  },
+  "hints": {
+    "server_search_empty": "No server matched every word of the query: each word must appear in a server's id, name, description or keywords. Search again with fewer or different words, or leave out query to list every server."
   }
 }

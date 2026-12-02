@@ -22,6 +22,7 @@ import { configurationConfig } from "../configuration/config.js";
 import { endpointFolder } from "../data/endpoints.js";
 import { cliNotice, cliRegistration, type RegisteredCli } from "../data/cli-discovery.js";
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
+import { createEndpointDiscovery } from "./discovery.js";
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
 const abortEvent = contractsConfig.platform.events.abort;
@@ -219,6 +220,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
     limits: configuration.settings.upstream_limits,
     transport: configuration.settings.upstream_transport,
     allowed_origins: [...new Set([...Object.values(configuration.settings.endpoint_policy.resources).flat(), ...configuration.settings.endpoint_policy.public_origins])],
+    allowed_origin_patterns: Object.values(configuration.settings.endpoint_discovery).flatMap((entry) => entry.origins),
     allowed_loopback_hosts: configuration.settings.endpoint_policy.private_hosts,
     ...(spool === undefined ? {} : { private_headers: (): Readonly<Record<string, string>> => {
       const scope = spool.current();
@@ -231,14 +233,25 @@ export async function createApplication(configuration: ApplicationConfiguration,
     },
   });
 
+  const discovery = createEndpointDiscovery({ settings: configuration.settings, credentials: authentication, connection_key: composition.connection_key });
+
   async function selectedTarget(target: ResolvedUpstream, signal?: AbortSignal): Promise<ResolvedUpstream> {
     if (stopped) throw refusal(failures.closing);
-    if (target.definition.kind !== configuration.settings.upstream_transport.private_kind) return target;
+    if (target.definition.kind !== configuration.settings.upstream_transport.private_kind) return discovery.resolve(target, signal);
     const entry = hosted.get(target.definition.id);
     if (entry === undefined) throw refusal(failures.no_factory);
     const deadline = AbortSignal.any([AbortSignal.timeout(configuration.settings.upstream_limits.connect_timeout_ms), ...(signal ? [signal] : [])]);
     const ready = await waiting(start(entry), deadline);
-    return { definition: { ...target.definition, endpoint: ready.host.endpoint }, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
+    return { definition: { ...target.definition, endpoint: ready.host.endpoint }, context: target.context, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
+  }
+
+  async function rediscovered<T>(target: ResolvedUpstream, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      discovery.forget(target);
+      throw error;
+    }
   }
 
   async function argumentsFor(target: ResolvedUpstream, tool: string, input: JsonObject): Promise<JsonObject> {
@@ -251,8 +264,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
   }
 
   const upstream: UpstreamProvider = {
-    async listTools(target, signal) { return client.listTools(await selectedTarget(target, signal), signal); },
-    async callTool(target, tool, input, signal, definition) { return client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition); },
+    async listTools(target, signal) { return rediscovered(target, async () => client.listTools(await selectedTarget(target, signal), signal)); },
+    async callTool(target, tool, input, signal, definition) { return rediscovered(target, async () => client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition)); },
     async close() {
       stopped = true;
       const pending = [...hosted.values()].flatMap((entry) => entry.initializing === undefined ? [] : [entry.initializing.then(() => undefined, () => undefined)]);
