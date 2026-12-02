@@ -27,13 +27,13 @@ export function errorResult(error: unknown): JsonObject {
   return { error: { code: errors.unavailable.code, message: errors.unavailable.message } };
 }
 
-function topicSchema(configuration: ApplicationConfiguration): JsonObject {
+function topicSchema(configuration: ApplicationConfiguration, added: readonly string[]): JsonObject {
   const schema = structuredClone(configuration.settings.tools.instructions.input_schema);
   const properties = schema.properties;
   const names = configuration.settings.tools.instructions.arguments;
   const topic = isObject(properties) ? properties[names.topic] : undefined;
   if (!isObject(properties) || !isObject(topic) || !isObject(properties[names.topics])) throw new GatewayError(errors.instructions_schema.code, errors.instructions_schema.message);
-  topic.enum = configuration.instructions.topics.map((page) => page.name);
+  topic.enum = [...configuration.instructions.topics.map((page) => page.name), ...added];
   return schema;
 }
 
@@ -76,7 +76,7 @@ export function createGatewayServer(configuration: ApplicationConfiguration, gat
   const guidance = services.registeredCli && cliGuidance(services.registeredCli);
   server.registerTool(pages.name, {
     description: pages.description,
-    inputSchema: fromJsonSchema<{ topic?: string; topics?: string[] }>(topicSchema(configuration)),
+    inputSchema: fromJsonSchema<{ topic?: string; topics?: string[] }>(topicSchema(configuration, guidance === undefined ? [] : [guidance.name])),
     annotations: pages.annotations,
   }, async (request) => {
     try {

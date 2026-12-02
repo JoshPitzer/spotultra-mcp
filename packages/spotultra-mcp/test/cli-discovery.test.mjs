@@ -118,7 +118,10 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
     assert.ok(prefix.includes('spotultra_instructions with topics ["local-cli"]'));
     assert.equal((standard.match(/local-cli/gu) ?? []).length, 1);
     assert.ok(!standard.includes(await realpath(where.launcher)));
-    assert.doesNotMatch(JSON.stringify(await client.listTools()), /local-cli|mcp-discovery|SpotUltra CLI/u);
+    const listed = JSON.stringify(await client.listTools());
+    assert.doesNotMatch(listed, /mcp-discovery|SpotUltra CLI/u);
+    assert.equal((listed.match(/local-cli/gu) ?? []).length, 1);
+    assert.ok(!listed.includes(await realpath(where.launcher)));
     const start = (await instructions(client)).content[0].text;
     const route = start.indexOf('topics: ["local-cli"]');
     assert.ok(start.indexOf("1. Call `spotultra_status`") >= 0);
@@ -131,6 +134,11 @@ test("a registered CLI adds one startup notice and exposes the selected launcher
     assert.equal(Boolean(detail.isError), false);
     const invocation = JSON.parse(detail.content[0].text.split("\n").find((line) => line.startsWith('{"executable":')));
     assert.deepEqual(invocation, { executable: await realpath(where.launcher), args: ["capabilities"] });
+    const guide = (await client.listTools()).tools.find((tool) => tool.name === runtime.tools.instructions.name);
+    assert.ok(guide.inputSchema.properties.topic.enum.includes(config.topic));
+    const single = await client.callTool({ name: runtime.tools.instructions.name, arguments: { topic: config.topic } });
+    assert.equal(Boolean(single.isError), false);
+    assert.ok(single.content[0].text.includes(await realpath(where.launcher)));
     const status = await client.callTool({ name: runtime.tools.status.name, arguments: {} });
     assert.equal(Object.hasOwn(JSON.parse(status.content[0].text), "cli"), false);
 
