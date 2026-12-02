@@ -1,9 +1,13 @@
 import { setTimeout } from "node:timers/promises";
 import { shared } from "./config.js";
 
-const timer = (ms: number, signal?: AbortSignal): Promise<void> => setTimeout(ms, undefined, signal ? { signal } : {});
+export type Sleep = (milliseconds: number, signal?: AbortSignal) => Promise<void>;
 
-export async function serviceWait(milliseconds: number, signal?: AbortSignal, sleep = timer): Promise<void> {
+export const defaultSleep: Sleep = async (milliseconds, signal) => {
+  await setTimeout(milliseconds, undefined, signal ? { signal } : {});
+};
+
+export async function serviceWait(milliseconds: number, signal?: AbortSignal, sleep = defaultSleep): Promise<void> {
   let remaining = milliseconds;
   do {
     signal?.throwIfAborted();

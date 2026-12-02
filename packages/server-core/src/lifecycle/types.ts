@@ -1,5 +1,6 @@
 import type { LoadedOperationContract, ReconciliationCompletion, ResponseVariant } from "../contracts/index.js";
 import type { SqlTokenRequest, StreamedBody } from "../shared/wire.js";
+import type { Sleep } from "../shared/wait.js";
 
 export interface LifecycleRequest {
   readonly method: string;
@@ -63,7 +64,7 @@ export type LinkedComposer = (operation: LinkedOperation, values: Readonly<Recor
 export interface LifecycleServices {
   readonly dispatch: LifecycleDispatch;
   readonly signal?: AbortSignal;
-  readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+  readonly sleep?: Sleep;
   readonly page?: (response: LifecycleResponse, number: number) => Promise<LifecycleResponse>;
 }
 

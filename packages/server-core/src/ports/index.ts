@@ -1,5 +1,6 @@
 import type { LoadedOperationContract, ContractLoaderOptions } from "../contracts/index.js";
 import type { InvocationContext } from "../shared/identity.js";
+import type { Sleep } from "../shared/wait.js";
 import type { LifecycleLimits } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import type { RequestLimits, RequestEnum } from "../requests/index.js";
@@ -141,7 +142,7 @@ export interface OperationExecutorInput {
   readonly refusals?: (operation: string, values: unknown) => Readonly<Record<string, unknown>> | undefined;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
-  readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+  readonly sleep?: Sleep;
 }
 
 export interface CapabilityMetrics {

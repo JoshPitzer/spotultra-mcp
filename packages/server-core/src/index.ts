@@ -30,6 +30,7 @@ export { canonicalJson, isObject, type JsonObject, type JsonValue } from "./shar
 export { sameNameKey } from "./shared/names.js";
 export { pattern } from "./shared/pattern.js";
 export { resolveSelect } from "./shared/select.js";
+export { defaultSleep, type Sleep } from "./shared/wait.js";
 export * from "./sources/index.js";
 export { sourcesConfig } from "./sources/config.js";
 export { readCredentialBindings } from "./storage/bindings.js";

@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as timer } from "node:timers/promises";
-import { createCorpusExecutor, executorSettings, isObject, randomHex, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type OperationExecutor, type ReplacingWriter } from "@spotultra/server-core";
+import { createCorpusExecutor, defaultSleep, executorSettings, isObject, randomHex, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type OperationExecutor, type ReplacingWriter, type Sleep } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
 import { rawFolder } from "../layout/paths.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
@@ -31,8 +30,6 @@ export interface Call {
   readonly sleep: Sleep;
 }
 
-export type Sleep = (milliseconds: number, signal?: AbortSignal) => Promise<void>;
-
 export interface Reply {
   readonly ok: boolean;
   readonly in_progress: boolean;
@@ -45,10 +42,6 @@ export class ReplyUnread extends Error {
   constructor(readonly reply: JsonObject) {
     super();
   }
-}
-
-async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  await timer(milliseconds, undefined, signal === undefined ? {} : { signal });
 }
 
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {

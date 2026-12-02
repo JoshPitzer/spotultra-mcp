@@ -1,8 +1,7 @@
 import { choiceItem, choiceScope } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
-import { setTimeout as wait } from "node:timers/promises";
-import { ApiOperationsError, WorkRegistry, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, provenances, repeatsPerRecord, roles, parsePlanRequest, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
@@ -32,10 +31,6 @@ const projectionKeys: readonly string[] = [argumentNames.select, argumentNames.m
 const refSeparator = planningConfig.refs.separator;
 
 export type { Runner, RunnerDependencies } from "./runner-types.js";
-
-async function defaultSleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  await wait(milliseconds, undefined, signal === undefined ? {} : { signal });
-}
 
 export function createRunner(deps: RunnerDependencies): Runner {
   const now = deps.now ?? Date.now;

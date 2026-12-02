@@ -1,7 +1,7 @@
 import { progressPlace } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { refuse } from "./run-errors.js";
-import type { InvocationContext, JsonObject, JsonValue } from "@spotultra/server-core";
+import type { InvocationContext, JsonObject, JsonValue, Sleep } from "@spotultra/server-core";
 import { repeatsPerRecord, roles } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { expiresAt, type ProgressLine, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
@@ -19,7 +19,7 @@ const statuses = codes.statuses;
 const requestNames = planningConfig.answers.request;
 const running = limits.running_status;
 
-export function createRunPersistence(deps: RunnerDependencies, now: () => number, sleep: NonNullable<RunnerDependencies["sleep"]>, { plan, fresh }: ReturnType<typeof createRunFactory>) {
+export function createRunPersistence(deps: RunnerDependencies, now: () => number, sleep: Sleep, { plan, fresh }: ReturnType<typeof createRunFactory>) {
   const checkpoints = new WeakMap<RunState, { ready: boolean }>();
   const loading = new Map<string, Promise<RunState | undefined>>();
   async function held(id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
