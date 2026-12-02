@@ -2,7 +2,7 @@
 
 | Guide | What it covers |
 | --- | --- |
-| [Setup](setup.md) | Installation from npm, Microsoft sign-in, and MCP client registration. |
+| [Setup](setup.md) | Where installation is documented, the setup stages, and corpus setup recovery. |
 | [Gateway usage](gateway-usage.md) | Discovering and calling tools through SpotUltra. |
 | [API operations](api-operations.md) | REST operation discovery, planning, and execution. |
 | [Architecture](architecture/README.md) | Packages, transports, and configuration. |
