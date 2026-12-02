@@ -12,6 +12,6 @@
   "dependencies": {
     "@spotultra/gateway-core": "0.0.0",
     "@azure/msal-node": "7.2.1",
-    "@azure/msal-node-extensions": "5.6.1"
+    "@azure/msal-node-extensions": "5.6.3"
   }
 }
