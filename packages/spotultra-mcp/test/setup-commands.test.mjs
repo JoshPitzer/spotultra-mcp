@@ -155,7 +155,7 @@ test("the setup pages take the app's name, audience, redirect and credentials fr
   assert.ok(reply.stdout.includes(`Expect \`signInAudience\` \`${app.sign_in_audience}\`, \`publicClientRedirectUris\` \`${JSON.stringify(app.public_client_redirect_uris)}\`, \`isFallbackPublicClient\` \`${app.is_fallback_public_client}\`, \`webRedirects\` \`${JSON.stringify(app.web_redirect_uris)}\`, \`secrets\` \`${app.password_credentials}\` and \`certs\` \`${app.key_credentials}\``));
   assert.ok(reply.stdout.includes(`az ad app list --display-name ${app.display_name} `));
   assert.ok(reply.stdout.includes(`app registration named \`${app.display_name}\` in the user's own tenant`));
-  assert.ok(reply.stdout.includes(`a public client with redirect \`${app.public_client_redirect_uris.join(" ")}\``));
+  assert.ok(reply.stdout.includes(`a single-tenant public client with redirect \`${app.public_client_redirect_uris.join(" ")}\``));
   assert.equal(/\{app_[a-z_]+\}/u.test(reply.stdout), false);
 });
 

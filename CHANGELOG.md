@@ -4,6 +4,11 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- Setup adds the people-lookup permission to a new app by default without asking, unless the user turned directory lookup off, and asks the app-creation question before the optional lookup question.
+- Each setup step tells the user in one plain sentence what is needed and why, and asks short direct questions. Opening Microsoft sign-in after the sign-in option is chosen, adding SpotUltra to the client, and starting and archiving the verification chat happen without asking. Verification chats are archived, never deleted.
+
 ## 0.1.5 — 2026-12-03
 
 ### Added
