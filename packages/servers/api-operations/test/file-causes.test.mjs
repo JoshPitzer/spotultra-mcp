@@ -96,6 +96,17 @@ function refusal(reply) {
 
 const setupAdvice = /setup/u;
 
+async function clockPast(path) {
+  const { ctimeNs } = await real.lstat(path, { bigint: true });
+  for (;;) {
+    const probe = await real.mkdtemp(join(tmpdir(), "file-causes-clock-"));
+    const now = (await real.lstat(probe, { bigint: true })).ctimeNs;
+    await real.rm(probe, { recursive: true, force: true });
+    if (now > ctimeNs) return;
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+
 test("an existing, accessible file in the folder for files to send composes, and nothing is sent", async (t) => {
   const { compose, fetched, data } = await setup(t);
   await write(data, "cover.bin", "cover bytes");
@@ -380,6 +391,7 @@ test("a walked folder swapped for a link out of the folder and swapped back befo
   const replies = [];
   for (const prepare of Object.values(states)) {
     await prepare();
+    await clockPast(folder);
     counted.clear();
     hook(`lstat ${join(resolvedData, "sub")}`, async () => { await swap(); hook(`lstat ${join(resolvedData, "sub", "x.bin")}`, back); });
     replies.push(refusal(await compose("sub/x.bin")));
@@ -400,6 +412,7 @@ test("a folder that gains a file while it is being walked is told the file chang
   const { compose, fetched, data } = await setup(t);
   const resolvedData = await real.realpath(data);
   await write(data, "sub/x.bin", "inside");
+  await clockPast(join(data, "sub"));
   hook(`lstat ${join(resolvedData, "sub")}`, () => write(data, "sub/new.bin", "arrived during the call"));
   const reply = refusal(await compose("sub/x.bin"));
   assert.equal(reply.code, "file_reference_invalid", reply.text);
@@ -420,6 +433,7 @@ test("a listed folder swapped for a link out of the folder around its reading is
     await real.rm(outside, { recursive: true, force: true });
     await real.mkdir(outside);
     for (const name of contents) await write(outside, name, name);
+    await clockPast(folder);
     counted.clear();
     const key = join(resolvedData, "sub");
     hook(`lstat ${key}`, async () => { await real.rename(folder, away); await real.symlink(relative(data, outside), folder); }, 3);
