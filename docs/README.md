@@ -10,4 +10,4 @@
 
 Installation guides are maintained in the `spotultra-website` repository and served from https://www.spotultra.com/install.md.
 
-[Release preparation](releasing.md) describes public beta identities, source/corpus coordination, review-before-publication controls and registry setup.
+[Release preparation](releasing.md) gives the step-by-step npm release procedure and describes public beta identities, source/corpus coordination, review-before-publication controls and registry setup.

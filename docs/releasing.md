@@ -17,6 +17,92 @@ Commit the intended CLI and corpus source changes before building. The CLI build
 
 Review package names, versions, README copy, license and notices, dependency declarations, public source contents and archive contents before publishing. The shipped SQL Server adapter requires the declared PyArrow runtime dependency. Release verification checks its resolution on the supported Python and OS combinations, verifies the complete committed source build and runs the test suites. Static checks are not runtime acceptance.
 
+## Publish an npm release
+
+These are the steps to publish `spotultra-mcp`, in order. The sections after this one explain the controls they satisfy. The CLI follows the release steps in the `spotultra-cli` repository. The examples use `0.1.6`; substitute the new version.
+
+1. **Record the release and bump the version.** In `CHANGELOG.md`, move the **Unreleased** entries under a new `## 0.1.6 — <YYYY-MM-DD>` heading. Set the version in both `packages/spotultra-mcp/package.json` and the lockfile:
+
+   ```sh
+   npm version 0.1.6 --workspace packages/spotultra-mcp --no-git-tag-version
+   node scripts/check-npm-release.mjs
+   ```
+
+   The check fails if `package-lock.json` disagrees with the package version.
+
+2. **Commit and push to `main`.** Complete the "Before you push" checklist in `CONTRIBUTING.md`, commit as `Release 0.1.6`, push, and confirm that Source checks and Contributor CI pass for that commit.
+
+3. **Run the build-only workflow on that commit.** Leave `publish` unselected:
+
+   ```sh
+   gh workflow run publish-npm.yml --ref main
+   gh run list --workflow publish-npm.yml --limit 1
+   gh run watch <run-id>
+   ```
+
+   The `build` job and both `smoke` jobs (macOS and Windows) must pass. Note the run's commit (`headSha` in `gh run view <run-id> --json headSha`); it must be the release commit from step 2.
+
+4. **Download and review the built archive.** This archive is the exact file that will be published; publication does not rebuild it.
+
+   ```sh
+   gh run download <run-id> --name npm-release --dir release
+   tar -tzf release/spotultra-mcp-0.1.6.tgz
+   ```
+
+   Review the file list, `package.json`, README, license and notices as described under "Source and artifact review".
+
+5. **Write the release manifest and checksums** next to the archive. `RELEASE-MANIFEST.json` names the reviewed source commit and the archive's exact size and SHA-256 hash; the publishing job refuses to publish if any of them differ. Use the commit from step 3:
+
+   ```sh
+   cd release
+   python3 - 0.1.6 <commit> <<'EOF'
+   import hashlib, json, pathlib, sys
+   version, commit = sys.argv[1:]
+   path = pathlib.Path(f"spotultra-mcp-{version}.tgz")
+   data = path.read_bytes()
+   manifest = {
+       "format_version": 1,
+       "channel": "beta",
+       "packages": [{
+           "component": "mcp", "version": version, "kind": "npm_tarball",
+           "filename": path.name, "bytes": len(data),
+           "sha256": hashlib.sha256(data).hexdigest(), "license": "Apache-2.0",
+       }],
+       "sources": {"spotultra-mcp": {"repository": "JoshPitzer/spotultra-mcp", "commit": commit}},
+   }
+   pathlib.Path("RELEASE-MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
+   EOF
+   shasum -a 256 spotultra-mcp-0.1.6.tgz > SHA256SUMS.txt
+   cd ..
+   ```
+
+6. **Create the tag and GitHub release.** With the maintainer's approval of the concrete release, create the `v0.1.6` tag on the release commit and attach the three reviewed files. Use the version's `CHANGELOG.md` section, without its heading, as the notes:
+
+   ```sh
+   gh release create v0.1.6 --target <commit> --prerelease \
+     --title "SpotUltra MCP 0.1.6 beta" --notes-file <notes.md> \
+     release/spotultra-mcp-0.1.6.tgz release/RELEASE-MANIFEST.json release/SHA256SUMS.txt
+   ```
+
+   The tag must be `v` followed by the package version, and it is never moved or recreated afterwards.
+
+7. **Run the publishing workflow.** With the maintainer's approval, dispatch it from `main` with the tag selected:
+
+   ```sh
+   gh workflow run publish-npm.yml --ref main -f release_tag=v0.1.6 -f publish=true
+   ```
+
+   The job checks that the tag matches the package version, that the manifest's commit is an ancestor of `main` with no later changes under `packages/spotultra-mcp`, `tooling/build.json` or `scripts/bundle.mjs`, and that the archive's name, size and hash match the manifest. It then publishes that archive to npm under `latest` using OIDC. If something was pushed to those paths since the release commit, dispatch from the tag instead (`--ref v0.1.6`).
+
+8. **Verify and withdraw.** npm reports that the package "may take a few minutes to become available"; until then `npm view` still shows the old version and `npm pack` fails. Once it is available, confirm `npm view spotultra-mcp version` reports `0.1.6` and that the registry's archive is byte-identical to the reviewed one:
+
+   ```sh
+   npm pack spotultra-mcp@0.1.6 --pack-destination /tmp/npm-check
+   shasum -a 256 /tmp/npm-check/spotultra-mcp-0.1.6.tgz release/spotultra-mcp-0.1.6.tgz
+   ```
+
+   Then withdraw the superseded versions and note each in `CHANGELOG.md`, as described under "Withdraw a version".
+
 ## Publishing controls
 
 The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.1.*` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and beta tags. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
@@ -45,7 +131,7 @@ The `Protect main` ruleset does not require status checks: changes are pushed di
 
 ## After a release
 
-Verify the registry versions and the exact published artifacts, and add the release to `CHANGELOG.md`. Then withdraw the versions it supersedes, as described below. A routine release needs no website change; update the guides in `spotultra-website` only when installation steps, requirements or supported platforms change.
+Verify the registry versions and the exact published artifacts (step 8 above). The release's `CHANGELOG.md` entry was committed with the release in step 1. Then withdraw the versions it supersedes, as described below. A routine release needs no website change; update the guides in `spotultra-website` only when installation steps, requirements or supported platforms change.
 
 ## Withdraw a version
 
