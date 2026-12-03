@@ -1,15 +1,13 @@
 Needed only when status lists `sign_in` as pending. The `authentication.mode` value in status is only the default until the user has chosen here.
 
-Start with the purpose: **“SpotUltra needs a connection to Microsoft so your working assistant can use the Fabric and Power BI resources you authorize. The recommended option creates a dedicated connection in your organization, which your organization can see, control and remove. I’ll prepare it for you; you complete Microsoft sign-in, and an administrator may need to approve it.”** Explain an app registration as Microsoft's record of that connection. Avoid presenting app IDs, public-client terminology or permission codes as the opening decision. Then explain both supported choices and their actual approval requirements before asking which to use. Do not claim administrator approval will always or never be needed.
+Base the question on the results of `setup/entra-app/check-rights`, which ran after the tenant was confirmed. Where this page asks, ask one short yes-or-no question for the recommended option, so that a plain "yes" has one meaning. If the user says no, ask: **“Sign in through Microsoft’s Azure command-line tool instead? It needs no app.”** A no to that leaves sign-in unset: say in one sentence that SpotUltra can’t connect to Microsoft until one is chosen, and stop the sign-in steps. Do not open with app IDs, public-client terminology, permission codes or the table below; give the table's comparison only when the user asks how the options differ. Do not claim administrator approval will always or never be needed.
 
-Base the question on the results of `setup/entra-app/check-rights`, which ran after the tenant was confirmed, and say in it whether a compatible `{app_display_name}` app already exists and whether the user may create one:
+- **A compatible app exists:** nothing needs creating. Ask: **“Your organization already has a SpotUltra app for sign-in, which Microsoft recommends. Use it?”**
+- **No app exists and the user may create one:** do not ask here. Say one sentence: **“Microsoft recommends a dedicated SpotUltra app in your organization for sign-in, and I’ll ask before creating it.”** Continue to `setup/entra-app`; its `setup/entra-app/ask-permission` question is the one yes for this choice and for creating the app, and it offers the Azure CLI identity if the user says no.
+- **No app exists and the user may not create one:** the recommended app needs a tenant administrator to register it or to grant the Application Developer role first, and the Azure CLI identity works now. Ask: **“Your organization needs an administrator to add the SpotUltra app. Until then, sign in through Microsoft’s Azure command-line tool instead?”** A no leaves sign-in unset: say in one sentence what the administrator needs to do, and stop the sign-in steps.
+- **Either result could not be established:** say exactly that in one sentence; do not guess.
 
-- **A compatible app exists:** the own Entra app needs nothing created; say the recommended option uses that app.
-- **No app exists and the user may create one:** the own Entra app is created during setup, as the table describes.
-- **No app exists and the user may not create one:** say so and why. The own Entra app then needs a tenant administrator to register it or to grant the Application Developer role first; the Azure CLI identity works now.
-- **Either result could not be established:** say exactly that; do not guess.
-
-**Ask** the user which sign-in option they want. Explain both first, and say plainly which one is Microsoft best practice. Both options sign the user in through the system browser and keep tokens in the OS-protected store (Keychain on macOS, DPAPI for the current user on Windows). Both act only as the signed-in user: neither has access of its own, and neither uses the Azure CLI's session.
+Both options sign the user in through the system browser and keep tokens in the OS-protected store (Keychain on macOS, DPAPI for the current user on Windows). Both act only as the signed-in user: neither has access of its own, and neither uses the Azure CLI's session.
 
 | | Own Entra app (recommended) | Azure CLI identity (alternative) |
 | --- | --- | --- |

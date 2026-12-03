@@ -18,7 +18,7 @@
     "tools": "tools"
   },
   "next": {
-    "pass": "The gateway started the way an MCP client starts it, completed the MCP handshake and listed its tools. Register registration.command with registration.args in the MCP client under registration.name, then start a new client session: a running session does not load a newly registered server.",
+    "pass": "The gateway started the way an MCP client starts it, completed the MCP handshake and listed its tools. Register registration.command with registration.args in the MCP client under registration.name. A running session does not load a newly registered server; the setup guidance's verification step checks it in a fresh session.",
     "fail": "The gateway did not pass stage {stage} when started the way an MCP client starts it: {reason} The server's own messages, if any, are on stderr. Run {program} status, and check that {command} runs in a new terminal. Run {program} selftest again after a fix."
   },
   "missing_tools": "The gateway listed its tools without {tools}."

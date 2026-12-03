@@ -377,7 +377,7 @@
     "actions": {
       "data": "Ask the user where the spotultra-data folder should live (a parent folder; there is no default), then run {program} setup --data-home <parent-folder>.",
       "sign_in": "Sign-in has never been set up on this machine. Run {program} onboarding, then print each section from setup/azure-cli on with {program} onboarding --section <name> as setup reaches it: it confirms the tenant with the user, lets the user choose the sign-in option, and signs in.",
-      "account": "Sign-in is configured but no account is signed in. Ask the user to be ready at their browser, then run {program} auth login. If it does not complete, {program} onboarding --section setup/sign-in-problems prints what to do."
+      "account": "Sign-in is configured but no account is signed in. Tell the user in one sentence that Microsoft sign-in is opening in their browser, then run {program} auth login. If it does not complete, {program} onboarding --section setup/sign-in-problems prints what to do."
     },
     "section_unknown": "The setup guidance has no section named {section}. Its sections are: {sections}",
     "section_heading": "Spotultra MCP setup, section {section}. Print another section with {program} onboarding --section <name>; {program} onboarding lists them all.",

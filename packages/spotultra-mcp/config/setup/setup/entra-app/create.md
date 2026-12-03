@@ -48,6 +48,6 @@ Only after the user's explicit yes from `setup/entra-app/ask-permission`.
 
    The expected values are the ones `{program} app requirements` prints under `app`. Expect `signInAudience` `{app_sign_in_audience}`, `publicClientRedirectUris` `{app_public_client_redirect_uris_json}`, `isFallbackPublicClient` `{app_is_fallback_public_client}`, `webRedirects` `{app_web_redirect_uris_json}`, `secrets` `{app_password_credentials}` and `certs` `{app_key_credentials}`, and these entries under `permissions`, in any order: `{fabric_api}` with `count` {fabric_user_count} (one more if the administrator permission was added), `{storage_api}` with `count` {storage_user_count} and `{sql_api}` with `count` {sql_user_count}; and a fourth, `{graph_api}`, with `count` equal to the number of kinds in the effective lookup list, unless the user turned lookup off. An entry for `{graph_api}` when the user turned lookup off is a mistake: tell the user.
 
-7. Tell the user the application (client) ID, that the app now exists in their tenant, and the removal command with the real ID.
+7. Say in one sentence that the app now exists in their organization. Keep the application (client) ID and the removal command with the real ID; give them if the user asks.
 
 Next: `setup/sign-in`.

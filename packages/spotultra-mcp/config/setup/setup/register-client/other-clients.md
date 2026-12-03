@@ -13,4 +13,4 @@ Add a stdio server entry to the client's MCP configuration in the form that clie
 }
 ```
 
-Nothing changes the client's configuration for you; edit only that one entry and keep everything else in the file.
+Nothing changes the client's configuration for you; edit only that one entry and keep everything else in the file. If an entry with that name already exists with different values, ask in one short question before replacing it; if it matches, change nothing.

@@ -1,4 +1,4 @@
-Ask the user before any command that opens a browser.
+Ask the user, in one short question, before any command in this section that opens a browser. The sign-ins in `setup/sign-in` and `setup/entra-app/directory-lookup` do not ask, because the user's choice already covers them.
 
 - **Login output has `complete: false`.** The entries in `resources` with `ready: false` did not sign in; each carries `microsoft_error` and, when Microsoft gave one, a `microsoft_code` such as `AADSTS650057`. The resources with `ready: true` work. Tell the user which part is not available and why.
 - **`AADSTS650057` or `invalid_resource` on `onelake`.** The app lacks the Azure Storage permission. With the user's permission add it as in `setup/entra-app/create` item 3, then run `{program} auth login --resource onelake --consent` so the user can consent to it.

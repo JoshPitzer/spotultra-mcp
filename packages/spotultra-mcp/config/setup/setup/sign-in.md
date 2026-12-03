@@ -2,7 +2,7 @@ Needed when status lists `sign_in` or `account` as pending.
 
 First check that SpotUltra's sign-in components load, even when the package was already installed; `status` and `--help` do not show this. Run `node "<package folder>/verify-auth.mjs"`, where `<package folder>` is the folder above the `dist` folder that holds the program in `{program}`. It must exit with code 0. If it fails, stop before sign-in and tell the user: the package was most likely installed without the install scripts of its sign-in dependencies. With their approval, reinstall the same version with those scripts allowed, as the SpotUltra install guide for their system shows with npm's `--allow-scripts`, then run the check again.
 
-1. Explain: **“Next, Microsoft will open in your browser so you can sign in and review the access SpotUltra requests. Please use the account and organization you selected. Your password stays in Microsoft’s sign-in page. Are you ready for me to open it?”** Retain an explicit ready/open-browser approval already given for this step. The command waits for the user to finish in the browser and gives up after a few minutes. Then run one of:
+1. Open sign-in without asking: choosing the sign-in option already approved this step. As you run the command, say one sentence: **“Microsoft sign-in is opening in your browser, so please sign in there with the account you chose.”** The command waits for the user to finish in the browser and gives up after a few minutes. Run one of:
 
    ```sh
    {program} auth login --tenant <tenant-id> --client-id <app-id>
@@ -22,4 +22,4 @@ First check that SpotUltra's sign-in components load, even when the package was 
 
 Next: `setup/register-client` if Spotultra is not yet registered in the user's MCP client, otherwise `setup/cli`.
 
-After sign-in, summarize the result in terms of the selected organization and available capability. Keep resource names, permission codes and raw response fields as supporting diagnostics. If approval is pending, explain who needs to act, what is still available and what will be deferred; do not describe a consent request as already granted.
+After sign-in, say in one sentence whether sign-in worked for the selected organization. If approval is pending, say in one sentence who needs to act and what waits for it; do not describe a consent request as already granted. Give resource names, permission codes and raw response fields only if the user asks.

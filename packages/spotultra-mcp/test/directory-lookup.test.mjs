@@ -129,7 +129,7 @@ test("the setup guidance reads lookup consent with app consent, after sign-in fo
   const back = lookupGuidance.match(/^- \*\*Existing app, back here after its first sign-in:\*\*.*$/mu)?.[0] ?? "";
   assert.match(back, /no second sign-in is needed: go on with the Next line of `setup\/sign-in`/u);
   assert.match(back, /as in `setup\/entra-app\/create` item 5/u);
-  assert.match(back, /with the user's go-ahead because it opens a browser, run one more full `[^`]+ auth login --directory-lookup <kinds>`[^.]*, and run `[^`]+ app consent` again/u);
+  assert.match(back, /without asking again, since approving the change covers it, say one sentence that Microsoft sign-in is opening in the browser and run one more full `[^`]+ auth login --directory-lookup <kinds>`[^.]*, and run `[^`]+ app consent` again/u);
   assert.match(back, /Do not return to this page after it\./u);
   const next = lookupGuidance.match(/^Next: .*$/mu)?.[0] ?? "";
   assert.match(next, /For an existing app on its first visit, .*otherwise `setup\/sign-in`; on its return after the first sign-in, follow the two ways out above\./u);
