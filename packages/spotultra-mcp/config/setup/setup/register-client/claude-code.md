@@ -1,4 +1,4 @@
-`<name>`, `<command>` and `<args...>` are the values under `server` in `{program} status`. Use the `claude` command when it is available. The Claude desktop app does not provide one: when `claude` is not found (`Get-Command claude -ErrorAction SilentlyContinue` prints nothing in PowerShell, `command -v claude` prints nothing in a POSIX shell), use the Claude desktop app part below.
+`<name>`, `<command>` and `<args...>` are the values under `registration` in `{program} selftest`, as `setup/register-client` item 1 runs it. Use the `claude` command when it is available. The Claude desktop app does not provide one: when `claude` is not found (`Get-Command claude -ErrorAction SilentlyContinue` prints nothing in PowerShell, `command -v claude` prints nothing in a POSIX shell), use the Claude desktop app part below.
 
 **With the `claude` command.** Observed working in November 2026 **[O]**.
 
@@ -45,13 +45,6 @@
    }
    ```
 
-4. Read the file again and confirm it parses and holds the entry. Keep the backup until `setup/verify` passes.
-5. Confirm that the server entry starts and answers, as `claude mcp get` would:
-
-   ```sh
-   {program} selftest
-   ```
-
-   It starts the `server` entry that `{program} status` reports, the way an MCP client does, runs the MCP handshake and lists the tools, and prints JSON. Expect `state` `pass`, with exit code 0, `registration.name` equal to `<name>`, and a `tools` list that names `spotultra_status`. On `fail`, with exit code 1, report its `stage`, `reason` and `stderr` and follow its `next_step` before going on. It does not read `.claude.json`, so compare the entry you wrote with `registration` as well.
+4. Read the file again and confirm it parses and holds the entry, with `<name>` and `<args...>` exactly as `registration` gives them. Keep the backup until `setup/verify` passes.
 
 The app shows no connection status for the entry, and the running chat does not load it; `setup/verify` checks, in a fresh session, that its tools load.
