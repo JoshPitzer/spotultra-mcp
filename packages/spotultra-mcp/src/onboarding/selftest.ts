@@ -1,11 +1,11 @@
 import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/client/stdio";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { ApplicationConfiguration, CliSettings, ConfigurationOptions, ValueOption } from "../configuration/types.js";
+import type { ApplicationConfiguration } from "../configuration/types.js";
 import { programFor } from "../instructions/pages.js";
 import { selftestConfig } from "./config.js";
-import { serverEntry, type ServerEntry } from "./state.js";
+import { serverEntry, serverRegistration } from "./state.js";
 
 const { stages, states } = selftestConfig;
 
@@ -19,15 +19,8 @@ class StageFailure extends Error {
   }
 }
 
-function forwardedArguments(options: ConfigurationOptions, cli: CliSettings, present: readonly string[]): readonly string[] {
-  return (Object.entries(options) as [ValueOption, unknown][])
-    .filter((entry): entry is [ValueOption, string] => typeof entry[1] === "string" && !present.includes(cli.options[entry[0]]))
-    .flatMap(([option, value]) => [cli.options[option], value]);
-}
-
-export function selftestRegistration(configuration: ApplicationConfiguration, options: ConfigurationOptions): ServerEntry {
-  const entry = serverEntry(configuration);
-  return { ...entry, args: [...entry.args, ...forwardedArguments(options, configuration.settings.cli, entry.args)] };
+function inheritedEnvironment(): Record<string, string> {
+  return Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
 
 function expectedTools(configuration: ApplicationConfiguration): readonly string[] {
@@ -42,11 +35,9 @@ async function stage<T>(name: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function selftest(configuration: ApplicationConfiguration, options: ConfigurationOptions): Promise<SelftestReport> {
-  const registration = selftestRegistration(configuration, options);
-  const transport = new StdioClientTransport({ command: registration.command, args: registration.args, stderr: selftestConfig.stderr as NonNullable<StdioServerParameters["stderr"]> });
-  const stderr: string[] = [];
-  transport.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk.toString()));
+export async function selftest(configuration: ApplicationConfiguration): Promise<SelftestReport> {
+  const registration = serverRegistration(configuration);
+  const transport = new StdioClientTransport({ command: registration.command, args: [...registration.args], env: inheritedEnvironment() });
   const client = new Client(selftestConfig.client);
   const timeout = { timeout: selftestConfig.timeout_ms, maxTotalTimeout: selftestConfig.timeout_ms };
   try {
@@ -61,7 +52,7 @@ export async function selftest(configuration: ApplicationConfiguration, options:
       server: { name: server?.name ?? null, version: server?.version ?? null },
       protocol_version: client.getNegotiatedProtocolVersion() ?? null,
       tools: names,
-      registration,
+      registration: serverEntry(configuration),
       next_step: selftestConfig.next.pass,
     };
   } catch (error) {
@@ -70,8 +61,7 @@ export async function selftest(configuration: ApplicationConfiguration, options:
       state: states.fail,
       stage: error.stage,
       reason: error.message,
-      registration,
-      stderr: stderr.join("").slice(-selftestConfig.stderr_max_chars),
+      registration: serverEntry(configuration),
       next_step: fill(selftestConfig.next.fail, { stage: error.stage, reason: error.message, program: programFor(configuration), command: registration.command }),
     };
   } finally {

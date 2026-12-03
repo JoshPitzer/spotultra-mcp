@@ -6,7 +6,7 @@ import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from
 import { applicationPackage, missing, optionalProfile, readJson, readText, resourcePath, validated, validator, writePrivateJson } from "./files.js";
 import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "../data/setup.js";
-import { lookupKinds, permissionApis } from "./permissions.js";
+import { lookupKinds, permissionApis, type PermissionApi } from "./permissions.js";
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
@@ -47,8 +47,16 @@ export async function loadSetupPermissions(root: string, files: JsonObject): Pro
   return readJson(resourcePath(root, files.setup_permissions));
 }
 
+async function loadSetupApis(root: string, files: JsonObject): Promise<readonly PermissionApi[]> {
+  return permissionApis(await loadSetupPermissions(root, files));
+}
+
+function offeredLookupKinds(apis: readonly PermissionApi[], settings: RuntimeSettings): Readonly<Record<string, readonly string[]>> {
+  return lookupKinds(apis, settings.directory_lookup.permissions);
+}
+
 export async function loadListChoices(root: string, files: JsonObject, settings: RuntimeSettings): Promise<ListChoices> {
-  return { directory_lookup: Object.keys(lookupKinds(permissionApis(await loadSetupPermissions(root, files)), settings.directory_lookup.permissions)) };
+  return { directory_lookup: Object.keys(offeredLookupKinds(await loadSetupApis(root, files), settings)) };
 }
 
 export async function checkClientId(root: string, files: JsonObject, clientId: string): Promise<void> {
@@ -97,8 +105,8 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const shipped = validated<{ upstreams: UpstreamDefinition[] }>(upstreamValidator, await readJson(resourcePath(root, files.catalog)));
   const extra = { upstreams: profile.additional_servers ?? [] };
   validated(upstreamValidator, extra);
-  const apis = permissionApis(await loadSetupPermissions(root, files));
-  const lookupKindsOffered = lookupKinds(apis, settings.directory_lookup.permissions);
+  const apis = await loadSetupApis(root, files);
+  const lookupKindsOffered = offeredLookupKinds(apis, settings);
   const chosenLookup = options.directory_lookup;
   const authentication = {
     ...profile.authentication,

@@ -100,7 +100,7 @@ try {
       process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
       if (reply.state === "incomplete") process.exitCode = 1;
     } else if (arguments_.command === "selftest") {
-      const reply = await selftest(configuration, arguments_.configuration);
+      const reply = await selftest(configuration);
       process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
       if (reply.state !== selftestConfig.states.pass) process.exitCode = 1;
     } else if (arguments_.command === "serve") {

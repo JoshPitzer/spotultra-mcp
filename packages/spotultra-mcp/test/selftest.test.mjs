@@ -16,37 +16,52 @@ const selftest = JSON.parse(await readFile(new URL("../config/onboarding/selftes
 const command = settings.cli.commands.selftest;
 const expected = [settings.tool.name, ...Object.values(settings.tools).map((tool) => tool.name)];
 
-async function isolated(t) {
+async function isolated(t, extra = {}) {
   const home = await mkdtemp(join(tmpdir(), "spotultra-selftest-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const data = join(home, settings.data.directory);
   await mkdir(data);
-  return { home, flags: ["--home", home, "--config", join(home, "profile.json"), "--data-home", data] };
+  const names = settings.environment;
+  const env = cliEnvironment({ extra: { [names.home]: home, [names.profile]: join(home, "profile.json"), [names.data_home]: data, ...extra } });
+  return { home, env };
 }
 
-async function reply(home, flags, env) {
-  const result = await run(process.execPath, [cli, ...command, ...flags], { env, cwd: home }).then((done) => ({ ...done, code: 0 }), (error) => error);
-  return { code: result.code, report: JSON.parse(result.stdout) };
+async function outcome(home, env, values = []) {
+  const result = await run(process.execPath, [cli, ...values], { env, cwd: home }).then((done) => ({ ...done, code: 0 }), (error) => error);
+  return { code: result.code, stderr: result.stderr, report: result.stdout ? JSON.parse(result.stdout) : undefined };
 }
 
-test("selftest starts the registered command, completes the MCP handshake and lists the gateway's tools", async (t) => {
-  const { home, flags } = await isolated(t);
-  const { code, report } = await reply(home, flags, cliEnvironment());
+test("selftest starts exactly the registration status reports, completes the MCP handshake and lists the gateway's tools", async (t) => {
+  const { home, env } = await isolated(t);
+  const { code, report } = await outcome(home, env, command);
   assert.equal(code, 0);
   assert.equal(report.state, selftest.states.pass);
   assert.equal(typeof report.server.name, "string");
   assert.equal(typeof report.server.version, "string");
   assert.equal(typeof report.protocol_version, "string");
   for (const name of expected) assert.ok(report.tools.includes(name), name);
-  assert.deepEqual(report.registration, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli), ...flags] });
+  const status = await outcome(home, env, settings.cli.commands.status);
+  assert.deepEqual(report.registration, status.report.server);
+  assert.deepEqual(report.registration, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli)] });
   assert.equal(report.next_step, selftest.next.pass);
 });
 
+test("selftest reports the same registration as status when an option changes it", async (t) => {
+  const { home, env } = await isolated(t);
+  const corpus = join(home, "corpus");
+  await mkdir(corpus);
+  const option = [settings.cli.options.corpus_root, corpus];
+  const status = await outcome(home, env, [...settings.cli.commands.status, ...option]);
+  const { report } = await outcome(home, env, [...command, ...option]);
+  assert.deepEqual(report.registration, status.report.server);
+  assert.ok(report.registration.args.includes(corpus));
+});
+
 test("selftest fails at the handshake with a clear reason and absolute-launcher next step when the command is not on PATH", async (t) => {
-  const { home, flags } = await isolated(t);
   const empty = await mkdtemp(join(tmpdir(), "spotultra-selftest-path-"));
   t.after(() => rm(empty, { recursive: true, force: true }));
-  const { code, report } = await reply(home, flags, { ...cliEnvironment(), PATH: empty });
+  const { home, env } = await isolated(t, { PATH: empty });
+  const { code, report } = await outcome(home, env, command);
   assert.equal(code, 1);
   assert.equal(report.state, selftest.states.fail);
   assert.equal(report.stage, selftest.stages.handshake);
@@ -57,24 +72,24 @@ test("selftest fails at the handshake with a clear reason and absolute-launcher 
   assert.doesNotMatch(report.next_step, /npx|\{[a-z_]+\}/u);
 });
 
-test("selftest reports the server's stderr when the started command exits before the handshake", { skip: process.platform === "win32" && "uses a POSIX shell script as the node command" }, async (t) => {
-  const { home, flags } = await isolated(t);
+test("selftest passes the server's own stderr through when the started command exits before the handshake", { skip: process.platform === "win32" && "uses a POSIX shell script as the node command" }, async (t) => {
   const bin = await mkdtemp(join(tmpdir(), "spotultra-selftest-bin-"));
   t.after(() => rm(bin, { recursive: true, force: true }));
   const fake = join(bin, settings.onboarding.server.command);
   await writeFile(fake, "#!/bin/sh\necho 'cannot find module cli.mjs' >&2\nexit 1\n");
   await chmod(fake, 0o755);
-  const { code, report } = await reply(home, flags, { ...cliEnvironment(), PATH: [bin, process.env.PATH].join(delimiter) });
+  const { home, env } = await isolated(t, { PATH: [bin, process.env.PATH].join(delimiter) });
+  const { code, stderr, report } = await outcome(home, env, command);
   assert.equal(code, 1);
   assert.equal(report.state, selftest.states.fail);
   assert.equal(report.stage, selftest.stages.handshake);
-  assert.match(report.stderr, /cannot find module cli\.mjs/u);
+  assert.match(stderr, /cannot find module cli\.mjs/u);
 });
 
 test("selftest is listed in help and refuses options that apply only to other commands", async (t) => {
-  const { home, flags } = await isolated(t);
+  const { home, env } = await isolated(t);
   assert.match(settings.help, new RegExp(`^ {2}${command.join(" ")} +Check the MCP client registration end to end`, "mu"));
-  const refused = await run(process.execPath, [cli, ...command, ...flags, settings.cli.options.directory_lookup, "users"], { env: cliEnvironment(), cwd: home }).catch((error) => error);
+  const refused = await outcome(home, env, [...command, settings.cli.options.directory_lookup, "users"]);
   assert.equal(refused.code, 1);
   assert.equal(JSON.parse(refused.stderr.trim().split("\n").at(-1)).error.code, "cli_argument_invalid");
 });

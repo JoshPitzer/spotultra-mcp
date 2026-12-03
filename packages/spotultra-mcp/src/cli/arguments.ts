@@ -2,7 +2,7 @@ import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ListChoices, ListOption, ValueOption } from "../configuration/types.js";
 import { cliConfig } from "./config.js";
-import { followingValues, isListOption, selectedLists } from "./lists.js";
+import { followingChoices, isListOption, selectedLists, type ListValues } from "./lists.js";
 
 export interface Arguments {
   readonly command: CommandName | "serve";
@@ -40,7 +40,7 @@ export function parseArguments(values: readonly string[], cli: CliSettings, choi
   const optionNames = new Map(Object.entries(cli.options).map(([key, name]) => [name, key as ValueOption]));
   const flagNames = new Map(Object.entries(cli.flags).map(([key, name]) => [name, key as FlagOption]));
   const strings: Partial<Record<Exclude<ValueOption, ListOption>, string>> = {};
-  const lists: Partial<Record<ListOption, readonly string[]>> = {};
+  const lists: ListValues = {};
   const flags = new Set<FlagOption>();
   const positional: string[] = [];
   let help = false;
@@ -55,10 +55,11 @@ export function parseArguments(values: readonly string[], cli: CliSettings, choi
     const inline = separator === -1 ? undefined : token.slice(separator + cli.value_separator.length);
     const option = optionNames.get(name);
     if (option !== undefined && isListOption(option, cli)) {
-      const following = followingValues(values, index + 1, cli);
-      const given = inline === undefined ? following : [inline, ...following];
-      if (given.length === 0) invalid(cli.messages.list_value, program, name);
-      lists[option] = [...lists[option] ?? [], ...given];
+      const value = inline ?? values[index + 1];
+      if (inline === undefined) index += 1;
+      if (value === undefined || (inline === undefined && value.startsWith(cli.option_prefix))) invalid(cli.messages.list_value, program, name);
+      const following = followingChoices(values, index + 1, option, choices, cli);
+      lists[option] = [...lists[option] ?? [], value, ...following];
       index += following.length;
       continue;
     }
@@ -79,7 +80,6 @@ export function parseArguments(values: readonly string[], cli: CliSettings, choi
       flags.add(flag);
     }
   }
-  const selected = help ? {} : selectedLists(lists, choices, cli);
   const command = help ? "help" : commandFor(positional, cli, program);
   if (command !== "help" && (flags.has("consent") || strings.resource || lists.directory_lookup) && command !== "login") invalid(cli.messages.login_only, program);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only, program);
@@ -90,6 +90,7 @@ export function parseArguments(values: readonly string[], cli: CliSettings, choi
   if (command !== "help" && strings.section !== undefined && (command !== cli.section_command || named !== undefined)) invalid(cli.messages.section_usage, program);
   if (command !== "help" && strings.file !== undefined && (command !== "app_check" || strings.client_id !== undefined)) invalid(cli.messages.file_usage, program);
   const { resource, cli_executable, section: sectionOption, file, ...configuration } = strings;
+  const selected = command === "help" ? {} : selectedLists(lists, choices, cli);
   const section = sectionOption ?? named;
   return {
     command,
