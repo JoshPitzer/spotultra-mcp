@@ -1,0 +1,22 @@
+{
+  "default_style": "posix",
+  "platforms": {
+    "win32": "windows"
+  },
+  "styles": {
+    "posix": {
+      "plain": { "source": "^[A-Za-z0-9_@%+=:,./-]+$", "flags": "u" },
+      "open": "'",
+      "close": "'",
+      "escapes": [
+        { "find": "'", "replace": "'\\''" }
+      ]
+    },
+    "windows": {
+      "plain": { "source": "^[A-Za-z0-9_@+=:,./\\\\-]+$", "flags": "u" },
+      "open": "\"",
+      "close": "\"",
+      "escapes": []
+    }
+  }
+}
