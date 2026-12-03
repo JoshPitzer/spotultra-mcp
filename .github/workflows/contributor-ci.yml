@@ -24,20 +24,20 @@ jobs:
       run:
         working-directory: mcp
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: mcp
           persist-credentials: false
       - name: Require the reviewed corpus commit
         shell: bash
         run: '[[ "$CORPUS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "Set SPOTULTRA_CI_CORPUS_REF to a reviewed full corpus commit SHA."; exit 1; }'
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: JoshPitzer/spotultra-corpus
           ref: ${{ env.CORPUS_REF }}
           path: corpus
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
           package-manager-cache: false
