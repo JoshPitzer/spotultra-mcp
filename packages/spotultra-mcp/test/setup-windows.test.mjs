@@ -12,6 +12,7 @@ const rules = [
   ["setup/rules", /required setup step, not a cosmetic one/u],
   ["setup/windows", /outside every OneDrive or other sync folder/u],
   ["setup/windows", /`az` is `az\.cmd`/u],
+  ["setup/windows", /Keep `%NAME%`-shaped text out of `az` arguments/u],
   ["setup/windows", /`verify-auth\.mjs`/u],
   ["setup/windows", /`\.ps1` shim turns an unquoted comma list/u],
   ["setup/windows", /`Set-Content -Encoding utf8 <path>`/u],
@@ -31,6 +32,7 @@ const rules = [
   ["setup/sign-in", /verify-auth\.mjs"`[^\n]*stop before sign-in/u],
   ["setup/register-client/claude-code", /`%USERPROFILE%\\\.claude\.json` on Windows/u],
   ["setup/register-client/claude-code", /copy the file to a backup/u],
+  ["setup/register-client/claude-code", /If it does not exist, ask the user before creating it/u],
   ["setup/register-client", / selftest` with the same state and profile options[^\n]*Expect `state` `pass`[^\n]*Its `registration` is the entry to register/u],
   ["setup/register-client/claude-code", /values under `registration` in `[^`]+ selftest`/u],
   ["setup/register-client/other-clients", /values under `registration` in `[^`]+ selftest`/u],
@@ -47,9 +49,9 @@ test("every Azure CLI command passes through az.cmd and no section names a packa
   const whole = await everySection(cli);
   const queries = [...whole.matchAll(/--query (?:"([^"]*)"|'([^']*)'|(\S+))/gu)].map((match) => match[1] ?? match[2] ?? match[3]);
   assert.ok(queries.length > 0);
-  for (const query of queries) assert.ok(!/[()|&<>^%]/u.test(query) || /\s/u.test(query), query);
+  for (const query of queries) assert.ok(!/[()|&<>^]/u.test(query) || /\s/u.test(query), query);
   const commands = whole.split("\n").filter((line) => /^\s*(?:test .*&& )?az /u.test(line));
   assert.ok(commands.length > 0);
-  for (const command of commands) assert.doesNotMatch(command, /'"/u, command);
+  for (const command of commands) assert.doesNotMatch(command, /'"|%[^%\s]+%/u, command);
   assert.doesNotMatch(whole, /\bnpx\b/u);
 });
