@@ -17,6 +17,18 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - Setup guidance follows the public install order: data folder, sign-in, adding the MCP to the client, the optional CLI, then a new `setup/verify` section last. The setup chat no longer calls `spotultra_status` or starts verification sessions before then.
 - Setup guidance uses the new commands instead of hand edits: `tenant set` replaces writing `profile.json`, `app requirements` supplies the expected app settings and permission names, and the CLI's `catalog init --data-root` replaces writing its `settings.yaml`. In Claude Code with sandboxing on, the CLI step grants write access to the CLI's settings folder as well as the data folder. The app's name, sign-in audience and redirect in the setup pages come from the packaged app settings, and the directory-lookup page uses `app consent` instead of Azure CLI reads of the app's consent grants. For an existing app, setup now signs in first and asks about the optional Groups and Applications lookups only when `app consent` shows them not granted, so missing administrator consent for a lookup shows after the first sign-in.
 - Verification runs the CLI's `doctor --json` and the required read-only `connections --tenant --json` check. It replaces the helper that imported CLI internals and treated a synthetic run's `run_unknown` reply as a pass; this needs a CLI release that has `doctor` and `catalog init --data-root`.
+- OneLake requests find each item's endpoint through Microsoft's endpoint lookup. SpotUltra connects only if the returned endpoint is inside the permitted origin, path and token audience. Microsoft endpoints can also be admitted by configured origin patterns, such as OneLake's regional hosts.
+- Server search lists every server by default. When a search finds nothing, the reply says how to search again.
+- The instructions add a OneLake page and route questions to Microsoft Learn more clearly. `spotultra_instructions` accepts a registered CLI's topic.
+- The README is rewritten around what SpotUltra MCP adds and how to get started. The docs now match the code and the public release.
+- Dependencies updated: `@azure/msal-node` 7.2.3, `@azure/msal-node-extensions` 5.6.3, `undici` 8.14.0, `stream-json` 3.9.0 and `@types/node` 26.6.11. The lockfile's `cross-spawn` is now 7.1.2, for GHSA-ghv9-86vm-4v8m. The GitHub Actions are on their current major versions.
+
+### Fixed
+
+- Windows: large values use the upload spool again. Node reports every writable Windows folder as mode 0666, so the Unix permission check always failed and spooling turned itself off, which kept large values in memory. On Windows the mode check is now skipped. The real-folder, no-link and identity-marker checks still apply.
+- Windows: the direct-endpoint key file can be read only by the current user.
+- Windows path handling: file URLs and `--import` preloads are converted with `fileURLToPath` and `pathToFileURL`, boundary-check paths are reported with forward slashes, and text files are checked out with LF line endings.
+- Tests: temp folders are removed only after the runtime that holds the write journal closes. Before, an EBUSY on Windows kept the streaming-upload test running until the 30-minute job limit. The upload memory sampler now stops when its test does. The journal stress test is sized to the busy timeout. The Windows ACL test resolves SDDL account aliases. The two corpus-wide sweeps get a time budget sized to the corpus.
 
 ## 0.1.3 — 2026-12-01
 
