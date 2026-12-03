@@ -25,6 +25,7 @@ mock.module("@spotultra/authentication", {
       optional: async () => ({}),
     }),
     createApplicationAuthentication: () => ({ context: () => undefined, acquire: async () => { throw new Error("no application identity"); } }),
+    dependencyHealth: async () => ({ state: "loaded" }),
   },
 });
 
