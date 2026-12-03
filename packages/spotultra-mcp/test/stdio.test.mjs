@@ -11,12 +11,15 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
 import { everySection, sections } from "./setup-guidance.mjs";
 import { launcherFor } from "../dist/instructions/launcher.js";
+import { defaultStateHome } from "../dist/configuration/load.js";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const catalog = JSON.parse(await readFile(new URL("../data/microsoft-upstreams.json", import.meta.url), "utf8"));
-const help = settings.help.replaceAll("{corpus_repository}", settings.corpus.repository);
+const help = settings.help.replaceAll("{corpus_repository}", settings.corpus.repository)
+  .replaceAll("{program}", launcherFor(settings, await realpath(cli)))
+  .replaceAll("{state_home_default}", defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable);
 
 async function isolated(t) {
   const home = await mkdtemp(join(tmpdir(), "spotultra-stdio-regression-"));
@@ -73,7 +76,7 @@ test("onboarding prints the list of sections and the first sections only, withou
   assert.ok(!result.stdout.includes("{program}"));
   assert.ok(!result.stdout.includes("microsoft/fabric-core"));
   assert.ok(result.stdout.length * 4 < (await everySection(cli)).length);
-  assert.match(settings.help, /npx spotultra-mcp onboarding/u);
+  assert.match(settings.help, /run \{program\} onboarding/u);
   assert.match(settings.help, /^ {2}--section <name> {11}onboarding only: print this one section/mu);
   assert.deepEqual(await readdir(home), []);
 });
@@ -107,10 +110,10 @@ test("onboarding --section prints that section only, and an unknown section name
   assert.deepEqual(await readdir(home), []);
 });
 
-test("runtime messages name the installed launcher, and only the help for a source checkout names npx", async (t) => {
+test("runtime messages name the installed launcher and never npx", async (t) => {
   const strings = (value, path) => typeof value === "string" ? [[path, value]]
     : value !== null && typeof value === "object" ? Object.entries(value).flatMap(([key, entry]) => strings(entry, [...path, key])) : [];
-  assert.deepEqual(strings(settings, []).filter(([, text]) => text.includes("npx spotultra-mcp")).map(([path]) => path.join(".")), ["help"]);
+  assert.deepEqual(strings(settings, []).filter(([, text]) => text.includes("npx spotultra-mcp")).map(([path]) => path.join(".")), []);
   const { home, env, flags } = await isolated(t);
   const program = launcherFor(settings, await realpath(cli));
   const refused = async (...values) => (await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).catch((error) => error)).stderr;

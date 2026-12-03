@@ -37,11 +37,11 @@
     "root": {
       "not_configured": {
         "code": "file_reference_invalid",
-        "message": "No folder for files to send is configured for this process, so a request body cannot be filled from a file. Setup creates and configures that folder inside spotultra-data: run npx spotultra-mcp setup with the data location; spotultra_status then shows the folder under files_to_send."
+        "message": "No folder for files to send is configured for this process, so a request body cannot be filled from a file. Setup creates and configures that folder inside spotultra-data: run <program> setup --data-home <path>, where <program> is the program field spotultra_status reports; spotultra_status then shows the folder under files_to_send."
       },
       "not_found": {
         "code": "file_reference_invalid",
-        "message": "The folder for files to send does not exist. A request body is filled from a file only out of that one folder inside spotultra-data, which setup creates: run npx spotultra-mcp setup again with the same data location; spotultra_status then shows the folder under files_to_send."
+        "message": "The folder for files to send does not exist. A request body is filled from a file only out of that one folder inside spotultra-data, which setup creates: run <program> setup --data-home <path> again with the same data location, where <program> is the program field spotultra_status reports; spotultra_status then shows the folder under files_to_send."
       },
       "access_denied": {
         "code": "file_reference_invalid",

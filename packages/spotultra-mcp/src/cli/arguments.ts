@@ -1,6 +1,7 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ListChoices, ListOption, ValueOption } from "../configuration/types.js";
+import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ListChoices, ListOption, RuntimeSettings, ValueOption } from "../configuration/types.js";
+import { relocationChoice, type RelocationChoice } from "../data/relocation.js";
 import { cliConfig } from "./config.js";
 import { followingChoices, isListOption, selectedLists, type ListValues } from "./lists.js";
 
@@ -11,6 +12,8 @@ export interface Arguments {
   readonly section?: string;
   readonly consent: boolean;
   readonly update_corpus: boolean;
+  readonly allow_sync_folder: boolean;
+  readonly relocation: RelocationChoice;
   readonly cli_executable?: string;
   readonly file?: string;
 }
@@ -83,7 +86,9 @@ export function parseArguments(values: readonly string[], cli: CliSettings, choi
   const command = help ? "help" : commandFor(positional, cli, program);
   if (command !== "help" && (flags.has("consent") || strings.resource || lists.directory_lookup) && command !== "login") invalid(cli.messages.login_only, program);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only, program);
-  if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only, program);
+  const setupFlags = flags.has("update_corpus") || flags.has("allow_sync_folder") || flags.has("move_data") || flags.has("leave_old_data");
+  if (command !== "help" && (setupFlags || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only, program);
+  if (command !== "help" && flags.has("move_data") && flags.has("leave_old_data")) invalid(cli.messages.relocation_usage, program);
   if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage, program);
   if (command === "tenant_set" && (strings.tenant_id === undefined || strings.client_id !== undefined || strings.auth_mode !== undefined)) invalid(cli.messages.tenant_set_usage, program);
   const named = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
@@ -98,6 +103,8 @@ export function parseArguments(values: readonly string[], cli: CliSettings, choi
     ...(file === undefined ? {} : { file }),
     consent: flags.has("consent"),
     update_corpus: flags.has("update_corpus"),
+    allow_sync_folder: flags.has("allow_sync_folder"),
+    relocation: relocationChoice(flags.has("move_data"), flags.has("leave_old_data")),
     ...(resource ? { resource } : {}),
     ...(cli_executable === undefined ? {} : { cli_executable }),
     configuration: { ...configuration, ...selected },

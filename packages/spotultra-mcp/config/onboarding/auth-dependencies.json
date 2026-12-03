@@ -1,0 +1,9 @@
+{
+  "messages": {
+    "loaded": "The sign-in libraries and their native modules load on this machine, and the protected token store ({protection}) is usable. An npm notice that install scripts are not covered by allowScripts is informational for this installation.",
+    "failed": "The sign-in libraries or their native modules did not load, so auth login cannot work: {reason}. Reinstall with the install scripts allowed: npm install -g {name}@{version} --ignore-scripts=false --allow-scripts={allowed}",
+    "unsupported": "This platform has no OS-protected token store that Spotultra MCP supports, so sign-in is not available and the sign-in libraries were not checked."
+  },
+  "allow_scripts": ["@azure/msal-node-extensions", "keytar"],
+  "list_separator": ","
+}

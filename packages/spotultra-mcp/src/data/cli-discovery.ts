@@ -157,3 +157,8 @@ export function cliGuidance(cli: RegisteredCli) {
     text: fill(config.details, { invocation: JSON.stringify({ executable: cli.launcher, args: [config.capabilities_command] }) }),
   };
 }
+
+export async function registeredLauncher(configuration: ApplicationConfiguration): Promise<string | undefined> {
+  const registration = await cliRegistration(configuration);
+  return registration.state === "registered" ? registration.cli.launcher : undefined;
+}

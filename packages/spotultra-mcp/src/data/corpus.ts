@@ -327,7 +327,7 @@ async function update(input: CorpusSetupInput, target: string, base: Values): Pr
 }
 
 function failure(settings: CorpusSettings, error: unknown, base: Values, target: string): JsonObject {
-  if (error instanceof GitUnavailable) return { state: states.failed, path: target, error: { code: codeOf("git_unavailable"), message: message(settings, "git_unavailable", { ...base, reason: error.message }) } };
+  if (error instanceof GitUnavailable) return { state: states.failed, path: target, error: { code: codeOf("git_unavailable"), message: message(settings, "git_unavailable", { ...base, reason: error.message, git_install: settings.git_install[process.platform] ?? settings.git_install.default }) } };
   if (error instanceof CorpusRefusal) return { state: states.failed, path: target, error: { code: error.code, message: error.message, ...error.details } };
   if (error instanceof GitFailure) return { state: states.failed, path: target, error: { code: codeOf("git_failed"), message: message(settings, "git_failed", { ...base, output: lastLine(error.output) }), git_output: error.output } };
   const local = filesystemFailure(settings, error, corpusCodes.stages.maintenance, { target_path: target });

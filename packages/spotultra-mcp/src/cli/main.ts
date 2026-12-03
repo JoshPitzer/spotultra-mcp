@@ -5,17 +5,16 @@ import { parseArguments } from "./arguments.js";
 import { cliConfig } from "./config.js";
 import { fill } from "../configuration/text.js";
 import { corpusInspector, createApplication, createLocalAuthentication } from "../composition/application.js";
-import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
+import { checkCorpus, updateCorpus } from "../data/corpus.js";
 import { loadSetupGuidance } from "../instructions/setup.js";
 import { launcherFor } from "../instructions/launcher.js";
 import { programFor } from "../instructions/pages.js";
-import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
-import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
+import { setupCommand } from "./setup-command.js";
+import { dataLocationState, dataLocationWarning } from "../data/status.js";
 import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";
 import { cliCatalogStatus } from "../data/cli-install.js";
 import { recordTenant, setTenant } from "../data/tenant.js";
-import { privateJsonEncoding } from "../configuration/files.js";
-import { checkClientId, loadConfiguration, loadListChoices, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { checkClientId, defaultStateHome, loadConfiguration, loadListChoices, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile } from "../configuration/load.js";
 import { appRequirements } from "../configuration/permissions.js";
 import { statusReport } from "../onboarding/state.js";
 import { appConsent } from "../onboarding/consent.js";
@@ -36,7 +35,7 @@ try {
   const program = launcherFor(settings, fileURLToPath(import.meta.url));
   const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, await loadListChoices(root, files, settings), program);
   loginCommand = arguments_.command === "login";
-  if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
+  if (arguments_.command === "help") process.stdout.write(fill(settings.help, { program, corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default, state_home_default: defaultStateHome(settings) ?? settings.cli.messages.state_home_unavailable }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
   else if (arguments_.command === "app_requirements") process.stdout.write(`${JSON.stringify(appRequirements(await loadSetupPermissions(root, files), await loadPublishedPermissions(root, files)), null, indent)}${lineEnd}`);
   else if (arguments_.command === "app_check" && arguments_.configuration.client_id !== undefined) {
@@ -50,32 +49,9 @@ try {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}${lineEnd}`);
     if (arguments_.command === "setup") {
-      const source = dataSourceLabel(configuration);
-      if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages, program);
-      privateJsonEncoding();
-      const reply = await setupDataDirectory({
-        root: configuration.data_home,
-        source,
-        settings: settings.data,
-        messages: settings.data_messages,
-        servers: Object.keys(settings.authored_servers),
-      });
-      await saveDataLocation(configuration, reply.data_root);
-      await recordTenant(configuration, reply.data_root, configuration.profile.authentication?.tenant_id);
-      const corpus = await setupCorpus({
-        data_root: reply.data_root,
-        directory: settings.data.corpus_directory,
-        ...(configuration.corpus_repository === undefined ? {} : { repository: configuration.corpus_repository }),
-        repository_explicit: configuration.corpus_repository_explicit,
-        ...(configuration.corpus_ref === undefined ? {} : { ref: configuration.corpus_ref }),
-        update: arguments_.update_corpus,
-        program: programFor(configuration),
-        settings: settings.corpus,
-        inspector: corpusInspector,
-      }).catch((error: unknown): JsonObject => ({ state: corpusStates.failed, ...errorResult(error) }));
-      const corpusReady = corpus.error === undefined && [corpusStates.installed, corpusStates.updated, corpusStates.current, corpusStates.left_alone].includes(String(corpus.state));
-      process.stdout.write(`${JSON.stringify({ ...reply, setup_complete: corpusReady, setup_state: corpusReady ? dataConfig.corpus.setup_states.complete : dataConfig.corpus.setup_states.partial, source, recorded_in: configuration.data_location_path, corpus }, null, indent)}${lineEnd}`);
-      if (!corpusReady) process.exitCode = 1;
+      const outcome = await setupCommand(configuration, arguments_, program);
+      process.stdout.write(`${JSON.stringify(outcome.reply, null, indent)}${lineEnd}`);
+      if (!outcome.complete) process.exitCode = 1;
     } else if (arguments_.command === "corpus_check" || arguments_.command === "corpus_update") {
       const maintain = arguments_.command === "corpus_check" ? checkCorpus : updateCorpus;
       const reply = await maintain({ configuration, program: programFor(configuration), inspector: corpusInspector });

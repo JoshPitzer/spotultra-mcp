@@ -7,7 +7,7 @@ export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" 
 export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable" | "section" | "file";
 export type ListOption = Extract<ValueOption, "directory_lookup">;
 export type ListChoices = Readonly<Record<ListOption, readonly string[]>>;
-export type FlagOption = "consent" | "stdio" | "update_corpus";
+export type FlagOption = "consent" | "stdio" | "update_corpus" | "allow_sync_folder" | "move_data" | "leave_old_data";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
 export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
 export type DataSource = "option" | "environment" | "record";
@@ -41,7 +41,7 @@ export interface CliSettings {
   readonly value_separator: string;
   readonly home_shorthand: string;
   readonly token_separator: string;
-  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "list_value" | "list_invalid" | "list_empty" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "section_usage" | "file_usage" | "waiting", string>>;
+  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "list_value" | "list_invalid" | "list_empty" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "section_usage" | "file_usage" | "relocation_usage" | "state_home_unavailable" | "waiting", string>>;
 }
 
 export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
@@ -54,6 +54,7 @@ export type CorpusWayForward = "forward_update" | "forward_checked" | "forward_u
 export interface CorpusSettings {
   readonly repository: string | null;
   readonly git_command: string;
+  readonly git_install: Readonly<Record<string, string>> & { readonly default: string };
   readonly timeout_ms: number;
   readonly max_buffer_bytes: number;
   readonly ref_config_key: string;

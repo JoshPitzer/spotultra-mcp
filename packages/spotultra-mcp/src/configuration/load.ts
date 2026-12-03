@@ -33,6 +33,17 @@ function expandHome(value: string, shorthand: string): string {
   return value;
 }
 
+export async function recordedDataRoot(configuration: ApplicationConfiguration): Promise<string | undefined> {
+  return (await recordedDataHome(configuration.data_location_path, configuration.settings.profile_max_bytes)).root;
+}
+
+export function defaultStateHome(settings: RuntimeSettings): string | undefined {
+  const platform = settings.storage.platforms[process.platform];
+  if (!platform) return undefined;
+  const base = platform.base === "home" ? homedir() : process.env[platform.environment ?? ""];
+  return base ? resolve(base, ...platform.segments) : undefined;
+}
+
 export async function loadRuntimeSettings(entry: string): Promise<{ readonly root: string; readonly files: JsonObject; readonly identity: ApplicationConfiguration["identity"]; readonly settings: RuntimeSettings }> {
   const { root, manifest } = await applicationPackage(entry);
   const files = manifest.spotultra;
@@ -88,15 +99,14 @@ export async function loadInstructionSet(root: string, files: JsonObject, index_
 export async function loadConfiguration(entry: string, options: ConfigurationOptions = {}): Promise<ApplicationConfiguration> {
   const { root, files, identity, settings } = await loadRuntimeSettings(entry);
   const environment = settings.environment;
-  const platform = settings.storage.platforms[process.platform];
   const homeOverride = options.home ?? process.env[environment.home];
   let home: string;
   if (homeOverride) home = resolve(homeOverride);
   else {
-    if (!platform) throw refusal(errors.platform_unsupported);
-    const base = platform.base === "home" ? homedir() : process.env[platform.environment ?? ""];
-    if (!base) throw refusal(errors.storage_unavailable);
-    home = resolve(base, ...platform.segments);
+    if (!settings.storage.platforms[process.platform]) throw refusal(errors.platform_unsupported);
+    const platformHome = defaultStateHome(settings);
+    if (platformHome === undefined) throw refusal(errors.storage_unavailable);
+    home = platformHome;
   }
   const profileOverride = options.profile ?? (process.env[environment.profile] || undefined);
   const profilePath = resolve(profileOverride ?? resolve(home, settings.storage.profile_file));

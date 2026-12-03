@@ -1,0 +1,157 @@
+{
+  "providers": [
+    {
+      "name": "OneDrive",
+      "environment": {
+        "win32": [
+          "OneDrive",
+          "OneDriveConsumer",
+          "OneDriveCommercial"
+        ]
+      },
+      "registry": {
+        "win32": [
+          {
+            "key": "HKCU\\Software\\Microsoft\\OneDrive\\Accounts",
+            "value": "UserFolder",
+            "pattern": {
+              "source": "^\\s+UserFolder\\s+REG_(?:EXPAND_)?SZ\\s+(.+?)\\s*$",
+              "flags": "gmu"
+            }
+          }
+        ]
+      },
+      "home": {
+        "win32": [
+          "OneDrive",
+          "OneDrive - *"
+        ],
+        "darwin": [
+          "Library/CloudStorage/OneDrive-*",
+          "OneDrive",
+          "OneDrive - *"
+        ]
+      }
+    },
+    {
+      "name": "Dropbox",
+      "files": {
+        "win32": [
+          {
+            "base": "environment",
+            "environment": "LOCALAPPDATA",
+            "segments": [
+              "Dropbox",
+              "info.json"
+            ]
+          },
+          {
+            "base": "environment",
+            "environment": "APPDATA",
+            "segments": [
+              "Dropbox",
+              "info.json"
+            ]
+          }
+        ],
+        "darwin": [
+          {
+            "base": "home",
+            "segments": [
+              ".dropbox",
+              "info.json"
+            ]
+          }
+        ]
+      },
+      "file_field": "path",
+      "home": {
+        "win32": [
+          "Dropbox",
+          "Dropbox (*)"
+        ],
+        "darwin": [
+          "Library/CloudStorage/Dropbox",
+          "Library/CloudStorage/Dropbox-*",
+          "Dropbox",
+          "Dropbox (*)"
+        ]
+      }
+    },
+    {
+      "name": "Google Drive",
+      "home": {
+        "win32": [
+          "Google Drive"
+        ],
+        "darwin": [
+          "Library/CloudStorage/GoogleDrive-*",
+          "Google Drive"
+        ]
+      },
+      "volume": {
+        "win32": [
+          "My Drive",
+          "Shared drives"
+        ]
+      }
+    },
+    {
+      "name": "iCloud Drive",
+      "home": {
+        "win32": [
+          "iCloudDrive"
+        ],
+        "darwin": [
+          "Library/Mobile Documents"
+        ]
+      }
+    },
+    {
+      "name": "Box",
+      "home": {
+        "win32": [
+          "Box"
+        ],
+        "darwin": [
+          "Library/CloudStorage/Box-*"
+        ]
+      }
+    }
+  ],
+  "registry_command": {
+    "command": "reg",
+    "arguments": [
+      "query",
+      "{key}",
+      "/s",
+      "/v",
+      "{value}"
+    ],
+    "timeout_ms": 5000,
+    "max_buffer_bytes": 1048576
+  },
+  "file_max_bytes": 65536,
+  "text_encoding": "utf8",
+  "pattern_separator": "/",
+  "wildcard": "*",
+  "path_styles": {
+    "win32": "win32"
+  },
+  "default_path_style": "posix",
+  "case_insensitive": [
+    "win32",
+    "darwin"
+  ],
+  "suggested_folder": "SpotUltra",
+  "code": "data_root_in_sync_folder",
+  "policy": "refuse",
+  "messages": {
+    "warning": "spotultra-data at {data_root} is inside the {provider} folder {sync_root}, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data, so a local folder is recommended. {suggestion}",
+    "refused": "Setup did not create spotultra-data in {data_root}: it is inside the {provider} folder {sync_root}, which copies every file to the cloud and to the user's other devices. The operations corpus is a git checkout of thousands of files and downloaded answers can hold tenant data. Choose a local folder: {suggestion} To use this folder anyway, add {allow_flag}.",
+    "move_suggestion": "To move it, run {program} setup --data-home {suggested_argument} {move_flag}.",
+    "move_without_suggestion": "To move it, run {program} setup --data-home <local folder> {move_flag} with a folder outside any synced folder.",
+    "setup_suggestion": "for example run {program} setup --data-home {suggested_argument}.",
+    "setup_without_suggestion": "run {program} setup --data-home <local folder> with a folder outside any synced folder."
+  }
+}

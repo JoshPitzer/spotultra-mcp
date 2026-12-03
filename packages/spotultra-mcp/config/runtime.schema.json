@@ -1897,7 +1897,10 @@
           "required": [
             "consent",
             "stdio",
-            "update_corpus"
+            "update_corpus",
+            "allow_sync_folder",
+            "move_data",
+            "leave_old_data"
           ],
           "properties": {
             "consent": {
@@ -1911,7 +1914,10 @@
             "update_corpus": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "allow_sync_folder": { "type": "string", "minLength": 1 },
+            "move_data": { "type": "string", "minLength": 1 },
+            "leave_old_data": { "type": "string", "minLength": 1 }
           }
         },
         "option_prefix": {
@@ -1950,7 +1956,9 @@
             "setup_only",
             "tenant_set_usage",
             "section_usage",
-            "file_usage"
+            "file_usage",
+            "relocation_usage",
+            "state_home_unavailable"
           ],
           "properties": {
             "unknown_command": {
@@ -1988,6 +1996,8 @@
             "tenant_set_usage": { "type": "string", "minLength": 1 },
             "section_usage": { "type": "string", "minLength": 1 },
             "file_usage": { "type": "string", "minLength": 1 },
+            "relocation_usage": { "type": "string", "minLength": 1 },
+            "state_home_unavailable": { "type": "string", "minLength": 1 },
             "serve_only": {
               "type": "string",
               "minLength": 1
@@ -2298,6 +2308,7 @@
       "required": [
         "repository",
         "git_command",
+        "git_install",
         "timeout_ms",
         "max_buffer_bytes",
         "ref_config_key",
@@ -2324,6 +2335,11 @@
         "git_command": {
           "type": "string",
           "minLength": 1
+        },
+        "git_install": {
+          "type": "object",
+          "required": ["default"],
+          "additionalProperties": { "type": "string", "minLength": 1 }
         },
         "timeout_ms": {
           "type": "integer",

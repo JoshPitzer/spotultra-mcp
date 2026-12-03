@@ -1,0 +1,5 @@
+{
+  "probe_prefix": "spotultra-auth-probe-",
+  "probe_file": "probe.protected",
+  "unverified": "the protected token store could not write and read back a test entry"
+}

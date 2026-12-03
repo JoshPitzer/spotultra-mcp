@@ -4,6 +4,8 @@ import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration, OnboardingStep } from "../configuration/types.js";
 import { dataLocationState, dataStatus, type DataLocationState } from "../data/status.js";
 import { corpusStatus, type CorpusInspector } from "../data/corpus.js";
+import { findSyncFolder, syncFolderWarning } from "../data/sync-notice.js";
+import { authDependencies } from "./auth-dependencies.js";
 import { programFor } from "../instructions/pages.js";
 import { dataConfig } from "../data/config.js";
 import { onboardingConfig } from "./config.js";
@@ -111,6 +113,7 @@ interface Install {
   readonly state_home: string;
   readonly profile: string;
   readonly corpus_root: string | null;
+  readonly auth_dependencies: JsonObject;
 }
 
 interface SignIn {
@@ -130,6 +133,14 @@ interface StatusReport {
   readonly authentication: JsonObject;
 }
 
+async function dataReport(configuration: ApplicationConfiguration, location: DataLocationState): Promise<JsonObject> {
+  const data = dataStatus(configuration, location);
+  if (location.data_root === undefined) return data;
+  const notice = { data_root: location.data_root, program: programFor(configuration), flags: configuration.settings.cli.flags };
+  const finding = await findSyncFolder(notice);
+  return finding === undefined ? data : { ...data, warnings: [syncFolderWarning(finding, notice)] };
+}
+
 export async function statusReport(configuration: ApplicationConfiguration, authentication: Authentication, inspector: CorpusInspector): Promise<JsonObject> {
   const location = await dataLocationState(configuration);
   const signIn = await authentication.status();
@@ -143,6 +154,7 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
       state_home: configuration.home,
       profile: configuration.profile_path,
       corpus_root: configuration.corpus_root ?? null,
+      auth_dependencies: await authDependencies(configuration),
     } satisfies Install,
     server: serverEntry(configuration),
     sign_in: {
@@ -150,7 +162,7 @@ export async function statusReport(configuration: ApplicationConfiguration, auth
       ...(chosen.tenant_id === undefined ? {} : { tenant_id: chosen.tenant_id }),
       ...(chosen.client_id === undefined ? {} : { client_id: chosen.client_id }),
     } satisfies SignIn,
-    data: dataStatus(configuration, location),
+    data: await dataReport(configuration, location),
     corpus: await corpusStatus(configuration, inspector, programFor(configuration)),
     directory_lookup: directoryLookup(configuration, signIn),
     authentication: signIn,
@@ -197,6 +209,7 @@ interface OperationalStatus {
   readonly client_id?: string;
   readonly sign_in_option?: string;
   readonly data_state: string;
+  readonly warnings?: JsonValue[];
   readonly downloads: string | null;
   readonly files_to_send: string | null;
   readonly corpus_root: string | null;
@@ -210,7 +223,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
   const onboarding = report.onboarding as unknown as { readonly pending: readonly OnboardingStep[] };
   const signIn = report.authentication as unknown as { readonly account?: { readonly username?: string } };
   const chosen = report.sign_in as unknown as { readonly mode: string; readonly tenant_id?: string; readonly client_id?: string };
-  const data = report.data as unknown as { readonly state: string; readonly downloads?: string; readonly files?: string };
+  const data = report.data as unknown as { readonly state: string; readonly downloads?: string; readonly files?: string; readonly warnings?: readonly JsonValue[] };
   const program = programFor(configuration);
   const todo: JsonObject[] = onboarding.pending.map((step) => ({ pending: step, need: settings.pending[step], action: fill(settings.actions[step], { program }) } satisfies ToDo));
   if (restartRequired) todo.push({ pending: settings.restart_step, action: settings.restart } satisfies ToDo);
@@ -225,6 +238,7 @@ export function operationalStatus(configuration: ApplicationConfiguration, repor
     ...(chosen.client_id === undefined ? {} : { client_id: chosen.client_id }),
     ...(onboarding.pending.includes(steps.sign_in as OnboardingStep) ? {} : { sign_in_option: chosen.mode }),
     data_state: data.state,
+    ...(data.warnings === undefined ? {} : { warnings: [...data.warnings] }),
     downloads: data.downloads ?? null,
     files_to_send: data.files ?? null,
     corpus_root: (report.install as unknown as { readonly corpus_root: string | null }).corpus_root,

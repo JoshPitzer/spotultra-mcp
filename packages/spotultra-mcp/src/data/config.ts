@@ -5,8 +5,10 @@ import git from "../../config/data/git.json" with { type: "json" };
 import processSettings from "../../config/data/process.json" with { type: "json" };
 import setup from "../../config/data/setup.json" with { type: "json" };
 import spool from "../../config/data/spool.json" with { type: "json" };
+import relocation from "../../config/data/relocation.json" with { type: "json" };
 import status from "../../config/data/status.json" with { type: "json" };
+import syncFolders from "../../config/data/sync-folders.json" with { type: "json" };
 import tenant from "../../config/data/tenant.json" with { type: "json" };
 import userAccess from "../../config/data/user-access.json" with { type: "json" };
 
-export const dataConfig = { corpus, diagnostics, errors, git, process: processSettings, setup, spool, status, tenant, user_access: userAccess };
+export const dataConfig = { corpus, diagnostics, errors, git, process: processSettings, relocation, setup, spool, status, sync_folders: syncFolders, tenant, user_access: userAccess };

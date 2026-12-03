@@ -1,0 +1,53 @@
+{
+  "reproducible": [
+    "corpus_directory",
+    "spool_directory",
+    "tenant_file"
+  ],
+  "cross_device_errors": [
+    "EXDEV"
+  ],
+  "remove": {
+    "max_retries": 3,
+    "retry_delay": 200
+  },
+  "list_separator": ", ",
+  "step_separator": " ",
+  "refusals": {
+    "not_recorded": {
+      "code": "data_move_not_recorded",
+      "message": "No spotultra-data location is recorded in {record}, so there is nothing to move. Run {program} setup --data-home {target_argument} without {move_flag}."
+    },
+    "source_missing": {
+      "code": "data_move_source_missing",
+      "message": "The recorded spotultra-data folder {from} does not exist, so there is nothing to move. Run {program} setup --data-home {target_argument} without {move_flag} to create a new one."
+    },
+    "nested": {
+      "code": "data_move_nested",
+      "message": "spotultra-data cannot be moved from {from} to {to}, because one is inside the other. Choose a folder outside {from}."
+    },
+    "target_not_empty": {
+      "code": "data_move_target_not_empty",
+      "message": "The recorded spotultra-data in {from} was not moved, because {to} already holds {entries}. Choose a new or empty folder, or run {program} setup --data-home {target_argument} {leave_flag} to use {to} and leave {from} as it is."
+    },
+    "incomplete": {
+      "code": "data_move_incomplete",
+      "message": "Copying {from} to {to} did not reproduce every file, so nothing was moved: {from} is unchanged and the partial copy was removed. Free space on the target drive and try again."
+    },
+    "failed": {
+      "code": "data_move_failed",
+      "message": "spotultra-data could not be moved from {from} to {to}: {reason}. Close programs that use files in {from}, such as the MCP client, and try again."
+    },
+    "choice_required": {
+      "code": "data_move_choice_required",
+      "message": "The recorded spotultra-data in {from} holds {entries}. Run {program} setup --data-home {target_argument} {move_flag} to move it to {to}, together with the installed corpus so nothing is downloaded again. Or add {leave_flag} instead to start a new folder in {to} and leave {from} as it is."
+    }
+  },
+  "messages": {
+    "moved": "spotultra-data was moved from {from} to {to} ({method}). Restart the MCP client so it uses the new folder.",
+    "left_behind": "spotultra-data was copied from {from} to {to} and every file was checked, but {from} could not be removed ({reason}). Nothing in it is needed any more: delete it when the user agrees. Restart the MCP client so it uses the new folder.",
+    "cli": "The registered SpotUltra CLI still records the old folder: run {cli} catalog init --data-root {to_argument} --json.",
+    "previous_safe": "The previous spotultra-data folder {from} is no longer used, and nothing in it needs to be kept: setup reproduces everything it holds. Delete it when the user agrees, to free the space of its corpus copy.",
+    "previous_kept": "The previous spotultra-data folder {from} is no longer used and still holds {entries}. It was left in place as asked; delete it only when the user no longer needs those files."
+  }
+}
