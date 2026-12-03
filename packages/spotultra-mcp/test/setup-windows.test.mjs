@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { everySection, oneSection } from "./setup-guidance.mjs";
+
+const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
+
+const rules = [
+  ["setup", /`setup\/windows` right after it/u],
+  ["setup/rules", /`set_session_title`/u],
+  ["setup/rules", /`\/rename SpotUltra Setup Assistant`/u],
+  ["setup/rules", /required setup step, not a cosmetic one/u],
+  ["setup/windows", /outside every OneDrive or other sync folder/u],
+  ["setup/windows", /`az` is `az\.cmd`/u],
+  ["setup/windows", /`verify-auth\.mjs`/u],
+  ["setup/windows", /"--directory-lookup=users,groups"/u],
+  ["setup/windows", /`Set-Content -Encoding utf8 <path>`/u],
+  ["setup/windows", /DPAPI/u],
+  ["setup/data-folder", /On Windows it must be a local folder outside OneDrive/u],
+  ["setup/data-folder", /\$env:OneDriveCommercial/u],
+  ["setup/data-folder", /`install\.state_home`/u],
+  ["setup/azure-cli", /`az\.cmd`/u],
+  ["setup/tenant", /`tenantDefaultDomain` is `null`[^\n]*before asking the user anything/u],
+  ["setup/tenant", /AZURE_CORE_ENABLE_BROKER_ON_WINDOWS=false/u],
+  ["setup/tenant", /encrypted for the current user on Windows/u],
+  ["setup/sign-in-option", /DPAPI for the current user on Windows/u],
+  ["setup/entra-app/check-rights", /was unexpected at this time/u],
+  ["setup/entra-app/check-rights", /whether an app exists is unknown, not none/u],
+  ["setup/entra-app/create", /```powershell\n\s*if \(\(az account show --query tenantId -o tsv\) -eq '<TENANT_ID>'\) \{ az ad app create /u],
+  ["setup/entra-app/create", /az ad app show --id <APP_ID> -o json \| [^\n]+ app check\n/u],
+  ["setup/sign-in", /verify-auth\.mjs"`[^\n]*stop before sign-in/u],
+  ["setup/sign-in", /"--directory-lookup=<kinds>"/u],
+  ["setup/register-client/claude-code", /`%USERPROFILE%\\\.claude\.json` on Windows/u],
+  ["setup/register-client/claude-code", /copy the file to a backup/u],
+  ["setup/cli", /`PIPX_HOME` and `PIPX_BIN_DIR`[^\n]*OneDrive/u],
+  ["setup/cli", /& "<CLI executable>" doctor --json/u],
+  ["setup/verify", /in PowerShell, put `& ` before a quoted program path/u],
+];
+
+test("each setup section printed alone carries the Windows rule for its own step", async () => {
+  for (const [name, rule] of rules) assert.match(await oneSection(cli, name), rule, name);
+});
+
+test("every Azure CLI query passes through az.cmd and no section names a package runner", async () => {
+  const whole = await everySection(cli);
+  const queries = [...whole.matchAll(/--query (?:"([^"]*)"|'([^']*)'|(\S+))/gu)].map((match) => match[1] ?? match[2] ?? match[3]);
+  assert.ok(queries.length > 0);
+  for (const query of queries) assert.ok(!/[()|&<>^]/u.test(query) || /\s/u.test(query), query);
+  assert.doesNotMatch(whole, /\bnpx\b|length\(/u);
+});

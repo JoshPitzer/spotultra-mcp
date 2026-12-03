@@ -1,7 +1,7 @@
 Run verification last: after the data folder, sign-in, adding the MCP to the client and, when chosen, the CLI's registration. This is the only verification session. A running chat does not load a server added during it, so the setup chat cannot check the tools itself; a fresh session that loads the saved client configuration does.
 
 1. **Ask once.** Explain the purpose and ask one question that covers both the temporary verification chat and, when the CLI was installed, the required Microsoft access check it runs: **“I need to check that a fresh working chat can load your SpotUltra connection and use the CLI. I’ll use a temporary verification chat that reads, without changing anything, which connections your organization lets you use, then collect its result and remove it. May I start it?”** Leave out the CLI and connections part when the CLI was not installed. Retain an approval already given.
-2. **Start one fresh verification session** following `setup/rules`, and give it this task with every `<...>` replaced by the values recorded during setup. Leave out checks 2 to 4 when the CLI was not installed.
+2. **Start one fresh verification session** following `setup/rules`, and give it this task with every `<...>` replaced by the values recorded during setup. Write each command in the form for the shell that session uses: in PowerShell, put `& ` before a quoted program path. Leave out checks 2 to 4 when the CLI was not installed.
 
    ```text
    This is a temporary SpotUltra verification chat. Do not install anything, change settings or permissions, or change anything in Microsoft. Run these read-only checks and report each as PASS or FAIL with a one-line reason:

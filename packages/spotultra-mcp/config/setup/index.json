@@ -9,6 +9,10 @@
       "description": "Rules for asking, checking, credentials and consent."
     },
     {
+      "name": "setup/windows",
+      "description": "On Windows: OneDrive, PowerShell, az.cmd and sign-in safeguards that every setup part follows."
+    },
+    {
       "name": "setup/data-folder",
       "description": "Choose and create the folder for downloads and user files."
     },

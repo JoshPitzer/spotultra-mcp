@@ -152,7 +152,7 @@ test("the setup pages take the app's name, audience, redirect and credentials fr
   const reply = { stdout: await everySection(cli) };
   const app = requested.app;
   assert.ok(reply.stdout.includes(`az ad app create --display-name ${app.display_name} --sign-in-audience ${app.sign_in_audience} --public-client-redirect-uris ${app.public_client_redirect_uris.join(" ")} --is-fallback-public-client ${app.is_fallback_public_client} `));
-  assert.ok(reply.stdout.includes(`Expect \`signInAudience\` \`${app.sign_in_audience}\`, \`publicClientRedirectUris\` \`${JSON.stringify(app.public_client_redirect_uris)}\`, \`isFallbackPublicClient\` \`${app.is_fallback_public_client}\`, \`webRedirects\` \`${JSON.stringify(app.web_redirect_uris)}\`, \`secrets\` \`${app.password_credentials}\` and \`certs\` \`${app.key_credentials}\``));
+  assert.ok(reply.stdout.includes(`sign-in audience \`${app.sign_in_audience}\`, public-client redirect \`${JSON.stringify(app.public_client_redirect_uris)}\`, fallback public client \`${app.is_fallback_public_client}\`, web redirects \`${JSON.stringify(app.web_redirect_uris)}\`, ${app.password_credentials} secrets and ${app.key_credentials} certificates`));
   assert.ok(reply.stdout.includes(`az ad app list --display-name ${app.display_name} `));
   assert.ok(reply.stdout.includes(`app registration named \`${app.display_name}\` in the user's own tenant`));
   assert.ok(reply.stdout.includes(`a public client with redirect \`${app.public_client_redirect_uris.join(" ")}\``));

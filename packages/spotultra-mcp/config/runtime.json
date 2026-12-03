@@ -382,7 +382,7 @@
     "section_unknown": "The setup guidance has no section named {section}. Its sections are: {sections}",
     "section_heading": "Spotultra MCP setup, section {section}. Print another section with {program} onboarding --section <name>; {program} onboarding lists them all.",
     "sections_heading": "Sections",
-    "first_sections": ["setup", "setup/rules"]
+    "first_sections": ["setup", "setup/rules", "setup/windows"]
   },
   "authored_host": {
     "hostname": "127.0.0.1",

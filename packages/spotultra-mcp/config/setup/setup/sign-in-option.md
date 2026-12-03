@@ -9,7 +9,7 @@ Base the question on the results of `setup/entra-app/check-rights`, which ran af
 - **No app exists and the user may not create one:** say so and why. The own Entra app then needs a tenant administrator to register it or to grant the Application Developer role first; the Azure CLI identity works now.
 - **Either result could not be established:** say exactly that; do not guess.
 
-**Ask** the user which sign-in option they want. Explain both first, and say plainly which one is Microsoft best practice. Both options sign the user in through the system browser and keep tokens in the OS-protected store (Keychain on macOS). Both act only as the signed-in user: neither has access of its own, and neither uses the Azure CLI's session.
+**Ask** the user which sign-in option they want. Explain both first, and say plainly which one is Microsoft best practice. Both options sign the user in through the system browser and keep tokens in the OS-protected store (Keychain on macOS, DPAPI for the current user on Windows). Both act only as the signed-in user: neither has access of its own, and neither uses the Azure CLI's session.
 
 | | Own Entra app (recommended) | Azure CLI identity (alternative) |
 | --- | --- | --- |

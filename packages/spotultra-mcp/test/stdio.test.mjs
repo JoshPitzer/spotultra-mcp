@@ -67,7 +67,7 @@ test("onboarding prints the list of sections and the first sections only, withou
     assert.ok(result.stdout.includes(`\n- \`${section.name}\`: ${section.description}\n`), section.name);
     assert.equal(result.stdout.includes(`\n# ${section.name}\n`), settings.onboarding.first_sections.includes(section.name), section.name);
   }
-  assert.deepEqual(settings.onboarding.first_sections, ["setup", "setup/rules"]);
+  assert.deepEqual(settings.onboarding.first_sections, ["setup", "setup/rules", "setup/windows"]);
   assert.ok(result.stdout.includes(`${program} onboarding --section <name>`));
   assert.ok(result.stdout.includes(`${program} status`));
   assert.ok(!result.stdout.includes("{program}"));

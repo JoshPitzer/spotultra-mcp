@@ -1,12 +1,18 @@
 Only after the user's explicit yes from `setup/entra-app/ask-permission`.
 
-1. Create the app **[O]**. The `test` line stops the run if the CLI has switched tenants.
+1. Create the app **[O]**. The tenant comparison stops the run if the CLI has switched tenants. In a POSIX shell:
 
    ```sh
    test "$(az account show --query tenantId -o tsv)" = "<TENANT_ID>" && az ad app create --display-name {app_display_name} --sign-in-audience {app_sign_in_audience} --public-client-redirect-uris {app_public_client_redirect_uris} --is-fallback-public-client {app_is_fallback_public_client} --query "{appId:appId, objectId:id}" -o json
    ```
 
-2. Add the {fabric_user_count} Power BI and Fabric permissions **[O]** found in `setup/entra-app/check-rights` item 5, one `<id>=Scope` pair per permission, each typed as its own argument. In zsh a variable holding several pairs is passed as one argument and nothing is added. Do not hide the output.
+   In Windows PowerShell 5.1, which has no `test` or `&&` **[N]**:
+
+   ```powershell
+   if ((az account show --query tenantId -o tsv) -eq '<TENANT_ID>') { az ad app create --display-name {app_display_name} --sign-in-audience {app_sign_in_audience} --public-client-redirect-uris {app_public_client_redirect_uris} --is-fallback-public-client {app_is_fallback_public_client} --query "{appId:appId, objectId:id}" -o json }
+   ```
+
+2. Add the {fabric_user_count} Power BI and Fabric permissions **[O]** found in `setup/entra-app/check-rights` item 5, one `<id>=Scope` pair per permission, each typed as its own argument. In zsh or PowerShell a variable holding several pairs in one string is passed as one argument and nothing is added. Do not hide the output.
 
    ```sh
    az ad app permission add --id <APP_ID> --api {fabric_api} --api-permissions <id1>=Scope <id2>=Scope …
@@ -34,13 +40,13 @@ Only after the user's explicit yes from `setup/entra-app/ask-permission`.
 
    These commands print a hint to run `az ad app permission grant`. Do not run it.
 
-6. Verify **[O]**:
+6. Verify with the same check `setup/entra-app/check-rights` item 4 uses **[N]**:
 
    ```sh
-   az ad app show --id <APP_ID> --query "{appId:appId, signInAudience:signInAudience, publicClientRedirectUris:publicClient.redirectUris, isFallbackPublicClient:isFallbackPublicClient, webRedirects:web.redirectUris, secrets:length(passwordCredentials), certs:length(keyCredentials), permissions:requiredResourceAccess[].{resource:resourceAppId, count:length(resourceAccess)}}" -o json
+   az ad app show --id <APP_ID> -o json | {program} app check
    ```
 
-   The expected values are the ones `{program} app requirements` prints under `app`. Expect `signInAudience` `{app_sign_in_audience}`, `publicClientRedirectUris` `{app_public_client_redirect_uris_json}`, `isFallbackPublicClient` `{app_is_fallback_public_client}`, `webRedirects` `{app_web_redirect_uris_json}`, `secrets` `{app_password_credentials}` and `certs` `{app_key_credentials}`, and these entries under `permissions`, in any order: `{fabric_api}` with `count` {fabric_user_count} (one more if the administrator permission was added), `{storage_api}` with `count` {storage_user_count} and `{sql_api}` with `count` {sql_user_count}; and, only if the user chose the directory lookup, a fourth, `{graph_api}`, with `count` equal to the number of kinds chosen. An entry for `{graph_api}` when the user chose none is a mistake: tell the user.
+   Expect `state` `compatible`, with exit code 0: the settings match the ones `{program} app requirements` prints under `app`, which are sign-in audience `{app_sign_in_audience}`, public-client redirect `{app_public_client_redirect_uris_json}`, fallback public client `{app_is_fallback_public_client}`, web redirects `{app_web_redirect_uris_json}`, {app_password_credentials} secrets and {app_key_credentials} certificates, and every required permission is configured. Expect `optional_present` to hold {fabric_admin_names} only if the user agreed to it, `lookup_kinds` to be `true` exactly for the kinds the user chose, and `unexpected` to be empty. Anything else is a mistake: tell the user.
 
 7. Tell the user the application (client) ID, that the app now exists in their tenant, and the removal command with the real ID.
 
