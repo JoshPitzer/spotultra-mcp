@@ -66,7 +66,15 @@ export function renderPages(configuration: ApplicationConfiguration, topics: rea
   return topics.map(render).join(lineEnd);
 }
 
+function renderSection(page: InstructionPage, values: Readonly<Record<string, string>>): string {
+  return fill(layout.title, { name: page.name }) + blockBreak + fill(page.content, values).trim();
+}
+
 export function renderSequence(set: InstructionSet, values: Readonly<Record<string, string>>): string {
-  const sections = set.topics.map((page) => fill(layout.title, { name: page.name }) + blockBreak + fill(page.content, values).trim());
-  return [fill(set.content, values).trim(), ...sections].join(blockBreak) + lineEnd;
+  return [fill(set.content, values).trim(), ...set.topics.map((page) => renderSection(page, values))].join(blockBreak) + lineEnd;
+}
+
+export function renderOverview(set: InstructionSet, values: Readonly<Record<string, string>>, heading: string, shown: readonly string[]): string {
+  const sections = set.topics.filter((page) => shown.includes(page.name)).map((page) => renderSection(page, values));
+  return [fill(set.content, values).trim(), fill(layout.heading, { text: heading }), entries(set.topics), ...sections].join(blockBreak) + lineEnd;
 }

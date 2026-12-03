@@ -1,0 +1,41 @@
+{
+  "identity": {
+    "app_id": ["appId"],
+    "display_name": ["displayName"]
+  },
+  "settings": {
+    "sign_in_audience": { "path": ["signInAudience"], "compare": "value" },
+    "public_client_redirect_uris": { "path": ["publicClient", "redirectUris"], "compare": "set", "absent": [] },
+    "is_fallback_public_client": { "path": ["isFallbackPublicClient"], "compare": "value", "absent": false },
+    "web_redirect_uris": { "path": ["web", "redirectUris"], "compare": "set", "absent": [] },
+    "password_credentials": { "path": ["passwordCredentials"], "compare": "count", "absent": [] },
+    "key_credentials": { "path": ["keyCredentials"], "compare": "count", "absent": [] }
+  },
+  "permissions": {
+    "path": ["requiredResourceAccess"],
+    "resource": "resourceAppId",
+    "access": "resourceAccess",
+    "id": "id",
+    "type": "type",
+    "delegated": "Scope"
+  },
+  "max_bytes": 1048576,
+  "command": "az ad app show --id {client_id} -o json | {program} app check",
+  "next": {
+    "compatible": "The app has the settings and every required permission SpotUltra needs. Reuse it with this app ID and do not create another. optional_present and lookup_kinds show which optional permissions it already has configured; after sign-in, {program} app consent reads what Microsoft has granted.",
+    "run_command": "SpotUltra never runs the Azure CLI. Run the command under command yourself, with the Azure CLI signed in to the confirmed tenant: it reads this app and pipes its JSON to app check, which then reports compatible or exactly what differs.",
+    "incompatible": "The app differs from what SpotUltra needs: settings_wrong lists each wrong setting with the expected and found value, and required_missing each missing permission with its ID. Tell the user exactly that. Changing the app needs the user's approval of that change; {program} onboarding --section setup/entra-app/create shows the commands that add permissions."
+  },
+  "notes": [
+    "This compares the JSON of az ad app show with the settings and permissions this package needs, as app requirements prints them. It reads nothing from Microsoft, runs no Azure CLI command and changes nothing.",
+    "optional_present lists configured optional permissions: an administrator permission for the admin APIs, or a directory lookup permission. lookup_kinds is true for each lookup kind whose permissions are all configured.",
+    "unexpected lists configured permissions SpotUltra does not ask for, including any application permission. They do not stop sign-in, which asks only for the permissions SpotUltra needs; tell the user about them and change nothing without approval.",
+    "Configured permissions do not prove consent. After sign-in, app consent reads what Microsoft has granted to the signed-in account."
+  ],
+  "errors": {
+    "no_input": { "code": "app_definition_missing", "message": "app check needs the JSON of az ad app show --id <app-id> -o json, piped to it or named with --file <path>." },
+    "unreadable": { "code": "app_definition_invalid", "message": "app check could not read the app as UTF-8 JSON. Pass the output of az ad app show --id <app-id> -o json, piped to it or named with --file <path>." },
+    "too_large": { "code": "app_definition_invalid", "message": "The app JSON is larger than app check reads. Pass the output of az ad app show --id <app-id> -o json for one app." },
+    "not_an_app": { "code": "app_definition_invalid", "message": "The JSON is not one app registration with an appId. Pass the output of az ad app show --id <app-id> -o json, not az ad app list." }
+  }
+}

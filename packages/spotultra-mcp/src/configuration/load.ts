@@ -10,7 +10,7 @@ import { lookupKinds, permissionApis, UnknownLookupKind } from "./permissions.js
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
-import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, TenantChange, UserProfile } from "./types.js";
+import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, TenantChange, UserProfile, ValueOption } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
 const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
@@ -45,6 +45,15 @@ export async function loadRuntimeSettings(entry: string): Promise<{ readonly roo
 
 export async function loadSetupPermissions(root: string, files: JsonObject): Promise<unknown> {
   return readJson(resourcePath(root, files.setup_permissions));
+}
+
+export async function checkClientId(root: string, files: JsonObject, clientId: string): Promise<void> {
+  const profileValidator = validator(await readJson(resourcePath(root, files.profile_schema)));
+  if (!profileValidator({ authentication: { client_id: clientId } })) throw new GatewayError(errors.sign_in_invalid.code, fill(errors.sign_in_invalid.message, { field: "client_id" satisfies ValueOption }));
+}
+
+export async function loadPublishedPermissions(root: string, files: JsonObject): Promise<unknown> {
+  return readJson(resourcePath(root, files.published_permissions));
 }
 
 export async function loadInstructionSet(root: string, files: JsonObject, index_file: unknown): Promise<InstructionSet> {

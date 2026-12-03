@@ -3,8 +3,8 @@ import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } fr
 import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
 import type { PermissionApi } from "./permissions.js";
 
-export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "app_consent" | "login" | "logout" | "onboarding" | "help";
-export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable";
+export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "app_check" | "app_consent" | "login" | "logout" | "onboarding" | "help";
+export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable" | "section" | "file";
 export type FlagOption = "consent" | "stdio" | "update_corpus";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
 export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
@@ -34,7 +34,7 @@ export interface CliSettings {
   readonly value_separator: string;
   readonly home_shorthand: string;
   readonly token_separator: string;
-  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "waiting", string>>;
+  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "section_usage" | "file_usage" | "waiting", string>>;
 }
 
 export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
@@ -128,6 +128,8 @@ export interface RuntimeSettings {
     readonly program_separator: string;
     readonly section_unknown: string;
     readonly section_heading: string;
+    readonly sections_heading: string;
+    readonly first_sections: readonly string[];
     readonly separator: string;
     readonly pending: Readonly<Record<OnboardingStep, string>>;
     readonly actions: Readonly<Record<OnboardingStep, string>>;

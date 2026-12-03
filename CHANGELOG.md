@@ -4,11 +4,18 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Added
+
+- `spotultra-mcp app check` compares an existing own Entra app with what SpotUltra needs, from the JSON of `az ad app show --id <app-id> -o json` piped to it or named with `--file <path>`. It reports `compatible`, or each wrong setting with the expected and found value and each missing required permission with its ID, and lists the optional permissions configured (the administrator permission and the directory lookup kinds) and any unexpected ones. It exits 1 when the app is incompatible. `app check --client-id <app-id>` instead prints that one command for the app, with the absolute launcher, and runs nothing. It reads nothing from Microsoft and runs no Azure CLI command. Setup's existing-app check uses it instead of looking up permission IDs by hand.
+- `spotultra-mcp app requirements` also prints each permission's ID, from the package's published-permission data.
+- `spotultra-mcp onboarding --section <name>` prints one section of the setup guidance; an unknown name is an error that lists the sections.
+
 ### Changed
 
 - Setup runs the read-only app checks right after the tenant is confirmed, so the sign-in question says whether a compatible app already exists and whether the user may create one.
 - Setup ends with one closing message: it says setup is complete (or names the component the person chose to set up later), tells the person to delete the SpotUltra Setup Assistant chat now, and says where to work next.
 - The setup guidance says which output holds each directory-lookup field: `granted_scopes` is in the `auth login` output, and `directory_lookup.enabled` and `directory_lookup.kinds` are in `status`. It describes this build's behaviour instead of naming earlier versions.
+- `spotultra-mcp onboarding` prints the list of setup sections with their descriptions and the `setup` and `setup/rules` sections, instead of the whole guidance at once, which overflowed an agent's tool output. The guidance says to print each section with `onboarding --section <name>` when setup reaches it.
 
 ### Fixed
 

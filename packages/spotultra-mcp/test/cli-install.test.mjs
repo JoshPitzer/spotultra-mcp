@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { cliEnvironment, corpusRepository, gitSkip as skip, temporary } from "./corpus-fixture.mjs";
+import { everySection } from "./setup-guidance.mjs";
 
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -64,12 +65,12 @@ test("CLI catalog diagnostics are explicit and catalog scaffolding does not esta
 test("the setup/cli section prints alone, links to setup/verify, and retains setup and verification guidance", async (t) => {
   const where = await place(t);
   const env = cliEnvironment();
-  const section = await run(["onboarding", "setup/cli", ...where.flags], env, where.directory);
+  const section = await run(["onboarding", "--section", "setup/cli", ...where.flags], env, where.directory);
   assert.match(section, /\n# setup\/cli\n/u);
   assert.equal((section.match(/^# setup/gmu) ?? []).length, 1);
   assert.match(section, /Adding it later, to an installation that already works\./u);
   assert.match(section, /^Next: `setup\/verify`\.$/mu);
-  const whole = await run(["onboarding", ...where.flags], env, where.directory);
+  const whole = await everySection(cli);
   const at = (name) => whole.indexOf(`\n# ${name}\n`);
   assert.ok(at("setup/register-client/other-clients") < at("setup/cli") && at("setup/cli") < at("setup/verify") && at("setup/verify") < at("setup/finish"));
   assert.match(whole.slice(at("setup/register-client"), at("setup/register-client/claude-code")), /Next: `setup\/cli`\./u);
@@ -104,9 +105,8 @@ test("the setup/cli section prints alone, links to setup/verify, and retains set
   await mkdir(where.parent, { recursive: true });
 });
 
-test("setup guidance points at the supported commands and verifies last, never hand-editing or probing internals", async (t) => {
-  const where = await place(t);
-  const whole = await run(["onboarding", ...where.flags], cliEnvironment(), where.directory);
+test("setup guidance points at the supported commands and verifies last, never hand-editing or probing internals", async () => {
+  const whole = await everySection(cli);
   const at = (name) => whole.indexOf(`\n# ${name}\n`);
   const part = (name, next) => whole.slice(at(name), at(next));
   for (const name of ["setup/data-folder", "setup/sign-in", "setup/register-client", "setup/cli", "setup/verify", "setup/finish"]) assert.ok(at(name) > 0, name);
@@ -117,7 +117,16 @@ test("setup guidance points at the supported commands and verifies last, never h
   assert.match(part("setup/tenant", "setup/sign-in-option"), /^Next: `setup\/entra-app\/check-rights`, now, before the sign-in question\./mu);
   assert.match(part("setup/sign-in-option", "setup/entra-app"), /Base the question on the results of `setup\/entra-app\/check-rights`/u);
   assert.doesNotMatch(whole, /\b0\.1\.\d|AADSTS70011/u);
-  assert.match(part("setup/entra-app/check-rights", "setup/entra-app/directory-lookup"), / app requirements` prints, as JSON/u);
+  assert.ok(at("setup/tenant") < at("setup/entra-app/check-rights") && at("setup/entra-app/check-rights") < at("setup/sign-in-option"));
+  const rights = part("setup/entra-app/check-rights", "setup/sign-in-option");
+  assert.match(rights, /^Run this right after the tenant is confirmed and before the sign-in question \(`setup\/sign-in-option`\)/mu);
+  assert.match(rights, /^Keep the result for `setup\/sign-in-option`, which comes next whatever it is/mu);
+  assert.match(rights, /^Next: `setup\/sign-in-option`\.$/mu);
+  assert.doesNotMatch(rights, /continue with `setup\/entra-app\/directory-lookup`|return to `setup\/sign-in-option`/u);
+  assert.match(rights, /az ad app show --id <APP_ID> -o json \| [^\n]+ app check\n/u);
+  assert.match(rights, /`[^`]+ app check --client-id <APP_ID>` prints that command for the app, ready to run; it runs nothing itself/u);
+  assert.match(rights, / app check` compares the app's JSON with the settings and permissions `[^`]+ app requirements` prints/u);
+  assert.doesNotMatch(rights, /requiredResourceAccess|match those IDs to names/u);
   assert.match(part("setup/cli", "setup/verify"), /catalog init --data-root "<data\.data_root>" --json/u);
   assert.match(part("setup/cli", "setup/verify"), /Do not edit the CLI's settings file yourself/u);
   for (const [name, next] of [["setup", "setup/rules"], ["setup/sign-in", "setup/sign-in-problems"], ["setup/register-client", "setup/register-client/claude-code"], ["setup/cli", "setup/verify"]]) {

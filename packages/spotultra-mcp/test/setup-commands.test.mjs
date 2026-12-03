@@ -6,11 +6,13 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
+import { everySection } from "./setup-guidance.mjs";
 
 const execute = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const requested = JSON.parse(await readFile(new URL("../config/setup/permissions.json", import.meta.url), "utf8"));
+const published = JSON.parse(await readFile(new URL("../data/published-permissions.json", import.meta.url), "utf8"));
 const tenant = "33333333-3333-4333-8333-333333333333";
 const earlier = "22222222-2222-4222-8222-222222222222";
 const client = "11111111-1111-4111-8111-111111111111";
@@ -104,7 +106,7 @@ test("tenant set needs --tenant, refuses sign-in options and a tenant that is no
   assert.deepEqual(JSON.parse(await readFile(where.config, "utf8")), { authentication: { tenant_id: earlier } });
 });
 
-test("app requirements prints the shipped app settings and every permission with its consent class, needing no profile or data", async (t) => {
+test("app requirements prints the shipped app settings and every permission with its consent class and ID, needing no profile or data", async (t) => {
   const where = await place(t);
   const reply = await run(["app", "requirements", ...where.flags], cliEnvironment(), where.directory);
   assert.equal(reply.code, 0);
@@ -117,7 +119,15 @@ test("app requirements prints the shipped app settings and every permission with
     const entry = reply.stdout.permissions.find((item) => item.api === api.key);
     assert.equal(entry.resource_app_id, api.app_id);
     assert.equal(entry.name, api.name);
-    for (const [consent, scopes] of Object.entries(api.scopes)) for (const scope of scopes) assert.equal(entry.consent[scope], consent);
+    const ids = new Map(published.apis.find((source) => source.app_id === api.app_id).scopes.map((scope) => [scope.value, scope.id]));
+    for (const [consent, scopes] of Object.entries(api.scopes)) {
+      for (const scope of scopes) {
+        assert.equal(entry.consent[scope], consent);
+        assert.match(entry.ids[scope], /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u);
+        assert.equal(entry.ids[scope], ids.get(scope));
+      }
+    }
+    assert.deepEqual(Object.keys(entry.ids).sort(), Object.keys(entry.consent).sort());
     if (api.optional === undefined) {
       assert.deepEqual(entry.required, api.scopes.user);
       assert.deepEqual(entry.optional, api.scopes.admin);
@@ -138,9 +148,8 @@ test("app requirements and tenant set appear in help", async (t) => {
   assert.match(reply.stdout, /^ {2}app requirements {11}/mu);
 });
 
-test("the setup pages take the app's name, audience, redirect and credentials from the packaged app settings", async (t) => {
-  const where = await place(t);
-  const reply = await run(["onboarding", ...where.flags], cliEnvironment(), where.directory);
+test("the setup pages take the app's name, audience, redirect and credentials from the packaged app settings", async () => {
+  const reply = { stdout: await everySection(cli) };
   const app = requested.app;
   assert.ok(reply.stdout.includes(`az ad app create --display-name ${app.display_name} --sign-in-audience ${app.sign_in_audience} --public-client-redirect-uris ${app.public_client_redirect_uris.join(" ")} --is-fallback-public-client ${app.is_fallback_public_client} `));
   assert.ok(reply.stdout.includes(`Expect \`signInAudience\` \`${app.sign_in_audience}\`, \`publicClientRedirectUris\` \`${JSON.stringify(app.public_client_redirect_uris)}\`, \`isFallbackPublicClient\` \`${app.is_fallback_public_client}\`, \`webRedirects\` \`${JSON.stringify(app.web_redirect_uris)}\`, \`secrets\` \`${app.password_credentials}\` and \`certs\` \`${app.key_credentials}\``));
@@ -152,7 +161,7 @@ test("the setup pages take the app's name, audience, redirect and credentials fr
 
 test("the CLI setup asks a sandboxed Claude Code to allow writes to the CLI settings folder as well as the data folder", async (t) => {
   const where = await place(t);
-  const reply = await run(["onboarding", "setup/cli", ...where.flags], cliEnvironment(), where.directory);
+  const reply = await run(["onboarding", "--section", "setup/cli", ...where.flags], cliEnvironment(), where.directory);
   assert.match(reply.stdout, /doctor --json` to find that file: `checks\.data_folder\.settings` names it/u);
   assert.match(reply.stdout, /write to the resolved SpotUltra data root and to the CLI settings folder/u);
   assert.match(reply.stdout, /add both folders to `sandbox\.filesystem\.allowWrite`/u);

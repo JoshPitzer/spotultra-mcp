@@ -1719,6 +1719,7 @@
             "cli_status",
             "tenant_set",
             "app_requirements",
+            "app_check",
             "app_consent",
             "login",
             "logout",
@@ -1763,6 +1764,7 @@
             "cli_status": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "tenant_set": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "app_requirements": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "app_check": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "app_consent": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "login": {
               "type": "array",
@@ -1821,7 +1823,9 @@
             "directory_lookup",
             "cli_executable",
             "corpus_repository",
-            "corpus_ref"
+            "corpus_ref",
+            "section",
+            "file"
           ],
           "properties": {
             "profile": {
@@ -1868,7 +1872,9 @@
             "corpus_ref": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "section": { "type": "string", "minLength": 1 },
+            "file": { "type": "string", "minLength": 1 }
           }
         },
         "flags": {
@@ -1925,7 +1931,9 @@
             "cli_executable_usage",
             "waiting",
             "setup_only",
-            "tenant_set_usage"
+            "tenant_set_usage",
+            "section_usage",
+            "file_usage"
           ],
           "properties": {
             "unknown_command": {
@@ -1958,6 +1966,8 @@
             },
             "cli_executable_usage": { "type": "string", "minLength": 1 },
             "tenant_set_usage": { "type": "string", "minLength": 1 },
+            "section_usage": { "type": "string", "minLength": 1 },
+            "file_usage": { "type": "string", "minLength": 1 },
             "serve_only": {
               "type": "string",
               "minLength": 1
@@ -1992,7 +2002,9 @@
         "restart_step",
         "actions",
         "section_unknown",
-        "section_heading"
+        "section_heading",
+        "sections_heading",
+        "first_sections"
       ],
       "properties": {
         "incomplete": {
@@ -2090,6 +2102,19 @@
         "section_heading": {
           "type": "string",
           "minLength": 1
+        },
+        "sections_heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "first_sections": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },

@@ -21,16 +21,16 @@
       "description": "Confirm the tenant and record its ID."
     },
     {
+      "name": "setup/entra-app/check-rights",
+      "description": "Right after the tenant: read-only checks of the rights to register apps and of an existing app, and permission lookups."
+    },
+    {
       "name": "setup/sign-in-option",
       "description": "Own Entra app or Azure CLI identity."
     },
     {
       "name": "setup/entra-app",
       "description": "Overview of the app parts."
-    },
-    {
-      "name": "setup/entra-app/check-rights",
-      "description": "Read-only checks and permission lookups."
     },
     {
       "name": "setup/entra-app/directory-lookup",

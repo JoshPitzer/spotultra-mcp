@@ -85,7 +85,7 @@ test("a required permission missing from the token, or refused by Microsoft as n
   assert.deepEqual(sql.required, { granted: [], not_granted: api("sql").scopes.user, unverified: [] });
   assert.deepEqual([sql.reason, sql.microsoft_error, sql.microsoft_code], ["not_granted", "consent_required", "AADSTS65001"]);
   assert.equal(sql.refused, undefined);
-  assert.match(report.next, / onboarding setup\/sign-in-problems /u);
+  assert.match(report.next, / onboarding --section setup\/sign-in-problems /u);
 });
 
 test("consent that cannot be read is unverified with its reason, and never reported as not granted", async () => {

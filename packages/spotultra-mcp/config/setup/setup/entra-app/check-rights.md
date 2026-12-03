@@ -1,4 +1,4 @@
-Do not ask the user whether they have the rights. Establish it with the Azure CLI, signed in to the confirmed tenant. All of these are read-only.
+Run this right after the tenant is confirmed and before the sign-in question (`setup/sign-in-option`), whichever option the user later chooses: its results go into that question. Do not ask the user whether they have the rights. Establish it with the Azure CLI, signed in to the confirmed tenant. All of these are read-only.
 
 On Windows PowerShell, pass each `--query` value as one quoted argument. Keep the space before `value` inside each `contains(..., value)` expression so the `az.cmd` shim preserves the argument instead of parsing parentheses as shell syntax.
 
@@ -26,13 +26,19 @@ On Windows PowerShell, pass each `--query` value as one quoted argument. Keep th
 
    The user may still register the app if the list contains Application Developer, Application Administrator, Cloud Application Administrator or Global Administrator.
 
-4. Check that no app with this name exists **[O]**:
+4. Check whether an app with this name exists **[N]**:
 
    ```sh
-   az ad app list --display-name {app_display_name} --query "length(@)" -o tsv
+   az ad app list --display-name {app_display_name} --query "[].appId" -o json
    ```
 
-   If an app exists, compare it with what SpotUltra needs. `{program} app requirements` prints, as JSON, the app settings under `app` and each API's `required` and `optional` delegated permissions with their `consent` class; it reads nothing from Microsoft. Read the app with the query in `setup/entra-app/create` item 6, and its configured permission IDs with `az ad app show --id <APP_ID> --query "requiredResourceAccess" -o json` **[N]**, then match those IDs to names with the lookups in items 5 to 9. Verify its application ID, selected tenant, single-tenant public-client settings, callback, credentials and required permissions against that output. A display-name match alone is insufficient. Reuse one verified compatible app and continue without asking "reuse or stop" or creating a duplicate. Preserve an explicit app selection or instruction not to reuse it. Ask only if multiple compatible apps remain ambiguous or an actual settings/permission change needs approval. Configured permissions do not prove consent; after sign-in, `{program} app consent` reads what Microsoft has granted, as `setup/entra-app/directory-lookup` describes. Reuse does not authorize a tenant change.
+   An empty list means there is none. Otherwise check each listed app against what SpotUltra needs with a single read-only command per app **[N]**. `{program} app check --client-id <APP_ID>` prints that command for the app, ready to run; it runs nothing itself:
+
+   ```sh
+   az ad app show --id <APP_ID> -o json | {program} app check
+   ```
+
+   `{program} app check` compares the app's JSON with the settings and permissions `{program} app requirements` prints, matching the permission IDs the app lists to their names itself; it reads nothing from Microsoft. If the pipe is not available, save the JSON to a file and pass `--file <path>` instead. `compatible` (exit code 0) means the single-tenant public-client settings, callback, credentials and every required permission are right. `incompatible` (exit code 1) lists each wrong setting under `settings_wrong`, with the expected and found value, and each missing required permission under `required_missing`, with its ID. `optional_present` and `lookup_kinds` show which optional permissions the app already has configured: the administrator permission and the directory lookup kinds. `unexpected` lists permissions SpotUltra does not ask for. A display-name match alone is insufficient: confirm the application ID and that the CLI is on the selected tenant (item 1). Record the application ID of a compatible app for `setup/sign-in-option`. If the user then chooses the own Entra app, reuse that one app without asking "reuse or stop" or creating a duplicate. Preserve an explicit app selection or instruction not to reuse it. Ask only if multiple compatible apps remain ambiguous or an actual settings/permission change needs approval; tell the user about any `unexpected` permission. Configured permissions do not prove consent; after sign-in, `{program} app consent` reads what Microsoft has granted, as `setup/entra-app/directory-lookup` describes. Reuse does not authorize a tenant change.
 
 5. Look up the {fabric_user_count} user-consented delegated permission IDs on the {fabric_name} API by name **[O]**:
 
@@ -74,10 +80,14 @@ On Windows PowerShell, pass each `--query` value as one quoted argument. Keep th
 
    Expect {graph_count} rows. Microsoft publishes {graph_user_names} as type `User` and {graph_admin_names} as type `Admin`. Read the `type` this tenant returns and use that; `Admin` means a tenant administrator must approve the permission. None of them is added unless the user chooses its kind.
 
-Tell the user the result:
+Keep the result for `setup/sign-in-option`, which comes next whatever it is and puts it in the sign-in question:
 
-- **Permitted** (item 2 is `true`, or item 3 lists one of the roles): continue with `setup/entra-app/directory-lookup`.
-- **Not permitted**: say so and say why. Offer the two ways forward: ask a tenant administrator to register the app or grant the Application Developer role, or return to `setup/sign-in-option` and choose the Azure CLI identity. Do not attempt the creation.
-- **Could not be established** (a command failed or returned something unexpected): say exactly that and let the user decide. Do not guess.
+- **Permitted** (item 2 is `true`, or item 3 lists one of the roles): the user may create the app.
+- **Not permitted**: record why. The own Entra app then needs a tenant administrator to register it or to grant the Application Developer role; the Azure CLI identity works without either. Do not attempt the creation.
+- **Could not be established** (a command failed or returned something unexpected): record exactly that. Do not guess.
+
+Also record whether item 4 found a compatible app, and its application ID. If it did, the own Entra app needs nothing created.
 
 Whether a permission itself needs an administrator can be read in advance: it is the `type`. Whether the tenant's consent settings let this user consent to the `User` permissions cannot; it shows only at first sign-in.
+
+Next: `setup/sign-in-option`.

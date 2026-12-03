@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { cliEnvironment } from "./corpus-fixture.mjs";
+import { everySection } from "./setup-guidance.mjs";
 import { signInSettings } from "../dist/configuration/sign-in.js";
 import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
 import { permissionValues } from "../dist/instructions/permissions.js";
@@ -110,9 +111,8 @@ test("status reports the lookup as not offered with the Microsoft CLI identity",
   assert.equal(report.message, lookup.messages.mode_unsupported);
 });
 
-test("the setup guidance reads lookup consent with app consent, after sign-in for an existing app, with every value filled in", async (t) => {
-  const { home, env, flags } = await isolated(t);
-  const { stdout } = await run(process.execPath, [cli, "onboarding", ...flags], { env, cwd: home });
+test("the setup guidance reads lookup consent with app consent, after sign-in for an existing app, with every value filled in", async () => {
+  const stdout = await everySection(cli);
   const at = (name) => stdout.indexOf(`\n# ${name}\n`);
   assert.ok(at("setup/entra-app/check-rights") > 0);
   assert.ok(at("setup/entra-app/check-rights") < at("setup/entra-app/directory-lookup"));
@@ -141,7 +141,6 @@ test("the setup guidance reads lookup consent with app consent, after sign-in fo
   assert.ok(stdout.includes("'User.ReadBasic.All','GroupMember.Read.All','Application.Read.All'"));
   assert.equal(/\{[a-z_]+\}/u.test(stdout), false);
   assert.match(stdout, /Never grant consent/u);
-  assert.deepEqual(await readdir(home), []);
 });
 
 test("the command-line status reports the lookup locally, and the option is refused outside auth login or with an unknown kind", async (t) => {

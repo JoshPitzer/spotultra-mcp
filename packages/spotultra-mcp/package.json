@@ -29,7 +29,8 @@
     "instructions": "config/instructions/index.json",
     "instructions_schema": "config/instructions.schema.json",
     "setup": "config/setup/index.json",
-    "setup_permissions": "config/setup/permissions.json"
+    "setup_permissions": "config/setup/permissions.json",
+    "published_permissions": "data/published-permissions.json"
   },
   "dependencies": {
     "@azure/msal-node": "7.2.3",

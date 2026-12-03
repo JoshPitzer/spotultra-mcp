@@ -11,6 +11,7 @@ export interface Arguments {
   readonly consent: boolean;
   readonly update_corpus: boolean;
   readonly cli_executable?: string;
+  readonly file?: string;
 }
 
 function invalid(message: string, program: string, token = ""): never {
@@ -74,13 +75,17 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only, program);
   if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage, program);
   if (command === "tenant_set" && (strings.tenant_id === undefined || strings.client_id !== undefined || strings.auth_mode !== undefined)) invalid(cli.messages.tenant_set_usage, program);
-  const { resource, directory_lookup, cli_executable, ...configuration } = strings;
+  const named = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
+  if (command !== "help" && strings.section !== undefined && (command !== cli.section_command || named !== undefined)) invalid(cli.messages.section_usage, program);
+  if (command !== "help" && strings.file !== undefined && (command !== "app_check" || strings.client_id !== undefined)) invalid(cli.messages.file_usage, program);
+  const { resource, directory_lookup, cli_executable, section: sectionOption, file, ...configuration } = strings;
   const selected = directory_lookup === undefined ? undefined : directory_lookup === lookup.none ? []
     : [...new Set(directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
-  const section = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
+  const section = sectionOption ?? named;
   return {
     command,
     ...(section === undefined ? {} : { section }),
+    ...(file === undefined ? {} : { file }),
     consent: flags.has("consent"),
     update_corpus: flags.has("update_corpus"),
     ...(resource ? { resource } : {}),

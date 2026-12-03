@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
+import { everySection, sections } from "./setup-guidance.mjs";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -55,25 +56,32 @@ test("help, --help and -h print the same usage", async (t) => {
   assert.match(settings.help, /setup --data-home <path>/u);
 });
 
-test("onboarding prints the shipped workflow without creating state", async (t) => {
+test("onboarding prints the list of sections and the first sections only, without creating state", async (t) => {
   const { home, env, flags } = await isolated(t);
   const result = await run(process.execPath, [cli, "onboarding", ...flags], { env, cwd: home });
   const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
   assert.match(result.stdout, /^# Spotultra MCP setup\n/u);
-  assert.match(result.stdout, /\n# setup\n/u);
-  assert.match(result.stdout, /\n# setup\/sign-in-problems\n/u);
-  assert.match(result.stdout, /\n# setup\/entra-app\/create\n/u);
-  assert.ok(result.stdout.includes(`${program} setup --data-home <parent-folder>`));
+  assert.ok(result.stdout.includes(`\n## ${settings.onboarding.sections_heading}\n`));
+  for (const section of sections) {
+    assert.ok(result.stdout.includes(`\n- \`${section.name}\`: ${section.description}\n`), section.name);
+    assert.equal(result.stdout.includes(`\n# ${section.name}\n`), settings.onboarding.first_sections.includes(section.name), section.name);
+  }
+  assert.deepEqual(settings.onboarding.first_sections, ["setup", "setup/rules"]);
+  assert.ok(result.stdout.includes(`${program} onboarding --section <name>`));
+  assert.ok(result.stdout.includes(`${program} status`));
   assert.ok(!result.stdout.includes("{program}"));
   assert.ok(!result.stdout.includes("microsoft/fabric-core"));
+  assert.ok(result.stdout.length * 4 < (await everySection(cli)).length);
   assert.match(settings.help, /npx spotultra-mcp onboarding/u);
+  assert.match(settings.help, /^ {2}--section <name> {11}onboarding only: print this one section/mu);
   assert.deepEqual(await readdir(home), []);
 });
 
-test("onboarding with a section name prints that section only, and an unknown section names the ones there are", async (t) => {
+test("onboarding --section prints that section only, and an unknown section names the ones there are", async (t) => {
   const { home, env, flags } = await isolated(t);
-  const result = await run(process.execPath, [cli, "onboarding", "setup/entra-app/directory-lookup", ...flags], { env, cwd: home });
-  assert.match(result.stdout, /^Spotultra MCP setup, section setup\/entra-app\/directory-lookup only\./u);
+  const result = await run(process.execPath, [cli, "onboarding", "--section", "setup/entra-app/directory-lookup", ...flags], { env, cwd: home });
+  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  assert.ok(result.stdout.startsWith(`Spotultra MCP setup, section setup/entra-app/directory-lookup. Print another section with ${program} onboarding --section <name>; ${program} onboarding lists them all.\n`));
   assert.match(result.stdout, /\n# setup\/entra-app\/directory-lookup\n/u);
   assert.equal((result.stdout.match(/^# setup/gmu) ?? []).length, 1);
   assert.match(result.stdout, /use people lookup \(`users`\) by default/u);
@@ -81,8 +89,19 @@ test("onboarding with a section name prints that section only, and an unknown se
   assert.match(result.stdout, /Ask only about missing or unresolved Group\/Application lookup/u);
   assert.match(result.stdout, /Before adding a missing permission, explain its purpose and scope and obtain approval for the actual change/u);
   assert.ok(!result.stdout.includes("{program}"));
-  const unknown = await run(process.execPath, [cli, "onboarding", "setup/nothing", ...flags], { env, cwd: home }).then(() => undefined, (error) => error);
-  assert.match(String(unknown?.stderr ?? unknown?.stdout ?? unknown), /has no section named setup\/nothing\. Its sections are: setup; setup\/rules/u);
+  const inline = await run(process.execPath, [cli, "onboarding", "--section=setup/entra-app/directory-lookup", ...flags], { env, cwd: home });
+  assert.equal(inline.stdout, result.stdout);
+  const named = await run(process.execPath, [cli, "onboarding", "setup/entra-app/directory-lookup", ...flags], { env, cwd: home });
+  assert.equal(named.stdout, result.stdout);
+  const failed = (args) => run(process.execPath, [cli, ...args, ...flags], { env, cwd: home }).then(() => assert.fail(args.join(" ")), (error) => JSON.parse(error.stderr.trim()).error);
+  const unknown = await failed(["onboarding", "--section", "setup/nothing"]);
+  assert.equal(unknown.code, "setup_section_unknown");
+  assert.equal(unknown.message, `The setup guidance has no section named setup/nothing. Its sections are: ${sections.map((section) => section.name).join("; ")}`);
+  for (const args of [["status", "--section", "setup"], ["onboarding", "setup", "--section", "setup/rules"], ["onboarding", "--section", "setup", "--section", "setup/rules"], ["onboarding", "--section"]]) {
+    const refused = await failed(args);
+    assert.equal(refused.code, "cli_argument_invalid", args.join(" "));
+  }
+  assert.equal((await failed(["status", "--section", "setup"])).message, settings.cli.messages.section_usage.replaceAll("{program}", `${settings.onboarding.server.command} ${await realpath(cli)}`));
   await assert.rejects(run(process.execPath, [cli, "onboarding", "setup", "extra", ...flags], { env, cwd: home }));
   assert.deepEqual(await readdir(home), []);
 });
@@ -104,6 +123,15 @@ test("runtime messages name the installed launcher, and only the help for a sour
   assert.deepEqual(await readdir(home), []);
 });
 
+test("every section the setup guidance names is one onboarding --section prints", async () => {
+  const whole = await everySection(cli);
+  const names = new Set(sections.map((section) => section.name));
+  const named = [...whole.matchAll(/`(setup(?:\/[a-z-]+)*)`/gu)].map((match) => match[1]);
+  assert.ok(named.length > sections.length);
+  assert.deepEqual(named.filter((name) => !names.has(name)), []);
+  for (const section of sections) assert.ok(whole.includes(`\n# ${section.name}\n`), section.name);
+});
+
 test("an unfinished setup is reported by status, the status tool and layered instructions without changing the startup text", async (t) => {
   const { home, env, flags } = await isolated(t);
   const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
@@ -112,7 +140,10 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   assert.deepEqual(status.onboarding.pending, ["data", "sign_in"]);
   assert.equal(status.onboarding.actions.length, 2);
   assert.ok(status.onboarding.actions[0].includes(`${program} setup --data-home <parent-folder>`));
-  assert.ok(status.onboarding.actions[1].includes(`${program} onboarding`));
+  assert.ok(status.onboarding.actions[1].includes(`${program} onboarding, then print each section from setup/azure-cli on with ${program} onboarding --section <name>`));
+  assert.ok(!status.onboarding.actions[1].includes("it prints from section"));
+  assert.ok(settings.onboarding.actions.account.includes("{program} onboarding --section setup/sign-in-problems"));
+  assert.ok(settings.directory_lookup.messages.not_chosen.includes("{program} onboarding --section setup/entra-app/directory-lookup"));
   assert.deepEqual(status.server, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli)] });
   assert.equal(status.install.program, program);
   const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });

@@ -25,6 +25,19 @@ export function permissionApis(document: unknown): readonly PermissionApi[] {
   return apis as readonly PermissionApi[];
 }
 
+export type PermissionIds = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+export function permissionIds(apis: readonly PermissionApi[], published: unknown): PermissionIds {
+  const sources = isObject(published) && Array.isArray(published.apis) ? published.apis : [];
+  return new Map(apis.map((api) => {
+    const source: unknown = sources.find((entry) => isObject(entry) && entry.app_id === api.app_id);
+    const scopes: readonly unknown[] = isObject(source) && Array.isArray(source.scopes) ? source.scopes : [];
+    const ids = new Map(scopes.flatMap((scope) => isObject(scope) && typeof scope.value === "string" && typeof scope.id === "string" ? [[scope.value, scope.id] as const] : []));
+    if (consents.some((consent) => api.scopes[consent].some((scope) => !ids.has(scope)))) throw new GatewayError(invalid.code, invalid.message);
+    return [api.key, ids];
+  }));
+}
+
 export function lookupKinds(apis: readonly PermissionApi[], key: string): Readonly<Record<string, readonly string[]>> {
   return apis.find((api) => api.key === key)?.optional ?? {};
 }
@@ -43,8 +56,9 @@ export function optionalScopes(api: PermissionApi): readonly string[] {
   return api.optional === undefined ? [...api.scopes.admin] : consents.flatMap((consent) => api.scopes[consent]);
 }
 
-export function appRequirements(document: unknown): Readonly<Record<string, unknown>> {
+export function appRequirements(document: unknown, published: unknown): Readonly<Record<string, unknown>> {
   const apis = permissionApis(document);
+  const ids = permissionIds(apis, published);
   return {
     app: appSettings(document),
     permissions: apis.map((api) => ({
@@ -54,6 +68,7 @@ export function appRequirements(document: unknown): Readonly<Record<string, unkn
       required: requiredScopes(api),
       optional: optionalScopes(api),
       consent: Object.fromEntries(consents.flatMap((consent) => api.scopes[consent].map((scope) => [scope, consent]))),
+      ids: Object.fromEntries(consents.flatMap((consent) => api.scopes[consent].map((scope) => [scope, ids.get(api.key)!.get(scope)]))),
       ...(api.optional === undefined ? {} : { optional_kinds: api.optional }),
     })),
     notes: configurationConfig.requirements.notes,

@@ -15,10 +15,11 @@ import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discove
 import { cliCatalogStatus } from "../data/cli-install.js";
 import { recordTenant, setTenant } from "../data/tenant.js";
 import { privateJsonEncoding } from "../configuration/files.js";
-import { loadConfiguration, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { checkClientId, loadConfiguration, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { appRequirements } from "../configuration/permissions.js";
 import { statusReport } from "../onboarding/state.js";
 import { appConsent } from "../onboarding/consent.js";
+import { appCheck, appCheckCommand, readAppDefinition } from "../onboarding/app-check.js";
 import { errorResult } from "../server/create-server.js";
 import { serverConfig } from "../server/config.js";
 import { dataConfig } from "../data/config.js";
@@ -35,8 +36,15 @@ try {
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
-  else if (arguments_.command === "app_requirements") process.stdout.write(`${JSON.stringify(appRequirements(await loadSetupPermissions(root, files)), null, indent)}${lineEnd}`);
-  else {
+  else if (arguments_.command === "app_requirements") process.stdout.write(`${JSON.stringify(appRequirements(await loadSetupPermissions(root, files), await loadPublishedPermissions(root, files)), null, indent)}${lineEnd}`);
+  else if (arguments_.command === "app_check" && arguments_.configuration.client_id !== undefined) {
+    await checkClientId(root, files, arguments_.configuration.client_id);
+    process.stdout.write(`${JSON.stringify(appCheckCommand(arguments_.configuration.client_id, program), null, indent)}${lineEnd}`);
+  } else if (arguments_.command === "app_check") {
+    const reply = appCheck(await loadSetupPermissions(root, files), await loadPublishedPermissions(root, files), await readAppDefinition(arguments_.file), settings.directory_lookup.permissions, program);
+    process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
+    if (reply.state === "incompatible") process.exitCode = 1;
+  } else {
     const configuration = await loadConfiguration(import.meta.url, arguments_.configuration);
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}${lineEnd}`);
     if (arguments_.command === "setup") {
