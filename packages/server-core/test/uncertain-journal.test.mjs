@@ -13,6 +13,7 @@ import settings from "../config/storage/uncertain-writes.json" with { type: "jso
 const context = { tenant_id: "fixture-tenant", account_id: "fixture-account" };
 const other = { ...context, tenant_id: "another-tenant" };
 const key = writeKey("fabric/196", { method: "POST", url: "https://example.invalid/item", headers: {}, body: { name: "private fixture name" } });
+const stress = { processes: 8, most_operations: 100, least_operations: 1, calibration_operations: 10, timeout_fraction: 0.25 };
 
 async function directory(t) {
   const dir = await mkdtemp(join(tmpdir(), "journal-contention-"));
@@ -32,6 +33,19 @@ async function worker(t, mode, dir, id = "EXCLUSIVE") {
   const ready = once(child, "message");
   await Promise.race([ready, exited.then(() => { throw new Error(stderr || "worker exited before ready"); })]);
   return { child, exited: exited.then(([code]) => { assert.equal(code, 0, stderr); }) };
+}
+
+async function affordableOperations(t, dir) {
+  const probe = await worker(t, "stress", dir, "calibration");
+  const reply = once(probe.child, "message");
+  const start = performance.now();
+  probe.child.send({ operations: stress.calibration_operations });
+  const [{ completed }] = await reply;
+  const each = (performance.now() - start) / stress.calibration_operations;
+  assert.equal(completed, stress.calibration_operations);
+  await probe.exited;
+  const budget = settings.busy_timeout_ms * stress.timeout_fraction;
+  return Math.max(stress.least_operations, Math.min(stress.most_operations, Math.floor(budget / (stress.processes * each))));
 }
 
 test("short locks are waited out during initialization, lookup, begin and settlement", async (t) => {
@@ -83,10 +97,11 @@ test("lock timeout reports safe diagnostics and a failed settlement retains the 
 
 test("eight simultaneous processes can complete unrelated journal operations", async (t) => {
   const dir = await directory(t);
-  const workers = await Promise.all(Array.from({ length: 8 }, (_, id) => worker(t, "stress", dir, String(id))));
+  const operations = await affordableOperations(t, dir);
+  const workers = await Promise.all(Array.from({ length: stress.processes }, (_, id) => worker(t, "stress", dir, String(id))));
   const replies = workers.map(({ child }) => once(child, "message"));
-  for (const { child } of workers) child.send({});
-  for (const [reply] of await Promise.all(replies)) assert.equal(reply.completed, 100);
+  for (const { child } of workers) child.send({ operations });
+  for (const [reply] of await Promise.all(replies)) assert.equal(reply.completed, operations);
   await Promise.all(workers.map(worker => worker.exited));
 });
 

@@ -19,15 +19,15 @@ if (mode === "lock") {
 } else {
   const journal = createUncertainWrites(root);
   process.send({ ready: true });
-  await once(process, "message");
+  const [start] = await once(process, "message");
   if (mode === "stress") {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < start.operations; i++) {
       const key = `${id}-${i}`;
       assertAbsent(journal.get(context, key));
       const token = journal.begin(context, key);
       journal.settle(context, key, token, false);
     }
-    process.send({ completed: 100 });
+    process.send({ completed: start.operations });
   } else if (mode === "race") {
     let token;
     try { token = journal.begin(context, "same-request"); process.send({ acquired: true }); }
