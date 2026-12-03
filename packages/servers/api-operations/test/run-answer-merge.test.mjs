@@ -38,13 +38,15 @@ test("a run that takes more answers keeps the element answers it started with, a
 
 test("a saved run with element answers is restored after a restart and plans again with them", async (t) => {
   const runs_root = await mkdtemp(join(tmpdir(), "run-answer-merge-"));
-  t.after(() => rm(runs_root, { recursive: true, force: true }));
-  const first = await corpusRuntime(t, reply, { runs_root });
+  let first;
+  let second;
+  t.after(async () => { await first?.close(); await second?.close(); await rm(runs_root, { recursive: true, force: true }); });
+  first = await corpusRuntime(t, reply, { runs_root });
   const plan = await operationHandlers.operation_plan(first, { goal, answers });
   const pending = await settledRun(first, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   await first.close();
-  const second = await corpusRuntime(t, reply, { runs_root });
+  second = await corpusRuntime(t, reply, { runs_root });
   const restored = await settledRun(second, { run_id: pending.run_id, status: true }, signal);
   assert.equal(restored.status, "needs_confirmation", JSON.stringify(restored.stop ?? restored.questions));
   assert.equal(restored.plan_sha256, pending.plan_sha256);
