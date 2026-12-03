@@ -4,6 +4,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-02
+
 ### Added
 
 - `spotultra-mcp tenant set --tenant <tenant-id>` saves the chosen tenant in the profile without signing in, keeping the profile's other settings, and records it in `spotultra-data` for the CLI. When the tenant changes, it removes the saved app ID, which belongs to the old tenant, and says so. It warns when `SPOTULTRA_TENANT_ID` overrides the saved tenant and when `spotultra-data` is not ready for the CLI record.
