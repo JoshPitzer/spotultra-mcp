@@ -13,11 +13,11 @@ export interface Arguments {
   readonly cli_executable?: string;
 }
 
-function invalid(message: string, token = ""): never {
-  throw new GatewayError(cliConfig.errors.argument_invalid, fill(message, { token }));
+function invalid(message: string, program: string, token = ""): never {
+  throw new GatewayError(cliConfig.errors.argument_invalid, fill(message, { token, program }));
 }
 
-function commandFor(positional: readonly string[], cli: CliSettings): CommandName | "serve" {
+function commandFor(positional: readonly string[], cli: CliSettings, program: string): CommandName | "serve" {
   if (positional.length === 0) return "serve";
   const sectioned = cli.commands[cli.section_command];
   if (positional.length === sectioned.length + 1 && sectioned.every((token, index) => token === positional[index])) return cli.section_command;
@@ -26,15 +26,15 @@ function commandFor(positional: readonly string[], cli: CliSettings): CommandNam
     let matched = 0;
     while (matched < tokens.length && tokens[matched] === positional[matched]) matched += 1;
     if (matched === tokens.length) {
-      if (positional.length > matched) invalid(cli.messages.unexpected_argument, positional[matched]);
+      if (positional.length > matched) invalid(cli.messages.unexpected_argument, program, positional[matched]);
       return name;
     }
     best = Math.max(best, matched);
   }
-  return invalid(cli.messages.unknown_command, positional.slice(0, best + 1).join(cli.token_separator));
+  return invalid(cli.messages.unknown_command, program, positional.slice(0, best + 1).join(cli.token_separator));
 }
 
-export function parseArguments(values: readonly string[], cli: CliSettings, lookup: RuntimeSettings["directory_lookup"]): Arguments {
+export function parseArguments(values: readonly string[], cli: CliSettings, lookup: RuntimeSettings["directory_lookup"], program: string): Arguments {
   const optionNames = new Map(Object.entries(cli.options).map(([key, name]) => [name, key as ValueOption]));
   const flagNames = new Map(Object.entries(cli.flags).map(([key, name]) => [name, key as FlagOption]));
   const strings: Partial<Record<ValueOption, string>> = {};
@@ -54,26 +54,26 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
     if (option !== undefined) {
       const value = inline ?? values[index + 1];
       if (inline === undefined) index += 1;
-      if (!value || value.startsWith(cli.option_prefix) || option in strings) invalid(cli.messages.option_value, name);
+      if (!value || value.startsWith(cli.option_prefix) || option in strings) invalid(cli.messages.option_value, program, name);
       strings[option] = value;
       continue;
     }
     const flag = flagNames.get(name);
     const isHelp = cli.help_flags.includes(name);
-    if (flag === undefined && !isHelp) invalid(cli.messages.unknown_option, name);
-    if (inline !== undefined) invalid(cli.messages.flag_value, name);
+    if (flag === undefined && !isHelp) invalid(cli.messages.unknown_option, program, name);
+    if (inline !== undefined) invalid(cli.messages.flag_value, program, name);
     if (flag === undefined) help = true;
     else {
-      if (flags.has(flag)) invalid(cli.messages.flag_repeated, name);
+      if (flags.has(flag)) invalid(cli.messages.flag_repeated, program, name);
       flags.add(flag);
     }
   }
-  const command = help ? "help" : commandFor(positional, cli);
-  if (command !== "help" && (flags.has("consent") || strings.resource || strings.directory_lookup) && command !== "login") invalid(cli.messages.login_only);
-  if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only);
-  if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only);
-  if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage);
-  if (command === "tenant_set" && (strings.tenant_id === undefined || strings.client_id !== undefined || strings.auth_mode !== undefined)) invalid(cli.messages.tenant_set_usage);
+  const command = help ? "help" : commandFor(positional, cli, program);
+  if (command !== "help" && (flags.has("consent") || strings.resource || strings.directory_lookup) && command !== "login") invalid(cli.messages.login_only, program);
+  if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only, program);
+  if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only, program);
+  if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage, program);
+  if (command === "tenant_set" && (strings.tenant_id === undefined || strings.client_id !== undefined || strings.auth_mode !== undefined)) invalid(cli.messages.tenant_set_usage, program);
   const { resource, directory_lookup, cli_executable, ...configuration } = strings;
   const selected = directory_lookup === undefined ? undefined : directory_lookup === lookup.none ? []
     : [...new Set(directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];

@@ -1,7 +1,7 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
-import type { ApplicationConfiguration, InstructionPage, InstructionSet } from "../configuration/types.js";
+import type { ApplicationConfiguration, InstructionPage, InstructionSet, RuntimeSettings } from "../configuration/types.js";
 import { instructionsConfig } from "./config.js";
 
 const separator = configurationConfig.load.topic_separator;
@@ -25,8 +25,12 @@ function entries(pages: readonly TopicEntry[]): string {
   return pages.map((page) => fill(layout.entry, { name: page.name, description: page.description })).join(lineEnd);
 }
 
+export function launcherFor(settings: RuntimeSettings, entryPath: string): string {
+  return `${settings.onboarding.server.command}${settings.onboarding.program_separator}${entryPath}`;
+}
+
 export function programFor(configuration: ApplicationConfiguration): string {
-  return `${configuration.settings.onboarding.server.command}${configuration.settings.onboarding.program_separator}${configuration.entry_path}`;
+  return launcherFor(configuration.settings, configuration.entry_path);
 }
 
 function unknownTopic(configuration: ApplicationConfiguration, topic: string, unknown?: readonly string[]): GatewayError {

@@ -4,6 +4,7 @@ import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { DataState } from "../configuration/data.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
+import { programFor } from "../instructions/pages.js";
 import { dataConfig } from "./config.js";
 
 const states = dataConfig.status.states;
@@ -25,7 +26,7 @@ export function dataSourceLabel(configuration: ApplicationConfiguration): string
 }
 
 export function dataLocationWarning(configuration: ApplicationConfiguration): JsonObject {
-  return { warning: { code: dataConfig.errors.codes.location_invalid, message: fill(configuration.settings.data_messages.record_invalid, { record: configuration.data_location_path }) } };
+  return { warning: { code: dataConfig.errors.codes.location_invalid, message: fill(configuration.settings.data_messages.record_invalid, { record: configuration.data_location_path, program: programFor(configuration) }) } };
 }
 
 export async function dataLocationState(configuration: ApplicationConfiguration): Promise<DataLocationState> {
@@ -38,8 +39,9 @@ export async function dataLocationState(configuration: ApplicationConfiguration)
   return { state: states.ready as DataState, data_root: root, downloads: join(root, configuration.settings.data.downloads_directory), files: join(root, configuration.settings.data.files_directory), source, recorded_in };
 }
 
-function placeholders(location: DataLocationState): Readonly<Record<string, string>> {
+function placeholders(configuration: ApplicationConfiguration, location: DataLocationState): Readonly<Record<string, string>> {
   return {
+    program: programFor(configuration),
     record: location.recorded_in,
     ...(location.data_root === undefined ? {} : { path: location.data_root }),
     ...(location.downloads === undefined ? {} : { downloads: location.downloads }),
@@ -49,7 +51,7 @@ function placeholders(location: DataLocationState): Readonly<Record<string, stri
 }
 
 export function downloadsNotice(configuration: ApplicationConfiguration, location: DataLocationState): string {
-  return fill(configuration.settings.downloads_notice[location.state], placeholders(location));
+  return fill(configuration.settings.downloads_notice[location.state], placeholders(configuration, location));
 }
 
 export function dataStatus(configuration: ApplicationConfiguration, location: DataLocationState): JsonObject {
@@ -62,6 +64,6 @@ export function dataStatus(configuration: ApplicationConfiguration, location: Da
     ...(location.files === undefined ? {} : { files: location.files }),
     ...(location.source === undefined ? {} : { source: location.source }),
     recorded_in: location.recorded_in,
-    next_step: fill(template, placeholders(location)),
+    next_step: fill(template, placeholders(configuration, location)),
   };
 }

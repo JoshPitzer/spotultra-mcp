@@ -69,8 +69,8 @@ export function dataRootFor(chosen: string, settings: DataLayoutSettings): strin
   return basename(path) === settings.directory ? path : join(path, settings.directory);
 }
 
-export function dataHomeRequired(messages: DataMessages): GatewayError {
-  return new GatewayError(errors.codes.home_required, messages.home_required);
+export function dataHomeRequired(messages: DataMessages, program: string): GatewayError {
+  return new GatewayError(errors.codes.home_required, fill(messages.home_required, { program }));
 }
 
 export function spoolFolder(root: string, settings: DataLayoutSettings): string {

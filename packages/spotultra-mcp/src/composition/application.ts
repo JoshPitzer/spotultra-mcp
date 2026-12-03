@@ -189,7 +189,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       let host: PrivateServerHandle | undefined;
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
-        if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, configuration.settings.data_messages.home_required);
+        if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, fill(configuration.settings.data_messages.home_required, { program: programFor(configuration) }));
         server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped) throw refusal(failures.closing);
         const key = credential();

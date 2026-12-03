@@ -4,6 +4,16 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- Setup runs the read-only app checks right after the tenant is confirmed, so the sign-in question says whether a compatible app already exists and whether the user may create one.
+- Setup ends with one closing message: it says setup is complete (or names the component the person chose to set up later), tells the person to delete the SpotUltra Setup Assistant chat now, and says where to work next.
+- The setup guidance says which output holds each directory-lookup field: `granted_scopes` is in the `auth login` output, and `directory_lookup.enabled` and `directory_lookup.kinds` are in `status`. It describes this build's behaviour instead of naming earlier versions.
+
+### Fixed
+
+- Data-folder messages and command-line usage errors name the installed program with its absolute path instead of `npx spotultra-mcp`.
+
 ## 0.1.4 — 2026-12-02
 
 ### Added

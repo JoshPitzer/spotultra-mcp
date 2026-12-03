@@ -92,9 +92,14 @@ test("the setup/cli section prints alone, links to setup/verify, and retains set
   assert.doesNotMatch(registration, /ask the user to open a second session/u);
   assert.match(section, /If they opt in, keep this setup session open through installation, registration and `setup\/verify`/u);
   assert.match(finish, /once the chosen components have been verified or the user has explicitly deferred an unresolved component/u);
-  assert.match(finish, /Deliver the summary and handoff before deletion/u);
-  assert.match(finish, /If the active setup chat cannot delete itself or deletion is unavailable/u);
-  assert.match(finish, /Never delete a user working chat or a pre-existing chat/u);
+  assert.match(finish, /Send it after the summary and after the verification chats are deleted, and put nothing after it/u);
+  assert.match(finish, /its first sentence\.\*\* When every chosen component is verified, say \*\*“SpotUltra setup is complete\.”\*\*/u);
+  assert.match(finish, /Never say complete while a chosen component is unresolved/u);
+  assert.match(finish, /Tell the person directly to delete this \*\*SpotUltra Setup Assistant\*\* chat now/u);
+  assert.match(finish, /nothing depends on this chat/u);
+  assert.match(finish, /Preserve all pre-existing and user working chats/u);
+  assert.doesNotMatch(finish, /keeping this setup chat is not required|can delete this temporary setup chat/u);
+  assert.ok(finish.trimEnd().endsWith("To start working with SpotUltra, open a new chat and describe the model or report you want to work on."));
   assert.equal(await exists(join(where.directory, "state")), false);
   await mkdir(where.parent, { recursive: true });
 });
@@ -109,6 +114,9 @@ test("setup guidance points at the supported commands and verifies last, never h
   assert.doesNotMatch(whole, /run_unknown|from spotultra\.exchange|settings\.yaml|YAML writer|Create the file if it does not exist/u);
   assert.match(part("setup/tenant", "setup/sign-in-option"), / tenant set --tenant <tenant-id>\n/u);
   assert.match(part("setup/tenant", "setup/sign-in-option"), /Do not edit the profile yourself/u);
+  assert.match(part("setup/tenant", "setup/sign-in-option"), /^Next: `setup\/entra-app\/check-rights`, now, before the sign-in question\./mu);
+  assert.match(part("setup/sign-in-option", "setup/entra-app"), /Base the question on the results of `setup\/entra-app\/check-rights`/u);
+  assert.doesNotMatch(whole, /\b0\.1\.\d|AADSTS70011/u);
   assert.match(part("setup/entra-app/check-rights", "setup/entra-app/directory-lookup"), / app requirements` prints, as JSON/u);
   assert.match(part("setup/cli", "setup/verify"), /catalog init --data-root "<data\.data_root>" --json/u);
   assert.match(part("setup/cli", "setup/verify"), /Do not edit the CLI's settings file yourself/u);

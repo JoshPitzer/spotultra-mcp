@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fileURLToPath } from "node:url";
 import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
 import { parseArguments } from "./arguments.js";
 import { cliConfig } from "./config.js";
@@ -7,7 +8,7 @@ import { corpusInspector, createApplication, createLocalAuthentication } from ".
 import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
 import { UnknownLookupKind } from "../configuration/permissions.js";
 import { loadSetupGuidance } from "../instructions/setup.js";
-import { programFor } from "../instructions/pages.js";
+import { launcherFor, programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
 import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";
@@ -29,7 +30,8 @@ const corpusStates = dataConfig.corpus.states;
 let loginCommand = false;
 try {
   const { root, files, settings } = await loadRuntimeSettings(import.meta.url);
-  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, settings.directory_lookup);
+  const program = launcherFor(settings, fileURLToPath(import.meta.url));
+  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, settings.directory_lookup, program);
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
@@ -39,7 +41,7 @@ try {
     if (arguments_.command !== "setup" && configuration.data_location_invalid) process.stderr.write(`${JSON.stringify(dataLocationWarning(configuration))}${lineEnd}`);
     if (arguments_.command === "setup") {
       const source = dataSourceLabel(configuration);
-      if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages);
+      if (configuration.data_home === undefined || configuration.data_source === "record" || source === undefined) throw dataHomeRequired(settings.data_messages, program);
       privateJsonEncoding();
       const reply = await setupDataDirectory({
         root: configuration.data_home,
@@ -95,7 +97,7 @@ try {
         await application.close();
         throw error;
       }
-      if (process.stdin.isTTY) process.stderr.write(`${settings.cli.messages.waiting}${lineEnd}`);
+      if (process.stdin.isTTY) process.stderr.write(`${fill(settings.cli.messages.waiting, { program })}${lineEnd}`);
     } else {
       const authentication = createLocalAuthentication(configuration);
       let reply;

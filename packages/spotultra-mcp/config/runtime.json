@@ -310,7 +310,7 @@
       "kind_unknown": "--directory-lookup takes none, or one or more of {kinds}, separated by commas.",
       "enabled": "The directory lookup is enabled for: {enabled}. A principal of these kinds can be named by sign-in name, mail address or display name.",
       "not_chosen": "The directory lookup is not enabled: it is optional and was not chosen. A principal is given by its Microsoft Entra object ID as the person states it, or through the operation that takes a sign-in name where a plan question names one. It may be explained and enabled whenever the user asks for it; it is not part of an unfinished setup. To enable it, run {program} onboarding setup/entra-app/directory-lookup, which prints that section only, and follow its part on adding the lookup later.",
-      "not_granted": "The directory lookup was chosen for {chosen}, and Microsoft has granted it for {enabled}. Check the app permissions, and consent with {program} app consent, for any missing kind. After required consent is confirmed, run a full {program} auth login with the same tenant, app and complete lookup list, then verify each kind. Do not force consent or reset credentials routinely. {program} onboarding setup/sign-in-problems explains version-specific recovery.",
+      "not_granted": "The directory lookup was chosen for {chosen}, and Microsoft has granted it for {enabled}. Check the app permissions, and consent with {program} app consent, for any missing kind. After required consent is confirmed, run a full {program} auth login with the same tenant, app and complete lookup list; it gets fresh lookup tokens from Microsoft. Then verify each kind in directory_lookup.kinds of {program} status. Do not force consent or reset credentials routinely. If a kind stays unavailable, {program} onboarding setup/sign-in-problems says what to check.",
       "nothing_granted": "none of them",
       "mode_unsupported": "The directory lookup is not enabled: it is offered only with the own Entra app sign-in option, not with the Microsoft CLI identity."
     }
@@ -331,7 +331,7 @@
     "tenant_key": "tenant_id"
   },
   "data_messages": {
-    "home_required": "Choose where spotultra-data lives: run npx spotultra-mcp setup --data-home <path>, or set SPOTULTRA_DATA_HOME=<path> and run npx spotultra-mcp setup. Setup creates spotultra-data inside <path> (or uses <path> itself when it is already named spotultra-data) and remembers the choice for later launches.",
+    "home_required": "Choose where spotultra-data lives: run {program} setup --data-home <path>, or set SPOTULTRA_DATA_HOME=<path> and run {program} setup. Setup creates spotultra-data inside <path> (or uses <path> itself when it is already named spotultra-data) and remembers the choice for later launches.",
     "not_directory": "Setup cannot use {path}: it exists and is not a folder. Choose another path for {source}.",
     "broken_link": "Setup cannot use {path}: it is a symbolic link to {target}, which does not exist. Create {target}, or choose another path for {source}.",
     "failed": "Setup could not create or use the folder {path}: {reason}.",
@@ -345,21 +345,21 @@
       "ELOOP": "there are too many symbolic links in the path",
       "EIO": "the system reported an input/output error"
     },
-    "record_invalid": "The spotultra-data location recorded in {record} could not be read, so Spotultra MCP does not work. Run npx spotultra-mcp setup --data-home <path> again to record a location.",
+    "record_invalid": "The spotultra-data location recorded in {record} could not be read, so Spotultra MCP does not work. Run {program} setup --data-home <path> again to record a location.",
     "recorded_source": "recorded",
     "status": {
-      "ready": "The body of every answer an API operation returns (a file, or a JSON, XML or text answer) is saved under {downloads}. A file to send in a request is read only from {files}. To move spotultra-data, run npx spotultra-mcp setup --data-home <path> (the old folder is left in place).",
-      "not_set_up": "spotultra-data is not set up, so Spotultra MCP does not work. Run npx spotultra-mcp setup --data-home <path> to choose where it lives.",
-      "missing": "The recorded spotultra-data folder {path} no longer exists, so Spotultra MCP does not work. Run npx spotultra-mcp setup --data-home {path} to create it again, or give another path to choose another place.",
-      "not_created": "The spotultra-data folder {path} named by {source} does not exist, so Spotultra MCP does not work. Run npx spotultra-mcp setup with the same {source} value to create it; setup also records that location for later launches."
+      "ready": "The body of every answer an API operation returns (a file, or a JSON, XML or text answer) is saved under {downloads}. A file to send in a request is read only from {files}. To move spotultra-data, run {program} setup --data-home <path> (the old folder is left in place).",
+      "not_set_up": "spotultra-data is not set up, so Spotultra MCP does not work. Run {program} setup --data-home <path> to choose where it lives.",
+      "missing": "The recorded spotultra-data folder {path} no longer exists, so Spotultra MCP does not work. Run {program} setup --data-home {path} to create it again, or give another path to choose another place.",
+      "not_created": "The spotultra-data folder {path} named by {source} does not exist, so Spotultra MCP does not work. Run {program} setup with the same {source} value to create it; setup also records that location for later launches."
     }
   },
   "downloads_notice": {
     "ready": "An API operation saves the body of its answer under {downloads} and returns its path: a file it returns, and also a JSON, XML or text answer; tell the user where a file they asked for was saved. A file to send in a request body is read only from {files}: the user puts it there, and it stays until the user removes it.",
-    "not_set_up": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: ask the user only where the spotultra-data folder should live (there is no default), then run npx spotultra-mcp setup --data-home <path> yourself in the spotultra-mcp repository folder, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
-    "missing": "Spotultra MCP does not work because the recorded spotultra-data folder {path} is missing. Restoring it is your task, not the user's: run npx spotultra-mcp setup --data-home {path} yourself in the spotultra-mcp repository folder to recreate it, or ask the user for another location, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
-    "not_created": "Spotultra MCP does not work because the spotultra-data folder {path} named by {source} does not exist. Creating it is your task, not the user's: run npx spotultra-mcp setup with the same {source} value yourself in the spotultra-mcp repository folder, which creates it and records that location for later launches, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
-    "record_invalid": "Spotultra MCP does not work because the spotultra-data location recorded in {record} could not be read. Recording it again is your task, not the user's: ask the user only where the spotultra-data folder should live, then run npx spotultra-mcp setup --data-home <path> yourself in the spotultra-mcp repository folder, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
+    "not_set_up": "Spotultra MCP does not work until spotultra-data is set up. Setting it up is your task, not the user's: ask the user only where the spotultra-data folder should live (there is no default), then run {program} setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
+    "missing": "Spotultra MCP does not work because the recorded spotultra-data folder {path} is missing. Restoring it is your task, not the user's: run {program} setup --data-home {path} yourself to recreate it, or ask the user for another location, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
+    "not_created": "Spotultra MCP does not work because the spotultra-data folder {path} named by {source} does not exist. Creating it is your task, not the user's: run {program} setup with the same {source} value yourself, which creates it and records that location for later launches, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run.",
+    "record_invalid": "Spotultra MCP does not work because the spotultra-data location recorded in {record} could not be read. Recording it again is your task, not the user's: ask the user only where the spotultra-data folder should live, then run {program} setup --data-home <path> yourself, after which the MCP client must be restarted; until then every gateway call is refused with data_folder_required. If you cannot run commands, give the user that command to run."
   },
   "onboarding": {
     "incomplete": "Spotultra MCP is not operational yet: {pending}. Do what to_do lists, then check status again.",
@@ -523,18 +523,18 @@
     "home_shorthand": "~",
     "token_separator": " ",
     "messages": {
-      "unknown_command": "Unknown command '{token}'. Run npx spotultra-mcp help to list the commands.",
-      "unexpected_argument": "Unexpected argument '{token}'. Run npx spotultra-mcp help for usage.",
-      "unknown_option": "Unknown option '{token}'. Run npx spotultra-mcp help to list the options.",
+      "unknown_command": "Unknown command '{token}'. Run {program} help to list the commands.",
+      "unexpected_argument": "Unexpected argument '{token}'. Run {program} help for usage.",
+      "unknown_option": "Unknown option '{token}'. Run {program} help to list the options.",
       "option_value": "Option {token} needs one value, given once: {token} <value> or {token}=<value>.",
       "flag_value": "Option {token} takes no value.",
       "flag_repeated": "Option {token} was given more than once.",
-      "login_only": "--consent, --resource and --directory-lookup apply only to auth login. Run npx spotultra-mcp help for usage.",
-      "serve_only": "--stdio applies only when serving the gateway without a command. Run npx spotultra-mcp help for usage.",
-      "waiting": "Spotultra MCP is waiting for an MCP client on stdin; stdout carries only MCP messages. Register this command in your MCP client, or press Ctrl+C to stop. Run npx spotultra-mcp help for commands.",
+      "login_only": "--consent, --resource and --directory-lookup apply only to auth login. Run {program} help for usage.",
+      "serve_only": "--stdio applies only when serving the gateway without a command. Run {program} help for usage.",
+      "waiting": "Spotultra MCP is waiting for an MCP client on stdin; stdout carries only MCP messages. Register this command in your MCP client, or press Ctrl+C to stop. Run {program} help for commands.",
       "cli_executable_usage": "--cli-executable <absolute path> is required for cli register and applies only to that command.",
-      "setup_only": "--corpus-repository, --corpus-ref and --update-corpus apply only to setup. Run npx spotultra-mcp help for usage.",
-      "tenant_set_usage": "tenant set needs --tenant <tenant-id> and saves only the tenant: leave out --client-id and --auth-mode. Run npx spotultra-mcp help for usage."
+      "setup_only": "--corpus-repository, --corpus-ref and --update-corpus apply only to setup. Run {program} help for usage.",
+      "tenant_set_usage": "tenant set needs --tenant <tenant-id> and saves only the tenant: leave out --client-id and --auth-mode. Run {program} help for usage."
     },
     "section_command": "onboarding"
   },

@@ -87,6 +87,23 @@ test("onboarding with a section name prints that section only, and an unknown se
   assert.deepEqual(await readdir(home), []);
 });
 
+test("runtime messages name the installed launcher, and only the help for a source checkout names npx", async (t) => {
+  const strings = (value, path) => typeof value === "string" ? [[path, value]]
+    : value !== null && typeof value === "object" ? Object.entries(value).flatMap(([key, entry]) => strings(entry, [...path, key])) : [];
+  assert.deepEqual(strings(settings, []).filter(([, text]) => text.includes("npx spotultra-mcp")).map(([path]) => path.join(".")), ["help"]);
+  const { home, env, flags } = await isolated(t);
+  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const refused = async (...values) => (await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).catch((error) => error)).stderr;
+  const unknown = JSON.parse(await refused("nothing")).error.message;
+  assert.ok(unknown.includes(`${program} help`), unknown);
+  const setup = JSON.parse(await refused("setup")).error.message;
+  assert.ok(setup.includes(`${program} setup --data-home <path>`), setup);
+  const status = JSON.parse((await run(process.execPath, [cli, "status", ...flags], { env, cwd: home })).stdout);
+  assert.ok(status.data.next_step.includes(`${program} setup --data-home <path>`), status.data.next_step);
+  for (const text of [unknown, setup, status.data.next_step]) assert.ok(!text.includes("{program}"), text);
+  assert.deepEqual(await readdir(home), []);
+});
+
 test("an unfinished setup is reported by status, the status tool and layered instructions without changing the startup text", async (t) => {
   const { home, env, flags } = await isolated(t);
   const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -85,6 +85,8 @@ test("status reports each kind as enabled only when it was chosen and Microsoft 
   const two = directoryLookup(configuration("own-app", ["users", "groups"]), granted);
   assert.deepEqual([two.enabled, two.kinds, two.chosen], [true, { users: true, groups: false, service_principals: false }, ["users", "groups"]]);
   assert.match(two.message, /chosen for users, groups, and Microsoft has granted it for users/u);
+  assert.match(two.message, /directory_lookup\.kinds of .+ status\./u);
+  assert.doesNotMatch(two.message, /version/u);
   const none = directoryLookup(configuration("own-app", ["groups"]), { optional_resources: {} });
   assert.equal(none.enabled, false);
   assert.match(none.message, /granted it for none of them/u);
@@ -148,7 +150,7 @@ test("the command-line status reports the lookup locally, and the option is refu
   assert.equal(status.directory_lookup.enabled, false);
   assert.deepEqual(status.directory_lookup.chosen, []);
   const refused = async (...values) => JSON.parse((await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).catch((error) => error)).stderr.trim().split("\n").at(-1));
-  assert.equal((await refused("status", "--directory-lookup", "users")).error.message, settings.cli.messages.login_only);
+  assert.equal((await refused("status", "--directory-lookup", "users")).error.message, settings.cli.messages.login_only.replace("{program}", `${settings.onboarding.server.command} ${await realpath(cli)}`));
   const unknown = await refused("auth", "login", "--directory-lookup", "everyone");
   assert.equal(unknown.error.code, "cli_argument_invalid");
   assert.match(unknown.error.message, /users, groups, service_principals/u);
