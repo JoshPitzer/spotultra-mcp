@@ -4,6 +4,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.5 — 2026-12-03
+
 ### Added
 
 - `spotultra-mcp app check` compares an existing own Entra app with what SpotUltra needs, from the JSON of `az ad app show --id <app-id> -o json` piped to it or named with `--file <path>`. It reports `compatible`, or each wrong setting with the expected and found value and each missing required permission with its ID, and lists the optional permissions configured (the administrator permission and the directory lookup kinds) and any unexpected ones. It exits 1 when the app is incompatible. `app check --client-id <app-id>` instead prints that one command for the app, with the absolute launcher, and runs nothing. It reads nothing from Microsoft and runs no Azure CLI command. Setup's existing-app check uses it instead of looking up permission IDs by hand.
