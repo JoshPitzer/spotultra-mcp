@@ -98,7 +98,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     if (!base) throw refusal(errors.storage_unavailable);
     home = resolve(base, ...platform.segments);
   }
-  const profileOverride = options.profile ?? process.env[environment.profile];
+  const profileOverride = options.profile ?? (process.env[environment.profile] || undefined);
   const profilePath = resolve(profileOverride ?? resolve(home, settings.storage.profile_file));
   const profileValidator = validator(await readJson(resourcePath(root, files.profile_schema)));
   const profile = validated<UserProfile>(profileValidator, await optionalProfile(profilePath, settings.profile_max_bytes));

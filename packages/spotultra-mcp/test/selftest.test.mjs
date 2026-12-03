@@ -73,6 +73,13 @@ test("the registration carries the state home, profile and data home chosen in t
   assert.equal(recorded.report.server.args.includes(settings.cli.options.profile), false);
 });
 
+test("a blank SPOTULTRA_CONFIG is treated as unset, like a blank SPOTULTRA_HOME", async (t) => {
+  const { home, env } = await isolated(t, { [settings.environment.profile]: "" });
+  const { report } = await outcome(home, env, settings.cli.commands.status);
+  assert.equal(report.server.args.includes(settings.cli.options.profile), false);
+  assert.deepEqual(report.server.args.slice(1, 3), [settings.cli.options.home, home]);
+});
+
 test("selftest fails at the handshake with a clear reason and absolute-launcher next step when the command is not on PATH", async (t) => {
   const empty = await mkdtemp(join(tmpdir(), "spotultra-selftest-path-"));
   t.after(() => rm(empty, { recursive: true, force: true }));
