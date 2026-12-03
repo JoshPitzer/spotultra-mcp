@@ -31,6 +31,8 @@ const rules = [
   ["setup/sign-in", /"--directory-lookup=<kinds>"/u],
   ["setup/register-client/claude-code", /`%USERPROFILE%\\\.claude\.json` on Windows/u],
   ["setup/register-client/claude-code", /copy the file to a backup/u],
+  ["setup/register-client/claude-code", / selftest\n[^#]*Expect `state` `pass`/u],
+  ["setup/register-client/other-clients", / selftest`[^\n]*`state` `pass`/u],
   ["setup/cli", /`PIPX_HOME` and `PIPX_BIN_DIR`[^\n]*OneDrive/u],
   ["setup/cli", /& "<CLI executable>" doctor --json/u],
   ["setup/verify", /in PowerShell, put `& ` before a quoted program path/u],

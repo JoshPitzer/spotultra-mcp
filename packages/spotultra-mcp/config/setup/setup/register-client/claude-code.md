@@ -46,5 +46,12 @@
    ```
 
 4. Read the file again and confirm it parses and holds the entry. Keep the backup until `setup/verify` passes.
+5. Confirm that the server entry starts and answers, as `claude mcp get` would:
+
+   ```sh
+   {program} selftest
+   ```
+
+   It starts the `server` entry that `{program} status` reports, the way an MCP client does, runs the MCP handshake and lists the tools, and prints JSON. Expect `state` `pass`, with exit code 0, `registration.name` equal to `<name>`, and a `tools` list that names `spotultra_status`. On `fail`, with exit code 1, report its `stage`, `reason` and `stderr` and follow its `next_step` before going on. It does not read `.claude.json`, so compare the entry you wrote with `registration` as well.
 
 The app shows no connection status for the entry, and the running chat does not load it; `setup/verify` checks, in a fresh session, that its tools load.
