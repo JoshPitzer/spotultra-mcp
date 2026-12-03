@@ -17,6 +17,7 @@ const refusals = JSON.parse(await readFile(new URL("../config/hosting/errors.jso
 const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
 const cli = settings.authored_servers.cli;
 const extension = settings.direct_host.file_extension;
+const accountAliases = JSON.parse(await readFile(new URL("./fixtures/windows-account-aliases.json", import.meta.url), "utf8"));
 
 async function configured(t, { create = true } = {}) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-direct-endpoint-")));
@@ -57,6 +58,17 @@ function rawRequest(url, headers, body) {
 
 const initialize = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "direct-endpoint-test", version: "0.0.0" } } });
 
+function trusteeSid(trustee, user) {
+  const relativeId = accountAliases[trustee];
+  return relativeId === undefined ? trustee : `${user.replace(/-[0-9]+$/u, "")}-${relativeId}`;
+}
+
+function withSidTrustee(entry, user) {
+  const fields = entry.split(";");
+  fields.push(trusteeSid(fields.pop(), user));
+  return fields.join(";");
+}
+
 async function windowsAccess(t, path) {
   const system = join(process.env.SystemRoot, "System32");
   const run = promisify(execFile);
@@ -65,7 +77,7 @@ async function windowsAccess(t, path) {
   t.after(() => rm(saved, { recursive: true, force: true }));
   await run(join(system, "icacls.exe"), [path, "/save", join(saved, "acl")]);
   const dacl = /D:([A-Z]*)((?:\([^)]*\))*)/u.exec(await readFile(join(saved, "acl"), "utf16le"));
-  return { user, protectedList: dacl[1].includes("P"), entries: [...dacl[2].matchAll(/\(([^)]*)\)/gu)].map((entry) => entry[1]) };
+  return { user, protectedList: dacl[1].includes("P"), entries: [...dacl[2].matchAll(/\(([^)]*)\)/gu)].map((entry) => withSidTrustee(entry[1], user)) };
 }
 
 async function deadProcess() {
