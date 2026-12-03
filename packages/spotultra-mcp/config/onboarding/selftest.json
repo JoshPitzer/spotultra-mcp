@@ -5,7 +5,7 @@
   },
   "timeout_ms": 30000,
   "spawn_syscall": {
-    "source": "^spawn(Sync)? ",
+    "source": "^spawn ",
     "flags": "u"
   },
   "states": {

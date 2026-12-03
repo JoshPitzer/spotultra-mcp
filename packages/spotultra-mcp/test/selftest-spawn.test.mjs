@@ -5,11 +5,12 @@ import { join } from "node:path";
 import test, { mock } from "node:test";
 
 const selftestSettings = JSON.parse(await readFile(new URL("../config/onboarding/selftest.json", import.meta.url), "utf8"));
+const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
+const command = settings.onboarding.server.command;
 const failure = { current: undefined };
 
 class ExitsBeforeHandshake {
-  constructor(server) {
-    this.server = server;
+  constructor() {
     this.closed = false;
   }
 
@@ -43,18 +44,19 @@ async function configured(t) {
   return configuration;
 }
 
-function notFound(syscall) {
-  return Object.assign(new Error(`${syscall} ENOENT`), { code: "ENOENT", errno: "ENOENT", syscall, path: "node" });
+function notFound() {
+  const syscall = `spawn ${command}`;
+  return Object.assign(new Error(`${syscall} ENOENT`), { code: "ENOENT", errno: "ENOENT", syscall, path: command });
 }
 
 test("a command that is not found after the transport started, as cross-spawn reports it on Windows, is named instead of the closed connection", async (t) => {
   const configuration = await configured(t);
-  failure.current = notFound("spawn node");
+  failure.current = notFound();
   const report = await selftest(configuration);
   assert.equal(report.state, selftestSettings.states.fail);
   assert.equal(report.stage, selftestSettings.stages.handshake);
-  assert.equal(report.reason, "spawn node ENOENT");
-  assert.ok(report.next_step.includes("spawn node ENOENT"), report.next_step);
+  assert.equal(report.reason, failure.current.message);
+  assert.ok(report.next_step.includes(failure.current.message), report.next_step);
 });
 
 test("a transport error that is not a failed start leaves the handshake's own reason", async (t) => {
