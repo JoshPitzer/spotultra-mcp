@@ -45,6 +45,6 @@
    }
    ```
 
-4. Read the file again and confirm it parses and holds the entry, with `<name>` and `<args...>` exactly as `registration` gives them. Keep the backup until `setup/verify` passes.
+4. Read the file again and confirm it parses and holds the entry, with `<name>` and `<args...>` exactly as `registration` gives them, plus any options `setup/register-client` item 1 added. Keep the backup until `setup/verify` passes.
 
 The app shows no connection status for the entry, and the running chat does not load it; `setup/verify` checks, in a fresh session, that its tools load.
