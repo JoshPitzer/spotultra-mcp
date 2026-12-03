@@ -10,6 +10,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { cliEnvironment, corpusRepository } from "./corpus-fixture.mjs";
 import { everySection, sections } from "./setup-guidance.mjs";
+import { launcherFor } from "../dist/instructions/launcher.js";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -59,7 +60,7 @@ test("help, --help and -h print the same usage", async (t) => {
 test("onboarding prints the list of sections and the first sections only, without creating state", async (t) => {
   const { home, env, flags } = await isolated(t);
   const result = await run(process.execPath, [cli, "onboarding", ...flags], { env, cwd: home });
-  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const program = launcherFor(settings, await realpath(cli));
   assert.match(result.stdout, /^# Spotultra MCP setup\n/u);
   assert.ok(result.stdout.includes(`\n## ${settings.onboarding.sections_heading}\n`));
   for (const section of sections) {
@@ -80,7 +81,7 @@ test("onboarding prints the list of sections and the first sections only, withou
 test("onboarding --section prints that section only, and an unknown section names the ones there are", async (t) => {
   const { home, env, flags } = await isolated(t);
   const result = await run(process.execPath, [cli, "onboarding", "--section", "setup/entra-app/directory-lookup", ...flags], { env, cwd: home });
-  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const program = launcherFor(settings, await realpath(cli));
   assert.ok(result.stdout.startsWith(`Spotultra MCP setup, section setup/entra-app/directory-lookup. Print another section with ${program} onboarding --section <name>; ${program} onboarding lists them all.\n`));
   assert.match(result.stdout, /\n# setup\/entra-app\/directory-lookup\n/u);
   assert.equal((result.stdout.match(/^# setup/gmu) ?? []).length, 1);
@@ -101,7 +102,7 @@ test("onboarding --section prints that section only, and an unknown section name
     const refused = await failed(args);
     assert.equal(refused.code, "cli_argument_invalid", args.join(" "));
   }
-  assert.equal((await failed(["status", "--section", "setup"])).message, settings.cli.messages.section_usage.replaceAll("{program}", `${settings.onboarding.server.command} ${await realpath(cli)}`));
+  assert.equal((await failed(["status", "--section", "setup"])).message, settings.cli.messages.section_usage.replaceAll("{program}", launcherFor(settings, await realpath(cli))));
   await assert.rejects(run(process.execPath, [cli, "onboarding", "setup", "extra", ...flags], { env, cwd: home }));
   assert.deepEqual(await readdir(home), []);
 });
@@ -111,7 +112,7 @@ test("runtime messages name the installed launcher, and only the help for a sour
     : value !== null && typeof value === "object" ? Object.entries(value).flatMap(([key, entry]) => strings(entry, [...path, key])) : [];
   assert.deepEqual(strings(settings, []).filter(([, text]) => text.includes("npx spotultra-mcp")).map(([path]) => path.join(".")), ["help"]);
   const { home, env, flags } = await isolated(t);
-  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const program = launcherFor(settings, await realpath(cli));
   const refused = async (...values) => (await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).catch((error) => error)).stderr;
   const unknown = JSON.parse(await refused("nothing")).error.message;
   assert.ok(unknown.includes(`${program} help`), unknown);
@@ -134,7 +135,7 @@ test("every section the setup guidance names is one onboarding --section prints"
 
 test("an unfinished setup is reported by status, the status tool and layered instructions without changing the startup text", async (t) => {
   const { home, env, flags } = await isolated(t);
-  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const program = launcherFor(settings, await realpath(cli));
   const status = JSON.parse((await run(process.execPath, [cli, "status", ...flags], { env, cwd: home })).stdout);
   assert.equal(status.onboarding.complete, false);
   assert.deepEqual(status.onboarding.pending, ["data", "sign_in"]);

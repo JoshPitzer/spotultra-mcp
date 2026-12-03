@@ -8,7 +8,8 @@ import { corpusInspector, createApplication, createLocalAuthentication } from ".
 import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
 import { UnknownLookupKind } from "../configuration/permissions.js";
 import { loadSetupGuidance } from "../instructions/setup.js";
-import { launcherFor, programFor } from "../instructions/pages.js";
+import { launcherFor } from "../instructions/launcher.js";
+import { programFor } from "../instructions/pages.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataLocationState, dataLocationWarning, dataSourceLabel } from "../data/status.js";
 import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";

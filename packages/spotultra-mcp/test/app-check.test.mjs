@@ -5,13 +5,14 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
+import { launcherFor } from "../dist/instructions/launcher.js";
 
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
 const settings = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const requested = JSON.parse(await readFile(new URL("../config/setup/permissions.json", import.meta.url), "utf8"));
 const published = JSON.parse(await readFile(new URL("../data/published-permissions.json", import.meta.url), "utf8"));
 const checkConfig = JSON.parse(await readFile(new URL("../config/onboarding/app-check.json", import.meta.url), "utf8"));
-const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+const program = launcherFor(settings, await realpath(cli));
 const client = "11111111-1111-4111-8111-111111111111";
 const unknownResource = "44444444-4444-4444-8444-444444444444";
 const app = requested.app;
@@ -135,7 +136,7 @@ test("app check refuses input that is not one app's JSON, and --file outside app
 
 test("app check --client-id prints the one command that checks that app, with the absolute launcher, and runs nothing", async (t) => {
   const reply = await check(t, ["app", "check", "--client-id", client]);
-  const program = `${settings.onboarding.server.command} ${await realpath(cli)}`;
+  const program = launcherFor(settings, await realpath(cli));
   assert.equal(reply.code, 0);
   assert.deepEqual(Object.keys(reply.json), ["state", "client_id", "command", "next"]);
   assert.equal(reply.json.state, "run_command");

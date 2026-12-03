@@ -30,5 +30,5 @@ export function quoteArgument(value: string, platform: NodeJS.Platform = process
 }
 
 export function launcherFor(settings: RuntimeSettings, entryPath: string, platform: NodeJS.Platform = process.platform): string {
-  return [settings.onboarding.server.command, entryPath].map((part) => quoteArgument(part, platform)).join(settings.onboarding.program_separator);
+  return settings.onboarding.server.command + settings.onboarding.program_separator + quoteArgument(entryPath, platform);
 }

@@ -20,6 +20,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 ### Fixed
 
 - Data-folder messages and command-line usage errors name the installed program with its absolute path instead of `npx spotultra-mcp`.
+- Printed commands quote the installed program's path and the `--data-home` folder when they contain spaces or other shell characters, so commands such as `app check --client-id` and `setup --data-home` work from paths like `C:\Users\First Last\` or `/Users/First Last/`. macOS and Linux get single quotes; Windows gets double quotes, which cmd and PowerShell both accept. On Windows, double quotes do not stop PowerShell from expanding `$` or a backtick, or cmd from expanding `%NAME%`, so a path that contains those characters still needs editing by hand before the command is run. `onboarding.server.command` must now be a bare name or path without whitespace or quotes, because no quoted executable runs in both cmd and PowerShell.
 
 ## 0.1.4 — 2026-12-02
 

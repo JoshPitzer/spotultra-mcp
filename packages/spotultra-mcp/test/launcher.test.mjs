@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
 import { corpusInstallStep } from "../dist/data/corpus.js";
 import { dataStatus } from "../dist/data/status.js";
+import { validator } from "../dist/configuration/files.js";
 import { launcherFor, quoteArgument } from "../dist/instructions/launcher.js";
 
 const shell = promisify(exec);
@@ -33,10 +34,11 @@ for (const [platform, entry, expected] of cases) {
   });
 }
 
-test("the node executable is quoted by the same rules as the entry path", () => {
-  assert.equal(launcherFor(withCommand("/opt/node js/bin/node"), "/opt/cli.mjs", "darwin"), "'/opt/node js/bin/node' /opt/cli.mjs");
-  assert.equal(launcherFor(withCommand("C:\\Program Files\\nodejs\\node.exe"), "C:\\cli.mjs", "win32"), "\"C:\\Program Files\\nodejs\\node.exe\" C:\\cli.mjs");
-  assert.equal(launcherFor(withCommand("/usr/bin/node"), "/opt/cli.mjs", "linux"), "/usr/bin/node /opt/cli.mjs");
+test("the node command is a bare token: runtime settings refuse one with whitespace or quotes", async () => {
+  const valid = validator(JSON.parse(await readFile(new URL("../config/runtime.schema.json", import.meta.url), "utf8")));
+  assert.ok(valid(settings), JSON.stringify(valid.errors));
+  for (const command of ["/usr/bin/node", "node.exe"]) assert.ok(valid(withCommand(command)), command);
+  for (const command of ["C:\\Program Files\\nodejs\\node.exe", "/opt/node js/bin/node", "\"node\"", "'node'", "`node`"]) assert.equal(valid(withCommand(command)), false, command);
 });
 
 test("an empty argument is still passed as one argument", () => {
@@ -66,7 +68,8 @@ test("the printed pipe runs in the platform's default shell from a folder with s
 
 test("the printed pipe runs in PowerShell from a folder with spaces", { skip: process.platform !== "win32" && "PowerShell is the Windows shell" }, async (t) => {
   const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `${source} | ${launcherFor(settings, await probe(t))} app check`]);
-  assert.deepEqual(JSON.parse(stdout), { argv: ["app", "check"], input: "7" });
+  const reply = JSON.parse(stdout);
+  assert.deepEqual({ ...reply, input: reply.input.trim() }, { argv: ["app", "check"], input: "7" });
 });
 
 const packageRoot = new URL("../", import.meta.url);

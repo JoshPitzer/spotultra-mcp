@@ -12,6 +12,7 @@ import { signInSettings } from "../dist/configuration/sign-in.js";
 import { lookupKinds, permissionApis } from "../dist/configuration/permissions.js";
 import { permissionValues } from "../dist/instructions/permissions.js";
 import { directoryLookup, lookupScopes } from "../dist/onboarding/state.js";
+import { launcherFor } from "../dist/instructions/launcher.js";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
@@ -149,7 +150,7 @@ test("the command-line status reports the lookup locally, and the option is refu
   assert.equal(status.directory_lookup.enabled, false);
   assert.deepEqual(status.directory_lookup.chosen, []);
   const refused = async (...values) => JSON.parse((await run(process.execPath, [cli, ...values, ...flags], { env, cwd: home }).catch((error) => error)).stderr.trim().split("\n").at(-1));
-  assert.equal((await refused("status", "--directory-lookup", "users")).error.message, settings.cli.messages.login_only.replace("{program}", `${settings.onboarding.server.command} ${await realpath(cli)}`));
+  assert.equal((await refused("status", "--directory-lookup", "users")).error.message, settings.cli.messages.login_only.replace("{program}", launcherFor(settings, await realpath(cli))));
   const unknown = await refused("auth", "login", "--directory-lookup", "everyone");
   assert.equal(unknown.error.code, "cli_argument_invalid");
   assert.match(unknown.error.message, /users, groups, service_principals/u);

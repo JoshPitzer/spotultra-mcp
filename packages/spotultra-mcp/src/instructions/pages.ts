@@ -5,8 +5,6 @@ import type { ApplicationConfiguration, InstructionPage, InstructionSet } from "
 import { instructionsConfig } from "./config.js";
 import { launcherFor } from "./launcher.js";
 
-export { launcherFor };
-
 const separator = configurationConfig.load.topic_separator;
 const { errors, pages: layout } = instructionsConfig;
 const lineEnd = configurationConfig.files.line_end;

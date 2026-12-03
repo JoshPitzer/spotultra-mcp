@@ -4,7 +4,8 @@ import { configurationConfig } from "../configuration/config.js";
 import { loadInstructionSet, loadRuntimeSettings, loadSetupPermissions } from "../configuration/load.js";
 import { appSettings, permissionApis } from "../configuration/permissions.js";
 import { fill } from "../configuration/text.js";
-import { launcherFor, renderOverview, renderSequence } from "./pages.js";
+import { launcherFor } from "./launcher.js";
+import { renderOverview, renderSequence } from "./pages.js";
 import { appValues, permissionValues } from "./permissions.js";
 
 export async function loadSetupGuidance(entry: string, section?: string): Promise<string> {
