@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { createApplication } from "../dist/composition/application.js";
@@ -56,13 +57,24 @@ function rawRequest(url, headers, body) {
 
 const initialize = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "direct-endpoint-test", version: "0.0.0" } } });
 
+async function windowsAccess(t, path) {
+  const system = join(process.env.SystemRoot, "System32");
+  const run = promisify(execFile);
+  const user = /(?<=")S-1-[0-9]+(?:-[0-9]+)+(?="\s*$)/u.exec((await run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"])).stdout)[0];
+  const saved = await mkdtemp(join(tmpdir(), "spotultra-acl-"));
+  t.after(() => rm(saved, { recursive: true, force: true }));
+  await run(join(system, "icacls.exe"), [path, "/save", join(saved, "acl")]);
+  const dacl = /D:([A-Z]*)((?:\([^)]*\))*)/u.exec(await readFile(join(saved, "acl"), "utf16le"));
+  return { user, protectedList: dacl[1].includes("P"), entries: [...dacl[2].matchAll(/\(([^)]*)\)/gu)].map((entry) => entry[1]) };
+}
+
 async function deadProcess() {
   const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
   await once(child, "exit");
   return child.pid;
 }
 
-test("the CLI server's direct endpoint opens with the application, is written to a file only the user can read, serves the CLI tools to the key in that file, and is removed at close", async (t) => {
+test("the CLI server's direct endpoint opens with the application, is written to a file only the user can read on every platform, serves the CLI tools to the key in that file, and is removed at close", async (t) => {
   const configuration = await configured(t);
   const application = await createApplication(configuration);
   let closed = false;
@@ -72,6 +84,10 @@ test("the CLI server's direct endpoint opens with the application, is written to
   if (process.platform !== "win32") {
     assert.equal((await stat(folder)).mode & 0o777, 0o700);
     assert.equal((await stat(join(folder, `${process.pid}${extension}`))).mode & 0o777, 0o600);
+  } else {
+    const access = await windowsAccess(t, join(folder, `${process.pid}${extension}`));
+    assert.equal(access.protectedList, true);
+    assert.deepEqual(access.entries, [`A;;FA;;;${access.user}`]);
   }
   const record = await recordOf(configuration);
   assert.deepEqual(Object.keys(record).sort(), ["endpoint", "key", "pid", "started_utc"]);

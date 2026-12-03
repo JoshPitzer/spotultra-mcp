@@ -1,0 +1,23 @@
+{
+  "windows_platform": "win32",
+  "system_root_variable": "SystemRoot",
+  "system_directory": "System32",
+  "timeout_ms": 10000,
+  "identity": {
+    "command": "whoami.exe",
+    "arguments": ["/user", "/fo", "csv", "/nh"],
+    "pattern": "(?<=\")S-1-[0-9]+(?:-[0-9]+)+(?=\"\\s*$)",
+    "pattern_flags": "u"
+  },
+  "access": {
+    "command": "icacls.exe",
+    "arguments": ["/inheritance:r", "/grant:r"],
+    "principal_prefix": "*",
+    "folder_rights": ":(OI)(CI)(F)",
+    "file_rights": ":(F)"
+  },
+  "unprotected": {
+    "code": "data_access_unprotected",
+    "message": "The file could not be made readable only by the current Windows user, so it was not written. Use a data folder on an NTFS drive that you own, and check that whoami.exe and icacls.exe in the Windows System32 folder can run."
+  }
+}

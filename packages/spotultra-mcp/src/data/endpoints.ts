@@ -2,9 +2,9 @@ import { alive } from "./process.js";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { configurationConfig } from "../configuration/config.js";
-import { writePrivateJson } from "../configuration/files.js";
 import type { RuntimeSettings } from "../configuration/types.js";
 import type { DataLayoutSettings } from "../configuration/data.js";
+import { writeUserOnlyJson } from "./user-access.js";
 
 type DirectSettings = RuntimeSettings["direct_host"];
 
@@ -38,13 +38,13 @@ export async function sweepEndpoints(folder: string, settings: DirectSettings): 
   catch { return; }
   for (const name of names) {
     const pid = processOf(name, settings);
-    if (pid !== undefined && pid !== process.pid && !alive(pid)) await rm(join(folder, name), { force: true });
+    if (pid !== undefined && pid !== process.pid && !alive(pid)) await rm(join(folder, name), { recursive: true, force: true });
   }
 }
 
 export async function publishEndpoint(folder: string, record: EndpointRecord, settings: DirectSettings): Promise<string> {
   const path = join(folder, `${record.pid}${settings.file_extension}`);
-  await writePrivateJson(path, record);
+  await writeUserOnlyJson(path, record);
   return path;
 }
 
