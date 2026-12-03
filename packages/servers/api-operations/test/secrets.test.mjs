@@ -143,5 +143,7 @@ test("the plan still takes an address without a secret, and an answer for a ref 
   assert.equal(taken.questions.some((question) => question.ref === "g1/body:fileUrl"), false);
   const unknown = await refusal(plan(runtime, "fabric/16", { "g1/body:credentialDetails.credentials.apiKey": stated(SECRET) }));
   assert.equal(unknown?.code, "answer_ref_unknown");
-  assert.equal(unknown.details, undefined);
+  assert.deepEqual(Object.keys(unknown.details), ["valid_refs"]);
+  assert.ok(unknown.details.valid_refs.every((entry) => entry.ref !== "g1/body:credentialDetails.credentials.apiKey"));
+  assert.equal(JSON.stringify([unknown.message, unknown.details]).includes(SECRET), false);
 });
