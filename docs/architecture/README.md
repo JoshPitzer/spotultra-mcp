@@ -4,43 +4,64 @@
 
 One installable TypeScript application on Node.js provides one MCP client entry point. Each running instance hosts the gateway and its shipped Spotultra-authored MCP servers in one process, matching the primarily Microsoft API workload.
 
-The public gateway supports stdio for local clients and Streamable HTTP for shared Azure hosting. Authored servers remain complete MCP servers in separate packages, reached through private loopback Streamable HTTP. Third-party upstreams are exclusively remote Microsoft MCP servers reached over Streamable HTTP over HTTPS.
+The public gateway supports stdio for local clients. Streamable HTTP for shared Azure hosting is the accepted second inbound transport; it is not implemented yet (see [MCP transports](mcp-transports.md)). Authored servers remain complete MCP servers in separate packages, reached through private loopback Streamable HTTP. Third-party upstreams are exclusively remote Microsoft MCP servers reached over Streamable HTTP over HTTPS.
 
 ## Scaffold
 
 ```text
 spotultra-mcp/
   package.json
+  scripts/
+  tooling/
   packages/
     spotultra-mcp/
       config/
       data/
       src/
+        cli/
         composition/
         configuration/
+        data/
         hosting/
+        instructions/
+        onboarding/
         server/
         transports/
           stdio/
-          streamable-http/
+          streamable-http/    reserved, no code yet
       test/
     gateway-core/
+      config/
       src/
         contracts/
         catalog/
         routing/
       test/
     authentication/
+      config/
       src/
+      test/
     upstream-mcp/
+      config/
       src/
         clients/
         lifecycle/
         transports/
           streamable-http/
       test/
+    server-core/
+      config/
+      src/
+      test/
     servers/
-  test/
+      api-operations/
+        config/
+        src/
+        test/
+      cli/
+        config/
+        src/
+        test/
   docs/
     architecture/
 ```

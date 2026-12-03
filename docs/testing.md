@@ -4,7 +4,7 @@ These steps are for work on a source checkout. The public installation flow is d
 
 ## Local build and tests
 
-From the repository root, use Node.js 26, npm 11, and Git.
+From the repository root, use Node.js 26, npm 11, Git, and Python 3.11 or later with PyYAML.
 
 ```sh
 npm ci
@@ -12,9 +12,11 @@ npm run build
 npm run check:boundaries
 npm run check:source
 npm run check:literals
+python3 scripts/check-source-config.py
+node scripts/check-npm-release.mjs
 ```
 
-The build compiles the workspaces, bundles the CLI, and links the local `spotultra-mcp` executable. The checks cover package boundaries, source conventions, and configured literal rules.
+The build compiles the workspaces, bundles the CLI, and links the local `spotultra-mcp` executable. The checks cover package boundaries, source conventions, and configured literal rules. `check-source-config.py` parses the workflow, configuration and data files, and `check-npm-release.mjs` checks the published package's name, version and repository; the Source checks workflow runs both.
 
 From a built checkout, `npx spotultra-mcp onboarding` prints the local setup workflow and `npx spotultra-mcp status` checks readiness.
 

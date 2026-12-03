@@ -1,8 +1,10 @@
 # Supplemental operation wire policies
 
-`packages/server-core/config/wire-policies.json` supplies wire details for the preserved schema-3 contracts. Runtime composition attaches each policy by canonical provider and operation ID. `source_contract_sha256` records the SHA-256 of the source contract used as evidence for the policy. The resolver checks the current contract against the catalog snapshot's digest. Policy attachment uses the operation ID even when the installed contract has a different source hash.
+`packages/server-core/config/wire-policies.json` supplies wire details for the preserved schema-3 contracts. `server-core`'s assembly (`src/assembly/executor.ts`) attaches each policy by canonical provider and operation ID. `source_contract_sha256` records the SHA-256 of the source contract used as evidence for the policy. The resolver checks the current contract against the catalog snapshot's digest. Policy attachment uses the operation ID even when the installed contract has a different source hash.
 
-The supplemental file covers four XML request bodies, six XML response declarations, seven binary request bodies, fifty-nine hierarchical path parameters, and four array-valued query parameters. Overlap produces sixty-six operation entries. These are wire-policy entries, not the operation inventory or an execution allowlist.
+The supplemental file covers four XML request bodies, six XML response declarations, seven binary request bodies, fifty-nine hierarchical path parameters, four array-valued query parameters, and one continuation rule. Overlap produces sixty-seven operation entries. These are wire-policy entries, not the operation inventory or an execution allowlist.
+
+The continuation rule is `continuation_token_only_body` on `fabric/14` ([Catalog Search](https://learn.microsoft.com/en-us/rest/api/fabric/core/catalog/search)): each follow-up page request sends a body holding only the continuation token, not the original request body.
 
 ## XML structure
 
@@ -44,7 +46,7 @@ The MCP represents binary input as canonical Base64; the HTTP request contains d
 | `onelake/49` | [Path Update](https://learn.microsoft.com/en-us/rest/api/storageservices/datalakestoragegen2/path/update) append content |
 | `onelake/50`, `onelake/51` | No entity for flush and set-properties actions |
 
-Deployment request limits bound decoded bytes. The two absent-entity actions have an exact zero-byte constraint and suppress the body input slot despite the shared source contract's binary-root requirement. The transport computes content length from the actual entity. These limits do not claim to be Microsoft service maxima.
+Each policy's `binary_max_bytes` caps the decoded bytes, both for Base64 content given in the call (`server-core`'s `src/requests/binary.ts`) and for a file sent by reference (`src/execution/executor/files.ts`): 5,000 MiB for `onelake/15`, 4,000 MiB for `onelake/19`, 100 MiB for `onelake/21` and 4 MiB for `onelake/36`. `onelake/49` sets no cap. The file's `policy_notes.binary_limits` records these as the sizes Microsoft documents for each operation. The two absent-entity actions have an exact zero-byte constraint and suppress the body input slot despite the shared source contract's binary-root requirement. The transport computes content length from the actual entity.
 
 ## Paths and query arrays
 
@@ -59,6 +61,8 @@ The [scope-discovery reference](https://learn.microsoft.com/en-us/rest/api/fabri
 The Query operation's original contract declares status 200 and an octet-stream artifact. The current Microsoft reference documents status 202 and Avro binary streaming. The overlay admits that documented alternative through the declared binary variant, preserves the actual HTTP status and media type, and stores an opaque artifact. Successful transfer does not certify the embedded query messages or their application-level outcome. The shared query schema also exposes Arrow configuration under input; the current prose documents Arrow output. Both the raw source and this qualification remain visible.
 
 The Path Update source reuses binary-body and recursive-ACL response declarations across actions. Microsoft's reference limits request content to append, documents append status 202, and limits the response entity to recursive ACL updates. The overlay therefore removes request entities for flush and set-properties, removes response-entity projection for these selected actions, and admits append's documented status while retaining the actual status in evidence.
+
+The [Path Read](https://learn.microsoft.com/en-us/rest/api/storageservices/datalakestoragegen2/path/read) source (`onelake/43`) declares status 200 only. Its policy's `response_status_aliases` reads status 206 as the contract's 200 variant (`src/execution/lifecycle.ts`), and the reply's `http_status` keeps the observed status.
 
 The HEAD container-ACL source declares an XML response entity. HEAD has no entity; execution retains response headers and reports no body. The source declaration is preserved as a discrepancy.
 
