@@ -256,7 +256,9 @@ export interface ApplicationConfiguration {
   readonly settings: RuntimeSettings;
   readonly profile: UserProfile;
   readonly profile_path: string;
+  readonly profile_explicit: boolean;
   readonly home: string;
+  readonly home_explicit: boolean;
   readonly data_home?: string;
   readonly data_source?: DataSource;
   readonly data_location_invalid: boolean;

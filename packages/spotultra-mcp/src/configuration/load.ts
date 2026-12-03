@@ -98,7 +98,8 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     if (!base) throw refusal(errors.storage_unavailable);
     home = resolve(base, ...platform.segments);
   }
-  const profilePath = resolve(options.profile ?? process.env[environment.profile] ?? resolve(home, settings.storage.profile_file));
+  const profileOverride = options.profile ?? process.env[environment.profile];
+  const profilePath = resolve(profileOverride ?? resolve(home, settings.storage.profile_file));
   const profileValidator = validator(await readJson(resourcePath(root, files.profile_schema)));
   const profile = validated<UserProfile>(profileValidator, await optionalProfile(profilePath, settings.profile_max_bytes));
   const upstreamValidator = validator(await readJson(resourcePath(root, files.upstreams_schema)));
@@ -162,7 +163,9 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     settings,
     profile,
     profile_path: profilePath,
+    profile_explicit: profileOverride !== undefined,
     home,
+    home_explicit: Boolean(homeOverride),
     ...(dataHome === undefined ? {} : { data_home: dataHome }),
     ...(dataSource === undefined ? {} : { data_source: dataSource }),
     data_location_invalid: dataLocationInvalid,

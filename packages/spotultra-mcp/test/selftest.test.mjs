@@ -22,8 +22,10 @@ async function isolated(t, extra = {}) {
   const data = join(home, settings.data.directory);
   await mkdir(data);
   const names = settings.environment;
-  const env = cliEnvironment({ extra: { [names.home]: home, [names.profile]: join(home, "profile.json"), [names.data_home]: data, ...extra } });
-  return { home, env };
+  const profile = join(home, "profile.json");
+  const env = cliEnvironment({ extra: { [names.home]: home, [names.profile]: profile, [names.data_home]: data, ...extra } });
+  const locations = [settings.cli.options.home, home, settings.cli.options.profile, profile, settings.cli.options.data_home, await realpath(data)];
+  return { home, env, locations };
 }
 
 async function outcome(home, env, values = []) {
@@ -32,7 +34,7 @@ async function outcome(home, env, values = []) {
 }
 
 test("selftest starts exactly the registration status reports, completes the MCP handshake and lists the gateway's tools", async (t) => {
-  const { home, env } = await isolated(t);
+  const { home, env, locations } = await isolated(t);
   const { code, report } = await outcome(home, env, command);
   assert.equal(code, 0);
   assert.equal(report.state, selftest.states.pass);
@@ -42,7 +44,7 @@ test("selftest starts exactly the registration status reports, completes the MCP
   for (const name of expected) assert.ok(report.tools.includes(name), name);
   const status = await outcome(home, env, settings.cli.commands.status);
   assert.deepEqual(report.registration, status.report.server);
-  assert.deepEqual(report.registration, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli)] });
+  assert.deepEqual(report.registration, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli), ...locations] });
   assert.equal(report.next_step, selftest.next.pass);
 });
 
@@ -55,6 +57,20 @@ test("selftest reports the same registration as status when an option changes it
   const { report } = await outcome(home, env, [...command, ...option]);
   assert.deepEqual(report.registration, status.report.server);
   assert.ok(report.registration.args.includes(corpus));
+});
+
+test("the registration carries the state home, profile and data home chosen in the shell, so a client without those variables uses the same state", async (t) => {
+  const { home, env } = await isolated(t);
+  const { report } = await outcome(home, env, command);
+  const chosen = (await outcome(home, env, settings.cli.commands.status)).report;
+  const [entry, ...args] = report.registration.args;
+  const client = JSON.parse((await run(process.execPath, [entry, ...args, ...settings.cli.commands.status], { env: cliEnvironment(), cwd: home })).stdout);
+  assert.equal(client.data.data_root, chosen.data.data_root);
+  assert.deepEqual(client.server, chosen.server);
+  const plain = cliEnvironment({ extra: { [settings.environment.data_home]: join(home, settings.data.directory) } });
+  const recorded = await outcome(home, { ...plain, [settings.environment.home]: home }, settings.cli.commands.status);
+  assert.deepEqual(recorded.report.server.args.slice(1, 3), [settings.cli.options.home, home]);
+  assert.equal(recorded.report.server.args.includes(settings.cli.options.profile), false);
 });
 
 test("selftest fails at the handshake with a clear reason and absolute-launcher next step when the command is not on PATH", async (t) => {

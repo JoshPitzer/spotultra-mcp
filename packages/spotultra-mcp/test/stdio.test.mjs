@@ -145,7 +145,7 @@ test("an unfinished setup is reported by status, the status tool and layered ins
   assert.ok(!status.onboarding.actions[1].includes("it prints from section"));
   assert.ok(settings.onboarding.actions.account.includes("{program} onboarding --section setup/sign-in-problems"));
   assert.ok(settings.directory_lookup.messages.not_chosen.includes("{program} onboarding --section setup/entra-app/directory-lookup"));
-  assert.deepEqual(status.server, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli)] });
+  assert.deepEqual(status.server, { name: settings.onboarding.server.name, command: settings.onboarding.server.command, args: [await realpath(cli), ...flags] });
   assert.equal(status.install.program, program);
   const transport = new StdioClientTransport({ command: process.execPath, args: [cli, ...flags], env, stderr: "pipe" });
   const client = new Client({ name: "stdio-onboarding", version: "0.0.0" });
