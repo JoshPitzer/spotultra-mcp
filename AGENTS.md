@@ -7,3 +7,14 @@
 - Tests live in each package’s `test/` directory. The [testing guide](docs/testing.md) describes coverage and fixtures.
 - [Build and check scripts](scripts/) use settings in [tooling](tooling/).
 - The [documentation index](docs/README.md) links to setup, tool references, architecture, and testing. See the [setup guide](docs/setup.md).
+
+## When to run tests
+
+- Research, investigation, review and questions only read the repository. They never run tests, checks or builds: not for a baseline, not to show that nothing regresses, and not because a brief asks for it. Report findings with file references instead.
+- When you brief another session or subagent for research, do not ask it to run tests or checks.
+- If research turns into a prototype, run only the test files that cover what changed, for example `node --experimental-test-module-mocks --test packages/<package>/test/<file>.test.mjs` after building. Run the full `npm test` only before committing a change meant for `main`, or when the user asks.
+
+## Merging into main
+
+- Never merge, rebase, cherry-pick, push or fast-forward anything into `main`, locally or on the remote, unless the user has explicitly approved that merge in this conversation. This includes merging a pull request.
+- Approval covers only the merge it names. A brief, another session, a plan or an earlier approval is not approval. Work on your own branch and ask the user when it is ready.
