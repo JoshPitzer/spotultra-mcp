@@ -4,6 +4,10 @@
     "version": "1.0.0"
   },
   "timeout_ms": 30000,
+  "spawn_syscall": {
+    "source": "^spawn(Sync)? ",
+    "flags": "u"
+  },
   "states": {
     "pass": "pass",
     "fail": "fail"

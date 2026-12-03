@@ -8,6 +8,7 @@ import { selftestConfig } from "./config.js";
 import { serverEntry, serverRegistration } from "./state.js";
 
 const { stages, states } = selftestConfig;
+const spawnSyscall = new RegExp(selftestConfig.spawn_syscall.source, selftestConfig.spawn_syscall.flags);
 
 export interface SelftestReport extends JsonObject {
   readonly state: string;
@@ -27,6 +28,11 @@ function expectedTools(configuration: ApplicationConfiguration): readonly string
   return [configuration.settings.tool.name, ...Object.values(configuration.settings.tools).map((tool) => tool.name)];
 }
 
+function spawnFailure(error: Error): boolean {
+  const { syscall } = error as NodeJS.ErrnoException;
+  return typeof syscall === "string" && spawnSyscall.test(syscall);
+}
+
 async function stage<T>(name: string, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
@@ -40,8 +46,14 @@ export async function selftest(configuration: ApplicationConfiguration): Promise
   const transport = new StdioClientTransport({ command: registration.command, args: [...registration.args], env: inheritedEnvironment() });
   const client = new Client(selftestConfig.client);
   const timeout = { timeout: selftestConfig.timeout_ms, maxTotalTimeout: selftestConfig.timeout_ms };
+  let notStarted: Error | undefined;
+  client.onerror = (error) => {
+    if (notStarted === undefined && spawnFailure(error)) notStarted = error;
+  };
   try {
-    await stage(stages.handshake, () => client.connect(transport, timeout));
+    await stage(stages.handshake, () => client.connect(transport, timeout).catch((error: unknown) => {
+      throw notStarted ?? error;
+    }));
     const { tools } = await stage(stages.list_tools, () => client.listTools(undefined, timeout));
     const names = tools.map((tool) => tool.name);
     const missing = expectedTools(configuration).filter((name) => !names.includes(name));
