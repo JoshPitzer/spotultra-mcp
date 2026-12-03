@@ -32,13 +32,13 @@
     "setup_permissions": "config/setup/permissions.json"
   },
   "dependencies": {
-    "@azure/msal-node": "7.2.1",
-    "@azure/msal-node-extensions": "5.6.1",
+    "@azure/msal-node": "7.2.3",
+    "@azure/msal-node-extensions": "5.6.3",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
-    "undici": "8.13.1"
+    "undici": "8.14.0"
   },
   "devDependencies": {
     "@spotultra/authentication": "0.0.0",

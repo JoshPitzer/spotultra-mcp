@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@babel/parser": "8.1.2",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "esbuild": "0.28.2",
     "typescript": "7.0.2",
     "@spotultra/server-api-operations": "0.0.0",
@@ -36,7 +36,7 @@
   ],
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "@azure/msal-node-extensions@5.6.1": true,
+    "@azure/msal-node-extensions@5.6.3": true,
     "keytar@7.9.0": true
   },
   "license": "Apache-2.0"
