@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { corpusChange, corpusContent, corpusIndexFile, corpusRevision } from "@spotultra/server-api-operations";
 import { checkCorpus, corpusStatus, setupCorpus, updateCorpus } from "../dist/data/corpus.js";
+import { quoteArgument } from "../dist/instructions/launcher.js";
 
 const runtime = JSON.parse(await readFile(new URL("../config/runtime.json", import.meta.url), "utf8"));
 const settings = runtime.corpus;
@@ -204,7 +205,7 @@ test("status reports the installed commit and source, and an explicit root that 
   const absent = await corpusStatus({ ...configuration(join(emptyData, directory), "installed"), data_home: emptyData, corpus_repository: settings.repository }, inspector(), "npx spotultra-mcp");
   assert.equal(absent.state, "missing");
   assert.equal(absent.repository, settings.repository);
-  assert.ok(absent.next_step.includes(`npx spotultra-mcp setup --data-home ${emptyData}`) && absent.next_step.includes(settings.repository), absent.next_step);
+  assert.ok(absent.next_step.includes(`npx spotultra-mcp setup --data-home ${quoteArgument(emptyData)}`) && absent.next_step.includes(settings.repository), absent.next_step);
   const noData = await corpusStatus({ settings: { corpus: settings }, corpus_repository: settings.repository }, inspector(), "npx spotultra-mcp");
   assert.ok(noData.next_step.includes("setup --data-home <parent-folder>") && noData.next_step.includes(settings.repository), noData.next_step);
   const noRepository = await corpusStatus({ ...configuration(join(emptyData, directory), "installed"), data_home: emptyData }, inspector(), "npx spotultra-mcp");
@@ -219,7 +220,7 @@ test("a repository with no commits yet is reported as empty and leaves nothing b
   const result = await setupCorpus(input(data, { repository: bare }));
   assert.equal(result.state, "failed");
   assert.equal(result.error.code, "corpus_empty");
-  assert.ok(result.error.message.includes("no commits yet") && result.error.message.includes(`setup --data-home ${data}`), result.error.message);
+  assert.ok(result.error.message.includes("no commits yet") && result.error.message.includes(`setup --data-home ${quoteArgument(data)}`), result.error.message);
   assert.deepEqual(await readdir(data), []);
 });
 
@@ -312,7 +313,7 @@ test("a repository that needs credentials fails with a plain reason and never pr
   const result = await setupCorpus(input(data, { repository: address, settings: { ...settings, git_environment: { ...settings.git_environment, ...askers } } }));
   assert.equal(result.error.code, "corpus_retrieve_failed");
   assert.equal(result.error.reason, "access");
-  assert.ok(result.error.message.includes(settings.messages.reasons.access) && result.error.message.includes(`setup --data-home ${data}`), result.error.message);
+  assert.ok(result.error.message.includes(settings.messages.reasons.access) && result.error.message.includes(`setup --data-home ${quoteArgument(data)}`), result.error.message);
   assert.equal(await stat(marker).then(() => true, () => false), false);
   assert.deepEqual(await readdir(data), []);
 });
@@ -413,7 +414,7 @@ test("check and update say plainly when the corpus is not installed, not managed
   const data = await dataRoot(t);
   const absent = await checkCorpus(maintained(data));
   assert.equal(absent.state, "not_installed");
-  assert.ok(absent.message.includes(`setup --data-home ${data}`), absent.message);
+  assert.ok(absent.message.includes(`setup --data-home ${quoteArgument(data)}`), absent.message);
   const external = await updateCorpus(maintained(data, { corpus_root: data, corpus_source: "option" }));
   assert.equal(external.state, "not_managed");
   const repo = await repository(t);
