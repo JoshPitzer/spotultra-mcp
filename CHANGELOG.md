@@ -4,10 +4,18 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.6 — 2026-12-03
+
 ### Changed
 
 - Setup adds the people-lookup permission to a new app by default without asking, unless the user turned directory lookup off, and asks the app-creation question before the optional lookup question.
 - Each setup step tells the user in one plain sentence what is needed and why, and asks short direct questions. Opening Microsoft sign-in after the sign-in option is chosen, adding SpotUltra to the client, and starting and archiving the verification chat happen without asking. Verification chats are archived, never deleted.
+- Plans are smaller: child lists come as short index rows that expand on request, repeated enumerations are sent once under `value_sets`, and condition texts are sent by SHA-256. A run stopped on a set question names the expand request with its merged answers, and a goal's own conditions are repeated on its step.
+- Agents need fewer round trips: the gateway passes the search limit to the catalog search, an unknown ref is refused with the plan's valid refs, plans read their stated conditions back as sentences, a call whose schema digest does not match returns the current description instead of being sent, and describe takes several tools at once.
+
+### Fixed
+
+- A run that took more answers, was restored after a restart, or was rechecked after a long pause no longer refuses answers that were stored as elements. Stored answers are turned back into request form before planning again, and a saved record whose answers are not an object is treated as unreadable.
 
 ## 0.1.5 — 2026-12-03
 
