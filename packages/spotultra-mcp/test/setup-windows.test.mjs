@@ -33,7 +33,7 @@ const rules = [
   ["setup/register-client/claude-code", /`%USERPROFILE%\\\.claude\.json` on Windows/u],
   ["setup/register-client/claude-code", /copy the file to a backup/u],
   ["setup/register-client/claude-code", /If it does not exist, ask the user before creating it/u],
-  ["setup/register-client", / selftest`\. It starts the `server` entry[^\n]*Expect `state` `pass`[^\n]*Its `registration` is the entry to register[^\n]*add the same options to `args`/u],
+  ["setup/register-client", / selftest`\. It starts the `server` entry[^\n]*Expect `state` `pass`[^\n]*Its `registration` is the entry to register[^\n]*`args` already carries `--home`, `--config` or `--data-home`/u],
   ["setup/register-client/claude-code", /values under `registration` in `[^`]+ selftest`/u],
   ["setup/register-client/other-clients", /values under `registration` in `[^`]+ selftest`/u],
   ["setup/cli", /`PIPX_HOME` and `PIPX_BIN_DIR`[^\n]*OneDrive/u],
