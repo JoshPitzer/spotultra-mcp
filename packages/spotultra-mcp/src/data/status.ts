@@ -4,6 +4,7 @@ import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import type { DataState } from "../configuration/data.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
+import { quoteArgument } from "../instructions/launcher.js";
 import { programFor } from "../instructions/pages.js";
 import { dataConfig } from "./config.js";
 
@@ -43,7 +44,7 @@ function placeholders(configuration: ApplicationConfiguration, location: DataLoc
   return {
     program: programFor(configuration),
     record: location.recorded_in,
-    ...(location.data_root === undefined ? {} : { path: location.data_root }),
+    ...(location.data_root === undefined ? {} : { path: location.data_root, path_argument: quoteArgument(location.data_root) }),
     ...(location.downloads === undefined ? {} : { downloads: location.downloads }),
     ...(location.files === undefined ? {} : { files: location.files }),
     ...(location.source === undefined ? {} : { source: location.source }),

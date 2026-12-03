@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { exec, execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, copyFile, cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { delimiter, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { temporary } from "./corpus-fixture.mjs";
+import { cliEnvironment, temporary } from "./corpus-fixture.mjs";
+import { corpusInstallStep } from "../dist/data/corpus.js";
+import { dataStatus } from "../dist/data/status.js";
 import { launcherFor, quoteArgument } from "../dist/instructions/launcher.js";
 
 const shell = promisify(exec);
@@ -64,4 +67,64 @@ test("the printed pipe runs in the platform's default shell from a folder with s
 test("the printed pipe runs in PowerShell from a folder with spaces", { skip: process.platform !== "win32" && "PowerShell is the Windows shell" }, async (t) => {
   const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `${source} | ${launcherFor(settings, await probe(t))} app check`]);
   assert.deepEqual(JSON.parse(stdout), { argv: ["app", "check"], input: "7" });
+});
+
+const packageRoot = new URL("../", import.meta.url);
+const client = "11111111-1111-4111-8111-111111111111";
+
+async function installedWithSpaces(t) {
+  const root = join(await temporary(t, "spotultra launcher-"), "First Last's apps", "spotultra-mcp");
+  await mkdir(join(root, "dist"), { recursive: true });
+  await copyFile(new URL("dist/cli.mjs", packageRoot), join(root, "dist", "cli.mjs"));
+  await copyFile(new URL("package.json", packageRoot), join(root, "package.json"));
+  for (const folder of ["config", "data"]) await cp(new URL(folder, packageRoot), join(root, folder), { recursive: true });
+  await symlink(fileURLToPath(new URL("../../node_modules", packageRoot)), join(root, "node_modules"), "junction");
+  return join(root, "dist", "cli.mjs");
+}
+
+async function fakeAzureCli(t, app) {
+  const bin = join(await temporary(t, "spotultra fake az-"), "bin");
+  await mkdir(bin);
+  await writeFile(join(bin, "app.json"), JSON.stringify(app));
+  if (process.platform === "win32") await writeFile(join(bin, "az.cmd"), "@type \"%~dp0app.json\"\r\n");
+  else {
+    await writeFile(join(bin, "az"), "#!/bin/sh\ncat \"$(dirname \"$0\")/app.json\"\n");
+    await chmod(join(bin, "az"), 0o755);
+  }
+  const env = cliEnvironment();
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  return { ...env, [key]: [bin, env[key]].join(delimiter) };
+}
+
+test("the app check pipe printed from an install path with spaces runs as printed", async (t) => {
+  const installed = await installedWithSpaces(t);
+  const printed = JSON.parse((await run(process.execPath, [installed, "app", "check", "--client-id", client], { env: cliEnvironment() })).stdout);
+  assert.equal(printed.command, `az ad app show --id ${client} -o json | ${launcherFor(settings, installed)} app check`);
+  assert.notEqual(quoteArgument(installed), installed);
+  const env = await fakeAzureCli(t, { appId: client });
+  const outcome = await shell(printed.command, { env }).catch((error) => error);
+  assert.equal(JSON.parse(outcome.stdout).state, "incompatible", outcome.stderr);
+});
+
+const spaced = join(fileURLToPath(packageRoot), "First Last's data");
+const configuration = { settings, entry_path: "/opt/cli.mjs", data_home: spaced, corpus_repository: settings.corpus.repository };
+
+test("the data home in a printed setup command is quoted for the shell", () => {
+  assert.notEqual(quoteArgument(spaced), spaced);
+  assert.ok(corpusInstallStep(configuration, "spotultra-mcp").includes(`setup --data-home ${quoteArgument(spaced)} `), corpusInstallStep(configuration, "spotultra-mcp"));
+  const status = dataStatus(configuration, { state: "missing", recorded_in: "/opt/record.json", data_root: spaced, source: "record" });
+  assert.ok(status.next_step.includes(`setup --data-home ${quoteArgument(spaced)} `), status.next_step);
+  assert.ok(status.next_step.includes(`folder ${spaced} no longer exists`), status.next_step);
+});
+
+test("a data home without spaces and the placeholder for a missing one print as before", () => {
+  const plain = { ...configuration, data_home: "/opt/spotultra" };
+  assert.ok(corpusInstallStep(plain, "spotultra-mcp").includes("setup --data-home /opt/spotultra "));
+  const unset = { ...configuration, data_home: undefined, corpus_repository: undefined };
+  assert.ok(corpusInstallStep(unset, "spotultra-mcp").includes(`setup --data-home ${settings.corpus.messages.placeholder_data_home} `));
+});
+
+test("a quoted path reaches the program as one unchanged argument", async () => {
+  const { stdout } = await shell(`${node} -e "process.stdout.write(JSON.stringify(process.argv.slice(1)))" ${quoteArgument(spaced)}`);
+  assert.deepEqual(JSON.parse(stdout), [spaced]);
 });

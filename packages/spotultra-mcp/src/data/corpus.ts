@@ -6,6 +6,7 @@ import type { JsonObject } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
 import type { ApplicationConfiguration, CorpusMessage, CorpusSettings, CorpusState, CorpusStatusStep, CorpusWayForward } from "../configuration/types.js";
+import { quoteArgument } from "../instructions/launcher.js";
 import { dataConfig } from "./config.js";
 import { promoteCorpus } from "./corpus-promote.js";
 
@@ -334,11 +335,15 @@ function failure(settings: CorpusSettings, error: unknown, base: Values, target:
   throw error;
 }
 
+function dataHomeArgument(configuration: ApplicationConfiguration): string {
+  return configuration.data_home === undefined ? configuration.settings.corpus.messages.placeholder_data_home : quoteArgument(configuration.data_home);
+}
+
 function installedTarget(input: CorpusMaintenanceInput): { readonly target?: string; readonly base: Values; readonly reply?: JsonObject } {
   const { configuration, program } = input;
   const settings = configuration.settings.corpus;
   const target = configuration.corpus_root;
-  const base: Values = { program, data_root: configuration.data_home ?? settings.messages.placeholder_data_home, path: target ?? "" };
+  const base: Values = { program, data_root_argument: dataHomeArgument(configuration), path: target ?? "" };
   if (target === undefined || configuration.corpus_source === undefined) return { base, reply: { state: states.not_installed, path: null, message: corpusInstallStep(configuration, program) } };
   if (configuration.corpus_source !== "installed") return { base, reply: { state: states.not_managed, path: target, message: message(settings, "not_managed", { ...base, source: settings.sources[configuration.corpus_source] }) } };
   return { target, base };
@@ -386,7 +391,7 @@ export async function updateCorpus(input: CorpusMaintenanceInput): Promise<JsonO
 export async function setupCorpus(input: CorpusSetupInput): Promise<JsonObject> {
   const { settings } = input;
   const target = join(input.data_root, input.directory);
-  const base: Values = { program: input.program, data_root: input.data_root, path: target };
+  const base: Values = { program: input.program, data_root_argument: quoteArgument(input.data_root), path: target };
   try {
     if (unsafe(input.repository) || unsafe(input.ref)) throw refused(settings, "ref_unknown", { ...base, repository: input.repository ?? "", ref: input.ref ?? "" });
     if (await present(target)) {
@@ -443,7 +448,7 @@ export function corpusInstallStep(configuration: ApplicationConfiguration, progr
   const messages = configuration.settings.corpus.messages;
   const step = configuration.corpus_repository === undefined ? "unconfigured" : configuration.data_home === undefined ? "without_data" : "install";
   return fill(messages.install_steps[step], {
-    program, path: configuration.corpus_root ?? "", repository: configuration.corpus_repository ?? "", data_root: configuration.data_home ?? messages.placeholder_data_home,
+    program, path: configuration.corpus_root ?? "", repository: configuration.corpus_repository ?? "", data_root_argument: dataHomeArgument(configuration),
   });
 }
 
