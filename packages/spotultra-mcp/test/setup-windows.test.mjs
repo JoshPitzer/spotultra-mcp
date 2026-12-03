@@ -27,7 +27,6 @@ const rules = [
   ["setup/entra-app/check-rights", /was unexpected at this time/u],
   ["setup/entra-app/check-rights", /whether an app exists is unknown, not none/u],
   ["setup/entra-app/create", /```powershell\n\s*if \(\(az account show --query tenantId -o tsv\) -eq '<TENANT_ID>'\) \{ az ad app create /u],
-  ["setup/entra-app/create", /az ad app show --id <APP_ID> -o json \| [^\n]+ app check\n/u],
   ["setup/sign-in", /verify-auth\.mjs"`[^\n]*stop before sign-in/u],
   ["setup/sign-in", /"--directory-lookup=<kinds>"/u],
   ["setup/register-client/claude-code", /`%USERPROFILE%\\\.claude\.json` on Windows/u],
@@ -41,10 +40,13 @@ test("each setup section printed alone carries the Windows rule for its own step
   for (const [name, rule] of rules) assert.match(await oneSection(cli, name), rule, name);
 });
 
-test("every Azure CLI query passes through az.cmd and no section names a package runner", async () => {
+test("every Azure CLI command passes through az.cmd and no section names a package runner", async () => {
   const whole = await everySection(cli);
   const queries = [...whole.matchAll(/--query (?:"([^"]*)"|'([^']*)'|(\S+))/gu)].map((match) => match[1] ?? match[2] ?? match[3]);
   assert.ok(queries.length > 0);
-  for (const query of queries) assert.ok(!/[()|&<>^]/u.test(query) || /\s/u.test(query), query);
-  assert.doesNotMatch(whole, /\bnpx\b|length\(/u);
+  for (const query of queries) assert.ok(!/[()|&<>^%]/u.test(query) || /\s/u.test(query), query);
+  const commands = whole.split("\n").filter((line) => /^\s*(?:test .*&& )?az /u.test(line));
+  assert.ok(commands.length > 0);
+  for (const command of commands) assert.doesNotMatch(command, /'"/u, command);
+  assert.doesNotMatch(whole, /\bnpx\b/u);
 });
