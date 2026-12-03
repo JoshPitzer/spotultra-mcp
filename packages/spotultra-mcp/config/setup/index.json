@@ -37,12 +37,12 @@
       "description": "Overview of the app parts."
     },
     {
-      "name": "setup/entra-app/directory-lookup",
-      "description": "Optional: ask whether to look up principals by name."
-    },
-    {
       "name": "setup/entra-app/ask-permission",
       "description": "What to tell the user first."
+    },
+    {
+      "name": "setup/entra-app/directory-lookup",
+      "description": "Optional: ask whether to look up principals by name."
     },
     {
       "name": "setup/entra-app/create",

@@ -32,7 +32,7 @@ Only after the user's explicit yes from `setup/entra-app/ask-permission`.
    az ad app permission add --id <APP_ID> --api {sql_api} --api-permissions <sql-id>=Scope
    ```
 
-5. Only if the user chose the directory lookup, add the {graph_name} permission of each chosen kind **[N]**, with the IDs found in `setup/entra-app/check-rights` item 9, and no other:
+5. Add the {graph_name} permission of each kind in the effective lookup list **[N]**: people lookup (`users`) by default, plus `groups` or `service_principals` only if the user chose them. Use the IDs found in `setup/entra-app/check-rights` item 9, and no other. Skip this item only when the user turned lookup off:
 
    ```sh
    az ad app permission add --id <APP_ID> --api {graph_api} --api-permissions <id1>=Scope <id2>=Scope …
@@ -46,7 +46,7 @@ Only after the user's explicit yes from `setup/entra-app/ask-permission`.
    az ad app show --id <APP_ID> --query "{appId:appId, signInAudience:signInAudience, publicClientRedirectUris:publicClient.redirectUris, isFallbackPublicClient:isFallbackPublicClient, webRedirects:web.redirectUris, secrets:length(passwordCredentials), certs:length(keyCredentials), permissions:requiredResourceAccess[].{resource:resourceAppId, count:length(resourceAccess)}}" -o json
    ```
 
-   The expected values are the ones `{program} app requirements` prints under `app`. Expect `signInAudience` `{app_sign_in_audience}`, `publicClientRedirectUris` `{app_public_client_redirect_uris_json}`, `isFallbackPublicClient` `{app_is_fallback_public_client}`, `webRedirects` `{app_web_redirect_uris_json}`, `secrets` `{app_password_credentials}` and `certs` `{app_key_credentials}`, and these entries under `permissions`, in any order: `{fabric_api}` with `count` {fabric_user_count} (one more if the administrator permission was added), `{storage_api}` with `count` {storage_user_count} and `{sql_api}` with `count` {sql_user_count}; and, only if the user chose the directory lookup, a fourth, `{graph_api}`, with `count` equal to the number of kinds chosen. An entry for `{graph_api}` when the user chose none is a mistake: tell the user.
+   The expected values are the ones `{program} app requirements` prints under `app`. Expect `signInAudience` `{app_sign_in_audience}`, `publicClientRedirectUris` `{app_public_client_redirect_uris_json}`, `isFallbackPublicClient` `{app_is_fallback_public_client}`, `webRedirects` `{app_web_redirect_uris_json}`, `secrets` `{app_password_credentials}` and `certs` `{app_key_credentials}`, and these entries under `permissions`, in any order: `{fabric_api}` with `count` {fabric_user_count} (one more if the administrator permission was added), `{storage_api}` with `count` {storage_user_count} and `{sql_api}` with `count` {sql_user_count}; and a fourth, `{graph_api}`, with `count` equal to the number of kinds in the effective lookup list, unless the user turned lookup off. An entry for `{graph_api}` when the user turned lookup off is a mistake: tell the user.
 
 7. Tell the user the application (client) ID, that the app now exists in their tenant, and the removal command with the real ID.
 

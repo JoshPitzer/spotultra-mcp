@@ -116,9 +116,10 @@ test("the setup guidance reads lookup consent with app consent, after sign-in fo
   const stdout = await everySection(cli);
   const at = (name) => stdout.indexOf(`\n# ${name}\n`);
   assert.ok(at("setup/entra-app/check-rights") > 0);
-  assert.ok(at("setup/entra-app/check-rights") < at("setup/entra-app/directory-lookup"));
-  assert.ok(at("setup/entra-app/directory-lookup") < at("setup/entra-app/ask-permission"));
-  const lookupGuidance = stdout.slice(at("setup/entra-app/directory-lookup"), at("setup/entra-app/ask-permission"));
+  assert.ok(at("setup/entra-app/check-rights") < at("setup/entra-app/ask-permission"));
+  assert.ok(at("setup/entra-app/ask-permission") < at("setup/entra-app/directory-lookup"));
+  assert.ok(at("setup/entra-app/directory-lookup") < at("setup/entra-app/create"));
+  const lookupGuidance = stdout.slice(at("setup/entra-app/directory-lookup"), at("setup/entra-app/create"));
   assert.match(lookupGuidance, /use people lookup \(`users`\) by default/u);
   assert.match(lookupGuidance, /Read whether Microsoft has granted a lookup kind with `[^`]+ app consent`, never with the Azure CLI/u);
   assert.match(lookupGuidance, /\*\*Existing app\*\*[^\n]*Continue to `setup\/sign-in`[^\n]*then run `[^`]+ app consent`/u);
