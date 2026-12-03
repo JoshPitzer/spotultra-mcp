@@ -2,7 +2,7 @@ import { progressPlace } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { refuse } from "./run-errors.js";
 import type { InvocationContext, JsonObject, JsonValue, Sleep } from "@spotultra/server-core";
-import { repeatsPerRecord, roles } from "../planning/index.js";
+import { repeatsPerRecord, requestAnswers, roles, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { expiresAt, type ProgressLine, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
 import { replay, replayKey, type Replayed } from "./replay.js";
@@ -70,7 +70,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
   }
   async function rebuild(record: RunRecord, tokens: SavedRun["tokens"], reads: SavedRun["reads"], replayed: Replayed, context: InvocationContext, signal = new AbortController().signal): Promise<RunState> {
     const { run_id: id, owner } = record;
-    const computed = await plan({ [requestNames.goal]: record.goal, [requestNames.answers]: record.answers as JsonValue });
+    const computed = await plan({ [requestNames.goal]: record.goal, [requestNames.answers]: requestAnswers(record.answers as unknown as Readonly<Record<string, Answer>>) });
     const run = fresh(id, owner, record.start_token, computed, record.projection);
     for (const [key, token] of Object.entries(tokens)) run.tokens.set(key, token);
     if (record.status === statuses.needs_confirmation) run.recheckTargets = true;

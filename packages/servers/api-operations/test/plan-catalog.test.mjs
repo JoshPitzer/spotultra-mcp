@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { canonicalJson, digestHex } from "@spotultra/server-core";
-import { answerRequest, buildPlan, conditionForms, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { buildPlan, conditionForms, parsePlanRequest, planView, requestAnswers } from "../dist/src/planning/index.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
 import { resolveValues } from "./support/catalog.mjs";
@@ -127,21 +127,30 @@ test("questions never use values_in: answer forms keep their values inline", asy
   assert.doesNotMatch(JSON.stringify(asked.questions), /values_in/u);
 });
 
-test("an answer turns back into the request form it was parsed from, so a request built from parsed answers plans the same", async () => {
+test("every answer form turns back into the request form it was parsed from, so a request built from parsed answers parses the same", async () => {
   const answers = {
     ...itemsRequest("dataset").answers,
     "g1/body:items": { from: "person", said: "the two", each: [{ from: "person", said: "one", id: "a" }, { from: "person", said: "two", match: { displayName: "b" } }] },
     "g1/body:rows": { from: "person", said: "rows", each: [{ name: "first" }, { name: "second" }] },
+    "g1/body:token": { from: "run", token: "t-1" },
+    "g1/body:same": { from: "person", said: "the same", same_as: "g1/body:items" },
+    "g1/body:file": { from: "person", said: "this file", file: "report.pbix" },
+    "g1/body:value": { from: "client", value: null },
+    "g1/choice:body:target": { from: "person", said: "branch a", branch: "a" },
+    "g1/body:copied": { from: "person", said: "from each record", from_record: { set: "g1/body:items", member: "displayName" } },
+    "g1/body:all": { from: "person", said: "every one", set: "all" },
+    "g1/body:folder": { from: "person", said: "in folder out", set: { folder: "out" } },
+    "g1/body:files": { from: "person", said: "a and b", set: { files: ["a.pbix", "b.pbix"] } },
   };
   const parsed = parsePlanRequest({ goal: itemsRequest("dataset").goal, answers });
-  const back = Object.fromEntries(Object.entries(parsed.answers).map(([ref, answer]) => [ref, answerRequest(answer)]));
+  const back = requestAnswers(parsed.answers);
   assert.deepEqual(back, answers);
   assert.deepEqual(parsePlanRequest({ goal: parsed.goal, answers: back }), parsed);
 });
 
 test("a run re-planned with answers given since it started names its merged answers in expand_with, and that request expands to the run's plan with every condition of its lists", async () => {
   const first = parsePlanRequest({ goal: refreshGoal, answers: {} });
-  const merged = parsePlanRequest({ goal: refreshGoal, answers: { ...Object.fromEntries(Object.entries(first.answers).map(([ref, answer]) => [ref, answerRequest(answer)])), ...inGroup } });
+  const merged = parsePlanRequest({ goal: refreshGoal, answers: { ...requestAnswers(first.answers), ...inGroup } });
   const plan = await buildPlan(corpus, merged);
   const shown = runCatalogView({ plan, request: merged, questions: plan.questions });
   const route = shown.expand_with;

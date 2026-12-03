@@ -119,10 +119,14 @@ export function parsePlanRequest(value: unknown): PlanRequest {
   return Object.freeze({ goal, answers: Object.freeze(answers), ...(expand === undefined ? {} : { expand }), ...(seen === undefined ? {} : { condition_forms_seen: seen }) });
 }
 
-export function answerRequest(answer: Answer): JsonObject {
+function answerRequest(answer: Answer): JsonObject {
   const { each, elements, ...stated } = answer;
   const listed = elements ?? each?.map(answerRequest);
   return { ...stated as unknown as JsonObject, ...(listed === undefined ? {} : { [forms.each]: listed as unknown as JsonValue }) };
+}
+
+export function requestAnswers(answers: Readonly<Record<string, Answer>>): JsonObject {
+  return Object.fromEntries(Object.entries(answers).map(([ref, answer]) => [ref, answerRequest(answer)]));
 }
 
 export function requireSaid(answer: Answer, ref: string): string {

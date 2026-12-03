@@ -104,7 +104,7 @@ async function savedRead(path: string): Promise<unknown> {
 }
 
 function recordOf(id: string, value: unknown): RunRecord | undefined {
-  return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" ? value as unknown as RunRecord : undefined;
+  return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" && isObject(value.answers) ? value as unknown as RunRecord : undefined;
 }
 
 export function expiresAt(record: Pick<RunRecord, "status" | "stopped_at" | "written_at">, finishedTtlMs = limits.finished_run_ttl_ms): number {

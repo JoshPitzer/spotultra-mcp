@@ -2,7 +2,7 @@ import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
 import { appliesToItem, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { answerRequest, bindings, conditionForms, excludesValues, isChildRow, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
+import { bindings, conditionForms, excludesValues, isChildRow, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
@@ -841,8 +841,7 @@ function readAs(run: RunState, confirmed: boolean): JsonObject {
 }
 
 function expandWith(run: Pick<RunState, "plan" | "request">): JsonObject {
-  const answers = Object.fromEntries(Object.entries(run.request.answers).map(([ref, answer]) => [ref, answerRequest(answer)]));
-  return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: answers }, plan_sha256: run.plan.plan_sha256, says: texts.expand_with.says };
+  return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: requestAnswers(run.request.answers) }, plan_sha256: run.plan.plan_sha256, says: texts.expand_with.says };
 }
 
 export function runCatalogView(run: Pick<RunState, "plan" | "questions" | "request">): JsonObject {

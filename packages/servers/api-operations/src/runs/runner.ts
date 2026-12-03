@@ -2,7 +2,7 @@ import { choiceItem, choiceScope } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, provenances, repeatsPerRecord, roles, parsePlanRequest, type Answer } from "../planning/index.js";
+import { bindings, provenances, repeatsPerRecord, requestAnswers, roles, parsePlanRequest, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
 import { runView } from "./view.js";
@@ -301,7 +301,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
           } finally { run.busy = false; }
           return proceed(run, context, signal);
         }
-        const merged: Record<string, unknown> = { ...run.request.answers as unknown as Record<string, unknown>, ...answers };
+        const merged: Record<string, unknown> = { ...requestAnswers(run.request.answers), ...answers };
         run.busy = true;
         const computed = await plan({ [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: merged as JsonObject }).finally(() => { run.busy = false; });
         for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
