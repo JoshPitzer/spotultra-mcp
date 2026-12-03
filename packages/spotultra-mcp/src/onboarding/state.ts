@@ -24,19 +24,19 @@ export function onboardingNotice(configuration: ApplicationConfiguration, pendin
   return fill(settings.incomplete, { pending: pending.map((step) => settings.pending[step]).join(settings.separator), program: programFor(configuration) });
 }
 
-interface ServerEntry {
+export interface ServerEntry extends JsonObject {
   readonly name: string;
   readonly command: string;
-  readonly args: readonly string[];
+  readonly args: string[];
 }
 
-export function serverEntry(configuration: ApplicationConfiguration): JsonObject {
+export function serverEntry(configuration: ApplicationConfiguration): ServerEntry {
   const server = configuration.settings.onboarding.server;
   return {
     name: server.name,
     command: server.command,
     args: [configuration.entry_path, ...(configuration.corpus_root === undefined || configuration.corpus_source === "installed" ? [] : [configuration.settings.cli.options.corpus_root, configuration.corpus_root])],
-  } satisfies ServerEntry;
+  };
 }
 
 interface OnboardingStatus {

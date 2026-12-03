@@ -853,8 +853,6 @@
       "required": [
         "resource",
         "permissions",
-        "none",
-        "list_separator",
         "shown_separator",
         "scope_separator",
         "messages"
@@ -865,14 +863,6 @@
           "minLength": 1
         },
         "permissions": {
-          "type": "string",
-          "minLength": 1
-        },
-        "none": {
-          "type": "string",
-          "minLength": 1
-        },
-        "list_separator": {
           "type": "string",
           "minLength": 1
         },
@@ -888,7 +878,6 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "kind_unknown",
             "enabled",
             "not_chosen",
             "not_granted",
@@ -896,10 +885,6 @@
             "mode_unsupported"
           ],
           "properties": {
-            "kind_unknown": {
-              "type": "string",
-              "minLength": 1
-            },
             "enabled": {
               "type": "string",
               "minLength": 1
@@ -1697,6 +1682,7 @@
         "commands",
         "help_flags",
         "options",
+        "lists",
         "flags",
         "option_prefix",
         "value_separator",
@@ -1724,7 +1710,8 @@
             "login",
             "logout",
             "help",
-            "onboarding"
+            "onboarding",
+            "selftest"
           ],
           "properties": {
             "setup": {
@@ -1766,6 +1753,7 @@
             "app_requirements": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "app_check": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "app_consent": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "selftest": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
             "login": {
               "type": "array",
               "minItems": 1,
@@ -1877,6 +1865,32 @@
             "file": { "type": "string", "minLength": 1 }
           }
         },
+        "lists": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["options", "separator", "shown_separator"],
+          "properties": {
+            "options": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["directory_lookup"],
+              "properties": {
+                "directory_lookup": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": { "empty": { "type": "string", "minLength": 1 } }
+                }
+              }
+            },
+            "separator": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source", "flags"],
+              "properties": { "source": { "type": "string", "minLength": 1 }, "flags": { "type": "string" } }
+            },
+            "shown_separator": { "type": "string", "minLength": 1 }
+          }
+        },
         "flags": {
           "type": "object",
           "additionalProperties": false,
@@ -1924,6 +1938,9 @@
             "unexpected_argument",
             "unknown_option",
             "option_value",
+            "list_value",
+            "list_invalid",
+            "list_empty",
             "flag_value",
             "flag_repeated",
             "login_only",
@@ -1965,6 +1982,9 @@
               "minLength": 1
             },
             "cli_executable_usage": { "type": "string", "minLength": 1 },
+            "list_value": { "type": "string", "minLength": 1 },
+            "list_invalid": { "type": "string", "minLength": 1 },
+            "list_empty": { "type": "string", "minLength": 1 },
             "tenant_set_usage": { "type": "string", "minLength": 1 },
             "section_usage": { "type": "string", "minLength": 1 },
             "file_usage": { "type": "string", "minLength": 1 },

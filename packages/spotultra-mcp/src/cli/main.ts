@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
-import { GatewayError, type JsonObject } from "@spotultra/gateway-core";
+import type { JsonObject } from "@spotultra/gateway-core";
 import { parseArguments } from "./arguments.js";
 import { cliConfig } from "./config.js";
 import { fill } from "../configuration/text.js";
 import { corpusInspector, createApplication, createLocalAuthentication } from "../composition/application.js";
 import { checkCorpus, setupCorpus, updateCorpus } from "../data/corpus.js";
-import { UnknownLookupKind } from "../configuration/permissions.js";
 import { loadSetupGuidance } from "../instructions/setup.js";
 import { launcherFor } from "../instructions/launcher.js";
 import { programFor } from "../instructions/pages.js";
@@ -16,11 +15,13 @@ import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discove
 import { cliCatalogStatus } from "../data/cli-install.js";
 import { recordTenant, setTenant } from "../data/tenant.js";
 import { privateJsonEncoding } from "../configuration/files.js";
-import { checkClientId, loadConfiguration, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
+import { checkClientId, loadConfiguration, loadListChoices, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile, saveDataLocation } from "../configuration/load.js";
 import { appRequirements } from "../configuration/permissions.js";
 import { statusReport } from "../onboarding/state.js";
 import { appConsent } from "../onboarding/consent.js";
 import { appCheck, appCheckCommand, readAppDefinition } from "../onboarding/app-check.js";
+import { selftest } from "../onboarding/selftest.js";
+import { selftestConfig } from "../onboarding/config.js";
 import { errorResult } from "../server/create-server.js";
 import { serverConfig } from "../server/config.js";
 import { dataConfig } from "../data/config.js";
@@ -33,7 +34,7 @@ let loginCommand = false;
 try {
   const { root, files, settings } = await loadRuntimeSettings(import.meta.url);
   const program = launcherFor(settings, fileURLToPath(import.meta.url));
-  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, settings.directory_lookup, program);
+  const arguments_ = parseArguments(process.argv.slice(cliConfig.launch.first_argument_index), settings.cli, await loadListChoices(root, files, settings), program);
   loginCommand = arguments_.command === "login";
   if (arguments_.command === "help") process.stdout.write(fill(settings.help, { corpus_repository: settings.corpus.repository ?? settings.corpus.messages.no_default }));
   else if (arguments_.command === "onboarding") process.stdout.write(await loadSetupGuidance(import.meta.url, arguments_.section));
@@ -98,6 +99,10 @@ try {
       const reply = await appConsent(configuration, createLocalAuthentication(configuration));
       process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
       if (reply.state === "incomplete") process.exitCode = 1;
+    } else if (arguments_.command === "selftest") {
+      const reply = await selftest(configuration, arguments_.configuration);
+      process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
+      if (reply.state !== selftestConfig.states.pass) process.exitCode = 1;
     } else if (arguments_.command === "serve") {
       const application = await createApplication(configuration, () => loadConfiguration(import.meta.url, arguments_.configuration));
       try {
@@ -123,7 +128,7 @@ try {
     }
   }
 } catch (error) {
-  process.stderr.write(`${JSON.stringify(errorResult(error instanceof UnknownLookupKind ? new GatewayError(cliConfig.errors.argument_invalid, error.message) : error))}${lineEnd}`);
+  process.stderr.write(`${JSON.stringify(errorResult(error))}${lineEnd}`);
   process.exitCode = 1;
   if (loginCommand) process.exit(1);
 }

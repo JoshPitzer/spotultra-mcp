@@ -3,8 +3,10 @@ import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } fr
 import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
 import type { PermissionApi } from "./permissions.js";
 
-export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "app_check" | "app_consent" | "login" | "logout" | "onboarding" | "help";
+export type CommandName = "setup" | "status" | "corpus_check" | "corpus_update" | "cli_register" | "cli_unregister" | "cli_status" | "tenant_set" | "app_requirements" | "app_check" | "app_consent" | "login" | "logout" | "onboarding" | "selftest" | "help";
 export type ValueOption = "profile" | "home" | "data_home" | "corpus_root" | "corpus_repository" | "corpus_ref" | "tenant_id" | "client_id" | "auth_mode" | "resource" | "directory_lookup" | "cli_executable" | "section" | "file";
+export type ListOption = Extract<ValueOption, "directory_lookup">;
+export type ListChoices = Readonly<Record<ListOption, readonly string[]>>;
 export type FlagOption = "consent" | "stdio" | "update_corpus";
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
 export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
@@ -29,12 +31,17 @@ export interface CliSettings {
   readonly section_command: CommandName;
   readonly help_flags: readonly string[];
   readonly options: Readonly<Record<ValueOption, string>>;
+  readonly lists: {
+    readonly options: Readonly<Record<ListOption, { readonly empty?: string }>>;
+    readonly separator: { readonly source: string; readonly flags: string };
+    readonly shown_separator: string;
+  };
   readonly flags: Readonly<Record<FlagOption, string>>;
   readonly option_prefix: string;
   readonly value_separator: string;
   readonly home_shorthand: string;
   readonly token_separator: string;
-  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "section_usage" | "file_usage" | "waiting", string>>;
+  readonly messages: Readonly<Record<"unknown_command" | "unexpected_argument" | "unknown_option" | "option_value" | "list_value" | "list_invalid" | "list_empty" | "flag_value" | "flag_repeated" | "login_only" | "serve_only" | "setup_only" | "cli_executable_usage" | "tenant_set_usage" | "section_usage" | "file_usage" | "waiting", string>>;
 }
 
 export type CorpusMessage = "not_configured" | "git_unavailable" | "retrieve_failed" | "fetch_failed" | "check_failed" | "empty" | "git_failed" | "ref_unknown" | "invalid" | "update_invalid"
@@ -197,11 +204,9 @@ export interface RuntimeSettings {
   readonly directory_lookup: {
     readonly resource: string;
     readonly permissions: string;
-    readonly none: string;
-    readonly list_separator: string;
     readonly shown_separator: string;
     readonly scope_separator: string;
-    readonly messages: Readonly<Record<"kind_unknown" | "enabled" | "not_chosen" | "not_granted" | "nothing_granted" | "mode_unsupported", string>>;
+    readonly messages: Readonly<Record<"enabled" | "not_chosen" | "not_granted" | "nothing_granted" | "mode_unsupported", string>>;
   };
   readonly help: string;
 }

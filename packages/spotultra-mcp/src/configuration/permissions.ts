@@ -74,5 +74,3 @@ export function appRequirements(document: unknown, published: unknown): Readonly
     notes: configurationConfig.requirements.notes,
   };
 }
-
-export class UnknownLookupKind extends Error {}

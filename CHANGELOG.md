@@ -9,6 +9,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - `spotultra-mcp app check` compares an existing own Entra app with what SpotUltra needs, from the JSON of `az ad app show --id <app-id> -o json` piped to it or named with `--file <path>`. It reports `compatible`, or each wrong setting with the expected and found value and each missing required permission with its ID, and lists the optional permissions configured (the administrator permission and the directory lookup kinds) and any unexpected ones. It exits 1 when the app is incompatible. `app check --client-id <app-id>` instead prints that one command for the app, with the absolute launcher, and runs nothing. It reads nothing from Microsoft and runs no Azure CLI command. Setup's existing-app check uses it instead of looking up permission IDs by hand.
 - `spotultra-mcp app requirements` also prints each permission's ID, from the package's published-permission data.
 - `spotultra-mcp onboarding --section <name>` prints one section of the setup guidance; an unknown name is an error that lists the sections.
+- `spotultra-mcp selftest` checks an MCP client registration end to end without the client: it starts the gateway with the command and arguments that `status` reports as `server`, the way an MCP client starts it, completes the MCP handshake and lists the tools. It prints JSON with `state` `pass` or `fail`, the server name and version, the tools and the registration it started; on `fail` it names the stage, the reason and the server's stderr, and exits 1. Its next step names the installed program with its absolute path.
 
 ### Changed
 
@@ -21,6 +22,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 - Data-folder messages and command-line usage errors name the installed program with its absolute path instead of `npx spotultra-mcp`.
 - Printed commands quote the installed program's path and the `--data-home` folder when they contain spaces or other shell characters, so commands such as `app check --client-id` and `setup --data-home` work from paths like `C:\Users\First Last\` or `/Users/First Last/`. macOS and Linux get single quotes; Windows gets double quotes, which cmd and PowerShell both accept. On Windows, double quotes do not stop PowerShell from expanding `$` or a backtick, or cmd from expanding `%NAME%`, so a path that contains those characters still needs editing by hand before the command is run. `onboarding.server.command` must now be a bare name or path without whitespace or quotes, because no quoted executable runs in both cmd and PowerShell.
+
+- `--directory-lookup` and every other list option accept values separated by commas or spaces, values given as the following arguments up to the next option, the option given again for each value, and `--option=<values>`. From PowerShell, the npm `.ps1` shim turns an unquoted `users,groups,service_principals` into `users groups service_principals`, which was refused. An invalid list now names the value received and the allowed values. Which options take lists, the separators and the word for no value are set in `runtime.json` → `cli.lists`.
 
 ## 0.1.4 — 2026-12-02
 

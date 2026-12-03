@@ -1,7 +1,8 @@
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
-import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, RuntimeSettings, ValueOption } from "../configuration/types.js";
+import type { CliSettings, CommandName, ConfigurationOptions, FlagOption, ListChoices, ListOption, ValueOption } from "../configuration/types.js";
 import { cliConfig } from "./config.js";
+import { followingValues, isListOption, selectedLists } from "./lists.js";
 
 export interface Arguments {
   readonly command: CommandName | "serve";
@@ -35,10 +36,11 @@ function commandFor(positional: readonly string[], cli: CliSettings, program: st
   return invalid(cli.messages.unknown_command, program, positional.slice(0, best + 1).join(cli.token_separator));
 }
 
-export function parseArguments(values: readonly string[], cli: CliSettings, lookup: RuntimeSettings["directory_lookup"], program: string): Arguments {
+export function parseArguments(values: readonly string[], cli: CliSettings, choices: ListChoices, program: string): Arguments {
   const optionNames = new Map(Object.entries(cli.options).map(([key, name]) => [name, key as ValueOption]));
   const flagNames = new Map(Object.entries(cli.flags).map(([key, name]) => [name, key as FlagOption]));
-  const strings: Partial<Record<ValueOption, string>> = {};
+  const strings: Partial<Record<Exclude<ValueOption, ListOption>, string>> = {};
+  const lists: Partial<Record<ListOption, readonly string[]>> = {};
   const flags = new Set<FlagOption>();
   const positional: string[] = [];
   let help = false;
@@ -52,6 +54,14 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
     const name = separator === -1 ? token : token.slice(0, separator);
     const inline = separator === -1 ? undefined : token.slice(separator + cli.value_separator.length);
     const option = optionNames.get(name);
+    if (option !== undefined && isListOption(option, cli)) {
+      const following = followingValues(values, index + 1, cli);
+      const given = inline === undefined ? following : [inline, ...following];
+      if (given.length === 0) invalid(cli.messages.list_value, program, name);
+      lists[option] = [...lists[option] ?? [], ...given];
+      index += following.length;
+      continue;
+    }
     if (option !== undefined) {
       const value = inline ?? values[index + 1];
       if (inline === undefined) index += 1;
@@ -69,8 +79,9 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
       flags.add(flag);
     }
   }
+  const selected = help ? {} : selectedLists(lists, choices, cli);
   const command = help ? "help" : commandFor(positional, cli, program);
-  if (command !== "help" && (flags.has("consent") || strings.resource || strings.directory_lookup) && command !== "login") invalid(cli.messages.login_only, program);
+  if (command !== "help" && (flags.has("consent") || strings.resource || lists.directory_lookup) && command !== "login") invalid(cli.messages.login_only, program);
   if (command !== "help" && flags.has("stdio") && command !== "serve") invalid(cli.messages.serve_only, program);
   if (command !== "help" && (flags.has("update_corpus") || strings.corpus_repository || strings.corpus_ref) && command !== "setup") invalid(cli.messages.setup_only, program);
   if (command !== "help" && (command === "cli_register") !== (strings.cli_executable !== undefined)) invalid(cli.messages.cli_executable_usage, program);
@@ -78,9 +89,7 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
   const named = command === cli.section_command ? positional[cli.commands[cli.section_command].length] : undefined;
   if (command !== "help" && strings.section !== undefined && (command !== cli.section_command || named !== undefined)) invalid(cli.messages.section_usage, program);
   if (command !== "help" && strings.file !== undefined && (command !== "app_check" || strings.client_id !== undefined)) invalid(cli.messages.file_usage, program);
-  const { resource, directory_lookup, cli_executable, section: sectionOption, file, ...configuration } = strings;
-  const selected = directory_lookup === undefined ? undefined : directory_lookup === lookup.none ? []
-    : [...new Set(directory_lookup.split(lookup.list_separator).map((kind) => kind.trim()))];
+  const { resource, cli_executable, section: sectionOption, file, ...configuration } = strings;
   const section = sectionOption ?? named;
   return {
     command,
@@ -90,6 +99,6 @@ export function parseArguments(values: readonly string[], cli: CliSettings, look
     update_corpus: flags.has("update_corpus"),
     ...(resource ? { resource } : {}),
     ...(cli_executable === undefined ? {} : { cli_executable }),
-    configuration: selected === undefined ? configuration : { ...configuration, directory_lookup: selected },
+    configuration: { ...configuration, ...selected },
   };
 }

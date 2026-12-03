@@ -6,11 +6,11 @@ import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from
 import { applicationPackage, missing, optionalProfile, readJson, readText, resourcePath, validated, validator, writePrivateJson } from "./files.js";
 import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "../data/setup.js";
-import { lookupKinds, permissionApis, UnknownLookupKind } from "./permissions.js";
+import { lookupKinds, permissionApis } from "./permissions.js";
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
-import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, RuntimeSettings, TenantChange, UserProfile, ValueOption } from "./types.js";
+import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, TenantChange, UserProfile, ValueOption } from "./types.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
 const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
@@ -45,6 +45,10 @@ export async function loadRuntimeSettings(entry: string): Promise<{ readonly roo
 
 export async function loadSetupPermissions(root: string, files: JsonObject): Promise<unknown> {
   return readJson(resourcePath(root, files.setup_permissions));
+}
+
+export async function loadListChoices(root: string, files: JsonObject, settings: RuntimeSettings): Promise<ListChoices> {
+  return { directory_lookup: Object.keys(lookupKinds(permissionApis(await loadSetupPermissions(root, files)), settings.directory_lookup.permissions)) };
 }
 
 export async function checkClientId(root: string, files: JsonObject, clientId: string): Promise<void> {
@@ -95,9 +99,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   validated(upstreamValidator, extra);
   const apis = permissionApis(await loadSetupPermissions(root, files));
   const lookupKindsOffered = lookupKinds(apis, settings.directory_lookup.permissions);
-  const lookup = settings.directory_lookup;
   const chosenLookup = options.directory_lookup;
-  if (chosenLookup?.some((kind) => !Object.hasOwn(lookupKindsOffered, kind))) throw new UnknownLookupKind(fill(lookup.messages.kind_unknown, { kinds: Object.keys(lookupKindsOffered).join(lookup.shown_separator) }));
   const authentication = {
     ...profile.authentication,
     ...(process.env[environment.tenant_id] ? { tenant_id: process.env[environment.tenant_id] } : {}),
