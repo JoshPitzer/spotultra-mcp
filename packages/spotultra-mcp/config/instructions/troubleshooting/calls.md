@@ -1,7 +1,7 @@
 | What you see | Meaning | What to do |
 | --- | --- | --- |
 | `auth_configuration_required`, `auth_login_required` | Sign-in is missing or needs the user again. | Call `spotultra_status` and do what `to_do` says. |
-| `schema_changed` | The tool's definition changed since you described it. | Nothing was sent. Describe again, rebuild the arguments, call once. |
+| `call_sent: false` with `reason` `schema_required` or `schema_changed` | The call had no `schema_sha256`, or the tool's definition changed since you described it. | Nothing was sent. The reply is the current description: check the arguments against it and call once with its `schema_sha256`. |
 | `context_required`, `context_invalid` | The server needs `workspaceId` and `itemId`, or was given something else. | `calling/item-context`. |
 | Arguments refused before sending | They do not match the described schema. | Fix them from the schema; nothing was sent. |
 | A result-too-large refusal | The result exceeds the gateway's limit. | Narrow the request: fewer rows, a filter, fewer fields. |

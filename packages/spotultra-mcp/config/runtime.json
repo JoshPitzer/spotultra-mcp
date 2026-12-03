@@ -3,7 +3,7 @@
   "tool": {
     "name": "spotultra_gateway",
     "limit_reference": "$limit",
-    "description": "Find, describe and call the tools of Microsoft's Fabric, Power BI, OneLake and Learn (public documentation) MCP servers and Spotultra's REST operations server, through one gateway. Server search is offline and matches server names, descriptions and keywords, not documentation: to search Microsoft documentation, call microsoft_docs_search on the server microsoft/learn. Describe returns the exact schema digest that call requires. Calls can perform administrative writes.",
+    "description": "Find, describe and call the tools of Microsoft's Fabric, Power BI, OneLake and Learn (public documentation) MCP servers and Spotultra's REST operations server, through one gateway. Server search is offline and matches server names, descriptions and keywords, not documentation: to search Microsoft documentation, call microsoft_docs_search on the server microsoft/learn. Describe returns the exact schema digest that call requires; describe several tools of one server at once with tools. A call without that digest, or with one that no longer matches, sends nothing and returns the tool's current description and digest instead. Calls can perform administrative writes.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,

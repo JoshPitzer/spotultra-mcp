@@ -360,7 +360,7 @@ for (const entry of cases.invalid_arguments) {
 }
 
 for (const change of ["inputSchema", "outputSchema", "annotations", "description"]) {
-  test(`changed ${change} requires a new description and never executes`, async () => {
+  test(`changed ${change} returns the new description in place of the call and never executes`, async () => {
     let current = structuredClone(cases.tool);
     const { gateway, requests } = fixture({ listTools: () => [current] });
     const description = await gateway.execute(descriptionRequest());
@@ -368,12 +368,16 @@ for (const change of ["inputSchema", "outputSchema", "annotations", "description
     if (change === "outputSchema") current.outputSchema.properties.accepted.type = "string";
     if (change === "annotations") current.annotations.readOnlyHint = true;
     if (change === "description") current.description += " The behavior changed.";
-    await rejectsCode(gateway.execute(callRequest(description)), "schema_changed");
+    const refused = await gateway.execute(callRequest(description));
     assert.equal(requests.lists.length, 2);
     assert.equal(requests.calls.length, 0);
     const refreshed = await gateway.execute(descriptionRequest());
     assert.notEqual(refreshed.schema_sha256, description.schema_sha256);
     assert.deepEqual(refreshed[change], current[change]);
+    const { call_sent: sent, reason, hint, ...shown } = refused;
+    assert.deepEqual([sent, reason, typeof hint], [false, "schema_changed", "string"]);
+    assert.deepEqual(shown, refreshed);
+    assert.equal(requests.calls.length, 0);
   });
 }
 
@@ -591,4 +595,51 @@ test("a large invalid input is refused quickly, with the report cut at the confi
   assert.deepEqual(details.violations.slice(0, 2).map((entry) => [entry.path, entry.rule]), [["/items/0", "type"], ["/items/1", "type"]]);
   assert.ok(elapsed < 10000, `${count} invalid items took ${Math.round(elapsed)} ms`);
   assert.equal(requests.calls.length, 0);
+});
+
+test("a call without schema_sha256 sends nothing and returns the tool's description with the digest to call with", async () => {
+  const { gateway, requests } = fixture();
+  const description = await gateway.execute(descriptionRequest());
+  const { schema_sha256: _digest, ...unhashed } = callRequest(description);
+  const refused = await gateway.execute(unhashed);
+  assert.equal(requests.calls.length, 0);
+  const { call_sent: sent, reason, hint, ...shown } = refused;
+  assert.deepEqual([sent, reason, typeof hint], [false, "schema_required", "string"]);
+  assert.deepEqual(shown, description);
+  const result = await gateway.execute(callRequest(refused));
+  assert.equal(result.kind, "tool_result");
+  assert.equal(requests.calls.length, 1);
+  await rejectsCode(gateway.execute({ ...unhashed, schema_sha256: "ABC" }), "invalid_request");
+  const { arguments: _arguments, ...bare } = unhashed;
+  await rejectsCode(gateway.execute(bare), "invalid_request");
+  assert.equal(requests.calls.length, 1);
+});
+
+test("describe with tools returns each tool's description and digest, the same as describing each alone", async () => {
+  const { gateway, requests } = fixture({ tools: [cases.tool, searchTool] });
+  const both = await gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tools: [searchTool.name, cases.tool.name] });
+  assert.equal(both.kind, "tool_descriptions");
+  assert.equal(both.server_id, defaultDefinition.id);
+  const alone = await Promise.all([searchTool.name, cases.tool.name].map((tool) => gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tool })));
+  assert.deepEqual(both.tools, alone.map(({ kind: _kind, server_id: _server, source: _source, ...rest }) => rest));
+  assert.equal(requests.calls.length, 0);
+  await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tools: [cases.tool.name, "missing"] }), "tool_not_found", { tool: "missing" });
+  for (const tools of [[], [""], [cases.tool.name, cases.tool.name], "one", Array.from({ length: limitsFixture.max_page_size + 1 }, (_, index) => `t${index}`)]) {
+    await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tools }), "invalid_request");
+  }
+  await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id, tool: cases.tool.name, tools: [cases.tool.name] }), "invalid_request");
+  await rejectsCode(gateway.execute({ mode: "describe", server_id: defaultDefinition.id }), "invalid_request");
+  await rejectsCode(gateway.execute({ mode: "call", server_id: defaultDefinition.id, tools: [cases.tool.name], arguments: {} }), "invalid_request");
+});
+
+test("a catalog search passes the gateway's limit on only when the server declares a limit argument", async () => {
+  const limited = { ...defaultDefinition, search_tool: { ...searching.search_tool, limit_argument: "limit" } };
+  const limitedTool = { ...searchTool, inputSchema: { ...searchTool.inputSchema, properties: { ...searchTool.inputSchema.properties, limit: { type: "integer", minimum: 1 } } } };
+  const declared = catalogFixture({ definition: limited, tools: [cases.tool, limitedTool] });
+  await declared.gateway.execute(catalogRequest({ limit: 3 }));
+  await declared.gateway.execute(catalogRequest());
+  assert.deepEqual(declared.requests.calls.map((call) => call.input), [{ query: "entries", limit: 3 }, { query: "entries" }]);
+  const undeclared = catalogFixture();
+  await undeclared.gateway.execute(catalogRequest({ limit: 3 }));
+  assert.deepEqual(undeclared.requests.calls.map((call) => call.input), [{ query: "entries" }]);
 });

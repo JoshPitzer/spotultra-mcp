@@ -3,7 +3,7 @@ import { resolveUpstream } from "../catalog/resolve.js";
 import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
 import { jsonObject } from "../contracts/json.js";
-import type { DiagnosticStore, Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamProvider } from "../contracts/types.js";
+import type { DiagnosticStore, Gateway, GatewayLimits, JsonObject, UpstreamDefinition, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { catalogSearch } from "./catalog-search.js";
 import { diagnosticError, diagnosticReply } from "./diagnostics.js";
@@ -14,7 +14,7 @@ import { admitTools, describeTool, toolDigest, validateArguments } from "./tools
 
 const shared = contractsConfig.errors.codes;
 const { kinds, sources, execution_outcomes: outcomes, hints } = contractsConfig.replies;
-const { json_kind: jsonKind, catalog_search_member: catalogMember, codes, messages } = routingConfig.gateway;
+const { json_kind: jsonKind, catalog_search_member: catalogMember, call_refusals: refusals, codes, messages } = routingConfig.gateway;
 const { modes } = routingConfig.requests;
 
 export interface GatewayInput {
@@ -23,6 +23,16 @@ export interface GatewayInput {
   readonly upstream: UpstreamProvider;
   readonly spooled?: SpooledStrings;
   readonly diagnostics: DiagnosticStore;
+}
+
+function described(tool: UpstreamTool): JsonObject {
+  return { ...describeTool(tool), schema_sha256: toolDigest(tool) };
+}
+
+function chosen(tools: readonly UpstreamTool[], name: string): UpstreamTool {
+  const tool = tools.find((entry) => entry.name === name);
+  if (!tool) throw new GatewayError(codes.tool_not_found, messages.tool_not_found, { tool: name });
+  return tool;
 }
 
 function validateLimits(limits: GatewayLimits): void {
@@ -59,19 +69,22 @@ export function createGateway(input: GatewayInput): Gateway {
         const reply: JsonObject = { kind: kinds.tool_search, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...page(items, request.offset ?? 0, request.limit ?? limits.search_results) };
         const declaration = target.definition.search_tool;
         if (request.query !== undefined && queryTerms(request.query).length > 0 && (request.offset ?? 0) === 0 && declaration !== undefined) {
-          const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, max_depth: limits.json_max_depth - 1, signal });
+          const part = await catalogSearch({ upstream: input.upstream, target, tools, declaration, query: request.query, ...(request.limit === undefined ? {} : { limit: request.limit }), max_depth: limits.json_max_depth - 1, signal });
           return finish({ ...reply, [catalogMember]: part });
         }
         return finish(reply);
       }
-      const tool = tools.find((entry) => entry.name === request.tool);
-      if (!tool) throw new GatewayError(codes.tool_not_found, messages.tool_not_found);
+      const origin = { server_id: target.definition.id, source: target.definition.source ?? sources.unknown };
+      if (request.tools !== undefined) {
+        return finish({ kind: kinds.tool_descriptions, ...origin, tools: request.tools.map((name) => described(chosen(tools, name))) });
+      }
+      const tool = chosen(tools, request.tool!);
       const digest = toolDigest(tool);
       if (request.mode === modes.describe) {
-        return finish({ kind: kinds.tool_description, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, ...describeTool(tool), schema_sha256: digest });
+        return finish({ kind: kinds.tool_description, ...origin, ...described(tool) });
       }
       if (request.schema_sha256 !== digest) {
-        throw new GatewayError(codes.schema_changed, messages.schema_changed);
+        return finish({ kind: kinds.tool_description, ...origin, ...described(tool), call_sent: false, reason: request.schema_sha256 === undefined ? refusals.schema_required : refusals.schema_changed, hint: hints.call_not_sent });
       }
       if (!validatedSpooled(tool, request.arguments!, input.spooled)) validateArguments(tool, request.arguments!);
       assertActive(signal);
@@ -93,7 +106,7 @@ export function createGateway(input: GatewayInput): Gateway {
         throw new GatewayError(shared.upstream_unavailable, messages.call_unestablished, details);
       }
       try {
-        const reply: JsonObject = { kind: kinds.tool_result, server_id: target.definition.id, source: target.definition.source ?? sources.unknown, tool: tool.name, schema_sha256: digest, result: withoutDuplicateText(result) };
+        const reply: JsonObject = { kind: kinds.tool_result, ...origin, tool: tool.name, schema_sha256: digest, result: withoutDuplicateText(result) };
         return finish(result.isError === true ? await diagnosticReply(reply, limits, input.diagnostics) : reply);
       } catch (error) {
         if (error instanceof GatewayError) {

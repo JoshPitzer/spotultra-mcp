@@ -26,7 +26,7 @@
     "code": "answer_ref_unknown",
     "parts": [
       "No input in this plan has the ref ",
-      ". Answer only refs that the plan returned."
+      ". details.valid_refs lists the refs of this plan with the answers given, each with its kind and, where it is asked, its answer forms. An answer can add refs (a lookup's own inputs, a condition's where: and each: refs, the inputs behind a choice), so that list is not final: plan again with the answers that hold to see them. Answering on the first call is right when the person's words state the value."
     ]
   },
   "from_client": {
@@ -248,7 +248,12 @@
     "where_expression": "Invalid expression, incompatible fields, or undeclared comparison semantics.",
     "where_count": "count_where requires where and count, optional scalar distinct_by, and nonnegative integer thresholds.",
     "where_latest": "latest_where requires one nonempty where and declared source ordering evidence.",
-    "where_interval": "The comparison interval is empty or equality is combined with a bound."
+    "where_interval": "The comparison interval is empty or equality is combined with a bound.",
+    "expand_form": "expand is a non-empty list of objects, each with list (a key under lists) and child (a child_list member of that list)",
+    "expand_lists": "expand may name only these lists, the ones with child lists: ",
+    "expand_none": "expand names a child list, and no list in this plan has one: plan without expand.",
+    "expand_children": "expand may name only these child lists of that list: ",
+    "condition_forms_seen_form": "condition_forms_seen is the condition_forms.sha256 of an earlier response"
   },
   "fields": {
     "operations": "goal.operations",

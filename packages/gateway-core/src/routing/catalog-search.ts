@@ -15,6 +15,7 @@ export interface CatalogSearchInput {
   readonly tools: readonly UpstreamTool[];
   readonly declaration: SearchToolDeclaration;
   readonly query: string;
+  readonly limit?: number;
   readonly max_depth: number;
   readonly signal: AbortSignal | undefined;
 }
@@ -53,7 +54,8 @@ export async function catalogSearch(input: CatalogSearchInput): Promise<JsonObje
   if (tool === undefined || tool.annotations?.[readOnly] !== true) {
     return fitted(input, failure(name, codes.catalog_search_refused, messages.catalog_search_refused));
   }
-  const parameters: JsonObject = { [input.declaration.query_argument]: input.query };
+  const limitArgument = input.declaration.limit_argument;
+  const parameters: JsonObject = { [input.declaration.query_argument]: input.query, ...(limitArgument === undefined || input.limit === undefined ? {} : { [limitArgument]: input.limit }) };
   try {
     validateArguments(tool, parameters);
   } catch (error) {

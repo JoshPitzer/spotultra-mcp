@@ -1,15 +1,17 @@
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
 import { appliesToItem, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
-import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isArrayMember, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, conditionForms, excludesValues, fragmentSays, roles, testReadings, type TestReading, type PlanStep, type SetCondition } from "../planning/index.js";
+import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { answerRequest, bindings, conditionForms, excludesValues, isChildRow, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
+import { conditionSays, type SentenceContext } from "./condition-sentences.js";
 import { convertedSays, excludedSays, goneSays, kinComplete, memberValue, memberValues, recordNaming, shownRecords, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RecordRun, ReviewedWrite, RunItem, RunState, Selection } from "./types.js";
 
 const { codes, errors, limits, members, texts } = runsConfig;
+const requestNames = planningConfig.answers.request;
 const statuses = codes.statuses;
 const stepOutcomes = codes.outcomes;
 const phases = codes.phases;
@@ -478,78 +480,8 @@ function callerScope(run: RunState, set = run.plan.set): JsonObject {
   return scoped.length ? { scope: interleave(texts.caller_scope_of, [[...new Set(scoped)].join(texts.list_separator)]) } : {};
 }
 
-function conditionRecord(run: RunState, condition: SetCondition): string {
-  const selection = condition.resource_step === undefined ? undefined : run.selections.get(condition.resource_step);
-  const name = selection?.names[0];
-  const id = selection?.identities[0];
-  if (name === undefined && (id === undefined || id === null)) return JSON.stringify(condition.match ?? condition.value ?? null);
-  if (id === undefined || id === null || String(id) === name) return name ?? String(id);
-  return interleave(texts.named_with_id, [name === undefined || name.length === 0 ? texts.unnamed : name, String(id)]);
-}
-
-function subject(member: string): string {
-  return isArrayMember(member) ? interleave(texts.condition_says.array_subject, [member]) : member;
-}
-
-function boundSays(condition: SetCondition, member: string): string {
-  const says = texts.condition_says;
-  const date = condition.compare === compareModes.date;
-  const clauses = testReadings(condition).map((reading) => {
-    if (reading.kind === "present") return interleave(says.present, [member]);
-    if (reading.kind === "equal" || reading.kind === "less_equal" || reading.kind === "greater_equal" || reading.kind === "field") return interleave(says[reading.kind], [subject(member), JSON.stringify(reading.operand)]);
-    if (reading.kind === "absent") return isArrayMember(member) ? interleave(says.absent_array, [member]) : interleave(condition.compare === compareModes.date || condition.compare === compareModes.number ? says.absent : says.absent_empty, [member]);
-    const stated = JSON.stringify(reading.operand);
-    if (!date) return interleave(reading.kind === "less" ? says.number_below : says.number_above, [subject(member), stated]);
-    const parts = reading.kind === "less" ? reading.whole_day ? says.date_before_day : says.date_before : reading.whole_day ? says.date_after_day : says.date_after;
-    return interleave(parts, [subject(member), reading.at ?? stated, stated]);
-  });
-  const absentOnly = testReadings(condition).some((reading) => reading.kind === "absent");
-  return clauses.join(says.clause_separator) + (condition.comparison === undefined ? "" : interleave(says.units, [condition.comparison.unit])) + (absentOnly ? "" : condition.or_absent === true ? says.or_absent : says.unreadable_not_selected);
-}
-
-function countSays(child: NonNullable<SetCondition["child"]>, named: string, predicate: string): string {
-  const says = texts.condition_says.aggregate;
-  const comparisons: Readonly<Partial<Record<TestReading["kind"], readonly string[]>>> = says.comparisons;
-  const threshold = testReadings(child.count!).flatMap((reading) => {
-    const parts = comparisons[reading.kind];
-    return parts === undefined ? [] : [interleave(parts, [JSON.stringify(reading.operand)])];
-  }).join(says.join);
-  const subject = child.distinct_by === undefined ? says.records : interleave(says.distinct, [shortMember(child.records, child.distinct_by)]);
-  return interleave(says.description, [named, subject, threshold, predicate || says.all_children]);
-}
-
-function conditionSays(run: RunState, records: string, condition: SetCondition): string {
-  const says = texts.condition_says;
-  if (condition.branches !== undefined) return interleave(says.group, [condition.branches.map((branch) => branch.map((entry) => conditionSays(run, records, entry)).join(says.all_join)).join(says.any_join)]);
-  if (condition.group !== undefined) return interleave(says.group, [condition.group.of.map((entry) => conditionSays(run, records, entry)).join(condition.group.operator === "all_of" ? says.all_join : says.any_join)]);
-  if (condition.coalesce !== undefined) {
-    const { coalesce, ...test } = condition;
-    return interleave(says.coalesce, [coalesce.map((field) => shortMember(records, field)).join(texts.list_separator), conditionSays(run, records, test)]);
-  }
-  const alternatives = condition.alternatives;
-  const member = shortMember(records, condition.member);
-  const array = isArrayMember(member);
-  if (condition.compare === compareModes.child_list && condition.child !== undefined) {
-    const child = condition.child;
-    const step = run.plan.steps.find((candidate) => candidate.key === child.step);
-    const inner = child.where.map((entry) => conditionSays(run, child.records, entry)).join(says.clause_separator);
-    const named = step === undefined ? child.operation : interleave(says.list_named, [step.name, step.operation]);
-    if (child.count !== undefined) return countSays(child, named, inner);
-    if (child.latest !== undefined) return interleave(says.latest_where, [named, shortMember(child.records, child.latest.member), child.latest.basis, inner]);
-    if (child.none === true) return child.where.length === 0 ? interleave(says.child_empty, [named]) : interleave(says.child_none, [named, inner]);
-    return interleave(says.child_list, [named, inner]);
-  }
-  const fragment = fragmentSays(condition);
-  if (fragment !== undefined) return interleave(array ? texts.condition_fragment_array : texts.condition_fragment, [member, fragment]);
-  if (alternatives !== undefined) {
-    const parts = excludesValues(alternatives.operator) ? array ? texts.condition_none_of_array : texts.condition_none_of : array ? texts.condition_any_of_array : texts.condition_any_of;
-    const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? fragmentSays(alternative) ?? JSON.stringify(alternative.value ?? null) : conditionRecord(run, alternative));
-    return interleave(parts, [member, values.join(texts.list_separator)]);
-  }
-  if (condition.tests !== undefined) return boundSays(condition, member);
-  if (condition.resource_step !== undefined) return interleave(says.identity, [subject(member), conditionRecord(run, condition)]);
-  const parts = condition.compare === compareModes.value ? says.value : condition.compare === compareModes.fixed_values ? says.fixed : says.identity;
-  return interleave(parts, [subject(member), JSON.stringify(condition.value ?? null) + (condition.mapped_from === undefined ? "" : interleave(says.mapped_from, [JSON.stringify(condition.mapped_from)]))]);
+function sentenceContext(run: RunState): SentenceContext {
+  return { steps: run.plan.steps, selections: run.selections };
 }
 
 function absentSelected(selection: Selection, records: string, condition: SetCondition): string {
@@ -564,7 +496,7 @@ function conditionsReadAs(run: RunState, set = run.plan.set): JsonObject {
   const records = run.plan.steps.find((step) => step.key === set?.ref)?.source?.[KEYS.records];
   if (binding?.kind !== bindings.set || records === undefined) return {};
   const selection = run.selections.get(set!.ref);
-  const sentences = binding.where.map((condition) => conditionSays(run, records, condition) + (selection === undefined ? "" : absentSelected(selection, records, condition)));
+  const sentences = binding.where.map((condition) => conditionSays(sentenceContext(run), records, condition) + (selection === undefined ? "" : absentSelected(selection, records, condition)));
   return sentences.length ? { conditions_read_as: sentences } : {};
 }
 
@@ -901,11 +833,22 @@ function readAs(run: RunState, confirmed: boolean): JsonObject {
   const own = run.plan.steps.flatMap((step) => {
     const selection = run.selections.get(step.key);
     if (step.own === undefined || step.own.where.length === 0 || selection === undefined) return [];
-    return step.own.where.map((condition) => conditionSays(run, step.own!.source[KEYS.records], condition) + absentSelected(selection, step.own!.source[KEYS.records], condition));
+    return step.own.where.map((condition) => conditionSays(sentenceContext(run), step.own!.source[KEYS.records], condition) + absentSelected(selection, step.own!.source[KEYS.records], condition));
   });
   const set = confirmed || run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : conditionsReadAs(run).conditions_read_as as string[] | undefined ?? [];
   const sentences = [...own, ...set];
   return sentences.length ? { conditions_read_as: sentences } : {};
+}
+
+function expandWith(run: Pick<RunState, "plan" | "request">): JsonObject {
+  const answers = Object.fromEntries(Object.entries(run.request.answers).map(([ref, answer]) => [ref, answerRequest(answer)]));
+  return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: answers }, plan_sha256: run.plan.plan_sha256, says: texts.expand_with.says };
+}
+
+export function runCatalogView(run: Pick<RunState, "plan" | "questions" | "request">): JsonObject {
+  const lists = Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)));
+  const children = Object.values(lists).some((list) => Array.isArray(list.conditions) && list.conditions.some((row) => isObject(row) && isChildRow(row)));
+  return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}) };
 }
 
 export function runView(run: RunState, _deps: unknown, _now: number, read?: unknown): JsonObject {
@@ -953,7 +896,7 @@ export function runView(run: RunState, _deps: unknown, _now: number, read?: unkn
       return Array.isArray(candidates) && candidates.length > limits.candidate_preview_size
         ? { ...question, facts: { ...question.facts, candidates: candidates.slice(0, limits.candidate_preview_size) } } : question;
     })) } : {}),
-    ...conditionForms(Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)))),
+    ...runCatalogView(run),
     ...(confirmation === undefined ? {} : { confirmation }),
     ...readAs(run, confirmation !== undefined),
     ...withheldView(run),

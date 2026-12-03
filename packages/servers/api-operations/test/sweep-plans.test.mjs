@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
+import { fullList, isChild, resolveValues } from "./support/catalog.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { requestsConfig } from "@spotultra/server-core";
 
@@ -27,10 +28,10 @@ test("every live operation plans with no answers: the plan builds, each set ques
       const list = plan.lists?.[set.conditions_in];
       assert.ok(list !== undefined, `${id} ${question.ref}: conditions_in ${set.conditions_in} is not in lists`);
       seen.lists.add(set.conditions_in);
-      for (const condition of list.conditions) {
+      for (const condition of resolveValues(list.conditions, plan.value_sets)) {
         seen.conditions += 1;
         for (const operator of condition.operators ?? []) assert.ok(fits(condition.compare, operator), `${id} ${set.conditions_in} ${condition.member}: ${operator} on ${condition.compare}`);
-        if (condition.compare === "child_list") assert.equal(condition.operators.includes(where.syntax.latest), condition.ordering !== undefined, `${id} ${condition.member}: latest requires declared ordering`);
+        if (isChild(condition)) assert.ok(typeof condition.list === "string" && Number.isInteger(condition.conditions) && condition.operators === undefined, `${id} ${condition.member}: a child list is one row`);
         if (condition.compare === "fixed_values") assert.ok(Array.isArray(condition.values) && condition.values.length > 0, `${id} ${condition.member} has no values`);
       }
     }
@@ -66,22 +67,32 @@ test("every input or wrapper a request cannot be sent without is either given, a
   assert.ok(asked >= 60, `questions for an input or wrapper nothing was given for: ${asked}`);
 });
 
-test("a plan publishes child predicate schemas and only the condition guidance its lists use", async () => {
+test("a plan publishes child predicate schemas on expand and only the condition guidance its lists use", async () => {
   const plans = [];
-  for (const id of liveOperations) plans.push({ id, plan: await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} }) });
+  for (const id of liveOperations) {
+    const request = { goal: { operations: [id], need: { said: "sweep" } }, answers: {} };
+    plans.push({ id, request, plan: await operationHandlers.operation_plan(api, request) });
+  }
   let children = 0;
-  for (const { id, plan } of plans) {
-    const child = Object.values(plan.lists ?? {}).flatMap((list) => list.conditions).filter((condition) => condition.compare === "child_list");
+  const expanded = new Set();
+  for (const { id, request, plan } of plans) {
+    const fresh = Object.keys(plan.lists ?? {}).filter((key) => !expanded.has(key));
+    for (const key of fresh) expanded.add(key);
+    const lists = await Promise.all(fresh.map((key) => fullList(api, request, plan, key)));
+    const child = lists.flatMap((list) => list.conditions).filter(isChild);
     for (const condition of child) {
       children += 1;
       assert.equal(typeof condition.list, "string", `${id} ${condition.member}`);
       assert.ok(condition.operators.includes(where.syntax.count), `${id} ${condition.member}: count predicate missing`);
+      assert.equal(condition.operators.includes(where.syntax.latest), condition.ordering !== undefined, `${id} ${condition.member}: latest requires declared ordering`);
       assert.ok(Array.isArray(condition.conditions), `${id} ${condition.member}: child schema missing`);
       assert.ok(condition.conditions.every((entry) => typeof entry.member === "string" && typeof entry.compare === "string"), `${id} ${condition.member}: invalid child field`);
       assert.ok(condition.count_comparisons.length > 0 && condition.count_comparisons.every((operator) => fits("number", operator)), `${id} ${condition.member}: invalid count comparisons`);
       assert.ok(Array.isArray(condition.distinct_by) && condition.distinct_by.every((member) => typeof member === "string" && member.length > 0 && !member.includes("[]")), `${id} ${condition.member}: distinct fields must be scalar`);
     }
-    assert.equal(Object.keys(plan.condition_forms ?? {}).every((name) => Object.values(plan.lists).some((list) => (list.forms ?? []).includes(name))), true, id);
+    const names = plan.condition_forms?.names ?? [];
+    assert.deepEqual(Object.keys(plan.condition_forms?.texts ?? {}), names, id);
+    assert.equal(names.every((name) => Object.values(plan.lists).some((list) => (list.forms ?? []).includes(name))), true, id);
   }
   assert.ok(children > 0);
   const without = plans.find(({ plan }) => plan.questions.length > 0 && plan.lists === undefined);

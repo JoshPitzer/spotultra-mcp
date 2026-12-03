@@ -3,6 +3,7 @@ import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
+import { plannedConditions } from "../runs/condition-sentences.js";
 
 export type ToolHandler = (runtime: ApiOperationsRuntime, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> | JsonObject;
 
@@ -87,7 +88,9 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, operation_sha256: selected.contract_sha256, form: shown };
   },
   async operation_plan(runtime, request) {
-    return planView(await buildPlan(runtime.planning, parsePlanRequest(request)));
+    const parsed = parsePlanRequest(request);
+    const plan = await buildPlan(runtime.planning, parsed);
+    return { ...planView(plan, parsed), ...plannedConditions(plan) };
   },
   async operation_run(runtime, request, signal) {
     return runtime.runner.handle(request, await runtime.invocation(signal), signal);

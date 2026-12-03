@@ -12,6 +12,7 @@ const { answers, codes, readers } = planningConfig;
 const { vocabularies } = sourcesConfig.shape;
 
 export const states = codes.states as Named<InputState>;
+export const answerableStates: ReadonlySet<string> = new Set(codes.answerable_states);
 export const bindings = codes.bindings as Named<Binding["kind"]>;
 export const roles = codes.roles as Named<StepRole>;
 export const questionKinds = codes.questions as Named<Exclude<Question["kind"], ValueKind>>;

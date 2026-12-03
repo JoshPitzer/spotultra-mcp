@@ -3,7 +3,7 @@
     {
       "key": "operation_search",
       "name": "operation_search",
-      "catalog_search": { "query_argument": "query" },
+      "catalog_search": { "query_argument": "query", "limit_argument": "limit" },
       "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. A query word no operation holds is never searched as another word: it is named in words_in_no_operation and the results come from the other words; suggested_words may offer the nearest catalogue word, as a suggestion only. This offline metadata discovery does not sign in or contact Microsoft.",
       "input_schema": {
         "type": "object",
@@ -325,7 +325,38 @@
                 }
               }
             },
-            "description": "Answers keyed by the refs the plan returned."
+            "description": "Answers keyed by ref: g<N>/<member address>, as the plan returns them. Answer on the first call when the person's words already state a name, a value or the conditions of a set: a ref or member this plan does not have is refused with the valid ones, and nothing is read or sent. Use the person's words, never a value you assumed."
+          },
+          "expand": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": {
+              "$limit": "planning.max_expand"
+            },
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "list",
+                "child"
+              ],
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "child": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "description": "Child lists to show in full: list is a key under lists in the response, child the member of one of its child_list conditions. Only the response changes; the plan and its plan_sha256 stay the same."
+          },
+          "condition_forms_seen": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The condition_forms.sha256 of an earlier response whose condition_forms texts you still have. When it matches, the response leaves those texts out."
           }
         }
       },
@@ -510,7 +541,7 @@
                 }
               }
             },
-            "description": "Answers keyed by the refs the plan returned."
+            "description": "Answers keyed by ref: the plan's answers when starting, or answers to the questions the run stopped on. The run plans again with them, and a ref that plan does not have is refused with the valid ones; but once writes are sent, or when the run stopped on a question about one record of its set, only that question takes an answer."
           },
           "select": {
             "type": "array",

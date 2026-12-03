@@ -71,7 +71,7 @@ const catalogTool = tools.find((tool) => tool.catalog_search !== undefined);
 export const apiOperationsServer = Object.freeze({
   key: identity.key,
   takes: identity.takes,
-  ...(catalogTool?.catalog_search === undefined ? {} : { search_tool: { name: catalogTool.name, query_argument: catalogTool.catalog_search.query_argument } }),
+  ...(catalogTool?.catalog_search === undefined ? {} : { search_tool: { name: catalogTool.name, query_argument: catalogTool.catalog_search.query_argument, limit_argument: catalogTool.catalog_search.limit_argument } }),
   spooled: Object.freeze(Object.fromEntries(tools.flatMap((tool) => tool.spooled_member === undefined ? [] : [[tool.name, tool.spooled_member]]))),
   async start(input: AuthoredServerStart): Promise<StartedAuthoredServer> {
     const { downloads_root: downloads, ...rest } = input;

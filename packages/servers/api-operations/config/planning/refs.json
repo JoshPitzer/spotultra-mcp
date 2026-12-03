@@ -31,5 +31,10 @@
     "match": "match",
     "id": "id",
     "token": "token"
-  }
+  },
+  "value_set_prefix": "v",
+  "incomplete_facts": [
+    "complete_below",
+    "retained_from"
+  ]
 }

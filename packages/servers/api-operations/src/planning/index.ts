@@ -1,12 +1,14 @@
 export { listLabel } from "./identity-inputs.js";
 export { buildPlan, goalsBefore, readPrerequisites } from "./build.js";
 export { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, provenances, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
-export { parsePlanRequest } from "./request.js";
+export { answerRequest, parsePlanRequest } from "./request.js";
 export { fittingValues, mapAllowedValue, sameName, statedIn, normalized } from "./words.js";
 export { conditionLeaves, countRange, absentOnly, readable, sameReading, typedMatch, excludesValues, fragmentSays, testReadings, testsMet, type TestReading } from "./where.js";
-export { conditionForms, planView } from "./view.js";
+export { planView } from "./view.js";
+export { conditionForms, isChildRow } from "./catalog.js";
 export { parentReaders, type ParentReaders, type ReaderOperation } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
+export { ownListRef } from "./step-context.js";
 export { scopeDisagreement } from "./scopes.js";
 export { PlanRefusal } from "./types.js";
 export type * from "./types.js";

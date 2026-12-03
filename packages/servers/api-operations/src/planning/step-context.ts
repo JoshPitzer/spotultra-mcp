@@ -16,3 +16,7 @@ export interface StepContext {
 export function ref(...parts: string[]): string {
   return parts.join(planningConfig.refs.separator);
 }
+
+export function ownListRef(step: string): string {
+  return ref(step, planningConfig.refs.own_list);
+}

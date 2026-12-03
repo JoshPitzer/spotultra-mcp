@@ -19,6 +19,7 @@ export interface UpstreamDefinition {
 export interface SearchToolDeclaration {
   readonly name: string;
   readonly query_argument: string;
+  readonly limit_argument?: string;
 }
 
 export interface ResolvedUpstream {
@@ -80,6 +81,7 @@ export interface GatewayRequest {
   readonly context?: Readonly<Record<string, string>>;
   readonly offset?: number;
   readonly limit?: number;
+  readonly tools?: readonly string[];
 }
 
 export interface Gateway {

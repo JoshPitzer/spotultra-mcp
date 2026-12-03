@@ -15,15 +15,20 @@
     "arguments": "arguments",
     "context": "context",
     "offset": "offset",
-    "limit": "limit"
+    "limit": "limit",
+    "tools": "tools"
   },
   "accepted": {
     "search": ["mode", "query", "server_id", "context", "offset", "limit"],
-    "describe": ["mode", "server_id", "tool", "context"],
+    "describe": ["mode", "server_id", "tool", "tools", "context"],
     "call": ["mode", "server_id", "tool", "schema_sha256", "arguments", "context"]
   },
   "identifiers": ["server_id", "tool", "schema_sha256"],
-  "targets": ["server_id", "tool"],
+  "targets": ["server_id"],
+  "one_of": {
+    "describe": ["tool", "tools"],
+    "call": ["tool"]
+  },
   "patterns": {
     "schema_sha256": { "source": "^[0-9a-f]{64}$", "flags": "u" }
   },
@@ -40,7 +45,8 @@
     "offset": "offset must be an integer of 0 or more.",
     "limit_parts": ["limit must be an integer from 1 to ", "."],
     "requires_parts": ["", " mode requires ", "."],
-    "call_digest": "call mode requires schema_sha256; describe the tool first and pass the schema_sha256 it returns.",
+    "one_of_parts": ["", " mode requires exactly one of ", "."],
+    "tools_parts": ["tools must be a list of 1 to ", " distinct, non-empty tool names."],
     "digest_form": "schema_sha256 must be the 64-character lowercase hexadecimal digest returned by describe.",
     "call_arguments": "call mode requires arguments as an object; pass {} when the tool takes none."
   }

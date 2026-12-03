@@ -5,15 +5,17 @@ import { planningCorpus } from "./fixtures/chains.mjs";
 
 const corpus = planningCorpus();
 
-function plan(goal, answers) {
-  return buildPlan(corpus, parsePlanRequest({ goal, ...(answers === undefined ? {} : { answers }) }));
+function plan(goal, answers, view = {}) {
+  return buildPlan(corpus, parsePlanRequest({ goal, ...(answers === undefined ? {} : { answers }), ...view }));
 }
 
 function setOf(result, ref) {
   const forms = (ref === undefined ? result.questions[0] : result.questions.find((question) => question.ref === ref)).answer_forms.set;
   const list = forms.conditions_in === undefined ? {} : result.lists[forms.conditions_in];
-  const says = conditionForms(result.lists).condition_forms ?? {};
-  return { ...forms, ...list, ...Object.fromEntries((list.forms ?? []).map((name) => [name, says[name]])) };
+  const expanded = result.expanded?.[forms.conditions_in] ?? {};
+  const conditions = list.conditions?.map((row) => expanded[row.member] ?? row);
+  const says = conditionForms(result.lists).condition_forms?.texts ?? {};
+  return { ...forms, ...list, ...(conditions === undefined ? {} : { conditions }), ...Object.fromEntries((list.forms ?? []).map((name) => [name, says[name]])) };
 }
 
 function goal(operations, need = "move every report in workspace ABC into the Archive folder") {
@@ -513,13 +515,19 @@ function datasetSet(where, said = "every dataset whose refresh history has a rec
   return plan(goal(["power-bi/184"], "refresh every dataset in workspace ABC that has a failed refresh"), { ...inGroup, [datasetRef]: { from: "person", said, set: { where } } });
 }
 
-test("a set question offers each child list of the records with that list's own conditions", async () => {
+test("a set question offers each child list of the records as one row, and expand gives that list's own conditions", async () => {
   const result = await plan(goal(["power-bi/184"], "refresh datasets"), inGroup);
   const set = setOf(result, datasetRef);
   assert.match(set.child_list, /at least one record/u);
   assert.match(set.child_list, /where form never means the latest/u);
-  const offered = set.conditions.filter((condition) => condition.compare === "child_list");
-  assert.deepEqual(offered.map((condition) => condition.member), ["power-bi/183", "power-bi/186"]);
+  assert.match(set.child_list, /expand/u);
+  const rows = set.conditions.filter((condition) => condition.compare === "child_list");
+  assert.deepEqual(rows.map((condition) => condition.member), ["power-bi/183", "power-bi/186"]);
+  assert.deepEqual(rows[0], { member: "power-bi/183", compare: "child_list", list: "Datasets_GetRefreshHistoryInGroup", conditions: 3 });
+  const expanded = await plan(goal(["power-bi/184"], "refresh datasets"), inGroup, { expand: [{ list: set.conditions_in, child: "power-bi/183" }] });
+  assert.equal(expanded.plan_sha256, result.plan_sha256);
+  const offered = setOf(expanded, datasetRef).conditions.filter((condition) => condition.compare === "child_list");
+  assert.deepEqual(offered[1], rows[1]);
   const history = offered[0];
   assert.equal(history.list, "Datasets_GetRefreshHistoryInGroup");
   assert.deepEqual(history.operators, ["where", "none", "count_where"]);
@@ -570,7 +578,7 @@ test("a child-list condition refuses anything but where with stated conditions o
   await refused({ "power-bi/183": { where: { requestId: "abc" } } }, /may name only these conditions: refreshType, startTime, status$/u);
   await refused({ "power-bi/183": { where: { "power-bi/183": { where: { status: "Failed" } } } } }, /may name only these conditions/u);
   await refused({ "power-bi/183": { where: { status: "Cancelled" } } }, /power-bi\/183\/where:status/u, "answer_not_stated");
-  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only these conditions: name, isRefreshable, power-bi\/183, power-bi\/185, power-bi\/186$/u);
+  await refused({ "power-bi/999": { where: { status: "Failed" } } }, /may name only these conditions: name, isRefreshable, power-bi\/183 \(Datasets_GetRefreshHistoryInGroup\), power-bi\/186 \([^)]+\)$/u);
   await assert.rejects(plan(goal(["power-bi/184"], "refresh"), { ...inGroup, [datasetRef]: { from: "person", said: "status Failed", set: { where: { "power-bi/183": { where: { status: "Failed" } } } } }, [`${datasetRef}/where:power-bi/183`]: { from: "person", said: "Failed", value: "Failed" } }), (error) => error.code === "answer_ref_unknown");
 });
 
@@ -674,7 +682,7 @@ test("a set question lists any_of and none_of on each condition that takes them,
   const perRecord = setOf(await plan(goal(["fabric/49"], "tag items")));
   assert.equal(perRecord.several_values, undefined);
   assert.ok(perRecord.conditions.every((condition) => JSON.stringify(condition.operators) === JSON.stringify(["absent", "present"])));
-  const history = setOf(await plan(goal(["power-bi/184"], "refresh datasets"), inGroup), datasetRef).conditions[2];
+  const history = setOf(await plan(goal(["power-bi/184"], "refresh datasets"), inGroup, { expand: [{ list: "power-bi/160", child: "power-bi/183" }] }), datasetRef).conditions[2];
   assert.deepEqual(history.operators, ["where", "none", "count_where"]);
 });
 

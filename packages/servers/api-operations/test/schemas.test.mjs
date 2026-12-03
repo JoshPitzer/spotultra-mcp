@@ -50,6 +50,7 @@ test("the declared catalog search names a configured tool and one of that tool's
   const tool = configured.find((entry) => entry.name === declared.name);
   assert.ok(tool, declared.name);
   assert.ok(Object.hasOwn(tool.input_schema.properties, declared.query_argument), declared.query_argument);
+  assert.ok(Object.hasOwn(tool.input_schema.properties, declared.limit_argument), declared.limit_argument);
 });
 
 test("every limit a tool schema names is advertised as the number its owner holds, and no listed schema keeps a name in place of a number", async (t) => {

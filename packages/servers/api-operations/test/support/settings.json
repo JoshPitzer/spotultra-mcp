@@ -2,5 +2,7 @@
   "corpus_environment_variable": "SPOTULTRA_TEST_CORPUS_ROOT",
   "corpus_sweep_timeout_ms": 120000,
   "sibling_corpus": "../../../../../../spotultra-corpus",
-  "missing": "The corpus-wide tests need the operations corpus. It was not found at {path}: check out spotultra-corpus beside spotultra-mcp, or set {variable} to a corpus folder that holds index.json."
+  "missing": "The corpus-wide tests need the operations corpus. It was not found at {path}: check out spotultra-corpus beside spotultra-mcp, or set {variable} to a corpus folder that holds index.json.",
+  "plan_budget_bytes": 40000,
+  "plan_budget_shown": 5
 }

@@ -1,7 +1,8 @@
 import { KEYS, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, effects, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Plan, PlanStep } from "./types.js";
+import type { Plan, PlanRequest, PlanStep } from "./types.js";
+import { conditionForms } from "./catalog.js";
 import { repeatsPerRecord } from "./repeats.js";
 
 function stepView(step: PlanStep): JsonObject {
@@ -11,18 +12,10 @@ function stepView(step: PlanStep): JsonObject {
     ...(step.source === undefined ? {} : { list: step.source[KEYS.collection], scope: step.source[KEYS.scope], paging: step.source[KEYS.paging][KEYS.by] }),
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
     ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind as unknown as JsonValue }),
+    ...(step.own?.where.length ? { where: step.own.where as unknown as JsonValue } : {}),
     ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })), says: planningConfig.texts.if_unlisted } }),
     ...(step.after.length ? { after: [...step.after] } : {}),
   };
-}
-
-export function conditionForms(lists: Readonly<Record<string, JsonObject>>): JsonObject {
-  if (!Object.keys(lists).length) return {};
-  const names: Readonly<Record<string, string>> = planningConfig.refs.condition_forms;
-  const says: Readonly<Record<string, string>> = { [names.expressions!]: planningConfig.where.expressions_says, [names.absent!]: planningConfig.texts.absent_says, [names.several_values!]: planningConfig.texts.several_values_says, [names.fragment!]: planningConfig.texts.fragment_says, [names.bounds!]: planningConfig.texts.bounds_says, [names.child_list!]: planningConfig.texts.child_list_says };
-  const used = new Set(Object.values(lists).flatMap((list) => Array.isArray(list.forms) ? list.forms as string[] : []));
-  const forms = Object.fromEntries(Object.entries(says).filter(([name]) => used.has(name)));
-  return { lists: lists as unknown as JsonValue, ...(Object.keys(forms).length ? { condition_forms: forms } : {}) };
 }
 
 function copied(plan: Plan): JsonObject {
@@ -34,7 +27,7 @@ function copied(plan: Plan): JsonObject {
   return groups.size ? { copied_from_record: { says: planningConfig.texts.copied_from_record, groups: [...groups].map(([record_of, inputs]) => ({ record_of, inputs })) } } : {};
 }
 
-export function planView(plan: Plan): JsonObject {
+export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_forms_seen">): JsonObject {
   const setView = (set: NonNullable<Plan["set"]>): JsonObject => {
     const writes = plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write
       && !plan.set?.once?.includes(step.key) && (!plan.sets || step.repeat === set.ref));
@@ -73,7 +66,7 @@ export function planView(plan: Plan): JsonObject {
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
     ...(plan.written_lists.length ? { written_lists: { says: planningConfig.texts.written_lists_says, lists: plan.written_lists as unknown as JsonValue } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
-    ...conditionForms(plan.lists),
+    ...conditionForms(plan.lists, { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }), ...(request?.condition_forms_seen === undefined ? {} : { condition_forms_seen: request.condition_forms_seen }) }),
     blocked: plan.blocked as unknown as JsonValue,
   };
 }

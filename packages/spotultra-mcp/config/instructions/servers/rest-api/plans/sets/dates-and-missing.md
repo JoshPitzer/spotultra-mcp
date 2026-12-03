@@ -16,7 +16,7 @@ A `set` question lists each condition with its `compare`. A condition whose `com
 
 ## Has none
 
-Every list's `condition_forms` carries the text under `absent`.
+The text for this form is `absent` under `condition_forms.texts`, which a plan leaves out when its `condition_forms_seen` matches: use the copy you already have.
 
 | Meaning | Form |
 | --- | --- |

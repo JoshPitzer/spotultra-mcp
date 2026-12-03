@@ -147,7 +147,7 @@
     },
     {
       "name": "servers/rest-api/plans/sets/child-lists",
-      "description": "Conditions on a list read for each record, including `none`. Load when a condition's `compare` is `child_list`."
+      "description": "Conditions on a list read for each record, including `none`, and how to see that list's conditions with `expand`. Load when a condition's `compare` is `child_list`."
     },
     {
       "name": "servers/rest-api/plans/sets/nested",

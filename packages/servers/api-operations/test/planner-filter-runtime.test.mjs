@@ -26,7 +26,7 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
     assert.ok(index >= 0, url.pathname);
     return json({ value: histories[index] });
   });
-  const discovery = await operationHandlers.operation_plan(api, { goal: { operations: ["power-bi/184"], need: { said } }, answers: group });
+  const discovery = await operationHandlers.operation_plan(api, { goal: { operations: ["power-bi/184"], need: { said } }, answers: group, expand: [{ list: "power-bi/160", child: "power-bi/183" }] });
   const parentSchema = discovery.lists["power-bi/160"];
   const relationship = parentSchema.conditions.find((entry) => entry.member === "power-bi/183");
   assert.ok(relationship.operators.includes("count_where"));
@@ -34,7 +34,7 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
   assert.match(relationship.ordering.basis, /learn.microsoft.com/u);
   const dates = relationship.conditions.filter((entry) => entry.compare === "date" && !entry.member.includes("[]"));
   assert.ok(dates.every((entry) => entry.comparison.unit === "UTC instant" && entry.field_operand));
-  assert.ok(discovery.condition_forms.expressions.includes("$coalesce"));
+  assert.ok(discovery.condition_forms.texts.expressions.includes("$coalesce"));
 
   const cases = [
     [{ name: { $or: ["first", "second"] } }, records.map((record) => record.id)],

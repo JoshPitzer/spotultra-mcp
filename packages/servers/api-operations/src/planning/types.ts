@@ -31,9 +31,16 @@ export interface Goal {
   readonly need: { readonly said: string };
 }
 
+export interface ListChild {
+  readonly list: string;
+  readonly child: string;
+}
+
 export interface PlanRequest {
   readonly goal: Goal;
   readonly answers: Readonly<Record<string, Answer>>;
+  readonly expand?: readonly ListChild[];
+  readonly condition_forms_seen?: string;
 }
 
 export interface SelectSpec {
@@ -261,6 +268,7 @@ export interface Plan {
   readonly proposed: readonly ProposedBinding[];
   readonly optional: readonly OptionalInput[];
   readonly lists: Readonly<Record<string, JsonObject>>;
+  readonly expanded?: Readonly<Record<string, Readonly<Record<string, JsonObject>>>>;
   readonly read_conditions: readonly ReadConditions[];
   readonly written_lists: readonly WrittenList[];
   readonly without_content: readonly string[];

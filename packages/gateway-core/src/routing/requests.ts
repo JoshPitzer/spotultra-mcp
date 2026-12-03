@@ -13,6 +13,7 @@ const KEYS: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requ
 const MODES = [...KEYS.keys()];
 const IDENTIFIERS = named(requests.identifiers);
 const TARGETS = named(requests.targets);
+const ONE_OF: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(requests.one_of).map(([mode, fields]) => [requests.modes[mode as keyof typeof requests.modes], named(fields)]));
 const SCHEMA_SHA256 = new RegExp(requests.patterns.schema_sha256.source, requests.patterns.schema_sha256.flags);
 
 function interleave(parts: readonly string[], values: readonly string[]): string {
@@ -52,11 +53,16 @@ export function parseRequest(value: unknown, limits: GatewayLimits): GatewayRequ
     for (const key of TARGETS) {
       if (typeof value[key] !== "string") return invalid(interleave(texts.requires_parts, [mode, key]), key, mode);
     }
+    const choices = ONE_OF.get(mode) ?? [];
+    if (choices.filter((key) => Object.hasOwn(value, key)).length !== 1) return invalid(interleave(texts.one_of_parts, [mode, choices.join(separator)]), choices[0], mode);
+  }
+  if (Object.hasOwn(value, names.tools)) {
+    const tools = value[names.tools];
+    if (!Array.isArray(tools) || tools.length === 0 || tools.length > limits.max_page_size || tools.some((tool) => typeof tool !== "string" || tool.length === 0) || new Set(tools).size !== tools.length) return invalid(interleave(texts.tools_parts, [String(limits.max_page_size)]), names.tools, mode);
   }
   if (mode === requests.modes.call) {
     const digest = value[names.schema_sha256];
-    if (typeof digest !== "string") return invalid(texts.call_digest, names.schema_sha256, mode);
-    if (!SCHEMA_SHA256.test(digest)) return invalid(texts.digest_form, names.schema_sha256, mode);
+    if (digest !== undefined && (typeof digest !== "string" || !SCHEMA_SHA256.test(digest))) return invalid(texts.digest_form, names.schema_sha256, mode);
     if (!isObject(value[names.arguments])) return invalid(texts.call_arguments, names.arguments, mode);
   }
   return structuredClone(value) as unknown as GatewayRequest;

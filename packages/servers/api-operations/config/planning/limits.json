@@ -7,5 +7,7 @@
   "max_answers": 256,
   "max_said_bytes": 4096,
   "max_depth": 8,
-  "max_condition_branches": 256
+  "max_condition_branches": 256,
+  "max_expand": 64,
+  "value_set_min_uses": 2
 }

@@ -42,5 +42,16 @@
   "questions": {
     "choice": "choice",
     "condition": "condition"
-  }
+  },
+  "answerable_states": [
+    "stated",
+    "set",
+    "each",
+    "same_as",
+    "from_record",
+    "left_out",
+    "not_chosen",
+    "awaiting_choice",
+    "unresolved"
+  ]
 }

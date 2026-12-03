@@ -26,10 +26,16 @@
   },
   "request": {
     "goal": "goal",
-    "answers": "answers"
+    "answers": "answers",
+    "expand": "expand",
+    "condition_forms_seen": "condition_forms_seen"
   },
   "goal": {
     "operations": "operations",
     "need": "need"
+  },
+  "expand": {
+    "list": "list",
+    "child": "child"
   }
 }

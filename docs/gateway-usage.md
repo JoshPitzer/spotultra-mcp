@@ -28,13 +28,15 @@ Only that server is contacted. Results contain summaries and upstream annotation
 { "mode": "describe", "server_id": "microsoft/powerbi", "tool": "GetSemanticModelSchema" }
 ```
 
-The gateway tool's own schema states the range of `limit`: its maximum is `gateway_limits.max_page_size` of `config/runtime.json`, written into the schema when the tool is registered. In `config/gateway-tool.schema.json` a keyword whose value is `{ "$limit": "<name>" }` (`tool.limit_reference`) stands for that member of `gateway_limits`.
+To describe several tools of one server in one request, send `tools: ["<tool>", ...]` in place of `tool` (exactly one of the two). The reply has kind `tool_descriptions` and lists each tool with its own `schema_sha256`.
+
+The gateway tool's own schema states the range of `limit` and of `tools`: each maximum is `gateway_limits.max_page_size` of `config/runtime.json`, written into the schema when the tool is registered. In `config/gateway-tool.schema.json` a keyword whose value is `{ "$limit": "<name>" }` (`tool.limit_reference`) stands for that member of `gateway_limits`.
 
 Describe returns the full selected input schema, any output schema/annotations, and `schema_sha256`. Use the live schema rather than guessing argument names from this example or old documentation.
 
 ## Call the described tool
 
-Send `mode: call`, the same `server_id`, `tool`, and item `context`, the returned `schema_sha256`, and `arguments` matching that schema. The gateway refreshes the current tool definition, compares the digest, validates the arguments, and invokes once. If the schema changed, describe it again; the gateway does not replay the call.
+Send `mode: call`, the same `server_id`, `tool`, and item `context`, the returned `schema_sha256`, and `arguments` matching that schema. The gateway refreshes the current tool definition, compares the digest, validates the arguments, and invokes once. A call without `schema_sha256`, or with one that no longer matches, is not sent: the reply has kind `tool_description` with the current description and its `schema_sha256`, `call_sent: false`, `reason` (`schema_required` or `schema_changed`) and a `hint`. Check the arguments against it and call once with that digest; the gateway never replays a call.
 
 Calls may modify Microsoft resources. The broker is conservatively annotated as potentially destructive. The client cannot apply independent per-upstream-tool policies to a single broker; descriptions and annotations assist review but do not establish permission or approval.
 
