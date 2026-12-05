@@ -113,9 +113,10 @@ test("a plan states the secret inputs of its steps up front by ref, and the ques
 test("a plan's optional input that takes an address states the condition, and a plan with no secret input shows nothing new", async () => {
   const made = await plan("power-bi/195");
   assert.deepEqual(made[reply.secret_inputs], notice([["g1/body:fileUrl", address]], reply.ref));
-  const optional = optionalEntries(made).find((entry) => entry.ref === "g1/body:fileUrl");
+  const entries = optionalEntries(made);
+  const optional = entries.find((entry) => entry.ref === "g1/body:fileUrl");
   assert.deepEqual(optional[reply.secret_inputs], notice([["body:fileUrl", address]], reply.ref));
-  for (const entry of optionalEntries(made).filter((candidate) => candidate !== optional)) assert.equal(entry[reply.secret_inputs], undefined, entry.ref);
+  for (const entry of entries.filter((candidate) => candidate !== optional)) assert.equal(entry[reply.secret_inputs], undefined, entry.ref);
   for (const id of ["fabric/15", "power-bi/127"]) assert.equal(JSON.stringify(await plan(id)).includes(reply.secret_inputs), false, id);
 });
 
