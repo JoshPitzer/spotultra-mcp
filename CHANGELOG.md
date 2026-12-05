@@ -12,6 +12,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - An empty answer is refused when the plan is made: `null` or blank text as a `match` value or a condition value, a blank `id`, `token`, `same_as`, `file` or file-set path, a blank exact or existing value, and a list or an object as a `match` value. An answer object must hold exactly one form.
 - A plan takes any number of answers, and a filter any number of conditions. The limit of 256 on each is gone.
 - A run reply lists the stated answers once, under `stated` at the top. The confirmation no longer repeats them.
+- A plan lists optional inputs once for each group of goals that share them: each group of `optional` has `goals` and `inputs`, and each input its `member` in place of a ref, with a secret-input notice on it naming members the same way. Its ref is `<goal>/<member>`.
 
 ### Fixed
 

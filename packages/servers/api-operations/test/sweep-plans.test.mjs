@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
+import { optionalEntries } from "./support/optional.mjs";
 import { fullList, isChild, resolveValues } from "./support/catalog.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { requestsConfig } from "@spotultra/server-core";
@@ -59,7 +60,7 @@ test("every input or wrapper a request cannot be sent without is either given, a
       assert.ok(settled || question !== undefined || blocked, `${id}: nothing gives, asks for or names ${group.address}`);
       if (question === undefined) continue;
       asked += 1;
-      assert.ok(question.answer_forms.one_of.length > 0 && question.answer_forms.one_of.every((ref) => plan.optional.some((entry) => entry.ref === ref) || plan.inputs.some((input) => input.ref === ref)), `${id} ${group.address}`);
+      assert.ok(question.answer_forms.one_of.length > 0 && question.answer_forms.one_of.every((ref) => optionalEntries(plan).some((entry) => entry.ref === ref) || plan.inputs.some((input) => input.ref === ref)), `${id} ${group.address}`);
       assert.equal(plan.runnable, false, id);
     }
   }

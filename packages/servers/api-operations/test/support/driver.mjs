@@ -1,5 +1,6 @@
 import { operationHandlers } from "../../dist/src/server/operations.js";
 import { guid, sample } from "./generate.mjs";
+import { optionalEntries } from "./optional.mjs";
 
 const forms = new Map();
 
@@ -63,7 +64,7 @@ export async function answered(api, operations, { set = true, preset = {} } = {}
     let added = 0;
     for (const asked of plan.questions) {
       const first = asked.answer_forms.one_of?.[0];
-      const optional = first === undefined ? undefined : plan.optional?.find((entry) => entry.ref === first);
+      const optional = first === undefined ? undefined : optionalEntries(plan).find((entry) => entry.ref === first);
       const question = first === undefined ? asked : { ref: first, kind: optional?.kind ?? "person", answer_forms: optional?.kind === "identity" ? { id: true, ...(first.includes("[]") ? { each: true } : {}) } : optional?.values !== undefined ? { values: optional.values } : { value: true } };
       if (answers[question.ref] !== undefined) continue;
       const answer = await answerFor(api, plan, question, setRef);

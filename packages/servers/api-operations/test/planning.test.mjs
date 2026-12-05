@@ -930,6 +930,13 @@ test("a plan request takes any number of answers", () => {
   assert.equal(Object.keys(parsePlanRequest({ goal: goal(["fabric/2"]), answers }).answers).length, 1000);
 });
 
+test("goals with the same optional inputs list them once, and each ref is the goal with the member", async () => {
+  const { planView } = await import("../dist/src/planning/index.js");
+  const result = await plan(goal(["fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } });
+  assert.deepEqual(result.optional.map((entry) => entry.ref), ["g1/query_parameters:type", "g2/query_parameters:type"]);
+  assert.deepEqual(planView(result).optional, [{ goals: ["g1", "g2"], inputs: [{ member: "query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }] }]);
+});
+
 test("the conditions of a list are carried once in the plan, and every question on that list refers to them", async () => {
   const result = await plan(goal(["fabric/3", "fabric/52"]));
   const onItems = result.questions.filter((question) => question.answer_forms.set?.conditions_in === "fabric/2");

@@ -6,6 +6,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { requestsConfig } from "@spotultra/server-core";
+import { optionalEntries } from "./support/optional.mjs";
 
 const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);
@@ -400,9 +401,9 @@ test("the inputs beside a credential input carry the corpus's instruction on the
     }
   }
   const plan = await planWith(runtime);
-  const flag = plan.optional.find((entry) => entry.ref === "g1/body:credentialDetails.useEndUserOAuth2Credentials");
+  const flag = optionalEntries(plan).find((entry) => entry.ref === "g1/body:credentialDetails.useEndUserOAuth2Credentials");
   assert.equal(flag.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.useEndUserOAuth2Credentials").instruction);
-  const caller = plan.optional.find((entry) => entry.ref === "g1/body:credentialDetails.useCallerAADIdentity");
+  const caller = optionalEntries(plan).find((entry) => entry.ref === "g1/body:credentialDetails.useCallerAADIdentity");
   assert.equal(caller.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.useCallerAADIdentity").instruction);
   const required = plan.questions.find((entry) => entry.ref === "g1/body:credentialDetails.privacyLevel");
   assert.equal(required.answer_forms.instruction, directory("127").find((entry) => entry.member === "body:credentialDetails.privacyLevel").instruction);

@@ -212,7 +212,7 @@
   "file_says": "A text too long to pass in an answer, or the bytes of a file, can be taken from a file the person names: answer with {\"file\":\"<path>\"} in place of value. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (give its path inside that folder); the server reads it, writes it as the corpus says for the input, and shows it in the confirmation by path, size and SHA-256, never by its content.",
   "required_group_ask": [
     "The request needs ",
-    " and nothing was given for it. Answer at least one of the inputs listed under one_of, from the person's words; each is described under optional. This question has no answer of its own."
+    " and nothing was given for it. Answer at least one of the inputs listed under one_of, from the person's words; each is described under optional, by its goal and member. This question has no answer of its own."
   ],
   "blocked_required_group": [
     "The request needs ",

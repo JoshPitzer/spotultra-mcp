@@ -6,6 +6,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
+import { optionalEntries } from "./support/optional.mjs";
 import { contractOf, liveOperations, sample, setDotted, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
@@ -80,7 +81,7 @@ test("a write planned with nothing for the input that holds its content says so,
     const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     for (const entry of valueSourceOf(id).content) {
       const refs = valueSourceOf(id).members.map((member) => `g1/${member.member}`).filter((ref) => ref.startsWith(`g1/${entry.input}`));
-      const optional = new Set((plan.optional ?? []).map((input) => input.ref));
+      const optional = new Set(optionalEntries(plan).map((input) => input.ref));
       if (!refs.length || plan.inputs.some((input) => refs.includes(input.ref)) || !refs.some((ref) => optional.has(ref))) continue;
       const note = (plan.without_content ?? []).find((candidate) => candidate.ref === `g1/${entry.input}`);
       assert.match(note?.says ?? "", /sent without it/u, `${id} ${entry.input}`);

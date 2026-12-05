@@ -4,6 +4,7 @@ import { planningConfig } from "./config.js";
 import type { Plan, PlanRequest, PlanStep } from "./types.js";
 import { conditionForms } from "./catalog.js";
 import { repeatsPerRecord } from "./repeats.js";
+import { ref } from "./step-context.js";
 
 function stepView(step: PlanStep): JsonObject {
   return {
@@ -25,6 +26,37 @@ function copied(plan: Plan): JsonObject {
     groups.set(input.binding.anchor, [...groups.get(input.binding.anchor) ?? [], input.ref]);
   }
   return groups.size ? { copied_from_record: { says: planningConfig.texts.copied_from_record, groups: [...groups].map(([record_of, inputs]) => ({ record_of, inputs })) } } : {};
+}
+
+function memberRelative(entry: JsonObject, goal: string): JsonObject {
+  const { reply } = requestsConfig.secrets;
+  const notice = entry[reply.secret_inputs] as JsonObject | undefined;
+  if (notice === undefined) return entry;
+  const prefix = ref(goal, "");
+  const members = (notice[reply.members] as JsonObject[]).map((member) => {
+    const key = String(member[reply.ref]);
+    return key.startsWith(prefix) ? { ...member, [reply.ref]: key.slice(prefix.length) } : member;
+  });
+  return { ...entry, [reply.secret_inputs]: { ...notice, [reply.members]: members } };
+}
+
+function optionalView(plan: Plan): JsonObject[] {
+  const inputs = new Map(plan.inputs.map((input) => [input.ref, input]));
+  const byGoal = new Map<string, JsonObject[]>();
+  for (const { ref: key, ...entry } of plan.optional) {
+    const input = inputs.get(key)!;
+    byGoal.set(input.step, [...byGoal.get(input.step) ?? [], memberRelative({ member: input.member, ...entry } as unknown as JsonObject, input.step)]);
+  }
+  const groups = new Map<string, { goals: string[]; inputs: JsonObject[] }>();
+  for (const step of plan.steps) {
+    const entries = byGoal.get(step.key);
+    if (entries === undefined) continue;
+    const key = JSON.stringify(entries);
+    const group = groups.get(key) ?? { goals: [], inputs: entries };
+    group.goals.push(step.key);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_forms_seen">): JsonObject {
@@ -60,7 +92,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...copied(plan),
     questions: plan.questions as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
-    ...(plan.optional.length ? { optional: plan.optional as unknown as JsonValue } : {}),
+    ...(plan.optional.length ? { optional: optionalView(plan) } : {}),
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
     ...(plan.written_lists.length ? { written_lists: { says: planningConfig.texts.written_lists_says, lists: plan.written_lists as unknown as JsonValue } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
