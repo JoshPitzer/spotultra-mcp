@@ -189,7 +189,7 @@
     " needs a value that an earlier operation of this plan returns. That works during the run only for one named record or named records of a goal operation's input, after an operation that runs once; a set, a condition, or a value returned for each record of a set does not. Plan that part as a separate run after it.",
     ""
   ],
-  "if_unlisted": "If the ID the person gave is not in this list, the run reads it with these operations, in order, before using it: a record read must return the same ID, a read of a list under it must succeed. Only a successful response counts. Nothing is written if none succeeds, and every use is reported.",
+  "if_unlisted": "If the ID the person gave is not in a lookup step's list, the run reads it with the operations under that step's if_unlisted.reads, in order, before using it: a record read must return the same ID, a read of a list under it must succeed. Only a successful response counts. Nothing is written if none succeeds, and every use is reported.",
   "blocked_unplaceable": [
     "One value for every element of ",
     " was given, but no other input gives that list its elements, so the value could not be placed in the request. Answer an input of the same list with the records it is for."

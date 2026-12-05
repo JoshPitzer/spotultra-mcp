@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
+import { planningConfig } from "../dist/src/planning/config.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, connectionHandlers, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
@@ -166,8 +167,11 @@ test("only a plan with an identity given by ID reads more operations, so other p
   assert.ok(byName.steps.every((step) => step.if_unlisted === undefined));
   const byId = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: gatewayById(cloud) }));
   assert.deepEqual(byId.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71", "power-bi/72"]);
-  const view = planView(byId).steps.find((step) => step.step === "g1/path_parameters:gatewayId");
+  const shown = planView(byId);
+  const view = shown.steps.find((step) => step.step === "g1/path_parameters:gatewayId");
   assert.deepEqual(view.if_unlisted.reads.map((read) => [read.operation, read.kind]), [["power-bi/72", "record"], ["power-bi/71", "list"]]);
-  assert.equal(typeof view.if_unlisted.says, "string");
+  assert.equal(view.if_unlisted.says, undefined);
+  assert.equal(shown.if_unlisted.says, planningConfig.texts.if_unlisted);
+  assert.equal(planView(byName).if_unlisted, undefined);
   assert.notEqual(byName.plan_sha256, byId.plan_sha256);
 });

@@ -14,7 +14,7 @@ function stepView(step: PlanStep): JsonObject {
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
     ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind as unknown as JsonValue }),
     ...(step.own?.where.length ? { where: step.own.where as unknown as JsonValue } : {}),
-    ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })), says: planningConfig.texts.if_unlisted } }),
+    ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })) } }),
     ...(step.after.length ? { after: [...step.after] } : {}),
   };
 }
@@ -85,6 +85,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...(plan.sets ? { sets: plan.sets.map((set) => ({ step: set.step, ...setView(set) })), ...(plan.set?.once ? { once: [...plan.set.once] } : {}) } : plan.set ? { set: setView(plan.set) } : {}),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     steps: plan.steps.map(stepView),
+    ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
     inputs: plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => ({
       ref: input.ref, kind: input.kind, required: input.required, state: input.state,
       ...(input.binding === undefined ? {} : { binding: input.binding as unknown as JsonValue }),
