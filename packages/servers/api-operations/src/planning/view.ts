@@ -62,20 +62,71 @@ function memberRelative(entry: JsonObject, goal: string): JsonObject {
   return { ...entry, [reply.secret_inputs]: { ...notice, [reply.members]: members } };
 }
 
-function goalGroups(plan: Plan, entries: readonly { goal: string; entry: JsonObject }[]): JsonObject[] {
+function goalKeys(plan: Plan): string[] {
+  return plan.steps.filter((step) => step.role === roles.goal).map((step) => step.key);
+}
+
+function goalGroups(plan: Plan, entries: readonly { goal: string; entry: JsonObject }[], name: string): JsonObject[] {
   const byGoal = new Map<string, JsonObject[]>();
   for (const { goal, entry } of entries) byGoal.set(goal, [...byGoal.get(goal) ?? [], memberRelative(entry, goal)]);
-  const groups = new Map<string, { goals: string[]; inputs: JsonObject[] }>();
-  for (const step of plan.steps) {
-    const grouped = byGoal.get(step.key);
+  const groups = new Map<string, { goals: string[]; entries: JsonObject[] }>();
+  for (const goal of goalKeys(plan)) {
+    const grouped = byGoal.get(goal);
     if (grouped === undefined) continue;
     const key = JSON.stringify(grouped);
-    const group = groups.get(key) ?? { goals: [], inputs: grouped };
-    group.goals.push(step.key);
+    const group = groups.get(key) ?? { goals: [], entries: grouped };
+    group.goals.push(goal);
     groups.set(key, group);
   }
   const every = plan.goal.operations.length;
-  return [...groups.values()].map((group) => group.goals.length === every ? { ...group, goals: planningConfig.refs.all_goals } : group);
+  return [...groups.values()].map((group) => ({ goals: group.goals.length === every ? planningConfig.refs.all_goals : group.goals, [name]: group.entries }));
+}
+
+function goalOf(key: string, goals: ReadonlySet<string>): string | undefined {
+  if (goals.has(key)) return key;
+  if (!key.includes(planningConfig.refs.separator)) return undefined;
+  const { goal } = splitRef(key);
+  return goals.has(goal) ? goal : undefined;
+}
+
+function stepName(value: string, goal: string): string {
+  return value === goal ? planningConfig.refs.goal_step : String(withoutGoal(value, goal));
+}
+
+function stepKey(value: string, goal: string, goals: ReadonlySet<string>): string {
+  return value === planningConfig.refs.goal_step ? goal : goalOf(value, goals) === undefined ? ref(goal, value) : value;
+}
+
+function mapStep(row: JsonObject, rename: (value: string) => string, after: readonly string[]): JsonObject {
+  const { after: _after, ...rest } = row;
+  return {
+    ...rest, step: rename(String(row.step)),
+    ...(row.repeat === undefined ? {} : { repeat: rename(String(row.repeat)) }),
+    ...(after.length ? { after: [...after] } : {}),
+  };
+}
+
+function relativeStep(row: JsonObject, goal: string, previous: string | undefined): JsonObject {
+  const rename = (value: string): string => stepName(value, goal);
+  return mapStep(row, rename, ((row.after ?? []) as string[]).filter((entry) => !(row.role === roles.goal && entry === previous)).map(rename));
+}
+
+function absoluteStep(entry: JsonObject, goal: string, previous: string | undefined, goals: ReadonlySet<string>): JsonObject {
+  const rename = (value: string): string => stepKey(value, goal, goals);
+  const own = ((entry.after ?? []) as string[]).map(rename);
+  return mapStep(entry, rename, entry.role === roles.goal && previous !== undefined ? [previous, ...own] : own);
+}
+
+function stepsView(plan: Plan, rows: readonly JsonObject[]): JsonObject {
+  const order = goalKeys(plan);
+  const goals = new Set(order);
+  const previousOf = new Map(order.map((goal, index) => [goal, order[index - 1]]));
+  const owners = rows.map((row) => goalOf(String(row.step), goals));
+  const entries = rows.map((row, index) => ({ goal: owners[index]!, entry: relativeStep(row, owners[index]!, previousOf.get(owners[index]!)) }));
+  const rebuilt = order.flatMap((goal) => entries.filter((entry) => entry.goal === goal).map((entry) => absoluteStep(entry.entry, goal, previousOf.get(goal), goals)));
+  const exact = owners.every((owner) => owner !== undefined) && JSON.stringify(rebuilt) === JSON.stringify(rows);
+  const groups = exact ? goalGroups(plan, entries, "steps") : [];
+  return exact && groups.length < order.length ? { steps: groups, steps_grouped: planningConfig.texts.steps_grouped } : { steps: [...rows] };
 }
 
 function optionalView(plan: Plan): JsonObject[] {
@@ -83,7 +134,7 @@ function optionalView(plan: Plan): JsonObject[] {
   return goalGroups(plan, plan.optional.map(({ ref: key, ...entry }) => {
     const input = inputs.get(key)!;
     return { goal: input.step, entry: { member: input.member, ...entry } as unknown as JsonObject };
-  }));
+  }), "inputs");
 }
 
 function relativeBinding(binding: JsonObject, goal: string): JsonObject {
@@ -109,14 +160,14 @@ function inputsView(plan: Plan, optional: ReadonlySet<string>): JsonObject[] {
         ...(input.binding === undefined ? {} : { binding: relativeBinding(input.binding as unknown as JsonObject, goal) }),
       },
     };
-  }));
+  }), "inputs");
 }
 
 function writtenListsView(plan: Plan): JsonObject[] {
   return goalGroups(plan, plan.written_lists.map(({ ref: key, ...entry }) => {
     const { goal, member } = splitRef(key);
     return { goal, entry: { member, ...entry } as unknown as JsonObject };
-  }));
+  }), "inputs");
 }
 
 export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_forms_seen">): JsonObject {
@@ -147,7 +198,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...(plan.sets ? { sets: plan.sets.map((set) => ({ step: set.step, ...setView(set) })), ...(plan.set?.once ? { once: [...plan.set.once] } : {}) } : plan.set ? { set: setView(plan.set) } : {}),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
     operations: Object.fromEntries(shared),
-    steps: plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!)),
+    ...stepsView(plan, plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!))),
     ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
     inputs: inputsView(plan, optional),
     ...copied(plan),

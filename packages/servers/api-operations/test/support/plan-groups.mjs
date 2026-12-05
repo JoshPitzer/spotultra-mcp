@@ -1,13 +1,14 @@
 import { planningConfig } from "../../dist/src/planning/config.js";
+import { roles } from "../../dist/src/planning/index.js";
 
-const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements, all_goals: allGoals } = planningConfig.refs;
+const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements, all_goals: allGoals, goal_step: goalStep } = planningConfig.refs;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const goalRef = new RegExp(`^${escape(goalPrefix)}[0-9]+(${escape(separator)}|$)`, "u");
 
 const refOf = (goal, member) => `${goal}${separator}${member}`;
 
 function goalsOf(plan, group) {
-  return group.goals === allGoals ? plan.goal.operations.map((_, index) => `${goalPrefix}${index + 1}`) : group.goals;
+  return group.goals === allGoals ? goalKeys(plan) : group.goals;
 }
 
 function groupEntries(plan, groups = []) {
@@ -30,6 +31,27 @@ function absoluteBinding(binding, goal) {
   const own = absolute(binding, goal);
   const elements = own[bindingElements];
   return Array.isArray(elements) ? { ...own, [bindingElements]: elements.map((element) => absolute(element, goal)) } : own;
+}
+
+function goalKeys(plan) {
+  return plan.goal.operations.map((_, index) => `${goalPrefix}${index + 1}`);
+}
+
+function stepKey(value, goal) {
+  return value === goalStep ? goal : goalRef.test(value) ? value : refOf(goal, value);
+}
+
+export function stepEntries(plan) {
+  if (plan.steps[0]?.goals === undefined) return plan.steps;
+  const order = goalKeys(plan);
+  return order.flatMap((goal, index) => {
+    const group = plan.steps.find((candidate) => candidate.goals === allGoals || candidate.goals.includes(goal));
+    return (group?.steps ?? []).map(({ after = [], ...entry }) => {
+      const own = after.map((value) => stepKey(value, goal));
+      const all = entry.role === roles.goal && index > 0 ? [order[index - 1], ...own] : own;
+      return { ...entry, step: stepKey(entry.step, goal), ...(entry.repeat === undefined ? {} : { repeat: stepKey(entry.repeat, goal) }), ...(all.length ? { after: all } : {}) };
+    });
+  });
 }
 
 export function inputEntries(plan) {

@@ -1,6 +1,6 @@
 import { operationHandlers } from "../../dist/src/server/operations.js";
 import { guid, sample } from "./generate.mjs";
-import { optionalEntries } from "./plan-groups.mjs";
+import { optionalEntries, stepEntries } from "./plan-groups.mjs";
 
 const forms = new Map();
 
@@ -30,7 +30,7 @@ export function descriptorFor(form, member) {
 
 async function answerFor(api, plan, question, setRef) {
   const forms_ = question.answer_forms;
-  const step = plan.steps.find((candidate) => candidate.step === question.ref.slice(0, question.ref.indexOf("/")));
+  const step = stepEntries(plan).find((candidate) => candidate.step === question.ref.slice(0, question.ref.indexOf("/")));
   const member = question.ref.slice(question.ref.indexOf("/") + 1);
   if (forms_.one_of !== undefined) return undefined;
   if (question.kind === "choice") {

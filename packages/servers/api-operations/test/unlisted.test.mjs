@@ -5,6 +5,7 @@ import { planningConfig } from "../dist/src/planning/config.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, connectionHandlers, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
+import { stepEntries } from "./support/plan-groups.mjs";
 
 const signal = new AbortController().signal;
 const cloud = "gw-cloud";
@@ -168,7 +169,7 @@ test("only a plan with an identity given by ID reads more operations, so other p
   const byId = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: gatewayById(cloud) }));
   assert.deepEqual(byId.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71", "power-bi/72"]);
   const shown = planView(byId);
-  const view = shown.steps.find((step) => step.step === "g1/path_parameters:gatewayId");
+  const view = stepEntries(shown).find((step) => step.step === "g1/path_parameters:gatewayId");
   assert.deepEqual(view.if_unlisted.reads.map((read) => [read.operation, read.kind]), [["power-bi/72", "record"], ["power-bi/71", "list"]]);
   assert.equal(view.if_unlisted.says, undefined);
   assert.equal(shown.if_unlisted.says, planningConfig.texts.if_unlisted);

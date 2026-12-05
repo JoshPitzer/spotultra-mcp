@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, conditionForms, parsePlanRequest } from "../dist/src/planning/index.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
-import { inputEntries } from "./support/plan-groups.mjs";
+import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
 import { planningConfig } from "../dist/src/planning/config.js";
 
 const corpus = planningCorpus();
@@ -953,13 +953,34 @@ test("goals with the same inputs list them once, each binding naming the goal's 
   assert.deepEqual(inputEntries(view), result.inputs.filter((entry) => entry.binding?.kind !== "same_record" && !result.optional.some((optional) => optional.ref === entry.ref)).map(shown));
 });
 
+test("goals with the same steps list them once, and the steps rebuild exactly in the planner's order", async () => {
+  const { planView } = await import("../dist/src/planning/index.js");
+  const workspace = { match: { displayName: "ABC" } };
+  const result = await plan(goal(["fabric/2", "fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": workspace, "g2/path_parameters:workspaceId": workspace, "g3/path_parameters:workspaceId": workspace });
+  const view = planView(result);
+  assert.equal(view.steps.length, 1);
+  assert.equal(view.steps[0].goals, planningConfig.refs.all_goals);
+  assert.equal(view.steps_grouped, planningConfig.texts.steps_grouped);
+  assert.ok(view.steps[0].steps.some((step) => step.step === planningConfig.refs.goal_step));
+  assert.deepEqual(stepEntries(view).map((step) => [step.step, step.operation, step.role, step.after ?? []]), result.steps.map((step) => [step.key, step.operation, step.role, [...step.after]]));
+});
+
+test("each goal runs after the goal before it, as the plan's steps_grouped text says", async () => {
+  const result = await plan(goal(["fabric/2", "fabric/3", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } });
+  const goals = result.steps.filter((step) => step.role === "goal");
+  for (const [index, step] of goals.entries()) {
+    if (index === 0) continue;
+    assert.equal(step.after[0], goals[index - 1].key, `${step.key} no longer runs first after ${goals[index - 1].key}: change texts.steps_grouped in config/planning/texts.json and stepsView in src/planning/view.ts to match the planner's order`);
+  }
+});
+
 test("a plan states each operation's fixed facts once, keeps on a step only the facts its operation's steps disagree on, and never repeats a step's key as serves", async () => {
   const { planView } = await import("../dist/src/planning/index.js");
   const fact = (step) => ({ name: step.name, effect: step.effect, ...(step.source === undefined ? {} : { list: step.source.collection, scope: step.source.scope, paging: step.source.paging.by }) });
   const check = (result) => {
     const view = planView(result);
     for (const step of result.steps) {
-      const shown = view.steps.find((entry) => entry.step === step.key);
+      const shown = stepEntries(view).find((entry) => entry.step === step.key);
       const { step: _key, operation: _operation, role: _role, after: _after, repeat: _repeat, in_kind: _kin, where: _where, if_unlisted: _unlisted, ...own } = shown;
       assert.deepEqual({ ...view.operations[step.operation], ...own }, fact(step), step.key);
       assert.equal(shown.serves, undefined, step.key);
@@ -968,10 +989,10 @@ test("a plan states each operation's fixed facts once, keeps on a step only the 
   };
   const twice = check(await plan(goal(["fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } }));
   assert.deepEqual(Object.keys(twice.operations["fabric/1"]).sort(), ["effect", "list", "name", "paging", "scope"]);
-  assert.ok(twice.steps.every((step) => step.list === undefined && step.name === undefined));
+  assert.ok(stepEntries(twice).every((step) => step.list === undefined && step.name === undefined));
   const both = check(await plan(goal(["fabric/1", "fabric/2"]), { "g2/path_parameters:workspaceId": { match: { displayName: "ABC" } } }));
   assert.deepEqual(Object.keys(both.operations["fabric/1"]).sort(), ["effect", "name"]);
-  assert.equal(typeof both.steps.find((step) => step.step === "g2/path_parameters:workspaceId").list, "string");
+  assert.equal(typeof stepEntries(both).find((step) => step.step === "g2/path_parameters:workspaceId").list, "string");
 });
 
 test("the conditions of a list are carried once in the plan, and every question on that list refers to them", async () => {

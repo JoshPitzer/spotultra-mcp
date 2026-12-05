@@ -5,6 +5,7 @@ import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { loadKin } from "@spotultra/server-core";
 import { completed, connectionHandlers, connections, context, fakeInvoker, kinDocument, kinForward, kinOperations, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
+import { stepEntries } from "./support/plan-groups.mjs";
 
 const signal = new AbortController().signal;
 const file = "in-kind-lists.json";
@@ -192,7 +193,7 @@ test("the plan names the in-kind read on its step and its digest covers the join
   const joined = await buildPlan(withKin, request);
   const plain = await buildPlan(without, request);
   assert.notEqual(joined.plan_sha256, plain.plan_sha256);
-  const step = planView(joined).steps.find((entry) => entry.step === "g1");
+  const step = stepEntries(planView(joined)).find((entry) => entry.step === "g1");
   assert.deepEqual(step.in_kind, [{ group: "connections", resource: "Connections and gateway data sources", operation: "power-bi/71", name: "Gateways_GetDatasources", list: "response:value[]", also_reads: ["power-bi/70"], writes: [] }]);
   assert.ok(joined.operations.some((operation) => operation.id === "power-bi/71") && joined.operations.some((operation) => operation.id === "power-bi/70"));
   const other = parsePlanRequest({ goal: goal(["fabric/1"]), answers: {} });
@@ -368,7 +369,7 @@ test("a join whose other operation has no usable value source is shown as unavai
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} }));
   const request = { goal: goal(["fabric/70"]), answers: {} };
   const plan = await buildPlan(corpus, parsePlanRequest(request));
-  assert.match(planView(plan).steps[0].in_kind[0].unavailable, /power-bi\/71 has no usable value-source file/u);
+  assert.match(stepEntries(planView(plan))[0].in_kind[0].unavailable, /power-bi\/71 has no usable value-source file/u);
   const result = await runner.handle({ plan_sha256: plan.plan_sha256, ...request }, context, signal);
   assert.equal(result.status, "completed");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);

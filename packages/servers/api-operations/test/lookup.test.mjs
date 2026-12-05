@@ -7,7 +7,7 @@ import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { settledRun } from "./support/runs.mjs";
-import { inputEntries } from "./support/plan-groups.mjs";
+import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -202,7 +202,7 @@ test("with the lookup chosen, a sign-in name resolves the object ID through the 
   const made = await plan(request);
   assert.deepEqual([made.questions, made.blocked], [[], []]);
   assert.equal(made.runnable, true);
-  assert.deepEqual(made.steps.map((step) => [step.step, step.operation, step.role]), [["g1/body:principal.id", "microsoft-graph/1", "lookup"], ["g1", "fabric/22", "goal"]]);
+  assert.deepEqual(stepEntries(made).map((step) => [step.step, step.operation, step.role]), [["g1/body:principal.id", "microsoft-graph/1", "lookup"], ["g1", "fabric/22", "goal"]]);
   assert.equal(input(made, "g1/body:principal.id/query_parameters:$filter").binding.value, "userPrincipalName eq 'kelly@example.com'");
   const pending = await run({ plan_sha256: made.plan_sha256, ...request });
   assert.equal(pending.status, "needs_confirmation");
@@ -253,7 +253,7 @@ test("with the lookup chosen, an object ID the person states is used as stated a
   const request = grant(asKind("User", { value: stated }));
   const made = await plan(request);
   assert.equal(made.runnable, true);
-  assert.deepEqual(made.steps.map((step) => step.operation), ["fabric/22"]);
+  assert.deepEqual(stepEntries(made).map((step) => step.operation), ["fabric/22"]);
   const pending = await run({ plan_sha256: made.plan_sha256, ...request });
   await run({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.deepEqual(state.sent, [{ principal: { id: stated, type: "User" }, role: "Owner" }]);
@@ -340,7 +340,7 @@ test("with the lookup chosen, a set condition on a principal's ID takes a name o
   const request = revoke({ "principal.id": { match: { userPrincipalName: "kelly@example.com" } }, "principal.type": "User" });
   const made = await plan(request);
   assert.deepEqual([made.questions, made.blocked], [[], []]);
-  assert.ok(made.steps.some((step) => step.operation === "microsoft-graph/1" && step.role === "condition"));
+  assert.ok(stepEntries(made).some((step) => step.operation === "microsoft-graph/1" && step.role === "condition"));
   const pending = await run({ plan_sha256: made.plan_sha256, ...request });
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(state.directory.map((entry) => entry.filter), ["userPrincipalName eq 'kelly@example.com'"]);

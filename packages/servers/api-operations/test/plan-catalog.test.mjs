@@ -6,6 +6,7 @@ import { buildPlan, conditionForms, parsePlanRequest, planView, requestAnswers }
 import { runCatalogView } from "../dist/src/runs/view.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
 import { resolveValues } from "./support/catalog.mjs";
+import { stepEntries } from "./support/plan-groups.mjs";
 
 const corpus = planningCorpus();
 const config = async (name) => JSON.parse(await readFile(new URL(`../config/planning/${name}.json`, import.meta.url), "utf8"));
@@ -69,14 +70,14 @@ test("a child condition stated without expand plans the same as before, and the 
   assert.equal(stated.runnable, true);
   const dataset = await view(itemsRequest("dataset"));
   assert.equal(dataset.runnable, true);
-  assert.deepEqual(dataset.steps.find((step) => step.step === "g1").where, [{ member: "response:value[].type", compare: "fixed_values", applied: "after-reading", ref: "g1/list/where:type", value: "SemanticModel", mapped_from: "dataset" }]);
+  assert.deepEqual(stepEntries(dataset).find((step) => step.step === "g1").where, [{ member: "response:value[].type", compare: "fixed_values", applied: "after-reading", ref: "g1/list/where:type", value: "SemanticModel", mapped_from: "dataset" }]);
   const child = await view({ goal: { operations: ["power-bi/160"] }, answers: { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
   assert.equal(child.runnable, true);
-  const echoed = child.steps.find((step) => step.step === "g1").where;
+  const echoed = stepEntries(child).find((step) => step.step === "g1").where;
   assert.deepEqual(echoed.map((condition) => [condition.ref, condition.compare, condition.child?.operation]), [["g1/list/where:power-bi/183", "child_list", "power-bi/183"]]);
   assert.deepEqual(echoed[0].child.where.map((condition) => [condition.ref, condition.value]), [["g1/list/where:power-bi/183/where:status", "Failed"]]);
   const unanswered = await view({ goal: { operations: ["fabric/2"] }, answers: {} });
-  assert.ok(unanswered.steps.every((step) => step.where === undefined));
+  assert.ok(stepEntries(unanswered).every((step) => step.where === undefined));
 });
 
 test("condition_forms carries the texts with a sha256 over every text, and a matching condition_forms_seen leaves the texts out", async () => {

@@ -15,6 +15,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - A plan states each operation's `name`, `effect`, `list`, `scope` and `paging` once under `operations`, a step no longer repeats its key as `serves`, and `written_lists` are grouped by goals like `optional`.
 - A plan's `inputs` are grouped by goals like `optional`: each input carries its `member`, and its binding's `step`, `ref` and `set` name the goal's own refs without the goal; refs inside `where` keep it.
 - A group of `inputs`, `optional` or `written_lists` that holds for every goal names its goals as `"all"` instead of listing them.
+- When goals share steps, a plan lists those steps once, grouped like `inputs`, with `steps_grouped` saying how to read them: the step named `goal` is the goal itself, and a goal runs after the goal before it. A plan whose goals share no steps, or whose steps cannot be rebuilt exactly from the groups, lists them one by one, as before.
 - A run reply lists the stated answers once, under `stated` at the top. The confirmation no longer repeats them.
 - A plan lists optional inputs once for each group of goals that share them: each group of `optional` has `goals` and `inputs`, and each input its `member` in place of a ref, with a secret-input notice on it naming members the same way. Its ref is `<goal>/<member>`.
 

@@ -6,6 +6,7 @@ import { plannedConditions } from "../dist/src/runs/condition-sentences.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
 import { sharedRuntime } from "./support/corpus.mjs";
+import { stepEntries } from "./support/plan-groups.mjs";
 
 const corpus = planningCorpus();
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8")).tools;
@@ -74,7 +75,7 @@ test("operation_plan answered on the first call is runnable, small, and carries 
   assert.equal(reply.runnable, true);
   assert.equal(reply.lists, undefined);
   assert.match(reply.conditions_read_as.refs["g1/list"][0], /displayName contains "Analytics"/u);
-  assert.deepEqual(reply.steps[0].where.map((condition) => condition.tests), [[{ operator: "contains", operand: "Analytics" }]]);
+  assert.deepEqual(stepEntries(reply)[0].where.map((condition) => condition.tests), [[{ operator: "contains", operand: "Analytics" }]]);
 });
 
 test("the answers descriptions invite answers on the first call and promise the valid refs on a wrong one", () => {
