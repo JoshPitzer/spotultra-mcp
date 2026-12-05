@@ -7,6 +7,7 @@ import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { settledRun } from "./support/runs.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const texts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -177,7 +178,7 @@ const asKind = (kind, principal) => ({ "g1/body:principal.type": { value: kind }
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 const both = ["User.ReadBasic.All", "GroupMember.Read.All"];
 const question = (plan, ref) => plan.questions.find((entry) => entry.ref === ref);
-const input = (plan, ref) => plan.inputs.find((entry) => entry.ref === ref);
+const input = (plan, ref) => inputEntries(plan).find((entry) => entry.ref === ref);
 
 test("with the lookup chosen, a principal's ID waits for its type and only the type is asked", async (t) => {
   const { plan } = await setup(t, both);

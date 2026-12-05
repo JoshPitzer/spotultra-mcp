@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, conditionForms, parsePlanRequest } from "../dist/src/planning/index.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const corpus = planningCorpus();
 
@@ -935,6 +936,20 @@ test("goals with the same optional inputs list them once, and each ref is the go
   const result = await plan(goal(["fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } });
   assert.deepEqual(result.optional.map((entry) => entry.ref), ["g1/query_parameters:type", "g2/query_parameters:type"]);
   assert.deepEqual(planView(result).optional, [{ goals: ["g1", "g2"], inputs: [{ member: "query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }] }]);
+});
+
+test("goals with the same inputs list them once, each binding naming the goal's own refs without the goal", async () => {
+  const { planView } = await import("../dist/src/planning/index.js");
+  const result = await plan(goal(["fabric/2", "fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g3/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } });
+  const view = planView(result);
+  const shared = view.inputs.find((group) => group.goals.includes("g1"));
+  assert.deepEqual(shared.goals, ["g1", "g2"]);
+  assert.deepEqual(shared.inputs.find((entry) => entry.member === "path_parameters:workspaceId").binding, { kind: "select", step: "path_parameters:workspaceId", match: { "response:value[].displayName": "ABC" } });
+  const own = view.inputs.find((group) => group.goals.includes("g3"));
+  assert.deepEqual(own.goals, ["g3"]);
+  assert.equal(own.inputs.find((entry) => entry.member === "path_parameters:workspaceId").binding.ref, "g1/path_parameters:workspaceId");
+  const shown = (entry) => ({ ref: entry.ref, kind: entry.kind, required: entry.required, state: entry.state, ...(entry.binding === undefined ? {} : { binding: entry.binding }) });
+  assert.deepEqual(inputEntries(view), result.inputs.filter((entry) => entry.binding?.kind !== "same_record" && !result.optional.some((optional) => optional.ref === entry.ref)).map(shown));
 });
 
 test("a plan states each operation's fixed facts once, keeps on a step only the facts its operation's steps disagree on, and never repeats a step's key as serves", async () => {

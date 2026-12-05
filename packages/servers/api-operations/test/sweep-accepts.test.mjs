@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime } from "./support/corpus.mjs";
 import { guid, liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 test("an input for which the corpus lists the forms it takes refuses, when the plan is made, a value that is none of them, and takes each form; for every such input", async (t) => {
   const api = await corpusRuntime(t, fakeService());
@@ -24,7 +25,7 @@ test("an input for which the corpus lists the forms it takes refuses, when the p
       const value = samples[form.form];
       assert.notEqual(value, undefined, `${id}: a sample for ${form.form}`);
       const plan = await operationHandlers.operation_plan(api, { goal, answers: { [ref]: { value } } });
-      assert.equal(plan.inputs.find((input) => input.ref === ref).state, "stated", `${id} ${form.form}`);
+      assert.equal(inputEntries(plan).find((input) => input.ref === ref).state, "stated", `${id} ${form.form}`);
     }
   }
   t.diagnostic(`${inputs.length} inputs`);

@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { satisfies } from "../dist/src/runs/match.js";
 import { corpusSweep, sharedRuntime } from "./support/corpus.mjs";
 import { allLists, conditionCase, consumersOf, enumOf, recordWith, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const lists = allLists();
 const api = await sharedRuntime();
@@ -21,7 +22,7 @@ async function planned(operation, records, where) {
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       usable.set(key, consumer);
       const ref = `g1/${consumer.member}`;
-      return { condition: plan.inputs.find((input) => input.ref === ref).binding.where[0], blocked: plan.blocked.map((entry) => entry.ref), questions: plan.questions.filter((question) => question.ref.startsWith(ref + "/")) };
+      return { condition: inputEntries(plan).find((input) => input.ref === ref).binding.where[0], blocked: plan.blocked.map((entry) => entry.ref), questions: plan.questions.filter((question) => question.ref.startsWith(ref + "/")) };
     } catch (error) {
       refusal = error;
       if (!["answer_ref_unknown", "plan_set_not_goal", "answer_form_invalid"].includes(error.code) || usable.has(key)) throw error;

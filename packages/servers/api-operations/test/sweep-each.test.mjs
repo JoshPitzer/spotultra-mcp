@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime } from "./support/corpus.mjs";
 import { guid, liveOperations } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 test("every form a question offers for a list of records is accepted: each with one answer for each record, and one record named for a plain list as its single element", async (t) => {
   const api = await corpusRuntime(t, fakeService());
@@ -18,13 +19,13 @@ test("every form a question offers for a list of records is accepted: each with 
         let plan;
         try { plan = await operationHandlers.operation_plan(api, { goal, answers: { [question.ref]: { each } } }); }
         catch (error) { assert.fail(`${question.ref} of ${id}: each as offered is refused: ${error.code} ${error.message.slice(0, 200)}`); }
-        const input = plan.inputs.find((entry) => entry.ref === question.ref);
+        const input = inputEntries(plan).find((entry) => entry.ref === question.ref);
         assert.deepEqual([input.state, input.binding.kind, input.binding.elements.map((element) => element.id)], ["each", "each", [guid(1), guid(2)]], `${question.ref} of ${id}`);
       }
       counts.each += 1;
       if (question.ref.includes("[]")) continue;
       const one = await operationHandlers.operation_plan(api, { goal, answers: { [question.ref]: { id: guid(1) } } });
-      const input = one.inputs.find((entry) => entry.ref === question.ref);
+      const input = inputEntries(one).find((entry) => entry.ref === question.ref);
       assert.deepEqual([input.binding.kind, input.binding.elements?.length], ["each", 1], `${question.ref} of ${id}: one record named for a list is one element`);
       counts.single += 1;
     }

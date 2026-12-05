@@ -45,15 +45,20 @@ function copied(plan: Plan): JsonObject {
   return groups.size ? { copied_from_record: { says: planningConfig.texts.copied_from_record, groups: [...groups].map(([record_of, inputs]) => ({ record_of, inputs })) } } : {};
 }
 
+function withoutGoal(value: JsonValue, goal: string): JsonValue {
+  const prefix = ref(goal, "");
+  return typeof value === "string" && value.startsWith(prefix) ? value.slice(prefix.length) : value;
+}
+
+function relativeFields(entry: JsonObject, goal: string, fields: readonly string[]): JsonObject {
+  return Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, fields.includes(key) ? withoutGoal(value, goal) : value]));
+}
+
 function memberRelative(entry: JsonObject, goal: string): JsonObject {
   const { reply } = requestsConfig.secrets;
   const notice = entry[reply.secret_inputs] as JsonObject | undefined;
   if (notice === undefined) return entry;
-  const prefix = ref(goal, "");
-  const members = (notice[reply.members] as JsonObject[]).map((member) => {
-    const key = String(member[reply.ref]);
-    return key.startsWith(prefix) ? { ...member, [reply.ref]: key.slice(prefix.length) } : member;
-  });
+  const members = (notice[reply.members] as JsonObject[]).map((member) => relativeFields(member, goal, [reply.ref]));
   return { ...entry, [reply.secret_inputs]: { ...notice, [reply.members]: members } };
 }
 
@@ -80,11 +85,36 @@ function optionalView(plan: Plan): JsonObject[] {
   }));
 }
 
-function writtenListsView(plan: Plan): JsonObject[] {
+function relativeBinding(binding: JsonObject, goal: string): JsonObject {
+  const { binding_refs: fields, binding_elements: elements } = planningConfig.refs;
+  const own = relativeFields(binding, goal, fields);
+  const list = own[elements];
+  return Array.isArray(list) ? { ...own, [elements]: list.map((element) => relativeFields(element as JsonObject, goal, fields)) } : own;
+}
+
+function splitRef(key: string): { goal: string; member: string } {
   const { separator } = planningConfig.refs;
+  const at = key.indexOf(separator);
+  return { goal: key.slice(0, at), member: key.slice(at + separator.length) };
+}
+
+function inputsView(plan: Plan, optional: ReadonlySet<string>): JsonObject[] {
+  return goalGroups(plan, plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => {
+    const { goal, member } = splitRef(input.ref);
+    return {
+      goal,
+      entry: {
+        member, kind: input.kind, required: input.required, state: input.state,
+        ...(input.binding === undefined ? {} : { binding: relativeBinding(input.binding as unknown as JsonObject, goal) }),
+      },
+    };
+  }));
+}
+
+function writtenListsView(plan: Plan): JsonObject[] {
   return goalGroups(plan, plan.written_lists.map(({ ref: key, ...entry }) => {
-    const at = key.indexOf(separator);
-    return { goal: key.slice(0, at), entry: { member: key.slice(at + separator.length), ...entry } as unknown as JsonObject };
+    const { goal, member } = splitRef(key);
+    return { goal, entry: { member, ...entry } as unknown as JsonObject };
   }));
 }
 
@@ -118,10 +148,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     operations: Object.fromEntries(shared),
     steps: plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!)),
     ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
-    inputs: plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => ({
-      ref: input.ref, kind: input.kind, required: input.required, state: input.state,
-      ...(input.binding === undefined ? {} : { binding: input.binding as unknown as JsonValue }),
-    })),
+    inputs: inputsView(plan, optional),
     ...copied(plan),
     questions: plan.questions as unknown as JsonValue,
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),

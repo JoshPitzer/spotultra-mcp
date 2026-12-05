@@ -3,6 +3,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { enumOf, liveOperations, valueSourceOf } from "./support/generate.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const api = await sharedRuntime();
 const plan = (id, answers) => operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers });
@@ -31,14 +32,14 @@ test("every input with allowed values: the code given is taken; a near word is n
       let exact;
       try { exact = await plan(id, { [ref]: { value } }); }
       catch (error) { assert.ok(["answer_branch_conflict", "answer_form_invalid", "answer_ref_unknown"].includes(error.code), `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
-      const bound = exact.inputs.find((input) => input.ref === ref);
+      const bound = inputEntries(exact).find((input) => input.ref === ref);
       if (bound?.state !== "stated") { counts.skipped += 1; continue; }
       assert.equal(bound.binding.value, value, `${id} ${member.member}`);
       counts.code += 1;
       const near = drop(value);
       if (value.length < 6 || allowed.includes(near)) continue;
       const typo = await plan(id, { [ref]: { value: near } });
-      if (typo.inputs.find((input) => input.ref === ref).binding !== undefined) continue;
+      if (inputEntries(typo).find((input) => input.ref === ref).binding !== undefined) continue;
       const question = typo.questions.find((entry) => entry.ref === ref);
       assert.ok(question.answer_forms.clarify.likely.includes(value), `${id} ${member.member}: ${near} is close to ${value}`);
       assert.ok(allowed.every((candidate) => question.answer_forms.values.includes(candidate)), `${id} ${member.member}: every allowed value is listed`);
@@ -101,7 +102,7 @@ test("every name the corpus gives an allowed value stands for that value: the va
             let made;
             try { made = await plan(id, { [ref]: { value: given } }); }
             catch (error) { assert.ok(["answer_branch_conflict", "answer_form_invalid", "answer_ref_unknown"].includes(error.code), `${id} ${member.member}: ${error.code} ${error.message}`); counts.skipped += 1; continue; }
-            const bound = made.inputs.find((input) => input.ref === ref);
+            const bound = inputEntries(made).find((input) => input.ref === ref);
             if (bound === undefined || bound.state === "not_chosen" || bound.state === "awaiting_choice") { counts.skipped += 1; continue; }
             assert.equal(made.questions.find((question) => question.ref === ref), undefined, `${id} ${member.member}: ${JSON.stringify(given)} for ${JSON.stringify(name)} is asked about again`);
             assert.deepEqual([bound.state, bound.binding.value], ["stated", value], `${id} ${member.member} ${name}`);

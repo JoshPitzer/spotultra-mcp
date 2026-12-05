@@ -13,6 +13,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - A plan takes any number of answers, and a filter any number of conditions. The limit of 256 on each is gone.
 - A plan says once, under `if_unlisted.says`, how an ID missing from a lookup's list is read; each lookup step keeps only its `if_unlisted.reads`.
 - A plan states each operation's `name`, `effect`, `list`, `scope` and `paging` once under `operations`, a step no longer repeats its key as `serves`, and `written_lists` are grouped by goals like `optional`.
+- A plan's `inputs` are grouped by goals like `optional`: each input carries its `member`, and its binding's `step`, `ref` and `set` name the goal's own refs without the goal; refs inside `where` keep it.
 - A run reply lists the stated answers once, under `stated` at the top. The confirmation no longer repeats them.
 - A plan lists optional inputs once for each group of goals that share them: each group of `optional` has `goals` and `inputs`, and each input its `member` in place of a ref, with a secret-input notice on it naming members the same way. Its ref is `<goal>/<member>`.
 

@@ -8,7 +8,7 @@ import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { settledRun } from "./support/runs.mjs";
-import { writtenListEntries } from "./support/plan-groups.mjs";
+import { inputEntries, writtenListEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
@@ -480,7 +480,7 @@ test("a plan answer takes a file for a body input the person writes, and the con
   };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
-  assert.deepEqual(plan.inputs.find((entry) => entry.ref === "g1/body:definition.parts[].payload").binding, { kind: "file", path: "notebooks/big.ipynb" });
+  assert.deepEqual(inputEntries(plan).find((entry) => entry.ref === "g1/body:definition.parts[].payload").binding, { kind: "file", path: "notebooks/big.ipynb" });
   const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   const encoded = Buffer.from(notebook).toString("base64");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
-import { optionalEntries } from "./support/plan-groups.mjs";
+import { inputEntries, optionalEntries } from "./support/plan-groups.mjs";
 import { fullList, isChild, resolveValues } from "./support/catalog.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { requestsConfig } from "@spotultra/server-core";
@@ -52,7 +52,7 @@ test("every input or wrapper a request cannot be sent without is either given, a
     const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     for (const group of form.required_groups.filter((entry) => entry.always && !entry.address.includes("[]"))) {
       groups += 1;
-      const inputs = plan.inputs.filter((input) => input.ref.startsWith("g1/") && !input.ref.slice(3).includes("/") && (under(input.ref.slice(3), group.address) || under(group.address, input.ref.slice(3))));
+      const inputs = inputEntries(plan).filter((input) => input.ref.startsWith("g1/") && !input.ref.slice(3).includes("/") && (under(input.ref.slice(3), group.address) || under(group.address, input.ref.slice(3))));
       const copies = (plan.copied_from_record?.groups ?? []).flatMap((entry) => entry.inputs).some((ref) => under(ref.slice(3), group.address) || under(group.address, ref.slice(3)));
       const settled = copies || inputs.some((input) => input.state !== "left_out" && input.state !== "not_chosen");
       const question = plan.questions.find((entry) => entry.ref === `g1/required:${group.address}`);
@@ -60,7 +60,7 @@ test("every input or wrapper a request cannot be sent without is either given, a
       assert.ok(settled || question !== undefined || blocked, `${id}: nothing gives, asks for or names ${group.address}`);
       if (question === undefined) continue;
       asked += 1;
-      assert.ok(question.answer_forms.one_of.length > 0 && question.answer_forms.one_of.every((ref) => optionalEntries(plan).some((entry) => entry.ref === ref) || plan.inputs.some((input) => input.ref === ref)), `${id} ${group.address}`);
+      assert.ok(question.answer_forms.one_of.length > 0 && question.answer_forms.one_of.every((ref) => optionalEntries(plan).some((entry) => entry.ref === ref) || inputEntries(plan).some((input) => input.ref === ref)), `${id} ${group.address}`);
       assert.equal(plan.runnable, false, id);
     }
   }

@@ -1,5 +1,11 @@
 {
   "separator": "/",
+  "binding_refs": [
+    "step",
+    "ref",
+    "set"
+  ],
+  "binding_elements": "elements",
   "goal_prefix": "g",
   "choice_marker": "choice:",
   "relationship_fields": [

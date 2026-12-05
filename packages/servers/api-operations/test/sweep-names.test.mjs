@@ -4,6 +4,7 @@ import { fittingValues, mapAllowedValue } from "../dist/src/planning/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { allLists, consumersOf, enumOf, liveOperations, shortMember, valueSourceOf } from "./support/generate.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const api = await sharedRuntime();
 const lists = allLists();
@@ -84,7 +85,7 @@ test("a plan takes a value by any of its names in every list condition that has 
       if (fittingValues(name, entry.allowed, entry.meanings).length !== 1) continue;
       const { made, ref, refusal } = await plan(entry.operation, entry.list, short, name);
       if (made === undefined) { assert.match(refusal.message, /looked up separately|not offered|is not a condition/u, `${entry.at} ${name}: ${refusal.code} ${refusal.message}`); break; }
-      const built = made.inputs.find((input) => input.ref === ref).binding.where.find((condition) => condition.member === entry.condition.member);
+      const built = inputEntries(made).find((input) => input.ref === ref).binding.where.find((condition) => condition.member === entry.condition.member);
       assert.equal(String(built.value), value, `${entry.at}: ${name}`);
       counts.names += 1;
     }

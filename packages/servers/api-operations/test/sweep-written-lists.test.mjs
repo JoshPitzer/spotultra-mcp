@@ -6,7 +6,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
-import { optionalEntries, writtenListEntries } from "./support/plan-groups.mjs";
+import { inputEntries, optionalEntries, writtenListEntries } from "./support/plan-groups.mjs";
 import { contractOf, liveOperations, sample, setDotted, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
@@ -51,7 +51,7 @@ test("every list of a request body whose elements a person writes is offered as 
       if (made.refusal !== undefined) { counts.refused[made.refusal.code] = (counts.refused[made.refusal.code] ?? 0) + 1; continue; }
       counts.planned += 1;
       const first = list.members.find((member) => Object.hasOwn(elements[0], member.split(".")[0]));
-      const bound = made.plan.inputs.find((input) => input.ref === `${list.ref}[].${first}`);
+      const bound = inputEntries(made.plan).find((input) => input.ref === `${list.ref}[].${first}`);
       assert.ok(bound?.binding?.kind === "value" && Array.isArray(bound.binding.value) && bound.binding.value.length === 2 || bound?.binding?.kind === "files" && bound.binding.paths.length === 2, `${id} ${list.ref}: ${JSON.stringify(bound)}`);
       assert.ok(!writtenListEntries(made.plan).some((entry) => entry.ref === list.ref), `${id}: an answered list is no longer offered`);
       if (!made.plan.runnable) continue;
@@ -82,7 +82,7 @@ test("a write planned with nothing for the input that holds its content says so,
     for (const entry of valueSourceOf(id).content) {
       const refs = valueSourceOf(id).members.map((member) => `g1/${member.member}`).filter((ref) => ref.startsWith(`g1/${entry.input}`));
       const optional = new Set(optionalEntries(plan).map((input) => input.ref));
-      if (!refs.length || plan.inputs.some((input) => refs.includes(input.ref)) || !refs.some((ref) => optional.has(ref))) continue;
+      if (!refs.length || inputEntries(plan).some((input) => refs.includes(input.ref)) || !refs.some((ref) => optional.has(ref))) continue;
       const note = (plan.without_content ?? []).find((candidate) => candidate.ref === `g1/${entry.input}`);
       assert.match(note?.says ?? "", /sent without it/u, `${id} ${entry.input}`);
       noted += 1;

@@ -4,6 +4,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime, signal } from "./support/corpus.mjs";
 import { contractOf, liveOperations, sample, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const api = await sharedRuntime(fakeService());
 const pairs = liveOperations.flatMap((consumer) => (valueSourceOf(consumer).content ?? []).flatMap((entry) => entry.handed_over_by.map((handOver) => ({ consumer, input: entry.input, ...handOver }))));
@@ -24,7 +25,7 @@ test("every content pair of the corpus is proposed by a plan that names the read
     const proposed = (plan.proposed ?? []).find((entry) => entry.ref === `g2/${pair.input}`);
     assert.ok(proposed?.content !== undefined, `${label}: not proposed`);
     assert.equal(proposed.step, "g1", label);
-    const binding = plan.inputs.find((input) => input.ref === `g2/${pair.input}`).binding;
+    const binding = inputEntries(plan).find((input) => input.ref === `g2/${pair.input}`).binding;
     assert.deepEqual(binding.carries, pair.carries, label);
     if (pair.carries !== undefined) carried += 1;
     assert.ok(!plan.questions.some((question) => question.ref.startsWith(`g2/${pair.input}`)), `${label}: still asks for the content`);
@@ -80,10 +81,10 @@ test("a record a one-time write creates is never proposed as the source of a rea
       const producer = member.source.handed_over_by.find((handOver) => (handOver.unbound ?? []).length === 0).operation;
       if (contractOf(producer).method === "GET" || !liveOperations.includes(producer)) continue;
       const plan = await operationHandlers.operation_plan(api, { goal: { operations: [producer, pair.operation, pair.consumer] }, answers: {} });
-      const input = plan.inputs.find((entry) => entry.ref === `g2/${member.member}`);
+      const input = inputEntries(plan).find((entry) => entry.ref === `g2/${member.member}`);
       assert.notEqual(input?.state, "supplied_by_step", `${producer} -> ${pair.operation} -> ${pair.consumer}: ${member.member} is read from the record just created`);
       assert.ok(!(plan.proposed ?? []).some((entry) => entry.ref === `g2/${member.member}`), `${pair.operation} ${member.member}`);
-      const later = plan.inputs.find((entry) => entry.ref === `g3/${member.member}` && entry.state === "supplied_by_step");
+      const later = inputEntries(plan).find((entry) => entry.ref === `g3/${member.member}` && entry.state === "supplied_by_step");
       if (later !== undefined) assert.equal(later.binding.step, "g1", pair.consumer);
       checked += 1;
     }

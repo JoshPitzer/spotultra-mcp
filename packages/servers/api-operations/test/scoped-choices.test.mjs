@@ -8,6 +8,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { createCorpusExecutor, executionConfig, interleave, sourcesConfig } from "@spotultra/server-core";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 import { settledRun } from "./support/runs.mjs";
+import { inputEntries } from "./support/plan-groups.mjs";
 
 const shape = sourcesConfig.shape;
 const violations = sourcesConfig.errors.violations;
@@ -186,7 +187,7 @@ async function setup(t) {
 
 const goal = (operation, values) => ({ goal: { operations: [operation] }, answers: Object.fromEntries(Object.entries(values).map(([name, value]) => [`g1/body:${name}`, { value }])) });
 const asked = (made) => made.questions.map((entry) => entry.ref).sort();
-const states = (made, names) => Object.fromEntries(names.map((name) => [name, made.inputs.find((entry) => entry.ref === `g1/body:${name}`)?.state]));
+const states = (made, names) => Object.fromEntries(names.map((name) => [name, inputEntries(made).find((entry) => entry.ref === `g1/body:${name}`)?.state]));
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 const gateway = { gatewayId: "g-1", [credential("values")]: [{ gatewayId: "g-1", encryptedCredentials: "e-1" }] };
 const start = { "configuration.startDateTime": "2026-12-01T08:00:00Z" };
@@ -199,7 +200,7 @@ test("under a cloud branch the scoped type is asked as a plain required value, i
   const open = await plan(goal("fabric/71", { connectivityType: "ShareableCloud" }));
   assert.deepEqual(asked(open), [`g1/body:${credential("credentialType")}`]);
   assert.notEqual(open.questions[0].kind, "choice");
-  assert.equal(open.inputs.find((entry) => entry.ref === `g1/body:${credential("credentialType")}`).required, true);
+  assert.equal(inputEntries(open).find((entry) => entry.ref === `g1/body:${credential("credentialType")}`).required, true);
   assert.deepEqual(states(open, secrets.map(credential)), Object.fromEntries(secrets.map((name) => [credential(name), "not_chosen"])));
   const basic = await plan(goal("fabric/71", { connectivityType: "ShareableCloud", [credential("credentialType")]: "Basic" }));
   assert.deepEqual(asked(basic), [`g1/body:${credential("username")}`]);
