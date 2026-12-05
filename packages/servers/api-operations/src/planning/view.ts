@@ -74,7 +74,8 @@ function goalGroups(plan: Plan, entries: readonly { goal: string; entry: JsonObj
     group.goals.push(step.key);
     groups.set(key, group);
   }
-  return [...groups.values()];
+  const every = plan.goal.operations.length;
+  return [...groups.values()].map((group) => group.goals.length === every ? { ...group, goals: planningConfig.refs.all_goals } : group);
 }
 
 function optionalView(plan: Plan): JsonObject[] {

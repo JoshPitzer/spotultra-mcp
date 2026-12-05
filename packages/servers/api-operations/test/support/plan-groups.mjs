@@ -1,13 +1,17 @@
 import { planningConfig } from "../../dist/src/planning/config.js";
 
-const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements } = planningConfig.refs;
+const { separator, goal_prefix: goalPrefix, binding_refs: bindingRefs, binding_elements: bindingElements, all_goals: allGoals } = planningConfig.refs;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const goalRef = new RegExp(`^${escape(goalPrefix)}[0-9]+(${escape(separator)}|$)`, "u");
 
 const refOf = (goal, member) => `${goal}${separator}${member}`;
 
-function groupEntries(groups = []) {
-  return groups.flatMap((group) => group.goals.flatMap((goal) => group.inputs.map(({ member, ...entry }) => ({ ref: refOf(goal, member), ...entry }))));
+function goalsOf(plan, group) {
+  return group.goals === allGoals ? plan.goal.operations.map((_, index) => `${goalPrefix}${index + 1}`) : group.goals;
+}
+
+function groupEntries(plan, groups = []) {
+  return groups.flatMap((group) => goalsOf(plan, group).flatMap((goal) => group.inputs.map(({ member, ...entry }) => ({ ref: refOf(goal, member), ...entry }))));
 }
 
 function absolute(entry, goal) {
@@ -15,11 +19,11 @@ function absolute(entry, goal) {
 }
 
 export function optionalEntries(plan) {
-  return groupEntries(plan.optional);
+  return groupEntries(plan, plan.optional);
 }
 
 export function writtenListEntries(plan) {
-  return groupEntries(plan.written_lists?.lists);
+  return groupEntries(plan, plan.written_lists?.lists);
 }
 
 function absoluteBinding(binding, goal) {
@@ -29,7 +33,7 @@ function absoluteBinding(binding, goal) {
 }
 
 export function inputEntries(plan) {
-  return groupEntries(plan.inputs).map((entry) => {
+  return groupEntries(plan, plan.inputs).map((entry) => {
     if (entry.binding === undefined) return entry;
     const goal = entry.ref.slice(0, entry.ref.indexOf(separator));
     return { ...entry, binding: absoluteBinding(entry.binding, goal) };

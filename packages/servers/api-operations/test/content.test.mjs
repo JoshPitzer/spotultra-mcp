@@ -9,6 +9,7 @@ import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
 import { settledRun } from "./support/runs.mjs";
 import { inputEntries, writtenListEntries } from "./support/plan-groups.mjs";
+import { planningConfig } from "../dist/src/planning/config.js";
 
 const shape = sourcesConfig.shape;
 const settings = executionConfig.settings;
@@ -495,7 +496,7 @@ test("a plan answer takes a file for a body input the person writes, and the con
   assert.deepEqual(writtenListEntries(asked).find((list) => list.ref === "g1/body:definition.parts").files, ["payload"]);
   const doubled = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/344", "fabric/344"] }, answers: {} }, signal);
   const shared = doubled.written_lists.lists.find((group) => group.inputs.some((list) => list.member === "body:definition.parts"));
-  assert.deepEqual(shared.goals, ["g1", "g2"]);
+  assert.equal(shared.goals, planningConfig.refs.all_goals);
   assert.deepEqual(writtenListEntries(doubled).filter((list) => list.ref.endsWith("/body:definition.parts")).map((list) => list.ref), ["g1/body:definition.parts", "g2/body:definition.parts"]);
   assert.match(asked.written_lists.says, /A member under files takes \{"file":"<path>"\} in place of a text, naming a file in the folder for files to send/u);
   assert.equal(asked.questions.find((question) => question.ref === "g1/path_parameters:workspaceId").answer_forms.file, undefined);

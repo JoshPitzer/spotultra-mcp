@@ -6,6 +6,7 @@
     "set"
   ],
   "binding_elements": "elements",
+  "all_goals": "all",
   "goal_prefix": "g",
   "choice_marker": "choice:",
   "relationship_fields": [

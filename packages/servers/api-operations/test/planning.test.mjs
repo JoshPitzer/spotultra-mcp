@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildPlan, conditionForms, parsePlanRequest } from "../dist/src/planning/index.js";
 import { planningCorpus } from "./fixtures/chains.mjs";
 import { inputEntries } from "./support/plan-groups.mjs";
+import { planningConfig } from "../dist/src/planning/config.js";
 
 const corpus = planningCorpus();
 
@@ -935,7 +936,7 @@ test("goals with the same optional inputs list them once, and each ref is the go
   const { planView } = await import("../dist/src/planning/index.js");
   const result = await plan(goal(["fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } });
   assert.deepEqual(result.optional.map((entry) => entry.ref), ["g1/query_parameters:type", "g2/query_parameters:type"]);
-  assert.deepEqual(planView(result).optional, [{ goals: ["g1", "g2"], inputs: [{ member: "query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }] }]);
+  assert.deepEqual(planView(result).optional, [{ goals: planningConfig.refs.all_goals, inputs: [{ member: "query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }] }]);
 });
 
 test("goals with the same inputs list them once, each binding naming the goal's own refs without the goal", async () => {
