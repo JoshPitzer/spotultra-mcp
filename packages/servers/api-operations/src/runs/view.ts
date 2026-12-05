@@ -643,7 +643,6 @@ function confirmationView(run: RunState, targets: Targets): JsonObject | undefin
     digest: confirmation.digest,
     ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays(startsWork) : texts.on_failure_stop } : {}),
     ...(confirmation.skip_digest === undefined ? {} : { failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
-    stated: statedView(run),
     ...filledBy(run, new Set(byStep.keys())),
     ...(run.conversions.length === 0 ? {} : { converted: capped(run.conversions).map((entry) => ({ says: convertedSays(entry), ref: entry.ref, read: entry.read, sent: entry.sent })) }),
     ...lookedUp(run, new Set(byStep.keys())),

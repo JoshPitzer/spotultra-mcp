@@ -150,7 +150,7 @@ test("a record named by a field other than its name is selected when exactly one
   assert.equal(pending.status, "needs_confirmation");
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.deepEqual(pending.steps.find((step) => step.step === connectionRef).names, ["CTU TPCDS"]);
-  assert.ok(pending.confirmation.stated.some((entry) => entry.ref === connectionRef));
+  assert.ok(pending.stated.some((entry) => entry.ref === connectionRef));
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "fabric/71").map((entry) => entry.values["path:connectionId"]), ["n-1"]);
@@ -272,7 +272,8 @@ test("a set write stops for confirmation, is split at the element limit and runs
   assert.deepEqual(confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
   assert.equal(confirmation.writes[0].requests, 2);
   assert.match(confirmation.separate_requests, /2 separate requests of at most 2/u);
-  assert.ok(confirmation.stated.some((entry) => entry.ref === "g1/body:items"));
+  assert.ok(pending.stated.some((entry) => entry.ref === "g1/body:items"));
+  assert.equal(confirmation.stated, undefined);
   await assert.rejects(call({ run_id: pending.run_id, confirm: "0".repeat(64) }), { code: "confirmation_mismatch" });
   assert.equal(writes(invoker, "fabric/3").length, 0);
   const done = await call({ run_id: pending.run_id, confirm: confirmation.digest });
@@ -947,7 +948,7 @@ test("a date bound selects only records before or after it, compared as instants
   assert.equal(writes(before.invoker, "fabric/71").length, 0);
   assert.deepEqual(before.invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   assert.deepEqual(before.invoker.sent[0].values, {});
-  const stated = before.pending.confirmation.stated.find((entry) => entry.ref === "g1/path_parameters:connectionId");
+  const stated = before.pending.stated.find((entry) => entry.ref === "g1/path_parameters:connectionId");
   assert.deepEqual(stated.binding.where[0].tests, [{ operator: "before", operand: "2026-01-01" }]);
   assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01" } })).names, ["Next"]);
   assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01T00:00:00Z" } })).names, ["Late", "Next"]);
@@ -1338,7 +1339,7 @@ test("any_of reads the list once, confirms every record with one of the values b
   assert.deepEqual(names, ["Reports share", "Landing"]);
   assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [2, typed.length]);
   assert.deepEqual(view.confirmation.set.conditions_read_as, ["connectionDetails.type is one of: \"File\", \"Folder\". A record without it is not selected."]);
-  assert.ok(view.confirmation.stated.some((entry) => entry.ref === "g1/path_parameters:connectionId" && entry.binding.where[0].alternatives.operator === "any_of"));
+  assert.ok(view.stated.some((entry) => entry.ref === "g1/path_parameters:connectionId" && entry.binding.where[0].alternatives.operator === "any_of"));
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/70"]);
   const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
   assert.equal(done.status, "completed");
@@ -1505,7 +1506,7 @@ test("contains reads the list once, confirms every matching workspace by name in
   assert.deepEqual(view.confirmation.set.targets.map((target) => target.name), ["Test alpha", "beta TEST", " Contest entries ", "Café test"]);
   assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [4, named.length]);
   assert.deepEqual(view.confirmation.set.conditions_read_as, ["displayName contains \"Test\", ignoring case and outer spaces. A record without it is not selected."]);
-  assert.ok(view.confirmation.stated.some((entry) => entry.ref === "g1/path_parameters:workspaceId" && JSON.stringify(entry.binding.where[0].tests) === JSON.stringify([{ operator: "contains", operand: "Test" }])));
+  assert.ok(view.stated.some((entry) => entry.ref === "g1/path_parameters:workspaceId" && JSON.stringify(entry.binding.where[0].tests) === JSON.stringify([{ operator: "contains", operand: "Test" }])));
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/1"]);
   const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
   assert.equal(done.status, "completed");
@@ -1600,8 +1601,8 @@ test("a run reads the definition without asking, stops once for confirmation and
   assert.equal(writes(invoker, "fabric/344").length, 0);
   assert.deepEqual(pending.confirmation.writes.map((entry) => entry.step), ["g2"]);
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body, { "path:workspaceId": "ws-xyz", "body:displayName": "Sales copy", "body:type": "Report", "body:definition.parts": definitions["it-1"].parts });
-  assert.ok(pending.confirmation.stated.some((entry) => entry.ref === "g1/path_parameters:itemId"));
-  assert.ok(pending.confirmation.stated.some((entry) => entry.ref === "g2/path_parameters:workspaceId"));
+  assert.ok(pending.stated.some((entry) => entry.ref === "g1/path_parameters:itemId"));
+  assert.ok(pending.stated.some((entry) => entry.ref === "g2/path_parameters:workspaceId"));
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.deepEqual(writes(invoker, "fabric/344").map((entry) => entry.values["body:definition.parts"]), [definitions["it-1"].parts]);
@@ -1880,7 +1881,7 @@ test("a goal that runs once before a set is confirmed first, sent once, and fill
   assert.deepEqual(second.confirmation.filled_by_earlier_steps, [{ ref: "g2/body:targetFolderId", value: "f-new", returned_by: "g1", operation: "fabric/6", name: "Folders_Create", given: [{ ref: "g1/body:displayName", value: "Archive" }] }]);
   assert.deepEqual(second.confirmation.set.targets.map((target) => target.name), ["Sales", "Costs", "Margins"]);
   assert.equal(second.confirmation.set.confirmed_later, undefined);
-  assert.ok(second.confirmation.stated.some((entry) => entry.ref === "g1/body:displayName"));
+  assert.ok(second.stated.some((entry) => entry.ref === "g1/body:displayName"));
   assert.ok(second.confirmation.skip_failures.digest);
   assert.match(second.between_stages, /have not been sent/u);
   assert.deepEqual(second.once, [{ step: "g1", operation: "fabric/6", name: "Folders_Create", outcome: "completed", http_status: 200, returned: [{ for: "g2/body:targetFolderId", value: "f-new" }] }]);
@@ -2030,7 +2031,7 @@ test("a lookup with no match after a write stops with candidates, and the person
   const second = await call({ run_id: first.run_id, answers: { "g2/path_parameters:stageId": { token } } });
   assert.equal(second.status, "needs_confirmation");
   assert.equal(second.confirmation.writes[0].shown[0].body["path:stageId"], "st-test");
-  assert.ok(second.confirmation.stated.some((entry) => entry.ref === "g2/path_parameters:stageId" && entry.chosen === "Test"));
+  assert.ok(second.stated.some((entry) => entry.ref === "g2/path_parameters:stageId" && entry.chosen === "Test"));
   const done = await call({ run_id: first.run_id, confirm: second.confirmation.digest });
   assert.equal(done.status, "completed");
   assert.equal(writes(invoker, "fabric/8").length, 1);
