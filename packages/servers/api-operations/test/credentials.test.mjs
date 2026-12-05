@@ -6,7 +6,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, corpusRuntime, json, readCorpusJson, signal } from "./support/corpus.mjs";
 import { requestsConfig } from "@spotultra/server-core";
-import { optionalEntries } from "./support/optional.mjs";
+import { optionalEntries } from "./support/plan-groups.mjs";
 
 const credentialsConfig = requestsConfig.credentials;
 const bindingShaped = new RegExp(credentialsConfig.binding_name.source, credentialsConfig.binding_name.flags);

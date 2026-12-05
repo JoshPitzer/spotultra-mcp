@@ -6,11 +6,28 @@ import { conditionForms } from "./catalog.js";
 import { repeatsPerRecord } from "./repeats.js";
 import { ref } from "./step-context.js";
 
-function stepView(step: PlanStep): JsonObject {
+function operationFacts(step: PlanStep): JsonObject {
   return {
-    step: step.key, operation: step.operation, name: step.name, effect: step.effect, role: step.role,
-    ...(step.serves === undefined ? {} : { serves: step.serves }),
+    name: step.name, effect: step.effect,
     ...(step.source === undefined ? {} : { list: step.source[KEYS.collection], scope: step.source[KEYS.scope], paging: step.source[KEYS.paging][KEYS.by] }),
+  };
+}
+
+function sharedFacts(plan: Plan, stepFacts: ReadonlyMap<string, JsonObject>): Map<string, JsonObject> {
+  const shared = new Map<string, JsonObject>();
+  for (const step of plan.steps) {
+    const facts = stepFacts.get(step.key)!;
+    const known = shared.get(step.operation);
+    shared.set(step.operation, known === undefined ? facts : Object.fromEntries(Object.entries(known).filter(([key, value]) => JSON.stringify(facts[key]) === JSON.stringify(value))));
+  }
+  return shared;
+}
+
+function stepView(step: PlanStep, facts: JsonObject, shared: JsonObject): JsonObject {
+  return {
+    step: step.key, operation: step.operation,
+    ...Object.fromEntries(Object.entries(facts).filter(([key]) => !Object.hasOwn(shared, key))),
+    role: step.role,
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
     ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind as unknown as JsonValue }),
     ...(step.own?.where.length ? { where: step.own.where as unknown as JsonValue } : {}),
@@ -40,23 +57,35 @@ function memberRelative(entry: JsonObject, goal: string): JsonObject {
   return { ...entry, [reply.secret_inputs]: { ...notice, [reply.members]: members } };
 }
 
-function optionalView(plan: Plan): JsonObject[] {
-  const inputs = new Map(plan.inputs.map((input) => [input.ref, input]));
+function goalGroups(plan: Plan, entries: readonly { goal: string; entry: JsonObject }[]): JsonObject[] {
   const byGoal = new Map<string, JsonObject[]>();
-  for (const { ref: key, ...entry } of plan.optional) {
-    const input = inputs.get(key)!;
-    byGoal.set(input.step, [...byGoal.get(input.step) ?? [], memberRelative({ member: input.member, ...entry } as unknown as JsonObject, input.step)]);
-  }
+  for (const { goal, entry } of entries) byGoal.set(goal, [...byGoal.get(goal) ?? [], memberRelative(entry, goal)]);
   const groups = new Map<string, { goals: string[]; inputs: JsonObject[] }>();
   for (const step of plan.steps) {
-    const entries = byGoal.get(step.key);
-    if (entries === undefined) continue;
-    const key = JSON.stringify(entries);
-    const group = groups.get(key) ?? { goals: [], inputs: entries };
+    const grouped = byGoal.get(step.key);
+    if (grouped === undefined) continue;
+    const key = JSON.stringify(grouped);
+    const group = groups.get(key) ?? { goals: [], inputs: grouped };
     group.goals.push(step.key);
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+function optionalView(plan: Plan): JsonObject[] {
+  const inputs = new Map(plan.inputs.map((input) => [input.ref, input]));
+  return goalGroups(plan, plan.optional.map(({ ref: key, ...entry }) => {
+    const input = inputs.get(key)!;
+    return { goal: input.step, entry: { member: input.member, ...entry } as unknown as JsonObject };
+  }));
+}
+
+function writtenListsView(plan: Plan): JsonObject[] {
+  const { separator } = planningConfig.refs;
+  return goalGroups(plan, plan.written_lists.map(({ ref: key, ...entry }) => {
+    const at = key.indexOf(separator);
+    return { goal: key.slice(0, at), entry: { member: key.slice(at + separator.length), ...entry } as unknown as JsonObject };
+  }));
 }
 
 export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_forms_seen">): JsonObject {
@@ -77,6 +106,8 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     };
   };
   const optional = new Set(plan.optional.map((entry) => entry.ref));
+  const stepFacts = new Map(plan.steps.map((step) => [step.key, operationFacts(step)]));
+  const shared = sharedFacts(plan, stepFacts);
   return {
     plan_sha256: plan.plan_sha256,
     runnable: plan.runnable,
@@ -84,7 +115,8 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...secretInputsNotice(plan.secret_inputs, requestsConfig.secrets.reply.ref),
     ...(plan.sets ? { sets: plan.sets.map((set) => ({ step: set.step, ...setView(set) })), ...(plan.set?.once ? { once: [...plan.set.once] } : {}) } : plan.set ? { set: setView(plan.set) } : {}),
     ...(plan.follow_ups.length ? { follow_ups: plan.follow_ups as unknown as JsonValue } : {}),
-    steps: plan.steps.map(stepView),
+    operations: Object.fromEntries(shared),
+    steps: plan.steps.map((step) => stepView(step, stepFacts.get(step.key)!, shared.get(step.operation)!)),
     ...(plan.steps.some((step) => step.if_unlisted !== undefined) ? { if_unlisted: { says: planningConfig.texts.if_unlisted } } : {}),
     inputs: plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => ({
       ref: input.ref, kind: input.kind, required: input.required, state: input.state,
@@ -95,7 +127,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
     ...(plan.optional.length ? { optional: optionalView(plan) } : {}),
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
-    ...(plan.written_lists.length ? { written_lists: { says: planningConfig.texts.written_lists_says, lists: plan.written_lists as unknown as JsonValue } } : {}),
+    ...(plan.written_lists.length ? { written_lists: { says: planningConfig.texts.written_lists_says, lists: writtenListsView(plan) } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
     ...conditionForms(plan.lists, { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }), ...(request?.condition_forms_seen === undefined ? {} : { condition_forms_seen: request.condition_forms_seen }) }),
     blocked: plan.blocked as unknown as JsonValue,

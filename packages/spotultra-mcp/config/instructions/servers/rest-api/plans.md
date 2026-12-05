@@ -57,6 +57,7 @@ Load `servers/rest-api/plans/run` before starting a run.
 
 ## How steps and selections fit together
 
+- Each step names its `operation`. That operation's `name`, `effect` and, for a step that looks a record up in a list, its `list`, `scope` and `paging` are stated once under the plan's `operations`; a step repeats one only where steps of the same operation differ.
 - Different goal operations can each select their own list of records. Each operation runs against the records selected for it. For related lists, the planner follows the parent records named by the operation contract. See `servers/rest-api/plans/sets/nested`.
 - Independent goals run once in their stated position. A goal bound to selected records repeats for those records or their batches. When two selections need a pairing, ask the relationship question and return the person’s answer to the same plan. See `servers/rest-api/plans/sets/nested`.
 - A later lookup or selection can use the result of an earlier goal. When a write creates the resource to enumerate, show the first approval, then use the same run for discovery and approval of the actual dependent requests. See `servers/rest-api/plans/stages`.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sharedRuntime } from "./support/corpus.mjs";
-import { optionalEntries } from "./support/optional.mjs";
+import { optionalEntries } from "./support/plan-groups.mjs";
 import { fullList, isChild, resolveValues } from "./support/catalog.mjs";
 import { liveOperations, valueSourceOf } from "./support/generate.mjs";
 import { requestsConfig } from "@spotultra/server-core";

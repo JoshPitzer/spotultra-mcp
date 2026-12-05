@@ -937,6 +937,27 @@ test("goals with the same optional inputs list them once, and each ref is the go
   assert.deepEqual(planView(result).optional, [{ goals: ["g1", "g2"], inputs: [{ member: "query_parameters:type", kind: "fixed_values", values: ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"] }] }]);
 });
 
+test("a plan states each operation's fixed facts once, keeps on a step only the facts its operation's steps disagree on, and never repeats a step's key as serves", async () => {
+  const { planView } = await import("../dist/src/planning/index.js");
+  const fact = (step) => ({ name: step.name, effect: step.effect, ...(step.source === undefined ? {} : { list: step.source.collection, scope: step.source.scope, paging: step.source.paging.by }) });
+  const check = (result) => {
+    const view = planView(result);
+    for (const step of result.steps) {
+      const shown = view.steps.find((entry) => entry.step === step.key);
+      const { step: _key, operation: _operation, role: _role, after: _after, repeat: _repeat, in_kind: _kin, where: _where, if_unlisted: _unlisted, ...own } = shown;
+      assert.deepEqual({ ...view.operations[step.operation], ...own }, fact(step), step.key);
+      assert.equal(shown.serves, undefined, step.key);
+    }
+    return view;
+  };
+  const twice = check(await plan(goal(["fabric/2", "fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } }));
+  assert.deepEqual(Object.keys(twice.operations["fabric/1"]).sort(), ["effect", "list", "name", "paging", "scope"]);
+  assert.ok(twice.steps.every((step) => step.list === undefined && step.name === undefined));
+  const both = check(await plan(goal(["fabric/1", "fabric/2"]), { "g2/path_parameters:workspaceId": { match: { displayName: "ABC" } } }));
+  assert.deepEqual(Object.keys(both.operations["fabric/1"]).sort(), ["effect", "name"]);
+  assert.equal(typeof both.steps.find((step) => step.step === "g2/path_parameters:workspaceId").list, "string");
+});
+
 test("the conditions of a list are carried once in the plan, and every question on that list refers to them", async () => {
   const result = await plan(goal(["fabric/3", "fabric/52"]));
   const onItems = result.questions.filter((question) => question.answer_forms.set?.conditions_in === "fabric/2");

@@ -7,7 +7,7 @@ import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, readCorpusJson, sharedRuntime, signal } from "./support/corpus.mjs";
-import { optionalEntries } from "./support/optional.mjs";
+import { optionalEntries } from "./support/plan-groups.mjs";
 
 const secrets = requestsConfig.secrets;
 const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));

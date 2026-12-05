@@ -6,7 +6,7 @@ import test from "node:test";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { answered, descriptorFor } from "./support/driver.mjs";
-import { optionalEntries } from "./support/optional.mjs";
+import { optionalEntries, writtenListEntries } from "./support/plan-groups.mjs";
 import { contractOf, liveOperations, sample, setDotted, valueSourceOf } from "./support/generate.mjs";
 import { fakeService } from "./support/service.mjs";
 import { settledRun } from "./support/runs.mjs";
@@ -25,7 +25,7 @@ test("every list of a request body whose elements a person writes is offered as 
   const counts = { operations: 0, lists: 0, planned: 0, confirmed: 0, with_file: 0, refused: {} };
   for (const id of writes) {
     const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
-    const offered = bare.written_lists?.lists ?? [];
+    const offered = writtenListEntries(bare);
     if (offered.length === 0) continue;
     counts.operations += 1;
     const form = await operationHandlers.operation_form(api, { id });
@@ -53,7 +53,7 @@ test("every list of a request body whose elements a person writes is offered as 
       const first = list.members.find((member) => Object.hasOwn(elements[0], member.split(".")[0]));
       const bound = made.plan.inputs.find((input) => input.ref === `${list.ref}[].${first}`);
       assert.ok(bound?.binding?.kind === "value" && Array.isArray(bound.binding.value) && bound.binding.value.length === 2 || bound?.binding?.kind === "files" && bound.binding.paths.length === 2, `${id} ${list.ref}: ${JSON.stringify(bound)}`);
-      assert.ok(!(made.plan.written_lists?.lists ?? []).some((entry) => entry.ref === list.ref), `${id}: an answered list is no longer offered`);
+      assert.ok(!writtenListEntries(made.plan).some((entry) => entry.ref === list.ref), `${id}: an answered list is no longer offered`);
       if (!made.plan.runnable) continue;
       const run = await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal);
       assert.notEqual(run.stop?.reason, "value_unplaceable", `${id} ${list.ref}: ${run.stop?.detail}`);
