@@ -108,7 +108,6 @@ function filterText(filter: MatchFilter, source: IdentitySource, match: Readonly
 }
 
 class Planner {
-  private conditionNodes = 0;
   private readonly steps = new Map<string, MutableStep>();
   private readonly inputs: PlanInput[] = [];
   private readonly byRef = new Map<string, PlanInput>();
@@ -693,8 +692,7 @@ class Planner {
       return { ...base, ...conditionToken(conditionRef, override, condition, perRecord(condition)) };
     }
     const given = override?.value ?? raw;
-    this.conditionNodes += 1;
-    if (depth > limits.max_depth || this.conditionNodes > limits.max_answers) formInvalid(conditionRef, reasons.where_expression);
+    if (depth > limits.max_depth) formInvalid(conditionRef, reasons.where_expression);
     if (isObject(given) && (Object.hasOwn(given, "all_of") || Object.hasOwn(given, "$or"))) {
       const operator = Object.hasOwn(given, "all_of") ? "all_of" : "$or";
       const branches = given[operator];

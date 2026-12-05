@@ -101,7 +101,7 @@ export function parsePlanRequest(value: unknown): PlanRequest {
   if (!isObject(value)) requestInvalid(requestNames.goal, errors.reasons.goal_form);
   const goal = parseGoal(value[requestNames.goal]);
   const raw = value[requestNames.answers] ?? {};
-  if (!isObject(raw) || Object.keys(raw).length > limits.max_answers) requestInvalid(requestNames.answers, errors.reasons.answers_form);
+  if (!isObject(raw)) requestInvalid(requestNames.answers, errors.reasons.answers_form);
   const answers: Record<string, Answer> = {};
   for (const [key, entry] of Object.entries(raw)) answers[key] = parseAnswer(entry, key);
   const expand = parseExpand(value[requestNames.expand]);

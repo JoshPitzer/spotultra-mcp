@@ -925,6 +925,11 @@ test("a runnable plan whose set is written to says the confirmation will offer t
   assert.equal(read.set.on_failure, undefined);
 });
 
+test("a plan request takes any number of answers", () => {
+  const answers = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`g${index + 1}/path_parameters:workspaceId`, { match: { displayName: "ABC" } }]));
+  assert.equal(Object.keys(parsePlanRequest({ goal: goal(["fabric/2"]), answers }).answers).length, 1000);
+});
+
 test("the conditions of a list are carried once in the plan, and every question on that list refers to them", async () => {
   const result = await plan(goal(["fabric/3", "fabric/52"]));
   const onItems = result.questions.filter((question) => question.answer_forms.set?.conditions_in === "fabric/2");

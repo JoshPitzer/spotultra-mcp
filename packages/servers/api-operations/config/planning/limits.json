@@ -4,7 +4,6 @@
     "max_distance_share": 0.34,
     "max_asked": 12
   },
-  "max_answers": 256,
   "max_depth": 8,
   "max_condition_branches": 256,
   "max_expand": 64,

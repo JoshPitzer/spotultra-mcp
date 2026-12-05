@@ -10,6 +10,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - A value for an input or condition with allowed values that fits none of them, or several, still comes back as a question. Its likely values now come from the value given, matched word by word at separators and capitals.
 - The run's `stated` list repeats back every answer by ref and binding, options, run tokens and the conditions on a read's own list (`g1/list`) included, without the person's words. Runs saved by an earlier version cannot be continued.
 - An empty answer is refused when the plan is made: `null` or blank text as a `match` value or a condition value, a blank `id`, `token`, `same_as`, `file` or file-set path, a blank exact or existing value, and a list or an object as a `match` value. An answer object must hold exactly one form.
+- A plan takes any number of answers, and a filter any number of conditions. The limit of 256 on each is gone.
 
 ### Fixed
 
