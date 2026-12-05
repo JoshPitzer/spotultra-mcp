@@ -324,6 +324,26 @@ test("a third write per record names every earlier write it waits for, not only 
   assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/12").length, 6);
 });
 
+test("one plan carries 104 goals of four answers each to a single confirmation", async () => {
+  const goals = 104;
+  const { invoker, start, call } = setup(listHandlers({ "power-bi/10": () => completed({ id: "copy" }) }));
+  const answers = Object.fromEntries(Array.from({ length: goals }, (_, index) => {
+    const step = `g${index + 1}`;
+    return [
+      [`${step}/path_parameters:groupId`, { match: { name: "ABC" } }],
+      [`${step}/path_parameters:reportId`, { match: { name: "Sales" } }],
+      [`${step}/body:targetWorkspaceId`, { match: { name: "XYZ" } }],
+      [`${step}/body:name`, { value: `Copy ${index + 1}` }],
+    ];
+  }).flat());
+  const pending = await start(goal(Array.from({ length: goals }, () => "power-bi/10")), answers);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.confirmation.writes.length, goals);
+  assert.equal(writes(invoker, "power-bi/10").length, 0);
+  const dropped = await call({ run_id: pending.run_id, discard: true });
+  assert.equal(dropped.released, goals);
+});
+
 test("an uncertain write stops the run and is never resent", async () => {
   const { invoker, start, call } = setup(listHandlers({ "fabric/3": () => ({ status: "uncertain", sent: true, error: { code: "operation_timeout_or_cancelled", outcome_uncertain: true } }) }));
   const pending = await start(goal(["fabric/3"]), move);

@@ -63,10 +63,6 @@ test("01 nested all_of shares a field, preserves exclusions and case folding on 
   await parity({ displayName: { all_of: [{ $or: ["Test", { starts_with: "dev_" }] }, { none_of: ["_claude_multi_demo"] }] } }, rows(["TEST", "dev_one", "_claude_multi_demo"]), ["0", "1"]);
 });
 
-test("a filter takes any number of conditions", async () => {
-  await parity({ displayName: { all_of: Array.from({ length: 1000 }, () => ({ contains: "keep" })) } }, rows(["keep_one", "other"]), ["0"]);
-});
-
 test("02 record and field OR deduplicate, apply sibling AND and preserve array correlation", async () => {
   const records = [
     { id: "both", displayName: "dev_x_sandbox", kind: "File", people: [{ role: "Owner", name: "Lee" }] },
@@ -492,3 +488,7 @@ for (const reverse of [false, true]) {
     assert.equal(invoker.sent.some((entry) => entry.id === "fabric/71"), false);
   });
 }
+
+test("a filter takes any number of conditions", async () => {
+  await parity({ displayName: { all_of: Array.from({ length: 1000 }, () => ({ contains: "keep" })) } }, rows(["keep_one", "other"]), ["0"]);
+});
