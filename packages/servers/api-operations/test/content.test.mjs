@@ -214,10 +214,9 @@ async function withSources(root) {
 
 async function planned(t) {
   const made = await setup(t, 30000, withSources);
-  const said = "copy the Sales report from workspace A to workspace B as Sales copy";
-  const stated = (value) => ({ from: "person", said, value });
+  const stated = (value) => ({ value });
   const request = {
-    goal: { operations: ["fabric/365", "fabric/344"], need: { said } },
+    goal: { operations: ["fabric/365", "fabric/344"] },
     answers: { "g1/path_parameters:workspaceId": stated(workspaceA), "g1/path_parameters:itemId": stated(item), "g2/path_parameters:workspaceId": stated(workspaceB), "g2/body:displayName": stated("Sales copy"), "g2/body:type": stated("Report") },
   };
   return { ...made, request };
@@ -285,8 +284,7 @@ test("a required member of an optional body is demanded only when a body is sent
   const slot = form.slots.find((entry) => entry.key === "body:notifyOption");
   assert.deepEqual([slot.required, slot.required_when_body_sent], [false, true]);
   assert.equal(form.slots.find((entry) => entry.key === "body:retryCount").required_when_body_sent, undefined);
-  const said = "refresh the things in workspace A";
-  const request = { goal: { operations: ["fabric/900"], need: { said } }, answers: { "g1/path_parameters:workspaceId": { from: "person", said, value: workspaceA } } };
+  const request = { goal: { operations: ["fabric/900"] }, answers: { "g1/path_parameters:workspaceId": { value: workspaceA } } };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
   assert.equal(plan.runnable, true);
   const pending = await settledRun(runtime, { plan_sha256: plan.plan_sha256, ...request }, signal);
@@ -296,7 +294,7 @@ test("a required member of an optional body is demanded only when a body is sent
 
 test("a stated value that the input's contract cannot take is refused when the plan is made, naming what is wrong", async (t) => {
   const { runtime, request } = await planned(t);
-  const wrong = { ...request, answers: { ...request.answers, "g2/path_parameters:workspaceId": { from: "person", said: "copy it to the workspace named Finance", value: "Finance" } } };
+  const wrong = { ...request, answers: { ...request.answers, "g2/path_parameters:workspaceId": { value: "Finance" } } };
   const refused = await operationHandlers.operation_plan(runtime, wrong, signal).then((reply) => reply, (error) => error);
   assert.equal(refused.code ?? refused.error?.code, "answer_form_invalid");
   assert.match(refused.message ?? refused.error?.message, /g2\/path_parameters:workspaceId does not fit that input: the value "Finance" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);
@@ -316,10 +314,9 @@ async function withFormat(t) {
       await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
     }
   });
-  const said = "copy the notebook from workspace A to workspace B as Sales copy, in ipynb format";
-  const stated = (value) => ({ from: "person", said, value });
+  const stated = (value) => ({ value });
   const request = {
-    goal: { operations: ["fabric/365", "fabric/344"], need: { said } },
+    goal: { operations: ["fabric/365", "fabric/344"] },
     answers: { "g1/path_parameters:workspaceId": stated(workspaceA), "g1/path_parameters:itemId": stated(item), "g1/query_parameters:format": stated("ipynb"), "g2/path_parameters:workspaceId": stated(workspaceB), "g2/body:displayName": stated("Sales copy"), "g2/body:type": stated("Notebook") },
   };
   return { ...made, request };
@@ -471,14 +468,13 @@ test("a file outside the folder for files to send is refused with a readable rea
 test("a plan answer takes a file for a body input the person writes, and the confirmation shows it by path, size and SHA-256", async (t) => {
   const { runtime, state, data } = await planned(t);
   await write(data, "notebooks/big.ipynb", notebook);
-  const said = "create the notebook Big in workspace B from the file notebooks/big.ipynb, as notebook-content.ipynb, InlineBase64";
-  const stated = (value) => ({ from: "person", said, value });
+  const stated = (value) => ({ value });
   const request = {
-    goal: { operations: ["fabric/344"], need: { said } },
+    goal: { operations: ["fabric/344"] },
     answers: {
       "g1/path_parameters:workspaceId": stated(workspaceB), "g1/body:displayName": stated("Big"), "g1/body:type": stated("Notebook"),
       "g1/body:definition.parts[].path": stated(["notebook-content.ipynb"]), "g1/body:definition.parts[].payloadType": stated("InlineBase64"),
-      "g1/body:definition.parts[].payload": { from: "person", said, file: "notebooks/big.ipynb" },
+      "g1/body:definition.parts[].payload": { file: "notebooks/big.ipynb" },
     },
   };
   const plan = await operationHandlers.operation_plan(runtime, request, signal);
@@ -493,13 +489,14 @@ test("a plan answer takes a file for a body input the person writes, and the con
   assert.equal(done.status, "completed");
   assert.deepEqual(state.sent.map((entry) => entry.body.definition.parts[0].payload), [encoded]);
   assert.equal(JSON.stringify(done).includes(encoded), false);
-  const unnamed = { ...request, answers: { ...request.answers, "g1/body:definition.parts[].payload": { from: "person", said: "create the notebook", file: "notebooks/big.ipynb" } } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, unnamed, signal), { code: "answer_not_stated" });
   const asked = await operationHandlers.operation_plan(runtime, { goal: request.goal, answers: {} }, signal);
   assert.equal(asked.questions.find((question) => question.ref === "g1/body:displayName").answer_forms.file, undefined);
   assert.deepEqual(asked.written_lists.lists.find((list) => list.ref === "g1/body:definition.parts").files, ["payload"]);
   assert.match(asked.written_lists.says, /A member under files takes \{"file":"<path>"\} in place of a text, naming a file in the folder for files to send/u);
   assert.equal(asked.questions.find((question) => question.ref === "g1/path_parameters:workspaceId").answer_forms.file, undefined);
+  const { "g1/body:definition.parts[].path": _path, "g1/body:definition.parts[].payloadType": _type, "g1/body:definition.parts[].payload": _payload, ...rest } = request.answers;
+  const blankFile = { ...rest, "g1/body:definition.parts": { each: [{ path: "notebook-content.ipynb", payloadType: "InlineBase64", payload: { file: " " } }] } };
+  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: request.goal, answers: blankFile }, signal), (error) => error.code === "answer_form_invalid" && /the answer's text is empty/u.test(error.message));
 });
 
 test("a text the corpus says is encoded is shown by size and SHA-256 however short it is, and a short text of another input is shown as it is", async (t) => {
@@ -513,11 +510,10 @@ test("a text the corpus says is encoded is shown by size and SHA-256 however sho
   assert.equal(composed.request.body.displayName, "Small");
 });
 
-test("several values given to an input that takes one are refused with that reason, not as words the person did not say", async (t) => {
+test("several values given to an input that takes one are refused with that reason", async (t) => {
   const { runtime } = await planned(t);
-  const said = "create the notebook or report named Big in workspace B";
-  const request = { goal: { operations: ["fabric/344"], need: { said } }, answers: { "g1/body:displayName": { from: "person", said, value: ["Big", "Bigger"] } } };
-  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code !== "answer_not_stated");
-  const typed = { goal: request.goal, answers: { "g1/body:definition.parts[].payloadType": { from: "person", said: "InlineBase64 or something", value: { any_of: ["InlineBase64"] } } } };
+  const request = { goal: { operations: ["fabric/344"] }, answers: { "g1/body:displayName": { value: ["Big", "Bigger"] } } };
+  await assert.rejects(operationHandlers.operation_plan(runtime, request, signal), (error) => error.code === "answer_form_invalid" && /is not of the type the input takes \(string\)/u.test(error.message));
+  const typed = { goal: request.goal, answers: { "g1/body:definition.parts[].payloadType": { value: { any_of: ["InlineBase64"] } } } };
   await assert.rejects(operationHandlers.operation_plan(runtime, typed, signal), (error) => error.code === "answer_form_invalid" && /takes one value, not a list or an object/u.test(error.message));
 });

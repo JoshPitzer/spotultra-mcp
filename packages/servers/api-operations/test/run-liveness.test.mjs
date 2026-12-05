@@ -60,12 +60,11 @@ test("forty notebook runs finish under their original IDs when pending Fabric op
     assert.ok(!result.isError, result.content[0]?.text);
     return result.structuredContent ?? JSON.parse(result.content[0].text);
   };
-  const said = `Read ipynb definitions of ${notebooks.map((notebook) => notebook.displayName).join(", ")} in workspace ${workspace}`;
-  const goal = { operations: ["fabric/513"], need: { said } };
+  const goal = { operations: ["fabric/513"] };
   const answers = {
-    "g1/path_parameters:workspaceId": { from: "person", said, id: workspace },
-    "g1/path_parameters:notebookId": { from: "person", said, set: { where: { displayName: { any_of: notebooks.map((notebook) => notebook.displayName) } } } },
-    "g1/query_parameters:format": { from: "client", value: "ipynb" },
+    "g1/path_parameters:workspaceId": { id: workspace },
+    "g1/path_parameters:notebookId": { set: { where: { displayName: { any_of: notebooks.map((notebook) => notebook.displayName) } } } },
+    "g1/query_parameters:format": { value: "ipynb" },
   };
   const plan = await call("operation_plan", { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan));

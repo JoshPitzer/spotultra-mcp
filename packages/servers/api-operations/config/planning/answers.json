@@ -1,9 +1,4 @@
 {
-  "provenances": {
-    "person": "person",
-    "client": "client",
-    "run": "run"
-  },
   "modes": {
     "set": "set",
     "each": "each",
@@ -12,8 +7,6 @@
     "branch": "branch",
     "from_record": "from_record"
   },
-  "said": "said",
-  "from": "from",
   "whole_set": "all",
   "set_forms": {
     "where": "where",
@@ -31,8 +24,7 @@
     "condition_forms_seen": "condition_forms_seen"
   },
   "goal": {
-    "operations": "operations",
-    "need": "need"
+    "operations": "operations"
   },
   "expand": {
     "list": "list",

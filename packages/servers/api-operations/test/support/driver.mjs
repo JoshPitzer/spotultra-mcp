@@ -28,7 +28,6 @@ export function descriptorFor(form, member) {
 }
 
 async function answerFor(api, plan, question, setRef) {
-  const said = (value) => `use ${typeof value === "string" ? value : JSON.stringify(value)}`;
   const forms_ = question.answer_forms;
   const step = plan.steps.find((candidate) => candidate.step === question.ref.slice(0, question.ref.indexOf("/")));
   const member = question.ref.slice(question.ref.indexOf("/") + 1);
@@ -36,25 +35,25 @@ async function answerFor(api, plan, question, setRef) {
   if (question.kind === "choice") {
     const branch = forms_.branch[0];
     const value = branch.name ?? branch.value;
-    return { from: "person", said: said(value), branch: value };
+    return { branch: value };
   }
   if (question.kind === "identity" && forms_.id !== undefined) {
-    if (question.ref === setRef) return { from: "person", said: "every one of them", set: "all" };
-    if (forms_.each === true && forms_.set === undefined) return { from: "person", said: said(guid(1)), each: [{ id: guid(1) }] };
-    return { from: "person", said: said(guid(1)), id: guid(1) };
+    if (question.ref === setRef) return { set: "all" };
+    if (forms_.each === true && forms_.set === undefined) return { each: [{ id: guid(1) }] };
+    return { id: guid(1) };
   }
-  if (forms_.values !== undefined) return { from: "person", said: said(forms_.values[0]), value: forms_.each_element ? [forms_.values[0]] : forms_.values[0] };
+  if (forms_.values !== undefined) return { value: forms_.each_element ? [forms_.values[0]] : forms_.values[0] };
   if (forms_.value === true || forms_.match !== undefined) {
     const found = step === undefined ? undefined : descriptorFor(await formOf(api, step.operation), member);
     const one = found === undefined ? guid(9) : sample(found.descriptor, member.split(".").at(-1));
     const value = found?.many && !member.includes("[].") && !Array.isArray(one) ? [one] : found?.many && member.includes("[]") ? [one] : one;
-    return { from: "person", said: said(value), value };
+    return { value };
   }
   return undefined;
 }
 
 export async function answered(api, operations, { set = true, preset = {} } = {}) {
-  const goal = { operations, need: { said: "generated request" } };
+  const goal = { operations };
   const answers = { ...preset };
   let plan = await operationHandlers.operation_plan(api, { goal, answers });
   let setRef;

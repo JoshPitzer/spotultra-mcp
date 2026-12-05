@@ -12,10 +12,10 @@ A run in stages confirms each stage separately, and the second yes is as much th
 
 ## A lookup that waits for a write
 
-"Create a deployment pipeline and assign workspace X to its Test stage": the stage is looked up in a list that exists only once the pipeline does. Answer it as any named record, `{"match":{"displayName":"Test"}}`, with the user's words. The plan shows the lookup with the create under `after` and stays runnable.
+"Create a deployment pipeline and assign workspace X to its Test stage": the stage is looked up in a list that exists only once the pipeline does. Answer it as any named record, `{"match":{"displayName":"Test"}}`. The plan shows the lookup with the create under `after` and stays runnable.
 
-- The run confirms and sends the first write, then reads the list under the new record, matches the user's words, and confirms the write that uses the record it found.
-- When the name matches no record or several, the run stops with `needs_answer` after the first write has happened, and lists the candidates. Ask which record the user means. Answer the open question with their words and their chosen name, ID or candidate token. The server checks the full list. Use `read: {choices: true}` when the user wants all the choices. Nothing is sent again.
+- The run confirms and sends the first write, then reads the list under the new record, matches the name given, and confirms the write that uses the record it found.
+- When the name matches no record or several, the run stops with `needs_answer` after the first write has happened, and lists the candidates. Ask which record the user means. Answer the open question with their chosen name, ID or candidate token. The server checks the full list. Use `read: {choices: true}` when the user wants all the choices. Nothing is sent again.
 - A named lookup or selected list can use the result of an earlier goal. A selection with `after` lists the steps that must finish before SpotUltra can read its targets. The first approval covers the known requests. Once the service returns the new resource, SpotUltra reads its records and prepares the dependent requests for a separate approval.
 
 ## Stopped between two confirmations

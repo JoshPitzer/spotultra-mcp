@@ -39,15 +39,14 @@ test("one record is named with match by a date, a number or an allowed value of 
     const compare = entry.condition.compare;
     const stated = compare === "date" ? "2026-01-01" : compare === "number" ? 1 : (entry.condition.values ?? enumOf(entry.condition.enum_ref))[0];
     if (typeof stated === "boolean") continue;
-    const said = `the one with ${String(stated)}`;
-    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [entry.id], need: { said: "generated" } }, answers: {} });
+    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [entry.id] }, answers: {} });
     const question = bare.questions.find((candidate) => candidate.ref === ref);
     if (question !== undefined) {
       assert.ok(question.answer_forms.match_also?.[compare]?.includes(entry.short), `${entry.id} ${entry.short}: the question offers it under match_also`);
       counts.offered += 1;
     }
     let made;
-    try { made = await answered(api, [entry.id], { set: false, preset: { [ref]: { from: "person", said, match: { [entry.short]: stated } } } }); }
+    try { made = await answered(api, [entry.id], { set: false, preset: { [ref]: { match: { [entry.short]: stated } } } }); }
     catch (error) { assert.fail(`${entry.id} ${entry.short}: planning threw ${error.code} ${error.message}`); }
     if (made.refusal !== undefined || !made.plan.runnable) { counts.skipped += 1; continue; }
     calls.length = 0;
@@ -73,7 +72,7 @@ test("one record is named with match by a date, a number or an allowed value of 
     const selected = run.steps.find((step) => step.step === ref);
     assert.equal(selected?.selected, 1, `${entry.id} ${entry.short}: ${JSON.stringify(selected)} ${JSON.stringify(run.stop)}`);
     counts[compare] += 1;
-    const none = { ...made.answers, [ref]: { from: "person", said: "the one with nothing like it", match: { [entry.short]: compare === "date" ? "1999-12-31" : 987654 } } };
+    const none = { ...made.answers, [ref]: { match: { [entry.short]: compare === "date" ? "1999-12-31" : 987654 } } };
     const missing = await operationHandlers.operation_plan(api, { goal: made.goal, answers: none });
     const absent = await settledRun(api, { plan_sha256: missing.plan_sha256, goal: made.goal, answers: none }, signal);
     assert.equal(absent.status, "needs_answer", `${entry.id} ${entry.short}: no record has it`);

@@ -17,7 +17,7 @@ Ask which Microsoft work or school account they want if that is not already know
    Use the entry whose `id` matches `tenantId`, so you can name the organization. If this read fails, say in one sentence that its name could not be read, and identify it by its tenant ID.
 
 2. **Ask** the organization question from the top of this section. If the CLI is signed in to the chosen account, include its current organization as an option, by name, adding its domain only when two options share a name. Keep any tenant choice the user already explicitly made. An organization name or a domain such as `contoso.com` is enough; the user does not need to know the tenant ID. If they send a Power BI link, its `ctid` value is the tenant ID.
-3. If the CLI has no session, sign in without asking, saying one sentence that Microsoft sign-in is opening in the browser. If it is signed in to a different account or tenant, **ask** in one short question before switching it, since other work may use that session. Then run the command below for the selected tenant and let the user finish in their regular browser **[N]**. `--allow-no-subscriptions` is needed because a Power BI tenant may have no Azure subscription.
+3. If the CLI session is already on the selected tenant, skip this item. If the session existed before setup, **ask** in one short question before switching it, since other work may use that session. Otherwise, say in one sentence that Microsoft sign-in is opening in the browser for the selected organization. Then run the command below and let the user finish in their regular browser **[N]**. `--allow-no-subscriptions` is needed because a Power BI tenant may have no Azure subscription.
 
    ```sh
    az login --tenant <domain-or-tenant-id> --allow-no-subscriptions

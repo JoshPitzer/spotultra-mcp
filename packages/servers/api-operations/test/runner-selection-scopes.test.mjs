@@ -9,14 +9,14 @@ import { completed, context, fakeInvoker, listHandlers, planningCorpus } from ".
 import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
-const all = (said) => ({ from: "person", said, set: "all" });
+const all = () => ({ set: "all" });
 
 function runtime(handlers, disk, corpus = planningCorpus()) {
   const invoker = fakeInvoker(listHandlers(handlers));
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), ...(disk ? { disk } : {}) }));
   const call = (request) => runner.handle(request, context, signal);
-  const start = async (operations, answers, said) => {
-    const goal = { operations, need: { said } };
+  const start = async (operations, answers) => {
+    const goal = { operations };
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
     return call({ goal, answers, plan_sha256: plan.plan_sha256 });
@@ -37,9 +37,9 @@ test("nested bulk requests retain their parent and original target indices throu
   }, disk);
   t.after(() => api.runner.close());
   const pending = await api.start(["fabric/3"], {
-    "g1/path_parameters:workspaceId": all("every workspace"),
-    "g1/body:items": all("every item"),
-  }, "Bulk move every item in every workspace");
+    "g1/path_parameters:workspaceId": all(),
+    "g1/body:items": all(),
+  });
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
   const writes = await api.call({ run_id: pending.run_id, read: { confirmation: true, limit: 100 } });
@@ -78,10 +78,10 @@ test("a once goal between independent record goals executes in the stated positi
   });
   t.after(() => api.runner.close());
   const pending = await api.start(["fabric/2", "fabric/20", "fabric/4"], {
-    "g1/path_parameters:workspaceId": all("every workspace"),
-    "g2/body:displayName": { from: "person", said: "create Once", value: "Once" },
-    "g3/path_parameters:workspaceId": all("every workspace"),
-  }, "List items in every workspace, create Once, then list folders in every workspace");
+    "g1/path_parameters:workspaceId": all(),
+    "g2/body:displayName": { value: "Once" },
+    "g3/path_parameters:workspaceId": all(),
+  });
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.deepEqual(calls, [["items", "west"], ["items", "east"]]);
   const result = await api.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
@@ -104,11 +104,11 @@ test("parent-produced folder IDs reach only that parent's child batches after ch
   const api = runtime(handlers, disk);
   t.after(() => api.runner.close());
   const first = await api.start(["fabric/6", "fabric/3"], {
-    "g1/path_parameters:workspaceId": all("every workspace"),
-    "g1/body:displayName": { from: "person", said: "create Archive", value: "Archive" },
-    "g2/path_parameters:workspaceId": { from: "person", said: "those workspaces", same_as: "g1/path_parameters:workspaceId" },
-    "g2/body:items": all("every report"),
-  }, "Create Archive in every workspace and bulk move every report in those workspaces into its new folder");
+    "g1/path_parameters:workspaceId": all(),
+    "g1/body:displayName": { value: "Archive" },
+    "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+    "g2/body:items": all(),
+  });
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop));
   const second = await api.call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(second.status, "needs_confirmation", JSON.stringify(second.stop));
@@ -138,10 +138,10 @@ test("a completed bulk selection can feed a later scalar scope without repeating
   });
   t.after(() => api.runner.close());
   const pending = await api.start(["fabric/3", "fabric/365"], {
-    "g1/path_parameters:workspaceId": all("every workspace"), "g1/body:items": all("every item"),
-    "g2/path_parameters:workspaceId": { from: "person", said: "those workspaces", same_as: "g1/path_parameters:workspaceId" },
-    "g2/path_parameters:itemId": { from: "person", said: "those items", same_as: "g1/body:items" },
-  }, "Bulk move every item in every workspace and then read the definitions of those items in those workspaces");
+    "g1/path_parameters:workspaceId": all(), "g1/body:items": all(),
+    "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+    "g2/path_parameters:itemId": { same_as: "g1/body:items" },
+  });
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   const done = await api.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
@@ -167,11 +167,11 @@ test("recovery preserves a completed independent once phase before the later rec
   const api = runtime(handlers, disk);
   t.after(() => api.runner.close());
   const first = await api.start(["fabric/2", "fabric/20", "fabric/4", "fabric/22"], {
-    "g1/path_parameters:workspaceId": all("every workspace"),
-    "g2/body:displayName": { from: "person", said: "create Once", value: "Once" },
-    "g3/path_parameters:workspaceId": all("every workspace"),
-    "g4/path_parameters:workspaceId": all("every workspace"),
-  }, "List items in every workspace, create Once, list folders in every workspace, then delete every workspace selected from the initial list");
+    "g1/path_parameters:workspaceId": all(),
+    "g2/body:displayName": { value: "Once" },
+    "g3/path_parameters:workspaceId": all(),
+    "g4/path_parameters:workspaceId": all(),
+  });
   assert.equal(first.status, "needs_confirmation", JSON.stringify(first.stop));
   const second = await api.call({ run_id: first.run_id, confirm: first.confirmation.digest });
   assert.equal(second.status, "needs_confirmation", JSON.stringify(second));
@@ -199,10 +199,10 @@ for (const denied of [false, true]) {
     });
     t.after(() => api.runner.close());
     const review = await api.start(["fabric/22", "power-bi/12"], {
-      "g1/path_parameters:workspaceId": all("every workspace"),
-      "g2/path_parameters:groupId": { from: "person", said: "Source", match: { name: "Source" } },
-      "g2/path_parameters:reportId": all("every report"),
-    }, "Delete every Fabric workspace and every report in Source");
+      "g1/path_parameters:workspaceId": all(),
+      "g2/path_parameters:groupId": { match: { name: "Source" } },
+      "g2/path_parameters:reportId": all(),
+    });
     if (denied) {
       assert.equal(review.confirmation, undefined);
       assert.equal(review.status, "stopped");
@@ -238,10 +238,10 @@ test("bulk batches group scalar fields copied from their selected leaf records",
   }, undefined, corpus);
   t.after(() => api.runner.close());
   const review = await api.start(["fabric/3"], {
-    "g1/path_parameters:workspaceId": { from: "person", said: "West", match: { displayName: "West" } },
-    "g1/body:items": all("every report"),
-    "g1/body:label": { from: "person", said: "use each item's displayName as its label", from_record: { set: "g1/body:items", member: "displayName" } },
-  }, "Bulk move every report in West, using each item's displayName as its label");
+    "g1/path_parameters:workspaceId": { match: { displayName: "West" } },
+    "g1/body:items": all(),
+    "g1/body:label": { from_record: { set: "g1/body:items", member: "displayName" } },
+  });
   assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
   const targets = await api.call({ run_id: review.run_id, read: { targets: true, limit: 100 } });
   assert.deepEqual(targets.targets.map((target) => [target.id, target.request_item]), [["one", 0], ["two", 1], ["three", 0]]);
@@ -265,18 +265,18 @@ for (const pairing of ["all", "named", "cross"]) {
       "fabric/3": () => completed(null),
     });
     t.after(() => api.runner.close());
-    const said = "In every workspace pair Archive and Sales only within its workspace, except the test pair folder-west with item-east";
-    const goal = { operations: ["fabric/3"], need: { said } };
+    const goal = { operations: ["fabric/3"] };
     const answers = {
-      "g1/path_parameters:workspaceId": all("every workspace"),
-      "g1/body:items": all("every report"),
-      "g1/body:targetFolderId": all("every folder"),
+      "g1/path_parameters:workspaceId": all(),
+      "g1/body:items": all(),
+      "g1/body:targetFolderId": all(),
     };
     const undecided = await buildPlan(planningCorpus(), parsePlanRequest({ goal, answers }));
     const question = undecided.questions.find((entry) => entry.answer_forms?.value?.pairs);
     assert.ok(question, JSON.stringify(undecided.questions));
-    answers[question.ref] = { from: "person", said, value: pairing === "all" ? "all_combinations" : [pairing === "cross" ? { parent: "folder-west", child: "item-east" } : { parent: "Archive", child: "Sales" }] };
-    const review = await api.start(goal.operations, answers, said);
+    assert.equal(question.ask, "Which records from /v1/workspaces/{workspaceId}/folders (fabric/4) for g1/body:targetFolderId go with which records from /v1/workspaces/{workspaceId}/items (fabric/2) for g1/body:items?");
+    answers[question.ref] = { value: pairing === "all" ? "all_combinations" : [pairing === "cross" ? { parent: "folder-west", child: "item-east" } : { parent: "Archive", child: "Sales" }] };
+    const review = await api.start(goal.operations, answers);
     assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
     if (pairing === "cross") {
       assert.equal(review.stop?.reason, "relationship_unresolved", JSON.stringify(review));
@@ -298,9 +298,9 @@ test("from_record projects row fields across every record of a bulk request", as
   });
   t.after(() => api.runner.close());
   const review = await api.start(["power-bi/81"], {
-    "g1/body:updateDetails[].name": all("every parameter"),
-    "g1/body:updateDetails[].newValue": { from: "person", said: "set each value to its parameter name", from_record: { set: "g1/body:updateDetails[].name", member: "name" } },
-  }, "Set every parameter value to its own name");
+    "g1/body:updateDetails[].name": all(),
+    "g1/body:updateDetails[].newValue": { from_record: { set: "g1/body:updateDetails[].name", member: "name" } },
+  });
   assert.equal(review.status, "needs_confirmation", JSON.stringify(review.stop));
   const done = await api.call({ run_id: review.run_id, confirm: review.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
@@ -322,15 +322,15 @@ test("a scoped lookup choice stays with its owner across batches and checkpoint 
   const api = runtime(handlers, disk);
   t.after(() => api.runner.close());
   const first = await api.start(["fabric/3"], {
-    "g1/path_parameters:workspaceId": all("every workspace"), "g1/body:items": all("every item"),
-    "g1/body:targetFolderId": { from: "person", said: "its Archive folder", match: { displayName: "Archive" } },
-  }, "Move every item in every workspace to its Archive folder");
+    "g1/path_parameters:workspaceId": all(), "g1/body:items": all(),
+    "g1/body:targetFolderId": { match: { displayName: "Archive" } },
+  });
   assert.equal(first.status, "needs_answer", JSON.stringify(first.stop));
   const question = first.questions[0];
   assert.ok(question.facts.request_item > 0);
   assert.deepEqual(question.facts.candidates.map((candidate) => candidate.id), ["east-first", "east-second"]);
   const token = question.facts.candidates[1].token;
-  const reviewed = await api.call({ run_id: first.run_id, answers: { [question.ref]: { from: "person", said: "choose the second Archive in East", token } } });
+  const reviewed = await api.call({ run_id: first.run_id, answers: { [question.ref]: { token } } });
   assert.equal(reviewed.status, "needs_confirmation", JSON.stringify(reviewed.stop ?? reviewed.questions));
   assert.equal(api.invoker.sent.filter((call) => call.id === "fabric/3").length, 0);
   await disk.releaseAll();
@@ -353,19 +353,18 @@ test("an independent producer result survives extra relationship owners on later
     "fabric/3": () => completed(null),
   });
   t.after(() => api.runner.close());
-  const said = "Create Archive in every source workspace, then for every destination workspace move every report with every source's created folder, using all combinations explicitly";
-  const goal = { operations: ["fabric/6", "fabric/3"], need: { said } };
+  const goal = { operations: ["fabric/6", "fabric/3"] };
   const answers = {
-    "g1/path_parameters:workspaceId": all("every source workspace"),
-    "g1/body:displayName": { from: "person", said: "Create Archive", value: "Archive" },
-    "g2/path_parameters:workspaceId": all("every destination workspace"),
-    "g2/body:items": all("every report"),
+    "g1/path_parameters:workspaceId": all(),
+    "g1/body:displayName": { value: "Archive" },
+    "g2/path_parameters:workspaceId": all(),
+    "g2/body:items": all(),
   };
   const initial = await buildPlan(planningCorpus(), parsePlanRequest({ goal, answers }));
   const relationships = initial.questions.filter((question) => question.answer_forms?.value?.all_combinations);
   assert.ok(relationships.length > 0, JSON.stringify(initial.questions));
-  for (const question of relationships) answers[question.ref] = { from: "person", said, value: "all_combinations" };
-  let view = await api.start(goal.operations, answers, said);
+  for (const question of relationships) answers[question.ref] = { value: "all_combinations" };
+  let view = await api.start(goal.operations, answers);
   assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
   let approvals = 0;
   while (view.status === "needs_confirmation" && approvals++ < 4) view = await api.call({ run_id: view.run_id, confirm: view.confirmation.digest });

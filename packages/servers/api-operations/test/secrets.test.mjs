@@ -114,19 +114,19 @@ test("a literal for a credential input that takes a binding keeps its own refusa
 });
 
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
-const plan = (runtime, operation, answers) => operationHandlers.operation_plan(runtime, { goal: { operations: [operation], need: { said: "make the change the person asked for" } }, answers });
-const stated = (value) => ({ from: "person", said: `use ${value}`, value });
+const plan = (runtime, operation, answers) => operationHandlers.operation_plan(runtime, { goal: { operations: [operation] }, answers });
+const stated = (value) => ({ value });
 
 test("an answer for a secret input is refused in the plan and when a run starts, with the guidance and without the value", async (t) => {
   const { runtime, calls } = await setup(t);
   const answers = [
     ["fabric/16", { "g1/body:credentialDetails.credentials.key": stated(SECRET) }, "g1/body:credentialDetails.credentials.key"],
-    ["fabric/16", { "g1/choice:body:": { from: "person", said: "an on-premises gateway connection", branch: "OnPremisesGateway" }, "g1/body:credentialDetails.credentials.key": stated(SECRET) }, "g1/body:credentialDetails.credentials.key"],
+    ["fabric/16", { "g1/choice:body:": { branch: "OnPremisesGateway" }, "g1/body:credentialDetails.credentials.key": stated(SECRET) }, "g1/body:credentialDetails.credentials.key"],
     ["fabric/393", { "g1/body:creationPayload.invitationToken": stated(SECRET) }, "g1/body:creationPayload.invitationToken"],
     ["power-bi/195", { "g1/body:fileUrl": stated(`https://store.blob.core.windows.net/c/big.pbix?sig=${SECRET}`) }, "g1/body:fileUrl"],
   ];
   for (const [operation, given, ref] of answers) {
-    for (const attempt of [plan(runtime, operation, given), settledRun(runtime, { goal: { operations: [operation], need: { said: "make the change the person asked for" } }, answers: given, plan_sha256: "0".repeat(64) }, signal)]) {
+    for (const attempt of [plan(runtime, operation, given), settledRun(runtime, { goal: { operations: [operation] }, answers: given, plan_sha256: "0".repeat(64) }, signal)]) {
       const refused = await refusal(attempt);
       assert.equal(refused?.code, "answer_form_invalid", ref);
       assert.ok(refused.message.includes(ref) && refused.message.includes(secrets.refused), ref);

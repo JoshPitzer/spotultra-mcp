@@ -11,10 +11,10 @@ test("an input for which the corpus lists the forms it takes refuses, when the p
   assert.ok(inputs.length >= 12, `${inputs.length} inputs list the forms they take`);
   const samples = { "user-principal-name": "kelly.smith@example.com", "microsoft-entra-object-id": guid(4) };
   for (const { id, member } of inputs) {
-    const goal = { operations: [id], need: { said: "generated request" } };
+    const goal = { operations: [id] };
     const ref = `g1/${member.member}`;
     for (const name of ["Sales Team", "kelly smith", "sales-team"]) {
-      await assert.rejects(operationHandlers.operation_plan(api, { goal, answers: { [ref]: { from: "person", said: `give it to ${name}`, value: name } } }), (error) => {
+      await assert.rejects(operationHandlers.operation_plan(api, { goal, answers: { [ref]: { value: name } } }), (error) => {
         assert.equal(error.code, "answer_form_invalid", `${id} ${name}: ${error.message}`);
         for (const form of member.accepts) assert.ok(error.message.includes(form.form) && (form.when === undefined || error.message.includes(form.when)), `${id}: ${error.message}`);
         return true;
@@ -23,7 +23,7 @@ test("an input for which the corpus lists the forms it takes refuses, when the p
     for (const form of member.accepts) {
       const value = samples[form.form];
       assert.notEqual(value, undefined, `${id}: a sample for ${form.form}`);
-      const plan = await operationHandlers.operation_plan(api, { goal, answers: { [ref]: { from: "person", said: `give it to ${value}`, value } } });
+      const plan = await operationHandlers.operation_plan(api, { goal, answers: { [ref]: { value } } });
       assert.equal(plan.inputs.find((input) => input.ref === ref).state, "stated", `${id} ${form.form}`);
     }
   }

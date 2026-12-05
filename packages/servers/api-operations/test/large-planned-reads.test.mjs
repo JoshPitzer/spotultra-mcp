@@ -12,8 +12,8 @@ import { settledRun } from "./support/runs.mjs";
 const formerLimit = 100_000;
 
 async function inSales(api, operation, member, field) {
-  const goal = { operations: [operation], need: { said: "List the contents of the Sales workspace" } };
-  const answers = { [member]: { from: "person", said: "Sales workspace", match: { [field]: "Sales" } } };
+  const goal = { operations: [operation] };
+  const answers = { [member]: { match: { [field]: "Sales" } } };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   return settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
@@ -110,8 +110,8 @@ for (const scenario of ["unique", "duplicate on the last page", "last page refus
       bytes += Buffer.byteLength(JSON.stringify(page));
       return json(page);
     }, { runs_root: runsRoot });
-    const goal = { operations: ["fabric/343"], need: { said: "List the contents of the Sales workspace" } };
-    const answers = { "g1/path_parameters:workspaceId": { from: "person", said: "Sales workspace", match: { displayName: "Sales" } } };
+    const goal = { operations: ["fabric/343"] };
+    const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "Sales" } } };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true);
     const result = await operationHandlers.operation_run(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);

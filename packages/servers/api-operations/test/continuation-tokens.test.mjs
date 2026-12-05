@@ -31,9 +31,8 @@ test("direct and planned Fabric catalog searches send only the service token aft
   assert.equal(direct.items.total, 3);
 
   requests.length = 0;
-  const said = "Search for Sales reports, one per page";
-  const goal = { operations: [id], need: { said } };
-  const answers = Object.fromEntries(Object.entries(input).map(([key, value]) => ["g1/" + key, { from: "person", said, value }]));
+  const goal = { operations: [id] };
+  const answers = Object.fromEntries(Object.entries(input).map(([key, value]) => ["g1/" + key, { value }]));
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   const planned = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);

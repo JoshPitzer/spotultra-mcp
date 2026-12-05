@@ -24,8 +24,8 @@ function setup(handlers) {
   return { invoker, plan, start, call };
 }
 
-function goal(operations, need) {
-  return { operations, need: { said: need } };
+function goal(operations) {
+  return { operations };
 }
 
 const parameters = [
@@ -35,15 +35,14 @@ const parameters = [
   { name: "DatabaseName", currentValue: "SalesDB" },
 ];
 
-const said = "change every parameter that's set to dev-sql01 to prod-sql01";
 const change = {
-  "g1/body:updateDetails[].name": { from: "person", said, set: { where: { currentValue: "dev-sql01" } } },
-  "g1/body:updateDetails[].newValue": { from: "person", said, value: "prod-sql01" },
+  "g1/body:updateDetails[].name": { set: { where: { currentValue: "dev-sql01" } } },
+  "g1/body:updateDetails[].newValue": { value: "prod-sql01" },
 };
 
 test("a value stated once for every element of a filled list is placed in each element of the request", async () => {
   const { invoker, start, call } = setup({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
-  const result = await start(goal(["power-bi/81"], said), change);
+  const result = await start(goal(["power-bi/81"]), change);
   assert.equal(result.status, "needs_confirmation");
   const expected = { "body:updateDetails": [{ name: "ServerName", newValue: "prod-sql01" }, { name: "ReportServer", newValue: "prod-sql01" }] };
   assert.deepEqual(result.confirmation.writes[0].shown[0].body, expected);
@@ -53,7 +52,7 @@ test("a value stated once for every element of a filled list is placed in each e
 
 test("a value for list elements with nothing to give the list its elements is refused at plan time", async () => {
   const { plan } = setup({});
-  const planned = await plan(goal(["power-bi/82"], "label it Draft"), { "g1/body:labels[].text": { from: "person", said: "label it Draft", value: "Draft" } });
+  const planned = await plan(goal(["power-bi/82"]), { "g1/body:labels[].text": { value: "Draft" } });
   assert.equal(planned.runnable, false);
   assert.equal(planned.blocked.length, 1);
   assert.equal(planned.blocked[0].ref, "g1/body:labels[].text");
@@ -79,7 +78,7 @@ const adminItems = [
   { id: "it-2", name: "Pipe", workspaceId: "ws-sales", creatorPrincipal: { displayName: "Josh" } },
   { id: "it-3", name: "Lake 2", workspaceId: "ws-finance", creatorPrincipal: { displayName: "Kelly" } },
 ];
-const created = { "g1/path_parameters:itemId": { from: "person", said: "every item Kelly created", set: { where: { "creatorPrincipal.displayName": "Kelly" } } } };
+const created = { "g1/path_parameters:itemId": { set: { where: { "creatorPrincipal.displayName": "Kelly" } } } };
 
 function adminHandlers(overrides = {}) {
   return {
@@ -92,13 +91,13 @@ function adminHandlers(overrides = {}) {
 
 test("a parent each selected record names is taken from that record, so a set spans every parent", async () => {
   const { invoker, plan, start } = setup(adminHandlers());
-  const planned = await plan(goal(["fabric/92"], "who can access every item Kelly created"), created);
+  const planned = await plan(goal(["fabric/92"]), created);
   assert.equal(planned.runnable, true);
   const parent = planned.inputs.find((input) => input.ref === "g1/path_parameters:workspaceId");
   assert.equal(parent.state, "same_record");
   assert.deepEqual(parent.binding, { kind: "same_record", anchor: "g1/path_parameters:itemId", record_member: "response:itemEntities[].workspaceId" });
   assert.deepEqual(planned.questions, []);
-  const result = await start(goal(["fabric/92"], "who can access every item Kelly created"), created);
+  const result = await start(goal(["fabric/92"]), created);
   assert.equal(result.status, "completed");
   const lists = invoker.sent.filter((entry) => entry.id === "fabric/91");
   assert.equal(lists.length, 1);
@@ -109,10 +108,10 @@ test("a parent each selected record names is taken from that record, so a set sp
 
 test("a parent the person names is still used as the list's filter", async () => {
   const { invoker, plan, start } = setup(adminHandlers());
-  const answers = { ...created, "g1/path_parameters:workspaceId": { from: "person", said: "in workspace Sales", match: { name: "Sales" } } };
-  const planned = await plan(goal(["fabric/92"], "who can access every item Kelly created in Sales"), answers);
+  const answers = { ...created, "g1/path_parameters:workspaceId": { match: { name: "Sales" } } };
+  const planned = await plan(goal(["fabric/92"]), answers);
   assert.equal(planned.inputs.find((input) => input.ref === "g1/path_parameters:workspaceId").state, "stated");
-  const result = await start(goal(["fabric/92"], "who can access every item Kelly created in Sales"), answers);
+  const result = await start(goal(["fabric/92"]), answers);
   assert.equal(result.status, "completed");
   assert.equal(invoker.sent.find((entry) => entry.id === "fabric/91").values["query:workspaceId"], "ws-sales");
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/92").map((entry) => entry.values["path:itemId"]), ["it-1"]);
@@ -120,13 +119,13 @@ test("a parent the person names is still used as the list's filter", async () =>
 
 test("without an answer for the record the parent is still asked", async () => {
   const { plan } = setup(adminHandlers());
-  const planned = await plan(goal(["fabric/92"], "who can access an item"), {});
+  const planned = await plan(goal(["fabric/92"]), {});
   assert.ok(planned.questions.some((question) => question.ref === "g1/path_parameters:workspaceId"));
 });
 
 test("a set from an unfiltered list that was not read to its end stops and never stands for every record", async () => {
   const { invoker, start } = setup(adminHandlers({ "fabric/91": () => completed({ itemEntities: adminItems }, { status: "in_progress", complete: false }) }));
-  const result = await start(goal(["fabric/92"], "who can access every item Kelly created"), created);
+  const result = await start(goal(["fabric/92"]), created);
   assert.equal(result.status, "stopped");
   assert.equal(result.stop.reason, "list_incomplete");
   assert.match(result.stop.detail, /\/v1\/admin\/items/u);

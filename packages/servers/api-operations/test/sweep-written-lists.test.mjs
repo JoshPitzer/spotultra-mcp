@@ -23,7 +23,7 @@ test("every list of a request body whose elements a person writes is offered as 
   const api = await corpusRuntime(t, fakeService(calls), { files_root: files });
   const counts = { operations: 0, lists: 0, planned: 0, confirmed: 0, with_file: 0, refused: {} };
   for (const id of writes) {
-    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
+    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     const offered = bare.written_lists?.lists ?? [];
     if (offered.length === 0) continue;
     counts.operations += 1;
@@ -44,10 +44,9 @@ test("every list of a request body whose elements a person writes is offered as 
         return element;
       });
       if (elements.some((element) => Object.keys(element).length === 0)) continue;
-      const said = `use part-one.txt and part-two.txt with ${JSON.stringify(elements)}`;
       let made;
-      try { made = await answered(api, [id], { set: false, preset: { [list.ref]: { from: "person", said, each: elements } } }); }
-      catch (error) { counts.refused[error.code] = (counts.refused[error.code] ?? 0) + 1; assert.ok(["answer_form_invalid", "answer_not_stated"].includes(error.code), `${id} ${list.ref}: ${error.code} ${error.message}`); continue; }
+      try { made = await answered(api, [id], { set: false, preset: { [list.ref]: { each: elements } } }); }
+      catch (error) { counts.refused[error.code] = (counts.refused[error.code] ?? 0) + 1; assert.equal(error.code, "answer_form_invalid", `${id} ${list.ref}: ${error.code} ${error.message}`); continue; }
       if (made.refusal !== undefined) { counts.refused[made.refusal.code] = (counts.refused[made.refusal.code] ?? 0) + 1; continue; }
       counts.planned += 1;
       const first = list.members.find((member) => Object.hasOwn(elements[0], member.split(".")[0]));
@@ -78,7 +77,7 @@ test("a write planned with nothing for the input that holds its content says so,
   const content = liveOperations.filter((id) => contractOf(id).method !== "GET" && (valueSourceOf(id).content ?? []).length > 0);
   let noted = 0;
   for (const id of content) {
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     for (const entry of valueSourceOf(id).content) {
       const refs = valueSourceOf(id).members.map((member) => `g1/${member.member}`).filter((ref) => ref.startsWith(`g1/${entry.input}`));
       const optional = new Set((plan.optional ?? []).map((input) => input.ref));

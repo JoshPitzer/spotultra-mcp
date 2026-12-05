@@ -5,6 +5,11 @@
     " go with which records from ",
     "?"
   ],
+  "relationship_set": [
+    "",
+    " for ",
+    ""
+  ],
   "relationship_why": "Both selections supply the same request. Specify the pairs to use, or confirm that every record from the first selection goes with every record from the second.",
   "relationship_pairs": "An array of objects with parent and child, each an exact ID or unique display name from its selection. Only the listed pairs will be used.",
   "relationship_all": "Use the value all_combinations only when the person requests every combination.",
@@ -25,7 +30,7 @@
   ],
   "person_ask": [
     "What should ",
-    " be? Use the person's own words."
+    " be?"
   ],
   "credential_ask": [
     "",
@@ -46,7 +51,7 @@
   "gap_external_ask": [
     "This server cannot look up ",
     " (",
-    "). Only the exact value as the person states it can be used."
+    "). Give the exact value, such as an ID."
   ],
   "gap_lookup_off": [
     "This server cannot look up ",
@@ -125,12 +130,8 @@
   ],
   "child_list_says": "A child_list condition is about another list, read once for each record of this one; list gives that list's operation name, the condition's member is its operation ID, and conditions gives how many conditions that list has. State it as {\"<member>\": {\"where\": {...}}} with conditions of that list, as {\"<member>\": {\"none\": true}} for a record that has no record in that list at all, or as {\"<member>\": {\"none\": {...}}} for a record that has no record meeting those conditions. That list's conditions are not shown here: ask operation_plan for them with expand: [{\"list\": \"<key under lists>\", \"child\": \"<member>\"}] beside the same goal and answers, which returns this entry in full (each condition with its operators, values and meanings, count_comparisons, distinct_by, ordering and coverage) and leaves the plan and its plan_sha256 unchanged. Expand whenever the person's words do not name one of that list's conditions plainly. operation_describe of that operation also shows fields under value_sources.lists, each with how it is compared, and an answer that names a condition the list does not have is refused with the names it has. With where, a record is selected when at least one record of that list meets all of them, and a record with no records in that list is not selected. With none it is the reverse, and a record whose list could not be read to its end is never taken as having none. The where form never means the latest record. Use count_where with explicit where and numeric count, optional scalar distinct_by, or latest_where with a nonempty where only where the entry shows latest: true. An entry with incomplete is a list that may not hold every record: with complete_below, it is decided only when fewer records than that are read, and a date bound does not change that; with retained_from, only within the window that field keeps, so only there does a where bounding that field from below inside the window help. There none, count_where and a where that finds no match may come back undetermined. A where that finds a match is decided, and so is latest_where when that list's ordering shows includes_newest. Incomplete reads and unknown distinct values may leave the result undetermined; write confirmation requires resolved targets.",
   "whole_body_label": "the request",
-  "clarify_says": "The person's words do not settle which of the allowed values is meant. Do not choose one and do not answer this yourself: ask the person, in their language, the question under ask_the_person (or your own plain wording of it), then answer this ref with the value and the person's reply in said. A value is taken only when the person's own words state it or one of its names. The values under likely are only the ones the person's words come close to: offer them to the person as a suggestion, never as a decision already made.",
+  "clarify_says": "The value given does not settle which of the allowed values is meant. Ask the person, in their language, the question under ask_the_person (or your own plain wording of it), then answer this ref with the value they choose. The values under likely are the ones closest to the value given: offer them to the person as a suggestion.",
   "clarify_reasons": {
-    "not_stated": [
-      "The value given, ",
-      ", does not stand in the person's words."
-    ],
     "fits_several": [
       "The word given, ",
       ", fits several of the allowed values."
@@ -163,12 +164,12 @@
   ],
   "absent_says": "Every condition also takes {\"<member>\": {\"absent\": true}}: the record has no value for the field (it is missing, null or an empty text). On a field inside a list of the record it means no element has a value, which includes a record whose list is empty or missing. It stands alone: never beside a value, a bound or inside any_of or none_of. Use it for 'has no', 'without', 'not assigned', 'never'. A list read for each record takes none instead, described with it. Every field with absent also supports present:true, its logical inverse, standing alone.",
   "match_also_says": "match may also name these members of the record, to name one record by a date, a number or an allowed value: a date as YYYY-MM-DD (any time on that day in UTC) or a date-time, a number as a JSON number, an allowed value as the person's word for it. More than one record that fits stops the run with the candidates, as for a name; nothing is picked.",
-  "written_lists_says": "A list of the request body whose elements the person writes is answered as a whole on its own ref: {\"from\":\"person\",\"said\":\"...\",\"each\":[{...},{...}]}, one object for each element, holding the members listed. A member under files takes {\"file\":\"<path>\"} in place of a text, naming a file in the folder for files to send. Answering the members one by one is still taken, each as a list with one value for each element.",
+  "written_lists_says": "A list of the request body whose elements the person writes is answered as a whole on its own ref: {\"each\":[{...},{...}]}, one object for each element, holding the members listed. A member under files takes {\"file\":\"<path>\"} in place of a text, naming a file in the folder for files to send. Answering the members one by one is still taken, each as a list with one value for each element.",
   "without_content_says": [
     "Nothing is given for ",
     ", which holds the content of what this request writes. As planned, the request is sent without it: say so to the person before they agree, and answer it when their words name the content or a file."
   ],
-  "read_conditions_says": "This read returns one list, and it can return only the records that meet conditions: answer this ref with {\"from\":\"person\",\"said\":\"...\",\"set\":{\"where\":{...}}}, naming conditions of the list under conditions_in, stated as for a set. Use it for 'which of these have ...'. It is optional: without it the read returns every record. The run reads the whole list, keeps the records that meet the conditions, and says in words how each condition was read.",
+  "read_conditions_says": "This read returns one list, and it can return only the records that meet conditions: answer this ref with {\"set\":{\"where\":{...}}}, naming conditions of the list under conditions_in, stated as for a set. Use it for 'which of these have ...'. It is optional: without it the read returns every record. The run reads the whole list, keeps the records that meet the conditions, and says in words how each condition was read.",
   "several_values_says": "A condition that lists any_of and none_of under operators also takes several values. {\"<member>\": {\"any_of\": [\"A\", \"B\"]}} selects a record whose value equals one of them; a record without the field is not selected. {\"<member>\": {\"none_of\": [\"A\"]}} selects a record whose value equals none of them, and a record without the field is selected too. On a field inside a list of the record, any_of means some element has one of the values, and none_of means no element has any of them. each is stated as a single value is, and one condition takes one of the two, not both. For alternatives between fields use record-level $or with at least two nonempty where objects; ordinary sibling fields still apply with AND.",
   "fragment_says": "A condition that lists starts_with, ends_with or contains under operators is text, and also takes a fragment: {\"<member>\": {\"contains\": \"Test\"}} selects a record whose text contains it, {\"starts_with\": ...} one whose text starts with it and {\"ends_with\": ...} one whose text ends with it. One key only. Case and outer spaces are ignored, as for a whole value; there are no wildcards. A record without the field is not selected. A fragment is also taken as an entry of any_of or none_of. A plain value is still compared with the whole text: part of a name selects nothing.",
   "list_separator": ", ",
@@ -207,8 +208,8 @@
     " (",
     ")"
   ],
-  "file_set_says": "Several files, one request for each: answer with {\"from\":\"person\",\"said\":\"...\",\"set\":{\"folder\":\"<folder>\"}} for every file in a folder of the folder for files to send and the folders under it, or {\"set\":{\"files\":[\"<path>\", ...]}} for the files named. The person must have named the folder or each file. Another input of the same operation takes a value of each file with {\"from\":\"person\",\"said\":\"...\",\"from_record\":{\"set\":\"<this input's ref>\",\"member\":\"path\"}}: path is the file's path inside the folder for files to send, name its file name, folder the path of the folder it is in, bytes its size. The confirmation review pages list every file by path, size and SHA-256.",
-  "file_says": "A text too long to pass in an answer, or the bytes of a file, can be taken from a file the person names: answer with {\"from\":\"person\",\"said\":\"...\",\"file\":\"<path>\"} in place of value. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (give its path inside that folder); the server reads it, writes it as the corpus says for the input, and shows it in the confirmation by path, size and SHA-256, never by its content.",
+  "file_set_says": "Several files, one request for each: answer with {\"set\":{\"folder\":\"<folder>\"}} for every file in a folder of the folder for files to send and the folders under it, or {\"set\":{\"files\":[\"<path>\", ...]}} for the files named. Another input of the same operation takes a value of each file with {\"from_record\":{\"set\":\"<this input's ref>\",\"member\":\"path\"}}: path is the file's path inside the folder for files to send, name its file name, folder the path of the folder it is in, bytes its size. The confirmation review pages list every file by path, size and SHA-256.",
+  "file_says": "A text too long to pass in an answer, or the bytes of a file, can be taken from a file the person names: answer with {\"file\":\"<path>\"} in place of value. The file must be in the folder for files to send, which spotultra_status shows as files_to_send (give its path inside that folder); the server reads it, writes it as the corpus says for the input, and shows it in the confirmation by path, size and SHA-256, never by its content.",
   "required_group_ask": [
     "The request needs ",
     " and nothing was given for it. Answer at least one of the inputs listed under one_of, from the person's words; each is described under optional. This question has no answer of its own."

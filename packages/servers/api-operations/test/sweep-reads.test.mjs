@@ -11,9 +11,8 @@ const isWrite = (api, id) => api.catalog.entry(id).effect === "write";
 
 async function started(api, consumer, where) {
   const ref = `g1/${consumer.member}`;
-  const said = `every one whose ${JSON.stringify(where)}`;
   let made;
-  try { made = await answered(api, [consumer.operation], { preset: { [ref]: { from: "person", said, set: where === undefined ? "all" : { where } } } }); }
+  try { made = await answered(api, [consumer.operation], { preset: { [ref]: { set: where === undefined ? "all" : { where } } } }); }
   catch (error) { return { made: { refusal: error, plan: { runnable: false } } }; }
   if (made.refusal !== undefined || !made.plan.runnable) return { made };
   return { made, run: await settledRun(api, { plan_sha256: made.plan.plan_sha256, goal: made.goal, answers: made.answers }, signal), ref };

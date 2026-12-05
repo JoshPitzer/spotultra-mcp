@@ -78,7 +78,7 @@ test("every range a tool advertises is the range its handler enforces: the edges
   const form = await operationHandlers.operation_form(api, { id });
   const base = { id, operation_sha256: form.operation_sha256, input: {} };
   const saved = await operationHandlers.operation_call(api, base, signal);
-  const goal = { operations: [id], need: { said: "list them" } };
+  const goal = { operations: [id] };
   const requests = {
     operation_search: (extra) => operationHandlers.operation_search(api, { query: "workspace", ...extra }, signal),
     operation_call: (extra) => operationHandlers.operation_call(api, { ...base, ...extra }, signal),
@@ -119,11 +119,6 @@ test("every range a tool advertises is the range its handler enforces: the edges
     assert.equal(operations.minItems, 1);
     assert.equal(operations.maxItems, undefined);
   }
-  const said = schemaOf("operation_plan").properties.goal.properties.need.properties.said;
-  const words = (length) => ({ goal: { need: { said: "".padEnd(length, "x") } } });
-  const tooLong = await reply(() => requests.operation_plan(words(said.maxLength + 1)));
-  assert.ok(tooLong !== undefined);
-  assert.equal(await reply(() => requests.operation_plan(words(said.maxLength))), undefined);
   assert.deepEqual(probed, [
     "operation_search.offset", "operation_search.limit",
     "operation_call.max_items", "operation_call.select", "operation_call.max_bytes",

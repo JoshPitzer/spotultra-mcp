@@ -7,7 +7,6 @@ import { planningCorpus, fakeInvoker, completed, context, connectionHandlers } f
 import { settledRunner } from "./support/runs.mjs";
 
 const address = (field) => "response:value[]." + field;
-const said = '_claude_multi _claude_multi_demo dev_ _sandbox File Test Owner Viewer Lee Sam Failed Completed first second SQL sql Report Other wanted true false';
 const numberMeta = { quantity: "duration", unit: "seconds", semantics: "elapsed", precision: "decimal" };
 const dateMeta = { quantity: "time", unit: "UTC", semantics: "instant", precision: "milliseconds" };
 const condition = (member, compare = "value", extra = {}) => ({ member: address(member), compare, applied: "after-reading", ...extra });
@@ -22,9 +21,9 @@ function corpusFor(extra = [], edit = () => {}) {
 }
 
 async function planned(where, corpus = corpusFor(), write = true) {
-  const goal = { operations: [write ? "fabric/71" : "fabric/70"], need: { said } };
+  const goal = { operations: [write ? "fabric/71" : "fabric/70"] };
   const ref = write ? "g1/path_parameters:connectionId" : "g1/list";
-  const answers = { [ref]: { from: "person", said, set: { where } } };
+  const answers = { [ref]: { set: { where } } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   return { goal, answers, plan, ref };
 }
@@ -325,14 +324,14 @@ test("07 partial newest-first history proves a unique first timestamp when the p
 });
 
 
-test("01 group answers use the correcting person's words and 08 aliases cannot repeat a fallback field", async () => {
+test("01 group answers given on the condition's own ref replace the set's and 08 aliases cannot repeat a fallback field", async () => {
   const corpus = corpusFor([condition("first", "number", { comparison: numberMeta }), condition("second", "number", { comparison: numberMeta })]);
   await assert.rejects(planned({ $coalesce: { fields: ["first", address("first")], test: { above: 0 } } }, corpus));
-  const goal = { operations: ["fabric/71"], need: { said: "old words" } };
+  const goal = { operations: ["fabric/71"] };
   const ref = "g1/path_parameters:connectionId";
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers: {
-    [ref]: { from: "person", said: "old words", set: { where: { displayName: { starts_with: "old" } } } },
-    [ref + "/where:displayName"]: { from: "person", said: "new Test", value: { all_of: [{ starts_with: "new" }, { ends_with: "Test" }] } },
+    [ref]: { set: { where: { displayName: { starts_with: "old" } } } },
+    [ref + "/where:displayName"]: { value: { all_of: [{ starts_with: "new" }, { ends_with: "Test" }] } },
   } }));
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
 });

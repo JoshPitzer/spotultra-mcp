@@ -62,9 +62,8 @@ test("the item types: every named value is reached by each of its names, a word 
 async function plan(operation, list, short, word) {
   let refusal;
   for (const consumer of consumersOf(operation, list.records)) {
-    const said = `every ${word}`;
     try {
-      const made = await operationHandlers.operation_plan(api, { goal: { operations: [consumer.operation], need: { said } }, answers: { [`g1/${consumer.member}`]: { from: "person", said, set: { where: { [short]: word } } } } });
+      const made = await operationHandlers.operation_plan(api, { goal: { operations: [consumer.operation] }, answers: { [`g1/${consumer.member}`]: { set: { where: { [short]: word } } } } });
       return { made, ref: `g1/${consumer.member}` };
     } catch (error) {
       refusal = error;
@@ -136,7 +135,7 @@ test("a record named with match or narrow_by on a member with allowed values is 
       assert.equal(narrow.size, 1);
       if (asked.has(`${id} ${member.member}`) || asked.size >= 40) continue;
       asked.add(`${id} ${member.member}`);
-      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
+      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
       const question = plan.questions.find((candidate) => candidate.ref === `g1/${member.member}`);
       if (question === undefined) continue;
       assert.deepEqual(question.answer_forms.narrow_by.find((entry) => entry.member === short)?.meanings, meanings, `${id} ${member.member}`);

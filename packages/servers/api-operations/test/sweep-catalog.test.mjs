@@ -12,7 +12,7 @@ const settings = JSON.parse(readFileSync(new URL("./support/settings.json", impo
 const refs = JSON.parse(readFileSync(new URL("../config/planning/refs.json", import.meta.url), "utf8"));
 const where = JSON.parse(readFileSync(new URL("../config/planning/where.json", import.meta.url), "utf8"));
 const api = await sharedRuntime();
-const requestFor = (id) => ({ goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
+const requestFor = (id) => ({ goal: { operations: [id] }, answers: {} });
 
 const firstPlans = [];
 for (const id of liveOperations) firstPlans.push({ id, request: requestFor(id), view: await operationHandlers.operation_plan(api, requestFor(id)) });

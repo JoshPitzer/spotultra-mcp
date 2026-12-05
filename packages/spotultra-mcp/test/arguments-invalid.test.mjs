@@ -250,7 +250,7 @@ test("identical violations for many undeclared members are merged into one with 
 
 test("operation_plan names a set's declared member inside its oneOf forms and masks the answer key the caller chose", async (t) => {
   const { send, calls } = await publicGateway(t, undefined, "operation_plan");
-  const reply = await send({ goal: { operations: ["fabric/679"], need: { said: "update" } }, answers: { [hidden]: { set: { folder: 5 } } } });
+  const reply = await send({ goal: { operations: ["fabric/679"] }, answers: { [hidden]: { set: { folder: 5 } } } });
   const all = flat(rejected(reply, "operation_plan"));
   const folder = all.find((entry) => entry.path === "/answers/*/set/folder");
   assert.ok(folder, JSON.stringify(all.map((entry) => [entry.path, entry.rule])));

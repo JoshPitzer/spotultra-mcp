@@ -16,7 +16,7 @@ The conditions a list can be selected by are not repeated in every question. The
 
 A read goal that returns one list can return only the records that meet conditions. The plan offers it under `read_conditions`, with the ref to answer (`g1/list`) and the list whose conditions apply (`conditions_in`).
 
-- Answer that ref as a set: `{"from":"person","said":"which capacities are paused","set":{"where":{"state":"Paused"}}}`.
+- Answer that ref as a set: `{"set":{"where":{"state":"Paused"}}}`.
 - The run reads the whole list, keeps the records that meet the conditions, and reports `conditions_read_as` (one sentence for each condition), `total` (the records kept) and `records_read` (the records read).
 - When no record meets them the run ends `completed`: `result.total` is 0, `records_read` says how many records were read, and `notes` holds the sentence with the values the list does hold for that field. Nothing is wrong with the list: tell the user none was found, and offer the values that are there when they look like what the user meant. The same holds when the read is repeated over a set and no parent has a matching record, or when the set of parents itself is empty. A condition on a member the list returns for no record is different: that stops with `member_not_returned`.
 - This is how a question about a list is asked when no later operation takes one of its records.

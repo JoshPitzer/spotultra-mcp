@@ -4,20 +4,20 @@ Make a single call when you already hold every input the operation needs. Plan i
 
 ## Before planning
 
-Establish what the user needs, in their own words. The plan carries it. Do not fill gaps with assumptions. A name, a value or a choice the user did not state is a question for the user, not a default.
+Establish what the user needs. Work out the values from what they said; ask the user only for what you cannot work out.
 
 ## Planning
 
 1. Find the operation that achieves the outcome. When each record needs more than one operation, name them in the order they run for that record, and agree that sequence with the user when it changes what happens to their data. An operation that runs once before the others and returns what they need (create a folder, then move every report into it) is named first; see `servers/rest-api/plans/stages`.
 2. Plan the goal. When the user's words already state a name, a value or the conditions of a set, answer it on this first `operation_plan`: refs are `g<N>/<member address>` (the goal's own list is `g<N>/list`), and a wrong ref or member is refused with the valid ones (`details.valid_refs` for a ref), and nothing is read. Every input comes back showing where its value comes from. What is still missing comes back as questions, each saying why it is needed and what form the answer takes. `optional` lists inputs the operation accepts but does not require, which nothing asks about: answer one's ref when the user's words cover it. `proposed` lists inputs the plan filled itself from an earlier goal operation: check each against the user's words; an answer on its ref replaces the proposal (one with `content`: `servers/rest-api/plans/copy-content`).
-3. Answer from what the user said, putting their own words in `said`. `said` is the user's words as they said them, never your paraphrase and never a value you chose; marking a value as the user's when they did not state it is a false statement, not a default. Name a record the way the user named it, as member-value pairs on the members the question offers. Do not pass loose words. and any value marked as your own is refused, except options that only shape the response.
+3. Answer each question with its value. Name a record as member-value pairs on the members the question offers.
 4. Plan again with the answers until no question remains. Before running, tell the user what `conditions_read_as` says: how each stated condition will be read, including the records a fragment, `none_of` or a missing value selects. An input marked blocked cannot be supplied through this server; tell the user why.
 
 A value is checked when the plan is made against what its input can take (a GUID, a format, a length, an allowed value). One that cannot be sent is refused there with `answer_form_invalid`, naming what is wrong, before anything is read. A name given where an ID is needed is refused this way: name the record with `match` instead, or follow what the refusal says.
 
 ## Answer forms
 
-Each answer, keyed by ref, has `from` (`person` with `said`, `run`, or `client` only for options that shape the response) and exactly one form its question's `answer_forms` lists.
+Each answer, keyed by ref, has exactly one form its question's `answer_forms` lists.
 
 | Form | Use it for | Shape |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Detail for every form, and for `optional` and `proposed`, is in `servers/rest-ap
 
 ## Texts the plan carries
 
-Before you answer, read the texts the plan carries under `lists`, `condition_forms` and a question's `clarify`; state a condition only in a form its entry lists. You work with the user, so when their words do not say which allowed value is meant, the plan does not guess and you must not choose: ask the user.
+Before you answer, read the texts the plan carries under `lists`, `condition_forms` and a question's `clarify`; state a condition only in a form its entry lists. When a value fits none or several of the allowed values, the plan asks: put that question to the user.
 
 - `none_of` also selects a record without the field: tell the person when that matters.
 - `contains` "Test" also selects "Contest" and "Latest": say so to the person when it matters.

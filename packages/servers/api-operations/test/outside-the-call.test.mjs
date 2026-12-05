@@ -10,10 +10,10 @@ const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
 const reports = [{ id: "m-0", name: "Report 0" }, { id: "m-1", name: "Report 1" }, { id: "m-2", name: "Report 2" }];
-const deleteGoal = { operations: ["power-bi/12"], need: { said: "delete every report in workspace ABC" } };
+const deleteGoal = { operations: ["power-bi/12"] };
 const deleteAll = {
-  "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } },
-  "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+  "g1/path_parameters:groupId": { match: { name: "ABC" } },
+  "g1/path_parameters:reportId": { set: "all" },
 };
 
 function gate() {
@@ -76,7 +76,7 @@ test("status while the run works replies running with its progress and changes n
 
 test("a stop at a question is carried on by answers, which reply running, and the run goes on to its confirmation", async () => {
   const { runner, start, call } = setup();
-  const unknown = { ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } };
+  const unknown = { ...deleteAll, "g1/path_parameters:groupId": { match: { name: "ABD" } } };
   const started = await start(unknown);
   assert.equal(started.status, running);
   await runner.idle();
@@ -157,8 +157,8 @@ test("a new run starts even when all 32 earlier runs are busy, and memory-only r
 
 test("a run whose plan does not repeat the goal for each record works inside the call, never replies running, and status gives its view", async () => {
   const { corpus, call } = setup({ now: () => 0 });
-  const one = { operations: ["power-bi/12"], need: { said: "delete the report Report 1 in workspace ABC" } };
-  const answers = { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { from: "person", said: "the report Report 1", match: { name: "Report 1" } } };
+  const one = { operations: ["power-bi/12"] };
+  const answers = { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { match: { name: "Report 1" } } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: one, answers }));
   assert.equal(plan.set, undefined);
   const waiting = await call({ plan_sha256: plan.plan_sha256, goal: one, answers });
@@ -181,7 +181,7 @@ test("cancel on a run waiting for the person ends it stopped with the reason can
   await assert.rejects(call({ run_id: started.run_id, confirm: waiting.confirmation.digest }), { code: "confirmation_mismatch" });
   assert.deepEqual(await call({ run_id: started.run_id, cancel: true }), cancelled);
   assert.deepEqual(deleted(invoker), []);
-  const asked = await start({ ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } });
+  const asked = await start({ ...deleteAll, "g1/path_parameters:groupId": { match: { name: "ABD" } } });
   await runner.idle();
   assert.equal((await call({ run_id: asked.run_id, status: true })).status, "needs_answer");
   const ended = await call({ run_id: asked.run_id, cancel: true });
@@ -213,8 +213,8 @@ test("the plan of a run that repeats its goal for each record says the run is ca
   const repeated = planView(await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll })));
   assert.equal(repeated.set.repeats_goal, true);
   assert.equal(repeated.set.outside_the_call, planningTexts.set_outside_the_call);
-  const one = { operations: ["power-bi/12"], need: { said: "delete the report Report 1 in workspace ABC" } };
-  const single = planView(await buildPlan(corpus, parsePlanRequest({ goal: one, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { from: "person", said: "the report Report 1", match: { name: "Report 1" } } } })));
+  const one = { operations: ["power-bi/12"] };
+  const single = planView(await buildPlan(corpus, parsePlanRequest({ goal: one, answers: { "g1/path_parameters:groupId": deleteAll["g1/path_parameters:groupId"], "g1/path_parameters:reportId": { match: { name: "Report 1" } } } })));
   assert.equal(single.set, undefined);
 });
 
@@ -223,8 +223,8 @@ async function stageRun(handlers) {
   const invoker = fakeInvoker(listHandlers({ "fabric/46": () => completed({ value: [{ id: 0, displayName: "Dev stage" }, { id: 1, displayName: "Test stage" }] }), ...handlers }));
   const sleeps = [];
   const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); await new Promise((resolve) => setImmediate(resolve)); } });
-  const goal = { operations: ["fabric/45"], need: { said: "show every stage" } };
-  const answers = { "g1/path_parameters:stageId": { from: "person", said: "every stage", set: "all" } };
+  const goal = { operations: ["fabric/45"] };
+  const answers = { "g1/path_parameters:stageId": { set: "all" } };
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   assert.equal(planView(plan).set.repeats_goal, true);
   const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
@@ -389,4 +389,16 @@ test("a sign-in that cannot be used for a confirmed write pauses the run, keeps 
   assert.equal(done.status, "completed", JSON.stringify(done.stop));
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/12" && entry.values["path:reportId"] !== "m-1").map((entry) => entry.values["path:reportId"]), ["m-0", "m-2"]);
   assert.equal(invoker.sent.filter((entry) => entry.id === "power-bi/12" && entry.values["path:reportId"] === "m-1").length, 2);
+});
+
+test("a read repeated over a set reads back the conditions on its own list in its first reply, before the list is read", async () => {
+  const corpus = planningCorpus();
+  const runner = createRunner({ corpus, invoker: fakeInvoker(listHandlers()), store: createRunStore(), sleep: async () => {} });
+  const goal = { operations: ["fabric/2"] };
+  const answers = { "g1/path_parameters:workspaceId": { set: "all" }, "g1/list": { set: { where: { displayName: { contains: "Sales" } } } } };
+  const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+  const first = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+  assert.equal(first.status, "running");
+  assert.deepEqual(first.conditions_read_as, ["displayName contains \"Sales\", ignoring case and outer spaces. A record without it is not selected."]);
+  await runner.close();
 });

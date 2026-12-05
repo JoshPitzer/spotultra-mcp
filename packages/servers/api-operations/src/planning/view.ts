@@ -56,8 +56,6 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     inputs: plan.inputs.filter((input) => input.binding?.kind !== bindings.same_record && !optional.has(input.ref)).map((input) => ({
       ref: input.ref, kind: input.kind, required: input.required, state: input.state,
       ...(input.binding === undefined ? {} : { binding: input.binding as unknown as JsonValue }),
-      ...(input.from === undefined ? {} : { from: input.from }),
-      ...(input.said === undefined ? {} : { said: input.said }),
     })),
     ...copied(plan),
     questions: plan.questions as unknown as JsonValue,

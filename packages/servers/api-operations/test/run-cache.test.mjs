@@ -45,9 +45,9 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
     assert.equal(plan.runnable, true);
     return { goal, answers, plan_sha256: plan.plan_sha256 };
   };
-  const deletion = await draft({ operations: ["power-bi/200"], need: { said: "Delete every report in workspace ABC" } }, {
-    "g1/path_parameters:groupId": { from: "person", said: "workspace ABC", match: { name: "ABC" } },
-    "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+  const deletion = await draft({ operations: ["power-bi/200"] }, {
+    "g1/path_parameters:groupId": { match: { name: "ABC" } },
+    "g1/path_parameters:reportId": { set: "all" },
   });
   const start = { ...deletion, start_token: "pending-review" };
   const { run_id } = await call("operation_run", start);
@@ -55,7 +55,7 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
   const status = () => call("operation_run", { run_id, status: true });
   const original = await status();
   assert.equal(original.status, "needs_confirmation");
-  const inventory = await draft({ operations: ["fabric/106"], need: { said: "List my workspaces" } }, {});
+  const inventory = await draft({ operations: ["fabric/106"] }, {});
   for (let i = 0; i < 32; i++) {
     const completed = await call("operation_run", { ...inventory, start_token: "list-" + i });
     assert.equal(completed.status, "completed");

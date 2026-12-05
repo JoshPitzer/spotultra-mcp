@@ -1,6 +1,6 @@
 import { catalogConfig, sourcesConfig, type AbsenceRule, type AppliedMode, type BranchOwnership, type ChoiceApplies, type ChoiceRule, type ManyFill, type ValueKind } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
-import type { Answer, Binding, InputState, Provenance, Question, ReaderKind, StepEffect, StepRole } from "./types.js";
+import type { Answer, Binding, InputState, Question, ReaderKind, StepEffect, StepRole } from "./types.js";
 
 type Named<T extends string> = { readonly [K in T]: K };
 
@@ -16,7 +16,6 @@ export const answerableStates: ReadonlySet<string> = new Set(codes.answerable_st
 export const bindings = codes.bindings as Named<Binding["kind"]>;
 export const roles = codes.roles as Named<StepRole>;
 export const questionKinds = codes.questions as Named<Exclude<Question["kind"], ValueKind>>;
-export const provenances = answers.provenances as Named<Provenance>;
 export const wholeSet = answers.whole_set as Extract<Answer["set"], string>;
 export const readerKinds = named<ReaderKind>(readers.order);
 export const effects = catalogConfig.effects as Named<StepEffect>;

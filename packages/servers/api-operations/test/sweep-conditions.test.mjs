@@ -10,13 +10,13 @@ const api = await sharedRuntime();
 
 const usable = new Map();
 
-async function planned(operation, records, where, said) {
+async function planned(operation, records, where) {
   const key = `${operation} ${records}`;
   const candidates = usable.has(key) ? [usable.get(key)] : consumersOf(operation, records);
   let refusal;
   for (const consumer of candidates) {
-    const goal = { operations: [consumer.operation], need: { said } };
-    const answers = { [`g1/${consumer.member}`]: { from: "person", said, set: { where } } };
+    const goal = { operations: [consumer.operation] };
+    const answers = { [`g1/${consumer.member}`]: { set: { where } } };
     try {
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       usable.set(key, consumer);
@@ -34,9 +34,8 @@ async function opposite(operation, list, condition, generated, label) {
   const ordered = condition.compare === "date" || condition.compare === "number";
   if (!ordered && generated.no === null) return;
   const where = ordered ? { absent: true } : { none_of: [generated.where] };
-  const said = ordered ? "every record that has none" : `every record except ${generated.said}`;
   let made;
-  try { made = await planned(operation, list.records, { [generated.short]: where }, said); }
+  try { made = await planned(operation, list.records, { [generated.short]: where }); }
   catch (error) {
     if (!ordered && error.code === "answer_form_invalid" && /looked up separately for each record/u.test(error.message)) return;
     assert.fail(`${label}: planning the opposite refused: ${error.code} ${error.message}`);
@@ -69,7 +68,7 @@ test("every condition of every list a set can be selected from is planned and ma
       const label = `${operation} ${generated.short} (${condition.compare})`;
       let built;
       let made;
-      try { made = await planned(operation, list.records, { [generated.short]: generated.where }, `every record with ${generated.said}`); }
+      try { made = await planned(operation, list.records, { [generated.short]: generated.where }); }
       catch (error) { assert.fail(`${label}: planning refused: ${error.code} ${error.message}`); }
       built = made.condition;
       assert.equal(built.member, condition.member, label);
@@ -103,7 +102,7 @@ test("every child-list condition is planned with a condition of its child list, 
       const generated = conditionCase(inner, child.records);
       const label = `${operation} -> ${condition.child.operation} ${generated.short}`;
       let built;
-      try { built = (await planned(operation, list.records, { [condition.child.operation]: { where: { [generated.short]: generated.where } } }, `every record with ${generated.said}`)).condition; }
+      try { built = (await planned(operation, list.records, { [condition.child.operation]: { where: { [generated.short]: generated.where } } })).condition; }
       catch (error) { assert.fail(`${label}: planning refused: ${error.code} ${error.message}`); }
       assert.equal(built.child.operation, condition.child.operation, label);
       check(built.child.where[0], child.records, generated, label);
@@ -126,7 +125,7 @@ test("every list takes 'has no value' for one condition of every kind it offers:
       if (generated === undefined || taken.has(kind)) continue;
       const label = `${operation} ${generated.short} (${kind})`;
       let made;
-      try { made = await planned(operation, list.records, { [generated.short]: { absent: true } }, "every record that has none"); }
+      try { made = await planned(operation, list.records, { [generated.short]: { absent: true } }); }
       catch (error) { assert.fail(`${label}: planning refused: ${error.code} ${error.message}`); }
       taken.add(kind);
       assert.deepEqual([made.condition.member, made.condition.applied], [condition.member, "after-reading"], label);
@@ -161,7 +160,7 @@ test("absent is refused beside another key and inside a list of values, with the
     ]) {
       if (condition === undefined) continue;
       const short = shortMember(list.records, condition.member);
-      await assert.rejects(planned(operation, list.records, { [short]: where }, "every record that has none"), (error) => error.code === "answer_form_invalid" && expected.test(error.message), `${operation} ${short} ${JSON.stringify(where)}`);
+      await assert.rejects(planned(operation, list.records, { [short]: where }), (error) => error.code === "answer_form_invalid" && expected.test(error.message), `${operation} ${short} ${JSON.stringify(where)}`);
       checked += 1;
     }
   }
@@ -176,17 +175,17 @@ test("every child list takes 'no record' and 'no record that meets this', planne
       const child = (valueSourceOf(condition.child.operation).lists ?? []).find((entry) => entry.records === condition.child.records);
       const label = `${operation} -> ${condition.child.operation}`;
       let none;
-      try { none = (await planned(operation, list.records, { [condition.child.operation]: { none: true } }, "every record that has none")).condition; }
+      try { none = (await planned(operation, list.records, { [condition.child.operation]: { none: true } })).condition; }
       catch (error) { assert.fail(`${label}: planning 'no record' refused: ${error.code} ${error.message}`); }
       assert.deepEqual([none.child.operation, none.child.none, none.child.where], [condition.child.operation, true, []], label);
       const inner = child?.conditions.find((entry) => entry.compare !== "identity" && entry.compare !== "child_list");
       if (inner !== undefined) {
         const generated = conditionCase(inner, child.records);
-        const some = (await planned(operation, list.records, { [condition.child.operation]: { none: { [generated.short]: generated.where } } }, `every record with none that has ${generated.said}`)).condition;
+        const some = (await planned(operation, list.records, { [condition.child.operation]: { none: { [generated.short]: generated.where } } })).condition;
         assert.equal(some.child.none, true, label);
         check(some.child.where[0], child.records, generated, label);
       }
-      await assert.rejects(planned(operation, list.records, { [condition.child.operation]: { none: false } }, "every record"), (error) => error.code === "answer_form_invalid" && /only where or only none/u.test(error.message), label);
+      await assert.rejects(planned(operation, list.records, { [condition.child.operation]: { none: false } }), (error) => error.code === "answer_form_invalid" && /only where or only none/u.test(error.message), label);
       exercised += 1;
     }
   }
@@ -195,8 +194,8 @@ test("every child list takes 'no record' and 'no record that meets this', planne
 
 const drop = (text) => text.slice(0, 2) + text.slice(3);
 
-test("every allowed-value condition of every list: the code itself is taken, a paraphrase is never taken and the plan asks with the question for the person, and a near word puts the value among the likely ones without choosing it", async () => {
-  const counts = { code: 0, paraphrase: 0, near: 0, mapped: 0 };
+test("every allowed-value condition of every list: the code itself is taken, and a near word is never taken: the plan asks with the question for the person and puts the value among the likely ones", async () => {
+  const counts = { code: 0, near: 0, mapped: 0 };
   for (const { operation, list } of lists) {
     if (!reachable(operation, list.records)) continue;
     for (const condition of list.conditions) {
@@ -205,39 +204,32 @@ test("every allowed-value condition of every list: the code itself is taken, a p
       if (typeof generated.yes !== "string") continue;
       const label = `${operation} ${generated.short}`;
       const allowed = condition.values ?? enumOf(condition.enum_ref);
-      const exact = await planned(operation, list.records, { [generated.short]: generated.yes }, `every record with ${generated.yes}`);
+      const exact = await planned(operation, list.records, { [generated.short]: generated.yes });
       assert.equal(exact.condition.value, generated.yes, label);
       assert.equal(exact.questions.filter((question) => question.answer_forms.clarify !== undefined).length, 0, label);
       counts.code += 1;
-      const vague = await planned(operation, list.records, { [generated.short]: generated.yes }, "all of that one sort");
-      const asked = vague.questions.find((question) => question.answer_forms.clarify !== undefined);
-      assert.notEqual(asked, undefined, `${label}: a value the person did not say is asked about`);
-      assert.equal(vague.condition.value, undefined, `${label}: and is not taken`);
-      assert.ok(asked.answer_forms.values.length === allowed.length && allowed.every((value) => asked.answer_forms.values.includes(value)), `${label}: every allowed value is listed`);
-      assert.ok(asked.answer_forms.clarify.likely.includes(generated.yes) && asked.answer_forms.values[0] === asked.answer_forms.clarify.likely[0], `${label}: the value the client gave is among the likely ones, which come first`);
-      assert.match(asked.answer_forms.clarify.ask_the_person, /^For .+, which do you mean: .+\?$/u, label);
-      assert.match(asked.answer_forms.clarify.says, /Do not choose one and do not answer this yourself: ask the person/u, label);
-      assert.match(asked.answer_forms.clarify.why, /does not stand in the person's words/u, label);
-      counts.paraphrase += 1;
       if (generated.yes.length >= 6) {
         const near = drop(generated.yes);
         if (!allowed.includes(near)) {
-          const typo = await planned(operation, list.records, { [generated.short]: near }, `every record with ${near}`);
+          const typo = await planned(operation, list.records, { [generated.short]: near });
           const question = typo.questions.find((entry) => entry.answer_forms.clarify !== undefined);
           if (typo.condition.value === undefined) {
             assert.notEqual(question, undefined, `${label}: ${near} is asked about`);
             assert.ok(question.answer_forms.clarify.likely.includes(generated.yes), `${label}: ${near} is close to ${generated.yes}`);
             assert.match(question.answer_forms.clarify.why, /is none of the allowed values|fits several/u, label);
+            assert.ok(question.answer_forms.values[0] === question.answer_forms.clarify.likely[0], `${label}: the likely values come first`);
+            assert.match(question.answer_forms.clarify.ask_the_person, /^For .+, which do you mean: .+\?$/u, label);
+            assert.match(question.answer_forms.clarify.says, /Ask the person/u, label);
             counts.near += 1;
           }
         }
       }
       const name = Object.entries(condition.meanings ?? {}).find(([value]) => value === generated.yes)?.[1][0];
       if (name === undefined) continue;
-      const made = await planned(operation, list.records, { [generated.short]: name }, `every record with ${name}`);
+      const made = await planned(operation, list.records, { [generated.short]: name });
       assert.deepEqual([made.condition.value, made.condition.mapped_from], [generated.yes, name], label);
       counts.mapped += 1;
     }
   }
-  assert.ok(counts.code >= 300 && counts.paraphrase >= 300 && counts.near >= 150 && counts.mapped >= 5, JSON.stringify(counts));
+  assert.ok(counts.code >= 300 && counts.near >= 150 && counts.mapped >= 5, JSON.stringify(counts));
 });

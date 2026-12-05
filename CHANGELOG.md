@@ -4,6 +4,17 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- `operation_plan` and `operation_run` take the agent's values as given. An answer is only its value in one form (`match`, `id`, `token`, `set`, `each`, `same_as`, `value`, `file`, `branch` or `from_record`), and the goal is only `operations`. `from`, `said` and `goal.need` are gone, and a request that still sends them is refused with `arguments_invalid`. The planner no longer checks that a value appears in the person's words, so `answer_not_stated`, `answer_not_from_person` and `answer_said_required` are no longer returned. The person still reviews every value in the confirmation before anything is written.
+- A value for an input or condition with allowed values that fits none of them, or several, still comes back as a question. Its likely values now come from the value given, matched word by word at separators and capitals.
+- The run's `stated` list repeats back every answer by ref and binding, options, run tokens and the conditions on a read's own list (`g1/list`) included, without the person's words. Runs saved by an earlier version cannot be continued.
+- An empty answer is refused when the plan is made: `null` or blank text as a `match` value or a condition value, a blank `id`, `token`, `same_as`, `file` or file-set path, a blank exact or existing value, and a list or an object as a `match` value. An answer object must hold exactly one form.
+
+### Fixed
+
+- A confirmation names every earlier write a step waits for, not only the first. Its `condition` lists them all, and `after` on a confirmation request is now a list of step keys instead of one key.
+
 ## 0.1.6 — 2026-12-03
 
 ### Changed

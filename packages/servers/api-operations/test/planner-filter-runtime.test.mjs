@@ -11,8 +11,7 @@ const histories = [
   [{ status: "Failed", startTime: "2026-11-01T00:00:00Z", endTime: "2026-11-01T01:00:00Z" }, { status: "Completed", startTime: "2026-11-03T00:00:00Z", endTime: "2026-11-03T01:00:00Z" }],
   [{ status: "Completed", startTime: "2026-11-01T00:00:00Z", endTime: "2026-11-01T01:00:00Z" }, { status: "Failed", startTime: "2026-11-04T00:00:00Z" }],
 ];
-const said = "In ABC select first or second with Failed or Completed refreshes in the requested window";
-const group = { "g1/path_parameters:groupId": { from: "person", said, match: { name: "ABC" } } };
+const group = { "g1/path_parameters:groupId": { match: { name: "ABC" } } };
 
 test("configured refresh ordering, coalesce, field operands and counts run through normal tool handlers", async (t) => {
   const methods = [];
@@ -26,7 +25,7 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
     assert.ok(index >= 0, url.pathname);
     return json({ value: histories[index] });
   });
-  const discovery = await operationHandlers.operation_plan(api, { goal: { operations: ["power-bi/184"], need: { said } }, answers: group, expand: [{ list: "power-bi/160", child: "power-bi/183" }] });
+  const discovery = await operationHandlers.operation_plan(api, { goal: { operations: ["power-bi/184"] }, answers: group, expand: [{ list: "power-bi/160", child: "power-bi/183" }] });
   const parentSchema = discovery.lists["power-bi/160"];
   const relationship = parentSchema.conditions.find((entry) => entry.member === "power-bi/183");
   assert.ok(relationship.operators.includes("count_where"));
@@ -45,14 +44,14 @@ test("configured refresh ordering, coalesce, field operands and counts run throu
   ];
   cases.push(...cases.filter(([where]) => where["power-bi/183"]).map(([where, expected]) => [{ $or: [{ $or: [where, { name: "first" }] }, { name: "second" }] }, records.map((record) => record.id)]));
   for (const [where, expected] of cases) {
-    const choose = { from: "person", said, set: { where } };
-    const readGoal = { operations: ["power-bi/160"], need: { said } };
+    const choose = { set: { where } };
+    const readGoal = { operations: ["power-bi/160"] };
     const answers = { ...group, "g1/list": choose };
     const readPlan = await operationHandlers.operation_plan(api, { goal: readGoal, answers });
     assert.equal(readPlan.runnable, true, JSON.stringify([readPlan.questions, readPlan.blocked]));
     const read = await settledRun(api, { goal: readGoal, answers, plan_sha256: readPlan.plan_sha256 }, signal);
     assert.deepEqual(read.result?.records.map((record) => record.id), expected, JSON.stringify(read));
-    const writeGoal = { operations: ["power-bi/184"], need: { said } };
+    const writeGoal = { operations: ["power-bi/184"] };
     const writeAnswers = { ...group, "g1/path_parameters:datasetId": choose };
     const writePlan = await operationHandlers.operation_plan(api, { goal: writeGoal, answers: writeAnswers });
     assert.equal(writePlan.runnable, true, JSON.stringify([writePlan.questions, writePlan.blocked]));
@@ -79,16 +78,16 @@ test("a second ordered relationship uses job startTimeUtc and child ID distinct 
     assert.ok(index >= 0, url.pathname);
     return url.searchParams.has("continuationToken") ? json({ value: [jobs[index][1]] }) : json({ value: [jobs[index][0]], continuationToken: "next", continuationUri: url.origin + url.pathname + "?continuationToken=next" });
   });
-  const base = { "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } } };
+  const base = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
   const cases = [
     { "fabric/367": { latest_where: { where: { status: "Failed" } } } },
     { "fabric/367": { count_where: { where: { status: "Failed" }, distinct_by: "itemId", count: { equal: 1 } } } },
     { "fabric/367": { latest_where: { where: { status: "Failed", $coalesce: { fields: ["endTimeUtc", "startTimeUtc"], test: { after: "2026-11-03" } } } } } },
   ];
   for (const where of cases) {
-    const choose = { from: "person", said, set: { where } };
+    const choose = { set: { where } };
     for (const write of [false, true]) {
-      const goal = { operations: [write ? "fabric/201" : "fabric/199"], need: { said } };
+      const goal = { operations: [write ? "fabric/201" : "fabric/199"] };
       const answers = { ...base, [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: choose };
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
@@ -111,10 +110,10 @@ for (const write of [false, true]) {
       return json({ value: Array.from({ length: size }, (_, index) => ({ id: guid(100 + index), itemId: records[0].id, jobType: "Pipeline", invokeType: "Manual", status: index < 2 ? "Failed" : "Completed", startTimeUtc: new Date(Date.UTC(2026, 10, 29, 0, index)).toISOString(), endTimeUtc: new Date(Date.UTC(2026, 10, 29, 0, index, 30)).toISOString() })) });
     });
     const execute = async (test) => {
-      const goal = { operations: [write ? "fabric/201" : "fabric/199"], need: { said } };
+      const goal = { operations: [write ? "fabric/201" : "fabric/199"] };
       const answers = {
-        "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } },
-        [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: { from: "person", said, set: { where: { "fabric/367": test } } },
+        "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } },
+        [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: { set: { where: { "fabric/367": test } } },
       };
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
@@ -151,8 +150,8 @@ for (const write of [false, true]) for (const reverse of [false, true]) {
       return json({ value: [{ status: "Failed", startTime: "2026-11-29T00:00:00Z" }, { status: "Completed", startTime: "2026-11-01T00:00:00Z" }] });
     });
     const statuses = reverse ? ["Completed", "Failed"] : ["Failed", "Completed"];
-    const choose = { from: "person", said, set: { where: { $or: statuses.map((status) => ({ "power-bi/183": { count_where: { where: { status, startTime: { after: "2026-11-23" } }, count: { equal: 1 } } } })) } } };
-    const goal = { operations: [write ? "power-bi/184" : "power-bi/160"], need: { said } };
+    const choose = { set: { where: { $or: statuses.map((status) => ({ "power-bi/183": { count_where: { where: { status, startTime: { after: "2026-11-23" } }, count: { equal: 1 } } } })) } } };
+    const goal = { operations: [write ? "power-bi/184" : "power-bi/160"] };
     const answers = { ...group, [write ? "g1/path_parameters:datasetId" : "g1/list"]: choose };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     const view = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
@@ -183,10 +182,10 @@ for (const write of [false, true]) for (const empty of [false, true]) for (const
     });
     const expectedSubject = distinct ? "the number of distinct values of jobType among matching child records" : "the number of matching child records";
     const execute = async (count, phrase) => {
-      const goal = { operations: [write ? "fabric/201" : "fabric/199"], need: { said } };
+      const goal = { operations: [write ? "fabric/201" : "fabric/199"] };
       const answers = {
-        "g1/path_parameters:workspaceId": { from: "person", said, match: { displayName: "ABC" } },
-        [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: { from: "person", said, set: { where: { "fabric/367": { count_where: { where: empty ? {} : { status: "Failed" }, count, ...(distinct ? { distinct_by: "jobType" } : {}) } } } } },
+        "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } },
+        [write ? "g1/path_parameters:dataPipelineId" : "g1/list"]: { set: { where: { "fabric/367": { count_where: { where: empty ? {} : { status: "Failed" }, count, ...(distinct ? { distinct_by: "jobType" } : {}) } } } } },
       };
       const plan = await operationHandlers.operation_plan(api, { goal, answers });
       assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));

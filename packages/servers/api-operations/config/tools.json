@@ -155,7 +155,7 @@
     {
       "key": "operation_plan",
       "name": "operation_plan",
-      "description": "Plan how to reach an outcome that takes more than one REST operation, or one operation whose inputs have to be looked up first: a workspace or item the person names, or every record that meets a condition. Name the goal operation (or operations, in order, when one record needs several, or when one runs once first and returns what the others need), and what the person needs, in their words. The plan works backward from the goal through the lists that supply each input and shows where every value comes from. Anything still missing comes back as a question saying why it is needed and what form the answer takes; answer by ref with the person's words, never with a value you assumed. Offline: nothing is signed in or sent. Run a plan that has no questions with operation_run. When a question carries answer_forms.clarify, the user's words did not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply in said. Never choose the value yourself, and never put your own words in said.",
+      "description": "Plan how to reach an outcome that takes more than one REST operation, or one operation whose inputs have to be looked up first: a workspace or item the person names, or every record that meets a condition. Name the goal operation (or operations, in order, when one record needs several, or when one runs once first and returns what the others need). The plan works backward from the goal through the lists that supply each input and shows where every value comes from. Anything still missing comes back as a question saying why it is needed and what form the answer takes; answer by ref. Offline: nothing is signed in or sent. Run a plan that has no questions with operation_run. When a question carries answer_forms.clarify, the value given does not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -167,8 +167,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "operations",
-              "need"
+              "operations"
             ],
             "properties": {
               "operations": {
@@ -179,23 +178,6 @@
                   "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
                 },
                 "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
-              },
-              "need": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "said"
-                ],
-                "properties": {
-                  "said": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": {
-                      "$limit": "planning.max_said_bytes"
-                    }
-                  }
-                },
-                "description": "What the person wants, in their own words."
               }
             }
           },
@@ -204,26 +186,9 @@
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "from"
-              ],
+              "minProperties": 1,
+              "maxProperties": 1,
               "properties": {
-                "from": {
-                  "enum": [
-                    "person",
-                    "client",
-                    "run"
-                  ],
-                  "description": "Where the value came from: person (the person stated it; put their words in said), run (a token a run returned), client (your own choice; accepted only for options that shape the response)."
-                },
-                "said": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": {
-                    "$limit": "planning.max_said_bytes"
-                  },
-                  "description": "The person's own words that state this value."
-                },
                 "match": {
                   "type": "object",
                   "description": "Member-value pairs naming one record, using the members the question lists."
@@ -250,7 +215,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment the person stated as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
+                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
                         }
                       }
                     },
@@ -294,7 +259,7 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token; the elements take from and said from this answer when they hold none. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
+                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
                 },
                 "same_as": {
                   "type": "string",
@@ -304,7 +269,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value. The person must have named the file."
+                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value."
                 },
                 "branch": {},
                 "from_record": {
@@ -325,7 +290,7 @@
                 }
               }
             },
-            "description": "Answers keyed by ref: g<N>/<member address>, as the plan returns them. Answer on the first call when the person's words already state a name, a value or the conditions of a set: a ref or member this plan does not have is refused with the valid ones, and nothing is read or sent. Use the person's words, never a value you assumed."
+            "description": "Answers keyed by ref: g<N>/<member address>, as the plan returns them. Answer on the first call when the person's words already state a name, a value or the conditions of a set: a ref or member this plan does not have is refused with the valid ones, and nothing is read or sent."
           },
           "expand": {
             "type": "array",
@@ -370,7 +335,7 @@
     {
       "key": "operation_run",
       "name": "operation_run",
-      "description": "Carry out a plan from operation_plan once it has no questions: start it with the plan's plan_sha256 and the same goal and answers. Plans are not stored: the server plans again from the goal and answers and starts only when the result matches plan_sha256, so sending them again is expected. The server reads every list it needs, matches what the person named, passes values from step to step and repeats steps for each selected record; you see the plan's progress, any question it stops on, and the result, not the intermediate data. It stops and asks when a name matches no record or several, and it never picks for the person. Before any write it stops with a confirmation listing exactly what will be written, to which targets by name and, for a set, how many and which; show that to the person and pass the confirmation's digest only after they agree. Writes are sent once and never resent; for a set they run one record at a time and the ordinary digest stops on the first failure; a write the service only accepts, with nothing that reports when it finishes, is reported as accepted and the run goes on. When confirmation includes failure_question, present both choices in everyday English as part of the write approval. If the user already specified what to do, repeat their choice when asking for approval. If their answer leaves the choice unclear, ask which they want before sending any write. Use the skip_failures digest only for an explicit choice to continue past known failures. Use the ordinary digest for stop. An uncertain write still stops the run. A set's result gives counts and not_completed, with details available through read. Record and file sets are checked, reviewed, and sent in batches under one run_id. Continue when paused. Page through the full confirmation with read {confirmation: true} and next_offset before asking the person to approve the stage. Use read {targets: true} for a record set’s selected targets and read {evidence: true} for in-kind and outside-list proof. A set that no record meets stops a plan that writes before anything is sent (empty_set); in a plan that only reads, nothing found is the answer: the run ends completed with a total of 0 and a note of what the list holds for the field the condition was on. When a later write needs what an earlier one returns (create a folder, then move every report into it), the run stops for a second confirmation after the first write; between_stages says what has been sent, what has not, and how to go on, and what the first write created stays if the rest fails or is never confirmed. Continue a run with its run_id: answers for a question it stopped on (the person's choice by name, ID or candidate token with their words in said; use read {choices: true} for the full list. After a write only the open record question can be answered). Use confirm with the digest the person approved. After a long pause the runner rechecks the review automatically and presents a new confirmation if the work changed. Use continue to resume a paused run, discard to drop a confirmation the person does not agree to, or read to page through held records and results. When a question carries answer_forms.clarify, the user's words did not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply in said. Never choose the value yourself, and never put your own words in said. A run whose plan repeats the goal for each record (the plan's set says repeats_goal or read_for_each_record_of) is carried by the server outside your call: the start replies at once with status running and wait_seconds, and the server goes on with the run on its own until it ends or stops for the person. Wait at least wait_seconds before you call with run_id and status: true, and at least as long again before each further status call; stop asking only when the status is no longer running, then act on that reply as on any other. answers, confirm and continue on such a run also reply running at once. Cancelling or losing your call does not stop the run; only cancel: true with its run_id does, and it ends stopped with the reason cancelled. When such a run's status is paused with an error in stop, tell the person what it says; once it is put right, continue the run, and nothing already sent is sent again. Every other run works inside your call and replies when it stops. Finished API-operation run history is kept for 30 days by default. See servers/rest-api/plans to change the retention period. Pass a new random start_token with every start; if a start ends with no reply, make the same call again with the same start_token and you are given the run it started, never a second one.",
+      "description": "Carry out a plan from operation_plan once it has no questions: start it with the plan's plan_sha256 and the same goal and answers. Plans are not stored: the server plans again from the goal and answers and starts only when the result matches plan_sha256, so sending them again is expected. The server reads every list it needs, matches what the person named, passes values from step to step and repeats steps for each selected record; you see the plan's progress, any question it stops on, and the result, not the intermediate data. It stops and asks when a name matches no record or several, and it never picks for the person. Before any write it stops with a confirmation listing exactly what will be written, to which targets by name and, for a set, how many and which; show that to the person and pass the confirmation's digest only after they agree. Writes are sent once and never resent; for a set they run one record at a time and the ordinary digest stops on the first failure; a write the service only accepts, with nothing that reports when it finishes, is reported as accepted and the run goes on. When confirmation includes failure_question, present both choices in everyday English as part of the write approval. If the user already specified what to do, repeat their choice when asking for approval. If their answer leaves the choice unclear, ask which they want before sending any write. Use the skip_failures digest only for an explicit choice to continue past known failures. Use the ordinary digest for stop. An uncertain write still stops the run. A set's result gives counts and not_completed, with details available through read. Record and file sets are checked, reviewed, and sent in batches under one run_id. Continue when paused. Page through the full confirmation with read {confirmation: true} and next_offset before asking the person to approve the stage. Use read {targets: true} for a record set’s selected targets and read {evidence: true} for in-kind and outside-list proof. A set that no record meets stops a plan that writes before anything is sent (empty_set); in a plan that only reads, nothing found is the answer: the run ends completed with a total of 0 and a note of what the list holds for the field the condition was on. When a later write needs what an earlier one returns (create a folder, then move every report into it), the run stops for a second confirmation after the first write; between_stages says what has been sent, what has not, and how to go on, and what the first write created stays if the rest fails or is never confirmed. Continue a run with its run_id: answers for a question it stopped on (the person's choice by name, ID or candidate token; use read {choices: true} for the full list. After a write only the open record question can be answered). Use confirm with the digest the person approved. After a long pause the runner rechecks the review automatically and presents a new confirmation if the work changed. Use continue to resume a paused run, discard to drop a confirmation the person does not agree to, or read to page through held records and results. When a question carries answer_forms.clarify, the value given does not settle which allowed value or kind is meant: put clarify.ask_the_person to the user, offering clarify.likely only as a suggestion, and answer with their reply. A run whose plan repeats the goal for each record (the plan's set says repeats_goal or read_for_each_record_of) is carried by the server outside your call: the start replies at once with status running and wait_seconds, and the server goes on with the run on its own until it ends or stops for the person. Wait at least wait_seconds before you call with run_id and status: true, and at least as long again before each further status call; stop asking only when the status is no longer running, then act on that reply as on any other. answers, confirm and continue on such a run also reply running at once. Cancelling or losing your call does not stop the run; only cancel: true with its run_id does, and it ends stopped with the reason cancelled. When such a run's status is paused with an error in stop, tell the person what it says; once it is put right, continue the run, and nothing already sent is sent again. Every other run works inside your call and replies when it stops. Finished API-operation run history is kept for 30 days by default. See servers/rest-api/plans to change the retention period. Pass a new random start_token with every start; if a start ends with no reply, make the same call again with the same start_token and you are given the run it started, never a second one.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -383,8 +348,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "operations",
-              "need"
+              "operations"
             ],
             "properties": {
               "operations": {
@@ -395,23 +359,6 @@
                   "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+$"
                 },
                 "description": "The operation or operations that achieve the outcome, in the order they must run for each record."
-              },
-              "need": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "said"
-                ],
-                "properties": {
-                  "said": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": {
-                      "$limit": "planning.max_said_bytes"
-                    }
-                  }
-                },
-                "description": "What the person wants, in their own words."
               }
             }
           },
@@ -420,26 +367,9 @@
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "from"
-              ],
+              "minProperties": 1,
+              "maxProperties": 1,
               "properties": {
-                "from": {
-                  "enum": [
-                    "person",
-                    "client",
-                    "run"
-                  ],
-                  "description": "Where the value came from: person (the person stated it; put their words in said), run (a token a run returned), client (your own choice; accepted only for options that shape the response)."
-                },
-                "said": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": {
-                    "$limit": "planning.max_said_bytes"
-                  },
-                  "description": "The person's own words that state this value."
-                },
                 "match": {
                   "type": "object",
                   "description": "Member-value pairs naming one record, using the members the question lists."
@@ -466,7 +396,7 @@
                       "properties": {
                         "where": {
                           "type": "object",
-                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment the person stated as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
+                          "description": "Keyed by the conditions the question lists. An entry is one value; several values as {\"any_of\": [...]} (the record's value equals one of them) or {\"none_of\": [...]} (it equals none of them; a record without the field is selected), never a bare list; for a text condition that lists them under operators, a fragment as {\"contains\": \"...\"}, {\"starts_with\": \"...\"} or {\"ends_with\": \"...\"}; or the operator object a date, number or child_list condition takes."
                         }
                       }
                     },
@@ -510,7 +440,7 @@
                   "items": {
                     "type": "object"
                   },
-                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token; the elements take from and said from this answer when they hold none. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
+                  "description": "For an input that takes several records: one answer for each record, each holding match, id or token. One record named with match, id or token for such an input is its single element. For a list of the request body whose elements the person writes (the plan lists them under written_lists): one object for each element, holding the members the plan lists, with {\"file\": \"<path>\"} in place of a text for a member that takes a file."
                 },
                 "same_as": {
                   "type": "string",
@@ -520,7 +450,7 @@
                 "file": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value. The person must have named the file."
+                  "description": "For a request-body input the person writes, where the question's answer_forms offers file: the path of a file in the folder for files to send (spotultra_status shows it as files_to_send) whose content is the value."
                 },
                 "branch": {},
                 "from_record": {

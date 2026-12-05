@@ -2,7 +2,7 @@ import { choiceItem, choiceScope } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, provenances, repeatsPerRecord, requestAnswers, roles, parsePlanRequest, type Answer } from "../planning/index.js";
+import { bindings, repeatsPerRecord, requestAnswers, roles, parsePlanRequest, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
 import { runView } from "./view.js";
@@ -47,8 +47,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === ref);
     const binding = run.plan.inputs.find((input) => input.ref === ref)?.binding;
     const item = choiceItem(run, question);
-    if (question === undefined || step?.source === undefined || binding?.kind !== bindings.select && !(step.repeat !== undefined && binding?.kind === bindings.each) || step.repeat !== undefined && item === undefined ||
-        answer.from !== provenances.person || !answer.said) refuse(errors.answers_after_writes);
+    if (question === undefined || step?.source === undefined || binding?.kind !== bindings.select && !(step.repeat !== undefined && binding?.kind === bindings.each) || step.repeat !== undefined && item === undefined) refuse(errors.answers_after_writes);
     let key = answer.token;
     if (key !== undefined) {
       const offered = question.facts?.candidates;
@@ -64,8 +63,8 @@ export function createRunner(deps: RunnerDependencies): Runner {
       if (binding?.kind === bindings.select) (item!.selections ??= new Map()).set(step.key, chosen(token));
       else item!.selections?.delete(step.key);
     } else run.selections.set(step.key, chosen(token));
-    run.chosen.push({ ref, said: answer.said, name: token.name });
-    run.picks.push({ ref, said: answer.said, token: key,
+    run.chosen.push({ ref, name: token.name });
+    run.picks.push({ ref, token: key,
       ...(step.repeat === undefined ? {} : { item: item!.index, scope: choiceScope(run, item!, step), ...(isObject(question.facts?.selection_spec) ? { selection: question.facts.selection_spec } : {}) }),
     });
     if (run.fileRun?.phase === phases.review) clearFileStage(run.fileRun);

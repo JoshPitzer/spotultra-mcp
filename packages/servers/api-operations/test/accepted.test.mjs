@@ -59,8 +59,7 @@ test("a run over a set of accepted writes shows each record's declared headers, 
     if (init.method === "POST" && path.endsWith("/refreshes")) { sent += 1; return json(undefined, 202, sent === 1 ? { "x-ms-request-id": "eeeeeeee-0000-4000-8000-00000000000a" } : { location: `https://api.powerbi.com${path}/ffffffff-0000-4000-8000-00000000000b` }); }
     return json({ error: { code: "NotFound" } }, 404);
   });
-  const said = "refresh every dataset in my workspace";
-  const request = { goal: { operations: ["power-bi/111"], need: { said } }, answers: { "g1/path_parameters:datasetId": { from: "person", said, set: "all" } } };
+  const request = { goal: { operations: ["power-bi/111"] }, answers: { "g1/path_parameters:datasetId": { set: "all" } } };
   const plan = await operationHandlers.operation_plan(api, request);
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
   const pending = await settledRun(api, { plan_sha256: plan.plan_sha256, ...request }, signal);

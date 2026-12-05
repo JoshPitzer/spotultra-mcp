@@ -88,7 +88,7 @@ test("form, compose, send, call, plan and the executor refuse a retired operatio
   for (const name of ["operation_form", "operation_compose", "operation_send", "operation_call"]) {
     await assert.rejects(Promise.resolve().then(() => operationHandlers[name](runtime, { id: "fabric/60", operation_sha256: "x".repeat(64), input: {} }, signal)), refused, name);
   }
-  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/60"], need: { said: "list my workspaces" } } }, signal), (error) => error.code === "operation_retired" && error.message.includes("fabric/58"));
+  await assert.rejects(operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/60"] } }, signal), (error) => error.code === "operation_retired" && error.message.includes("fabric/58"));
   const backstop = await runtime.executor.form({ plane: "fabric", id: "60" });
   assert.equal(backstop.outcome, "refused");
 });

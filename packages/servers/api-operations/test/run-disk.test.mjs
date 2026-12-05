@@ -13,10 +13,10 @@ const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 const disk = JSON.parse(await readFile(new URL("../config/runs/disk.json", import.meta.url), "utf8"));
 const reports = [{ id: "m-0", name: "Report 0" }, { id: "m-1", name: "Report 1" }];
-const deleteGoal = { operations: ["power-bi/12"], need: { said: "delete every report in workspace ABC" } };
+const deleteGoal = { operations: ["power-bi/12"] };
 const deleteAll = {
-  "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } },
-  "g1/path_parameters:reportId": { from: "person", said: "every report", set: "all" },
+  "g1/path_parameters:groupId": { match: { name: "ABC" } },
+  "g1/path_parameters:reportId": { set: "all" },
 };
 
 function gate() {
@@ -69,7 +69,7 @@ test("each write's line is on disk before the write is sent, each settled step f
   await runner.idle();
   const waiting = await call({ run_id: started.run_id, status: true });
   const stored = await record(root, started.run_id);
-  assert.deepEqual([stored.status, stored.plan_sha256, stored.goal.need.said, typeof stored.stopped_at], ["needs_confirmation", waiting.plan_sha256, deleteGoal.need.said, "number"]);
+  assert.deepEqual([stored.status, stored.plan_sha256, stored.goal, typeof stored.stopped_at], ["needs_confirmation", waiting.plan_sha256, deleteGoal, "number"]);
   assert.ok((await readdir(join(root, started.run_id, disk.reads_folder))).length > 0);
   await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
   await runner.idle();
@@ -84,7 +84,7 @@ test("each write's line is on disk before the write is sent, each settled step f
 
 test("the tokens a run gives out are written with what each refers to", async (t) => {
   const { root, runner, start, call } = await setup(t);
-  const started = await start({ ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } });
+  const started = await start({ ...deleteAll, "g1/path_parameters:groupId": { match: { name: "ABD" } } });
   await runner.idle();
   const asked = await call({ run_id: started.run_id, status: true });
   assert.equal(asked.status, "needs_answer");
@@ -274,7 +274,7 @@ test("a run that waited for its confirmation when the server ended builds a new 
   const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
   const first = await instance(root, invoker);
   const started = await first.start();
-  const asked = await first.start(deleteGoal, { ...deleteAll, "g1/path_parameters:groupId": { from: "person", said: "in workspace ABD", match: { name: "ABD" } } });
+  const asked = await first.start(deleteGoal, { ...deleteAll, "g1/path_parameters:groupId": { match: { name: "ABD" } } });
   await first.runner.idle();
   const before = await first.call({ run_id: started.run_id, status: true });
   const question = await first.call({ run_id: asked.run_id, status: true });
@@ -305,10 +305,10 @@ for (const previouslyOfferedNone of [false, true]) {
     const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new" }), "fabric/9": () => completed({ value: records }), "fabric/10": () => completed(null) }));
     const first = await instance(root, invoker);
     const ref = "g2/path_parameters:stageId";
-    const initial = await first.start({ operations: ["fabric/8", "fabric/10"], need: { said: "Create Release and assign ABC to Staging" } }, {
-      "g1/body:displayName": { from: "person", said: "Release", value: "Release" },
-      "g2/body:workspaceId": { from: "person", said: "ABC", match: { displayName: "ABC" } },
-      [ref]: { from: "person", said: "Staging", match: { displayName: "Staging" } },
+    const initial = await first.start({ operations: ["fabric/8", "fabric/10"] }, {
+      "g1/body:displayName": { value: "Release" },
+      "g2/body:workspaceId": { match: { displayName: "ABC" } },
+      [ref]: { match: { displayName: "Staging" } },
     });
     const request = { run_id: initial.run_id };
     assert.equal((await first.call({ ...request, confirm: initial.confirmation.digest })).status, "needs_answer");
@@ -323,7 +323,7 @@ for (const previouslyOfferedNone of [false, true]) {
     }
     const second = await instance(root, invoker);
     assert.equal((await second.call({ ...request, read: { choices: true } })).candidates.at(-1).id, "row-23");
-    const picked = await second.call({ ...request, answers: { [ref]: { from: "person", said: "row-23", id: "row-23" } } });
+    const picked = await second.call({ ...request, answers: { [ref]: { id: "row-23" } } });
     assert.equal(picked.status, "needs_confirmation");
     assert.equal(picked.confirmation.writes[0].shown[0].body["path:stageId"], "row-23");
     assert.equal((await second.call({ ...request, confirm: picked.confirmation.digest })).status, "completed");
@@ -336,17 +336,17 @@ test("the person's pick after a write is kept on disk, so the new server goes on
   const root = await folder(t);
   const invoker = fakeInvoker(listHandlers({ "fabric/8": () => completed({ id: "p-new", displayName: "Release" }), "fabric/9": () => completed({ value: stages }), "fabric/10": () => completed(null) }));
   const first = await instance(root, invoker);
-  const goal = { operations: ["fabric/8", "fabric/10"], need: { said: "create a pipeline named Release and assign workspace ABC to its Staging stage" } };
+  const goal = { operations: ["fabric/8", "fabric/10"] };
   const answers = {
-    "g1/body:displayName": { from: "person", said: "a pipeline named Release", value: "Release" },
-    "g2/body:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
-    "g2/path_parameters:stageId": { from: "person", said: "its Staging stage", match: { displayName: "Staging" } },
+    "g1/body:displayName": { value: "Release" },
+    "g2/body:workspaceId": { match: { displayName: "ABC" } },
+    "g2/path_parameters:stageId": { match: { displayName: "Staging" } },
   };
   const pending = await first.start(goal, answers);
   const asked = await first.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(asked.status, "needs_answer");
   const token = asked.questions[0].facts.candidates[1].token;
-  const chosen = await first.call({ run_id: pending.run_id, answers: { "g2/path_parameters:stageId": { from: "person", said: "the Test one", token } } });
+  const chosen = await first.call({ run_id: pending.run_id, answers: { "g2/path_parameters:stageId": { token } } });
   assert.equal(chosen.status, "needs_confirmation");
   await shutDown(first);
   const second = await instance(root, invoker);
@@ -595,8 +595,8 @@ test("independent report and connection writes retain their own targets, approva
     "fabric/71": () => completed(null),
   }));
   const first = await instance(root, invoker);
-  const goal = { operations: ["power-bi/12", "fabric/71"], need: { said: "Delete the reports in ABC and delete every connection" } };
-  const answers = { ...deleteAll, "g2/path_parameters:connectionId": { from: "person", said: "every connection", set: "all" } };
+  const goal = { operations: ["power-bi/12", "fabric/71"] };
+  const answers = { ...deleteAll, "g2/path_parameters:connectionId": { set: "all" } };
   const { run_id } = await first.start(goal, answers);
   await first.runner.idle();
   const pending = await first.call({ run_id, status: true });

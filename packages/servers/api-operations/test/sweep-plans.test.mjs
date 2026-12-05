@@ -15,7 +15,7 @@ test("every live operation plans with no answers: the plan builds, each set ques
   const seen = { operations: 0, questions: 0, lists: new Set(), conditions: 0, refused: [] };
   for (const id of liveOperations) {
     let plan;
-    try { plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} }); }
+    try { plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} }); }
     catch (error) { seen.refused.push(`${id}: ${error.code} ${error.message}`); continue; }
     seen.operations += 1;
     assert.equal(typeof plan.plan_sha256, "string", id);
@@ -48,7 +48,7 @@ test("every input or wrapper a request cannot be sent without is either given, a
   let asked = 0;
   for (const id of liveOperations) {
     const form = await api.planning.form(id);
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     for (const group of form.required_groups.filter((entry) => entry.always && !entry.address.includes("[]"))) {
       groups += 1;
       const inputs = plan.inputs.filter((input) => input.ref.startsWith("g1/") && !input.ref.slice(3).includes("/") && (under(input.ref.slice(3), group.address) || under(group.address, input.ref.slice(3))));
@@ -70,7 +70,7 @@ test("every input or wrapper a request cannot be sent without is either given, a
 test("a plan publishes child predicate schemas on expand and only the condition guidance its lists use", async () => {
   const plans = [];
   for (const id of liveOperations) {
-    const request = { goal: { operations: [id], need: { said: "sweep" } }, answers: {} };
+    const request = { goal: { operations: [id] }, answers: {} };
     plans.push({ id, request, plan: await operationHandlers.operation_plan(api, request) });
   }
   let children = 0;
@@ -105,7 +105,7 @@ test("the file form is offered only for free text the corpus marks as content or
   let rules = 0;
   const bytes = [];
   for (const id of liveOperations) {
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     const form = await api.planning.form(id);
     for (const question of plan.questions) {
       const member = question.ref.slice(3);
@@ -132,7 +132,7 @@ test("every credential input is asked for in words that say it is never given in
     const credentials = valueSourceOf(id).members.filter((member) => form.credential(member.member));
     if (credentials.length === 0) continue;
     inputs += credentials.length;
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "sweep" } }, answers: {} });
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     for (const member of credentials) {
       const question = plan.questions.find((candidate) => candidate.ref === `g1/${member.member}`);
       if (question === undefined) continue;

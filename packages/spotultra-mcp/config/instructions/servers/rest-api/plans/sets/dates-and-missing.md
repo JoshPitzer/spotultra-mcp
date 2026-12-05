@@ -11,7 +11,7 @@ A `set` question lists each condition with its `compare`. A condition whose `com
 - A date-time that names no zone is read in UTC. The confirmation states each bound in words with the instant it was resolved to; read that sentence to the user.
 - A record whose field is missing or `null` meets no bound. "Not used since January" usually also means "or never used": ask the person, and add `or_absent` when they mean both.
 - A value that cannot be read as a date or a number meets no bound.
-- A bound need not appear in `said`. Convert what the person said ("since January", "older than 90 days") to an absolute date or number yourself when you plan, and tell the person the resolved bound: the confirmation shows it next to their words, with the count and names of the selected records, before anything is written.
+- Convert what the person said ("since January", "older than 90 days") to an absolute date or number yourself when you plan, and tell the person the resolved bound: the confirmation shows it, with the count and names of the selected records, before anything is written.
 - There is no "equal to" for a date or a number, and these conditions are never sent as a filter to the service: the list is read to its end and the bound is applied to its records.
 
 ## Has none

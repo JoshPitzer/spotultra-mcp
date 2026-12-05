@@ -42,7 +42,7 @@ test("a reply that holds fewer records than the list has says how many there are
       assert.deepEqual([page.items.total, page.items.returned, page.items.next_offset], [size, 1, undefined], `${id} result of ${size}`);
       const first = await operationHandlers.operation_result(api, { result: called.result, max_items: 10 }, signal);
       assert.ok(first.items.returned >= 1 && first.items.returned <= 10 && first.items.next_offset === first.items.returned, `${id} result of ${size}: ${JSON.stringify(first.items)}`);
-      const goal = { operations: [id], need: { said: "list them" } };
+      const goal = { operations: [id] };
       const plan = await operationHandlers.operation_plan(api, { goal, answers: {} });
       if (!plan.runnable) continue;
       const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers: {} }, signal);
@@ -68,7 +68,7 @@ test("a run's list goal returns only the members select names", async (t) => {
     const list = valueSourceOf(id).lists[0];
     const member = (contractOf(id).response.variants[0].members ?? []).find((candidate) => candidate.name === list.records.slice("response:".length, -2))?.items?.members?.find((candidate) => candidate.type === "string" && !candidate.name.includes("."));
     if (member === undefined) continue;
-    const goal = { operations: [id], need: { said: "list them" } };
+    const goal = { operations: [id] };
     const plan = await operationHandlers.operation_plan(api, { goal, answers: {} });
     if (!plan.runnable) continue;
     const run = await settledRun(api, { plan_sha256: plan.plan_sha256, goal, answers: {}, select: [`${list.records}.${member.name}`] }, signal);

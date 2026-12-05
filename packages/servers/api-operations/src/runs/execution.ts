@@ -1047,7 +1047,7 @@ export class Execution {
     const nameMember = source[KEYS.name];
     const named = nameMember === null ? undefined : spec.match?.[nameMember];
     const names = everything && typeof named === "string" ? offered.map((record) => recordName(record, source)) : [];
-    const likely = everything && typeof named === "string" ? likelyValues(named, [named], names) : [];
+    const likely = everything && typeof named === "string" ? likelyValues([named], names) : [];
     const suggestion = likely.length === 1 ? String(likely[0]) : undefined;
     if (suggestion !== undefined) {
       const index = names.indexOf(suggestion);
@@ -2027,7 +2027,7 @@ export class Execution {
         const earlier = goals.slice(0, position).map((step) => this.held(item, step.key));
         if (earlier.some((result) => result !== undefined && ending.includes(result.outcome)) && !this.tracked(goal)) { this.endRecord(item, texts.after_accepted); break; }
         if (earlier.some((result) => result === undefined || result.outcome !== invoked.completed && result.outcome !== outcomes.awaiting_confirmation && !(result.outcome === invoked.accepted && this.tracked(goal)))) { stalled = true; break; }
-        const conditional = goals.slice(0, position).find((step) => this.held(item, step.key)?.outcome === outcomes.awaiting_confirmation);
+        const waitsOn = goals.slice(0, position).filter((_, index) => earlier[index]?.outcome === outcomes.awaiting_confirmation).map((step) => step.key);
         if (current?.outcome === invoked.in_progress && current.continuation !== undefined) {
           this.run.in_flight = { item, step: goal.key };
           let outcome: InvocationOutcome;
@@ -2060,7 +2060,7 @@ export class Execution {
         this.verifyReusedScopes(goal, item);
         if (item.steps.get(goal.key) === undefined) this.takenRecords(goal, item);
         if (goal.effect === effects.read) {
-          if (conditional !== undefined) { stalled = true; break; }
+          if (waitsOn.length) { stalled = true; break; }
           const list = this.tracked(goal) ? undefined : this.ownList(goal.operation);
           let read: ListRead | undefined;
           this.run.in_flight = { item, step: goal.key };
@@ -2104,7 +2104,7 @@ export class Execution {
           break;
         }
         if (confirmed !== undefined || approved !== undefined) {
-          if (conditional !== undefined) { stalled = true; break; }
+          if (waitsOn.length) { stalled = true; break; }
           if (records) {
             this.unlistedTarget(goal, item);
             if (this.targetOrigin(goal, item) !== undefined) throw this.review.changedReview(goal.key, item);
@@ -2168,7 +2168,7 @@ export class Execution {
           this.deps.invoker.release(composed);
           throw new RunStop(stops.uncertain_earlier, uncertainMessage, undefined, undefined, this.deps.invoker.uncertainDecision?.(composed, this.context));
         }
-        const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(conditional === undefined ? {} : { after: conditional.key }), ...(this.forms.get(goal.operation)?.accepted_only === true && this.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
+        const write: PendingWrite = { step: goal.key, item: item.index, composed, ...(waitsOn.length ? { after: waitsOn } : {}), ...(this.forms.get(goal.operation)?.accepted_only === true && this.trackedBy(goal) === undefined ? { accepted_only: true as const } : {}) };
         if (stage === undefined) pending.push(write);
         else {
           try {

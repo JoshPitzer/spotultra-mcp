@@ -92,10 +92,10 @@ test("an operation whose credential input takes a binding, and one with no secre
   assert.equal(binding.descriptor.credential_input.mode, "opaque_binding");
 });
 
-const plan = async (operation, answers = {}) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [operation], need: { said: "create a ShareableCloud connection to the blob store" } }, answers }, signal);
+const plan = async (operation, answers = {}) => operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: [operation] }, answers }, signal);
 
 test("a plan states the secret inputs of its steps up front by ref, and the question that opens them carries the notice", async () => {
-  const made = await plan("fabric/16", { "g1/choice:body:": { from: "person", said: "a ShareableCloud connection", branch: "ShareableCloud" } });
+  const made = await plan("fabric/16", { "g1/choice:body:": { branch: "ShareableCloud" } });
   const refs = connectionSecrets.map((key) => [`g1/${key}`, always]);
   const sorted = (shown) => ({ ...shown, [reply.members]: [...shown[reply.members]].sort((left, right) => left[reply.ref].localeCompare(right[reply.ref])) });
   assert.deepEqual(sorted(made[reply.secret_inputs]), notice(refs, reply.ref));
@@ -167,7 +167,7 @@ test("a required input that takes a secret is blocked with the notice, a require
   const { runtime, calls } = await syntheticRuntime(t);
   const shown = await operationHandlers.operation_form(runtime, { id: "fabric/91" }, signal);
   assert.deepEqual(shown[reply.secret_inputs], notice([["body:signature", always], ["body:source", address]]));
-  const made = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"], need: { said: "make a link called Sales" } }, answers: {} }, signal);
+  const made = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
   assert.equal(made.runnable, false);
   assert.deepEqual(made[reply.secret_inputs], notice([["g1/body:signature", always], ["g1/body:source", address]], reply.ref));
   const blocked = made.blocked.find((entry) => entry.ref === "g1/body:signature");

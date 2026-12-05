@@ -197,7 +197,6 @@ export interface Returned {
 
 export interface Chosen {
   readonly ref: string;
-  readonly said: string;
   readonly name: string;
 }
 
@@ -231,7 +230,7 @@ export interface PendingWrite {
   readonly step: string;
   readonly item: number;
   readonly composed: ComposedInvocation;
-  readonly after?: string;
+  readonly after?: readonly string[];
   readonly accepted_only?: true;
 }
 
@@ -243,7 +242,7 @@ export interface ReviewedWrite {
   readonly request: JsonObject;
   readonly targetProof?: string;
   readonly files: readonly FileEvidence[];
-  readonly after?: string;
+  readonly after?: readonly string[];
   readonly accepted_only?: true;
 }
 
@@ -377,7 +376,6 @@ export interface Pick {
   readonly scope?: string;
   readonly selection?: JsonObject;
   readonly ref: string;
-  readonly said: string;
   readonly token: string;
 }
 

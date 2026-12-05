@@ -184,8 +184,7 @@ async function setup(t) {
   };
 }
 
-const said = "create a ShareableCloud, VirtualNetworkGateway or OnPremisesGateway connection with Basic, Key, ServicePrincipal or Anonymous credentials; a Cron, Daily or Monthly schedule on DayOfMonth or OrdinalWeekday";
-const goal = (operation, values) => ({ goal: { operations: [operation], need: { said } }, answers: Object.fromEntries(Object.entries(values).map(([name, value]) => [`g1/body:${name}`, { from: "person", said, value }])) });
+const goal = (operation, values) => ({ goal: { operations: [operation] }, answers: Object.fromEntries(Object.entries(values).map(([name, value]) => [`g1/body:${name}`, { value }])) });
 const asked = (made) => made.questions.map((entry) => entry.ref).sort();
 const states = (made, names) => Object.fromEntries(names.map((name) => [name, made.inputs.find((entry) => entry.ref === `g1/body:${name}`)?.state]));
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
@@ -235,7 +234,7 @@ test("under the on-premises branch the scoped choice asks for none of its member
   assert.deepEqual(sent, [{ connectivityType: "OnPremisesGateway", gatewayId: "g-1", credentialDetails: { credentials: { credentialType: "Basic", values: gateway[credential("values")] } } }]);
   assert.equal((await refusal(plan(goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", [credential("username")]: "u-1", ...gateway })))).code, "answer_branch_conflict");
   const choice = goal("fabric/71", { connectivityType: "OnPremisesGateway", [credential("credentialType")]: "Basic", ...gateway });
-  choice.answers[`g1/choice:body:${credentials}`] = { from: "person", said, branch: "Basic" };
+  choice.answers[`g1/choice:body:${credentials}`] = { branch: "Basic" };
   assert.equal((await refusal(plan(choice))).code, "answer_ref_unknown");
 });
 
@@ -245,7 +244,7 @@ test("a scoped choice waits while the enclosing discriminator is not chosen", as
   assert.deepEqual(asked(waiting), ["g1/choice:body:"]);
   assert.deepEqual(states(waiting, [credential("username"), credential("password")]), { [credential("username")]: "awaiting_choice", [credential("password")]: "awaiting_choice" });
   const branch = goal("fabric/71", { [credential("credentialType")]: "Key" });
-  branch.answers["g1/choice:body:"] = { from: "person", said, branch: "ShareableCloud" };
+  branch.answers["g1/choice:body:"] = { branch: "ShareableCloud" };
   assert.deepEqual(asked(await plan(branch)), [`g1/body:${credential("key")}`]);
 });
 

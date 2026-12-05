@@ -19,7 +19,7 @@ function required(form, skip = () => false) {
 test("every content pair of the corpus is proposed by a plan that names the read and then the write, with the read's format carried where the corpus declares it", async () => {
   let carried = 0;
   for (const pair of pairs) {
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [pair.operation, pair.consumer], need: { said: "copy it" } }, answers: {} });
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [pair.operation, pair.consumer] }, answers: {} });
     const label = `${pair.operation} -> ${pair.consumer}`;
     const proposed = (plan.proposed ?? []).find((entry) => entry.ref === `g2/${pair.input}`);
     assert.ok(proposed?.content !== undefined, `${label}: not proposed`);
@@ -79,7 +79,7 @@ test("a record a one-time write creates is never proposed as the source of a rea
     for (const member of taking.slice(0, 1)) {
       const producer = member.source.handed_over_by.find((handOver) => (handOver.unbound ?? []).length === 0).operation;
       if (contractOf(producer).method === "GET" || !liveOperations.includes(producer)) continue;
-      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [producer, pair.operation, pair.consumer], need: { said: "create one and copy into it" } }, answers: {} });
+      const plan = await operationHandlers.operation_plan(api, { goal: { operations: [producer, pair.operation, pair.consumer] }, answers: {} });
       const input = plan.inputs.find((entry) => entry.ref === `g2/${member.member}`);
       assert.notEqual(input?.state, "supplied_by_step", `${producer} -> ${pair.operation} -> ${pair.consumer}: ${member.member} is read from the record just created`);
       assert.ok(!(plan.proposed ?? []).some((entry) => entry.ref === `g2/${member.member}`), `${pair.operation} ${member.member}`);
@@ -100,7 +100,7 @@ test("a goal that cannot take the read planned before it says which reads the co
     const other = reads.find((read) => !own.has(read) && valueSourceOf(read).members.some((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined && member.many === undefined && !member.member.includes("[]")));
     if (other === undefined) continue;
     const setInput = valueSourceOf(other).members.filter((member) => member.kind === "identity" && member.required && member.source?.operation !== undefined).at(-1);
-    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [other, consumer], need: { said: "copy every one of them" } }, answers: { [`g1/${setInput.member}`]: { from: "person", said: "copy every one of them", set: "all" } } });
+    const plan = await operationHandlers.operation_plan(api, { goal: { operations: [other, consumer] }, answers: { [`g1/${setInput.member}`]: { set: "all" } } });
     const said = plan.questions.map((question) => question.why).find((why) => /Its content can be copied/u.test(why ?? ""));
     if (said === undefined) continue;
     for (const read of own) assert.ok(said.includes(`(${read})`), `${other} -> ${consumer}: names ${read}: ${said}`);

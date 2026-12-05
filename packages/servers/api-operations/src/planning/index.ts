@@ -1,8 +1,8 @@
 export { listLabel } from "./identity-inputs.js";
 export { buildPlan, goalsBefore, readPrerequisites } from "./build.js";
-export { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, provenances, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
+export { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 export { parsePlanRequest, requestAnswers } from "./request.js";
-export { fittingValues, mapAllowedValue, sameName, statedIn, normalized } from "./words.js";
+export { fittingValues, mapAllowedValue, sameName, normalized } from "./words.js";
 export { conditionLeaves, countRange, absentOnly, readable, sameReading, typedMatch, excludesValues, fragmentSays, testReadings, testsMet, type TestReading } from "./where.js";
 export { planView } from "./view.js";
 export { conditionForms, isChildRow } from "./catalog.js";

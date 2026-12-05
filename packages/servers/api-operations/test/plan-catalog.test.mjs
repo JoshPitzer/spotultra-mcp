@@ -14,8 +14,8 @@ const where = await config("where");
 const limits = await config("limits");
 
 const datasetRef = "g1/path_parameters:datasetId";
-const inGroup = { "g1/path_parameters:groupId": { from: "person", said: "in workspace ABC", match: { name: "ABC" } } };
-const refreshGoal = { operations: ["power-bi/184"], need: { said: "refresh datasets" } };
+const inGroup = { "g1/path_parameters:groupId": { match: { name: "ABC" } } };
+const refreshGoal = { operations: ["power-bi/184"] };
 const historyChild = { list: "power-bi/160", child: "power-bi/183" };
 
 async function view(request) {
@@ -25,8 +25,8 @@ async function view(request) {
 
 function itemsRequest(word) {
   return {
-    goal: { operations: ["fabric/2"], need: { said: `list every ${word} in workspace ABC` } },
-    answers: { "g1/path_parameters:workspaceId": { from: "person", said: "in workspace ABC", match: { displayName: "ABC" } }, "g1/list": { from: "person", said: `every ${word}`, set: { where: { type: word } } } },
+    goal: { operations: ["fabric/2"] },
+    answers: { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g1/list": { set: { where: { type: word } } } },
   };
 }
 
@@ -60,23 +60,22 @@ test("the expanded child is the one the unknown-member refusal and the index row
   const rows = plain.lists["power-bi/160"].conditions.filter((condition) => condition.compare === "child_list");
   const labels = rows.map((row) => `${row.member} (${row.list})`);
   await assert.rejects(view({ goal: refreshGoal, answers: inGroup, expand: [{ list: "power-bi/160", child: "unknown" }] }), (error) => error.message.endsWith(labels.join(", ")));
-  await assert.rejects(view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { from: "person", said: "Failed", set: { where: { region: "Failed" } } } } }), (error) => error.code === "answer_form_invalid" && canonicalJson(error.message.split(": ").slice(1).join(": ").split(", ").filter((name) => name.includes(" ("))) === canonicalJson(labels));
+  await assert.rejects(view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { region: "Failed" } } } } }), (error) => error.code === "answer_form_invalid" && canonicalJson(error.message.split(": ").slice(1).join(": ").split(", ").filter((name) => name.includes(" ("))) === canonicalJson(labels));
   assert.ok(!labels.some((label) => label.startsWith("power-bi/185")));
 });
 
 test("a child condition stated without expand plans the same as before, and the list's own conditions come back on the goal step with mapped_from", async () => {
-  const stated = await view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { from: "person", said: "every dataset with a refresh in status Failed", set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
+  const stated = await view({ goal: refreshGoal, answers: { ...inGroup, [datasetRef]: { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
   assert.equal(stated.runnable, true);
   const dataset = await view(itemsRequest("dataset"));
   assert.equal(dataset.runnable, true);
   assert.deepEqual(dataset.steps.find((step) => step.step === "g1").where, [{ member: "response:value[].type", compare: "fixed_values", applied: "after-reading", ref: "g1/list/where:type", value: "SemanticModel", mapped_from: "dataset" }]);
-  const said = "datasets in workspace ABC with a refresh in status Failed";
-  const child = await view({ goal: { operations: ["power-bi/160"], need: { said } }, answers: { "g1/path_parameters:groupId": { from: "person", said, match: { name: "ABC" } }, "g1/list": { from: "person", said, set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
+  const child = await view({ goal: { operations: ["power-bi/160"] }, answers: { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } } });
   assert.equal(child.runnable, true);
   const echoed = child.steps.find((step) => step.step === "g1").where;
   assert.deepEqual(echoed.map((condition) => [condition.ref, condition.compare, condition.child?.operation]), [["g1/list/where:power-bi/183", "child_list", "power-bi/183"]]);
   assert.deepEqual(echoed[0].child.where.map((condition) => [condition.ref, condition.value]), [["g1/list/where:power-bi/183/where:status", "Failed"]]);
-  const unanswered = await view({ goal: { operations: ["fabric/2"], need: { said: "list items" } }, answers: {} });
+  const unanswered = await view({ goal: { operations: ["fabric/2"] }, answers: {} });
   assert.ok(unanswered.steps.every((step) => step.where === undefined));
 });
 
@@ -123,24 +122,24 @@ test("an enumeration repeated in lists is sent once under value_sets, one used o
 });
 
 test("questions never use values_in: answer forms keep their values inline", async () => {
-  const asked = await view({ goal: { operations: ["fabric/2"], need: { said: "list items" } }, answers: {} });
+  const asked = await view({ goal: { operations: ["fabric/2"] }, answers: {} });
   assert.doesNotMatch(JSON.stringify(asked.questions), /values_in/u);
 });
 
 test("every answer form turns back into the request form it was parsed from, so a request built from parsed answers parses the same", async () => {
   const answers = {
     ...itemsRequest("dataset").answers,
-    "g1/body:items": { from: "person", said: "the two", each: [{ from: "person", said: "one", id: "a" }, { from: "person", said: "two", match: { displayName: "b" } }] },
-    "g1/body:rows": { from: "person", said: "rows", each: [{ name: "first" }, { name: "second" }] },
-    "g1/body:token": { from: "run", token: "t-1" },
-    "g1/body:same": { from: "person", said: "the same", same_as: "g1/body:items" },
-    "g1/body:file": { from: "person", said: "this file", file: "report.pbix" },
-    "g1/body:value": { from: "client", value: null },
-    "g1/choice:body:target": { from: "person", said: "branch a", branch: "a" },
-    "g1/body:copied": { from: "person", said: "from each record", from_record: { set: "g1/body:items", member: "displayName" } },
-    "g1/body:all": { from: "person", said: "every one", set: "all" },
-    "g1/body:folder": { from: "person", said: "in folder out", set: { folder: "out" } },
-    "g1/body:files": { from: "person", said: "a and b", set: { files: ["a.pbix", "b.pbix"] } },
+    "g1/body:items": { each: [{ id: "a" }, { match: { displayName: "b" } }] },
+    "g1/body:rows": { each: [{ name: "first" }, { name: "second" }] },
+    "g1/body:token": { token: "t-1" },
+    "g1/body:same": { same_as: "g1/body:items" },
+    "g1/body:file": { file: "report.pbix" },
+    "g1/body:value": { value: null },
+    "g1/choice:body:target": { branch: "a" },
+    "g1/body:copied": { from_record: { set: "g1/body:items", member: "displayName" } },
+    "g1/body:all": { set: "all" },
+    "g1/body:folder": { set: { folder: "out" } },
+    "g1/body:files": { set: { files: ["a.pbix", "b.pbix"] } },
   };
   const parsed = parsePlanRequest({ goal: itemsRequest("dataset").goal, answers });
   const back = requestAnswers(parsed.answers);

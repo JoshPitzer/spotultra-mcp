@@ -39,12 +39,12 @@ function setup(overrides) {
   return { corpus, invoker, start, call };
 }
 
-function goal(operations, need) {
-  return { operations, need: { said: need } };
+function goal(operations) {
+  return { operations };
 }
 
-function gatewayById(id, said = `gateway ${id}`) {
-  return { "g1/path_parameters:gatewayId": { from: "person", said, id } };
+function gatewayById(id) {
+  return { "g1/path_parameters:gatewayId": { id } };
 }
 
 function sentIds(invoker) {
@@ -57,7 +57,7 @@ function lookup(result) {
 
 test("an ID the list returns is used as before, without reading it again", async () => {
   const { invoker, start } = setup({ children: () => completed({ value: [] }) });
-  const result = await start(goal(["power-bi/71"], "data sources on gateway gw-own"), gatewayById("gw-own"));
+  const result = await start(goal(["power-bi/71"]), gatewayById("gw-own"));
   assert.equal(result.status, "completed");
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/71"]);
   assert.equal(lookup(result).outside_list, undefined);
@@ -67,7 +67,7 @@ test("an ID the list returns is used as before, without reading it again", async
 
 test("an ID missing from its list is used when its record read returns that ID, and the run says so", async () => {
   const { invoker, start } = setup({ record: (values) => completed({ id: values["path:gatewayId"], name: "Cloud" }) });
-  const result = await start(goal(["power-bi/71"], "data sources on gateway gw-cloud"), gatewayById(cloud));
+  const result = await start(goal(["power-bi/71"]), gatewayById(cloud));
   assert.equal(result.status, "completed");
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/72", "power-bi/71"]);
   const [report] = lookup(result).outside_list;
@@ -84,11 +84,11 @@ test("an ID missing from its list is used when its record read returns that ID, 
 test("a gateway its record read does not know is proven by reading its data sources, which the set then uses without a second read", async () => {
   const { invoker, start, call } = setup();
   const answers = {
-    ...gatewayById(cloud, "every Web data source on gateway gw-cloud"),
-    "g1/path_parameters:datasourceId": { from: "person", said: "every Web data source on gateway gw-cloud", set: { where: { datasourceType: "Web" } } },
-    "g1/body:emailAddress": { from: "person", said: "give someone@example.com read access", value: "someone@example.com" },
+    ...gatewayById(cloud),
+    "g1/path_parameters:datasourceId": { set: { where: { datasourceType: "Web" } } },
+    "g1/body:emailAddress": { value: "someone@example.com" },
   };
-  const result = await start(goal(["power-bi/73"], "give someone@example.com read access to every Web data source on gateway gw-cloud"), answers);
+  const result = await start(goal(["power-bi/73"]), answers);
   assert.equal(result.status, "needs_confirmation");
   assert.deepEqual(sentIds(invoker), ["power-bi/70", "power-bi/72", "power-bi/71"]);
   const [report] = lookup(result).outside_list;
@@ -111,11 +111,11 @@ test("a gateway its record read does not know is proven by reading its data sour
 test("an ID that no read confirms stops the run with what each read answered and sends nothing", async () => {
   const { invoker, start } = setup({ children: () => unauthorized });
   const answers = {
-    ...gatewayById(cloud, "every Web data source on gateway gw-cloud"),
-    "g1/path_parameters:datasourceId": { from: "person", said: "every Web data source on gateway gw-cloud", set: { where: { datasourceType: "Web" } } },
-    "g1/body:emailAddress": { from: "person", said: "give someone@example.com read access", value: "someone@example.com" },
+    ...gatewayById(cloud),
+    "g1/path_parameters:datasourceId": { set: { where: { datasourceType: "Web" } } },
+    "g1/body:emailAddress": { value: "someone@example.com" },
   };
-  const result = await start(goal(["power-bi/73"], "give someone@example.com read access to every Web data source on gateway gw-cloud"), answers);
+  const result = await start(goal(["power-bi/73"]), answers);
   assert.equal(result.status, "needs_answer");
   assert.equal(result.stop.reason, "id_not_confirmed");
   assert.equal(result.confirmation, undefined);
@@ -126,15 +126,15 @@ test("an ID that no read confirms stops the run with what each read answered and
 
 test("a record a write would change is not accepted outside its list on a read under it alone", async () => {
   const refused = setup();
-  const rename = { ...gatewayById(cloud, "rename gateway gw-cloud to Main"), "g1/body:name": { from: "person", said: "rename gateway gw-cloud to Main", value: "Main" } };
-  const result = await refused.start(goal(["power-bi/74"], "rename gateway gw-cloud to Main"), rename);
+  const rename = { ...gatewayById(cloud), "g1/body:name": { value: "Main" } };
+  const result = await refused.start(goal(["power-bi/74"]), rename);
   assert.equal(result.status, "stopped");
   assert.equal(result.stop.reason, "outside_list_target");
   assert.match(result.stop.detail, /^gw-cloud is not in the list \/v1\.0\/myorg\/gateways and only a read under it confirmed it, not a read of the record itself \(power-bi\/72 HTTP 404\)\. power-bi\/74 would change it/u);
   assert.equal(result.confirmation, undefined);
   assert.equal(refused.invoker.sent.filter((entry) => entry.id === "power-bi/74").length, 0);
   const allowed = setup({ record: (values) => completed({ id: values["path:gatewayId"], name: "Cloud" }) });
-  const confirmed = await allowed.start(goal(["power-bi/74"], "rename gateway gw-cloud to Main"), rename);
+  const confirmed = await allowed.start(goal(["power-bi/74"]), rename);
   assert.equal(confirmed.status, "needs_confirmation");
   assert.equal(confirmed.confirmation.accepted_outside_list[0].proven_by.operation, "power-bi/72");
   assert.equal(allowed.invoker.sent.filter((entry) => entry.id === "power-bi/74").length, 0);
@@ -142,7 +142,7 @@ test("a record a write would change is not accepted outside its list on a read u
 
 test("a name that matches nothing still stops with no match, says an unlisted record needs its ID, and reads nothing by ID", async () => {
   const { invoker, start } = setup();
-  const result = await start(goal(["power-bi/71"], "data sources on gateway Cloud"), { "g1/path_parameters:gatewayId": { from: "person", said: "gateway Cloud", match: { name: "Cloud" } } });
+  const result = await start(goal(["power-bi/71"]), { "g1/path_parameters:gatewayId": { match: { name: "Cloud" } } });
   assert.equal(result.status, "needs_answer");
   assert.equal(result.stop.reason, "no_match");
   assert.match(result.questions[0].ask, /A record that is not in this list can be given only by its ID; the run then checks the ID by reading it\./u);
@@ -151,9 +151,9 @@ test("a name that matches nothing still stops with no match, says an unlisted re
 
 test("a token issued for another list is still refused, and no read by ID is made for it", async () => {
   const { invoker, start } = setup();
-  const asked = await start(goal(["power-bi/71"], "data sources on gateway Cloud"), { "g1/path_parameters:gatewayId": { from: "person", said: "gateway Cloud", match: { name: "Cloud" } } });
+  const asked = await start(goal(["power-bi/71"]), { "g1/path_parameters:gatewayId": { match: { name: "Cloud" } } });
   const gateway = asked.questions[0].facts.candidates[0];
-  const refused = await start(goal(["fabric/71"], "delete that one"), { "g1/path_parameters:connectionId": { from: "person", said: "that one", token: gateway.token } });
+  const refused = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { token: gateway.token } });
   assert.equal(refused.status, "stopped");
   assert.equal(refused.stop.reason, "token_unknown");
   assert.equal(invoker.sent.filter((entry) => entry.id === "fabric/71" || entry.id === "fabric/72").length, 0);
@@ -161,10 +161,10 @@ test("a token issued for another list is still refused, and no read by ID is mad
 
 test("only a plan with an identity given by ID reads more operations, so other plans keep their digest inputs", async () => {
   const corpus = planningCorpus();
-  const byName = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"], "data sources on gateway Own"), answers: { "g1/path_parameters:gatewayId": { from: "person", said: "gateway Own", match: { name: "Own" } } } }));
+  const byName = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: { "g1/path_parameters:gatewayId": { match: { name: "Own" } } } }));
   assert.deepEqual(byName.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71"]);
   assert.ok(byName.steps.every((step) => step.if_unlisted === undefined));
-  const byId = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"], "data sources on gateway gw-cloud"), answers: gatewayById(cloud) }));
+  const byId = await buildPlan(corpus, parsePlanRequest({ goal: goal(["power-bi/71"]), answers: gatewayById(cloud) }));
   assert.deepEqual(byId.operations.map((entry) => entry.id), ["power-bi/70", "power-bi/71", "power-bi/72"]);
   const view = planView(byId).steps.find((step) => step.step === "g1/path_parameters:gatewayId");
   assert.deepEqual(view.if_unlisted.reads.map((read) => [read.operation, read.kind]), [["power-bi/72", "record"], ["power-bi/71", "list"]]);

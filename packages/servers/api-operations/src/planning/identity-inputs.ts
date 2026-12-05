@@ -1,12 +1,12 @@
 import { KEYS, compareModes, interleave, isGapResource, isObject, shortMember, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRules, type ValueMember } from "@spotultra/server-core";
-import { bindings, manyFills, provenances, states, valueKinds, wholeSet } from "./codes.js";
+import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
-import { formInvalid, notStated, requireSaid } from "./request.js";
+import { formInvalid } from "./request.js";
 import { ref, type StepContext } from "./step-context.js";
 import type { Answer, InputState, PlanInput, Question, SelectSpec } from "./types.js";
 import { formsFor, typedMatch } from "./where.js";
-import { namesOf, statedIn } from "./words.js";
+import { blank, namesOf } from "./words.js";
 
 const { errors, refs, texts } = planningConfig;
 const reasons = errors.reasons;
@@ -27,17 +27,16 @@ export function matchNames(source: IdentitySource): string[] {
   return source[KEYS.match_on].map((entry) => shortMember(source[KEYS.records], entry));
 }
 
-function elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>, answer: Answer): Answer {
+function elementAnswer(key: string, element: Readonly<Record<string, JsonValue>>): Answer {
   const forms = Object.keys(element);
   const form = forms.length === 1 ? forms[0] : undefined;
-  const shared = { from: answer.from, ...(answer.said === undefined ? {} : { said: answer.said }) };
-  if (form === refs.element_forms.match && isObject(element[form]) && Object.keys(element[form]).length > 0) return { ...shared, match: element[form] as Readonly<Record<string, JsonValue>> };
-  if ((form === refs.element_forms.id || form === refs.element_forms.token) && typeof element[form] === "string" && element[form].length > 0) return { ...shared, [form]: element[form] };
+  if (form === refs.element_forms.match && isObject(element[form]) && Object.keys(element[form]).length > 0) return { match: element[form] as Readonly<Record<string, JsonValue>> };
+  if ((form === refs.element_forms.id || form === refs.element_forms.token) && typeof element[form] === "string" && element[form].length > 0) return { [form]: element[form] };
   return formInvalid(key, reasons.identity_forms);
 }
 
 export function answerToken(key: string, answer: Answer): string {
-  if (answer.token === undefined || answer.from === provenances.client) formInvalid(key, reasons.token_form);
+  if (answer.token === undefined) formInvalid(key, reasons.token_form);
   return answer.token;
 }
 
@@ -60,22 +59,19 @@ export function selectSpec(key: string, answer: Answer, source: IdentitySource, 
   if (answer.token !== undefined) {
     return { step: key, token: answerToken(key, answer) };
   }
-  const said = requireSaid(answer, key);
   if (answer.id !== undefined) {
-    if (!statedIn(answer.id, said)) notStated(key);
     return { step: key, id: answer.id };
   }
   const allowed = new Map<string, string>();
   for (const entry of source[KEYS.match_on]) allowed.set(shortMember(source[KEYS.records], entry), entry);
   for (const entry of source[KEYS.select_by] ?? []) allowed.set(shortMember(source[KEYS.records], entry[KEYS.member]), entry[KEYS.member]);
   const typed = typedMatch(listFor(source)?.[KEYS.conditions] ?? [], source[KEYS.records]);
-  const unchecked = new Set(typed.filter((entry) => entry.compare !== compareModes.fixed_values).map((entry) => entry.member));
   for (const entry of typed) if (!allowed.has(shortMember(source[KEYS.records], entry.member))) allowed.set(shortMember(source[KEYS.records], entry.member), entry.member);
   const match: Record<string, JsonValue> = {};
   for (const [name, value] of Object.entries(answer.match ?? {})) {
     const full = allowed.get(name);
     if (full === undefined) formInvalid(key, reasons.match_members + [...allowed.keys()].join(texts.list_separator));
-    if (unchecked.has(full) ? isObject(value) || Array.isArray(value) : !statedIn(value, said)) notStated(key);
+    if (isObject(value) || Array.isArray(value) || blank(value)) formInvalid(key, reasons.match_value);
     match[full] = value;
   }
   return { step: key, match };
@@ -84,17 +80,15 @@ export function selectSpec(key: string, answer: Answer, source: IdentitySource, 
 export function identityAnswer(context: StepContext, member: ValueMember, source: IdentitySource, answer: Answer, listFor: ListForIdentity) {
   const key = ref(context.key, member[KEYS.member]);
   if (answer.same_as !== undefined) {
-    requireSaid(answer, key);
     return { kind: bindings.same_as, ref: answer.same_as };
   }
   if (answer.set !== undefined) {
-    const said = requireSaid(answer, key);
     if (answer.set !== wholeSet && !("where" in answer.set)) formInvalid(key, reasons.set_not_allowed);
     if (member[KEYS.many]?.[KEYS.fill] === manyFills.named) formInvalid(key, reasons.named_only);
-    return { kind: bindings.set, where: answer.set === wholeSet ? undefined : answer.set.where, said };
+    return { kind: bindings.set, where: answer.set === wholeSet ? undefined : answer.set.where };
   }
   const single = answer.match !== undefined || answer.id !== undefined || answer.token !== undefined;
-  const each = answer.each ?? (member[KEYS.many] === undefined ? undefined : answer.elements !== undefined ? answer.elements.map((element) => elementAnswer(key, element, answer)) : single && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined);
+  const each = answer.elements !== undefined ? answer.elements.map((element) => elementAnswer(key, element)) : member[KEYS.many] !== undefined && single && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined;
   if (each !== undefined) {
     if (member[KEYS.many] === undefined) formInvalid(key, reasons.each_not_allowed);
     const elements = each.map((element) => selectSpec(key, element, source, listFor));
@@ -104,11 +98,11 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
   return { kind: bindings.select, ...selectSpec(key, answer, source, listFor) };
 }
 
-export function conditionSelection(conditionRef: string, given: JsonValue, givenSaid: string, resource: IdentitySource, condition: ListCondition, listFor: ListForIdentity): SelectSpec {
+export function conditionSelection(conditionRef: string, given: JsonValue, resource: IdentitySource, condition: ListCondition, listFor: ListForIdentity): SelectSpec {
   if (given === null || typeof given !== "object" || Array.isArray(given)) formInvalid(conditionRef, reasons.identity_forms);
   const named = new Set([...resource[KEYS.match_on], ...(resource[KEYS.select_by] ?? []).map((entry) => entry[KEYS.member])].map((member) => shortMember(resource[KEYS.records], member)));
   if (!Object.hasOwn(given, refs.element_forms.match) && !Object.keys(given).every((key) => named.has(key))) formInvalid(conditionRef, interleave(reasons.where_identity_forms, [formsFor(condition[KEYS.compare]).join(texts.list_separator), [...named].join(texts.list_separator)]));
-  const nested: Answer = { from: provenances.person, said: givenSaid, ...(Object.hasOwn(given, refs.element_forms.match) ? { match: (given as JsonObject)[refs.element_forms.match] as Readonly<Record<string, JsonValue>> } : { match: given }) };
+  const nested: Answer = { ...(Object.hasOwn(given, refs.element_forms.match) ? { match: (given as JsonObject)[refs.element_forms.match] as Readonly<Record<string, JsonValue>> } : { match: given }) };
   return selectSpec(conditionRef, nested, resource, listFor);
 }
 

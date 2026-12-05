@@ -26,35 +26,7 @@
     "code": "answer_ref_unknown",
     "parts": [
       "No input in this plan has the ref ",
-      ". details.valid_refs lists the refs of this plan with the answers given, each with its kind and, where it is asked, its answer forms. An answer can add refs (a lookup's own inputs, a condition's where: and each: refs, the inputs behind a choice), so that list is not final: plan again with the answers that hold to see them. Answering on the first call is right when the person's words state the value."
-    ]
-  },
-  "from_client": {
-    "code": "answer_not_from_person",
-    "parts": [
-      "The answer for ",
-      " is marked as the client's own value. Only options accept a value from the client. Ask the person and pass their words in said."
-    ]
-  },
-  "said_required": {
-    "code": "answer_said_required",
-    "parts": [
-      "The answer for ",
-      " needs said: the person's own words that state it."
-    ]
-  },
-  "not_in_said": {
-    "code": "answer_not_stated",
-    "parts": [
-      "The value given for ",
-      " does not appear in the person's words in said. Pass only what the person stated, in their words; ask the person when it was not stated."
-    ]
-  },
-  "fragment_not_in_said": {
-    "code": "answer_not_stated",
-    "parts": [
-      "The fragment given for ",
-      " does not stand in the person's words in said as a separate piece of text, written as the person wrote it: a letter or digit directly before or after it means the person stated a longer text. Pass only the fragment the person stated; ask the person when it was not stated."
+      ". details.valid_refs lists the refs of this plan with the answers given, each with its kind and, where it is asked, its answer forms. An answer can add refs (a lookup's own inputs, a condition's where: and each: refs, the inputs behind a choice), so that list is not final: plan again with the answers that hold to see them."
     ]
   },
   "form_invalid": {
@@ -93,13 +65,17 @@
   "reasons": {
     "identity_forms": "an identity is answered with match, id, token, set, each or same_as",
     "match_members": "match may name only these members: ",
+    "match_value": "each member under match takes one value: a non-empty text, a number or true or false, never null, a list or an object",
+    "answer_blank": "the answer's text is empty: give the ID, token, ref or path",
+    "value_blank": "this input takes an existing or exact value, and null or empty text names nothing: give the value",
+    "where_blank": "a condition value names nothing when it is null or empty text: give the value, or state a missing value with absent",
     "where_members": "set.where may name only these conditions: ",
     "where_form": "a date or number condition is stated as an object: one bound, one lower and one upper bound together, a bound with or_absent set to true, or absent set to true alone. This condition takes: ",
     "where_operator": "this condition takes only: ",
     "where_bound": "a date bound is YYYY-MM-DD (the whole day in UTC) or a date-time, read in UTC when it names no zone; a number bound is a JSON number",
     "where_child": "a child-list condition is stated as an object holding only where or only none. where holds at least one condition of the named list and is met when at least one record of that list, read for the record, meets all of them. none holds true (the record has no record in that list) or conditions (no record of that list meets all of them). That list's conditions: ",
     "where_value": "this condition is stated as one value, or as an object with exactly one of these keys: ",
-    "own_list_form": "conditions on the list a read returns are stated by the person as a set: {\"from\":\"person\",\"said\":\"...\",\"set\":{\"where\":{...}}}",
+    "own_list_form": "conditions on the list a read returns are given as a set: {\"set\":{\"where\":{...}}} or {\"set\":\"all\"}",
     "one_value": "this input takes one value, not a list or an object. For several values of a read's own filter, state them as conditions on the list the read returns (its list ref, with any_of); for several records, answer with a set",
     "where_absent": "absent is stated as {\"absent\": true} alone: the record has no value for the field. It takes no other key beside it and is not an entry of any_of or none_of",
     "where_identity_forms": [
@@ -107,7 +83,7 @@
       ". A match may name only these members: ",
       ""
     ],
-    "where_fragment": "a text condition is stated as one value, compared with the whole text, or as an object with exactly one key holding the non-empty text the person stated, compared with the start, the end or any part of the record's text. There are no wildcards or patterns. This condition takes: ",
+    "where_fragment": "a text condition is stated as one value, compared with the whole text, or as an object with exactly one key holding non-empty text, compared with the start, the end or any part of the record's text. There are no wildcards or patterns. This condition takes: ",
     "where_whole": "this condition is an exact value and is compared as a whole; it is stated as one value and takes no fragment",
     "where_values": "several values are stated as an object with one key holding a non-empty list: any_of (the record's value equals one of them) or none_of (it equals none of them; a record without the field is selected). Each entry of the list is one value, stated as a single value is, never a list or another any_of or none_of, and never a bare list in place of the object. This condition takes: ",
     "where_per_record": "this condition is looked up separately for each record, so it takes one value only, not any_of or none_of",
@@ -132,10 +108,10 @@
     ],
     "branch_unknown": "branch must be one of: ",
     "same_as_target": "same_as must name another identity input of this plan that is read from the same list, with the same scope and context: ",
-    "relationship_answer": "Specify all_combinations or a nonempty list of parent and child pairs named by the person.",
+    "relationship_answer": "Specify all_combinations or a nonempty list of parent and child pairs.",
     "from_record_target": "from_record must name the set this step repeats over and one of the members its records are shown or matched by: ",
     "not_answerable": "this input takes its value from the record or the runtime, not from an answer",
-    "token_form": "a token is passed exactly as a run returned it, with from set to person or run",
+    "token_form": "a token is passed exactly as a run returned it",
     "token_per_record": "a token cannot answer a condition that is looked up separately for each record; name the record with match or id",
     "token_no_list": "a token answers only a condition whose value is a record of another list",
     "lookup_kind_first": "a name is looked up in the list of its kind, which is not stated yet. Answer first: ",
@@ -153,8 +129,7 @@
       " in the same where with one of: ",
       ". Or give the Microsoft Entra object ID exactly as the person states it, as one text value"
     ],
-    "said_form": "said must be non-empty text within the configured length",
-    "goal_form": "goal needs operations (corpus IDs in order), and need.said",
+    "goal_form": "goal needs operations (corpus IDs in order)",
     "answers_form": "answers is an object keyed by the refs the plan returned",
     "value_contract": [
       "the value ",
@@ -256,8 +231,7 @@
     "condition_forms_seen_form": "condition_forms_seen is the condition_forms.sha256 of an earlier response"
   },
   "fields": {
-    "operations": "goal.operations",
-    "need": "goal.need.said"
+    "operations": "goal.operations"
   },
   "sql_token_condition_code": "sql_token_condition"
 }

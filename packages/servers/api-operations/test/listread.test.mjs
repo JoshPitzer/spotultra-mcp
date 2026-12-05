@@ -22,8 +22,8 @@ function setup(handlers) {
   return { invoker, start, call, sleeps };
 }
 
-function goal(operations, need) {
-  return { operations, need: { said: need } };
+function goal(operations) {
+  return { operations };
 }
 
 const items = [
@@ -31,8 +31,8 @@ const items = [
   { id: "it-2", name: "Pipe", workspaceId: "ws-sales", creatorPrincipal: { displayName: "Josh" } },
   { id: "it-3", name: "Lake 2", workspaceId: "ws-finance", creatorPrincipal: { displayName: "Kelly" } },
 ];
-const created = { "g1/path_parameters:itemId": { from: "person", said: "every item Kelly created", set: { where: { "creatorPrincipal.displayName": "Kelly" } } } };
-const request = goal(["fabric/92"], "who can access every item Kelly created");
+const created = { "g1/path_parameters:itemId": { set: { where: { "creatorPrincipal.displayName": "Kelly" } } } };
+const request = goal(["fabric/92"]);
 const access = (values) => completed({ value: [{ principal: `${values["path:workspaceId"]}/${values["path:itemId"]}` }] });
 
 function cut(stop) {
@@ -76,11 +76,10 @@ test("a record a list returns twice is selected and written once, and the run sa
     { name: "ServerName", currentValue: "dev-sql01" },
     { name: "DatabaseName", currentValue: "SalesDB" },
   ];
-  const said = "change every parameter that's set to dev-sql01 to prod-sql01";
   const { invoker, start, call } = setup({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
-  const result = await start(goal(["power-bi/81"], said), {
-    "g1/body:updateDetails[].name": { from: "person", said, set: { where: { currentValue: "dev-sql01" } } },
-    "g1/body:updateDetails[].newValue": { from: "person", said, value: "prod-sql01" },
+  const result = await start(goal(["power-bi/81"]), {
+    "g1/body:updateDetails[].name": { set: { where: { currentValue: "dev-sql01" } } },
+    "g1/body:updateDetails[].newValue": { value: "prod-sql01" },
   });
   assert.equal(result.status, "needs_confirmation");
   assert.equal(result.confirmation.set.count, 2);
@@ -104,8 +103,8 @@ test("an offset lookup finds Sales on page 1,001 and reads its reports", async (
     },
     "power-bi/11": () => completed({ value: [{ id: "q4", name: "Quarterly sales" }] }),
   }));
-  const result = await start(goal(["power-bi/11"], "List the reports in Sales"), {
-    "g1/path_parameters:groupId": { from: "person", said: "Sales", match: { name: "Sales" } },
+  const result = await start(goal(["power-bi/11"]), {
+    "g1/path_parameters:groupId": { match: { name: "Sales" } },
   });
   assert.equal(result.status, "completed", JSON.stringify(result.stop));
   assert.deepEqual(offsets, Array.from({ length: 1001 }, (_, index) => 2 * index));

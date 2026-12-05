@@ -2,7 +2,7 @@ The confirmation groups every target by outer record and is the user's yes to al
 
 Two inputs of one goal operation may each take a `set` when the list of one is read under the records of the other: every role assignment of a person in every workspace, every report of every workspace. Answer both inputs with `set`; the order does not matter.
 
-`"g1/path_parameters:workspaceId":{"from":"person","said":"every workspace","set":"all"}` with `"g1/path_parameters:workspaceRoleAssignmentId":{"from":"person","said":"remove kelly@example.com","set":{"where":{"principal.userDetails.userPrincipalName":"kelly@example.com"}}}`
+`"g1/path_parameters:workspaceId":{"set":"all"}` with `"g1/path_parameters:workspaceRoleAssignmentId":{"set":{"where":{"principal.userDetails.userPrincipalName":"kelly@example.com"}}}`
 
 - Each independent selection is listed under `sets` with its goal step. For a single selection the planner uses `set`. A nested selection names its immediate parent in `read_for_each_record_of` and lists its ancestors in order when several are needed. A scalar input consumes one record per request. A list input collects matching records under the same owner and uses the operation’s batch size.
 - The run reads the outer list once, then the inner list once for each outer record, and applies the inner conditions. An outer record with no matching inner record contributes nothing; that is not an error. No match under any outer record is an empty set, and nothing is sent.

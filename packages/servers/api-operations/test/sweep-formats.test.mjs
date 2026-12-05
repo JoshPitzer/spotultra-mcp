@@ -78,8 +78,8 @@ test("a value handed from a list into an input of another format is converted wh
       return json(patched(await reply.json(), source, state.value), reply.status);
     });
     const ref = `g1/${pair.member.member}`;
-    let made = await answered(runtime, [pair.id], { preset: { [ref]: { from: "person", said: "every one of them", set: "all" } } });
-    if (!made.plan.runnable) made = await answered(runtime, [pair.id], { set: false, preset: { [ref]: { from: "person", said: "the one of 2026-03-04", id: "2026-03-04" } } });
+    let made = await answered(runtime, [pair.id], { preset: { [ref]: { set: "all" } } });
+    if (!made.plan.runnable) made = await answered(runtime, [pair.id], { set: false, preset: { [ref]: { id: "2026-03-04" } } });
     assert.equal(made.plan.runnable, true, `${pair.id}: ${JSON.stringify([made.plan.questions, made.plan.blocked]).slice(0, 400)}`);
     const whole = made.answers[ref].set !== undefined;
     state.value = "2026-03-04T00:00:00Z";
@@ -99,7 +99,7 @@ test("a value handed from a list into an input of another format is converted wh
       assert.match(stopped.stop.detail, /is a date and time, and the input .* takes a date/u);
     } else assert.equal(stopped.status, "needs_answer", `${pair.id}: a stated day matches no record that holds a time of day`);
     state.value = "2026-03-04T00:00:00.000Z";
-    const stated = { ...made.answers, [ref]: { from: "person", said: "the one of 2026-03-04", id: "2026-03-04" } };
+    const stated = { ...made.answers, [ref]: { id: "2026-03-04" } };
     const one = await operationHandlers.operation_plan(runtime, { goal: made.goal, answers: stated });
     assert.equal(one.runnable, true, `${pair.id}: a stated date is taken: ${JSON.stringify(one.questions).slice(0, 300)}`);
     const single = await settledRun(runtime, { plan_sha256: one.plan_sha256, goal: made.goal, answers: stated }, signal);

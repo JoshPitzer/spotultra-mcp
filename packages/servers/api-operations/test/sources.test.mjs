@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadValueSources, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
-import { mapAllowedValue, statedIn } from "../dist/src/planning/index.js";
+import { mapAllowedValue } from "../dist/src/planning/index.js";
 import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains.mjs";
 
 const layout = sourcesConfig.layout;
@@ -101,15 +101,6 @@ test("a person's word maps to an allowed value by the rules' steps and never by 
   assert.equal(mapAllowedValue("reports", allowed), undefined);
   assert.equal(mapAllowedValue("Test", [0, 1, 2], { 0: ["Development"], 1: ["Test"], 2: ["Production"] }), 1);
   assert.equal(mapAllowedValue(true, [false, true]), true);
-});
-
-test("a stated value must appear in the person's words, ignoring case, NFC form and separators", () => {
-  assert.equal(statedIn("ABC", "move everything from workspace abc"), true);
-  assert.equal(statedIn("AzureDevOps", "it lives in Azure DevOps"), true);
-  assert.equal(statedIn("Report", "every reports there"), true);
-  assert.equal(statedIn("Café", "the café workspace"), true);
-  assert.equal(statedIn("Sales", "move my items"), false);
-  assert.equal(statedIn("", "anything"), false);
 });
 
 test("date and number conditions load, and one that carries a filter is refused for that operation only", async () => {

@@ -38,7 +38,7 @@ async function shutdown(api, root, id) {
 }
 
 async function finish(api) {
-  const goal = { operations: ["fabric/106"], need: { said: "List Fabric workspaces" } };
+  const goal = { operations: ["fabric/106"] };
   const plan = await operationHandlers.operation_plan(api, { goal, answers: {} }, signal);
   const run = await operationHandlers.operation_run(api, { goal, answers: {}, plan_sha256: plan.plan_sha256 }, signal);
   assert.equal(run.status, "completed");
@@ -96,8 +96,8 @@ test("immediate cleanup keeps a run that is waiting for approval, including afte
   t.mock.method(Date, "now", () => time);
   const { runs, settings, start } = await fixture(t);
   await writeFile(settings, '{"days":0}');
-  const goal = { operations: ["fabric/107"], need: { said: "Create a workspace named Retention demo" } };
-  const answers = { "g1/body:displayName": { from: "person", said: "Retention demo", value: "Retention demo" } };
+  const goal = { operations: ["fabric/107"] };
+  const answers = { "g1/body:displayName": { value: "Retention demo" } };
   const api = await start();
   const plan = await operationHandlers.operation_plan(api, { goal, answers }, signal);
   assert.ok(plan.runnable, JSON.stringify(plan));

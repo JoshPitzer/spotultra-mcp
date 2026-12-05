@@ -230,11 +230,11 @@ test("the embed operations fill the identity and never return the embed token", 
 
 test("a plan takes the marker as the answer for a declared field and names the fill on its question", async (t) => {
   const { runtime } = await setup(t);
-  const plan = (answers) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/127"], need: { said: "turn on single sign-on with my own token" } }, answers });
+  const plan = (answers) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/127"] }, answers });
   const asked = await plan({});
   const question = asked.questions.find((candidate) => candidate.ref === "g1/body:credentialDetails.credentials");
   assert.deepEqual(question.answer_forms.sql_token, { marker, says: sqlToken.says });
-  const answered = await plan({ "g1/body:credentialDetails.credentials": { value: marker, from: "person", said: "fill in my token" } });
+  const answered = await plan({ "g1/body:credentialDetails.credentials": { value: marker} });
   assert.equal(answered.questions.some((candidate) => candidate.ref === "g1/body:credentialDetails.credentials"), false);
   assert.equal(leaks(answered), false);
 });
@@ -332,21 +332,20 @@ test("item 1: the bytes written to the wire match the length declared with them,
 test("item 1: a planned run fills each kind of declared field at send, after a confirmation that shows only the redaction", async (t) => {
   const { received, forward } = await wireServer(t);
   const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
-  const person = (said, rest) => ({ from: "person", said, ...rest });
   const runs = [
-    [{ operations: ["power-bi/207"], need: { said: `export Weekly as me, workspace ${workspace}, report ${report}` } }, {
-      "g1/path_parameters:groupId": person(`workspace ${workspace}`, { id: workspace }),
-      "g1/path_parameters:reportId": person(`report ${report}`, { id: report }),
-      "g1/body:format": person("as PDF", { value: "PDF" }),
-      "g1/body:paginatedReportConfiguration.identities": person("as me, user@example.com", { each: [{ username: "user@example.com", identityBlob: { value: marker } }] }),
+    [{ operations: ["power-bi/207"] }, {
+      "g1/path_parameters:groupId": { id: workspace },
+      "g1/path_parameters:reportId": { id: report },
+      "g1/body:format": { value: "PDF" },
+      "g1/body:paginatedReportConfiguration.identities": { each: [{ username: "user@example.com", identityBlob: { value: marker } }] },
     }, "/ExportTo", (body) => JSON.parse(body).paginatedReportConfiguration.identities[0].identityBlob.value],
-    [{ operations: ["power-bi/127"], need: { said: `turn on single sign-on for gateway ${gateway} data source ${datasource} with my token` } }, {
-      "g1/path_parameters:gatewayId": person(`gateway ${gateway}`, { id: gateway }),
-      "g1/path_parameters:datasourceId": person(`data source ${datasource}`, { id: datasource }),
-      "g1/body:credentialDetails.credentials": person("fill my token", { value: marker }),
-      "g1/body:credentialDetails.encryptedConnection": person("Encrypted", { value: "Encrypted" }),
-      "g1/body:credentialDetails.encryptionAlgorithm": person("None", { value: "None" }),
-      "g1/body:credentialDetails.privacyLevel": person("Organizational", { value: "Organizational" }),
+    [{ operations: ["power-bi/127"] }, {
+      "g1/path_parameters:gatewayId": { id: gateway },
+      "g1/path_parameters:datasourceId": { id: datasource },
+      "g1/body:credentialDetails.credentials": { value: marker },
+      "g1/body:credentialDetails.encryptedConnection": { value: "Encrypted" },
+      "g1/body:credentialDetails.encryptionAlgorithm": { value: "None" },
+      "g1/body:credentialDetails.privacyLevel": { value: "Organizational" },
     }, "/datasources/", (body) => JSON.parse(JSON.parse(body).credentialDetails.credentials).credentialData[0].value],
   ];
   for (const [goal, answers, path, read] of runs) {
@@ -372,12 +371,12 @@ test("item 1: a planned run fills each kind of declared field at send, after a c
 
 test("item 1: the plan fixes the settings the fill declares and refuses a different stated one", async (t) => {
   const { runtime } = await setup(t);
-  const goal = { operations: ["power-bi/127"], need: { said: "turn on single sign-on with my token" } };
-  const fill = { "g1/body:credentialDetails.credentials": { from: "person", said: "fill my token", value: marker } };
+  const goal = { operations: ["power-bi/127"] };
+  const fill = { "g1/body:credentialDetails.credentials": { value: marker } };
   const asked = await operationHandlers.operation_plan(runtime, { goal, answers: fill });
   assert.equal(asked.questions.some((question) => question.ref === "g1/body:credentialDetails.credentialType"), false);
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
-  const refused = await refusal(operationHandlers.operation_plan(runtime, { goal, answers: { ...fill, "g1/body:credentialDetails.credentialType": { from: "person", said: "Basic", value: "Basic" } } }));
+  const refused = await refusal(operationHandlers.operation_plan(runtime, { goal, answers: { ...fill, "g1/body:credentialDetails.credentialType": { value: "Basic" } } }));
   assert.equal(refused?.code, "answer_form_invalid");
   assert.deepEqual(refused.details.violations.map((violation) => violation.code), ["sql_token_condition"]);
 });
@@ -427,8 +426,8 @@ test("item 2: a successful reply that holds the token is scrubbed before anythin
 
 test("item 3: a plan refuses a typed value in a declared field inside a list, without repeating it, and takes the marker in either key form", async (t) => {
   const { runtime } = await setup(t);
-  const plan = (element) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/207"], need: { said: "export the report as me" } }, answers: {
-    "g1/body:paginatedReportConfiguration.identities": { from: "person", said: "export the report as me", each: [element] },
+  const plan = (element) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/207"] }, answers: {
+    "g1/body:paginatedReportConfiguration.identities": { each: [element] },
   } });
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
   for (const element of [{ username: "user@example.com", identityBlob: { value: SQL } }, { username: "user@example.com", "identityBlob.value": SQL }]) {
@@ -478,8 +477,8 @@ test("item 5: the request and approval digests of a filled request are the same 
 test("the plan refuses a fill whose list element misses a member the declaration needs or holds one it forbids", async (t) => {
   const { runtime } = await setup(t);
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
-  const plan = (list, element) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/207"], need: { said: "export the report as me" } }, answers: {
-    [`g1/body:${list}`]: { from: "person", said: "export the report as me, user@example.com", each: [element] },
+  const plan = (list, element) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/207"] }, answers: {
+    [`g1/body:${list}`]: { each: [element] },
   } });
   const unnamed = await refusal(plan("paginatedReportConfiguration.identities", { identityBlob: { value: marker } }));
   assert.equal(unnamed?.code, "answer_form_invalid");
@@ -496,12 +495,12 @@ test("item 6: a plan refuses the placeholder text in an ordinary field, a field 
   const { runtime, sent } = await setup(t);
   const P = sqlToken.placeholder;
   const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
-  const plan = (operation, key, answer) => operationHandlers.operation_plan(runtime, { goal: { operations: [operation], need: { said: "export the report as me" } }, answers: { [key]: { from: "person", ...answer } } });
+  const plan = (operation, key, answer) => operationHandlers.operation_plan(runtime, { goal: { operations: [operation] }, answers: { [key]: answer } });
   const cases = [
-    ["power-bi/207", "g1/body:paginatedReportConfiguration.locale", (text) => ({ said: `locale ${text}`, value: text }), "g1/body:paginatedReportConfiguration.locale"],
-    ["power-bi/207", "g1/body:paginatedReportConfiguration.parameterValues", (text) => ({ said: `parameter p is ${text}`, each: [{ name: "p", value: text }] }), "g1/body:paginatedReportConfiguration.parameterValues[].value"],
-    ["power-bi/207", "g1/body:paginatedReportConfiguration.identities", (text) => ({ said: `as me, ${text}`, each: [{ username: text, identityBlob: { value: marker } }] }), "g1/body:paginatedReportConfiguration.identities[].username"],
-    ["power-bi/127", "g1/body:credentialDetails.credentials", (text) => ({ said: "single sign-on", value: JSON.stringify({ [text]: "" }) }), "g1/body:credentialDetails.credentials"],
+    ["power-bi/207", "g1/body:paginatedReportConfiguration.locale", (text) => ({ value: text }), "g1/body:paginatedReportConfiguration.locale"],
+    ["power-bi/207", "g1/body:paginatedReportConfiguration.parameterValues", (text) => ({ each: [{ name: "p", value: text }] }), "g1/body:paginatedReportConfiguration.parameterValues[].value"],
+    ["power-bi/207", "g1/body:paginatedReportConfiguration.identities", (text) => ({ each: [{ username: text, identityBlob: { value: marker } }] }), "g1/body:paginatedReportConfiguration.identities[].username"],
+    ["power-bi/127", "g1/body:credentialDetails.credentials", (text) => ({ value: JSON.stringify({ [text]: "" }) }), "g1/body:credentialDetails.credentials"],
   ];
   for (const [operation, key, answer, at] of cases) {
     const refused = await refusal(plan(operation, key, answer(P)));
@@ -518,14 +517,13 @@ test("item 6: a plan that would otherwise run is refused when an ordinary field 
   const { received, forward } = await wireServer(t);
   const runtime = await corpusRuntime(t, forward, { credentials: { acquire: async (resource) => resource === "sql" ? SQL : "test-token" } });
   const P = sqlToken.placeholder;
-  const person = (said, rest) => ({ from: "person", said, ...rest });
-  const goal = { operations: ["power-bi/207"], need: { said: `export Weekly as me, workspace ${workspace}, report ${report}` } };
+  const goal = { operations: ["power-bi/207"] };
   const answers = (locale) => ({
-    "g1/path_parameters:groupId": person(`workspace ${workspace}`, { id: workspace }),
-    "g1/path_parameters:reportId": person(`report ${report}`, { id: report }),
-    "g1/body:format": person("as PDF", { value: "PDF" }),
-    "g1/body:paginatedReportConfiguration.identities": person("as me, user@example.com", { each: [{ username: "user@example.com", identityBlob: { value: marker } }] }),
-    "g1/body:paginatedReportConfiguration.locale": person(`locale ${locale}`, { value: locale }),
+    "g1/path_parameters:groupId": { id: workspace },
+    "g1/path_parameters:reportId": { id: report },
+    "g1/body:format": { value: "PDF" },
+    "g1/body:paginatedReportConfiguration.identities": { each: [{ username: "user@example.com", identityBlob: { value: marker } }] },
+    "g1/body:paginatedReportConfiguration.locale": { value: locale },
   });
   const refusal = async (promise) => { try { const reply = await promise; return reply?.error ?? (reply?.status === "refused" ? reply : undefined); } catch (error) { return error; } };
   const runnable = await operationHandlers.operation_plan(runtime, { goal, answers: answers("en-US") });

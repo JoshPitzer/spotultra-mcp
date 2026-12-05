@@ -258,7 +258,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   const direct = whole.filter((entry) => entry.slot.descriptor.input_transport === undefined);
   let planned = 0;
   for (const { id } of direct) {
-    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "generated" } }, answers: {} });
+    const bare = await operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
     const question = bare.questions.find((entry) => entry.ref === `g1/${root}`);
     assert.notEqual(question?.answer_forms.file, undefined, `${id}: ${JSON.stringify(question)}`);
     planned += 1;
@@ -270,7 +270,7 @@ test("a plan takes a file for a body that is the content of a file; a run over s
   for (const [name, size] of Object.entries(sizes)) await writeFile(join(files, name), content(size, size));
   await writeFile(join(files, "large.csv"), "");
   await truncate(join(files, "large.csv"), limit + 1);
-  const plan = async (names) => answered(api, names.map(() => id), { set: false, preset: Object.fromEntries(names.map((name, index) => [`g${index + 1}/${root}`, { from: "person", said: `upload ${names.join(", ")}`, file: name }])) });
+  const plan = async (names) => answered(api, names.map(() => id), { set: false, preset: Object.fromEntries(names.map((name, index) => [`g${index + 1}/${root}`, { file: name }])) });
   const within = Object.keys(sizes);
   const made = await plan(within);
   assert.equal(made.refusal, undefined, made.refusal?.message);

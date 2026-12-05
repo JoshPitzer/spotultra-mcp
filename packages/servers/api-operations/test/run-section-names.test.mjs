@@ -22,7 +22,7 @@ test("run status and paged reads use the same configured item and unfinished col
   const keys = runsConfig.members.sections;
   const defaults = { ...keys };
   t.after(() => Object.assign(keys, defaults));
-  const computed = await factory.plan({ goal: { operations: ["fabric/2"], need: { said: "list items" } } });
+  const computed = await factory.plan({ goal: { operations: ["fabric/2"] } });
   for (const stage of ["ordinary", "files", "records"]) {
     const run = deps.store.create(ownerKey(context), (id) => factory.fresh(id, ownerKey(context), undefined, computed, {}));
     run.items = ["first", "second"].map((name, index) => ({ name, index, identity: name, steps: new Map() }));

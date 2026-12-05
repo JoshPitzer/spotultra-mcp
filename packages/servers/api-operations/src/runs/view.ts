@@ -2,7 +2,7 @@ import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
 import { appliesToItem, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, conditionForms, excludesValues, isChildRow, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
+import { bindings, conditionForms, excludesValues, isChildRow, ownListRef, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
@@ -40,6 +40,13 @@ function page(read: JsonObject): { offset: number; limit: number } {
 type Targets = ReadonlyMap<unknown, JsonObject>;
 const recordTargets = new WeakMap<RecordRun, Targets>();
 const unnamedSummaries = new WeakMap<Selection, JsonObject>();
+
+interface WriteGroup {
+  count: number;
+  sample: (PendingWrite | ReviewedWrite)[];
+  after?: readonly string[];
+  startsWork: boolean;
+}
 
 interface RecordProgress {
   readonly basis: string;
@@ -241,10 +248,11 @@ function filledBy(run: RunState, steps: ReadonlySet<string>): JsonObject {
 
 function statedView(run: RunState): JsonObject[] {
   return [
-    ...run.plan.inputs.filter((input) => input.said !== undefined).map((input) => ({ ref: input.ref, said: input.said!, binding: json(input.binding?.kind === bindings.set && input.binding.files !== undefined && "files" in input.binding.files
+    ...run.plan.inputs.filter((input) => input.answered === true).map((input) => ({ ref: input.ref, binding: json(input.binding?.kind === bindings.set && input.binding.files !== undefined && "files" in input.binding.files
       ? { ...input.binding, files: { count: input.binding.files.files.length } }
       : input.binding ?? null), ...(input.mapped_from === undefined || input.binding?.kind !== bindings.value ? {} : { read_as: interleave(texts.mapped_from, [JSON.stringify(input.binding.value), JSON.stringify(input.mapped_from)]) }) })),
-    ...run.chosen.map((entry) => ({ ref: entry.ref, said: entry.said, chosen: entry.name })),
+    ...run.plan.steps.flatMap((step) => step.own === undefined ? [] : [{ ref: ownListRef(step.key), binding: json({ kind: bindings.set, step: ownListRef(step.key), where: step.own.where }) }]),
+    ...run.chosen.map((entry) => ({ ref: entry.ref, chosen: entry.name })),
   ];
 }
 
@@ -555,7 +563,7 @@ function reviewedRequest(run: RunState, write: ReviewedWrite): JsonObject {
   return {
     step: write.step, ...(item === undefined ? {} : { item: item.name, id: item.identity! }),
     ...write.request, files: [...write.files], request_sha256: write.review_sha256,
-    ...(write.after === undefined ? {} : { after: write.after }),
+    ...(write.after === undefined ? {} : { after: [...write.after] }),
     ...(write.accepted_only === undefined ? {} : { starts_work: texts.starts_work }),
   };
 }
@@ -576,7 +584,6 @@ function reviewedConfirmation(run: RunState, reviewed: readonly ReviewedWrite[])
   const count = run.items?.length ?? 0;
   return {
     digest: confirmation.digest, requests: reviewed.length, [sections.writes]: writes,
-    goal: { need: run.request.goal.need.said },
     ...(shown.length < reviewed.length ? { shown_count: shown.length, rest: texts.file_review_rest } : {}),
     ...(files.length ? { files } : {}),
     set: { count, records_read: count, bytes: run.fileRun!.totalBytes,
@@ -599,9 +606,9 @@ function confirmationView(run: RunState, targets: Targets): JsonObject | undefin
   if (confirmation.reviewed !== undefined && run.fileRun !== undefined) return reviewedConfirmation(run, confirmation.reviewed);
   const items = run.items ?? [];
   const entries = confirmation.reviewed ?? confirmation.writes;
-  const byStep = new Map<string, { count: number; sample: (PendingWrite | ReviewedWrite)[]; after?: string; startsWork: boolean }>();
+  const byStep = new Map<string, WriteGroup>();
   for (const write of entries) {
-    const group: { count: number; sample: (PendingWrite | ReviewedWrite)[]; after?: string; startsWork: boolean } = byStep.get(write.step) ?? { count: 0, sample: [], startsWork: false };
+    const group: WriteGroup = byStep.get(write.step) ?? { count: 0, sample: [], startsWork: false };
     group.count += 1;
     if (group.sample.length < limits.max_shown_writes) group.sample.push(write);
     if (group.after === undefined && write.after !== undefined) group.after = write.after;
@@ -617,7 +624,7 @@ function confirmationView(run: RunState, targets: Targets): JsonObject | undefin
       : { files: group.sample.flatMap((write) => "files" in write ? [...write.files] : []) };
     return {
       step: key, operation: step?.operation ?? "", name: step?.name ?? "", requests: group.count,
-      ...(group.after === undefined ? {} : { condition: interleave(texts.conditional, [group.after]) }),
+      ...(group.after === undefined ? {} : { condition: interleave(group.after.length > 1 ? texts.conditional_several : texts.conditional, [group.after.join(texts.list_separator)]) }),
       shown,
       ...(Array.isArray(files.files) && files.files.length ? files : {}),
       ...(group.count > shown.length ? { shown_count: shown.length, rest: texts.writes_rest } : {}),
@@ -636,7 +643,6 @@ function confirmationView(run: RunState, targets: Targets): JsonObject | undefin
     digest: confirmation.digest,
     ...(passing || confirmation.skip_digest !== undefined ? { on_failure: passing ? skipSays(startsWork) : texts.on_failure_stop } : {}),
     ...(confirmation.skip_digest === undefined ? {} : { failure_question: texts.failure_question, skip_failures: { digest: confirmation.skip_digest, says: skipSays(startsWork) + texts.skip_failures_choice, ...(batches > 1 ? { separate_requests: interleave(texts.separate_requests_skip, batchFacts) } : {}) } }),
-    goal: { need: run.request.goal.need.said },
     stated: statedView(run),
     ...filledBy(run, new Set(byStep.keys())),
     ...(run.conversions.length === 0 ? {} : { converted: capped(run.conversions).map((entry) => ({ says: convertedSays(entry), ref: entry.ref, read: entry.read, sent: entry.sent })) }),
@@ -688,7 +694,7 @@ function reviewedRecordRequest(run: RunState, write: ReviewedWrite, paging: bool
     ...(item?.outer === undefined ? {} : { parent: { name: item.outer.name, id: item.outer.identity } }),
     ...write.request, request_sha256: write.review_sha256,
     ...(write.files.length ? { files: [...write.files] } : {}),
-    ...(paging && write.after !== undefined ? { after: write.after } : {}),
+    ...(paging && write.after !== undefined ? { after: [...write.after] } : {}),
   };
 }
 
@@ -832,8 +838,9 @@ function readView(run: RunState, read: unknown): JsonObject {
 function readAs(run: RunState, confirmed: boolean): JsonObject {
   const own = run.plan.steps.flatMap((step) => {
     const selection = run.selections.get(step.key);
-    if (step.own === undefined || step.own.where.length === 0 || selection === undefined) return [];
-    return step.own.where.map((condition) => conditionSays(sentenceContext(run), step.own!.source[KEYS.records], condition) + absentSelected(selection, step.own!.source[KEYS.records], condition));
+    if (step.own === undefined) return [];
+    const records = step.own.source[KEYS.records];
+    return step.own.where.map((condition) => conditionSays(sentenceContext(run), records, condition) + (selection === undefined ? "" : absentSelected(selection, records, condition)));
   });
   const set = confirmed || run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write) ? [] : conditionsReadAs(run).conditions_read_as as string[] | undefined ?? [];
   const sentences = [...own, ...set];

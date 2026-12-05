@@ -349,12 +349,12 @@ test("the gateway describes and calls the authored file upload planner with its 
   const h = await harness(t);
   const tool = "operation_plan";
   assert.match(await h.schemaOf(tool), /^[a-f0-9]{64}$/u);
-  const plan = await h.upstream(tool, { goal: { operations: ["onelake/15"], need: { said: "Upload the files in a folder" } }, answers: {} });
+  const plan = await h.upstream(tool, { goal: { operations: ["onelake/15"] }, answers: {} });
   assert.equal(plan.runnable, false);
   assert.ok(plan.questions.length > 0);
   for (const set of [{ folder: "picked", files: ["picked/a.csv"] }, {}, { files: [] }, { files: [7] }, { folder: "" }, { folder: "picked", extra: true }]) {
-    const goal = { operations: ["onelake/15"], need: { said: "Upload the files in a folder" } };
-    const answers = { "g1/body:$root": { from: "person", said: "Upload the folder picked and the file picked/a.csv", set } };
+    const goal = { operations: ["onelake/15"] };
+    const answers = { "g1/body:$root": { set } };
     for (const [name, args] of [["operation_plan", { goal, answers }], ["operation_run", { goal, answers, plan_sha256: "a".repeat(64) }]]) {
       const reply = await h.called(name, args);
       assert.equal(reply.error?.code, "arguments_invalid", JSON.stringify([name, set, reply]));
@@ -1010,13 +1010,12 @@ test("the gateway pages the review and confirms one upload run for 265 files", h
       response.end();
     });
   };
-  const said = "upload every file in the folder many under its own path";
-  const goal = { operations: ["onelake/15"], need: { said } };
+  const goal = { operations: ["onelake/15"] };
   const root = "g1/body:$root";
-  const identity = { from: "person", said: "use " + workspaceId, id: workspaceId };
+  const identity = { id: workspaceId };
   const answers = {
-    [root]: { from: "person", said, set: { folder } },
-    "g1/path_parameters:itemRelativePath": { from: "person", said, from_record: { set: root, member: "path" } },
+    [root]: { set: { folder } },
+    "g1/path_parameters:itemRelativePath": { from_record: { set: root, member: "path" } },
     "g1/path_parameters:workspaceGUID": identity,
     "g1/path_parameters:itemGUID": identity,
   };

@@ -10,7 +10,7 @@ const declared = (id) => contractOf(id).response.variants.flatMap((variant) => {
   const read = variant.lifecycle.read;
   return read?.result === undefined ? [] : [{ read, result: read.result }];
 });
-const planOf = (id) => operationHandlers.operation_plan(api, { goal: { operations: [id], need: { said: "follow-ups" } }, answers: {} });
+const planOf = (id) => operationHandlers.operation_plan(api, { goal: { operations: [id] }, answers: {} });
 
 test("a plan names, for each step whose contract declares a result read, that read and its context, whatever was read before it; a step without one names none", async () => {
   const producers = liveOperations.filter((id) => declared(id).length > 0);

@@ -169,13 +169,11 @@ async function setup(t, granted) {
   return { runtime, state, plan, run };
 }
 
-const said = "give kelly@example.com, the Finance Analysts group, Pat O'Brien or dddddddd-0000-4000-8000-000000000006 the Owner role on the connection aaaaaaaa-0000-4000-8000-000000000001, as a User, a Group or the EntireTenant";
-const answer = (extra) => ({ from: "person", said, ...extra });
 const grant = (answers = {}) => ({
-  goal: { operations: ["fabric/22"], need: { said } },
-  answers: { "g1/path_parameters:connectionId": answer({ value: connection }), "g1/body:role": answer({ value: "Owner" }), ...answers },
+  goal: { operations: ["fabric/22"] },
+  answers: { "g1/path_parameters:connectionId": { value: connection }, "g1/body:role": { value: "Owner" }, ...answers },
 });
-const asKind = (kind, principal) => ({ "g1/body:principal.type": answer({ value: kind }), ...(principal === undefined ? {} : { "g1/body:principal.id": answer(principal) }) });
+const asKind = (kind, principal) => ({ "g1/body:principal.type": { value: kind }, ...(principal === undefined ? {} : { "g1/body:principal.id": principal }) });
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 const both = ["User.ReadBasic.All", "GroupMember.Read.All"];
 const question = (plan, ref) => plan.questions.find((entry) => entry.ref === ref);
@@ -241,7 +239,7 @@ test("several groups with one name stop the run with the candidates, and nothing
 test("a name no principal carries stops the run and nothing is sent", async (t) => {
   const { plan, run, state } = await setup(t, both);
   const request = grant(asKind("User", { match: { mail: "nobody@example.com" } }));
-  request.answers["g1/body:principal.id"] = { from: "person", said: "give nobody@example.com the role", match: { mail: "nobody@example.com" } };
+  request.answers["g1/body:principal.id"] = { match: { mail: "nobody@example.com" } };
   const made = await plan(request);
   const asked = await run({ plan_sha256: made.plan_sha256, ...request });
   assert.equal(asked.status, "needs_answer");
@@ -273,7 +271,7 @@ test("a kind with no directory list keeps the plain gap question and refuses a n
 
 test("a name given before the kind of principal is refused with the input to answer first", async (t) => {
   const { plan } = await setup(t, both);
-  const refused = await refusal(plan(grant({ "g1/body:principal.id": answer({ match: { userPrincipalName: "kelly@example.com" } }) })));
+  const refused = await refusal(plan(grant({ "g1/body:principal.id": { match: { userPrincipalName: "kelly@example.com" } } })));
   assert.equal(refused.code, "answer_form_invalid");
   assert.match(refused.message, /Answer first: principal\.type of Connections_AddConnectionRoleAssignment/u);
 });
@@ -332,8 +330,8 @@ test("a directory list is not called while its sign-in is not enabled", async (t
 });
 
 const revoke = (where) => ({
-  goal: { operations: ["fabric/24"], need: { said } },
-  answers: { "g1/path_parameters:connectionId": answer({ value: connection }), "g1/path_parameters:connectionRoleAssignmentId": answer({ set: { where } }) },
+  goal: { operations: ["fabric/24"] },
+  answers: { "g1/path_parameters:connectionId": { value: connection }, "g1/path_parameters:connectionRoleAssignmentId": { set: { where } } },
 });
 
 test("with the lookup chosen, a set condition on a principal's ID takes a name once the type condition says which list", async (t) => {
@@ -358,8 +356,7 @@ test("a name in a condition without the type condition, or with the lookup decli
   const off = await refusal(declined.plan(revoke({ "principal.id": { match: { userPrincipalName: "kelly@example.com" } }, "principal.type": "User" })));
   assert.equal(off.code, "answer_form_invalid");
   assert.match(off.message, /the directory lookup is not enabled for the kind User so a principal of that kind cannot be named here/u);
-  const request = { ...revoke({ "principal.id": kelly }), goal: { operations: ["fabric/24"], need: { said: `remove the assignments of ${kelly}` } } };
-  request.answers = Object.fromEntries(Object.entries(request.answers).map(([key, value]) => [key, { ...value, said: `remove the assignments of ${kelly} on ${connection}` }]));
+  const request = { ...revoke({ "principal.id": kelly }), goal: { operations: ["fabric/24"] } };
   const made = await declined.plan(request);
   assert.equal(made.runnable, true);
   const pending = await declined.run({ plan_sha256: made.plan_sha256, ...request });
@@ -370,7 +367,7 @@ test("a name in a condition without the type condition, or with the lookup decli
 test("the conditions offered for a set show the lookup only for the kinds that are enabled", async (t) => {
   const offered = async (granted) => {
     const { plan } = await setup(t, granted);
-    const made = await plan({ goal: { operations: ["fabric/24"], need: { said } }, answers: { "g1/path_parameters:connectionId": answer({ value: connection }) } });
+    const made = await plan({ goal: { operations: ["fabric/24"] }, answers: { "g1/path_parameters:connectionId": { value: connection } } });
     return made.lists[question(made, "g1/path_parameters:connectionRoleAssignmentId").answer_forms.set.conditions_in].conditions.find((entry) => entry.member === "principal.id");
   };
   assert.deepEqual((await offered(["User.ReadBasic.All"])).lookup, { by: "principal.type", match: { User: ["displayName", "userPrincipalName", "mail"] }, says: texts.lookup_condition_says });
@@ -380,7 +377,7 @@ test("the conditions offered for a set show the lookup only for the kinds that a
 
 test("a name given as the principal's ID is refused when the plan is made, with the ways forward for that kind", async (t) => {
   const off = await setup(t, undefined);
-  const named = { value: "C11 Finance Analysts", said: "give C11 Finance Analysts the role" };
+  const named = { value: "C11 Finance Analysts" };
   const refused = await refusal(off.plan(grant(asKind("Group", named))));
   assert.equal(refused.code, "answer_form_invalid");
   assert.match(refused.message, /the value "C11 Finance Analysts" cannot be sent for this input: it is not in the format the input takes \(uuid\)\./u);

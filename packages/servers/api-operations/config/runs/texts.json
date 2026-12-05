@@ -39,6 +39,10 @@
     "Sent for a record only if ",
     " completed for it."
   ],
+  "conditional_several": [
+    "Sent for a record only if every one of these earlier steps completed for it: ",
+    "."
+  ],
   "separate_requests": [
     "The set is sent as ",
     " separate requests of at most ",
@@ -95,7 +99,7 @@
   "sign_in_not_sent": "Not sent, because the signed-in account could not be used for it; it is sent when the run is continued.",
   "stage_needs_confirmation": "Writes this run already sent are done and stay as they are; each is listed with its outcome. The writes in this confirmation have not been sent. Show it to the person and pass its digest only after they agree. Nothing already sent is sent again, and nothing already written is removed.",
   "approval_changed": "The current targets, requests or supporting evidence differ from the review you approved. Review the current confirmation and approve it to send the remaining writes.",
-  "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Ask which record the person means. Give their name, ID or chosen token and their words in said; the run then goes on without sending anything again. No other answer can change now.",
+  "stage_needs_answer": "Writes this run already sent are done and stay as they are; each is listed with its outcome. Nothing further has been sent. Ask which record the person means. Give their name, ID or chosen token; the run then goes on without sending anything again. No other answer can change now.",
   "uncertain": "The write was sent but its outcome is uncertain. It is never resent; read the current state before doing anything further.",
   "accepted": "The service accepted the request and works on it after answering. This server cannot see when it finishes or whether it succeeds; read the result from the service, through the operation that lists or reports it.",
   "steps_after_accepted": [
@@ -757,7 +761,7 @@
     " inside a longer text: ",
     ". A plain value is compared with the whole text, so none of them was selected."
   ],
-  "part_of_text_remedy": " If the person meant part of the text, state the condition as contains, starts_with or ends_with with their words and plan again.",
+  "part_of_text_remedy": " If the person meant part of the text, state the condition as contains, starts_with or ends_with and plan again.",
   "discarded": "The pending confirmation was discarded at the client's request. Nothing was sent, and the writes it listed are released. Plan again to start over.",
   "discarded_after_writes": "The pending confirmation was discarded at the client's request. The writes it listed were not sent and are released. Writes this run sent earlier are done and stay as they are; each is listed with its outcome.",
   "discarded_note": "Not sent, because the confirmation was discarded.",

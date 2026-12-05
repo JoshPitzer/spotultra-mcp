@@ -274,8 +274,8 @@ test("the secret-free body reaches the wire unchanged and a bound secret reaches
 });
 
 const credentialRef = "g1/body:credentialDetails.credentials";
-const planWith = (runtime, answers = {}) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/127"], need: { said: "let the report use the data source as the caller" } }, answers });
-const credentialAnswer = (value) => ({ [credentialRef]: { value, from: "person", said: `use ${value} for the credentials` } });
+const planWith = (runtime, answers = {}) => operationHandlers.operation_plan(runtime, { goal: { operations: ["power-bi/127"] }, answers });
+const credentialAnswer = (value) => ({ [credentialRef]: { value } });
 const refusal = async (promise) => { try { await promise; return undefined; } catch (error) { return error; } };
 
 test("the plan's credential question declares every accepted form with the form's own text", async (t) => {

@@ -11,16 +11,15 @@ import { settledRun, settledRunner } from "./support/runs.mjs";
 
 const workspace = "00000000-0000-0000-0000-00000000000a";
 const report = "00000000-0000-0000-0000-00000000000b";
-const goal = { operations: ["power-bi/207"], need: { said: `export report ${report} in workspace ${workspace} with parameter Region West, as PDF or PNG` } };
-const person = (said, rest) => ({ from: "person", said, ...rest });
+const goal = { operations: ["power-bi/207"] };
 const parameters = [{ name: "Region", value: "West" }];
 
 const reply = async (url, init) => init?.method === undefined || init.method === "GET" ? json({ id: report, name: "Weekly", reportType: "PaginatedReport" }) : json({ error: { code: "NotStubbed" } }, 404);
 const answers = {
-  "g1/path_parameters:groupId": person(`workspace ${workspace}`, { id: workspace }),
-  "g1/path_parameters:reportId": person(`report ${report}`, { id: report }),
-  "g1/body:format": person("as PDF", { value: "PDF" }),
-  "g1/body:paginatedReportConfiguration.parameterValues": person("parameter Region West", { each: parameters }),
+  "g1/path_parameters:groupId": { id: workspace },
+  "g1/path_parameters:reportId": { id: report },
+  "g1/body:format": { value: "PDF" },
+  "g1/body:paginatedReportConfiguration.parameterValues": { each: parameters },
 };
 
 test("a run that takes more answers keeps the element answers it started with, and plans again with them", async (t) => {
@@ -29,9 +28,9 @@ test("a run that takes more answers keeps the element answers it started with, a
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   const pending = await settledRun(runtime, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
-  const changed = await settledRun(runtime, { run_id: pending.run_id, answers: { "g1/body:format": person("as PNG", { value: "PNG" }) } }, signal);
+  const changed = await settledRun(runtime, { run_id: pending.run_id, answers: { "g1/body:format": { value: "PNG" } } }, signal);
   assert.equal(changed.status, "needs_confirmation", JSON.stringify(changed.stop ?? changed.questions));
-  const replanned = await operationHandlers.operation_plan(runtime, { goal, answers: { ...answers, "g1/body:format": person("as PNG", { value: "PNG" }) } });
+  const replanned = await operationHandlers.operation_plan(runtime, { goal, answers: { ...answers, "g1/body:format": { value: "PNG" } } });
   assert.equal(changed.plan_sha256, replanned.plan_sha256);
   assert.notEqual(changed.plan_sha256, pending.plan_sha256);
 });

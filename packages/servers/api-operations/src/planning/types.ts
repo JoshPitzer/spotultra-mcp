@@ -1,7 +1,5 @@
 import { ApiOperationsError, type CompareMode, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
-export type Provenance = "person" | "client" | "run";
-
 export type InputState = "stated" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
 export type StepRole = "goal" | "lookup" | "selection" | "condition" | "child_list";
@@ -9,13 +7,10 @@ export type StepRole = "goal" | "lookup" | "selection" | "condition" | "child_li
 export type StepEffect = "read" | "write";
 
 export interface Answer {
-  readonly from: Provenance;
-  readonly said?: string;
   readonly match?: Readonly<Record<string, JsonValue>>;
   readonly id?: string;
   readonly token?: string;
   readonly set?: "all" | { readonly where: Readonly<Record<string, JsonValue>> } | FileSet;
-  readonly each?: readonly Answer[];
   readonly elements?: readonly Readonly<Record<string, JsonValue>>[];
   readonly same_as?: string;
   readonly value?: JsonValue;
@@ -28,7 +23,6 @@ export interface Answer {
 
 export interface Goal {
   readonly operations: readonly string[];
-  readonly need: { readonly said: string };
 }
 
 export interface ListChild {
@@ -137,8 +131,7 @@ export interface PlanInput {
   readonly required: boolean;
   readonly state: InputState;
   readonly binding?: Binding;
-  readonly said?: string;
-  readonly from?: Provenance;
+  readonly answered?: true;
   readonly mapped_from?: JsonValue;
 }
 

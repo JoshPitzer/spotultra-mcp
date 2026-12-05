@@ -31,12 +31,11 @@ for (const withFolder of [false, true]) {
       assert.equal(resource, "items");
       return json({ value: [...records[i], { workspaceId, id: guid(90 + i), type: "Report", displayName: "FY24 report" }] });
     });
-    const said = "In every Finance workspace move the FY25 reports " + (withFolder ? "to its Archive folder" : "to its root");
-    const goal = { operations: ["fabric/347"], need: { said } };
+    const goal = { operations: ["fabric/347"] };
     const answers = {
-      "g1/path_parameters:workspaceId": { from: "person", said, set: { where: { displayName: { starts_with: "Finance" } } } },
-      "g1/body:items": { from: "person", said, set: { where: { type: "Report", displayName: { starts_with: "FY25" } } } },
-      ...(withFolder ? { "g1/body:targetFolderId": { from: "person", said, match: { displayName: "Archive" } } } : {}),
+      "g1/path_parameters:workspaceId": { set: { where: { displayName: { starts_with: "Finance" } } } },
+      "g1/body:items": { set: { where: { type: "Report", displayName: { starts_with: "FY25" } } } },
+      ...(withFolder ? { "g1/body:targetFolderId": { match: { displayName: "Archive" } } } : {}),
     };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
@@ -70,19 +69,18 @@ for (const missing of [false, true]) {
       }
       assert.fail(url.pathname);
     });
-    const said = "Clone Sales to West and Costs to " + (missing ? "Missing" : "East") + " from Source, using Copy as the new name";
-    const goal = { operations: ["power-bi/202"], need: { said } };
+    const goal = { operations: ["power-bi/202"] };
     const answers = {
-      "g1/path_parameters:groupId": { from: "person", said, match: { name: "Source" } },
-      "g1/path_parameters:reportId": { from: "person", said, set: "all" },
-      "g1/body:targetWorkspaceId": { from: "person", said, set: "all" },
-      "g1/body:name": { from: "person", said, value: "Copy" },
+      "g1/path_parameters:groupId": { match: { name: "Source" } },
+      "g1/path_parameters:reportId": { set: "all" },
+      "g1/body:targetWorkspaceId": { set: "all" },
+      "g1/body:name": { value: "Copy" },
     };
     const ambiguous = await operationHandlers.operation_plan(api, { goal, answers });
     const question = ambiguous.questions.find((entry) => entry.answer_forms.value?.pairs);
     assert.ok(question, JSON.stringify(ambiguous.questions));
     assert.equal(ambiguous.runnable, false);
-    answers[question.ref] = { from: "person", said, value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: missing ? "Missing" : "East" }] };
+    answers[question.ref] = { value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: missing ? "Missing" : "East" }] };
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
     const review = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
@@ -114,13 +112,12 @@ for (const count of [3, 51]) {
       sent.push(JSON.parse(init.body));
       return json({ token: "test-value", tokenId: guid(80), expiration: "2030-01-01T00:00:00Z" });
     });
-    const said = "Generate one token for all Finance reports and models";
-    const goal = { operations: ["power-bi/4"], need: { said } };
+    const goal = { operations: ["power-bi/4"] };
     const selections = ["g1/body:datasets[].id", "g1/body:reports[].id"];
     const answers = {};
     for (const ref of selections) {
-      answers[ref] = { from: "person", said, set: "all" };
-      answers[ref + "/path_parameters:groupId"] = { from: "person", said, match: { name: "Finance" } };
+      answers[ref] = { set: "all" };
+      answers[ref + "/path_parameters:groupId"] = { match: { name: "Finance" } };
     }
     const plan = await operationHandlers.operation_plan(api, { goal, answers });
     assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
@@ -153,12 +150,11 @@ test("a selection on a lookup input resolves the named report separately in each
     sent.push(JSON.parse(init.body));
     return json({ token: "test-value", tokenId: guid(80), expiration: "2030-01-01T00:00:00Z" });
   });
-  const said = "Generate a token for the Sales report in each workspace";
-  const goal = { operations: ["power-bi/4"], need: { said } };
+  const goal = { operations: ["power-bi/4"] };
   const report = "g1/body:reports[].id";
   const answers = {
-    [report]: { from: "person", said, match: { name: "Sales" } },
-    [report + "/path_parameters:groupId"]: { from: "person", said, set: "all" },
+    [report]: { match: { name: "Sales" } },
+    [report + "/path_parameters:groupId"]: { set: "all" },
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify([plan.questions, plan.blocked]));
@@ -191,21 +187,20 @@ test("pairing two earlier independent selections leaves both original inventorie
     details.push(report.id);
     return json(report);
   });
-  const said = "Read the Source reports and inventory every workspace, then clone Sales to West and Costs to East, each named Copy";
-  const goal = { operations: ["power-bi/201", "power-bi/198", "power-bi/202"], need: { said } };
+  const goal = { operations: ["power-bi/201", "power-bi/198", "power-bi/202"] };
   const answers = {
-    "g1/path_parameters:groupId": { from: "person", said, match: { name: "Source" } },
-    "g1/path_parameters:reportId": { from: "person", said, set: "all" },
-    "g2/path_parameters:groupId": { from: "person", said, set: "all" },
-    "g3/path_parameters:groupId": { from: "person", said, same_as: "g1/path_parameters:groupId" },
-    "g3/path_parameters:reportId": { from: "person", said, same_as: "g1/path_parameters:reportId" },
-    "g3/body:targetWorkspaceId": { from: "person", said, same_as: "g2/path_parameters:groupId" },
-    "g3/body:name": { from: "person", said, value: "Copy" },
+    "g1/path_parameters:groupId": { match: { name: "Source" } },
+    "g1/path_parameters:reportId": { set: "all" },
+    "g2/path_parameters:groupId": { set: "all" },
+    "g3/path_parameters:groupId": { same_as: "g1/path_parameters:groupId" },
+    "g3/path_parameters:reportId": { same_as: "g1/path_parameters:reportId" },
+    "g3/body:targetWorkspaceId": { same_as: "g2/path_parameters:groupId" },
+    "g3/body:name": { value: "Copy" },
   };
   const prompt = await operationHandlers.operation_plan(api, { goal, answers });
   const question = prompt.questions.find((entry) => entry.answer_forms.value?.pairs);
   assert.ok(question);
-  answers[question.ref] = { from: "person", said, value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: "East" }] };
+  answers[question.ref] = { value: [{ parent: "Sales", child: "West" }, { parent: "Costs", child: "East" }] };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));
   const reviewed = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
@@ -229,14 +224,13 @@ test("reusing a workspace-owned report under a conflicting workspace stops befor
     assert.ok(path.endsWith("/" + report.id), path);
     return json(report);
   });
-  const said = "Read West reports and use those same reports with East as the source workspace for a clone named Copy";
-  const goal = { operations: ["power-bi/201", "power-bi/202"], need: { said } };
+  const goal = { operations: ["power-bi/201", "power-bi/202"] };
   const answers = {
-    "g1/path_parameters:groupId": { from: "person", said, match: { name: "West" } },
-    "g1/path_parameters:reportId": { from: "person", said, set: "all" },
-    "g2/path_parameters:groupId": { from: "person", said, match: { name: "East" } },
-    "g2/path_parameters:reportId": { from: "person", said, same_as: "g1/path_parameters:reportId" },
-    "g2/body:name": { from: "person", said, value: "Copy" },
+    "g1/path_parameters:groupId": { match: { name: "West" } },
+    "g1/path_parameters:reportId": { set: "all" },
+    "g2/path_parameters:groupId": { match: { name: "East" } },
+    "g2/path_parameters:reportId": { same_as: "g1/path_parameters:reportId" },
+    "g2/body:name": { value: "Copy" },
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);

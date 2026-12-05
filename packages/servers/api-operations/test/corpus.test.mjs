@@ -71,11 +71,11 @@ test("every live operation of the corpus loads its contract and its form", async
   assert.ok(loaded > 0);
 });
 
-const moveGoal = { operations: ["fabric/347"], need: { said: "move every report in workspace ABC into the Archive folder" } };
+const moveGoal = { operations: ["fabric/347"] };
 const moveAnswers = {
-  "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
-  "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
-  "g1/body:targetFolderId": { from: "person", said: "the Archive folder", match: { displayName: "Archive" } },
+  "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } },
+  "g1/body:items": { set: { where: { type: "report" } } },
+  "g1/body:targetFolderId": { match: { displayName: "Archive" } },
 };
 const moveValues = { "path:workspaceId": ids.abc, "body:targetFolderId": ids.archive, "body:items": [ids.sales, ids.costs] };
 
@@ -95,11 +95,11 @@ test("a planned bulk move reads every list through the executor, then writes onc
   const api = await runtime(calls);
   t.after(() => api.close());
   const signal = new AbortController().signal;
-  const goal = { operations: ["fabric/347"], need: { said: "move every report in workspace ABC into the Archive folder" } };
+  const goal = { operations: ["fabric/347"] };
   const answers = {
-    "g1/path_parameters:workspaceId": { from: "person", said: "workspace ABC", match: { displayName: "ABC" } },
-    "g1/body:items": { from: "person", said: "every report", set: { where: { type: "report" } } },
-    "g1/body:targetFolderId": { from: "person", said: "the Archive folder", match: { displayName: "Archive" } },
+    "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } },
+    "g1/body:items": { set: { where: { type: "report" } } },
+    "g1/body:targetFolderId": { match: { displayName: "Archive" } },
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
@@ -183,7 +183,7 @@ test("a run's folder holds its record, its reads and its progress, and no access
   assert.equal(done.status, "completed", JSON.stringify(done));
   const folder = join(runs, done.run_id);
   const record = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
-  assert.deepEqual([record.run_id, record.status, record.plan_sha256, record.goal.need.said], [done.run_id, "completed", plan.plan_sha256, moveGoal.need.said]);
+  assert.deepEqual([record.run_id, record.status, record.plan_sha256, record.goal], [done.run_id, "completed", plan.plan_sha256, moveGoal]);
   assert.ok((await readdir(join(folder, "reads"))).length > 0);
   const lines = (await readFile(join(folder, "progress.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   const sending = lines.findIndex((line) => line.event === "sending");
@@ -217,8 +217,8 @@ test("a planned Fabric lookup follows every continuation to Sales on page 1,001"
     itemReads.push(path.pathname);
     return json({ value: [{ id: ids.sales, displayName: "Quarterly sales", type: "Report", workspaceId: ids.abc }] });
   });
-  const goal = { operations: ["fabric/343"], need: { said: "List the items in Sales" } };
-  const answers = { "g1/path_parameters:workspaceId": { from: "person", said: "Sales", match: { displayName: "Sales" } } };
+  const goal = { operations: ["fabric/343"] };
+  const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "Sales" } } };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   const result = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, new AbortController().signal);

@@ -5,9 +5,9 @@ import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { guid } from "./support/generate.mjs";
 
-const all = (said) => ({ from: "person", set: "all", said });
+const all = () => ({ set: "all" });
 
-async function inventory(t, operations, answers, routes, need, expected = "completed") {
+async function inventory(t, operations, answers, routes, expected = "completed") {
   const calls = [];
   const api = await corpusRuntime(t, (url) => {
     const path = new URL(url).pathname;
@@ -15,7 +15,7 @@ async function inventory(t, operations, answers, routes, need, expected = "compl
     calls.push(path);
     return json(routes.get(path));
   });
-  const goal = { operations, need: { said: need } };
+  const goal = { operations };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true);
   const run = await settledRun(api, { goal, answers, plan_sha256: plan.plan_sha256 }, signal);
@@ -37,11 +37,11 @@ for (const reports of [[], [{ id: guid(2), name: "Revenue" }, { id: guid(3), nam
       ...pageReads.map((path, index) => [path, { value: [{ name: "page-" + index, displayName: "Summary", order: 1 }] }]),
       [history, { value: [{ id: 1, requestId: guid(5), status: "Completed", refreshType: "Scheduled", startTime: "2026-11-01T00:00:00Z" }] }],
     ]);
-    const named = { from: "person", said: "Sales", match: { name: "Sales" } };
+    const named = { match: { name: "Sales" } };
     const { run, calls, read } = await inventory(t, ["power-bi/214", "power-bi/183"], {
-      "g1/path_parameters:groupId": named, "g1/path_parameters:reportId": all("every report"),
-      "g2/path_parameters:groupId": named, "g2/path_parameters:datasetId": all("every semantic model"),
-    }, routes, "In Sales, list the pages in every report and the refresh history for every semantic model");
+      "g1/path_parameters:groupId": named, "g1/path_parameters:reportId": all(),
+      "g2/path_parameters:groupId": named, "g2/path_parameters:datasetId": all(),
+    }, routes);
     assert.deepEqual(run.result.steps.map((step) => [step.step, step.selected]), [["g1", reports.length], ["g2", 1]]);
     assert.deepEqual(calls, [groups, root + "/reports", root + "/datasets", ...pageReads, history]);
     assert.equal((await read("g1")).total, reports.length);
@@ -64,8 +64,8 @@ test("tile reads retain the correct workspace and dashboard through three select
     return read;
   });
   const { calls, plan, run } = await inventory(t, ["power-bi/146"], {
-    "g1/path_parameters:groupId": all("all workspaces"), "g1/path_parameters:dashboardId": all("all dashboards"), "g1/path_parameters:tileId": all("all tiles"),
-  }, routes, "Read all tiles in all dashboards across all workspaces");
+    "g1/path_parameters:groupId": all(), "g1/path_parameters:dashboardId": all(), "g1/path_parameters:tileId": all(),
+  }, routes);
   assert.equal(plan.set.ancestors.length, 2);
   assert.deepEqual(calls.filter((path) => reads.includes(path)), reads);
   assert.equal(run.item_count, 2);
@@ -88,11 +88,10 @@ for (const bounded of [false, true]) {
     }
     const selected = paths[1] + "/" + model.id;
     routes.set(selected, model);
-    const said = "every semantic model with a Failed refresh" + (bounded ? " after 2026-11-01" : " in its history");
     const { calls, run } = await inventory(t, ["power-bi/164"], {
-      "g1/path_parameters:groupId": all("all workspaces"),
-      "g1/path_parameters:datasetId": { from: "person", said, set: { where: { "power-bi/183": { where: { status: "Failed", ...(bounded ? { startTime: { after: "2026-11-01" } } : {}) } } } } },
-    }, routes, `Get details for ${said} in all workspaces`, bounded ? "completed" : "stopped");
+      "g1/path_parameters:groupId": all(),
+      "g1/path_parameters:datasetId": { set: { where: { "power-bi/183": { where: { status: "Failed", ...(bounded ? { startTime: { after: "2026-11-01" } } : {}) } } } } },
+    }, routes, bounded ? "completed" : "stopped");
     if (!bounded) {
       assert.equal(run.stop.reason, "list_incomplete");
       assert.deepEqual(calls, [root, paths[0], paths[0] + "/" + model.id + "/refreshes"]);
@@ -122,10 +121,10 @@ test("Fabric item selection passes the matching folder ID to each workspace's li
     assert.ok(pathname.endsWith("/items/" + item.id), pathname);
     return json(item);
   });
-  const goal = { operations: ["fabric/350"], need: { said: "Read the items in Archive in every workspace" } };
+  const goal = { operations: ["fabric/350"] };
   const answers = {
-    "g1/path_parameters:workspaceId": all("every workspace"),
-    "g1/path_parameters:itemId": { from: "person", said: "items in Archive", set: { where: { folderId: { match: { displayName: "Archive" } } } } },
+    "g1/path_parameters:workspaceId": all(),
+    "g1/path_parameters:itemId": { set: { where: { folderId: { match: { displayName: "Archive" } } } } },
   };
   const plan = await operationHandlers.operation_plan(api, { goal, answers });
   assert.equal(plan.runnable, true, JSON.stringify(plan.questions));

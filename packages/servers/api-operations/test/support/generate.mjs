@@ -73,16 +73,16 @@ export function recordWith(short, value, decoy) {
 export function conditionCase(condition, records) {
   const short = shortMember(records, condition.member);
   switch (condition.compare) {
-    case "value": return { short, where: "Sweep Text", said: "Sweep Text", yes: "sweep text", no: "Sweep Text longer", decoy: "other" };
+    case "value": return { short, where: "Sweep Text", yes: "sweep text", no: "Sweep Text longer", decoy: "other" };
     case "fixed_values": {
       const values = condition.values ?? enumOf(condition.enum_ref);
       const yes = values[0];
       const no = values.find((value) => value !== yes);
-      return { short, where: yes, said: String(yes), yes, no: no ?? null, decoy: no ?? null };
+      return { short, where: yes, yes, no: no ?? null, decoy: no ?? null };
     }
-    case "identity": return { short, where: guid(77), said: guid(77), yes: guid(77), no: guid(78), decoy: guid(79) };
-    case "date": return { short, where: { before: "2026-01-01" }, said: "before 2026", yes: "2025-06-01T10:00:00Z", no: "2026-06-01T10:00:00Z", decoy: "2027-01-01T00:00:00Z" };
-    case "number": return { short, where: { above: 10 }, said: "above 10", yes: 50, no: 5, decoy: 1 };
+    case "identity": return { short, where: guid(77), yes: guid(77), no: guid(78), decoy: guid(79) };
+    case "date": return { short, where: { before: "2026-01-01" }, yes: "2025-06-01T10:00:00Z", no: "2026-06-01T10:00:00Z", decoy: "2027-01-01T00:00:00Z" };
+    case "number": return { short, where: { above: 10 }, yes: 50, no: 5, decoy: 1 };
     default: return undefined;
   }
 }

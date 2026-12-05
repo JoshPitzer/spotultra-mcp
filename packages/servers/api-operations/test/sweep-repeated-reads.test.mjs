@@ -41,7 +41,7 @@ function service(state) {
   };
 }
 
-const everyParent = { from: "person", said: "every one of them", set: "all" };
+const everyParent = { set: "all" };
 
 test("a read with a condition on its own records, repeated over a set, reads every parent before it concludes: none, only the last, only the first and every parent matching, for every such list of the corpus", async (t) => {
   const state = { reads: [], matching: [] };
@@ -51,7 +51,7 @@ test("a read with a condition on its own records, repeated over a set, reads eve
   for (const entry of repeatable().filter((candidate) => candidate.short !== undefined)) {
     state.entry = entry;
     let made;
-    try { made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: everyParent, "g1/list": { from: "person", said: `which have ${wanted}`, set: { where: { [entry.short]: wanted } } } } }); }
+    try { made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: everyParent, "g1/list": { set: { where: { [entry.short]: wanted } } } } }); }
     catch (error) { unplanned.push(`${entry.id} ${error.code}`); continue; }
     if (made.refusal !== undefined || !made.plan.runnable) { unplanned.push(entry.id); continue; }
     const run = async (matching) => {
@@ -126,7 +126,7 @@ test("a read repeated over a set whose own condition no parent meets ends comple
     const short = shortMember(parentList.records, condition.member);
     state.entry = { ...entry, short: undefined };
     let made;
-    try { made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: { from: "person", said: "every one named zzyzx nothing has this", set: { where: { [short]: "zzyzx nothing has this" } } } } }); }
+    try { made = await answered(api, [entry.id], { set: false, preset: { [entry.parent]: { set: { where: { [short]: "zzyzx nothing has this" } } } } }); }
     catch { continue; }
     if (made.refusal !== undefined || !made.plan.runnable) continue;
     state.reads = [];

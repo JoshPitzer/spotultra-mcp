@@ -7,8 +7,7 @@ A `set` question lists `starts_with`, `ends_with` and `contains` under `operator
 - One key only, holding the fragment as text. There are no wildcards and no patterns: `*` and `%` are compared as the characters they are. Use all_of to combine predicates on the same field.
 - Case, outer spaces and the Unicode form are ignored, on the fragment and on the record's text, as for a whole value. `contains` "Test" also selects "Contest" and "Latest": say so to the person when it matters.
 - A record without the field, or whose field is not text, is not selected. Many records have no name; "every connection whose name contains X" never selects them.
-- The fragment must stand in `said` as a separate piece of text, written as the user wrote it: "Test" is refused when the user said "Testing", and a letter that only occurs inside other words is refused. The refusal says which it is: the text is not in the user's words at all, or it stands only inside a longer word. Separators are not ignored here, unlike a whole value. Never shorten or extend what the user said.
-- Use it only when the user asked for part of a text ("contains", "starts with", "ends with", "beginning with"). When they named a value ("the workspace named Test", "type File"), state the plain value. The server cannot tell which the user meant; the confirmation shows their words beside how the condition was read.
+- Use it only when the user asked for part of a text ("contains", "starts with", "ends with", "beginning with"). When they named a value ("the workspace named Test", "type File"), state the plain value. The server cannot tell which the user meant; the confirmation shows how the condition was read.
 - An excluded fragment that no record has stops the run with `exclusion_unmatched`, as an excluded value does.
 - It works on a field inside a list of the record (some element's text contains the fragment) and inside a `child_list` condition.
 - It is never sent as a filter to the service: the list is read to its end and the fragment compared with each record.
@@ -20,7 +19,7 @@ A `set` question lists `starts_with`, `ends_with` and `contains` under `operator
 
 A `set` question lists `any_of` and `none_of` under `operators` for each condition that takes them: conditions whose `compare` is `identity`, `fixed_values` or `value`.
 
-- Each entry of the list is one value, stated as a single value is: a value, an ID, or `{"match":{...}}` for a record of another list. Every one must appear in `said`. A bare list in place of the object is refused, and so is a list or another `any_of`/`none_of` inside the list.
+- Each entry of the list is one value, stated as a single value is: a value, an ID, or `{"match":{...}}` for a record of another list. A bare list in place of the object is refused, and so is a list or another `any_of`/`none_of` inside the list.
 - `none_of` selects a record whose value equals none of them. **A record without the field is selected too**: "except the File ones" includes a connection that has no type. Tell the person when that matters.
 - On a field inside a list of the record (`tags[].displayName`), `any_of` means some element has one of the values, and `none_of` means **no element has any of them**; a record whose list is empty or missing is selected by `none_of`. `none_of` cannot stand beside another condition on the same list; it is refused with the reason.
 - Conditions on different fields must all hold unless grouped with record-level `$or`. Each OR branch is a complete where object.
@@ -33,7 +32,7 @@ A `set` question lists `any_of` and `none_of` under `operators` for each conditi
 
 Use record-level `$or: [where, where, ...]` for alternatives. Each branch must be nonempty, and there must be at least two. Ordinary sibling fields still apply with AND. Nested alternatives preserve correlation within each list element. `$or` is reserved; use a full schema member address to refer to a literal field named `$or`.
 
-Scalar fields accept `$or: [predicate, predicate, ...]`, using the field’s advertised operators. Text fields also accept `all_of: [predicate, predicate, ...]`. Either group stands alone in the field object. Children may be whole values, supported operator objects or nested field groups. Every child is checked against the person's words. Exclusions are checked against the whole source even inside a group.
+Scalar fields accept `$or: [predicate, predicate, ...]`, using the field’s advertised operators. Text fields also accept `all_of: [predicate, predicate, ...]`. Either group stands alone in the field object. Children may be whole values, supported operator objects or nested field groups. Exclusions are checked against the whole source even inside a group.
 
 Every field supporting `absent:true` supports `present:true`, its inverse. Numbers accept `equal`, `above`, `below`, `at_least`, and `at_most`. Equality stands alone. Combine at most one lower and one upper bound; inclusive equal endpoints are allowed. Count thresholds are nonnegative integers.
 
