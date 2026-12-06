@@ -6,6 +6,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Added
 
+- A member of a request-body array element may be typed `dynamic_scalar`: it takes any text, number or true/false and sends it as given, and refuses an object or a list. Elsewhere in a contract the type is refused. A dataflow run (`fabric/223`) uses it for a parameter's override value, so `"west"` or `25` is sent where an object was required before.
 - A corpus list entry may state `key` (one or more members, or null), `name` (or null) and `match_on`. A read goal on that list identifies its records by the key, as one value or, for a key of several members, a list of values, and by none when the key is null, and names them by `name` and `match_on`. A list entry that states none of these is read as before.
 
 ### Changed
@@ -29,6 +30,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - A read goal with conditions on its own list names and identifies its records as the list states. With a corpus whose lists state them, tenant settings (`fabric/98`), for example, are named by `title` and identified by `settingName`, instead of being reported as having no name and no ID.
 - When several parents with no ID no longer exist as their child list is read, each is reported as gone, not only the first.
 - A record whose list names its records but which has no name, and is shown by its ID member, is reported as having no name also when that member is the name member itself.
+- On a list with no key, two records count as the same only when they also agree on every field the request copies from the record, not only on the value the input takes.
+- A record whose ID is a number or true/false is found by that ID given as text, so it can be named by ID and stays chosen when the review is checked again before it is confirmed. Before, the run asked again.
+- A record chosen by its token is sent with the fields the request copies from it. Before, a shortcut chosen from candidates (`fabric/381`) stopped with `shortcutName` missing.
+- Where two records with no ID share a name, a resumed run and a choice made for one of them tell them apart by their content, so they are not taken for each other. If such a record's content changed in between, the person is asked again; a resumed run whose record cannot be placed by its content stays where it was saved, as before.
 - A lookup decides which records are the same by the key its list states, not by the field the input takes. Before, of two OneLake shortcuts in one folder (`fabric/377`, key `[path, name]`), a lookup by path kept only the first and could not find the other, and a shortcut named twice in two folders could be taken without asking.
 - A lookup on a list that states it has no key no longer drops records whose value differs from another's only in case or spacing. Before, of the dataflow parameters `Region` and `Region ` (`fabric/225`), a run asked for `Region ` used `Region` and reported the other as the same record returned twice; it now asks which one is meant, and the chosen one is the one written, also when the review is checked again before it is confirmed. On such a list only records that give exactly the same value are used once. A record given by ID is taken when its ID is matched exactly and another record's ID differs from it only in case or spacing, on any list; before, the run asked which one was meant.
 

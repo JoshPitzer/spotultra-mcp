@@ -4,7 +4,7 @@ import { conditionLeaves, conditionMembers } from "../planning/where.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { appliesToItem, choiceItem, choiceScope, resultItem, sourceRef, progressPlace, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { appliesToItem, choiceItem, choiceScope, resultItem, sourceRef, progressPlace, targetScope, recordOrigin, recordDigest, runsOnce, planStep } from "./run-facts.js";
 import { selectSpec } from "../planning/identity-inputs.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
@@ -202,8 +202,13 @@ export class Execution {
       } else if (this.run.items === undefined) this.run.items = this.stagedScopes() ? [] : await this.buildItems();
       const placed = (line: ProgressLine): RunItem | undefined => {
         if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
-        const item = this.run.items?.[line.item];
-        if (!item || canonicalJson(targetScope(item) ?? null) !== canonicalJson(line.scope ?? null) || item.name !== line.name || canonicalJson(item.identity ?? null) !== canonicalJson(line.identity ?? null)) return undefined;
+        const at = this.run.items?.[line.item];
+        if (!at || canonicalJson(targetScope(at) ?? null) !== canonicalJson(line.scope ?? null) || at.name !== line.name || canonicalJson(at.identity ?? null) !== canonicalJson(line.identity ?? null)) return undefined;
+        let item = at;
+        if ((at.identity ?? null) === null && line.record_digest !== undefined && recordDigest(at.record) !== line.record_digest) {
+          const moved = (this.run.items ?? []).filter((candidate) => candidate !== at && candidate.name === line.name && (candidate.identity ?? null) === null && canonicalJson(targetScope(candidate) ?? null) === canonicalJson(line.scope ?? null) && recordDigest(candidate.record) === line.record_digest);
+          if (moved.length === 1) item = moved[0]!;
+        }
         if (this.run.recheckTargets && progressPlace(this.run, item, line.step).target_digest !== line.target_digest) return undefined;
         return item;
       };
@@ -670,7 +675,8 @@ export class Execution {
     const found = this.anchorRecords(anchorRef, item);
     const anchor = this.input(anchorRef);
     const stepKey = anchor?.binding?.kind === bindings.set ? anchor.binding.step : anchor?.binding?.kind === bindings.select ? anchor.binding.step : anchorRef;
-    const records = planStep(this.run, stepKey)?.source?.[KEYS.records];
+    const declared = anchor === undefined ? undefined : this.memberDocument(anchor)?.[KEYS.source];
+    const records = planStep(this.run, stepKey)?.source?.[KEYS.records] ?? (isIdentitySource(declared) ? declared[KEYS.records] : undefined);
     if (found === undefined || records === undefined) return undefined;
     const values = found.records.map((record) => this.bound(record, records, recordMember, anchorRef));
     return found.many ? values : values[0];
@@ -768,7 +774,7 @@ export class Execution {
       throw error;
     }
     const values = assemble(entries, await this.slots(step.operation));
-    return this.unique(await this.readList(step.operation, source[KEYS.records], source[KEYS.paging], values, entries), source);
+    return this.unique(await this.readList(step.operation, source[KEYS.records], source[KEYS.paging], values, entries), source, step);
   }
 
   private selections(step: PlanStep, item?: RunItem): Map<string, Selection> {
@@ -1025,7 +1031,22 @@ export class Execution {
     return isLoaded(loaded) ? (loaded.document[KEYS.lists] ?? []).find((list) => list[KEYS.records] === source[KEYS.records])?.[KEYS.key] : undefined;
   }
 
-  private sameRecordKey(record: unknown, source: IdentitySource, stated: readonly string[] | null | undefined): string | undefined {
+  private copiedMembers(step: PlanStep): readonly string[] {
+    const fromStep = (ref: string, depth = 0): boolean => {
+      if (depth > 8) return false;
+      const binding = this.input(ref)?.binding;
+      if (binding?.kind === bindings.same_as && binding.ref !== ref) return fromStep(binding.ref, depth + 1);
+      return binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step === step.key : ref === step.serves;
+    };
+    return this.plan.inputs.flatMap((input) => {
+      const binding = input.binding;
+      if (binding?.kind === bindings.same_record && fromStep(binding.anchor)) return [binding.record_member];
+      if (binding?.kind === bindings.from_record && fromStep(binding.set)) return [binding.member];
+      return [];
+    });
+  }
+
+  private sameRecordKey(record: unknown, source: IdentitySource, stated: readonly string[] | null | undefined, copied: readonly string[]): string | undefined {
     const present = (value: unknown): boolean => value !== undefined && value !== null && String(value).length > 0;
     if (stated === undefined) {
       const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
@@ -1033,19 +1054,20 @@ export class Execution {
     }
     if (stated === null) {
       const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
-      return present(value) ? canonicalJson(value as JsonValue) : undefined;
+      return present(value) ? canonicalJson([value, ...copied.map((member) => memberValue(record, source[KEYS.records], member) ?? null)] as JsonValue) : undefined;
     }
     const values = stated.map((member) => memberValue(record, source[KEYS.records], member));
     return values.every(present) ? canonicalJson(values.map((value) => normalized(String(value)))) : undefined;
   }
 
-  private unique(read: ListRead, source: IdentitySource): ListRead {
+  private unique(read: ListRead, source: IdentitySource, step: PlanStep): ListRead {
     const stated = this.listKey(source);
+    const copied = stated === null ? this.copiedMembers(step) : [];
     const unkeyed = stated === null;
     const seen = new Set<string>();
     const kept: unknown[] = [];
     for (const record of read.records) {
-      const key = this.sameRecordKey(record, source, stated);
+      const key = this.sameRecordKey(record, source, stated, copied);
       if (key !== undefined && seen.has(key)) continue;
       if (key !== undefined) seen.add(key);
       kept.push(record);
@@ -1462,7 +1484,7 @@ export class Execution {
       const { entries, values } = await this.recordValues(step, source, record, context);
       let read: ListRead;
       try {
-        read = this.unique(await this.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries), resource);
+        read = this.unique(await this.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries), resource, step);
         if (context && !read.complete) throw this.incomplete(resource[KEYS.collection], read);
       } catch (error) {
         if (this.deniedLookup(error, step.operation, context, { name: recordName(record, source), id: recordIdentity(record, source) as JsonValue })) continue;

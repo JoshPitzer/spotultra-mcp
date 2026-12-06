@@ -45,6 +45,7 @@ export interface ProgressLine {
   readonly step: string;
   readonly sha256?: string;
   readonly target_digest?: string;
+  readonly record_digest?: string;
   readonly result?: Omit<StepResult, "continuation">;
 }
 

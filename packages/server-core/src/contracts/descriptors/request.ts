@@ -13,6 +13,8 @@ import { bounds } from "../validation/options.js";
 
 const { sensitivity: SENSITIVITY } = descriptorsConfig.grammar;
 
+const DYNAMIC_SCALAR_MEMBER_KEYS: ReadonlySet<string> = new Set([...CLOSED_KEYS.dynamic_scalar_record, KEYS.name, KEYS.required]);
+
 export function loadRequestDescriptorNode(
   obj: object,
   allowedKeys: ReadonlySet<string>,
@@ -67,7 +69,7 @@ export function loadRequestDescriptorNode(
     ) {
       fail();
     }
-    const members = loadRequestMemberArray(membersRaw.value, depth + 1, budget, credentialAlways);
+    const members = loadRequestMemberArray(membersRaw.value, depth + 1, budget, credentialAlways, arrayItem);
     return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(members) });
   }
   if (membersRaw.present) {
@@ -94,6 +96,7 @@ export function loadRequestMemberArray(
   depth: number,
   budget: NodeBudget,
   inheritedAlways = false,
+  elementMembers = false,
 ): RequestMember[] {
   const members: RequestMember[] = [];
   const seenNames = new Set<string>();
@@ -104,6 +107,20 @@ export function loadRequestMemberArray(
     }
     if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.discriminated_scalar) {
       members.push(loadDiscriminatedScalarMember(rawMember, depth, budget, seenNames, seenPrefixes));
+      continue;
+    }
+    if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.dynamic_scalar) {
+      if (!elementMembers) {fail();}
+      requireClosedKeys(rawMember, DYNAMIC_SCALAR_MEMBER_KEYS);
+      consumeNode(budget, depth);
+      const name = requireString(rawMember, KEYS.name);
+      validateName(name);
+      if (name.includes(descriptorsConfig.syntax.request_member_forbidden_character)) {
+        fail();
+      }
+      registerMemberName(name, seenNames, seenPrefixes);
+      const required = readOwnDataValue(rawMember, KEYS.required).present ? requireBoolean(rawMember, KEYS.required) : false;
+      members.push(Object.freeze({ name, required, type: TYPES.dynamic_scalar as RequestDescriptor["type"] }));
       continue;
     }
     requireClosedKeys(rawMember, CLOSED_KEYS.request_member);

@@ -149,15 +149,19 @@ export interface Narrowing {
 export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   const found = matchingRecords(records, source, spec, narrow, constraints, meanings, fit);
   if (spec.id === undefined || found.length < 2) return found;
-  const exact = found.filter((record) => memberValue(record, source[KEYS.records], source[KEYS.identity]) === spec.id);
+  const exact = found.filter((record) => { const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]); return identity === spec.id || sameScalar(identity, spec.id!); });
   return exact.length === 1 ? exact : found;
+}
+
+function sameScalar(identity: unknown, id: string): boolean {
+  return (typeof identity === "number" || typeof identity === "boolean") && String(identity) === id;
 }
 
 function matchingRecords(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source[KEYS.records], constraint.member), constraint.value)) return false;
     const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]);
-    if (spec.id !== undefined && !equalValue(identity, spec.id) && !(fit !== undefined && equalValue(fit(identity), spec.id))) return false;
+    if (spec.id !== undefined && !equalValue(identity, spec.id) && !sameScalar(identity, spec.id) && !(fit !== undefined && equalValue(fit(identity), spec.id))) return false;
     for (const [member, given] of Object.entries(spec.match ?? {})) {
       const recordValue = memberValue(record, source[KEYS.records], member);
       const allowed = narrow.get(member);

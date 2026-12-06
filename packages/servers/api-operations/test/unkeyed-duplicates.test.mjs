@@ -11,11 +11,16 @@ const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", i
 const clock = { time: 1_000_000 };
 const goal = { operations: ["power-bi/81"] };
 
-function setup(parameters, key) {
+function setup(parameters, key, copied) {
   const corpus = planningCorpus();
   const entry = corpus.valueSource("power-bi/80");
   entry.document = structuredClone(entry.document);
   if (key !== undefined) entry.document.lists[0].key = key;
+  if (copied) {
+    const writer = corpus.valueSource("power-bi/81");
+    writer.document = structuredClone(writer.document);
+    writer.document.members = writer.document.members.map((member) => member.member === "body:updateDetails[].newValue" ? { member: member.member, required: member.required, kind: "same_record", source: { input: "body:updateDetails[].name", record_member: "response:value[].currentValue" } } : member);
+  }
   const invoker = fakeInvoker({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(() => clock.time), sleep: async () => {}, now: () => clock.time }));
   const start = async (answers) => {
@@ -92,4 +97,24 @@ test("a list whose key has several members keeps records that share the member a
   const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
   assert.equal(result.confirmation.set.count, 2, JSON.stringify(result.confirmation.set));
   assert.equal(step.duplicates_dropped, 1);
+});
+
+test("a list with no key keeps records that give one value but differ in a field the request copies from the record", async () => {
+  const records = [{ name: "Region", currentValue: "north" }, { name: "Region", currentValue: "south" }, { name: "Region", currentValue: "south" }];
+  const result = await setup(records, null, true)({ "g1/body:updateDetails[].name": { set: "all" } });
+  assert.equal(result.status, "needs_confirmation", JSON.stringify(result.stop ?? result.questions));
+  assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "north" }, { name: "Region", newValue: "south" }] });
+  assert.equal(result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name").duplicates_dropped, 1);
+});
+
+test("a record whose ID is a number is found by that ID given as text, and stays chosen when the review is checked again", async () => {
+  const numbered = [{ name: 1, currentValue: "north" }, { name: 2, currentValue: "south" }];
+  const start = setup(numbered, null);
+  const pending = await start(one({ id: "2" }));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
+  assert.deepEqual(pending.confirmation.writes[0].shown[0].body, body(2));
+  clock.time += limits.review_recheck_ms + 1;
+  const done = await start.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.questions));
+  assert.deepEqual(start.sent().map((entry) => entry.values), [body(2)]);
 });

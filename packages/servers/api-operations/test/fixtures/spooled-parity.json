@@ -15,7 +15,9 @@
     "discriminated_scalar:type": "Compared with the declared discriminator values, every one shorter than threshold_bytes.",
     "discriminated_scalar:name": "The member's address, not a check of the value.",
     "discriminated_scalar:required": "Presence, not content.",
-    "dynamic_scalar:type": "The value's JSON type only."
+    "dynamic_scalar:type": "The value's JSON type only.",
+    "dynamic_scalar:name": "The member's address, not a check of the value.",
+    "dynamic_scalar:required": "Presence, not content."
   },
   "formats": ["binary", "byte", "date-time", "uri", "uuid"]
 }
