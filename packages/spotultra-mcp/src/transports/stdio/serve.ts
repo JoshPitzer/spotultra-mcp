@@ -1,3 +1,4 @@
+import type { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio, type StdioServerHandle } from "@modelcontextprotocol/server/stdio";
 import type { Application } from "../../composition/application.js";
 import type { ApplicationConfiguration } from "../../configuration/types.js";
@@ -19,6 +20,15 @@ export function callServices(spool: Spool | undefined): { readonly call?: CallSe
   } };
 }
 
+export function identifyClient(server: McpServer, application: Pick<Application, "identify">): McpServer {
+  const initialized = server.server.oninitialized;
+  server.server.oninitialized = () => {
+    application.identify(server.server.getClientVersion()?.name);
+    initialized?.();
+  };
+  return server;
+}
+
 export function serveApplication(configuration: ApplicationConfiguration, application: Application): StdioServerHandle {
   const settings = configuration.settings;
   const spool = application.spool;
@@ -30,12 +40,7 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
       ...(application.registeredCli === undefined ? {} : { registeredCli: application.registeredCli }),
       ...callServices(spool),
     });
-    const initialized = server.server.oninitialized;
-    server.server.oninitialized = () => {
-      application.identify(server.server.getClientVersion()?.name);
-      initialized?.();
-    };
-    return server;
+    return identifyClient(server, application);
   }, {
     transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, settings.tool.name),
     maxSubscriptions: settings.stdio.max_subscriptions,
