@@ -19,6 +19,7 @@ export interface CorpusCompositionInput {
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
   readonly sleep?: RunnerDependencies["sleep"];
+  readonly client?: RunnerDependencies["client"];
 }
 
 export interface CorpusComposition {
@@ -67,7 +68,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
   const store = createRunStore(Date.now, (id) => { void disk?.remove(id, Date.now()).catch(() => undefined); }, retentionMs);
   for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
   const acceptedReads = createAcceptedReads(catalog, planning.operation);
-  const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }) });
+  const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.client === undefined ? {} : { client: input.client }) });
   return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
     runner.close();
     store.clear();

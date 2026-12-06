@@ -38,10 +38,10 @@ function deleted(invoker) {
   return invoker.sent.filter((entry) => entry.id === "power-bi/12").map((entry) => entry.values["path:reportId"]);
 }
 
-test("a run whose plan repeats the goal for each record replies running at once and goes on to its confirmation without a further call", async () => {
+test("a start whose wait runs out before the run stops replies running without wait_seconds, and the run goes on to its confirmation without a further call", async () => {
   const { runner, start, call } = setup();
   const started = await start();
-  assert.deepEqual([started.status, started.wait_seconds], [running, limits.wait_seconds]);
+  assert.deepEqual([started.status, started.wait_seconds], [running, undefined]);
   await runner.idle();
   const waiting = await call({ run_id: started.run_id, status: true });
   assert.equal(waiting.status, "needs_confirmation");
@@ -72,6 +72,143 @@ test("status while the run works replies running with its progress and changes n
   const done = await call({ run_id: started.run_id, status: true });
   assert.equal(done.status, "completed");
   assert.deepEqual(deleted(invoker), reports.map((report) => report.id));
+});
+
+function capped() {
+  const caps = [];
+  let expire;
+  const sleep = (milliseconds, timer) => {
+    if (milliseconds !== limits.wait_max_ms) return Promise.resolve();
+    caps.push(milliseconds);
+    return new Promise((resolve, reject) => {
+      expire = resolve;
+      timer?.addEventListener("abort", () => reject(timer.reason), { once: true });
+    });
+  };
+  return { caps, sleep, expire: () => expire() };
+}
+
+function waitSetup(handlers) {
+  const corpus = planningCorpus();
+  const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
+  const cap = capped();
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: cap.sleep });
+  async function start() {
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
+    return runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+  }
+  const call = (request, as = signal) => runner.handle(request, context, as);
+  return { invoker, runner, cap, start, call };
+}
+
+test("wait holds the call until the run stops for the person or ends, and replies without wait_seconds", async () => {
+  const { runner, cap, start, call } = waitSetup();
+  const started = await start();
+  const waiting = await call({ run_id: started.run_id, wait: true });
+  assert.equal(waiting.status, "needs_confirmation");
+  assert.equal(waiting.wait_seconds, undefined);
+  assert.deepEqual(cap.caps, [limits.wait_max_ms]);
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  const done = await call({ run_id: started.run_id, wait: true });
+  assert.equal(done.status, "completed");
+  assert.equal(done.item_count, reports.length);
+  await runner.idle();
+  assert.deepEqual(await call({ run_id: started.run_id, wait: true }), await call({ run_id: started.run_id, status: true }));
+});
+
+test("wait on a run still working after the cap replies running without wait_seconds, and the next wait gets the end", async () => {
+  const held = gate();
+  const { invoker, runner, cap, start, call } = waitSetup({ "power-bi/12": async (values) => { if (values["path:reportId"] === "m-1") await held.opened; return completed(null); } });
+  const started = await start();
+  const waiting = await call({ run_id: started.run_id, wait: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  const pending = call({ run_id: started.run_id, wait: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  cap.expire();
+  const working = await pending;
+  assert.deepEqual([working.status, working.wait_seconds, working.item_count], [running, undefined, reports.length]);
+  const next = call({ run_id: started.run_id, wait: true });
+  held.open();
+  assert.equal((await next).status, "completed");
+  await runner.idle();
+  assert.deepEqual(deleted(invoker), reports.map((report) => report.id));
+});
+
+test("cancelling a wait call ends the wait with the run's current view but does not stop the run", async () => {
+  const held = gate();
+  const { runner, start, call } = waitSetup({ "power-bi/12": async () => { await held.opened; return completed(null); } });
+  const started = await start();
+  const waiting = await call({ run_id: started.run_id, wait: true });
+  await call({ run_id: started.run_id, confirm: waiting.confirmation.digest });
+  const caller = new AbortController();
+  const pending = call({ run_id: started.run_id, wait: true }, caller.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  caller.abort(new Error("gone"));
+  assert.equal((await pending).status, running);
+  assert.equal((await call({ run_id: started.run_id, status: true })).status, running);
+  held.open();
+  await runner.idle();
+  assert.equal((await call({ run_id: started.run_id, status: true })).status, "completed");
+});
+
+test("the start holds the call like wait and replies once the run stops for the person", async () => {
+  const { cap, start } = waitSetup();
+  const started = await start();
+  assert.equal(started.status, "needs_confirmation");
+  assert.equal(started.wait_seconds, undefined);
+  assert.deepEqual(cap.caps, [limits.wait_max_ms]);
+});
+
+test("a read-only run that completes returns its goal's results in the reply from the start and from wait, and status does not", async () => {
+  const corpus = planningCorpus();
+  const stages = [{ id: "s0", displayName: "Development" }, { id: "s1", displayName: "Test" }];
+  const invoker = fakeInvoker(listHandlers({ "fabric/46": () => completed({ value: stages }), "fabric/45": (values) => completed({ id: values["path:stageId"] }) }));
+  const cap = capped();
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: cap.sleep });
+  const goal = { operations: ["fabric/45"] };
+  const answers = { "g1/path_parameters:stageId": { set: "all" } };
+  const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+  const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+  assert.equal(started.status, "completed");
+  const expected = await runner.handle({ run_id: started.run_id, read: { step: "g1" } }, context, signal);
+  const { run_id: _id, ...page } = expected;
+  assert.deepEqual(started.goal_results, [page]);
+  assert.deepEqual(page.results.map((entry) => [entry.item, entry.outcome]), [["Development", "completed"], ["Test", "completed"]]);
+  assert.deepEqual((await runner.handle({ run_id: started.run_id, wait: true }, context, signal)).goal_results, [page]);
+  assert.equal((await runner.handle({ run_id: started.run_id, status: true }, context, signal)).goal_results, undefined);
+});
+
+test("a run that writes carries no goal_results when it completes", async () => {
+  const { start, call } = waitSetup();
+  const started = await start();
+  await call({ run_id: started.run_id, confirm: started.confirmation.digest });
+  const done = await call({ run_id: started.run_id, wait: true });
+  assert.equal(done.status, "completed");
+  assert.equal(done.goal_results, undefined);
+});
+
+test("the wait cap is the client's own when the client is named in client_wait_ms, and the default for any other client", async () => {
+  for (const [client, cap] of [["claude-code", limits.client_wait_ms["claude-code"]], ["other-client", limits.wait_max_ms], [undefined, limits.wait_max_ms]]) {
+    const caps = [];
+    const corpus = planningCorpus();
+    const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null) }));
+    const sleep = (milliseconds, timer) => {
+      if (milliseconds >= limits.wait_max_ms) caps.push(milliseconds);
+      return new Promise((resolve, reject) => timer?.addEventListener("abort", () => reject(timer.reason), { once: true }));
+    };
+    const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep, client: () => client });
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
+    const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
+    assert.equal(started.status, "needs_confirmation");
+    assert.deepEqual(caps, [cap], String(client));
+  }
+  assert.ok(limits.client_wait_ms["claude-code"] > limits.wait_max_ms);
+});
+
+test("wait is refused alongside another mode", async () => {
+  const { start, call } = waitSetup();
+  const started = await start();
+  await assert.rejects(call({ run_id: started.run_id, wait: true, status: true }), { code: "run_request_invalid" });
 });
 
 test("a stop at a question is carried on by answers, which reply running, and the run goes on to its confirmation", async () => {
@@ -319,8 +456,8 @@ test("a cancel that arrives while the run waits to follow an operation releases 
   }));
   let waited;
   const pause = new Promise((resolve) => { waited = resolve; });
-  const sleep = (_milliseconds, cut) => new Promise((_, reject) => {
-    waited();
+  const sleep = (milliseconds, cut) => new Promise((_, reject) => {
+    if (milliseconds !== limits.wait_max_ms) waited();
     if (cut?.aborted) reject(cut.reason);
     else cut?.addEventListener("abort", () => reject(cut.reason), { once: true });
   });

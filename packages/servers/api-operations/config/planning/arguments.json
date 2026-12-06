@@ -13,6 +13,7 @@
     "discard": "discard",
     "read": "read",
     "status": "status",
+    "wait": "wait",
     "cancel": "cancel"
   },
   "read": {

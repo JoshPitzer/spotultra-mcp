@@ -16,6 +16,7 @@ export interface RunnerDependencies {
   readonly now?: () => number;
   readonly sleep?: Sleep;
   readonly disk?: RunDisk;
+  readonly client?: () => string | undefined;
 }
 
 export interface Runner {

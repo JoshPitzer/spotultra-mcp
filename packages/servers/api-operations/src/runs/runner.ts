@@ -5,7 +5,7 @@ import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, interl
 import { bindings, repeatsPerRecord, requestAnswers, roles, parsePlanRequest, type Answer } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
-import { runView } from "./view.js";
+import { goalResults, runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies, Runner } from "./runner-types.js";
 import { chosen } from "./tokens.js";
@@ -26,6 +26,7 @@ const toolArguments = planningConfig.arguments;
 const modeNames = toolArguments.modes;
 const runModes: readonly string[] = [requestNames.answers, ...Object.values(modeNames)];
 const running = limits.running_status;
+const clientWaits: Readonly<Record<string, number>> = limits.client_wait_ms;
 const followed = invoked.in_progress;
 const projectionKeys: readonly string[] = [argumentNames.select, argumentNames.max_items, argumentNames.max_bytes];
 const refSeparator = planningConfig.refs.separator;
@@ -114,6 +115,24 @@ export function createRunner(deps: RunnerDependencies): Runner {
     const shown = runView(run, deps, now());
     return working.holds(run.id) || run.status === running ? { ...shown, status: running, wait_seconds: limits.wait_seconds } : shown;
   }
+  function waitLimit(): number {
+    const name = deps.client?.();
+    return name !== undefined && Object.hasOwn(clientWaits, name) ? clientWaits[name]! : limits.wait_max_ms;
+  }
+  async function settle(run: RunState, signal: AbortSignal): Promise<JsonObject> {
+    const done = working.done(run.id);
+    if (done !== undefined) {
+      const timer = new AbortController();
+      try {
+        await Promise.race([done, sleep(waitLimit(), AbortSignal.any([signal, timer.signal])).catch(() => undefined)]);
+      } finally {
+        timer.abort();
+      }
+    }
+    const shown: JsonObject = { ...view(run), ...goalResults(run) };
+    delete shown.wait_seconds;
+    return shown;
+  }
   function failedWork(run: RunState, error: unknown): void {
     const reason = error instanceof ApiOperationsError ? error.code : errors.work_failed.code;
     const detail = error instanceof ApiOperationsError ? error.message : errors.work_failed.message;
@@ -201,7 +220,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         const startToken = request[toolArguments.start_token];
         if (startToken !== undefined && (typeof startToken !== "string" || startToken.length === 0)) refuse(errors.request_invalid);
         const repeated = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);
-        if (repeated !== undefined) return view(repeated);
+        if (repeated !== undefined) return settle(repeated, signal);
         const computed = await plan(request);
         if (computed.plan.plan_sha256 !== request[toolArguments.plan_sha256]) refuse(errors.plan_changed);
         if (!computed.plan.runnable) refuse(errors.not_runnable);
@@ -226,14 +245,15 @@ export function createRunner(deps: RunnerDependencies): Runner {
           }
         }
         const earlier = startToken === undefined ? undefined : await startedRun(owner, startToken, context, pin);
-        if (earlier !== undefined) return view(earlier);
+        if (earlier !== undefined) return settle(earlier, signal);
         const concurrent = startToken === undefined ? undefined : deps.store.started(owner, startToken);
         const admitted = concurrent === undefined ? undefined : deps.store.run(concurrent, owner);
-        if (admitted) return view(admitted);
+        if (admitted) return settle(admitted, signal);
         const run = deps.store.create(owner, (id) => fresh(id, owner, startToken, computed, projection));
         pin(run.id);
         await deps.disk?.hold(run.id);
-        return proceed(run, context, signal);
+        const shown = await proceed(run, context, signal);
+        return repeatsPerRecord(run.plan) ? settle(run, signal) : shown;
       }
       pin(runId);
       let run = await held(runId, owner, context);
@@ -241,7 +261,8 @@ export function createRunner(deps: RunnerDependencies): Runner {
       const modes = runModes.filter((key) => request[key] !== undefined);
       if (modes.length !== 1) refuse(errors.request_invalid);
       const confirmed = request[modeNames.confirm];
-      const checking = request[modeNames.status] !== undefined || request[modeNames.continue] !== undefined || confirmed !== undefined;
+      const waiting = request[modeNames.wait] !== undefined;
+      const checking = request[modeNames.status] !== undefined || waiting || request[modeNames.continue] !== undefined || confirmed !== undefined;
       let refresh = refreshing.get(run.id);
       const original = refresh?.original ?? run.confirmation;
       if (confirmed !== undefined && (!original || confirmed !== original.digest && confirmed !== original.skip_digest)) refuse(errors.confirm_mismatch);
@@ -258,7 +279,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (checking && run.confirmation && run.confirmation.evidence !== refresh.original.evidence) {
           return { ...view(run), review_changed: texts.approval_changed };
         }
-        if (checking && (confirmed === undefined || !run.confirmation)) return view(run);
+        if (checking && (confirmed === undefined || !run.confirmation)) return waiting ? settle(run, signal) : view(run);
       }
       const read = request[modeNames.read];
       if (read !== undefined) {
@@ -277,13 +298,16 @@ export function createRunner(deps: RunnerDependencies): Runner {
         return runView(run, deps, now(), read);
       }
 
-      if (request[modeNames.status] !== undefined) {
-        if (!run.busy && run.status === statuses.paused && run.stop?.reason === limits.restarted_reason) return proceed(run, context, signal);
+      if (request[modeNames.status] !== undefined || waiting) {
+        if (!run.busy && run.status === statuses.paused && run.stop?.reason === limits.restarted_reason) {
+          const shown = await proceed(run, context, signal);
+          return waiting ? settle(run, signal) : shown;
+        }
         if (run.status === running && !run.busy) {
           begin(run, context);
           await persist(run);
         }
-        return view(run);
+        return waiting ? settle(run, signal) : view(run);
       }
       if (request[modeNames.cancel] !== undefined) return cancel(run);
       if (run.busy) refuse(errors.run_busy);

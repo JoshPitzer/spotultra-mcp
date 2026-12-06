@@ -18,6 +18,7 @@ export interface ApiOperationsRuntimeInput {
   readonly credentials: OperationCredentialSource;
   readonly fetch?: typeof fetch;
   readonly sleep?: CorpusCompositionInput["sleep"];
+  readonly client?: CorpusCompositionInput["client"];
 }
 
 export interface ApiOperationsRuntime {

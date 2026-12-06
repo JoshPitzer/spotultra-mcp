@@ -59,6 +59,7 @@ export interface AuthoredServerStart {
   readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
+  readonly client?: () => string | undefined;
 }
 
 export interface StartedAuthoredServer {

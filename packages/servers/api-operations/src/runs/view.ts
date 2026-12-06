@@ -851,6 +851,16 @@ export function runCatalogView(run: Pick<RunState, "plan" | "questions" | "reque
   return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}) };
 }
 
+export function goalResults(run: RunState): JsonObject {
+  if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
+  const listed = new Set(repeatedSteps(run).map((step) => step.key));
+  const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key)).map((step) => {
+    const { run_id: _id, ...page } = readView(run, { [readNames.step]: step.key });
+    return page;
+  });
+  return pages.length ? { [sections.goal_results]: pages } : {};
+}
+
 export function runView(run: RunState, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };

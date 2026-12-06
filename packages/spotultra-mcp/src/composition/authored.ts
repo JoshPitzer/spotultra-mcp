@@ -38,6 +38,7 @@ export interface AuthoredServerInput extends AuthoredServerRoots {
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationIdentity>;
   readonly credentials: Pick<CredentialFunctions, "acquire"> & Partial<CredentialFunctions>;
   readonly redact: (value: JsonObject) => JsonObject;
+  readonly client?: () => string | undefined;
 }
 
 const rootFields: Readonly<Record<keyof AuthoredServerRoots, true>> = { user_root: true, downloads_root: true, files_root: true, spool_root: true, catalog_root: true, runs_root: true, uncertain_root: true };

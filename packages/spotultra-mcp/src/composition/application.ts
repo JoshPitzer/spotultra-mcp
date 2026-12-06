@@ -34,6 +34,7 @@ export interface Application {
   readonly registeredCli?: RegisteredCli;
   readonly spool?: Spool;
   status(): Promise<JsonObject>;
+  identify(client: string | undefined): void;
   close(): Promise<void>;
 }
 
@@ -87,6 +88,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const hostSettings = configuration.settings.authored_host;
   const directSettings = configuration.settings.direct_host;
   const transportSettings = configuration.settings.upstream_transport;
+  let clientName: string | undefined;
   const hostWire = { admitted_hosts: configuration.settings.endpoint_policy.private_hosts, endpoint: composition.endpoint, authorization_header: transportSettings.authorization_header, authorization_prefix: transportSettings.authorization_prefix };
   const hosted = new Map<string, HostedServer>();
   const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data), configuration.settings.stdio.spool.check_max_bytes);
@@ -190,7 +192,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, fill(configuration.settings.data_messages.home_required, { program: programFor(configuration) }));
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
+        server = await selected.start({ ...authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }), client: () => clientName });
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;
@@ -333,7 +335,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
       closing ??= Promise.allSettled(directs.map((direct) => direct.close())).then(() => upstream.close());
       return closing;
     };
-    return { gateway, authentication, instructions, ...(registeredCli === undefined ? {} : { registeredCli }), ...(spool === undefined ? {} : { spool }), status, close };
+    const identify = (client: string | undefined): void => { clientName = client; };
+    return { gateway, authentication, instructions, ...(registeredCli === undefined ? {} : { registeredCli }), ...(spool === undefined ? {} : { spool }), status, identify, close };
   } catch (error) {
     await upstream.close();
     throw error;

@@ -430,9 +430,10 @@ for (const operation of ["power-bi/183", "power-bi/186"]) {
     const disk = createRunDisk(root);
     const first = createRunner({ corpus, invoker, store: createRunStore(), disk });
     const request = await planned({ [operation]: { count_where: { where: { status: "Failed" }, distinct_by: "itemId", count: { equal: 2 } } } }, corpus);
-    const started = await first.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, new AbortController().signal);
+    const starting = first.handle({ goal: request.goal, answers: request.answers, plan_sha256: request.plan.plan_sha256 }, context, new AbortController().signal);
     await boundary;
     first.close();
+    const started = await starting;
     await first.idle();
     await disk.releaseAll();
     invoker.send = send;

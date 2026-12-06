@@ -13,7 +13,7 @@ function setup(handlers) {
   const corpus = planningCorpus();
   const invoker = fakeInvoker(handlers);
   const sleeps = [];
-  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { sleeps.push(milliseconds); } }));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(), sleep: async (milliseconds) => { if (milliseconds !== runLimits.wait_max_ms) sleeps.push(milliseconds); } }));
   async function start(goal, answers) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
