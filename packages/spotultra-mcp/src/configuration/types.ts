@@ -182,6 +182,7 @@ export interface RuntimeSettings {
     readonly connection_key: string;
     readonly credential_bytes: number;
     readonly credential_encoding: string;
+    readonly client_wait_ms: Readonly<Record<string, number>>;
   };
   readonly authored_servers: Readonly<Record<string, OfferedServer | HiddenServer>>;
   readonly storage: {

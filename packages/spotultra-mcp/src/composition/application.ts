@@ -15,7 +15,7 @@ import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { lookupScopes, operationalStatus, statusReport } from "../onboarding/state.js";
-import { authoredInput, type AuthoredServerPackage, type CredentialFunctions, type StartedAuthoredServer } from "./authored.js";
+import { authoredInput, clientWaitLimit, type AuthoredServerPackage, type CredentialFunctions, type StartedAuthoredServer } from "./authored.js";
 import { compositionConfig } from "./config.js";
 import { dataConfig } from "../data/config.js";
 import { configurationConfig } from "../configuration/config.js";
@@ -89,6 +89,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const directSettings = configuration.settings.direct_host;
   const transportSettings = configuration.settings.upstream_transport;
   let clientName: string | undefined;
+  const waitLimit = clientWaitLimit(composition.client_wait_ms, () => clientName);
   const hostWire = { admitted_hosts: configuration.settings.endpoint_policy.private_hosts, endpoint: composition.endpoint, authorization_header: transportSettings.authorization_header, authorization_prefix: transportSettings.authorization_prefix };
   const hosted = new Map<string, HostedServer>();
   const spool = configuration.data_home === undefined ? undefined : createSpool(spoolFolder(configuration.data_home, configuration.settings.data), configuration.settings.stdio.spool.check_max_bytes);
@@ -192,7 +193,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
       try {
         const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
         if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, fill(configuration.settings.data_messages.home_required, { program: programFor(configuration) }));
-        server = await selected.start({ ...authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }), client: () => clientName });
+        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, waitLimit, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
         if (stopped) throw refusal(failures.closing);
         const key = credential();
         const activeServer = server;

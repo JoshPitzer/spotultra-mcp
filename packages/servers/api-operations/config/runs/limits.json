@@ -64,8 +64,5 @@
   "not_started_outcome": "not_started",
   "wait_seconds": 10,
   "wait_max_ms": 50000,
-  "client_wait_ms": {
-    "claude-code": 1200000
-  },
   "cancelled_reason": "cancelled"
 }

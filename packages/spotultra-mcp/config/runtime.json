@@ -428,7 +428,8 @@
     "unbound_port": "0",
     "connection_key": "{key}:{endpoint}",
     "credential_bytes": 32,
-    "credential_encoding": "hex"
+    "credential_encoding": "hex",
+    "client_wait_ms": { "claude-code": 1200000 }
   },
   "authored_servers": {
     "api-operations": {

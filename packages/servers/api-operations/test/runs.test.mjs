@@ -1784,7 +1784,7 @@ test("a call cancelled while a set's run works does not stop it: the run ends by
     if (entry.display.body?.["path:reportId"] === "m-1") cancelled.abort();
     return outcome;
   };
-  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {} });
+  const runner = createRunner({ corpus, invoker, store: createRunStore(), sleep: async () => {}, wait: async () => {} });
   const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers: deleteAll }));
   const started = await runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers: deleteAll }, context, signal);
   assert.equal(started.status, running);
@@ -1793,7 +1793,7 @@ test("a call cancelled while a set's run works does not stop it: the run ends by
   assert.equal(pending.status, "needs_confirmation");
   const composedBefore = invoker.composed.length;
   const confirmed = await runner.handle({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest }, context, cancelled.signal);
-  assert.deepEqual([confirmed.status, confirmed.wait_seconds], [running, runLimits.wait_seconds]);
+  assert.deepEqual([confirmed.status, confirmed.wait_seconds], [running, undefined]);
   await runner.idle();
   assert.equal(cancelled.signal.aborted, true);
   const done = await runner.handle({ run_id: pending.run_id, status: true }, context, signal);

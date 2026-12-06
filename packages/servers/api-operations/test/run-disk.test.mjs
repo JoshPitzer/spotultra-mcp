@@ -38,7 +38,7 @@ async function setup(t, { now, handlers = {} } = {}) {
   const invoker = fakeInvoker(listHandlers({ "power-bi/11": () => completed({ value: reports }), "power-bi/12": () => completed(null), ...handlers }));
   const removals = [];
   const store = createRunStore(now, (id) => { removals.push(runs.remove(id, (now ?? Date.now)())); });
-  const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
+  const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(answers = deleteAll) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal: deleteGoal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal: deleteGoal, answers }, context, signal);
@@ -187,7 +187,7 @@ async function instance(root, invoker, now) {
   const corpus = planningCorpus();
   const store = createRunStore(now, (id) => { void runs.remove(id, (now ?? Date.now)()); });
   for (const entry of kept) store.known(entry.run_id, entry.owner, expiresAt(entry), entry.start_token);
-  const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, ...(now === undefined ? {} : { now }) });
+  const runner = createRunner({ corpus, invoker, store, disk: runs, sleep: async () => {}, wait: async () => {}, ...(now === undefined ? {} : { now }) });
   async function start(goal = deleteGoal, answers = deleteAll, extra = {}, as = context) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers, ...extra }, as, signal);

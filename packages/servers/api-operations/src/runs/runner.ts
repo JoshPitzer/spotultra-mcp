@@ -26,7 +26,6 @@ const toolArguments = planningConfig.arguments;
 const modeNames = toolArguments.modes;
 const runModes: readonly string[] = [requestNames.answers, ...Object.values(modeNames)];
 const running = limits.running_status;
-const clientWaits: Readonly<Record<string, number>> = limits.client_wait_ms;
 const followed = invoked.in_progress;
 const projectionKeys: readonly string[] = [argumentNames.select, argumentNames.max_items, argumentNames.max_bytes];
 const refSeparator = planningConfig.refs.separator;
@@ -36,6 +35,7 @@ export type { Runner, RunnerDependencies } from "./runner-types.js";
 export function createRunner(deps: RunnerDependencies): Runner {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
+  const wait = deps.wait ?? defaultSleep;
   const factory = createRunFactory(deps);
   const { plan, fresh } = factory;
   const { held, startedRun, persist, renewReview, canUnload, unload } = createRunPersistence(deps, now, sleep, factory);
@@ -111,27 +111,22 @@ export function createRunner(deps: RunnerDependencies): Runner {
     }
   }
   const refreshing = new Map<string, { original: Confirmation; done: Promise<RunState>; withdrawn?: true }>();
-  function view(run: RunState): JsonObject {
+  function view(run: RunState, held = false): JsonObject {
     const shown = runView(run, deps, now());
-    return working.holds(run.id) || run.status === running ? { ...shown, status: running, wait_seconds: limits.wait_seconds } : shown;
-  }
-  function waitLimit(): number {
-    const name = deps.client?.();
-    return name !== undefined && Object.hasOwn(clientWaits, name) ? clientWaits[name]! : limits.wait_max_ms;
+    if (!working.holds(run.id) && run.status !== running) return shown;
+    return held ? { ...shown, status: running } : { ...shown, status: running, wait_seconds: limits.wait_seconds };
   }
   async function settle(run: RunState, signal: AbortSignal): Promise<JsonObject> {
     const done = working.done(run.id);
     if (done !== undefined) {
       const timer = new AbortController();
       try {
-        await Promise.race([done, sleep(waitLimit(), AbortSignal.any([signal, timer.signal])).catch(() => undefined)]);
+        await Promise.race([done, wait(deps.waitLimit?.() ?? limits.wait_max_ms, AbortSignal.any([signal, timer.signal])).catch(() => undefined)]);
       } finally {
         timer.abort();
       }
     }
-    const shown: JsonObject = { ...view(run), ...goalResults(run) };
-    delete shown.wait_seconds;
-    return shown;
+    return { ...view(run, true), ...goalResults(run) };
   }
   function failedWork(run: RunState, error: unknown): void {
     const reason = error instanceof ApiOperationsError ? error.code : errors.work_failed.code;
@@ -167,6 +162,10 @@ export function createRunner(deps: RunnerDependencies): Runner {
     begin(run, context);
     await persist(run);
     return view(run);
+  }
+  async function carry(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
+    const shown = await proceed(run, context, signal);
+    return repeatsPerRecord(run.plan) ? settle(run, signal) : shown;
   }
   async function recheck(run: RunState, original: Confirmation, context: InvocationContext, signal: AbortSignal): Promise<RunState> {
     const renewed = await renewReview(run, context, signal);
@@ -252,8 +251,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         const run = deps.store.create(owner, (id) => fresh(id, owner, startToken, computed, projection));
         pin(run.id);
         await deps.disk?.hold(run.id);
-        const shown = await proceed(run, context, signal);
-        return repeatsPerRecord(run.plan) ? settle(run, signal) : shown;
+        return carry(run, context, signal);
       }
       pin(runId);
       let run = await held(runId, owner, context);
@@ -299,10 +297,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       }
 
       if (request[modeNames.status] !== undefined || waiting) {
-        if (!run.busy && run.status === statuses.paused && run.stop?.reason === limits.restarted_reason) {
-          const shown = await proceed(run, context, signal);
-          return waiting ? settle(run, signal) : shown;
-        }
+        if (!run.busy && run.status === statuses.paused && run.stop?.reason === limits.restarted_reason) return waiting ? carry(run, context, signal) : proceed(run, context, signal);
         if (run.status === running && !run.busy) {
           begin(run, context);
           await persist(run);
@@ -322,7 +317,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
               return runView(run, deps, now());
             }
           } finally { run.busy = false; }
-          return proceed(run, context, signal);
+          return carry(run, context, signal);
         }
         const merged: Record<string, unknown> = { ...requestAnswers(run.request.answers), ...answers };
         run.busy = true;
@@ -365,7 +360,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
           await persist(run);
           return runView(run, deps, now());
         }
-        return proceed(run, context, signal);
+        return carry(run, context, signal);
       }
       if (request[modeNames.discard] !== undefined) {
         const confirmation = run.confirmation;
@@ -399,10 +394,10 @@ export function createRunner(deps: RunnerDependencies): Runner {
         }
         for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
         delete run.confirmation;
-        return proceed(run, context, signal);
+        return carry(run, context, signal);
       }
       if (run.status !== statuses.paused) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
-      return proceed(run, context, signal);
+      return carry(run, context, signal);
     }),
     idle: () => working.idle(),
     close: () => {

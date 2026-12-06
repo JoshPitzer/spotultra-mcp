@@ -1273,7 +1273,8 @@
         "unbound_port",
         "connection_key",
         "credential_bytes",
-        "credential_encoding"
+        "credential_encoding",
+        "client_wait_ms"
       ],
       "properties": {
         "errors": {
@@ -1608,6 +1609,14 @@
             "hex",
             "base64url"
           ]
+        },
+        "client_wait_ms": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
         }
       }
     },

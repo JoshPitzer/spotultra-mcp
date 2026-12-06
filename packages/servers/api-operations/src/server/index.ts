@@ -1,5 +1,5 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import { createApiOperationsRuntime, type ApiOperationsRuntime } from "../runtime.js";
+import { createApiOperationsRuntime, type ApiOperationsRuntime, type ApiOperationsRuntimeInput } from "../runtime.js";
 import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource, type SpoolRegistry } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
@@ -59,7 +59,7 @@ export interface AuthoredServerStart {
   readonly runs_root?: string;
   readonly invocation: (signal?: AbortSignal) => Promise<InvocationContext>;
   readonly credentials: OperationCredentialSource;
-  readonly client?: () => string | undefined;
+  readonly wait_limit?: ApiOperationsRuntimeInput["wait_limit"];
 }
 
 export interface StartedAuthoredServer {

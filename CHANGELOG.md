@@ -4,6 +4,16 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Added
+
+- `operation_run` takes `wait: true` with a `run_id`. It holds the call until the run's work ends, that is it finishes or stops for a question, a confirmation or an error, or until a time limit passes, and replies with the run's view without `wait_seconds`. Cancelling the call ends the wait, not the run.
+- A run that only reads and completes replies from the start or `wait` with `goal_results`: the first page of each goal step's results, as `read {step}` returns them, so its results need no further call.
+- The wait limit is 50 seconds by default, under common client tool-call timeouts. A client that holds long calls can be given its own limit, by the name it gives when it connects, in `authored_composition.client_wait_ms` of `config/runtime.json`; Claude Code (`claude-code`) is given 20 minutes, so a run takes one call.
+
+### Changed
+
+- For a run the server carries outside the call (a plan whose set repeats the goal for each record), the start, `answers`, `confirm` and `continue` hold the call as `wait` does, instead of replying `running` at once. `status` still replies at once, with `wait_seconds`.
+
 ## 0.1.7 — 2026-12-05
 
 ### Added

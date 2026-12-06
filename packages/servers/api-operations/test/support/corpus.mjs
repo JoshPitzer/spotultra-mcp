@@ -26,7 +26,7 @@ export function json(body, status = 200, headers = {}) {
 
 export async function corpusRuntime(t, fetch, extra = {}) {
   const downloads = await mkdtemp(join(tmpdir(), "corpus-downloads-"));
-  const runtime = await createApiOperationsRuntime({ corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch, sleep, ...extra });
+  const runtime = await createApiOperationsRuntime({ corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch, sleep, wait: sleep, ...extra });
   t.after(async () => { await runtime.close(); await rm(downloads, { recursive: true, force: true }); });
   return runtime;
 }
@@ -36,7 +36,7 @@ let shared;
 export async function sharedRuntime(fetch = async () => json({ error: { code: "NotStubbed" } }, 404)) {
   if (shared === undefined) {
     const downloads = await mkdtemp(join(tmpdir(), "corpus-downloads-"));
-    shared = await createApiOperationsRuntime({ corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch, sleep });
+    shared = await createApiOperationsRuntime({ corpus_root: corpusRoot, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch, sleep, wait: sleep });
   }
   return shared;
 }
