@@ -521,12 +521,14 @@ export class Execution {
     const skip = paging[KEYS.skip];
     if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
       const size = paging[KEYS.page_size] ?? limits.offset_page_size;
+      // The first page skips nothing: where the contract does not take a skip of 0, it is left out.
+      const zeroRefused = ((await this.deps.corpus.form(operation)).violations?.(skip, 0) ?? []).length > 0;
       const saved = this.tracksRecordSelection() ? this.run.offsetReads ??= new Map() : undefined;
       const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
       saved?.set(key, progress);
       for (;;) {
         if (saved !== undefined) this.workBudget();
-        const outcome = await this.read(operation, { ...values, ...assemble([{ member: top, value: size }, { member: skip, value: progress.skip }], await this.slots(operation)) }, false);
+        const outcome = await this.read(operation, { ...values, ...assemble([{ member: top, value: size }, ...(progress.skip === 0 && zeroRefused ? [] : [{ member: skip, value: progress.skip }])], await this.slots(operation)) }, false);
         if (outcome.status !== invoked.completed) throw this.failure(operation, outcome);
         if (outcome.http_status !== undefined) progress.status = outcome.http_status;
         const page = recordsOf(outcome.body, records) ?? [];
