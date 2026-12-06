@@ -7,6 +7,10 @@
   ],
   "binding_elements": "elements",
   "all_goals": "all",
+  "grouped": {
+    "steps": "steps",
+    "inputs": "inputs"
+  },
   "goal_step": "goal",
   "goal_prefix": "g",
   "choice_marker": "choice:",

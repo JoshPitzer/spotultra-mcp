@@ -125,7 +125,7 @@ function stepsView(plan: Plan, rows: readonly JsonObject[]): JsonObject {
   const entries = rows.map((row, index) => ({ goal: owners[index]!, entry: relativeStep(row, owners[index]!, previousOf.get(owners[index]!)) }));
   const rebuilt = order.flatMap((goal) => entries.filter((entry) => entry.goal === goal).map((entry) => absoluteStep(entry.entry, goal, previousOf.get(goal), goals)));
   const exact = owners.every((owner) => owner !== undefined) && JSON.stringify(rebuilt) === JSON.stringify(rows);
-  const groups = exact ? goalGroups(plan, entries, "steps") : [];
+  const groups = exact ? goalGroups(plan, entries, planningConfig.refs.grouped.steps) : [];
   return exact && groups.length < order.length ? { steps: groups, steps_grouped: planningConfig.texts.steps_grouped } : { steps: [...rows] };
 }
 
@@ -134,7 +134,7 @@ function optionalView(plan: Plan): JsonObject[] {
   return goalGroups(plan, plan.optional.map(({ ref: key, ...entry }) => {
     const input = inputs.get(key)!;
     return { goal: input.step, entry: { member: input.member, ...entry } as unknown as JsonObject };
-  }), "inputs");
+  }), planningConfig.refs.grouped.inputs);
 }
 
 function relativeBinding(binding: JsonObject, goal: string): JsonObject {
@@ -160,14 +160,14 @@ function inputsView(plan: Plan, optional: ReadonlySet<string>): JsonObject[] {
         ...(input.binding === undefined ? {} : { binding: relativeBinding(input.binding as unknown as JsonObject, goal) }),
       },
     };
-  }), "inputs");
+  }), planningConfig.refs.grouped.inputs);
 }
 
 function writtenListsView(plan: Plan): JsonObject[] {
   return goalGroups(plan, plan.written_lists.map(({ ref: key, ...entry }) => {
     const { goal, member } = splitRef(key);
     return { goal, entry: { member, ...entry } as unknown as JsonObject };
-  }), "inputs");
+  }), planningConfig.refs.grouped.inputs);
 }
 
 export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_forms_seen">): JsonObject {
