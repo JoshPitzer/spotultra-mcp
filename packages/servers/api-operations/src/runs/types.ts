@@ -336,6 +336,7 @@ export interface RunState {
   readonly lookups: Map<string, ListRead>;
   readonly unions: Map<string, ListRead>;
   readonly gone: Gone[];
+  goneParents: WeakMap<object, Set<string>>;
   readonly unreadable: Unreadable[];
   readonly conversions: Conversion[];
   readonly picked: Map<string, Picked>;

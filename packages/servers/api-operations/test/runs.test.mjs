@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore, createRunDisk } from "../dist/src/runs/index.js";
-import { recordName } from "../dist/src/runs/match.js";
+import { recordName, recordNaming } from "../dist/src/runs/match.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -726,6 +726,12 @@ test("a record without a name is named by its first match_on value with one, els
   assert.equal(recordName({ id: "c-1", displayName: "Sales" }, source), "Sales");
   assert.equal(recordName({ id: "c-2", displayName: null, connectionDetails: { path: "C:\\Data" } }, source), "C:\\Data");
   assert.equal(recordName({ id: "c-3", displayName: "", connectionDetails: {} }, source), "c-3");
+});
+
+test("a record labelled by its identity member has no name whenever its list names records, also when that member is the name member", () => {
+  const named = { records: "response:value[]", name: "response:value[].title", identity: "response:value[].title", match_on: [] };
+  assert.deepEqual(recordNaming({ title: 7 }, named), { name: "7", member: "response:value[].title", unnamed: true });
+  assert.deepEqual(recordNaming({ title: 7 }, { ...named, name: null }), { name: "7", member: "response:value[].title", unnamed: false });
 });
 
 test("a run starts only from the goal and answers that produce the stated plan digest", async () => {
@@ -2526,6 +2532,40 @@ test("a parent whose child list answers that it no longer exists is not selected
   const stopped = await failing.start(refreshGoal, failedRefresh);
   assert.equal(stopped.status, "stopped");
   assert.equal(stopped.stop.reason, "failed");
+});
+
+const idless = [{ id: "d-sales", objectId: "o-sales", name: "Sales" }, { id: "d-costs", name: "Costs" }, { id: "d-new", name: "New" }, { id: "d-margins", objectId: "o-margins", name: "Margins" }];
+
+test("every parent of a list without a key that no longer exists is named as gone, not only the first", async () => {
+  const corpus = planningCorpus();
+  const datasets = corpus.valueSource("power-bi/160");
+  datasets.document = structuredClone(datasets.document);
+  datasets.document.lists[0].key = null;
+  const { start } = setup(refreshHandlers({ "power-bi/183": (values) => ["d-costs", "d-new"].includes(values["path:datasetId"]) ? answered(404, "ItemNotFound") : completed({ value: refreshes[values["path:datasetId"]] ?? [] }) }), undefined, corpus);
+  const view = await start(goal(["power-bi/160"]), { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } });
+  assert.equal(view.status, "completed", JSON.stringify(view.stop));
+  const gone = (view.notes ?? []).filter((note) => /no longer existed/u.test(note));
+  assert.equal(gone.length, 2, JSON.stringify(view.notes));
+  assert.ok(gone.some((note) => note.startsWith("Costs")) && gone.some((note) => note.startsWith("New")), JSON.stringify(gone));
+});
+
+test("a parent read twice under the same child list is named as gone once, by its ID or, without one, as its own record", async () => {
+  const corpus = planningCorpus();
+  const refresh = corpus.valueSource("power-bi/184");
+  refresh.document = structuredClone(refresh.document);
+  refresh.document.members[1].source.identity = "response:value[].objectId";
+  const { start } = setup(refreshHandlers({
+    "power-bi/160": () => completed({ value: idless }),
+    "power-bi/183": (values) => values["path:datasetId"] === "d-sales" ? completed({ value: refreshes["d-sales"] }) : answered(404, "ItemNotFound"),
+  }), undefined, corpus);
+  const pending = await start(refreshGoal, {
+    "g1/path_parameters:groupId": { match: { name: "ABC" } },
+    "g1/path_parameters:datasetId": { set: { where: { $or: [{ "power-bi/183": { where: { status: "Failed" } } }, { "power-bi/183": { where: { refreshType: "OnDemand" } } }] } } },
+  });
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(names(pending), ["Sales"]);
+  assert.equal(pending.confirmation.set.gone.count, 3);
+  assert.deepEqual(pending.confirmation.set.gone.records.map((entry) => [entry.name, entry.id]), [["Costs", null], ["New", null], ["Margins", "o-margins"]]);
 });
 
 const forms = [

@@ -149,3 +149,29 @@ test("comparison, ordering and coverage metadata load through the maintained sou
   assert.equal(layer.status, "available", JSON.stringify(layer.failures));
   assert.deepEqual(layer.operation("power-bi/160").document.lists[0].conditions[2].child.ordering, relationship.ordering);
 });
+
+test("a list entry may state its key, name and match_on, a key of several members and a null key and name included, and a malformed one is refused for that operation only", async () => {
+  const single = structuredClone(documentOf("power-bi/160"));
+  Object.assign(single.lists[0], { key: ["response:value[].id"], name: "response:value[].name", match_on: ["response:value[].name"] });
+  const several = structuredClone(documentOf("fabric/11"));
+  Object.assign(several.lists[0], { key: ["response:value[].path", "response:value[].properties.name"], name: null, match_on: [] });
+  const none = structuredClone(documentOf("power-bi/183"));
+  Object.assign(none.lists[0], { key: null, name: null, match_on: [] });
+  const empty = structuredClone(documentOf("power-bi/186"));
+  empty.lists[0].key = [];
+  const repeated = structuredClone(documentOf("fabric/70"));
+  repeated.lists[0].key = ["response:value[].id", "response:value[].id"];
+  const identity = structuredClone(documentOf("fabric/2"));
+  identity.lists[0].identity = "response:value[].id";
+  const layer = await loadValueSources(reader({ documents: { "power-bi/160": single, "fabric/11": several, "power-bi/183": none, "power-bi/186": empty, "fabric/70": repeated, "fabric/2": identity } }), operations);
+  assert.equal(layer.status, "degraded");
+  const problems = Object.fromEntries(layer.failures.map((failure) => [failure.id, failure.problem]));
+  assert.deepEqual(Object.keys(problems).sort(), ["fabric/2", "fabric/70", "power-bi/186"]);
+  assert.match(problems["power-bi/186"], /\$\.lists\[0\]\.key/u);
+  assert.match(problems["fabric/70"], /\$\.lists\[0\]\.key\[1\]/u);
+  assert.match(problems["fabric/2"], /unknown key identity at \$\.lists\[0\]/u);
+  for (const [id, document] of [["power-bi/160", single], ["fabric/11", several], ["power-bi/183", none]]) {
+    const list = layer.operation(id).document.lists[0];
+    assert.deepEqual([list.key, list.name, list.match_on], [document.lists[0].key, document.lists[0].name, document.lists[0].match_on], id);
+  }
+});

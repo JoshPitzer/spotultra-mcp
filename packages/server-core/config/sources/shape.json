@@ -543,7 +543,10 @@
         "conditions": "list:object:condition"
       },
       "optional": {
-        "reach": "list:object:reach"
+        "reach": "list:object:reach",
+        "key": "nullable:distinct:pattern:response_address",
+        "name": "nullable:pattern:response_address",
+        "match_on": "list:pattern:response_address"
       }
     },
     "condition": {

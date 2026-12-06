@@ -7,7 +7,7 @@ import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { conditionSays, type SentenceContext } from "./condition-sentences.js";
-import { convertedSays, excludedSays, goneSays, kinComplete, memberValue, memberValues, recordNaming, shownRecords, unreadableSays } from "./match.js";
+import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, recordIdentity, recordNaming, shownRecords, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RecordRun, ReviewedWrite, RunItem, RunState, Selection } from "./types.js";
 
 const { codes, errors, limits, members, texts } = runsConfig;
@@ -875,7 +875,7 @@ export function runView(run: RunState, _deps: unknown, _now: number, read?: unkn
       const fallback = fallbackEvidence(record, step.own?.source[KEYS.records] ?? step.source?.[KEYS.records] ?? "", where);
       if (!matched?.some((entry) => entry.lower_bound !== undefined || entry.ordering !== undefined) && !fallback.length) return [];
       const source = step.own?.source ?? step.source;
-      return [{ id: source === undefined ? null : json(memberValue(record, source[KEYS.records], source[KEYS.identity]) ?? null), ...(matched === undefined ? {} : { matched_in: matched.map((entry) => ({ ...entry, records: [...entry.records] })) }), ...(fallback.length ? { coalesce: fallback } : {}) }];
+      return [{ id: source === undefined ? null : json(recordIdentity(record, source) ?? null), ...(matched === undefined ? {} : { matched_in: matched.map((entry) => ({ ...entry, records: [...entry.records] })) }), ...(fallback.length ? { coalesce: fallback } : {}) }];
     });
     return {
       step: step.key, operation: step.operation, name: step.name, role: step.role, effect: step.effect,

@@ -195,8 +195,12 @@ export interface PlanStep {
   readonly after: readonly string[];
 }
 
+export interface OwnSource extends IdentitySource {
+  readonly key: readonly string[] | null;
+}
+
 export interface OwnList {
-  readonly source: IdentitySource;
+  readonly source: OwnSource;
   readonly list: ListEntry;
   readonly where: readonly SetCondition[];
 }

@@ -4,6 +4,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Added
+
+- A corpus list entry may state `key` (one or more members, or null), `name` (or null) and `match_on`. A read goal on that list identifies its records by the key, as one value or, for a key of several members, a list of values, and by none when the key is null, and names them by `name` and `match_on`. A list entry that states none of these is read as before.
+
 ### Changed
 
 - `operation_plan` and `operation_run` take the agent's values as given. An answer is only its value in one form (`match`, `id`, `token`, `set`, `each`, `same_as`, `value`, `file`, `branch` or `from_record`), and the goal is only `operations`. `from`, `said` and `goal.need` are gone, and a request that still sends them is refused with `arguments_invalid`. The planner no longer checks that a value appears in the person's words, so `answer_not_stated`, `answer_not_from_person` and `answer_said_required` are no longer returned. The person still reviews every value in the confirmation before anything is written.
@@ -22,6 +26,11 @@ Every release is recorded here, newest first. Changes not yet released are liste
 ### Fixed
 
 - A confirmation names every earlier write a step waits for, not only the first. Its `condition` lists them all, and `after` on a confirmation request is now a list of step keys instead of one key.
+- A read goal with conditions on its own list names and identifies its records as the list states. With a corpus whose lists state them, tenant settings (`fabric/98`), for example, are named by `title` and identified by `settingName`, instead of being reported as having no name and no ID.
+- When several parents with no ID no longer exist as their child list is read, each is reported as gone, not only the first.
+- A record whose list names its records but which has no name, and is shown by its ID member, is reported as having no name also when that member is the name member itself.
+- A lookup decides which records are the same by the key its list states, not by the field the input takes. Before, of two OneLake shortcuts in one folder (`fabric/377`, key `[path, name]`), a lookup by path kept only the first and could not find the other, and a shortcut named twice in two folders could be taken without asking.
+- A lookup on a list that states it has no key no longer drops records whose value differs from another's only in case or spacing. Before, of the dataflow parameters `Region` and `Region ` (`fabric/225`), a run asked for `Region ` used `Region` and reported the other as the same record returned twice; it now asks which one is meant, and the chosen one is the one written, also when the review is checked again before it is confirmed. On such a list only records that give exactly the same value are used once. A record given by ID is taken when its ID is matched exactly and another record's ID differs from it only in case or spacing, on any list; before, the run asked which one was meant.
 
 ## 0.1.6 — 2026-12-03
 

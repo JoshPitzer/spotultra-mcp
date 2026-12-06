@@ -42,6 +42,23 @@ export function memberValues(record: unknown, records: string, member: string): 
   return isArrayMember(member.slice(records.length)) ? valuesAt(record, path) : [readPath(record, path)];
 }
 
+type Keyed = Pick<IdentitySource, "records" | "identity"> & { readonly key?: readonly string[] | null };
+
+function identityMembers(source: Keyed): readonly string[] {
+  return source[KEYS.key] === undefined ? [source[KEYS.identity]] : source[KEYS.key] ?? [];
+}
+
+export function identityOf(source: Keyed, read: (member: string) => unknown): JsonValue | undefined {
+  if (source[KEYS.key] === null) return null;
+  const values = identityMembers(source).map((member) => read(member) as JsonValue | undefined);
+  if (values.length === 1) return values[0];
+  return values.every((value) => value === undefined || value === null) ? null : values.map((value) => value ?? null);
+}
+
+export function recordIdentity(record: unknown, source: Keyed): JsonValue | undefined {
+  return identityOf(source, (member) => memberValue(record, source[KEYS.records], member));
+}
+
 export function equalValue(recordValue: unknown, given: unknown): boolean {
   if (typeof recordValue === "string" && typeof given === "string") return sameName(recordValue, given);
   if (typeof recordValue === "string" && (typeof given === "number" || typeof given === "boolean")) return sameName(recordValue, String(given));
@@ -66,7 +83,7 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
   }
   const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
-  return { name, member: source[KEYS.identity], unnamed: unnamed(source[KEYS.identity]) };
+  return { name, member: source[KEYS.identity], unnamed: nameMember !== null };
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {
@@ -130,6 +147,13 @@ export interface Narrowing {
 }
 
 export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
+  const found = matchingRecords(records, source, spec, narrow, constraints, meanings, fit);
+  if (spec.id === undefined || found.length < 2) return found;
+  const exact = found.filter((record) => memberValue(record, source[KEYS.records], source[KEYS.identity]) === spec.id);
+  return exact.length === 1 ? exact : found;
+}
+
+function matchingRecords(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   return records.filter((record) => {
     for (const constraint of constraints) if (!equalValue(memberValue(record, source[KEYS.records], constraint.member), constraint.value)) return false;
     const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]);

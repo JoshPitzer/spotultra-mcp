@@ -402,6 +402,11 @@
     " returned ",
     " records more than once (same ID); each is used once."
   ],
+  "identical_dropped": [
+    "The list ",
+    " returned ",
+    " records that give the same value exactly; each value is used once."
+  ],
   "no_code": "none given",
   "read_failed": [
     "Reading ",

@@ -288,6 +288,9 @@ export interface ListEntry {
   readonly show: readonly string[];
   readonly conditions: readonly ListCondition[];
   readonly reach?: readonly ListReach[];
+  readonly key?: readonly string[] | null;
+  readonly name?: string | null;
+  readonly match_on?: readonly string[];
 }
 
 export interface ChoiceBranch {

@@ -112,6 +112,23 @@ function childCorpus({ operation = "power-bi/183", coverage = true, newest = fal
 const parents = rows(["first", "second"]);
 const failures = (count, itemId = "item") => Array.from({ length: count }, (_, index) => ({ status: "Failed", itemId, sequence: index, startTime: "2026-11-01T00:00:00Z" }));
 
+test("a read goal's own list reports each record's ID by the list's key: one member, nested included, several members, or none", async () => {
+  const keyed = parents.map((parent) => ({ ...parent, key: { value: `key-${parent.id}` } }));
+  const cases = [
+    [[address("key.value")], ["key-0", "key-1"]],
+    [[address("id"), address("key.value")], [["0", "key-0"], ["1", "key-1"]]],
+    [null, [null, null]],
+    [[address("missing"), address("absent")], [null, null]],
+  ];
+  for (const [key, ids] of cases) {
+    const corpus = childCorpus();
+    corpus.valueSource("fabric/70").document.lists[0].key = key;
+    const result = await run({ "power-bi/183": { count_where: { where: { status: "Failed" }, count: { at_least: 1 } } } }, keyed, { corpus, write: false, handlers: { "power-bi/183": () => completed({ value: failures(1) }) } });
+    assert.deepEqual(result.ids, ["0", "1"], JSON.stringify(key));
+    assert.deepEqual(result.view.steps.find((step) => step.step === "g1").selection_evidence.map((entry) => entry.id), ids, JSON.stringify(key));
+  }
+});
+
 for (const operation of ["power-bi/183", "power-bi/186"]) {
   test(`05/06 count and distinct through reads and write previews on ${operation}`, async () => {
     const corpus = childCorpus({ operation });

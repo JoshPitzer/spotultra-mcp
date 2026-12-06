@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
+import { createRunner, createRunStore } from "../dist/src/runs/index.js";
+import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+import { settledRunner } from "./support/runs.mjs";
+
+const signal = new AbortController().signal;
+const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
+const clock = { time: 1_000_000 };
+const goal = { operations: ["power-bi/81"] };
+
+function setup(parameters, key) {
+  const corpus = planningCorpus();
+  const entry = corpus.valueSource("power-bi/80");
+  entry.document = structuredClone(entry.document);
+  if (key !== undefined) entry.document.lists[0].key = key;
+  const invoker = fakeInvoker({ "power-bi/80": () => completed({ value: parameters }), "power-bi/81": () => completed(null) });
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore(() => clock.time), sleep: async () => {}, now: () => clock.time }));
+  const start = async (answers) => {
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
+  };
+  start.call = (request) => runner.handle(request, context, signal);
+  start.sent = () => invoker.sent.filter((entry) => entry.id === "power-bi/81");
+  return start;
+}
+
+const parameters = [
+  { name: "Region", currentValue: "north" },
+  { name: "Region ", currentValue: "north" },
+  { name: "Region", currentValue: "north" },
+  { name: "region", currentValue: "south" },
+  { name: "Region ", currentValue: "east" },
+];
+const all = { "g1/body:updateDetails[].name": { set: "all" }, "g1/body:updateDetails[].newValue": { value: "west" } };
+
+test("a list with no key keeps records whose values differ only in case or spacing, and uses each exact value once", async () => {
+  const result = await setup(parameters, null)(all);
+  assert.equal(result.status, "needs_confirmation");
+  assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "west" }, { name: "Region ", newValue: "west" }, { name: "region", newValue: "west" }] });
+  const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
+  assert.equal(step.duplicates_dropped, 2);
+  assert.ok(result.notes.includes("The list /v1.0/myorg/parameters returned 2 records that give the same value exactly; each value is used once."), JSON.stringify(result.notes));
+});
+
+test("a record named on a list with no key is never taken for another that differs from it only in spacing", async () => {
+  const result = await setup(parameters, null)({ "g1/body:updateDetails[].name": { each: [{ match: { name: "Region " } }] }, "g1/body:updateDetails[].newValue": { value: "west" } });
+  assert.equal(result.status, "needs_answer");
+  assert.equal(result.stop.reason, "several_matches");
+  assert.ok(result.questions[0].facts.candidates.some((candidate) => candidate.name === "Region "), JSON.stringify(result.questions[0].facts.candidates));
+});
+
+test("a list that states a key, or none, still uses each value of the input's identity once", async () => {
+  for (const key of [undefined, ["response:value[].name"]]) {
+    const result = await setup(parameters, key)(all);
+    assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "west" }] }, String(key));
+    assert.equal(result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name").duplicates_dropped, 4);
+  }
+});
+
+const one = (name) => ({ "g1/body:updateDetails[].name": { each: [name] }, "g1/body:updateDetails[].newValue": { value: "west" } });
+const body = (name) => ({ "body:updateDetails": [{ name, newValue: "west" }] });
+
+test("a record given by its exact ID is taken when another record's ID differs from it only in case or spacing", async () => {
+  const result = await setup(parameters, null)(one({ id: "Region " }));
+  assert.equal(result.status, "needs_confirmation", JSON.stringify(result.stop));
+  assert.deepEqual(result.confirmation.writes[0].shown[0].body, body("Region "));
+});
+
+test("a record chosen from candidates that differ only in spacing is still the one written when the review is checked again before it is confirmed", async () => {
+  const start = setup(parameters, null);
+  const asked = await start(one({ match: { name: "Region " } }));
+  const token = asked.questions[0].facts.candidates.find((candidate) => candidate.id === "Region ").token;
+  const pending = await start(one({ token }));
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(pending.confirmation.writes[0].shown[0].body, body("Region "));
+  clock.time += limits.review_recheck_ms + 1;
+  const done = await start.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.questions));
+  assert.deepEqual(start.sent().map((entry) => entry.values), [body("Region ")]);
+});
+
+test("a list whose key has several members keeps records that share the member an input takes and differ in another, and uses a record returned twice once", async () => {
+  const shared = [
+    { name: "Region", currentValue: "north" },
+    { name: "Region", currentValue: "south" },
+    { name: "Region", currentValue: "south" },
+  ];
+  const result = await setup(shared, ["response:value[].name", "response:value[].currentValue"])(all);
+  const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
+  assert.equal(result.confirmation.set.count, 2, JSON.stringify(result.confirmation.set));
+  assert.equal(step.duplicates_dropped, 1);
+});

@@ -6,7 +6,7 @@ import { absenceRules, answerableStates, appliedModes, bindings, choiceApplies, 
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { refuse, formInvalid } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Question, type SelectSpec, type SetCondition, type SetRelation, type StepRole, type UnlistedProbe } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type OwnSource, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Question, type SelectSpec, type SetCondition, type SetRelation, type StepRole, type UnlistedProbe } from "./types.js";
 import { countRange, expressionBranches, conditionLeaves, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { blank, fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, type ValueNames } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
@@ -588,8 +588,12 @@ class Planner {
 
   private async ownList(context: StepContext, list: ListEntry): Promise<void> {
     const key = ownListRef(context.key);
-    const identity = list[KEYS.records] + refs.own_member_separator + refs.own_identity;
-    const source: IdentitySource = { [KEYS.operation]: context.operation.id, [KEYS.collection]: context.operation.path, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: list[KEYS.show][0] ?? null, [KEYS.match_on]: [], [KEYS.paging]: list[KEYS.paging] };
+    const statedKey = list[KEYS.key];
+    const statedName = list[KEYS.name];
+    const recordKey = statedKey === undefined ? [list[KEYS.records] + refs.own_member_separator + refs.own_identity] : statedKey;
+    const name = statedName === undefined ? list[KEYS.show][0] ?? null : statedName;
+    const identity = recordKey?.[0] ?? name ?? list[KEYS.show][0] ?? list[KEYS.records];
+    const source: OwnSource = { [KEYS.operation]: context.operation.id, [KEYS.collection]: context.operation.path, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: name, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging], [KEYS.key]: recordKey };
     const listed = await this.listConditions(source, list);
     const answer = this.answer(key);
     if (answer === undefined) { this.readConditions.push({ ref: key, step: context.key, conditions_in: listed, says: texts.read_conditions_says }); return; }

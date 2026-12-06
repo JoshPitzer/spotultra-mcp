@@ -18,7 +18,7 @@ export function createRunFactory(deps: RunnerDependencies) {
   function fresh(id: string, owner: string, startToken: string | undefined, computed: { readonly plan: Plan; readonly request: ReturnType<typeof parsePlanRequest> }, projection: Readonly<Record<string, unknown>>): RunState {
     return {
       id, owner, ...(startToken === undefined ? {} : { start_token: startToken }), request: computed.request, plan: computed.plan, projection, status: statuses.paused, busy: false,
-      reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false, tokens: new Map(), picks: [],
+      reads: new Map(), selections: new Map(), lookups: new Map(), unions: new Map(), childReads: new Map(), ownReads: new Map(), gone: [], goneParents: new WeakMap(), unreadable: [], conversions: [], picked: new Map(), matched: new WeakMap(), kinFailures: new Map(), origins: deps.store.origins, unlisted: new WeakMap(), withheld: [], chosen: [], confirmed: new Map(), questions: [], notes: [], sent: false, tokens: new Map(), picks: [],
     };
   }
 
