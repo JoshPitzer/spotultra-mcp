@@ -4,7 +4,7 @@ import { conditionLeaves, conditionMembers } from "../planning/where.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { appliesToItem, choiceItem, choiceScope, resultItem, sourceRef, progressPlace, targetScope, recordOrigin, recordDigest, runsOnce, planStep } from "./run-facts.js";
+import { appliesToItem, choiceItem, choiceScope, copiedMembers, hasIdentity, relocatedItem, resultItem, sameAsOrigin, sourceRef, progressPlace, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { selectSpec } from "../planning/identity-inputs.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
@@ -13,7 +13,7 @@ import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, convertedSays, equalValue, excludedSays, goneSays, identityOf, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordIdentity, recordName, recordsOf, satisfies } from "./match.js";
+import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, convertedSays, equalValue, excludedSays, goneSays, identityOf, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, presentKey, recordIdentity, recordName, recordsOf, sameRecordKey, satisfies } from "./match.js";
 import type { ProgressLine } from "./disk.js";
 import { settledResult, type Replayed } from "./replay.js";
 import type { UnverifiedLookup, ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
@@ -67,6 +67,12 @@ interface NestedContext extends RunItem {
   readonly outer: OuterRecord;
   readonly conditionValues: Map<string, JsonValue | undefined>;
   readonly unverified: UnverifiedLookup[];
+}
+
+interface GoneParent {
+  readonly record: unknown;
+  readonly name: string;
+  readonly id: JsonValue;
 }
 
 interface Matching {
@@ -204,11 +210,7 @@ export class Execution {
         if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
         const at = this.run.items?.[line.item];
         if (!at || canonicalJson(targetScope(at) ?? null) !== canonicalJson(line.scope ?? null) || at.name !== line.name || canonicalJson(at.identity ?? null) !== canonicalJson(line.identity ?? null)) return undefined;
-        let item = at;
-        if ((at.identity ?? null) === null && line.record_digest !== undefined && recordDigest(at.record) !== line.record_digest) {
-          const moved = (this.run.items ?? []).filter((candidate) => candidate !== at && candidate.name === line.name && (candidate.identity ?? null) === null && canonicalJson(targetScope(candidate) ?? null) === canonicalJson(line.scope ?? null) && recordDigest(candidate.record) === line.record_digest);
-          if (moved.length === 1) item = moved[0]!;
-        }
+        const item = relocatedItem(this.run, at, line);
         if (this.run.recheckTargets && progressPlace(this.run, item, line.step).target_digest !== line.target_digest) return undefined;
         return item;
       };
@@ -256,8 +258,7 @@ export class Execution {
       const source = input.binding?.kind === bindings.select && input.binding.token !== undefined ? this.memberDocument(input)?.[KEYS.source] : undefined;
       if (input.binding?.kind !== bindings.select || input.binding.token === undefined || !isIdentitySource(source)) continue;
       const token = this.run.tokens.get(input.binding.token) ?? this.deps.store.resolve(input.binding.token, this.run.owner);
-      const lists = this.deps.corpus.valueSource(source[KEYS.operation]);
-      const list = isLoaded(lists) ? (lists.document[KEYS.lists] ?? []).find((entry) => entry[KEYS.records] === source[KEYS.records]) : undefined;
+      const list = this.listEntry(source[KEYS.operation], source[KEYS.records]);
       if (token !== undefined && token.kind === tokenKinds.record) {
         const selection = this.run.recheckTargets && input.binding?.kind === bindings.select ? this.run.selections.get(input.binding.step) : undefined;
         this.run.picked.set(input.ref, { selection: selection ?? chosen(token), source, ...(list === undefined ? {} : { list }) });
@@ -372,10 +373,6 @@ export class Execution {
     return memberValue(record, records, member);
   }
 
-  private kinKey(value: unknown): string | undefined {
-    return value === undefined || value === null || String(value).length === 0 ? undefined : normalized(String(value));
-  }
-
   private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
     const output: Record<string, unknown> = {};
     const unsupplied: string[] = [];
@@ -436,7 +433,7 @@ export class Execution {
     const report: KinReport = { group: join.group, operation: join[KEYS.with][KEYS.operation], reads: 0, matched: 0, added: 0, differing: 0, skipped: 0, unmapped: 0, incomplete: false, failures: [] };
     if (join.unavailable !== undefined) { report.unavailable = join.unavailable; return report; }
     const loaded = this.deps.corpus.valueSource(join[KEYS.with][KEYS.operation]);
-    const paging = isLoaded(loaded) ? loaded.document[KEYS.lists]?.find((list) => list[KEYS.records] === join[KEYS.with][KEYS.records])?.[KEYS.paging] : undefined;
+    const paging = this.listEntry(join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records])?.[KEYS.paging];
     if (!isLoaded(loaded) || paging === undefined) return report;
     const fixed: MemberValue[] = [];
     const fan = (join[KEYS.inputs] ?? []).find((input) => input[KEYS.from_records] !== undefined);
@@ -448,7 +445,7 @@ export class Execution {
     const parents = new Map<string, unknown>();
     const fromRecords = fan?.[KEYS.from_records];
     if (fan !== undefined && fromRecords !== undefined) {
-      const keep = (value: unknown): void => { const key = this.kinKey(value); if (key !== undefined && !parents.has(key)) parents.set(key, value); };
+      const keep = (value: unknown): void => { const key = presentKey(value); if (key !== undefined && !parents.has(key)) parents.set(key, value); };
       for (const record of base.records) keep(memberValue(record, join[KEYS.list][KEYS.records], fromRecords));
       const source = fan[KEYS.and_own_source] === true ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === fan[KEYS.input])?.[KEYS.source] : undefined;
       if (isIdentitySource(source)) {
@@ -457,7 +454,7 @@ export class Execution {
       }
     }
     const index = new Map<string, unknown>();
-    for (const record of merged) { const key = this.kinKey(memberValue(record, join[KEYS.list][KEYS.records], join[KEYS.list][KEYS.key])); if (key !== undefined) index.set(key, record); }
+    for (const record of merged) { const key = presentKey(memberValue(record, join[KEYS.list][KEYS.records], join[KEYS.list][KEYS.key])); if (key !== undefined) index.set(key, record); }
     const members = new Set(join[KEYS.members].map((member) => member[KEYS.to]));
     const writes = (join[KEYS.writes] ?? []).map((write) => write[KEYS.operation]);
     const matched = new Set<string>();
@@ -472,7 +469,7 @@ export class Execution {
       if (!read.complete) report.incomplete = true;
       for (const record of read.records) {
         if (!(join[KEYS.where] ?? []).every((condition) => equalValue(memberValue(record, join[KEYS.with][KEYS.records], condition[KEYS.member]), entries.find((entry) => entry.member === condition[KEYS.equals_input])?.value))) continue;
-        const key = this.kinKey(memberValue(record, join[KEYS.with][KEYS.records], join[KEYS.with][KEYS.key]));
+        const key = presentKey(memberValue(record, join[KEYS.with][KEYS.records], join[KEYS.with][KEYS.key]));
         if (key === undefined) continue;
         const mapped = this.mapRecord(record, join);
         const existing = index.get(key);
@@ -521,8 +518,7 @@ export class Execution {
     const skip = paging[KEYS.skip];
     if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
       const size = paging[KEYS.page_size] ?? limits.offset_page_size;
-      // The first page skips nothing: where the contract does not take a skip of 0, it is left out.
-      const zeroRefused = ((await this.deps.corpus.form(operation)).violations?.(skip, 0) ?? []).length > 0;
+      const zeroRefused = ((this.forms.get(operation) ?? await this.deps.corpus.form(operation)).violations?.(skip, 0) ?? []).length > 0;
       const saved = this.tracksRecordSelection() ? this.run.offsetReads ??= new Map() : undefined;
       const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
       saved?.set(key, progress);
@@ -986,8 +982,7 @@ export class Execution {
 
   private async narrowing(source: IdentitySource): Promise<Map<string, Narrowing>> {
     const narrow = new Map<string, Narrowing>();
-    const loaded = this.deps.corpus.valueSource(source[KEYS.operation]);
-    const conditions = isLoaded(loaded) ? (loaded.document[KEYS.lists] ?? []).find((list) => list[KEYS.records] === source[KEYS.records])?.[KEYS.conditions] ?? [] : [];
+    const conditions = this.listEntry(source[KEYS.operation], source[KEYS.records])?.[KEYS.conditions] ?? [];
     for (const entry of source[KEYS.select_by] ?? []) {
       const meanings = conditions.find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
       narrow.set(entry[KEYS.member], { values: await this.deps.corpus.enumValues(entry[KEYS.enum_ref]), ...(meanings === undefined ? {} : { meanings }) });
@@ -1028,48 +1023,19 @@ export class Execution {
     });
   }
 
-  private listKey(source: IdentitySource): readonly string[] | null | undefined {
-    const loaded = this.deps.corpus.valueSource(source[KEYS.operation]);
-    return isLoaded(loaded) ? (loaded.document[KEYS.lists] ?? []).find((list) => list[KEYS.records] === source[KEYS.records])?.[KEYS.key] : undefined;
-  }
-
-  private copiedMembers(step: PlanStep): readonly string[] {
-    const fromStep = (ref: string, depth = 0): boolean => {
-      if (depth > 8) return false;
-      const binding = this.input(ref)?.binding;
-      if (binding?.kind === bindings.same_as && binding.ref !== ref) return fromStep(binding.ref, depth + 1);
-      return binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step === step.key : ref === step.serves;
-    };
-    return this.plan.inputs.flatMap((input) => {
-      const binding = input.binding;
-      if (binding?.kind === bindings.same_record && fromStep(binding.anchor)) return [binding.record_member];
-      if (binding?.kind === bindings.from_record && fromStep(binding.set)) return [binding.member];
-      return [];
-    });
-  }
-
-  private sameRecordKey(record: unknown, source: IdentitySource, stated: readonly string[] | null | undefined, copied: readonly string[]): string | undefined {
-    const present = (value: unknown): boolean => value !== undefined && value !== null && String(value).length > 0;
-    if (stated === undefined) {
-      const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
-      return present(value) ? normalized(String(value)) : undefined;
-    }
-    if (stated === null) {
-      const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
-      return present(value) ? canonicalJson([value, ...copied.map((member) => memberValue(record, source[KEYS.records], member) ?? null)] as JsonValue) : undefined;
-    }
-    const values = stated.map((member) => memberValue(record, source[KEYS.records], member));
-    return values.every(present) ? canonicalJson(values.map((value) => normalized(String(value)))) : undefined;
+  private listEntry(operation: string, records: string): ListEntry | undefined {
+    const loaded = this.deps.corpus.valueSource(operation);
+    return isLoaded(loaded) ? (loaded.document[KEYS.lists] ?? []).find((list) => list[KEYS.records] === records) : undefined;
   }
 
   private unique(read: ListRead, source: IdentitySource, step: PlanStep): ListRead {
-    const stated = this.listKey(source);
-    const copied = stated === null ? this.copiedMembers(step) : [];
+    const stated = this.listEntry(source[KEYS.operation], source[KEYS.records])?.[KEYS.key];
     const unkeyed = stated === null;
+    const copied = unkeyed ? copiedMembers(this.run, step) : [];
     const seen = new Set<string>();
     const kept: unknown[] = [];
     for (const record of read.records) {
-      const key = this.sameRecordKey(record, source, stated, copied);
+      const key = sameRecordKey(record, source, stated, copied);
       if (key !== undefined && seen.has(key)) continue;
       if (key !== undefined) seen.add(key);
       kept.push(record);
@@ -1299,7 +1265,7 @@ export class Execution {
       let read: ListRead;
       try { read = await this.lookup(step, source, context); }
       catch (error) {
-        if (this.parentGone(error, owner.record, owner.name, owner.identity, source[KEYS.collection])) continue;
+        if (this.parentGone(error, { record: owner.record, name: owner.name, id: owner.identity }, source[KEYS.collection])) continue;
         if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source[KEYS.collection], outerSource[KEYS.collection], owner.name]) + error.detail, undefined, error.outcome, error.facts);
         throw error;
       }
@@ -1361,17 +1327,18 @@ export class Execution {
     return true;
   }
 
-  private goneBefore(record: unknown, id: JsonValue, list: string): boolean {
-    if (id !== null && id !== undefined) return this.run.gone.some((entry) => entry.list === list && canonicalJson(entry.id) === canonicalJson(id));
-    return record !== null && typeof record === "object" && (this.run.goneParents.get(record)?.has(list) ?? false);
+  private goneBefore(parent: GoneParent, list: string): boolean {
+    if (hasIdentity(parent.id)) return this.run.gone.some((entry) => entry.list === list && canonicalJson(entry.id) === canonicalJson(parent.id));
+    return isObject(parent.record) && (this.run.goneParents.get(parent.record)?.has(list) ?? false);
   }
 
-  private parentGone(error: unknown, record: unknown, name: string, id: JsonValue, list: string): boolean {
+  private parentGone(error: unknown, parent: GoneParent, list: string): boolean {
+    const { record, name, id } = parent;
     const outcome = error instanceof RunStop ? error.outcome : undefined;
     if (outcome === undefined || outcome.status !== invoked.failed || !limits.parent_gone.http_statuses.includes(outcome.http_status ?? 0)) return false;
     const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
-    if (this.goneBefore(record, id, list)) return true;
-    if (record !== null && typeof record === "object") this.run.goneParents.set(record, (this.run.goneParents.get(record) ?? new Set<string>()).add(list));
+    if (this.goneBefore(parent, list)) return true;
+    if (isObject(record)) this.run.goneParents.set(record, (this.run.goneParents.get(record) ?? new Set<string>()).add(list));
     this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { error_code: code } : {}) });
     this.run.notes.push(interleave(texts.parent_gone_note, [name, list, String(outcome.http_status)]));
     return true;
@@ -1432,7 +1399,7 @@ export class Execution {
       catch (error) {
         const name = recordName(record, source);
         const id = recordIdentity(record, source) ?? null;
-        if (this.parentGone(error, record, name, id, collection) || child.count === undefined && child.latest === undefined && this.deniedLookup(error, step.operation, context, { name, id })) continue;
+        if (this.parentGone(error, { record, name, id }, collection) || child.count === undefined && child.latest === undefined && this.deniedLookup(error, step.operation, context, { name, id })) continue;
         if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) {
           throw new RunStop(error.reason, interleave(texts.child_read_stopped, [collection, source[KEYS.collection], name, String(id), error.detail]), undefined, error.outcome, { ...error.facts, list: collection, parent: { name, id } });
         }
@@ -1489,7 +1456,7 @@ export class Execution {
         read = this.unique(await this.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries), resource, step);
         if (context && !read.complete) throw this.incomplete(resource[KEYS.collection], read);
       } catch (error) {
-        if (this.deniedLookup(error, step.operation, context, { name: recordName(record, source), id: recordIdentity(record, source) as JsonValue })) continue;
+        if (this.deniedLookup(error, step.operation, context, { name: recordName(record, source), id: recordIdentity(record, source) ?? null })) continue;
         throw error;
       }
       const spec = step.condition_match ?? {};
@@ -1973,8 +1940,7 @@ export class Execution {
       if (input.step !== goal.key || input.binding?.kind !== bindings.same_as) continue;
       const source = this.memberDocument(input)?.[KEYS.source];
       if (!isIdentitySource(source)) continue;
-      let original = this.input(input.binding.ref);
-      while (original?.binding?.kind === bindings.same_as) original = this.input(original.binding.ref);
+      const original = this.input(sameAsOrigin(this.run, input.binding.ref));
       if (!original) continue;
       const producer = resultItem(this.run, item, original.step) ?? item;
       for (const context of source[KEYS.context] ?? []) {

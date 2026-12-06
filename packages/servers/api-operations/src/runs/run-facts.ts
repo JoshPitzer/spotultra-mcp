@@ -1,6 +1,7 @@
-import { canonicalJson, digestHex, type JsonValue } from "@spotultra/server-core";
+import { canonicalJson, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./disk.js";
-import type { PlanStep, Question } from "../planning/index.js";
+import { bindings, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
+import { runsConfig } from "./config.js";
 import type { OuterRecord, RecordOrigin, RunItem, RunState } from "./types.js";
 
 export function recordOrigin(run: RunState, record: unknown): RecordOrigin | undefined {
@@ -14,36 +15,99 @@ export function targetScope(item: RunItem): readonly unknown[] | undefined {
   return [item.setRef ?? null, owners];
 }
 
-export function recordDigest(record: unknown): string | undefined {
-  return record !== null && typeof record === "object" ? digestHex(canonicalJson(record as JsonValue)) : undefined;
+export function hasIdentity(identity: JsonValue | undefined): identity is Exclude<JsonValue, null> {
+  return identity !== undefined && identity !== null;
 }
 
-const twinsByRun = new WeakMap<object, { readonly count: number; readonly digests: Map<string, Set<string>> }>();
+function recordDigest(record: unknown): string | undefined {
+  return isObject(record) ? digestHex(canonicalJson(record)) : undefined;
+}
 
-function namedDigests(run: RunState): Map<string, Set<string>> {
-  const items = run.items ?? [];
-  const cached = twinsByRun.get(items);
-  if (cached !== undefined && cached.count === items.length) return cached.digests;
+type Holder = RunItem | OuterRecord;
+
+function holderRef(holder: Holder): string | null {
+  return ("ref" in holder ? holder.ref : holder.setRef) ?? null;
+}
+
+function digestGroup(run: RunState, holder: Holder): string {
+  const ref = holderRef(holder);
+  return canonicalJson([ref === null ? null : sourceRef(run, ref), holder.name]);
+}
+
+function namedDigests(run: RunState): ReadonlyMap<string, ReadonlySet<string>> {
+  const items = run.items;
+  if (items === undefined) return new Map();
+  if (run.namedDigests?.items === items && run.namedDigests.count === items.length) return run.namedDigests.digests;
   const digests = new Map<string, Set<string>>();
-  const note = (name: string, identity: JsonValue | undefined, record: unknown): void => {
-    if ((identity ?? null) !== null) return;
-    const digest = recordDigest(record);
-    if (digest !== undefined) digests.set(name, (digests.get(name) ?? new Set<string>()).add(digest));
+  const note = (holder: Holder): void => {
+    if (hasIdentity(holder.identity)) return;
+    const digest = recordDigest(holder.record);
+    if (digest === undefined) return;
+    const group = digestGroup(run, holder);
+    digests.set(group, (digests.get(group) ?? new Set<string>()).add(digest));
   };
   for (const item of items) {
-    note(item.name, item.identity, item.record);
-    for (let owner = item.outer; owner; owner = owner.outer) note(owner.name, owner.identity, owner.record);
+    note(item);
+    for (let owner = item.outer; owner; owner = owner.outer) note(owner);
   }
-  twinsByRun.set(items, { count: items.length, digests });
+  run.namedDigests = { items, count: items.length, digests };
   return digests;
 }
 
-// A record of a list with no key has no ID. Only where another record with no ID has the same name does the record itself tell them apart.
-export function heldIdentity(run: RunState, identity: JsonValue | undefined, record: unknown, name: string): JsonValue {
-  if (identity !== undefined && identity !== null) return identity;
-  if ((namedDigests(run).get(name)?.size ?? 0) < 2) return null;
-  const digest = recordDigest(record);
-  return digest === undefined ? null : { record: digest };
+export function heldIdentity(run: RunState, holder: Holder): JsonValue {
+  if (hasIdentity(holder.identity)) return holder.identity;
+  if ((namedDigests(run).get(digestGroup(run, holder))?.size ?? 0) <= 1) return null;
+  const digest = recordDigest(holder.record);
+  return digest === undefined ? null : { [runsConfig.members.held.record_digest]: digest };
+}
+
+function unidentifiedItems(run: RunState): ReadonlyMap<string, readonly RunItem[]> {
+  const items = run.items;
+  if (items === undefined) return new Map();
+  if (run.unidentified?.items === items && run.unidentified.count === items.length) return run.unidentified.index;
+  const index = new Map<string, RunItem[]>();
+  for (const item of items) {
+    if (hasIdentity(item.identity)) continue;
+    const digest = recordDigest(item.record);
+    if (digest === undefined) continue;
+    const held = index.get(digest);
+    if (held === undefined) index.set(digest, [item]);
+    else held.push(item);
+  }
+  run.unidentified = { items, count: items.length, index };
+  return index;
+}
+
+export function relocatedItem(run: RunState, at: RunItem, line: ProgressLine): RunItem {
+  const digest = line.record_digest;
+  if (hasIdentity(at.identity) || digest === undefined || recordDigest(at.record) === digest) return at;
+  const scope = canonicalJson(line.scope ?? null);
+  const [moved, ...others] = (unidentifiedItems(run).get(digest) ?? []).filter((candidate) => candidate !== at && candidate.name === line.name && canonicalJson(targetScope(candidate) ?? null) === scope);
+  return moved !== undefined && others.length === 0 ? moved : at;
+}
+
+export function sameAsOrigin(run: RunState, ref: string): string {
+  let origin = ref;
+  for (let binding = inputOf(run, origin)?.binding; binding?.kind === bindings.same_as && binding.ref !== origin; binding = inputOf(run, origin)?.binding) origin = binding.ref;
+  return origin;
+}
+
+function inputOf(run: RunState, ref: string): PlanInput | undefined {
+  return run.plan.inputs.find((input) => input.ref === ref);
+}
+
+export function copiedMembers(run: RunState, step: PlanStep): readonly string[] {
+  const fromStep = (ref: string): boolean => {
+    const origin = sameAsOrigin(run, ref);
+    const binding = inputOf(run, origin)?.binding;
+    return binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step === step.key : origin === step.serves;
+  };
+  return run.plan.inputs.flatMap((input) => {
+    const binding = input.binding;
+    if (binding?.kind === bindings.same_record && fromStep(binding.anchor)) return [binding.record_member];
+    if (binding?.kind === bindings.from_record && fromStep(binding.set)) return [binding.member];
+    return [];
+  });
 }
 
 export function appliesToItem(step: PlanStep, item: RunItem): boolean {
@@ -52,7 +116,7 @@ export function appliesToItem(step: PlanStep, item: RunItem): boolean {
 
 export function progressPlace(run: RunState, item: RunItem, step: string): Omit<ProgressLine, "event"> {
   const scope = targetScope(item);
-  const digest = (item.identity ?? null) === null ? recordDigest(item.record) : undefined;
+  const digest = hasIdentity(item.identity) ? undefined : recordDigest(item.record);
   const complex = item.batch !== undefined || item.batches !== undefined || item.outer !== undefined;
   return {
     item: item.index, name: item.name, step, ...(scope ? { scope } : {}), ...(item === run.once ? { once: true } : {}),
@@ -92,16 +156,16 @@ export function resultItem(run: RunState, item: RunItem | undefined, key: string
   else for (let parent = item.outer; parent; parent = parent.outer) if (sourceRef(run, parent.ref) === ref) { owner = parent; break; }
   if (owner === undefined) return undefined;
   const lineage = new Map<string, string>();
-  for (let parent = owner.outer; parent; parent = parent.outer) lineage.set(sourceRef(run, parent.ref), canonicalJson(heldIdentity(run, parent.identity, parent.record, parent.name)));
+  for (let parent = owner.outer; parent; parent = parent.outer) lineage.set(sourceRef(run, parent.ref), canonicalJson(heldIdentity(run, parent)));
   const matches = (run.items ?? []).filter((candidate) => {
     if (candidate.setRef !== step.repeat) return false;
-    for (let parent = candidate.outer; parent; parent = parent.outer) if (lineage.get(sourceRef(run, parent.ref)) !== canonicalJson(heldIdentity(run, parent.identity, parent.record, parent.name))) return false;
+    for (let parent = candidate.outer; parent; parent = parent.outer) if (lineage.get(sourceRef(run, parent.ref)) !== canonicalJson(heldIdentity(run, parent))) return false;
     const identities = candidate.batch?.identities ?? candidate.batches?.get(step.repeat!)?.identities;
     if (identities !== undefined) {
       if ("batch" in owner && owner.batch !== undefined) return canonicalJson(identities) === canonicalJson(owner.batch.identities);
       return identities.some((identity) => canonicalJson(identity) === canonicalJson(owner.identity ?? null));
     }
-    return canonicalJson(heldIdentity(run, candidate.identity, candidate.record, candidate.name)) === canonicalJson(heldIdentity(run, owner.identity, owner.record, owner.name));
+    return canonicalJson(heldIdentity(run, candidate)) === canonicalJson(heldIdentity(run, owner));
   });
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -114,10 +178,10 @@ export function choiceScope(run: RunState, item: RunItem, step: PlanStep | undef
   if (step?.repeat !== undefined) for (let owner = item.outer; owner; owner = owner.outer) {
     if (sourceRef(run, owner.ref) !== sourceRef(run, step.repeat)) continue;
     const lineage = [];
-    for (let parent = owner.outer; parent; parent = parent.outer) lineage.push([sourceRef(run, parent.ref), heldIdentity(run, parent.identity, parent.record, parent.name)]);
-    return canonicalJson([sourceRef(run, step.repeat), heldIdentity(run, owner.identity, owner.record, owner.name), lineage]);
+    for (let parent = owner.outer; parent; parent = parent.outer) lineage.push([sourceRef(run, parent.ref), heldIdentity(run, parent)]);
+    return canonicalJson([sourceRef(run, step.repeat), heldIdentity(run, owner), lineage]);
   }
-  return canonicalJson([heldIdentity(run, item.identity, item.record, item.name), item.name, targetScope(item) ?? null, item.batch?.identities ?? null, ...item.batches === undefined ? [] : [[...item.batches].map(([ref, selection]) => [ref, selection.identities])]]);
+  return canonicalJson([heldIdentity(run, item), item.name, targetScope(item) ?? null, item.batch?.identities ?? null, ...item.batches === undefined ? [] : [[...item.batches].map(([ref, selection]) => [ref, selection.identities])]]);
 }
 
 export function choiceItem(run: RunState, question: Question | undefined): RunItem | undefined {

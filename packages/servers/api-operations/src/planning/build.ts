@@ -74,6 +74,16 @@ export function enclosingAddress(address: string, separator: string): string {
   return end < 0 ? "" : address.slice(0, end + separator.length);
 }
 
+export function ownSource(operation: string, collection: string, list: ListEntry): OwnSource {
+  const shown = list[KEYS.show][0] ?? null;
+  const statedKey = list[KEYS.key];
+  const statedName = list[KEYS.name];
+  const recordKey = statedKey === undefined ? [list[KEYS.records] + refs.own_member_separator + refs.own_identity] : statedKey;
+  const name = statedName === undefined ? shown : statedName;
+  const identity = recordKey?.[0] ?? name ?? shown ?? list[KEYS.records];
+  return { [KEYS.operation]: operation, [KEYS.collection]: collection, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: name, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging], [KEYS.key]: recordKey };
+}
+
 function conditionKey(list: ListEntry, condition: ListCondition): string {
   return condition[KEYS.child]?.[KEYS.operation] ?? shortMember(list[KEYS.records], condition[KEYS.member]);
 }
@@ -588,12 +598,7 @@ class Planner {
 
   private async ownList(context: StepContext, list: ListEntry): Promise<void> {
     const key = ownListRef(context.key);
-    const statedKey = list[KEYS.key];
-    const statedName = list[KEYS.name];
-    const recordKey = statedKey === undefined ? [list[KEYS.records] + refs.own_member_separator + refs.own_identity] : statedKey;
-    const name = statedName === undefined ? list[KEYS.show][0] ?? null : statedName;
-    const identity = recordKey?.[0] ?? name ?? list[KEYS.show][0] ?? list[KEYS.records];
-    const source: OwnSource = { [KEYS.operation]: context.operation.id, [KEYS.collection]: context.operation.path, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: name, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging], [KEYS.key]: recordKey };
+    const source = ownSource(context.operation.id, context.operation.path, list);
     const listed = await this.listConditions(source, list);
     const answer = this.answer(key);
     if (answer === undefined) { this.readConditions.push({ ref: key, step: context.key, conditions_in: listed, says: texts.read_conditions_says }); return; }

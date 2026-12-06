@@ -8,6 +8,9 @@
     "targets": "targets",
     "evidence": "evidence"
   },
+  "held": {
+    "record_digest": "record_digest"
+  },
   "error": {
     "http_status": "http_status",
     "code": "code",

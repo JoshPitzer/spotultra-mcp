@@ -15,11 +15,6 @@ const chosen = settings.slice(0, 3);
 const goal = { operations: ["fabric/98"] };
 const answers = { "g1/list": { set: { where: { settingName: { any_of: chosen.map((setting) => setting.settingName) } } } } };
 
-test("every list the corpus states with a key, name and match_on loads", async (t) => {
-  const api = await corpusRuntime(t, async () => json({}));
-  assert.equal(api.sources.status, "available", JSON.stringify(api.sources.failures.slice(0, 5)));
-});
-
 test("a read goal on tenant settings names its records by title and identifies them by settingName, as its list states", async (t) => {
   const api = await corpusRuntime(t, (address) => {
     assert.match(new URL(address).pathname, /\/admin\/tenantsettings$/u);

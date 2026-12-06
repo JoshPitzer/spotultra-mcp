@@ -1,6 +1,6 @@
 import { absentValue, orderedReading, fieldOperand } from "../planning/where.js";
-import { absentOnly, excludesValues, sameReading, mapAllowedValue, sameName, testsMet, type SetCondition } from "../planning/index.js";
-import { KEYS, allMet, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, sameNameKey, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
+import { absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type SetCondition } from "../planning/index.js";
+import { KEYS, allMet, canonicalJson, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, sameNameKey, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Conversion, Excluded, Gone, Unreadable } from "./types.js";
 
@@ -53,6 +53,18 @@ export function identityOf(source: Keyed, read: (member: string) => unknown): Js
   const values = identityMembers(source).map((member) => read(member) as JsonValue | undefined);
   if (values.length === 1) return values[0];
   return values.every((value) => value === undefined || value === null) ? null : values.map((value) => value ?? null);
+}
+
+export function presentKey(value: unknown): string | undefined {
+  return value === undefined || value === null || String(value).length === 0 ? undefined : normalized(String(value));
+}
+
+export function sameRecordKey(record: unknown, source: IdentitySource, stated: readonly string[] | null | undefined, copied: readonly string[]): string | undefined {
+  const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
+  if (stated === undefined) return presentKey(value);
+  if (stated === null) return presentKey(value) === undefined ? undefined : canonicalJson([value, ...copied.map((member) => memberValue(record, source[KEYS.records], member) ?? null)]);
+  const keys = stated.map((member) => presentKey(memberValue(record, source[KEYS.records], member)));
+  return keys.every((key) => key !== undefined) ? canonicalJson(keys) : undefined;
 }
 
 export function recordIdentity(record: unknown, source: Keyed): JsonValue | undefined {
@@ -148,8 +160,9 @@ export interface Narrowing {
 
 export function lookupCandidates(records: readonly unknown[], source: IdentitySource, spec: LookupSpec, narrow: ReadonlyMap<string, Narrowing>, constraints: readonly { readonly member: string; readonly value: unknown }[], meanings?: Readonly<Record<string, readonly string[]>>, fit?: (value: unknown) => unknown): unknown[] {
   const found = matchingRecords(records, source, spec, narrow, constraints, meanings, fit);
-  if (spec.id === undefined || found.length < 2) return found;
-  const exact = found.filter((record) => { const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]); return identity === spec.id || sameScalar(identity, spec.id!); });
+  const id = spec.id;
+  if (id === undefined || found.length <= 1) return found;
+  const exact = found.filter((record) => { const identity = memberValue(record, source[KEYS.records], source[KEYS.identity]); return identity === id || sameScalar(identity, id); });
   return exact.length === 1 ? exact : found;
 }
 

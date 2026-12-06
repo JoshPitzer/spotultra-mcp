@@ -13,8 +13,6 @@ import { bounds } from "../validation/options.js";
 
 const { sensitivity: SENSITIVITY } = descriptorsConfig.grammar;
 
-const DYNAMIC_SCALAR_MEMBER_KEYS: ReadonlySet<string> = new Set([...CLOSED_KEYS.dynamic_scalar_record, KEYS.name, KEYS.required]);
-
 export function loadRequestDescriptorNode(
   obj: object,
   allowedKeys: ReadonlySet<string>,
@@ -78,8 +76,8 @@ export function loadRequestDescriptorNode(
   return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
 }
 
-function loadDiscriminatedScalarMember(rawMember: object, depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
-  requireClosedKeys(rawMember, CLOSED_KEYS.request_discriminated_scalar_member);
+function loadScalarMember(rawMember: object, closedKeys: ReadonlySet<string>, type: RequestMember["type"], depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
+  requireClosedKeys(rawMember, closedKeys);
   consumeNode(budget, depth);
   const name = requireString(rawMember, KEYS.name);
   validateName(name);
@@ -88,7 +86,7 @@ function loadDiscriminatedScalarMember(rawMember: object, depth: number, budget:
   }
   registerMemberName(name, seenNames, seenPrefixes);
   const required = readOwnDataValue(rawMember, KEYS.required).present ? requireBoolean(rawMember, KEYS.required) : false;
-  return Object.freeze({ name, required, type: TYPES.discriminated_scalar as RequestMember["type"] });
+  return Object.freeze({ name, required, type });
 }
 
 export function loadRequestMemberArray(
@@ -106,21 +104,12 @@ export function loadRequestMemberArray(
       fail();
     }
     if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.discriminated_scalar) {
-      members.push(loadDiscriminatedScalarMember(rawMember, depth, budget, seenNames, seenPrefixes));
+      members.push(loadScalarMember(rawMember, CLOSED_KEYS.request_discriminated_scalar_member, TYPES.discriminated_scalar as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
       continue;
     }
     if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.dynamic_scalar) {
       if (!elementMembers) {fail();}
-      requireClosedKeys(rawMember, DYNAMIC_SCALAR_MEMBER_KEYS);
-      consumeNode(budget, depth);
-      const name = requireString(rawMember, KEYS.name);
-      validateName(name);
-      if (name.includes(descriptorsConfig.syntax.request_member_forbidden_character)) {
-        fail();
-      }
-      registerMemberName(name, seenNames, seenPrefixes);
-      const required = readOwnDataValue(rawMember, KEYS.required).present ? requireBoolean(rawMember, KEYS.required) : false;
-      members.push(Object.freeze({ name, required, type: TYPES.dynamic_scalar as RequestDescriptor["type"] }));
+      members.push(loadScalarMember(rawMember, CLOSED_KEYS.request_dynamic_scalar_member, TYPES.dynamic_scalar as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
       continue;
     }
     requireClosedKeys(rawMember, CLOSED_KEYS.request_member);

@@ -5,13 +5,15 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
+import { signal } from "./support/corpus.mjs";
+import { interleave } from "@spotultra/server-core";
 
-const signal = new AbortController().signal;
 const limits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
-const clock = { time: 1_000_000 };
+const texts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
 const goal = { operations: ["power-bi/81"] };
 
 function setup(parameters, key, copied) {
+  const clock = { time: 0 };
   const corpus = planningCorpus();
   const entry = corpus.valueSource("power-bi/80");
   entry.document = structuredClone(entry.document);
@@ -29,6 +31,7 @@ function setup(parameters, key, copied) {
   };
   start.call = (request) => runner.handle(request, context, signal);
   start.sent = () => invoker.sent.filter((entry) => entry.id === "power-bi/81");
+  start.clock = clock;
   return start;
 }
 
@@ -47,7 +50,7 @@ test("a list with no key keeps records whose values differ only in case or spaci
   assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "west" }, { name: "Region ", newValue: "west" }, { name: "region", newValue: "west" }] });
   const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
   assert.equal(step.duplicates_dropped, 2);
-  assert.ok(result.notes.includes("The list /v1.0/myorg/parameters returned 2 records that give the same value exactly; each value is used once."), JSON.stringify(result.notes));
+  assert.ok(result.notes.includes(interleave(texts.identical_dropped, ["/v1.0/myorg/parameters", "2"])), JSON.stringify(result.notes));
 });
 
 test("a record named on a list with no key is never taken for another that differs from it only in spacing", async () => {
@@ -81,7 +84,7 @@ test("a record chosen from candidates that differ only in spacing is still the o
   const pending = await start(one({ token }));
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body, body("Region "));
-  clock.time += limits.review_recheck_ms + 1;
+  start.clock.time += limits.review_recheck_ms + 1;
   const done = await start.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.questions));
   assert.deepEqual(start.sent().map((entry) => entry.values), [body("Region ")]);
@@ -113,7 +116,7 @@ test("a record whose ID is a number is found by that ID given as text, and stays
   const pending = await start(one({ id: "2" }));
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body, body(2));
-  clock.time += limits.review_recheck_ms + 1;
+  start.clock.time += limits.review_recheck_ms + 1;
   const done = await start.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.questions));
   assert.deepEqual(start.sent().map((entry) => entry.values), [body(2)]);

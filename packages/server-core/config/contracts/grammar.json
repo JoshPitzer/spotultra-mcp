@@ -375,6 +375,11 @@
       "type",
       "required"
     ],
+    "request_dynamic_scalar_member": [
+      "name",
+      "type",
+      "required"
+    ],
     "lifecycle_absent": [
       "kind",
       "error_codes"
