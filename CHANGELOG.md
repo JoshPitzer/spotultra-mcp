@@ -18,6 +18,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## 0.1.7 — 2026-12-05
 
+Deprecated on npm on 2026-12-06: superseded; install 0.1.8 or later.
+
 ### Added
 
 - A member of a request-body array element may be typed `dynamic_scalar`: it takes any text, number or true/false and sends it as given, and refuses an object or a list. Elsewhere in a contract the type is refused. A dataflow run (`fabric/223`) uses it for a parameter's override value, so `"west"` or `25` is sent where an object was required before.
