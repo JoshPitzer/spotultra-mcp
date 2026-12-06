@@ -42,6 +42,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## 0.1.6 — 2026-12-03
 
+Deprecated on npm on 2026-12-05: superseded; install 0.1.7 or later.
+
 ### Changed
 
 - Setup adds the people-lookup permission to a new app by default without asking, unless the user turned directory lookup off, and asks the app-creation question before the optional lookup question.
