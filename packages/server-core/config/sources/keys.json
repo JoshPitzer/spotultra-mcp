@@ -64,7 +64,6 @@
   "match": "match",
   "match_filter": "match_filter",
   "match_on": "match_on",
-  "label": "label",
   "max_items": "max_items",
   "max_items_shared_with": "max_items_shared_with",
   "meanings": "meanings",

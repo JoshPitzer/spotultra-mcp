@@ -1,4 +1,4 @@
-import { choiceItem, choiceScope } from "./run-facts.js";
+import { choiceItem, choiceScope, inputOf } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
 import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, interleave, isObject, ownerKey, resolveSelect, type InvocationContext, type JsonObject, type JsonValue } from "@spotultra/server-core";
@@ -45,7 +45,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
     const [ref, answer] = entries[0]!;
     const question = run.questions.find((entry) => entry.ref === ref);
     const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === ref);
-    const binding = run.plan.inputs.find((input) => input.ref === ref)?.binding;
+    const binding = inputOf(run, ref)?.binding;
     const item = choiceItem(run, question);
     if (question === undefined || step?.source === undefined || binding?.kind !== bindings.select && !(step.repeat !== undefined && binding?.kind === bindings.each) || step.repeat !== undefined && item === undefined) refuse(errors.answers_after_writes);
     let key = answer.token;

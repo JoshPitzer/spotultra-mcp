@@ -27,7 +27,7 @@ export function ownSource(operation: string, collection: string, list: ListEntry
   const name = statedName === undefined ? shown : statedName;
   const identity = recordKey?.[0] ?? list[KEYS.records];
   const label = recordKey === null ? name ?? shown : null;
-  return { [KEYS.operation]: operation, [KEYS.collection]: collection, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: name, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging], [KEYS.key]: recordKey, [KEYS.label]: label };
+  return { [KEYS.operation]: operation, [KEYS.collection]: collection, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: name, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging], [KEYS.key]: recordKey, label };
 }
 
 export function listLabel(source: { readonly collection: string; readonly operation: string }): string {

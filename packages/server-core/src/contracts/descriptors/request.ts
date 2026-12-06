@@ -76,8 +76,8 @@ export function loadRequestDescriptorNode(
   return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
 }
 
-function loadScalarMember(rawMember: object, closedKeys: ReadonlySet<string>, type: RequestMember["type"], depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
-  requireClosedKeys(rawMember, closedKeys);
+function loadScalarMember(rawMember: object, type: RequestMember["type"], depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
+  requireClosedKeys(rawMember, CLOSED_KEYS.request_scalar_member);
   consumeNode(budget, depth);
   const name = requireString(rawMember, KEYS.name);
   validateName(name);
@@ -105,8 +105,10 @@ export function loadRequestMemberArray(
     }
     const declared = readOwnDataValue(rawMember, KEYS.type).value;
     if (declared === TYPES.discriminated_scalar || declared === TYPES.dynamic_scalar) {
-      if (declared === TYPES.dynamic_scalar && !arrayItem) {fail();}
-      members.push(loadScalarMember(rawMember, CLOSED_KEYS.request_scalar_member, declared as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
+      if (declared === TYPES.dynamic_scalar && !arrayItem) {
+        fail();
+      }
+      members.push(loadScalarMember(rawMember, declared as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
       continue;
     }
     requireClosedKeys(rawMember, CLOSED_KEYS.request_member);

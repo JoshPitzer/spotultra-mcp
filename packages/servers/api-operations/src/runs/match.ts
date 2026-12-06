@@ -42,7 +42,7 @@ export function memberValues(record: unknown, records: string, member: string): 
   return isArrayMember(member.slice(records.length)) ? valuesAt(record, path) : [readPath(record, path)];
 }
 
-type Keyed = Pick<OwnSource, "records" | "identity"> & Partial<Pick<OwnSource, "key">>;
+type Keyed = Pick<IdentitySource, "records" | "identity"> & Partial<Pick<OwnSource, "key">>;
 
 export function hasIdentity(identity: JsonValue | undefined): identity is Exclude<JsonValue, null> {
   return identity !== undefined && identity !== null;
@@ -56,7 +56,7 @@ export function identityOf(source: Keyed, read: (member: string) => unknown): Js
   if (source[KEYS.key] === null) return null;
   const values = identityMembers(source).map((member) => read(member) as JsonValue | undefined);
   if (values.length === 1) return values[0];
-  return values.every((value) => value === undefined || value === null) ? null : values.map((value) => value ?? null);
+  return values.some(hasIdentity) ? values.map((value) => value ?? null) : null;
 }
 
 export function presentKey(value: unknown): string | undefined {
@@ -97,7 +97,7 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
     const value = memberValue(record, source[KEYS.records], member);
     if (typeof value === "string" && value.length > 0) return { name: value, member, unnamed: unnamed(member) };
   }
-  const fallback = source[KEYS.label] ?? source[KEYS.identity];
+  const fallback = source.label ?? source[KEYS.identity];
   const value = memberValue(record, source[KEYS.records], fallback);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
   return { name, member: fallback, unnamed: nameMember !== null };

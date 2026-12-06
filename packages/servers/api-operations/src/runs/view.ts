@@ -1,6 +1,6 @@
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { appliesToItem, linkedOrigin, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
+import { appliesToItem, inputOf, linkedOrigin, planStep, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionForms, excludesValues, isChildRow, ownListRef, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
@@ -69,7 +69,7 @@ function cutNames(total: number): JsonObject {
 }
 
 function usedMembers(run: RunState, step: PlanStep): readonly string[] {
-  const binding = run.plan.inputs.find((input) => input.ref === (step.serves ?? step.key))?.binding;
+  const binding = inputOf(run, step.serves ?? step.key)?.binding;
   if (binding?.kind === bindings.select) return Object.keys(binding.match ?? {});
   if (binding?.kind === bindings.each) return [...new Set(binding.elements.flatMap((element) => Object.keys(element.match ?? {})))];
   return binding?.kind === bindings.set ? evidenceMembers(binding.where) : [];
@@ -500,8 +500,8 @@ function absentSelected(selection: Selection, records: string, condition: SetCon
 }
 
 function conditionsReadAs(run: RunState, set = run.plan.set): JsonObject {
-  const binding = run.plan.inputs.find((input) => input.ref === set?.ref)?.binding;
-  const records = run.plan.steps.find((step) => step.key === set?.ref)?.source?.[KEYS.records];
+  const binding = set === undefined ? undefined : inputOf(run, set.ref)?.binding;
+  const records = set === undefined ? undefined : planStep(run, set.ref)?.source?.[KEYS.records];
   if (binding?.kind !== bindings.set || records === undefined) return {};
   const selection = run.selections.get(set!.ref);
   const sentences = binding.where.map((condition) => conditionSays(sentenceContext(run), records, condition) + (selection === undefined ? "" : absentSelected(selection, records, condition)));

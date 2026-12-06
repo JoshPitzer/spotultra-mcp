@@ -1,6 +1,6 @@
 import { canonicalJson, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./disk.js";
-import { bindings, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
+import { bindings, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { DigestIndex, GoneParent, OuterRecord, RecordOrigin, RunItem, RunState } from "./types.js";
 import { hasIdentity } from "./match.js";
@@ -46,9 +46,12 @@ function digestIndex(run: RunState): DigestIndex | undefined {
     return digest;
   };
   for (const item of items) {
-    const digest = note(item);
-    if (digest !== undefined) byDigest.set(digest, [...byDigest.get(digest) ?? [], item]);
     for (let owner = item.outer; owner; owner = owner.outer) note(owner);
+    const digest = note(item);
+    if (digest === undefined) continue;
+    const held = byDigest.get(digest);
+    if (held === undefined) byDigest.set(digest, [item]);
+    else held.push(item);
   }
   run.digestIndex = { items, count: items.length, byDigest, groups };
   return run.digestIndex;
@@ -74,11 +77,17 @@ export function goneBefore(run: RunState, parent: GoneParent, list: string): boo
   return isObject(parent.record) && (run.goneParents.get(parent.record)?.has(list) ?? false);
 }
 
+export function markGone(run: RunState, parent: GoneParent, list: string): void {
+  if (isObject(parent.record)) run.goneParents.set(parent.record, (run.goneParents.get(parent.record) ?? new Set<string>()).add(list));
+}
+
 export function inputOf(run: RunState, ref: string): PlanInput | undefined {
   return run.plan.inputs.find((input) => input.ref === ref);
 }
 
-export function linkedOrigin(run: RunState, ref: string, links: readonly string[]): string {
+type LinkKind = Extract<Binding, { readonly ref: string }>["kind"];
+
+export function linkedOrigin(run: RunState, ref: string, links: readonly LinkKind[]): string {
   const seen = new Set<string>();
   let origin = ref;
   for (let binding = inputOf(run, origin)?.binding; !seen.has(origin) && (binding?.kind === bindings.same_as || binding?.kind === bindings.context) && links.includes(binding.kind); binding = inputOf(run, origin)?.binding) {

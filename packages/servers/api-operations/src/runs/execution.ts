@@ -4,7 +4,7 @@ import { conditionLeaves, conditionMembers } from "../planning/where.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { appliesToItem, choiceItem, choiceScope, copiedMembers, goneBefore, inputOf, linkedOrigin, relocatedItem, resultItem, sourceRef, progressPlace, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { appliesToItem, choiceItem, choiceScope, copiedMembers, goneBefore, inputOf, linkedOrigin, markGone, relocatedItem, resultItem, sourceRef, progressPlace, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { selectSpec } from "../planning/identity-inputs.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
@@ -1332,7 +1332,7 @@ export class Execution {
     if (outcome === undefined || outcome.status !== invoked.failed || !limits.parent_gone.http_statuses.includes(outcome.http_status ?? 0)) return false;
     const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
     if (goneBefore(this.run, parent, list)) return true;
-    if (isObject(record)) this.run.goneParents.set(record, (this.run.goneParents.get(record) ?? new Set<string>()).add(list));
+    markGone(this.run, parent, list);
     this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { error_code: code } : {}) });
     this.run.notes.push(interleave(texts.parent_gone_note, [name, list, String(outcome.http_status)]));
     return true;
