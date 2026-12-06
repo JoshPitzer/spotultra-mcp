@@ -1,6 +1,6 @@
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { appliesToItem, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
+import { appliesToItem, linkedOrigin, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionForms, excludesValues, isChildRow, ownListRef, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
@@ -509,12 +509,7 @@ function conditionsReadAs(run: RunState, set = run.plan.set): JsonObject {
 }
 
 function lookedUp(run: RunState, steps: ReadonlySet<string>): JsonObject {
-  const root = (ref: string, seen = new Set<string>()): string => {
-    const binding = run.plan.inputs.find((input) => input.ref === ref)?.binding;
-    if (seen.has(ref) || binding?.kind !== bindings.same_as && binding?.kind !== bindings.context) return ref;
-    return root(binding.ref, seen.add(ref));
-  };
-  const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step)).map((input) => root(input.ref)));
+  const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step)).map((input) => linkedOrigin(run, input.ref, [bindings.same_as, bindings.context])));
   const found = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
     const selection = run.selections.get(step.key);

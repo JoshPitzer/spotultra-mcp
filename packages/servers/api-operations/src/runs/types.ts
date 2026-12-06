@@ -200,6 +200,19 @@ export interface Chosen {
   readonly name: string;
 }
 
+export interface DigestIndex {
+  readonly items: readonly RunItem[];
+  readonly count: number;
+  readonly byDigest: ReadonlyMap<string, readonly RunItem[]>;
+  readonly groups: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+export interface GoneParent {
+  readonly record: unknown;
+  readonly name: string;
+  readonly id: JsonValue;
+}
+
 export interface OuterRecord {
   readonly ref: string;
   readonly outer?: OuterRecord;
@@ -337,8 +350,7 @@ export interface RunState {
   readonly unions: Map<string, ListRead>;
   readonly gone: Gone[];
   goneParents: WeakMap<object, Set<string>>;
-  namedDigests?: { readonly items: readonly RunItem[]; readonly count: number; readonly digests: ReadonlyMap<string, ReadonlySet<string>> };
-  unidentified?: { readonly items: readonly RunItem[]; readonly count: number; readonly index: ReadonlyMap<string, readonly RunItem[]> };
+  digestIndex?: DigestIndex;
   readonly unreadable: Unreadable[];
   readonly conversions: Conversion[];
   readonly picked: Map<string, Picked>;

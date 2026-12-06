@@ -1,4 +1,4 @@
-import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, listLabel, lookupQuestion, matchNames, selectSpec } from "./identity-inputs.js";
+import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, listLabel, lookupQuestion, matchNames, ownSource, selectSpec } from "./identity-inputs.js";
 import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
 import { ownListRef, ref, type StepContext } from "./step-context.js";
 import { KEYS, canonicalJson, catalogConfig, compareModes, digestHex, interleave, isArrayMember, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
@@ -6,7 +6,7 @@ import { absenceRules, answerableStates, appliedModes, bindings, choiceApplies, 
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
 import { refuse, formInvalid } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type OwnSource, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Question, type SelectSpec, type SetCondition, type SetRelation, type StepRole, type UnlistedProbe } from "./types.js";
+import { PlanRefusal, type Answer, type Binding, type Blocked, type FollowUp, type InputState, type Plan, type PlanInput, type PlanKin, type PlannedOperation, type PlanningCorpus, type PlanningForm, type OwnList, type PlanningOperation, type PlanSet, type PlanRequest, type ReadConditions, type WrittenList, type PlanStep, type ProposedBinding, type Question, type SelectSpec, type SetCondition, type SetRelation, type StepRole, type UnlistedProbe } from "./types.js";
 import { countRange, expressionBranches, conditionLeaves, fieldOperand, excludesValues, formsFor, fragmentOperatorsFor, operatorsFor, parseAbsent, parseChild, parseFragment, parseTests, parseValues, takesOperators, valueOperatorsFor } from "./where.js";
 import { blank, fittingValues, likelyValues, mapAllowedValue, namesOf, sameWritten, type ValueNames } from "./words.js";
 import { CredentialInputs } from "./credential-inputs.js";
@@ -72,16 +72,6 @@ interface Deferred {
 export function enclosingAddress(address: string, separator: string): string {
   const end = address.lastIndexOf(separator);
   return end < 0 ? "" : address.slice(0, end + separator.length);
-}
-
-export function ownSource(operation: string, collection: string, list: ListEntry): OwnSource {
-  const shown = list[KEYS.show][0] ?? null;
-  const statedKey = list[KEYS.key];
-  const statedName = list[KEYS.name];
-  const recordKey = statedKey === undefined ? [list[KEYS.records] + refs.own_member_separator + refs.own_identity] : statedKey;
-  const name = statedName === undefined ? shown : statedName;
-  const identity = recordKey?.[0] ?? name ?? shown ?? list[KEYS.records];
-  return { [KEYS.operation]: operation, [KEYS.collection]: collection, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: list[KEYS.records], [KEYS.identity]: identity, [KEYS.name]: name, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging], [KEYS.key]: recordKey };
 }
 
 function conditionKey(list: ListEntry, condition: ListCondition): string {

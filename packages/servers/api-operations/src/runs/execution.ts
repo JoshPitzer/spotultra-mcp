@@ -4,7 +4,7 @@ import { conditionLeaves, conditionMembers } from "../planning/where.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
 import { canonicalJson } from "@spotultra/server-core";
-import { appliesToItem, choiceItem, choiceScope, copiedMembers, hasIdentity, relocatedItem, resultItem, sameAsOrigin, sourceRef, progressPlace, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { appliesToItem, choiceItem, choiceScope, copiedMembers, goneBefore, inputOf, linkedOrigin, relocatedItem, resultItem, sourceRef, progressPlace, targetScope, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { selectSpec } from "../planning/identity-inputs.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
@@ -16,7 +16,7 @@ import { runsConfig } from "./config.js";
 import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, convertedSays, equalValue, excludedSays, goneSays, identityOf, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, presentKey, recordIdentity, recordName, recordsOf, sameRecordKey, satisfies } from "./match.js";
 import type { ProgressLine } from "./disk.js";
 import { settledResult, type Replayed } from "./replay.js";
-import type { UnverifiedLookup, ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
+import type { GoneParent, UnverifiedLookup, ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
@@ -67,12 +67,6 @@ interface NestedContext extends RunItem {
   readonly outer: OuterRecord;
   readonly conditionValues: Map<string, JsonValue | undefined>;
   readonly unverified: UnverifiedLookup[];
-}
-
-interface GoneParent {
-  readonly record: unknown;
-  readonly name: string;
-  readonly id: JsonValue;
 }
 
 interface Matching {
@@ -142,7 +136,7 @@ export class Execution {
   }
 
   private input(ref: string): PlanInput | undefined {
-    return this.plan.inputs.find((input) => input.ref === ref);
+    return inputOf(this.run, ref);
   }
 
   private held(item: RunItem | undefined, key: string): StepResult | undefined {
@@ -518,13 +512,14 @@ export class Execution {
     const skip = paging[KEYS.skip];
     if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
       const size = paging[KEYS.page_size] ?? limits.offset_page_size;
-      const zeroRefused = ((this.forms.get(operation) ?? await this.deps.corpus.form(operation)).violations?.(skip, 0) ?? []).length > 0;
+      const zeroRefused = ((await this.form(operation)).violations?.(skip, 0) ?? []).length > 0;
       const saved = this.tracksRecordSelection() ? this.run.offsetReads ??= new Map() : undefined;
       const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
       saved?.set(key, progress);
       for (;;) {
         if (saved !== undefined) this.workBudget();
-        const outcome = await this.read(operation, { ...values, ...assemble([{ member: top, value: size }, ...(progress.skip === 0 && zeroRefused ? [] : [{ member: skip, value: progress.skip }])], await this.slots(operation)) }, false);
+        const pageValues: MemberValue[] = progress.skip === 0 && zeroRefused ? [{ member: top, value: size }] : [{ member: top, value: size }, { member: skip, value: progress.skip }];
+        const outcome = await this.read(operation, { ...values, ...assemble(pageValues, await this.slots(operation)) }, false);
         if (outcome.status !== invoked.completed) throw this.failure(operation, outcome);
         if (outcome.http_status !== undefined) progress.status = outcome.http_status;
         const page = recordsOf(outcome.body, records) ?? [];
@@ -570,8 +565,12 @@ export class Execution {
     return new RunStop(outcome.status, interleave(texts.read_failed, [operation, answer.http, answer.code, answer.message]), undefined, outcome, { ...answer.facts, resumable: false });
   }
 
+  private async form(operation: string): Promise<PlanningForm> {
+    return this.forms.get(operation) ?? await this.deps.corpus.form(operation);
+  }
+
   private async slots(operation: string): Promise<ReadonlySet<string>> {
-    return (await this.deps.corpus.form(operation)).slot_keys;
+    return (await this.form(operation)).slot_keys;
   }
 
   private resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItem): Resolved {
@@ -1207,7 +1206,7 @@ export class Execution {
       return { records, identities: [], names: [], read, ...(unverified?.length ? { unverified } : {}), ...(undecided.length ? { undecided } : {}) };
     }
     return {
-      records, identities: records.map((record) => identityOf(source, (member) => this.bound(record, source[KEYS.records], member, step.key)) as JsonValue),
+      records, identities: records.map((record) => identityOf(source, (member) => this.bound(record, source[KEYS.records], member, step.key)) ?? null),
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(unverified?.length ? { unverified } : {}), ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
       ...(unreadable.length ? { unreadable } : {}), ...(gone.length ? { gone: [...gone] } : {}),
     };
@@ -1327,17 +1326,12 @@ export class Execution {
     return true;
   }
 
-  private goneBefore(parent: GoneParent, list: string): boolean {
-    if (hasIdentity(parent.id)) return this.run.gone.some((entry) => entry.list === list && canonicalJson(entry.id) === canonicalJson(parent.id));
-    return isObject(parent.record) && (this.run.goneParents.get(parent.record)?.has(list) ?? false);
-  }
-
   private parentGone(error: unknown, parent: GoneParent, list: string): boolean {
     const { record, name, id } = parent;
     const outcome = error instanceof RunStop ? error.outcome : undefined;
     if (outcome === undefined || outcome.status !== invoked.failed || !limits.parent_gone.http_statuses.includes(outcome.http_status ?? 0)) return false;
     const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
-    if (this.goneBefore(parent, list)) return true;
+    if (goneBefore(this.run, parent, list)) return true;
     if (isObject(record)) this.run.goneParents.set(record, (this.run.goneParents.get(record) ?? new Set<string>()).add(list));
     this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { error_code: code } : {}) });
     this.run.notes.push(interleave(texts.parent_gone_note, [name, list, String(outcome.http_status)]));
@@ -1940,7 +1934,7 @@ export class Execution {
       if (input.step !== goal.key || input.binding?.kind !== bindings.same_as) continue;
       const source = this.memberDocument(input)?.[KEYS.source];
       if (!isIdentitySource(source)) continue;
-      const original = this.input(sameAsOrigin(this.run, input.binding.ref));
+      const original = this.input(linkedOrigin(this.run, input.binding.ref, [bindings.same_as]));
       if (!original) continue;
       const producer = resultItem(this.run, item, original.step) ?? item;
       for (const context of source[KEYS.context] ?? []) {

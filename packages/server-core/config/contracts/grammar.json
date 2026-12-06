@@ -370,12 +370,7 @@
       "continuation_mode",
       "token_transform"
     ],
-    "request_discriminated_scalar_member": [
-      "name",
-      "type",
-      "required"
-    ],
-    "request_dynamic_scalar_member": [
+    "request_scalar_member": [
       "name",
       "type",
       "required"

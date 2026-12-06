@@ -94,7 +94,7 @@ export function loadRequestMemberArray(
   depth: number,
   budget: NodeBudget,
   inheritedAlways = false,
-  elementMembers = false,
+  arrayItem = false,
 ): RequestMember[] {
   const members: RequestMember[] = [];
   const seenNames = new Set<string>();
@@ -103,13 +103,10 @@ export function loadRequestMemberArray(
     if (!isPlainJsonObject(rawMember)) {
       fail();
     }
-    if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.discriminated_scalar) {
-      members.push(loadScalarMember(rawMember, CLOSED_KEYS.request_discriminated_scalar_member, TYPES.discriminated_scalar as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
-      continue;
-    }
-    if (readOwnDataValue(rawMember, KEYS.type).value === TYPES.dynamic_scalar) {
-      if (!elementMembers) {fail();}
-      members.push(loadScalarMember(rawMember, CLOSED_KEYS.request_dynamic_scalar_member, TYPES.dynamic_scalar as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
+    const declared = readOwnDataValue(rawMember, KEYS.type).value;
+    if (declared === TYPES.discriminated_scalar || declared === TYPES.dynamic_scalar) {
+      if (declared === TYPES.dynamic_scalar && !arrayItem) {fail();}
+      members.push(loadScalarMember(rawMember, CLOSED_KEYS.request_scalar_member, declared as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
       continue;
     }
     requireClosedKeys(rawMember, CLOSED_KEYS.request_member);

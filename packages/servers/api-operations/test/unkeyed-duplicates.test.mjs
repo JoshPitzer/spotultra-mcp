@@ -29,10 +29,9 @@ function setup(parameters, key, copied) {
     const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
     return runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
   };
-  start.call = (request) => runner.handle(request, context, signal);
-  start.sent = () => invoker.sent.filter((entry) => entry.id === "power-bi/81");
-  start.clock = clock;
-  return start;
+  const call = (request) => runner.handle(request, context, signal);
+  const sent = () => invoker.sent.filter((entry) => entry.id === "power-bi/81");
+  return { start, call, sent, clock };
 }
 
 const parameters = [
@@ -45,7 +44,7 @@ const parameters = [
 const all = { "g1/body:updateDetails[].name": { set: "all" }, "g1/body:updateDetails[].newValue": { value: "west" } };
 
 test("a list with no key keeps records whose values differ only in case or spacing, and uses each exact value once", async () => {
-  const result = await setup(parameters, null)(all);
+  const result = await setup(parameters, null).start(all);
   assert.equal(result.status, "needs_confirmation");
   assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "west" }, { name: "Region ", newValue: "west" }, { name: "region", newValue: "west" }] });
   const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
@@ -54,15 +53,15 @@ test("a list with no key keeps records whose values differ only in case or spaci
 });
 
 test("a record named on a list with no key is never taken for another that differs from it only in spacing", async () => {
-  const result = await setup(parameters, null)({ "g1/body:updateDetails[].name": { each: [{ match: { name: "Region " } }] }, "g1/body:updateDetails[].newValue": { value: "west" } });
+  const result = await setup(parameters, null).start({ "g1/body:updateDetails[].name": { each: [{ match: { name: "Region " } }] }, "g1/body:updateDetails[].newValue": { value: "west" } });
   assert.equal(result.status, "needs_answer");
   assert.equal(result.stop.reason, "several_matches");
   assert.ok(result.questions[0].facts.candidates.some((candidate) => candidate.name === "Region "), JSON.stringify(result.questions[0].facts.candidates));
 });
 
-test("a list that states a key, or none, still uses each value of the input's identity once", async () => {
+test("a list that states a key of one member, or states no key at all, still uses each value of the input's identity once", async () => {
   for (const key of [undefined, ["response:value[].name"]]) {
-    const result = await setup(parameters, key)(all);
+    const result = await setup(parameters, key).start(all);
     assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "west" }] }, String(key));
     assert.equal(result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name").duplicates_dropped, 4);
   }
@@ -72,22 +71,22 @@ const one = (name) => ({ "g1/body:updateDetails[].name": { each: [name] }, "g1/b
 const body = (name) => ({ "body:updateDetails": [{ name, newValue: "west" }] });
 
 test("a record given by its exact ID is taken when another record's ID differs from it only in case or spacing", async () => {
-  const result = await setup(parameters, null)(one({ id: "Region " }));
+  const result = await setup(parameters, null).start(one({ id: "Region " }));
   assert.equal(result.status, "needs_confirmation", JSON.stringify(result.stop));
   assert.deepEqual(result.confirmation.writes[0].shown[0].body, body("Region "));
 });
 
 test("a record chosen from candidates that differ only in spacing is still the one written when the review is checked again before it is confirmed", async () => {
-  const start = setup(parameters, null);
+  const { start, call, sent, clock } = setup(parameters, null);
   const asked = await start(one({ match: { name: "Region " } }));
   const token = asked.questions[0].facts.candidates.find((candidate) => candidate.id === "Region ").token;
   const pending = await start(one({ token }));
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body, body("Region "));
-  start.clock.time += limits.review_recheck_ms + 1;
-  const done = await start.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  clock.time += limits.review_recheck_ms + 1;
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.questions));
-  assert.deepEqual(start.sent().map((entry) => entry.values), [body("Region ")]);
+  assert.deepEqual(sent().map((entry) => entry.values), [body("Region ")]);
 });
 
 test("a list whose key has several members keeps records that share the member an input takes and differ in another, and uses a record returned twice once", async () => {
@@ -96,7 +95,7 @@ test("a list whose key has several members keeps records that share the member a
     { name: "Region", currentValue: "south" },
     { name: "Region", currentValue: "south" },
   ];
-  const result = await setup(shared, ["response:value[].name", "response:value[].currentValue"])(all);
+  const result = await setup(shared, ["response:value[].name", "response:value[].currentValue"]).start(all);
   const step = result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name");
   assert.equal(result.confirmation.set.count, 2, JSON.stringify(result.confirmation.set));
   assert.equal(step.duplicates_dropped, 1);
@@ -104,7 +103,7 @@ test("a list whose key has several members keeps records that share the member a
 
 test("a list with no key keeps records that give one value but differ in a field the request copies from the record", async () => {
   const records = [{ name: "Region", currentValue: "north" }, { name: "Region", currentValue: "south" }, { name: "Region", currentValue: "south" }];
-  const result = await setup(records, null, true)({ "g1/body:updateDetails[].name": { set: "all" } });
+  const result = await setup(records, null, true).start({ "g1/body:updateDetails[].name": { set: "all" } });
   assert.equal(result.status, "needs_confirmation", JSON.stringify(result.stop ?? result.questions));
   assert.deepEqual(result.confirmation.writes[0].shown[0].body, { "body:updateDetails": [{ name: "Region", newValue: "north" }, { name: "Region", newValue: "south" }] });
   assert.equal(result.steps.find((entry) => entry.step === "g1/body:updateDetails[].name").duplicates_dropped, 1);
@@ -112,12 +111,12 @@ test("a list with no key keeps records that give one value but differ in a field
 
 test("a record whose ID is a number is found by that ID given as text, and stays chosen when the review is checked again", async () => {
   const numbered = [{ name: 1, currentValue: "north" }, { name: 2, currentValue: "south" }];
-  const start = setup(numbered, null);
+  const { start, call, sent, clock } = setup(numbered, null);
   const pending = await start(one({ id: "2" }));
   assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop ?? pending.questions));
   assert.deepEqual(pending.confirmation.writes[0].shown[0].body, body(2));
-  start.clock.time += limits.review_recheck_ms + 1;
-  const done = await start.call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
+  clock.time += limits.review_recheck_ms + 1;
+  const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.digest });
   assert.equal(done.status, "completed", JSON.stringify(done.stop ?? done.questions));
-  assert.deepEqual(start.sent().map((entry) => entry.values), [body(2)]);
+  assert.deepEqual(sent().map((entry) => entry.values), [body(2)]);
 });

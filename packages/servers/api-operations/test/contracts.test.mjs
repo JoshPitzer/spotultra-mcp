@@ -673,14 +673,7 @@ test("a required group's enclosing object ends after the last separator, whateve
   assert.equal(enclosingAddress("body:a", "::"), "");
 });
 
-function anyScalar(body, parameters) {
-  return {
-    document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Run", method: "POST", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
-    ...(parameters === undefined ? {} : { parameters }),
-    body: { required: true, root: { type: "object" }, additional_properties_allowed: false, members: body },
-    response: { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
-  };
-}
+const anyScalar = (members, parameters) => ({ ...writeContract("Things_Run", { members }), ...(parameters === undefined ? {} : { parameters }) });
 
 test("a member of an array element typed as any scalar takes text, a number or true/false as given and refuses an object; elsewhere the type is refused", async (t) => {
   const element = [{ name: "parameters", type: "array", required: true, items: { type: "object", members: [{ name: "name", type: "string", required: true }, { name: "value", type: "dynamic_scalar", required: true }] } }];

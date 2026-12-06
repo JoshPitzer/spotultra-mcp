@@ -22,8 +22,9 @@ test("a shortcut chosen by token among two with one name is read with its own pa
     return json({ name: "dup", path: "/Files/sub", target: { type: "OneLake", oneLake: { workspaceId: "11111111-1111-4111-8111-111111111111", itemId: "22222222-2222-4222-8222-222222222222", path: "Tables/sales" } } });
   });
   const plan = async (given) => operationHandlers.operation_plan(api, { goal, answers: { ...answers, [ref]: given } });
-  const asked = await plan({ match: { name: "dup" } });
-  const first = await settledRun(api, { plan_sha256: asked.plan_sha256, goal, answers: { ...answers, [ref]: { match: { name: "dup" } } } }, signal);
+  const named = { match: { name: "dup" } };
+  const asked = await plan(named);
+  const first = await settledRun(api, { plan_sha256: asked.plan_sha256, goal, answers: { ...answers, [ref]: named } }, signal);
   assert.equal(first.stop?.reason, "several_matches", JSON.stringify(first.stop));
   const token = first.questions[0].facts.candidates.find((candidate) => candidate.id === "/Files/sub").token;
   const chosen = await plan({ token });

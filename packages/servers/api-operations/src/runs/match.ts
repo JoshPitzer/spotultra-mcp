@@ -1,5 +1,5 @@
 import { absentValue, orderedReading, fieldOperand } from "../planning/where.js";
-import { absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type SetCondition } from "../planning/index.js";
+import { absentOnly, excludesValues, sameReading, mapAllowedValue, normalized, sameName, testsMet, type OwnSource, type SetCondition } from "../planning/index.js";
 import { KEYS, allMet, canonicalJson, collectionPath, compareModes, interleave, isArrayMember, readPath, recordMemberPath, sameNameKey, shortMember, valuesAt, type IdentitySource, type JsonValue, type ListEntry, type PathTest } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { Conversion, Excluded, Gone, Unreadable } from "./types.js";
@@ -42,7 +42,11 @@ export function memberValues(record: unknown, records: string, member: string): 
   return isArrayMember(member.slice(records.length)) ? valuesAt(record, path) : [readPath(record, path)];
 }
 
-type Keyed = Pick<IdentitySource, "records" | "identity"> & { readonly key?: readonly string[] | null };
+type Keyed = Pick<OwnSource, "records" | "identity"> & Partial<Pick<OwnSource, "key">>;
+
+export function hasIdentity(identity: JsonValue | undefined): identity is Exclude<JsonValue, null> {
+  return identity !== undefined && identity !== null;
+}
 
 function identityMembers(source: Keyed): readonly string[] {
   return source[KEYS.key] === undefined ? [source[KEYS.identity]] : source[KEYS.key] ?? [];
@@ -77,7 +81,7 @@ export function equalValue(recordValue: unknown, given: unknown): boolean {
   return recordValue === given;
 }
 
-type Named = Pick<IdentitySource, "records" | "name" | "identity"> & Partial<Pick<IdentitySource, "match_on">>;
+type Named = Pick<IdentitySource, "records" | "name" | "identity"> & Partial<Pick<IdentitySource, "match_on">> & Partial<Pick<OwnSource, "label">>;
 
 export interface RecordNaming {
   readonly name: string;
@@ -93,9 +97,10 @@ export function recordNaming(record: unknown, source: Named, selectedBy: readonl
     const value = memberValue(record, source[KEYS.records], member);
     if (typeof value === "string" && value.length > 0) return { name: value, member, unnamed: unnamed(member) };
   }
-  const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
+  const fallback = source[KEYS.label] ?? source[KEYS.identity];
+  const value = memberValue(record, source[KEYS.records], fallback);
   const name = typeof value === "string" && value.length ? value : value === undefined || value === null ? runsConfig.texts.unnamed : JSON.stringify(value);
-  return { name, member: source[KEYS.identity], unnamed: nameMember !== null };
+  return { name, member: fallback, unnamed: nameMember !== null };
 }
 
 export function recordName(record: unknown, source: Named, selectedBy: readonly string[] = []): string {

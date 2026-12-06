@@ -13,6 +13,7 @@ const signal = new AbortController().signal;
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 const largeSet = 256;
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
+const runTexts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
 
 function setup(handlers, now, corpus = planningCorpus(), disk) {
   const invoker = fakeInvoker(handlers);
@@ -2544,9 +2545,9 @@ test("every parent of a list without a key that no longer exists is named as gon
   const { start } = setup(refreshHandlers({ "power-bi/183": (values) => ["d-costs", "d-new"].includes(values["path:datasetId"]) ? answered(404, "ItemNotFound") : completed({ value: refreshes[values["path:datasetId"]] ?? [] }) }), undefined, corpus);
   const view = await start(goal(["power-bi/160"]), { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } } });
   assert.equal(view.status, "completed", JSON.stringify(view.stop));
-  const gone = (view.notes ?? []).filter((note) => /no longer existed/u.test(note));
-  assert.equal(gone.length, 2, JSON.stringify(view.notes));
-  assert.ok(gone.some((note) => note.startsWith("Costs")) && gone.some((note) => note.startsWith("New")), JSON.stringify(gone));
+  const marker = runTexts.parent_gone_note[1];
+  const gone = (view.notes ?? []).filter((note) => note.includes(marker));
+  assert.deepEqual(gone.map((note) => note.slice(0, note.indexOf(marker))).sort(), ["Costs", "New"], JSON.stringify(view.notes));
 });
 
 test("a parent read twice under the same child list is named as gone once, by its ID or, without one, as its own record", async () => {

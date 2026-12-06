@@ -197,6 +197,7 @@ export interface PlanStep {
 
 export interface OwnSource extends IdentitySource {
   readonly key: readonly string[] | null;
+  readonly label: string | null;
 }
 
 export interface OwnList {

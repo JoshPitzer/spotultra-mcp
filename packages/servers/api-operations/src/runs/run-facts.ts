@@ -2,7 +2,8 @@ import { canonicalJson, digestHex, isObject, type JsonValue } from "@spotultra/s
 import type { ProgressLine } from "./disk.js";
 import { bindings, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import type { OuterRecord, RecordOrigin, RunItem, RunState } from "./types.js";
+import type { DigestIndex, GoneParent, OuterRecord, RecordOrigin, RunItem, RunState } from "./types.js";
+import { hasIdentity } from "./match.js";
 
 export function recordOrigin(run: RunState, record: unknown): RecordOrigin | undefined {
   return record !== null && typeof record === "object" ? run.origins.get(record) : undefined;
@@ -13,10 +14,6 @@ export function targetScope(item: RunItem): readonly unknown[] | undefined {
   const owners = [];
   for (let owner = item.outer; owner; owner = owner.outer) owners.push([owner.ref, owner.identity]);
   return [item.setRef ?? null, owners];
-}
-
-export function hasIdentity(identity: JsonValue | undefined): identity is Exclude<JsonValue, null> {
-  return identity !== undefined && identity !== null;
 }
 
 function recordDigest(record: unknown): string | undefined {
@@ -34,71 +31,66 @@ function digestGroup(run: RunState, holder: Holder): string {
   return canonicalJson([ref === null ? null : sourceRef(run, ref), holder.name]);
 }
 
-function namedDigests(run: RunState): ReadonlyMap<string, ReadonlySet<string>> {
+function digestIndex(run: RunState): DigestIndex | undefined {
   const items = run.items;
-  if (items === undefined) return new Map();
-  if (run.namedDigests?.items === items && run.namedDigests.count === items.length) return run.namedDigests.digests;
-  const digests = new Map<string, Set<string>>();
-  const note = (holder: Holder): void => {
-    if (hasIdentity(holder.identity)) return;
+  if (items === undefined) return undefined;
+  if (run.digestIndex?.items === items && run.digestIndex.count === items.length) return run.digestIndex;
+  const byDigest = new Map<string, RunItem[]>();
+  const groups = new Map<string, Set<string>>();
+  const note = (holder: Holder): string | undefined => {
+    if (hasIdentity(holder.identity)) return undefined;
     const digest = recordDigest(holder.record);
-    if (digest === undefined) return;
+    if (digest === undefined) return undefined;
     const group = digestGroup(run, holder);
-    digests.set(group, (digests.get(group) ?? new Set<string>()).add(digest));
+    groups.set(group, (groups.get(group) ?? new Set<string>()).add(digest));
+    return digest;
   };
   for (const item of items) {
-    note(item);
+    const digest = note(item);
+    if (digest !== undefined) byDigest.set(digest, [...byDigest.get(digest) ?? [], item]);
     for (let owner = item.outer; owner; owner = owner.outer) note(owner);
   }
-  run.namedDigests = { items, count: items.length, digests };
-  return digests;
+  run.digestIndex = { items, count: items.length, byDigest, groups };
+  return run.digestIndex;
 }
 
 export function heldIdentity(run: RunState, holder: Holder): JsonValue {
   if (hasIdentity(holder.identity)) return holder.identity;
-  if ((namedDigests(run).get(digestGroup(run, holder))?.size ?? 0) <= 1) return null;
+  if ((digestIndex(run)?.groups.get(digestGroup(run, holder))?.size ?? 0) <= 1) return null;
   const digest = recordDigest(holder.record);
   return digest === undefined ? null : { [runsConfig.members.held.record_digest]: digest };
-}
-
-function unidentifiedItems(run: RunState): ReadonlyMap<string, readonly RunItem[]> {
-  const items = run.items;
-  if (items === undefined) return new Map();
-  if (run.unidentified?.items === items && run.unidentified.count === items.length) return run.unidentified.index;
-  const index = new Map<string, RunItem[]>();
-  for (const item of items) {
-    if (hasIdentity(item.identity)) continue;
-    const digest = recordDigest(item.record);
-    if (digest === undefined) continue;
-    const held = index.get(digest);
-    if (held === undefined) index.set(digest, [item]);
-    else held.push(item);
-  }
-  run.unidentified = { items, count: items.length, index };
-  return index;
 }
 
 export function relocatedItem(run: RunState, at: RunItem, line: ProgressLine): RunItem {
   const digest = line.record_digest;
   if (hasIdentity(at.identity) || digest === undefined || recordDigest(at.record) === digest) return at;
   const scope = canonicalJson(line.scope ?? null);
-  const [moved, ...others] = (unidentifiedItems(run).get(digest) ?? []).filter((candidate) => candidate !== at && candidate.name === line.name && canonicalJson(targetScope(candidate) ?? null) === scope);
+  const [moved, ...others] = (digestIndex(run)?.byDigest.get(digest) ?? []).filter((candidate) => candidate !== at && candidate.name === line.name && canonicalJson(targetScope(candidate) ?? null) === scope);
   return moved !== undefined && others.length === 0 ? moved : at;
 }
 
-export function sameAsOrigin(run: RunState, ref: string): string {
-  let origin = ref;
-  for (let binding = inputOf(run, origin)?.binding; binding?.kind === bindings.same_as && binding.ref !== origin; binding = inputOf(run, origin)?.binding) origin = binding.ref;
-  return origin;
+export function goneBefore(run: RunState, parent: GoneParent, list: string): boolean {
+  if (hasIdentity(parent.id)) return run.gone.some((entry) => entry.list === list && canonicalJson(entry.id) === canonicalJson(parent.id));
+  return isObject(parent.record) && (run.goneParents.get(parent.record)?.has(list) ?? false);
 }
 
-function inputOf(run: RunState, ref: string): PlanInput | undefined {
+export function inputOf(run: RunState, ref: string): PlanInput | undefined {
   return run.plan.inputs.find((input) => input.ref === ref);
+}
+
+export function linkedOrigin(run: RunState, ref: string, links: readonly string[]): string {
+  const seen = new Set<string>();
+  let origin = ref;
+  for (let binding = inputOf(run, origin)?.binding; !seen.has(origin) && (binding?.kind === bindings.same_as || binding?.kind === bindings.context) && links.includes(binding.kind); binding = inputOf(run, origin)?.binding) {
+    seen.add(origin);
+    origin = binding.ref;
+  }
+  return origin;
 }
 
 export function copiedMembers(run: RunState, step: PlanStep): readonly string[] {
   const fromStep = (ref: string): boolean => {
-    const origin = sameAsOrigin(run, ref);
+    const origin = linkedOrigin(run, ref, [bindings.same_as]);
     const binding = inputOf(run, origin)?.binding;
     return binding?.kind === bindings.set || binding?.kind === bindings.select ? binding.step === step.key : origin === step.serves;
   };
