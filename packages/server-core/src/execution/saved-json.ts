@@ -4,7 +4,7 @@ import Assembler from "stream-json/assembler.js";
 import type { DownloadedFile, OperationDownloadWriter } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { runningDigest } from "../shared/digest.js";
-import { itemsOf, type ResponseCollection } from "./collection.js";
+import { collectionHead, collectionKey, itemsOf, withItems, type ResponseCollection } from "./collection.js";
 import { executionConfig } from "./config.js";
 import { active, OperationExecutorError } from "./errors.js";
 
@@ -23,9 +23,10 @@ async function* decoded(downloads: OperationDownloadWriter, file: DownloadedFile
   if (digest.hex() !== file.sha256) throw new OperationExecutorError(shared.codes.file_changed);
 }
 
-async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, collection?: ResponseCollection, visitor?: (ordinal: number, record: unknown) => void, signal?: AbortSignal) {
+async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, collection?: ResponseCollection, visitor?: (ordinal: number, record: unknown) => void, signal?: AbortSignal, loosely = false) {
   const document = new Assembler();
   const ordinals = new WeakMap<unknown[], number>();
+  const loose = new Set<string>();
   let ordinal = 0;
   let records: unknown[] | undefined;
   const tokens = parser.asStream({ streamValues: false });
@@ -34,9 +35,10 @@ async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, c
       for await (const token of source) {
         document.consume(token);
         if (collection && token.name === executionConfig.downloads.start_array && document.depth === collection.members.length + 1
-            && document.path.every((member, index) => member === collection.members[index] || index === 0 && collection.aliases?.includes(String(member)) === true) && Array.isArray(document.current)) {
+            && document.path.every((member, index) => member === collection.members[index] || index === 0 && collectionKey(String(member), collection, loosely)) && Array.isArray(document.current)) {
           records = document.current;
           ordinals.set(records, ++ordinal);
+          if (!collectionKey(String(document.path[0]), collection, false)) loose.add(String(document.path[0]));
         }
         if (records && document.current === records && records.length > 0) {
           const record = records.pop();
@@ -52,7 +54,7 @@ async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, c
   }
   const body = document.current;
   const array = collection && itemsOf(body, collection);
-  return { body, ordinal: Array.isArray(array) ? ordinals.get(array) : undefined };
+  return { body, ordinal: Array.isArray(array) ? ordinals.get(array) : undefined, loose };
 }
 
 export async function savedJson(downloads: OperationDownloadWriter, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
@@ -60,11 +62,23 @@ export async function savedJson(downloads: OperationDownloadWriter, file: Downlo
 }
 
 export async function scanSavedJson(downloads: OperationDownloadWriter, file: DownloadedFile, collection: ResponseCollection, visit: CollectionVisitor, signal?: AbortSignal): Promise<unknown> {
-  const metadata = await parse(downloads, file, collection, undefined, signal);
-  if (metadata.ordinal !== undefined) {
-    await parse(downloads, file, collection, (ordinal, record) => {
-      if (ordinal === metadata.ordinal) visit(metadata.body, [record]);
-    }, signal);
+  const metadata = await parse(downloads, file, collection, undefined, signal, true);
+  if (metadata.loose.size === 0) {
+    if (metadata.ordinal !== undefined) {
+      await parse(downloads, file, collection, (ordinal, record) => {
+        if (ordinal === metadata.ordinal) visit(metadata.body, [record]);
+      }, signal);
+    }
+    return metadata.body;
   }
-  return metadata.body;
+  const head = collectionHead(metadata.body, collection);
+  if (head === undefined) return savedJson(downloads, file, signal);
+  const chosen: ResponseCollection = { members: [head], prefix: collection.prefix };
+  const kept = await parse(downloads, file, chosen, undefined, signal);
+  if (kept.ordinal === undefined) return kept.body;
+  const body = withItems(kept.body, collection, []);
+  await parse(downloads, file, chosen, (ordinal, record) => {
+    if (ordinal === kept.ordinal) visit(body, [record]);
+  }, signal);
+  return body;
 }

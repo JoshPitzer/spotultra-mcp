@@ -1,11 +1,13 @@
 import type { ResponseVariant } from "../contracts/index.js";
 import { ADDRESS_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX, arrayItems, memberPrefix, ownMember, valuesAt } from "../shared/addresses.js";
 import { isObject } from "../shared/json.js";
+import { declaredNames, looselyNamed, matchedMember } from "../shared/members.js";
 
 export interface ResponseCollection {
   readonly members: readonly string[];
   readonly prefix: string;
   readonly aliases?: readonly string[];
+  readonly declared?: readonly string[];
 }
 
 export interface ItemCondition {
@@ -22,14 +24,24 @@ export function responseCollection(variant: ResponseVariant): ResponseCollection
   if (path === undefined) return undefined;
   const members = path === ADDRESS_ROOT ? [] : path.split(MEMBER_SEPARATOR);
   const aliases = members.length === 1 ? variant.root?.members?.find((member) => member.name === path)?.aliases ?? [] : [];
-  return { members, prefix: memberPrefix(arrayItems(RESPONSE_PREFIX + path)), aliases };
+  const declared = members.length === 1 ? declaredNames(variant.root?.members ?? []) : undefined;
+  return { members, prefix: memberPrefix(arrayItems(RESPONSE_PREFIX + path)), aliases, ...(declared === undefined ? {} : { declared }) };
 }
 
-function collectionHead(body: unknown, collection: ResponseCollection): string | undefined {
+function collectionNames(collection: ResponseCollection): readonly string[] {
+  return [...collection.members.slice(0, 1), ...collection.aliases ?? []];
+}
+
+export function collectionKey(key: string, collection: ResponseCollection, loose: boolean): boolean {
+  const names = collectionNames(collection);
+  return names.includes(key) || loose && collection.declared !== undefined && looselyNamed(key, names, new Set(collection.declared));
+}
+
+export function collectionHead(body: unknown, collection: ResponseCollection): string | undefined {
   const [declared] = collection.members;
   if (declared === undefined) return undefined;
-  const present = [declared, ...collection.aliases ?? []].filter((name) => isObject(body) && Object.hasOwn(body, name));
-  return present.length > 1 ? undefined : present[0] ?? declared;
+  const match = matchedMember(body, collectionNames(collection), new Set(collection.declared ?? (isObject(body) ? Object.keys(body) : [])));
+  return match.ambiguous ? undefined : match.name ?? declared;
 }
 
 export function itemsOf(body: unknown, collection: ResponseCollection): readonly unknown[] | undefined {
@@ -43,7 +55,7 @@ export function withItems(body: unknown, collection: ResponseCollection, items: 
   const [declared, ...rest] = collection.members;
   if (declared === undefined) return items;
   const head = collectionHead(body, collection) ?? declared;
-  const kept = isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !collection.aliases?.includes(name))) : {};
+  const kept = isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => name === declared || name !== head && !collection.aliases?.includes(name))) : {};
   return { ...kept, [declared]: nestedItems(ownMember(body, head), rest, items) };
 }
 

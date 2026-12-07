@@ -634,7 +634,7 @@ test("a null optional member and a null array item are accepted and kept; a null
   assert.equal(refused.diagnostic.path, "response:value[0].name");
 });
 
-test("a paged list sent under its alias is read, counted and kept; a misnamed list or continuation is refused instead of reported empty", async (t) => {
+test("a paged list sent under its alias or another case is read, counted and kept; an ambiguous or unrelated list is refused instead of reported empty", async (t) => {
   const withList = (list) => ({ ...paged, response: { variants: [{ ...paged.response.variants[0], members: [list, ...paged.response.variants[0].members.slice(1)] }] } });
   const optional = { ...paged.response.variants[0].members[0], always_present: false };
   const aliased = withList({ ...optional, aliases: ["Value"] });
@@ -650,9 +650,16 @@ test("a paged list sent under its alias is read, counted and kept; a misnamed li
   assert.deepEqual(JSON.parse(await readFile(join(read.download.path, read.download.files[0]), "utf8")).Value, many);
 
   assert.equal((await reply(aliased, { value: [{ id: "1" }], Value: [{ id: "2" }] })).code, "ambiguous_pagination_collection");
-  assert.equal((await reply(withList(optional), { Value: many })).code, "misnamed_pagination_collection");
+  const cased = await reply(withList(optional), { Value: many });
+  assert.equal(cased.code, undefined, JSON.stringify(cased).slice(0, 400));
+  assert.deepEqual(cased.items, { total: many.length, returned: cased.response.data.value.length });
+  assert.equal((await reply(withList(optional), { VALUE: [{ id: "1" }], Value: [{ id: "2" }] })).code, "ambiguous_pagination_collection");
   assert.equal((await reply(withList(optional), { items: many })).code, "misnamed_pagination_collection");
-  assert.equal((await reply(withList(optional), { value: many, ContinuationToken: "next" })).code, "misnamed_pagination_continuation");
+  const pages = [{ value: [{ id: "1" }], ContinuationToken: "next" }, { value: [{ id: "2" }] }];
+  const followed = await bodyReply(t, withList(optional), () => new Response(JSON.stringify(pages.shift()), { status: 200, headers: { "content-type": "application/json" } }));
+  assert.equal(followed.code, undefined, JSON.stringify(followed).slice(0, 400));
+  assert.deepEqual(followed.response.data.value, [{ id: "1" }, { id: "2" }]);
+  assert.equal((await reply(withList(optional), { value: many, ContinuationToken: "a", CONTINUATIONTOKEN: "b" })).code, "misnamed_pagination_continuation");
   const empty = await reply(withList(optional), { "@odata.context": "context" });
   assert.equal(empty.code, undefined, JSON.stringify(empty).slice(0, 400));
   assert.equal(empty.outcome, "completed");

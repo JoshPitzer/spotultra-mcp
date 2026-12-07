@@ -7,6 +7,7 @@ import { lifecycleConfig } from "./config.js";
 import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
 import { active, bytes, deletePath, failureCode, LifecycleError, outcomes, readPath, setPath } from "./support.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
+import { declaredNames, matchedMember } from "../shared/members.js";
 
 const { errors, stopReasons } = lifecycleConfig;
 
@@ -16,15 +17,23 @@ function pageMetadata(body: Record<string, unknown>, declaration: PaginationDecl
   return metadata;
 }
 
-function pageCollection(body: Record<string, unknown>, names: readonly string[]): { readonly present: boolean; readonly value?: unknown } {
-  const found = names.map((name) => readPath(body, name)).filter((member) => member.present);
-  if (found.length > 1) throw new LifecycleError(errors.ambiguous_pagination_collection);
-  return found[0] ?? { present: false };
+function pageCollection(body: Record<string, unknown>, names: readonly string[], declared: ReadonlySet<string>): { readonly name?: string; readonly present: boolean; readonly value?: unknown } {
+  const match = matchedMember(body, names, declared);
+  if (match.ambiguous) throw new LifecycleError(errors.ambiguous_pagination_collection);
+  return match.name === undefined ? { present: false } : { name: match.name, ...readPath(body, match.name) };
 }
 
-function undeclaredLike(body: Record<string, unknown>, expected: readonly string[], declared: ReadonlySet<string>): boolean {
-  const wanted = new Set(expected.map((name) => name.toLowerCase()));
-  return Object.keys(body).some((key) => !declared.has(key) && wanted.has(key.toLowerCase()));
+function pageControl(body: Record<string, unknown>, path: string | undefined, declared: ReadonlySet<string>): string | undefined {
+  if (path === undefined || readPath(body, path).present) return path;
+  const match = matchedMember(body, [path], declared);
+  if (match.ambiguous) throw new LifecycleError(errors.misnamed_pagination_continuation);
+  return match.name ?? path;
+}
+
+function pageDeclaration(body: Record<string, unknown>, declaration: PaginationDeclaration, declared: ReadonlySet<string>): PaginationDeclaration {
+  const uri = pageControl(body, declaration.continuationUriPath, declared);
+  const token = pageControl(body, declaration.continuationTokenPath, declared);
+  return { ...declaration, ...(uri === undefined ? {} : { continuationUriPath: uri }), ...(token === undefined ? {} : { continuationTokenPath: token }) };
 }
 
 function undeclaredArray(body: Record<string, unknown>, declared: ReadonlySet<string>): boolean {
@@ -42,8 +51,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
   const seen = new Set<string>();
   const collectionMember = input.variant.root?.members?.find((member) => member.name === declaration.collectionPath);
   const collectionNames = [declaration.collectionPath, ...collectionMember?.aliases ?? []];
-  const declared = new Set((input.variant.root?.members ?? []).flatMap((member) => [member.name, ...member.aliases ?? []]));
-  const controlPaths = [declaration.continuationUriPath, declaration.continuationTokenPath].filter((path): path is string => path !== undefined);
+  const declared = new Set(declaredNames(input.variant.root?.members ?? []));
   const settle = async (page: LifecycleResponse, number: number): Promise<LifecycleResponse> => input.page ? input.page(page, number) : page;
   const final = (status: number): boolean => status === input.variant.status;
   let response = await settle(input.response, 1);
@@ -80,17 +88,17 @@ export async function followPagination(input: LifecycleInput & { readonly contin
         break;
       }
       if (response.status !== input.variant.status || !isObject(response.body)) throw new LifecycleError(errors.invalid_pagination_response);
+      const page = response.body;
+      const controlled = pageDeclaration(page, declaration, declared);
+      const collection = pageCollection(page, collectionNames, declared);
       if (pages === 1) {
-        metadata = pageMetadata(response.body, declaration, collectionNames);
+        metadata = pageMetadata(page, controlled, collection.name === undefined ? collectionNames : [...collectionNames, collection.name]);
         if (!input.search && input.limits.max_response_bytes != null) aggregateBytes = bytes(aggregate());
       }
-      const page = response.body;
-      const collection = pageCollection(page, collectionNames);
       if (!collection.present && collectionMember?.alwaysPresent !== false || collection.present && !Array.isArray(collection.value)) throw new LifecycleError(errors.invalid_pagination_collection);
-      if (!collection.present && (undeclaredLike(page, collectionNames, declared) || undeclaredArray(page, declared))) throw new LifecycleError(errors.misnamed_pagination_collection);
-      if (controlPaths.some((path) => !readPath(page, path).present && undeclaredLike(page, [path], declared))) throw new LifecycleError(errors.misnamed_pagination_continuation);
+      if (!collection.present && undeclaredArray(page, declared)) throw new LifecycleError(errors.misnamed_pagination_collection);
       const records = collection.present ? collection.value as readonly unknown[] : [];
-      const searchControls = input.search ? continuationControls(response.body, declaration, input.limits) : undefined;
+      const searchControls = input.search ? continuationControls(page, controlled, input.limits) : undefined;
       const searchNext = searchControls && (searchControls.uri !== null || searchControls.token !== null) ? continuation(searchControls) : undefined;
       if (input.search) {
         const reason = await input.search.visit(records);
@@ -103,7 +111,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
       } else {
         for (const item of records) {
           if (!input.whole_pages && input.limits.max_items != null && items.length >= input.limits.max_items) {
-            const remaining = continuationControls(response.body, declaration, input.limits);
+            const remaining = continuationControls(page, controlled, input.limits);
             finished = remaining.uri === null && remaining.token === null;
             stopReason = stopReasons.max_items;
             break pagination;
@@ -119,7 +127,7 @@ export async function followPagination(input: LifecycleInput & { readonly contin
           items.push(item);
         }
       }
-      const controls = searchControls ?? continuationControls(response.body, declaration, input.limits);
+      const controls = searchControls ?? continuationControls(page, controlled, input.limits);
       if (controls.uri === null && controls.token === null) { complete = true; break; }
       if (!input.search && input.limits.max_items != null && items.length >= input.limits.max_items) { stopReason = stopReasons.max_items; break; }
       if (!input.search && input.limits.max_pages != null && pages >= input.limits.max_pages) { stopReason = stopReasons.max_pages; break; }
