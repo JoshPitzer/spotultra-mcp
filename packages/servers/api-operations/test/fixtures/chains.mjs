@@ -169,7 +169,7 @@ const operations = {
     name: "Items_ApplyTags", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/applyTags",
     members: [
       member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
-      member("path_parameters:itemId", true, "identity", { source: sources.items }),
+      member("path_parameters:itemId", true, "identity", { source: sources.heldItems }),
       member("body:tags", true, "identity", { source: sources.createdTags, many: { element: "each element", fill: "either" } }),
     ],
   },

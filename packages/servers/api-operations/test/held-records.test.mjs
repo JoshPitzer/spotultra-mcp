@@ -60,6 +60,38 @@ test("records are not taken from an earlier read whose operation has more than o
   assert.ok(result.questions.some((question) => question.ref === "g2/path_parameters:itemId"));
 });
 
+test("with a one-time write in between, the first confirmation already shows the held records and the later write is confirmed with the value it returned", async (t) => {
+  const tagged = { operations: ["fabric/98", "fabric/95", "fabric/96"] };
+  const given = {
+    "g1/path_parameters:workspaceId": { set: "all" },
+    "g1/list": { set: { where: { displayName: { contains: "Silver" } } } },
+    "g2/body:createTagsRequest": { value: [{ displayName: "Reviewed" }] },
+    "g3/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+  };
+  const handlers = {
+    "fabric/1": () => completed({ value: [{ id: "west", displayName: "West" }] }),
+    "fabric/98": () => completed({ value: [{ id: "w-silver", displayName: "West_Silver" }, { id: "w-bronze", displayName: "West_Bronze" }] }),
+    "fabric/2": () => { throw new Error("the item list must not be read"); },
+    "fabric/95": () => completed({ tags: [{ id: "tag-new", displayName: "Reviewed" }] }),
+    "fabric/96": () => completed(null),
+  };
+  const invoker = fakeInvoker(listHandlers(handlers));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  t.after(() => runner.close());
+  const made = await buildPlan(corpus, parsePlanRequest({ goal: tagged, answers: given }));
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  const first = await runner.handle({ goal: tagged, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  assert.equal(first.status, "needs_confirmation");
+  assert.deepEqual(first.confirmation.writes.map((write) => write.step), ["g2"]);
+  assert.equal(first.confirmation.sets.find((set) => set.ref === "g3/path_parameters:itemId").count, 1);
+  const second = await runner.handle({ run_id: first.run_id, confirm: first.confirmation.digest }, context, signal);
+  assert.equal(second.status, "needs_confirmation");
+  assert.deepEqual(second.confirmation.writes.map((write) => write.step), ["g3"]);
+  const done = await runner.handle({ run_id: second.run_id, confirm: second.confirmation.digest }, context, signal);
+  assert.equal(done.status, "completed", JSON.stringify(done.stop));
+  assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/96").map((call) => [call.values["path:itemId"], call.values["body:tags"]]), [["w-silver", ["tag-new"]]]);
+});
+
 test("a run writes to exactly the records the earlier read selected, in each workspace, without a second list read", async (t) => {
   const lakehouses = { west: [{ id: "w-silver", displayName: "West_Silver" }, { id: "w-bronze", displayName: "West_Bronze" }], east: [{ id: "e-silver", displayName: "East_Silver" }] };
   const handlers = {

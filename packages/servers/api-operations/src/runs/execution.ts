@@ -1667,6 +1667,12 @@ export class Execution {
       for (;;) {
         let stalled = false;
         for (const goal of goals) {
+          if (stage.phase === phases.review && !stage.reviewed.length) {
+            for (const ready of this.scopes().filter((candidate) => !this.run.loadedScopes?.has(candidate.ref) && this.afterReadsOnly(candidate) && this.scopeReady(candidate))) {
+              await this.loadScope(ready);
+              stage = this.run.recordRun = this.review.recordStage(items);
+            }
+          }
           const scope = this.stagedScopes() ? this.scopes().find((candidate) => candidate.ref === goal.repeat) : undefined;
           if (scope && !this.run.loadedScopes?.has(scope.ref)) {
             if (stage.phase === phases.review && stage.reviewed.length) break;
@@ -1737,6 +1743,11 @@ export class Execution {
 
   private stagedScopes(): boolean {
     return this.scopes().some((scope) => scope.after?.length);
+  }
+
+  private afterReadsOnly(scope: PlanSet): boolean {
+    const after = scope.after ?? [];
+    return after.length > 0 && after.every((key) => planStep(this.run, key)?.effect === effects.read);
   }
 
   private scopeReady(scope: PlanSet): boolean {
