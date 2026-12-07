@@ -4,6 +4,29 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.9 — 2026-12-07
+
+This version reads CLI payload folders only in the short-name layout with `parts.json`, which SpotUltra CLI writes from its first release after 0.1.11. Update the CLI with it.
+
+### Added
+
+- The corpus index can mark an operation `deprecated`, with `retires_on`, `evidence` and either `replaced_by` or `no_replacement`, in the same shape as `retired`. Search leaves a deprecated operation out of `items` and lists it under `deprecated_matches` with its replacements; `operation_hierarchy` counts deprecated operations apart; a plan never chooses one for a lookup but still plans one named as the goal. Describe, compose, send and call keep working and carry the deprecation notice. A corpus entry that is both retired and deprecated, or a deprecated operation whose replacement is retired or deprecated, is refused.
+- A contract response member may carry `deprecated`, with a reason and up to four replacement operations, so agents stop relying on fields Microsoft leaves empty. `operation_describe` shows it.
+- A contract request member may carry `deprecated` at any depth. `operation_form` shows it on the field, a plan shows it on the input, and `operation_compose` and `operation_send` list every deprecated field a request sends under `deprecated_inputs`. The instructions tell the agent to leave such a field out and never report its change as done.
+- An enum may list `deprecated_values`, each with a reason and an optional replacement. They stay accepted, and the form, plans and `operation_describe` show them apart from the current values.
+- On Windows, `setup` and `status` warn when the `spotultra-data` folder path is too long for the deepest path below it and long paths are not enabled, with the two options: a shorter folder or enabling long paths. `status` reports `data.windows_long_paths`.
+
+### Changed
+
+- A collection's `aliases` are read wherever paging, counting, stored results, the paged inventory and the saved-file scanner read a list; results keep the declared name. When a page has neither the declared name nor an alias, exactly one undeclared top-level key that matches it ignoring case is read as the list or continuation field. `power-bi/57` now returns its records, which Power BI sends as `ArtifactAccessEntities`.
+- The CLI server reads each payload folder through its `parts.json`: `deploy_item` sends each part under its published path from its stored file, and `write_onelake_file` uses the single listed file. A folder without a valid `parts.json` is refused as `payload_invalid`.
+- `run_queries` refuses an answer location whose folder part is longer than 16 characters or whose file name is longer than 28, and says the limits. A download named by a service is cut to 48 characters, with characters Windows cannot store replaced, and reports `original_filename` whenever the saved name differs.
+- After an accepted write, the follow-up read prefers a live operation and falls back to a deprecated one when it is the only read for the location.
+
+### Fixed
+
+- A paged list sent under an alias or another letter case was reported as a completed empty result while its data sat in the saved page. A page holding both the declared name and an alias is now refused as ambiguous, and a misnamed list or continuation field is refused instead of reported empty.
+
 ## 0.1.8 — 2026-12-06
 
 ### Added
