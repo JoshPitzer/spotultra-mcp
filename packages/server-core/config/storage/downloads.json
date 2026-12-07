@@ -1,6 +1,6 @@
 {
   "default_filename": "response.bin",
-  "max_name_bytes": 200,
+  "max_name_characters": 48,
   "replacement": "_",
   "temporary_prefix": ".",
   "temporary_suffix": ".partial",
@@ -10,11 +10,15 @@
   "name_attempts": 16,
   "patterns": {
     "unsafe_characters": {
-      "source": "[/\\\\\\u0000-\\u001f\\u007f]",
+      "source": "[/\\\\:*?\"<>|\\u0000-\\u001f\\u007f]",
       "flags": "gu"
     },
     "leading_dots": {
       "source": "^[.\\s]+",
+      "flags": "u"
+    },
+    "trailing_dots": {
+      "source": "[.\\s]+$",
       "flags": "u"
     }
   }

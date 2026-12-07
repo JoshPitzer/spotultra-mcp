@@ -11,6 +11,10 @@ test("the REST API topic starts the search at the gateway, whose catalog_search 
   assert.match(text, /call `operation_search` yourself only to filter by `provider`, `effect`, `method` or `path`, or to follow a later page/u);
 });
 
+test("the REST API topic says a saved file's name is kept short and Windows-safe, with the service's name given when it changed", async () => {
+  assert.match(await topic("servers/rest-api"), /A file name the service gave is kept short and free of characters Windows cannot store; when it had to change, the `download` also gives the service's name as `original_filename`, so tell the user both\./u);
+});
+
 test("the discover topic says limit sets the size of the catalog_search page", async () => {
   assert.match(await topic("calling/discover"), /`catalog_search` also holds that search's first page, with `limit` setting its size/u);
 });

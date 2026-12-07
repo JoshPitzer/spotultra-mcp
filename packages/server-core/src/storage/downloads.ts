@@ -1,13 +1,13 @@
 import { constants, createReadStream } from "node:fs";
 import { mkdir, open, readFile, rename, unlink, type FileHandle } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import type { DownloadedFile, DownloadRequest, OperationDownloadWriter } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { randomHex, runningDigest } from "../shared/digest.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { pattern } from "../shared/pattern.js";
 import { storageConfig } from "./config.js";
-import { safeFilename } from "./filename.js";
+import { fittedName, safeFilename } from "./filename.js";
 import { exists, refuse } from "./files.js";
 
 const { downloads, errors } = storageConfig;
@@ -54,9 +54,7 @@ async function stream(path: string, request: DownloadRequest, signal?: AbortSign
 }
 
 function candidate(name: string, attempt: number): string {
-  if (attempt === 0) return name;
-  const extension = extname(name);
-  return name.slice(0, name.length - extension.length) + downloads.collision_separator + randomHex(downloads.collision_suffix_bytes) + extension;
+  return attempt === 0 ? name : fittedName(name, downloads.collision_separator + randomHex(downloads.collision_suffix_bytes));
 }
 
 async function publish(directory: string, temporary: string, name: string): Promise<string> {
@@ -83,8 +81,9 @@ export function createDownloadWriter(root: string): OperationDownloadWriter {
     try {
       for (const path of [root, plane, operation, directory]) await folder(path);
       const content = await stream(temporary, request, signal);
-      const filename = await publish(directory, temporary, safeFilename(request.filenames));
-      return Object.freeze({ path: join(directory, filename), filename, media_type: request.media_type, sha256: content.sha256, bytes: content.bytes });
+      const stored = safeFilename(request.filenames);
+      const filename = await publish(directory, temporary, stored.name);
+      return Object.freeze({ path: join(directory, filename), filename, ...(stored.source === undefined || stored.source === filename ? {} : { original_filename: stored.source }), media_type: request.media_type, sha256: content.sha256, bytes: content.bytes });
     } catch (error) {
       await unlink(temporary).catch(() => undefined);
       if (error instanceof ApiOperationsError) throw error;

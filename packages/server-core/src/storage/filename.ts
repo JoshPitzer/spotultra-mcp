@@ -5,24 +5,32 @@ import { storageConfig } from "./config.js";
 const { downloads } = storageConfig;
 const unsafeCharacters = pattern(downloads.patterns.unsafe_characters);
 const leadingDots = pattern(downloads.patterns.leading_dots);
+const trailingDots = pattern(downloads.patterns.trailing_dots);
 
-function cut(text: string, bytes: number): string {
+export interface StoredName {
+  readonly name: string;
+  readonly source?: string;
+}
+
+function cut(text: string, units: number): string {
   const characters = [...text];
-  while (Buffer.byteLength(characters.join("")) > bytes) characters.pop();
+  while (characters.join("").length > units) characters.pop();
   return characters.join("");
 }
 
-function shortened(name: string): string {
-  if (Buffer.byteLength(name) <= downloads.max_name_bytes) return name;
+export function fittedName(name: string, suffix: string): string {
   const extension = extname(name);
-  const stem = cut(name.slice(0, name.length - extension.length), downloads.max_name_bytes - Buffer.byteLength(extension));
-  return stem ? stem + extension : cut(name, downloads.max_name_bytes);
+  const stem = name.slice(0, name.length - extension.length);
+  if (stem.length + suffix.length + extension.length <= downloads.max_name_characters) return stem + suffix + extension;
+  const budget = downloads.max_name_characters - extension.length - suffix.length;
+  const shortened = budget > 0 ? cut(stem, budget).replace(trailingDots, "") : "";
+  return shortened ? shortened + suffix + extension : cut(name, downloads.max_name_characters - suffix.length).replace(trailingDots, "") + suffix;
 }
 
-export function safeFilename(candidates: readonly string[]): string {
+export function safeFilename(candidates: readonly string[]): StoredName {
   for (const candidate of candidates) {
-    const name = candidate.replace(unsafeCharacters, downloads.replacement).replace(leadingDots, "").trimEnd();
-    if (name) return shortened(name);
+    const name = fittedName(candidate.replace(unsafeCharacters, downloads.replacement).replace(leadingDots, "").replace(trailingDots, ""), "");
+    if (name) return { name, source: candidate };
   }
-  return downloads.default_filename;
+  return { name: downloads.default_filename };
 }

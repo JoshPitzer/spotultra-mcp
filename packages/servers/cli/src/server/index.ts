@@ -1,5 +1,6 @@
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { ApiOperationsError, interleave, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
+import { layoutConfig } from "../layout/config.js";
 import { operationsConfig } from "../operations/config.js";
 import { workConfig } from "../work/config.js";
 import type { Entry } from "../outcomes/store.js";
@@ -30,7 +31,9 @@ function argumentsOf(entry: Entry): JsonObject {
 }
 
 function guidance(text: string): string {
-  return text.replaceAll(serverConfig.workSchema.wait_marker, String(workConfig.wait_seconds));
+  const { query_folder_marker: folderMarker, query_file_marker: fileMarker, wait_marker: waitMarker } = serverConfig.workSchema;
+  const limits = layoutConfig.query_location_limits;
+  return text.replaceAll(waitMarker, String(workConfig.wait_seconds)).replaceAll(folderMarker, String(limits.folder_characters)).replaceAll(fileMarker, String(limits.file_characters));
 }
 
 function schemaOf(schema: JsonObject): JsonObject {
