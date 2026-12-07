@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -20,8 +20,7 @@ function lro(states) {
 
 async function payload(data, subject) {
   const work = projectWork(data, subject);
-  await writeJson(join(work, "payload", "model", "definition.pbism"), { version: "4.0" });
-  await writeJson(join(work, "payload", "model", "definition", "model.tmdl"), "model Model");
+  await writePayload(join(work, "payload", "model"), { "definition.pbism": { version: "4.0" }, "definition/model.tmdl": "model Model" });
 }
 
 test("deploy_item creates the item as a long-running operation, records the operation id before it waits, and deploy_status gives the new GUID", async (t) => {
@@ -41,6 +40,7 @@ test("deploy_item creates the item as a long-running operation, records the oper
   const sent = fake.of("fabric/581")[0].body;
   assert.equal(sent.displayName, "Sales model");
   assert.deepEqual(sent.definition.parts.map((part) => [part.path, part.payloadType]), [["definition.pbism", "InlineBase64"], ["definition/model.tmdl", "InlineBase64"]]);
+  assert.deepEqual(sent.definition.parts.map((part) => Buffer.from(part.payload, "base64").toString()), [JSON.stringify({ version: "4.0" }), JSON.stringify("model Model")]);
   const status = await readJson(join(projectAnswers(data, subject), model, "deploy", "status.json"));
   assert.deepEqual(status.answer, { item_id: model, type: "SemanticModel", created: true });
   assert.equal(status.run_id, first.run_id);
@@ -53,8 +53,7 @@ test("deploy_item streams a payload file larger than the executor's limit on a v
   const subject = project();
   const large = Buffer.alloc(3 * 1024 * 1024, "model Model\n");
   const work = projectWork(data, subject);
-  await mkdir(join(work, "payload", "large", "definition"), { recursive: true });
-  await writeFile(join(work, "payload", "large", "definition", "model.tmdl"), large);
+  await writePayload(join(work, "payload", "large"), { "definition/model.tmdl": large });
   const { call, settle } = await server(t, fake, data);
   const args = { subject, workspace, type: "SemanticModel", display_name: "Large model", payload: "large", step: 1 };
   const done = await settle(await call("deploy_item", args), args);
@@ -80,6 +79,44 @@ for (const [name, change, input] of [
     assert.ok(refused.error.message.includes(input), refused.error.message);
     assert.equal(fake.calls.length, 0);
     assert.deepEqual(await readJson(join(projectAnswers(data, subject), "outcome.json")), { run_id: "run-0", steps: {} });
+  });
+}
+
+const entry = (path, file) => ({ path, file });
+for (const [name, listed] of [
+  ["no parts.json", undefined],
+  ["a parts.json that is not an object", []],
+  ["parts that are not a list", { parts: {} }],
+  ["no parts", { parts: [] }],
+  ["a part that is not an object", { parts: ["0001.json"] }],
+  ["a part without a text path", { parts: [entry(1, "0001.json")] }],
+  ["a part without a text file", { parts: [entry("a.json", 1)] }],
+  ["a path listed twice", { parts: [entry("a.json", "0001.json"), entry("a.json", "0002.json")] }],
+  ["a file listed twice", { parts: [entry("a.json", "0001.json"), entry("b.json", "0001.json")] }],
+  ["a part stored as parts.json", { parts: [entry("a.json", "parts.json")] }],
+  ["an empty path", { parts: [entry("", "0001.json")] }],
+  ["an absolute path", { parts: [entry("/a.json", "0001.json")] }],
+  ["a path with a backslash", { parts: [entry("definition\\a.json", "0001.json")] }],
+  ["a path with an empty segment", { parts: [entry("definition//a.json", "0001.json")] }],
+  ["a path with a current-folder segment", { parts: [entry("./a.json", "0001.json")] }],
+  ["a path with a parent segment", { parts: [entry("../a.json", "0001.json")] }],
+  ["a path with a null character", { parts: [entry("a\u0000.json", "0001.json")] }],
+  ["a file outside the folder", { parts: [entry("a.json", "../0001.json")] }],
+  ["a file in a subfolder", { parts: [entry("a.json", "sub/0001.json")] }],
+  ["a file with a backslash", { parts: [entry("a.json", "sub\\0001.json")] }],
+]) {
+  test(`deploy_item refuses a payload with ${name} as payload_invalid and sends nothing`, async (t) => {
+    const fake = tenant({ "fabric/581": accepted });
+    const data = await dataFolder(t);
+    const subject = project();
+    const folder = join(projectWork(data, subject), "payload", "model");
+    await writePayload(folder, { "a.json": {} }, listed);
+    if (listed === undefined) await rm(join(folder, "parts.json"));
+    const { call, settle } = await server(t, fake, data);
+    const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", payload: "model", step: 1 };
+    const done = await settle(await call("deploy_item", args), args);
+    assert.equal(done.error?.code, errors.payload_invalid.code, JSON.stringify(done));
+    assert.equal(fake.calls.length, 0);
   });
 }
 

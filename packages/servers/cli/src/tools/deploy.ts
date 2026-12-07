@@ -91,7 +91,7 @@ export async function deployItem(step: StepContext): Promise<Final> {
   if (folder !== undefined && !files.length) return failed(stepError(errors.payload_invalid, folder));
   const displayName = deploy.item === undefined ? textOf(step.args[names.display_name], names.display_name) : undefined;
   return withCall(step.environment, folder, async (call) => {
-    const parts = files.map((file) => ({ [part.path]: file, [part.payload]: { [part.file]: file }, [part.payload_type]: part.inline }));
+    const parts = files.map((stored) => ({ [part.path]: stored.path, [part.payload]: { [part.file]: stored.file }, [part.payload_type]: part.inline }));
     const values = slotValues(deploy.operation, { workspace: deploy.workspace, item: deploy.item, display_name: displayName, format: deploy.format });
     const answer = await write(call, deploy.operation, values, defined ? { [deploy.operation.slots.parts!]: parts } : undefined, true);
     if (!answer.in_progress) return settled(step, call, deploy, answer);

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createCliRuntime, createCliServer } from "../../dist/src/index.js";
@@ -135,6 +135,17 @@ export async function readJson(path) {
 export async function writeJson(path, value) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, JSON.stringify(value));
+}
+
+export async function writePayload(folder, files, listed) {
+  await mkdir(folder, { recursive: true });
+  const parts = [];
+  for (const [index, [path, content]] of Object.entries(files).entries()) {
+    const file = String(index + 1).padStart(4, "0") + extname(path);
+    await writeFile(join(folder, file), Buffer.isBuffer(content) ? content : JSON.stringify(content));
+    parts.push({ path, file });
+  }
+  await writeFile(join(folder, "parts.json"), JSON.stringify(listed ?? { parts }));
 }
 
 export function project(kind = "semantic-models", number = 1) {

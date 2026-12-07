@@ -47,6 +47,16 @@
   "kind_field": "project_kind",
   "work_folder": ".spotultra",
   "payload_folder": "payload",
+  "payload_parts": {
+    "manifest": "parts.json",
+    "parts": "parts",
+    "path": "path",
+    "file": "file",
+    "forbidden_characters": [
+      "\\",
+      "\u0000"
+    ]
+  },
   "json_extension": ".json",
   "outcome_file": "outcome.json",
   "run_folder": "run",
