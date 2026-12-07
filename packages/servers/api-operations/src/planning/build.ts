@@ -154,6 +154,7 @@ class Planner {
   private readonly credentials: CredentialInputs;
   private readonly given: Record<string, Answer>;
   private readonly writtenLists: WrittenList[] = [];
+  private readonly writtenListOf = new Map<string, string>();
   private readonly goalContexts: StepContext[] = [];
   private plannedContexts: readonly StepContext[] = [];
 
@@ -409,6 +410,7 @@ class Planner {
       const answer = Object.hasOwn(this.request.answers, key) ? this.request.answers[key] : undefined;
       if (answer === undefined) {
         this.writtenLists.push({ ref: key, members: members.map((member) => short(list, member)), ...(files.length ? { files: files.map((member) => short(list, member)) } : {}) });
+        this.oneElement(context, key, members);
         continue;
       }
       this.used.add(key);
@@ -433,6 +435,22 @@ class Planner {
     const identities = new Set(context.loaded.document[KEYS.members].filter((member) => member[KEYS.kind] === valueKinds.identity).map((member) => ref(context.key, member[KEYS.member])));
     const unknown = Object.entries(this.request.answers).find(([key, answer]) => answer.elements !== undefined && !identities.has(key) && key.startsWith(context.key + refs.separator) && !this.used.has(key) && !key.slice(context.key.length + refs.separator.length).includes(refs.separator));
     if (unknown !== undefined) formInvalid(unknown[0], reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
+  }
+
+  // Members of a list the person writes, answered one by one: when none of them is given as a list, each single value (not an object) is
+  // the only element of the list, as if the list were answered with one element. A list given for any of them keeps its
+  // element count, and a single value beside it still applies to every element.
+  private oneElement(context: StepContext, listRef: string, members: readonly ValueMember[]): void {
+    const leaves = members.map((member) => ref(context.key, member[KEYS.member]));
+    for (const leaf of leaves) this.writtenListOf.set(leaf, listRef);
+    const answered = leaves.filter((leaf) => Object.hasOwn(this.given, leaf) && this.given[leaf]!.value !== undefined);
+    if (answered.some((leaf) => Array.isArray(this.given[leaf]!.value))) return;
+    for (const leaf of answered) if (!isObject(this.given[leaf]!.value)) this.given[leaf] = { ...this.given[leaf]!, value: [this.given[leaf]!.value!], per_element: true };
+  }
+
+  private writtenListQuestion(question: Question): Question {
+    const list = this.writtenListOf.get(question.ref);
+    return list === undefined ? question : { ...question, answer_forms: { ...question.answer_forms, written_list: list } };
   }
 
   private requiredGroups(context: StepContext): void {
@@ -1749,7 +1767,7 @@ class Planner {
     return Object.freeze({
       proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(lists),
       ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.childRows, expand)) }), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze(this.writtenLists.map((entry) => this.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.withoutContent()),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.blocked.map((entry) => this.credentials.withSecretNotice(entry))),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.credentials.questionWithSecretNotice(this.writtenListQuestion(question)))), blocked: Object.freeze(this.blocked.map((entry) => this.credentials.withSecretNotice(entry))),
       secret_inputs: Object.freeze(this.credentials.secretInputsForPlan()),
       ...(sets.length ? { set: { ...sets[0]!, ...(this.once.length ? { once: this.once } : {}) } } : {}),
       ...(sets.length > 1 ? { sets } : {}),
