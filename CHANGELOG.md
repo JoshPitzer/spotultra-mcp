@@ -31,6 +31,8 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## 0.1.8 — 2026-12-06
 
+Deprecated on npm on 2026-12-07: superseded; install 0.2.0 or later.
+
 ### Added
 
 - `operation_run` takes `wait: true` with a `run_id`. It holds the call until the run's work ends, that is it finishes or stops for a question, a confirmation or an error, or until a time limit passes, and replies with the run's view without `wait_seconds`. Cancelling the call ends the wait, not the run.
