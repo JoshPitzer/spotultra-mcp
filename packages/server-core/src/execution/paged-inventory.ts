@@ -33,7 +33,7 @@ export function pagedInventory(operation: ResolvedOperation, status: number, pol
         if (variant.root && variant.discriminators?.length) {
           try {
             for (let start = 0; start < records.length; start += limits.workUnits) {
-              const chunk = withItems(metadata, collection.members, records.slice(start, start + limits.workUnits));
+              const chunk = withItems(metadata, collection, records.slice(start, start + limits.workUnits));
               validateResponseDiscriminators(chunk, variant.root, variant.discriminators, operation.enums, nullable, limits);
             }
           } catch (error) {
@@ -46,7 +46,7 @@ export function pagedInventory(operation: ResolvedOperation, status: number, pol
       });
       if (!itemsOf(body, collection)) return body;
       received += count;
-      return withItems(body, collection.members, preview);
+      return withItems(body, collection, preview);
     },
   };
 }
