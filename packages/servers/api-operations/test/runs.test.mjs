@@ -1512,7 +1512,7 @@ test("contains reads the list once, confirms every matching workspace by name in
   assert.deepEqual(ids, ["w-1", "w-2", "w-3", "w-7"]);
   assert.deepEqual(view.confirmation.set.targets.map((target) => target.name), ["Test alpha", "beta TEST", " Contest entries ", "Café test"]);
   assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [4, named.length]);
-  assert.deepEqual(view.confirmation.set.conditions_read_as, ["displayName contains \"Test\", ignoring case and outer spaces. A record without it is not selected."]);
+  assert.deepEqual(view.confirmation.set.conditions_read_as, ["displayName contains \"Test\", ignoring case and outer spaces; longer texts that hold it are selected too. A record without it is not selected."]);
   assert.ok(view.stated.some((entry) => entry.ref === "g1/path_parameters:workspaceId" && JSON.stringify(entry.binding.where[0].tests) === JSON.stringify([{ operator: "contains", operand: "Test" }])));
   assert.deepEqual(invoker.sent.map((entry) => entry.id), ["fabric/1"]);
   const done = await call({ run_id: view.run_id, confirm: view.confirmation.digest });
@@ -1573,7 +1573,7 @@ test("an excluded fragment that no record has stops the run, and an included one
 test("a fragment inside a list of the record is met by any element, and inside a child-list condition by any record of that list", async () => {
   const tags = await itemsBy({ "tags[].displayName": { starts_with: "fin" } }, tagged);
   assert.deepEqual(tags.names, ["Budget", "Upper", "Partial"]);
-  assert.deepEqual(tags.view.confirmation.set.conditions_read_as, ["at least one element of tags[].displayName starts with \"fin\", ignoring case and outer spaces. A record with no element is not selected."]);
+  assert.deepEqual(tags.view.confirmation.set.conditions_read_as, ["at least one element of tags[].displayName starts with \"fin\", ignoring case and outer spaces; longer texts that begin with it are selected too. A record with no element is not selected."]);
   const without = await itemsBy({ "tags[].displayName": { none_of: [{ ends_with: "team" }] } }, tagged);
   assert.deepEqual(without.names, ["Budget", "Roster", "Empty", "Absent", "Upper", "Nulls", "NotArray"]);
   const { start } = setup(refreshHandlers());

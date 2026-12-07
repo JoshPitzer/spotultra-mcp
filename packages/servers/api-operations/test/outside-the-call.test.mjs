@@ -539,6 +539,6 @@ test("a read repeated over a set reads back the conditions on its own list in it
   const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
   const first = await runner.handle({ plan_sha256: plan.plan_sha256, goal, answers }, context, signal);
   assert.equal(first.status, "running");
-  assert.deepEqual(first.conditions_read_as, ["displayName contains \"Sales\", ignoring case and outer spaces. A record without it is not selected."]);
+  assert.deepEqual(first.conditions_read_as, ["displayName contains \"Sales\", ignoring case and outer spaces; longer texts that hold it are selected too. A record without it is not selected."]);
   await runner.close();
 });

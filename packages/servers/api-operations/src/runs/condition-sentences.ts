@@ -1,5 +1,5 @@
 import { KEYS, compareModes, interleave, isArrayMember, shortMember, type JsonObject } from "@spotultra/server-core";
-import { bindings, excludesValues, fragmentSays, ownListRef, testReadings, type Plan, type PlanStep, type SetCondition, type TestReading } from "../planning/index.js";
+import { bindings, excludesValues, fragmentAlso, fragmentSays, ownListRef, testReadings, type Plan, type PlanStep, type SetCondition, type TestReading } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Selection } from "./types.js";
 
@@ -72,7 +72,8 @@ export function conditionSays(context: SentenceContext, records: string, conditi
     return interleave(says.child_list, [named, inner]);
   }
   const fragment = fragmentSays(condition);
-  if (fragment !== undefined) return interleave(array ? texts.condition_fragment_array : texts.condition_fragment, [member, fragment]);
+  const also = fragmentAlso(condition);
+  if (fragment !== undefined && also !== undefined) return interleave(array ? texts.condition_fragment_array : texts.condition_fragment, [member, fragment, also]);
   if (alternatives !== undefined) {
     const parts = excludesValues(alternatives.operator) ? array ? texts.condition_none_of_array : texts.condition_none_of : array ? texts.condition_any_of_array : texts.condition_any_of;
     const values = alternatives.of.map((alternative) => alternative.resource_step === undefined ? fragmentSays(alternative) ?? JSON.stringify(alternative.value ?? null) : conditionRecord(context, alternative));

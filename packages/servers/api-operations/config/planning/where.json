@@ -71,21 +71,24 @@
         "value"
       ],
       "primitive": "starts",
-      "says": "starts with"
+      "says": "starts with",
+      "also": "longer texts that begin with it are selected too"
     },
     "ends_with": {
       "compare": [
         "value"
       ],
       "primitive": "ends",
-      "says": "ends with"
+      "says": "ends with",
+      "also": "longer texts that end with it are selected too"
     },
     "contains": {
       "compare": [
         "value"
       ],
       "primitive": "contains",
-      "says": "contains"
+      "says": "contains",
+      "also": "longer texts that hold it are selected too"
     },
     "present": {
       "compare": [

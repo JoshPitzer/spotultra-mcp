@@ -207,12 +207,14 @@
   "condition_fragment": [
     "",
     " ",
-    ", ignoring case and outer spaces. A record without it is not selected."
+    ", ignoring case and outer spaces; ",
+    ". A record without it is not selected."
   ],
   "condition_fragment_array": [
     "at least one element of ",
     " ",
-    ", ignoring case and outer spaces. A record with no element is not selected."
+    ", ignoring case and outer spaces; ",
+    ". A record with no element is not selected."
   ],
   "condition_any_of": [
     "",

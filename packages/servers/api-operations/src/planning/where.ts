@@ -19,6 +19,7 @@ interface Operator {
   readonly primitive: string;
   readonly bound?: string;
   readonly says?: string;
+  readonly also?: string;
 }
 
 interface Bound {
@@ -88,6 +89,11 @@ export function fragmentSays(condition: Pick<SetCondition, "tests">): string | u
   const test = condition.tests?.[0];
   const says = test === undefined ? undefined : operators[test.operator]?.says;
   return test === undefined || says === undefined || fragmentCheck(test.operator) === undefined ? undefined : interleave(where.fragment.reads, [says, JSON.stringify(test.operand)]);
+}
+
+export function fragmentAlso(condition: Pick<SetCondition, "tests">): string | undefined {
+  const test = condition.tests?.[0];
+  return test === undefined || fragmentCheck(test.operator) === undefined ? undefined : operators[test.operator]?.also;
 }
 
 export interface TestReading {
