@@ -3,6 +3,7 @@
     "string:type": "The value's JSON type, the same for a spooled value, which is a string, as for its text.",
     "string:name": "The member's address, not a check of the value.",
     "string:required": "Presence, not content.",
+    "string:deprecated": "A notice to the agent that the field is deprecated, shown in the form and listed when sent, not a check of the value.",
     "string:enum_ref": "Content: permitted_values, compared by SHA-256 for a spooled value.",
     "string:format": "Content: read back within the ceiling and checked by the same function, unavailable past it.",
     "string:pattern": "Content: read back within the ceiling and matched by the same expression, unavailable past it.",
@@ -19,5 +20,11 @@
     "dynamic_scalar:name": "The member's address, not a check of the value.",
     "dynamic_scalar:required": "Presence, not content."
   },
-  "formats": ["binary", "byte", "date-time", "uri", "uuid"]
+  "formats": [
+    "binary",
+    "byte",
+    "date-time",
+    "uri",
+    "uuid"
+  ]
 }

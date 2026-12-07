@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
+import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { sourcesConfig } from "@spotultra/server-core";
 
@@ -29,18 +30,18 @@ async function write(root, path, content) {
   await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
 }
 
-async function corpus(t, { deprecated = notices, retired = {} } = {}) {
+async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/v1/things/${id}` } = {}) {
   const root = await mkdtemp(join(tmpdir(), "deprecated-corpus-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const marked = (id) => ({ ...(deprecated[id] === undefined ? {} : { deprecated: deprecated[id] }), ...(retired[id] === undefined ? {} : { retired: retired[id] }) });
   await write(root, "index.json", { ids: { fabric: Object.fromEntries(Object.keys(names).map((id) => [id, { path: "spec.json", last_updated: "2026-01-01T00:00:00Z", ...marked(id) }])) } });
   for (const [id, name] of Object.entries(names)) {
     await write(root, `fabric/${id}/operation-contract/operation-contract.json`, {
-      document: "operation-contract", plane: "Fabric", spotultra_id: id, operation: name, method: "GET", path: `/v1/things/${id}`, host: "api.fabric.microsoft.com", execution_identity: "either",
+      document: "operation-contract", plane: "Fabric", spotultra_id: id, operation: name, method: "GET", path: path(id), host: "api.fabric.microsoft.com", execution_identity: "either",
       response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
     });
     await write(root, `fabric/${id}/operation-contract/operation-contract-value-directory.json`, { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: id, members: [] });
-    await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: things/thing/list\npath: /v1/things/${id}\n---\n\n## What it does\n\nLists things (${name}).${id === "71" ? " Uses the legacy archive vault." : ""}\n`);
+    await write(root, `fabric/${id}/what-it-does.md`, `---\ncapability: things/thing/list\npath: ${path(id)}\n---\n\n## What it does\n\nLists things (${name}).${id === "71" ? " Uses the legacy archive vault." : ""}\n`);
     await write(root, `fabric/${id}/search-terms.md`, `## Search terms\n\n1. list things\n2. ${name}\n`);
   }
   await write(root, "routing-index.json", { entries: [] });
@@ -110,6 +111,14 @@ test("a deprecated operation named explicitly is described, composed and called,
   assert.equal(Object.hasOwn(live, "deprecated"), false);
   const liveCall = await operationHandlers.operation_call(runtime, { id: "fabric/70", operation_sha256: live.operation_sha256, input: {} }, signal);
   assert.equal(Object.hasOwn(liveCall, "deprecated"), false);
+});
+
+test("a location is followed with a live read when one has its path, and with a deprecated read only when none does", async (t) => {
+  const shared = await runtimeFor(t, await corpus(t, { path: () => "/v1/things" }));
+  const reads = createAcceptedReads(shared.catalog, shared.planning.operation);
+  assert.equal(reads.readAt("https://api.fabric.microsoft.com/v1/things").operation.id, "fabric/70");
+  const own = await runtimeFor(t, await corpus(t));
+  assert.equal(createAcceptedReads(own.catalog, own.planning.operation).readAt("https://api.fabric.microsoft.com/v1/things/71").operation.id, "fabric/71");
 });
 
 test("a deprecation record that is malformed, points at an unusable replacement, or sits beside a retirement refuses the corpus", async (t) => {

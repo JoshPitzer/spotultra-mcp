@@ -11,7 +11,8 @@ export function createAcceptedReads(catalog: OperationCatalog, describe: (id: st
   return {
     readOnPath(id: string) {
       const written = catalog.list().find((candidate) => candidate.id === id);
-      const read = written === undefined ? undefined : catalog.list().find((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.deprecated === undefined && candidate.effect === catalogConfig.effects.read && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
+      const reads = written === undefined ? [] : catalog.list().filter((candidate) => candidate.id !== id && candidate.retired === undefined && candidate.effect === catalogConfig.effects.read && candidate.method === shared.http.methods.get && candidate.host === written.host && candidate.path === written.path);
+      const read = reads.find((candidate) => candidate.deprecated === undefined) ?? reads[0];
       return read === undefined ? undefined : describe(read.id);
     },
     readAt(location: string) {
@@ -20,7 +21,7 @@ export function createAcceptedReads(catalog: OperationCatalog, describe: (id: st
       const actual = target.pathname.split(shared.paths.separator).filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment));
       let best: { entry: ReturnType<OperationCatalog["list"]>[number]; values: Record<string, string>; literals: number } | undefined;
       for (const entry of catalog.list()) {
-        if (entry.retired !== undefined || entry.deprecated !== undefined || entry.effect !== catalogConfig.effects.read || entry.method !== shared.http.methods.get || entry.host.toLowerCase() !== target.host.toLowerCase()) continue;
+        if (entry.retired !== undefined || entry.effect !== catalogConfig.effects.read || entry.method !== shared.http.methods.get || entry.host.toLowerCase() !== target.host.toLowerCase()) continue;
         const template = entry.path.split(shared.paths.separator).filter((segment) => segment.length > 0);
         if (template.length !== actual.length) continue;
         const values: Record<string, string> = {};
@@ -34,7 +35,8 @@ export function createAcceptedReads(catalog: OperationCatalog, describe: (id: st
           names.forEach((name, at) => { values[name] = found[at + 1]!; });
           return true;
         });
-        if (fits && (best === undefined || literals > best.literals)) best = { entry, values, literals };
+        const preferred = best === undefined || literals > best.literals || literals === best.literals && best.entry.deprecated !== undefined && entry.deprecated === undefined;
+        if (fits && preferred) best = { entry, values, literals };
       }
       const operation = best === undefined ? undefined : describe(best.entry.id);
       return best === undefined || operation === undefined ? undefined : { operation, values: best.values };
