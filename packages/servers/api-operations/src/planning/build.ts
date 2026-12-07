@@ -1,7 +1,7 @@
 import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, listLabel, lookupQuestion, matchNames, ownSource, selectSpec } from "./identity-inputs.js";
 import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
 import { ownListRef, ref, type StepContext } from "./step-context.js";
-import { KEYS, canonicalJson, catalogConfig, compareModes, digestHex, interleave, isArrayMember, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, canonicalJson, catalogConfig, compareModes, digestHex, enumChoicesView, interleave, isArrayMember, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { absenceRules, answerableStates, appliedModes, bindings, choiceApplies, choiceRules, effects, ownerships, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
@@ -74,6 +74,15 @@ export function enclosingAddress(address: string, separator: string): string {
   return end < 0 ? "" : address.slice(0, end + separator.length);
 }
 
+interface OfferedValues {
+  readonly current: readonly JsonValue[];
+  readonly view: JsonObject;
+}
+
+function listedValues(values: readonly JsonValue[]): OfferedValues {
+  return { current: values, view: { values: [...values] } };
+}
+
 function conditionKey(list: ListEntry, condition: ListCondition): string {
   return condition[KEYS.child]?.[KEYS.operation] ?? shortMember(list[KEYS.records], condition[KEYS.member]);
 }
@@ -140,7 +149,7 @@ class Planner {
   private kinUsed = false;
   private readonly lists = new Map<string, JsonObject>();
   private readonly childRows = new Map<string, ReadonlyMap<string, JsonObject>>();
-  private readonly fixedOptions = new Map<string, { readonly values: readonly JsonValue[]; readonly meanings?: ValueNames; readonly instruction?: string }>();
+  private readonly fixedOptions = new Map<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }>();
 
   private readonly credentials: CredentialInputs;
   private readonly given: Record<string, Answer>;
@@ -561,10 +570,10 @@ class Planner {
       if (!required) { this.record(this.base(context, member, required, states.left_out)); return; }
       this.record(this.base(context, member, required, states.unresolved));
       const list = this.listOf(source);
-      const enumValues = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.corpus.enumValues(entry[KEYS.enum_ref])));
+      const enumChoices = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.corpus.enumChoices(entry[KEYS.enum_ref])));
       const listed = list !== undefined ? await this.listConditions(source, list) : undefined;
       const candidates = this.sameAsCandidates(key, source);
-      this.questions.push(identityQuestion(context, member, source, { list, enumValues, listed, candidates }));
+      this.questions.push(identityQuestion(context, member, source, { list, enumChoices, listed, candidates }));
       return;
     }
     const binding = identityAnswer(context, member, source, answer, (source) => this.listOf(source));
@@ -599,15 +608,16 @@ class Planner {
     this.steps.get(context.key)!.own = { source, list, where };
   }
 
-  private clarify(label: string, given: readonly JsonValue[], allowed: readonly JsonValue[], meanings: ValueNames | undefined, reason: "fits_several" | "fits_none"): JsonObject {
-    const likely = likelyValues(given, allowed, meanings);
-    const values = [...likely, ...allowed.filter((value) => !likely.includes(value))];
+  private clarify(label: string, given: readonly JsonValue[], allowed: readonly JsonValue[], meanings: ValueNames | undefined, reason: "fits_several" | "fits_none", shown: OfferedValues = listedValues(allowed)): JsonObject {
+    const likely = likelyValues(given, shown.current, meanings);
+    const values = [...likely, ...shown.current.filter((value) => !likely.includes(value))];
     const named = (value: JsonValue): string => { const names = meanings !== undefined && Object.hasOwn(meanings, String(value)) ? meanings[String(value)]! : []; return names.length ? interleave(texts.allowed_named, [String(value), names.join(texts.name_separator)]) : String(value); };
     const offered = (likely.length ? likely : values).slice(0, limits.clarify.max_asked);
     const choices = offered.length > 1 ? offered.slice(0, -1).map(named).join(texts.clarify_choice_joiner) + texts.clarify_last_joiner + named(offered.at(-1)!) : offered.map(named).join("");
     const other = values.length > offered.length ? interleave(texts.clarify_other, [String(values.length)]) : "";
     const kept = meanings === undefined ? [] : Object.entries(meanings).filter(([value]) => allowed.some((candidate) => String(candidate) === value));
     return {
+      ...shown.view,
       values,
       ...(kept.length ? { meanings: namesOf(Object.fromEntries(kept)) } : {}),
       clarify: {
@@ -623,6 +633,13 @@ class Planner {
     const entry = this.corpus.valueSource(source[KEYS.operation]);
     const list = isLoaded(entry) ? entry.document[KEYS.lists]?.find((list) => list[KEYS.records] === source[KEYS.records]) : undefined;
     return list === undefined ? undefined : list;
+  }
+
+  private async offeredValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }): Promise<OfferedValues> {
+    const enumRef = source[KEYS.enum_ref];
+    if (source[KEYS.values] !== undefined || enumRef === undefined) return listedValues(await this.allowedValues(source));
+    const choices = await this.corpus.enumChoices(enumRef);
+    return { current: choices.values, view: enumChoicesView(choices) };
   }
 
   private async allowedValues(source: { readonly enum_ref?: number; readonly values?: readonly JsonValue[] }): Promise<readonly JsonValue[]> {
@@ -733,10 +750,11 @@ class Planner {
     if (isObject(given) && condition[KEYS.compare] !== compareModes.identity) formInvalid(conditionRef, reasons.where_value + formsFor(condition[KEYS.compare]).join(texts.list_separator));
     if (condition[KEYS.compare] === compareModes.fixed_values) {
       const allowed = await this.allowedValues(condition);
+      const shown = await this.offeredValues(condition);
       const mapped = mapAllowedValue(given, allowed, condition[KEYS.meanings]);
       if (mapped === undefined) {
         const reason = fittingValues(given, allowed, condition[KEYS.meanings]).length > 1 ? "fits_several" : "fits_none";
-        this.questions.push({ ref: conditionRef, kind: questionKinds.condition, ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: this.clarify(name(condition), [given], allowed, condition[KEYS.meanings], reason) });
+        this.questions.push({ ref: conditionRef, kind: questionKinds.condition, ask: interleave(texts.condition_ask, [name(condition)]), why: interleave(texts.clarify_reasons[reason], [JSON.stringify(given)]), answer_forms: this.clarify(name(condition), [given], allowed, condition[KEYS.meanings], reason, shown) });
         return base;
       }
       return { ...base, value: mapped, ...(sameWritten(mapped, given) ? {} : { mapped_from: given }) };
@@ -1007,7 +1025,7 @@ class Planner {
       groups: [...(condition[KEYS.compare] === compareModes.value ? ["all_of"] : []), "$or"],
       ...(condition.comparison === undefined ? {} : { comparison: condition.comparison as unknown as JsonValue }),
       ...(list[KEYS.conditions].some((other) => other !== condition && !isArrayMember(other[KEYS.member].slice(list[KEYS.records].length)) && this.compatibleComparison(condition, other)) ? { field_operand: { field: planningConfig.where.field_path } } : {}),
-      ...(condition[KEYS.compare] === compareModes.fixed_values ? { values: [...await this.allowedValues(condition)], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) } : {}),
+      ...(condition[KEYS.compare] === compareModes.fixed_values ? { ...(await this.offeredValues(condition)).view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) } : {}),
       ...(condition[KEYS.compare] === compareModes.identity && resource !== undefined && isGapResource(resource) ? { gap: resource[KEYS.gap], ...await this.offeredLookup(list, resource[KEYS.lookup]) } : {}),
     };
   }
@@ -1049,11 +1067,12 @@ class Planner {
       return;
     }
     const allowed = await this.allowedValues(source);
+    const shown = await this.offeredValues(source);
     const instruction = context.form.instruction?.(member[KEYS.member]);
     const question = (): Question => ({
       ref: key, kind: valueKinds.fixed_values, ask: interleave(texts.fixed_ask, [inputLabel(context, member[KEYS.member])]),
       why: inputReason(context),
-      answer_forms: { values: [...allowed], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) },
+      answer_forms: { ...shown.view, ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) },
     });
     if (answer !== undefined) {
       if (answer.value === undefined) formInvalid(key, reasons.value_required);
@@ -1066,7 +1085,7 @@ class Planner {
       if (open.length > 0) {
         const reason = open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
         this.record(this.base(context, member, required, states.unresolved));
-        this.questions.push({ ...question(), why: inputReason(context), answer_forms: { ...this.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
+        this.questions.push({ ...question(), why: inputReason(context), answer_forms: { ...this.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
       const value = listed ? mapped as JsonValue[] : mapped[0]!;
@@ -1074,12 +1093,12 @@ class Planner {
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value }, ...answered, ...(changed ? { mapped_from: given } : {}) }));
       return;
     }
-    if (required && allowed.length === 1 && source[KEYS.applies_to] === undefined) {
-      this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: allowed[0]! } }));
+    if (required && shown.current.length === 1 && source[KEYS.applies_to] === undefined) {
+      this.record(this.base(context, member, required, states.fixed, { binding: { kind: bindings.value, value: shown.current[0]! } }));
       return;
     }
     if (!required) {
-      this.fixedOptions.set(key, { values: allowed, ...(meanings === undefined ? {} : { meanings }), ...(instruction === undefined ? {} : { instruction }) });
+      this.fixedOptions.set(key, { view: shown.view, ...(meanings === undefined ? {} : { meanings }), ...(instruction === undefined ? {} : { instruction }) });
       this.record(this.base(context, member, required, states.left_out));
       return;
     }
@@ -1719,7 +1738,7 @@ class Planner {
     const optional = this.inputs.filter((input) => input.state === states.left_out && goals.has(input.step) && !this.unanswerable.has(input.ref)).map((input) => {
       const source = this.identitySources.get(input.ref);
       const fixed = this.fixedOptions.get(input.ref);
-      return this.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: matchNames(source) }), ...(fixed === undefined ? {} : { values: [...fixed.values], ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+      return this.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(source === undefined ? {} : { match: matchNames(source) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
     const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === bindings.hand_over);
     const lists = this.referencedLists();

@@ -11,6 +11,16 @@ test("the REST API topic starts the search at the gateway, whose catalog_search 
   assert.match(text, /call `operation_search` yourself only to filter by `provider`, `effect`, `method` or `path`, or to follow a later page/u);
 });
 
+test("the REST API topic says a deprecated response member is not relied on and how a replacement maps to a catalog id", async () => {
+  const text = await topic("servers/rest-api");
+  assert.match(text, /A response member in the described contract may carry `deprecated`, meaning Microsoft no longer fills it or will remove it; `reason` explains why\. Do not rely on a deprecated field's value\./u);
+  assert.match(text, /When `replacements` is present, each entry names an operation that returns that data by its contract `plane` and `spotultra_id`; its catalog `id` is the `provider` that `operation_search` shows beside that `plane`, then `\/` and the `spotultra_id` \(for example `power-bi\/52`\)\./u);
+});
+
+test("the REST API topic says a deprecated value is still accepted, explains its reason and points to its replacement", async () => {
+  assert.match(await topic("servers/rest-api"), /Values a field offers, in `operation_form` and in a plan, may come with `deprecated_values` beside the current ones, and `operation_describe` lists them under `deprecated_values` by the `enum_ref` the contract's fields use: each is a value Microsoft is retiring that is still accepted and may still appear in results, its `reason` explains why, and when it names a `replacement`, choose that value instead whenever you pick a value yourself\./u);
+});
+
 test("the discover topic says limit sets the size of the catalog_search page", async () => {
   assert.match(await topic("calling/discover"), /`catalog_search` also holds that search's first page, with `limit` setting its size/u);
 });

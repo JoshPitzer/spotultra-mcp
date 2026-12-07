@@ -1,15 +1,14 @@
-import { contractsConfig } from "../contracts/config.js";
-import { loadOperationContractJson, OperationContractError, SCALAR_TYPES, type LoadedOperationContract } from "../contracts/index.js";
+import { acceptedValues, enumChoices, enumRefs, readCorpusEnum } from "../requests/enums.js";
+import { loadOperationContractJson, OperationContractError, type LoadedOperationContract } from "../contracts/index.js";
 import type { OperationExecutorInput, OperationEntry, ProviderPolicy, RequestEnum } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { digestHex } from "../shared/digest.js";
-import { object, OperationExecutorError } from "./errors.js";
+import { OperationExecutorError } from "./errors.js";
 
 const codes = executionConfig.codes;
 const operationId = pattern(executionConfig.addresses.operation_id);
-const enumMembers = shared.corpus.enum_members;
 
 export interface ResolvedOperation {
   readonly entry: OperationEntry;
@@ -47,22 +46,12 @@ export function createOperationResolver(input: OperationExecutorInput): Operatio
     if (contract.plane !== entry.plane || contract.spotultraId !== id) throw new OperationExecutorError(codes.contract_invalid);
     const url = new URL(shared.http.origin_prefix + contract.host + contract.path);
     if (!policy.origins.includes(url.origin)) throw new OperationExecutorError(codes.endpoint_refused);
-    const enumIds = new Set<number>();
-    function collect(value: unknown): void {
-      if (Array.isArray(value)) { for (const item of value) collect(item); return; }
-      if (!object(value)) return;
-      const reference = value[contractsConfig.keys.enum_ref];
-      if (typeof reference === "number") enumIds.add(reference);
-      for (const item of Object.values(value)) collect(item);
-    }
-    collect(contract.sourceDocument);
     const enums = new Map<number, RequestEnum>();
-    await Promise.all([...enumIds].map(async (number) => {
+    await Promise.all(enumRefs(contract.sourceDocument).map(async (number) => {
       const document: unknown = JSON.parse(await input.catalog.readText([shared.corpus.enum_directory, String(number), shared.corpus.enum_document].join(shared.paths.separator), input.limits.enum_max_bytes));
-      const closed = object(document) ? document[enumMembers.closed] : undefined;
-      const values = object(document) ? document[enumMembers.values] : undefined;
-      if (!object(document) || document[enumMembers.id] !== number || !SCALAR_TYPES.has(String(document[enumMembers.type])) || typeof closed !== "boolean" || !Array.isArray(values) || values.some((value) => value !== null && !["string", "number", "boolean"].includes(typeof value))) throw new OperationExecutorError(codes.enum_invalid);
-      enums.set(number, { id: number, type: String(document[enumMembers.type]), values: values as RequestEnum["values"], closed });
+      const loaded = readCorpusEnum(document, number);
+      if (loaded === undefined) throw new OperationExecutorError(codes.enum_invalid);
+      enums.set(number, { id: number, type: loaded.type, values: acceptedValues(loaded), closed: loaded.closed, choices: enumChoices(loaded) });
     }));
     return Object.freeze({ entry, contract, enums, provider: policy });
   }

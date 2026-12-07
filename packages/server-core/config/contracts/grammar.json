@@ -155,7 +155,12 @@
       "name_semantics",
       "nullable",
       "members",
-      "additional_properties_type"
+      "additional_properties_type",
+      "deprecated"
+    ],
+    "deprecation": [
+      "reason",
+      "replacements"
     ],
     "discriminated_scalar_member": [
       "name",

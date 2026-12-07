@@ -1,4 +1,4 @@
-import { ApiOperationsError, type CompareMode, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, type CompareMode, type EnumChoices, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
 export type InputState = "stated" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
@@ -349,6 +349,7 @@ export interface PlanningCorpus {
   operation(id: string): PlanningOperation | undefined;
   valueSource(id: string): LoadedValueSource | ValueSourceFailure | undefined;
   enumValues(ref: number): Promise<readonly JsonValue[]>;
+  enumChoices(ref: number): Promise<EnumChoices>;
   form(id: string): Promise<PlanningForm>;
   results(producer: string): readonly Omit<FollowUp, "step" | "operation">[];
   readers(source: { readonly operation: string; readonly records: string }): readonly ParentReader[];

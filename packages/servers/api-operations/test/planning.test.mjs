@@ -181,6 +181,23 @@ test("a fixed value the person names maps to the allowed value, and an unmappabl
   assert.ok(ambiguous.questions[0].answer_forms.values.includes("SemanticModel"));
 });
 
+test("a plan offers a deprecated value apart from the current ones and still accepts it when the person names it", async () => {
+  const retired = { value: "Dataflow", reason: "Microsoft is retiring this item type.", replacement: "DataPipeline" };
+  const withRetired = planningCorpus({ deprecated: { 8: [retired] } });
+  const planned = (answers) => buildPlan(withRetired, parsePlanRequest({ goal: goal(["fabric/2"]), answers: { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, ...answers } }));
+  const optional = (await planned({})).optional.find((entry) => entry.ref === "g1/query_parameters:type");
+  assert.deepEqual(optional.values, ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"]);
+  assert.deepEqual(optional.deprecated_values, [retired]);
+  const asked = (await planned({ "g1/query_parameters:type": { value: "model" } })).questions.find((question) => question.ref === "g1/query_parameters:type");
+  assert.equal(asked.answer_forms.values.includes("Dataflow"), false);
+  assert.deepEqual(asked.answer_forms.deprecated_values, [retired]);
+  assert.deepEqual(input(await planned({ "g1/query_parameters:type": { value: "Dataflow" } }), "g1/query_parameters:type").binding, { kind: "value", value: "Dataflow" });
+  const listed = await buildPlan(withRetired, parsePlanRequest({ goal: goal(["fabric/3", "fabric/52"]) }));
+  const type = listed.lists["fabric/2"].conditions.find((condition) => condition.member === "type");
+  assert.deepEqual(type.values, ["DataPipeline", "Lakehouse", "Report", "SemanticModel", "GraphModel", "MLModel"]);
+  assert.deepEqual(type.deprecated_values, [retired]);
+});
+
 test("choices, single allowed values, external gaps and other gaps each get their own state", async () => {
   const open = await plan(goal(["fabric/40"]));
   assert.equal(input(open, "g1/body:role").state, "fixed");
