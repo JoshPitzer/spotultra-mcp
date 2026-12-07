@@ -600,8 +600,9 @@ export class Execution {
       case bindings.context: {
         if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
         const target = this.input(binding.ref);
-        if (target !== undefined) return this.resolveBinding(target, target.binding, item);
-        return this.selectedAt(binding.ref, item)?.identities[0];
+        if (target === undefined) return this.selectedAt(binding.ref, item)?.identities[0];
+        const value = this.resolveBinding(target, target.binding, item);
+        return Array.isArray(value) ? this.placed(input, value) : value;
       }
       case bindings.from_record: {
         const file = this.input(sourceRef(this.run, binding.set))?.binding;
@@ -619,10 +620,7 @@ export class Execution {
         const batch = item?.batches?.get(binding.set) ?? item?.batches?.get(sourceRef(this.run, binding.set));
         const records = batch?.records ?? (item?.batch_for !== undefined && sourceRef(this.run, item.batch_for) === sourceRef(this.run, binding.set) ? item.batch?.records : undefined);
         if (records !== undefined) {
-          const values = records.map((record) => this.bound(record, set.source![KEYS.records], binding.member, input.ref));
-          if (this.listInput(input)) return values;
-          if (values.some((value) => canonicalJson(value ?? null) !== canonicalJson(values[0] ?? null))) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [input.member, planStep(this.run, input.step)?.operation ?? ""]));
-          return values[0];
+          return this.placed(input, records.map((record) => this.bound(record, set.source![KEYS.records], binding.member, input.ref)));
         }
         return item?.record === undefined ? undefined : this.bound(item.record, set.source[KEYS.records], binding.member, input.ref);
       }
@@ -631,6 +629,12 @@ export class Execution {
       case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
       default: return undefined;
     }
+  }
+
+  private placed(input: PlanInput, values: readonly unknown[]): Resolved {
+    if (this.listInput(input)) return values;
+    if (values.some((value) => canonicalJson(value ?? null) !== canonicalJson(values[0] ?? null))) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [input.member, planStep(this.run, input.step)?.operation ?? ""]));
+    return values[0];
   }
 
   private ancestor(item: RunItem | undefined, ref: string): OuterRecord | undefined {

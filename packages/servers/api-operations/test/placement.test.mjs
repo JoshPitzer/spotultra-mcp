@@ -4,7 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { assemble } from "../dist/src/runs/values.js";
 import { scopeAdvice } from "@spotultra/server-core";
-import { completed, context, fakeInvoker, planningCorpus } from "./fixtures/chains.mjs";
+import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
@@ -57,6 +57,22 @@ test("a value for list elements with nothing to give the list its elements is re
   assert.equal(planned.blocked.length, 1);
   assert.equal(planned.blocked[0].ref, "g1/body:updateDetails[].newValue");
   assert.match(planned.blocked[0].detail, /^One value for every element of body:updateDetails\[\] was given, but no other input gives that list its elements/u);
+});
+
+test("a lookup that takes its context from the elements of a filled list is read with one element's value, not the whole list", async () => {
+  const { invoker, plan, start } = setup(listHandlers());
+  const answers = {
+    "g1/path_parameters:workspaceId": { id: "ws-abc" },
+    "g1/body:requests[].name": { value: "Shortcut" },
+    "g1/body:requests[].target.workspaceId": { set: { where: { displayName: "ABC" } } },
+    "g1/body:requests[].target.itemId": { match: { displayName: "Sales" } },
+  };
+  const planned = await plan(goal(["fabric/12"]), answers);
+  assert.equal(planned.runnable, true, JSON.stringify([planned.questions, planned.blocked]));
+  const result = await start(goal(["fabric/12"]), answers);
+  assert.equal(result.status, "needs_confirmation", JSON.stringify(result.stop));
+  assert.deepEqual(invoker.composed.filter((entry) => entry.id === "fabric/2").map((entry) => entry.values["path:workspaceId"]), ["ws-abc"]);
+  assert.deepEqual(result.confirmation.writes[0].shown[0].body["body:requests"], [{ name: "Shortcut", target: { itemId: "it-1", workspaceId: "ws-abc" } }]);
 });
 
 test("request values never drop a value they cannot place, and an array alone is built exactly as before", () => {

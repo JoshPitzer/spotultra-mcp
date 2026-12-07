@@ -413,6 +413,15 @@ Object.assign(operations, {
       member("body:workspaceId", true, "identity", { source: sources.workspaces }),
     ],
   },
+  "fabric/12": {
+    name: "Items_CreateShortcuts", effect: "write", path: "/v1/workspaces/{workspaceId}/shortcuts/bulkCreate",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("body:requests[].name", true, "person"),
+      member("body:requests[].target.itemId", false, "identity", { source: { ...sources.items, context: [{ input: "path_parameters:workspaceId", from: "body:requests[].target.workspaceId" }] }, many: { element: "each requests[] element's target.itemId", fill: "either" } }),
+      member("body:requests[].target.workspaceId", false, "identity", { source: sources.workspaces, many: { element: "each requests[] element's target.workspaceId", fill: "either" } }),
+    ],
+  },
   "fabric/11": { name: "Pipelines_List", effect: "read", path: "/v1/deploymentPipelines", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
 });
 
