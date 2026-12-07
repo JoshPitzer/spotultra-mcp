@@ -179,11 +179,12 @@ class Planner {
     return { ref: ref(context.key, member[KEYS.member]), step: context.key, member: member[KEYS.member], kind: member[KEYS.kind], required, state, ...extra };
   }
 
-  private async loaded(id: string): Promise<{ operation: PlanningOperation; loaded: LoadedValueSource; form: PlanningForm } | string> {
+  private async loaded(id: string, named = false): Promise<{ operation: PlanningOperation; loaded: LoadedValueSource; form: PlanningForm } | string> {
     const operation = this.corpus.operation(id);
     const entry = this.corpus.valueSource(id);
     if (operation === undefined) return id;
     if (operation.retired !== undefined) throw new PlanRefusal(catalogConfig.retired.code, operation.retired, { operation: id });
+    if (operation.deprecated !== undefined && !named) return operation.deprecated;
     if (!isLoaded(entry)) return entry?.problem ?? id;
     const form = await this.corpus.form(id);
     const disagreement = scopeDisagreement(entry.document[KEYS.choices] ?? [], form);
@@ -202,7 +203,7 @@ class Planner {
     for (const [index, id] of goal.operations.entries()) {
       const operation = this.corpus.operation(id);
       if (operation === undefined) refuse(errors.goal_operation_unknown, [id]);
-      const found = await this.loaded(id);
+      const found = await this.loaded(id, true);
       if (typeof found === "string") refuse(errors.goal_operation_unplannable, [id, found]);
       const key = refs.goal_prefix + String(index + 1);
       contexts.push({ key, operation: found.operation, loaded: found.loaded, form: found.form, goalIndex: index, bound: new Map(), depth: 0 });

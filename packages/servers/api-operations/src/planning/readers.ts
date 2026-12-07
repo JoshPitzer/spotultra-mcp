@@ -13,6 +13,7 @@ export interface ReaderOperation {
   readonly method: string;
   readonly effect: "read" | "write";
   readonly retired?: unknown;
+  readonly deprecated?: unknown;
 }
 
 export interface ParentReaders {
@@ -34,7 +35,7 @@ function rank(kind: ReaderKind): number {
 export function parentReaders(operations: readonly ReaderOperation[], valueSource: (id: string) => LoadedValueSource | ValueSourceFailure | undefined): ParentReaders {
   const index = new Map<string, ParentReader[]>();
   for (const operation of operations) {
-    if (operation.effect !== effects.read || operation.retired !== undefined && operation.retired !== false) continue;
+    if (operation.effect !== effects.read || operation.retired !== undefined && operation.retired !== false || operation.deprecated !== undefined) continue;
     const loaded = valueSource(operation.id);
     if (!isLoaded(loaded)) continue;
     const own = segments(operation.path);

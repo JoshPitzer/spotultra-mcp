@@ -3,6 +3,7 @@ import { shared } from "../shared/config.js";
 import { ApiOperationsError } from "../shared/errors.js";
 import { catalogConfig } from "./config.js";
 import { corpusFile, decodeText, readCorpusBytes } from "./reader.js";
+import { parseDeprecated, type DeprecatedRecord } from "./deprecated.js";
 import { parseRetired, type RetiredRecord } from "./retired.js";
 
 const { errors } = catalogConfig;
@@ -15,12 +16,14 @@ export interface OperationReference {
   readonly provider: string;
   readonly reference_id: string;
   readonly retired?: RetiredRecord;
+  readonly deprecated?: DeprecatedRecord;
 }
 
 export interface InventoryReference {
   readonly provider: string;
   readonly reference_id: string;
   readonly retired: unknown;
+  readonly deprecated: unknown;
 }
 
 export interface InventoryIndex {
@@ -56,15 +59,17 @@ async function readIndex<T>(root: string, file: string): Promise<T> {
 
 export function inventoryOf(index: InventoryIndex): InventoryReference[] {
   return Object.entries(index[inventory.ids]).flatMap(([provider, ids]) => Object.entries(ids).map(([reference_id, entry]) => ({
-    provider, reference_id, retired: (entry as Readonly<Record<string, unknown>> | null)?.[inventory.retired],
+    provider, reference_id, retired: (entry as Readonly<Record<string, unknown>> | null)?.[inventory.retired], deprecated: (entry as Readonly<Record<string, unknown>> | null)?.[inventory.deprecated],
   })));
 }
 
 export async function readInventory(root: string): Promise<OperationReference[]> {
   const index = await readIndex<InventoryIndex>(root, layout.inventory_index);
-  return inventoryOf(index).map(({ provider, reference_id, retired }) => {
-    const record = parseRetired(corpusFile(provider, reference_id), retired);
-    return record === undefined ? { provider, reference_id } : { provider, reference_id, retired: record };
+  return inventoryOf(index).map(({ provider, reference_id, retired, deprecated }) => {
+    const file = corpusFile(provider, reference_id);
+    const marked = parseDeprecated(file, deprecated, retired);
+    const record = parseRetired(file, retired);
+    return { provider, reference_id, ...(record === undefined ? {} : { retired: record }), ...(marked === undefined ? {} : { deprecated: marked }) };
   });
 }
 

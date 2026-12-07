@@ -11,6 +11,10 @@ test("the REST API topic starts the search at the gateway, whose catalog_search 
   assert.match(text, /call `operation_search` yourself only to filter by `provider`, `effect`, `method` or `path`, or to follow a later page/u);
 });
 
+test("the REST API topic says a deprecated operation is left out of search and plans, still works when wanted, and shows its notice", async () => {
+  assert.match(await topic("servers/rest-api"), /An operation Microsoft has announced it will retire is marked `deprecated`, with `retires_on`, `evidence` and the same `replaced_by` or `no_replacement`: search leaves it out of `items` and lists it under `deprecated_matches`, and a plan never chooses it\. Use a replacement instead\. Describe or call a deprecated operation only when the user wants that one; it still works, and `operation_describe`, `operation_compose`, `operation_send` and `operation_call` show its `deprecated` notice, which you tell the user\./u);
+});
+
 test("the discover topic says limit sets the size of the catalog_search page", async () => {
   assert.match(await topic("calling/discover"), /`catalog_search` also holds that search's first page, with `limit` setting its size/u);
 });

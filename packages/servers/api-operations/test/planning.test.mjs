@@ -431,6 +431,19 @@ test("a plan whose goal or lookup would go through a retired operation is refuse
   assert.ok(live.steps.some((step) => step.operation === "fabric/1"));
 });
 
+test("a plan never chooses a deprecated operation to look a value up, but plans one named as the goal", async () => {
+  const base = planningCorpus();
+  const notice = "fabric/1 (Workspaces_List) is deprecated by Microsoft and retires on 2027-01-01. Use fabric/46 (Stages_List) instead.";
+  const deprecating = { ...base, operation: (id) => id === "fabric/1" ? { ...base.operation(id), deprecated: notice } : base.operation(id) };
+  const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
+  const looked = await buildPlan(deprecating, parsePlanRequest({ goal: goal(["fabric/2"]), answers }));
+  assert.equal(looked.steps.some((step) => step.operation === "fabric/1"), false);
+  assert.equal(looked.runnable, false);
+  assert.ok(JSON.stringify(looked).includes(notice));
+  const named = await buildPlan(deprecating, parsePlanRequest({ goal: goal(["fabric/1"]) }));
+  assert.ok(named.steps.some((step) => step.operation === "fabric/1"));
+});
+
 test("a set question offers top-level and nested text value conditions by their short member", async () => {
   const result = await plan(goal(["fabric/3"]));
   const items = result.questions.find((question) => question.ref === "g1/body:items");

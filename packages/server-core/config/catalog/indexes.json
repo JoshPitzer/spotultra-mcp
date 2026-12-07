@@ -1,7 +1,8 @@
 {
   "inventory": {
     "ids": "ids",
-    "retired": "retired"
+    "retired": "retired",
+    "deprecated": "deprecated"
   },
   "routing": {
     "entries": "entries",

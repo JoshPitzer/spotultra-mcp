@@ -89,7 +89,12 @@ export function catalogSummary(entry: CatalogEntry): JsonObject {
     contract_sha256: entry.contract_sha256, fixed_query: { ...entry.fixed_query },
     ...(entry.selector === undefined ? {} : { selector: entry.selector }),
     ...(entry.retired === undefined ? {} : { retired: entry.retired as unknown as JsonObject }),
+    ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated as unknown as JsonObject }),
   };
+}
+
+function deprecatedMatch(entry: CatalogEntry): JsonObject {
+  return { id: entry.id, operation: entry.operation, deprecated: entry.deprecated as unknown as JsonObject };
 }
 
 const changeWords = new Set(words(search.intent.change_words));
@@ -219,17 +224,19 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
       const ranked = rank(text.get(entry.id), tokens, rarity, index, (word) => Math.log(1 + entries.length / (counts.get(word) ?? 1)));
       return [entry.id, reading && entry.effect === catalogConfig.effects.write ? { ...ranked, score: ranked.score * search.intent.changing_score_share } : ranked];
     }));
-    const best = Math.max(0, ...candidates.map((entry) => ranks.get(entry.id)!.share));
+    const best = Math.max(0, ...candidates.filter((entry) => entry.deprecated === undefined).map((entry) => ranks.get(entry.id)!.share));
     const least = Math.min(search.partial.min_share, best);
     const found = tokens.length === 0 && stems.length > 0 ? [] : candidates.filter((entry) => { const share = ranks.get(entry.id)!.share; return share >= least && (share > 0 || tokens.length === 0); });
-    const every = unknown.length > 0 ? 0 : found.filter((entry) => ranks.get(entry.id)!.share === 1).length;
+    const every = unknown.length > 0 ? 0 : found.filter((entry) => entry.deprecated === undefined && ranks.get(entry.id)!.share === 1).length;
     const ordered = [...found].sort((left, right) => {
       const one = ranks.get(left.id)!;
       const two = ranks.get(right.id)!;
       return Number(two.share === 1) - Number(one.share === 1) || two.score - one.score || two.share - one.share || two.focus - one.focus || one.index - two.index;
     });
     const placed = twinsInOrder(ordered, twins, namesOwnScope(said));
-    const matched = [...placed.filter((entry) => entry.retired === undefined), ...placed.filter((entry) => entry.retired !== undefined)];
+    const offered = placed.filter((entry) => entry.deprecated === undefined);
+    const withheld = placed.filter((entry) => entry.deprecated !== undefined);
+    const matched = [...offered.filter((entry) => entry.retired === undefined), ...offered.filter((entry) => entry.retired !== undefined)];
     const page = matched.slice(offset, offset + limit);
     const items = page.map(catalogSummary);
     const next = offset + items.length;
@@ -244,6 +251,7 @@ export function createCatalogSearch(entries: readonly CatalogEntry[], names: () 
         ...(scarceWord === undefined ? {} : { least_held_word: { word: scarceWord, held_by: scarce!.count, of: page.length, says: search.texts.least_held } }),
       }),
       offset, limit, items, next_offset: next < matched.length ? next : null,
+      ...(withheld.length === 0 ? {} : { deprecated_matches: { says: search.texts.deprecated, operations: withheld.map(deprecatedMatch) } }),
     };
   };
 }

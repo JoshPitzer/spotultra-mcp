@@ -4,7 +4,7 @@
       "key": "operation_search",
       "name": "operation_search",
       "catalog_search": { "query_argument": "query", "limit_argument": "limit" },
-      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. A query word no operation holds is never searched as another word: it is named in words_in_no_operation and the results come from the other words; suggested_words may offer the nearest catalogue word, as a suggestion only. This offline metadata discovery does not sign in or contact Microsoft.",
+      "description": "Search every operation in the maintained reference corpus. Filter by provider, domain, area, method, exact path template or effect; method plus path looks up a known endpoint. Results carry the corpus operation ID <plane-directory>/<number>. An operation Microsoft has withdrawn is still found, after the live ones, marked retired with the operation(s) that replace it: use a replacement instead, and tell the user. An operation Microsoft has deprecated is left out of items and listed under deprecated_matches with its replacements: use a replacement, or describe and call it by its ID only when the user wants that one. A query word no operation holds is never searched as another word: it is named in words_in_no_operation and the results come from the other words; suggested_words may offer the nearest catalogue word, as a suggestion only. This offline metadata discovery does not sign in or contact Microsoft.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -62,7 +62,7 @@
     {
       "key": "operation_hierarchy",
       "name": "operation_hierarchy",
-      "description": "Browse the maintained provider, domain and area hierarchy with operation counts. Filter by provider, domain, area, method, exact path template or effect. Categories and membership come from the corpus.",
+      "description": "Browse the maintained provider, domain and area hierarchy with operation counts; retired and deprecated operations are counted apart and left out of the actions. Filter by provider, domain, area, method, exact path template or effect. Categories and membership come from the corpus.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
