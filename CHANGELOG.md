@@ -4,9 +4,11 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
-## 0.1.9 — 2026-12-07
+## 0.2.0 — 2026-12-07
 
-This version reads CLI payload folders only in the short-name layout with `parts.json`, which SpotUltra CLI writes from its first release after 0.1.11. Update the CLI with it.
+### Breaking
+
+- SpotUltra MCP 0.2.0 and SpotUltra CLI 0.2.0 work only with each other: update both together. The MCP reads a CLI payload folder only through its `parts.json`, in the short-name layout CLI 0.2.0 writes, and refuses a folder from CLI 0.1.x as `payload_invalid`. CLI 0.2.0 in turn needs an MCP that reads `parts.json`.
 
 ### Added
 
