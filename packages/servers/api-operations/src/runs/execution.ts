@@ -8,7 +8,7 @@ import { appliesToItem, choiceItem, choiceScope, copiedMembers, goneBefore, inpu
 import { selectSpec } from "../planning/identity-inputs.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
-import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement, type Sleep } from "@spotultra/server-core";
+import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isArrayMember, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement, type Sleep } from "@spotultra/server-core";
 import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, readPrerequisites, normalized, readable, typedMatch, type Answer, type Question, type SelectSpec, type Binding, type Plan, type PlanSet, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
@@ -588,7 +588,7 @@ export class Execution {
         if (item === undefined) return undefined;
         if (binding.files !== undefined) return typeof item.identity === "string" ? new FileReference(item.identity) : undefined;
         const parent = this.ancestor(item, binding.step);
-        if (parent) return this.memberDocument(input)?.[KEYS.many] === undefined || input.member.includes(addresses.array_marker + addresses.member_separator) ? parent.identity : [parent.identity];
+        if (parent) return this.wholeList(input) ? [parent.identity] : parent.identity;
         if (item.setRef !== undefined && sourceRef(this.run, binding.step) !== sourceRef(this.run, item.setRef)) return undefined;
         return item.batch_for === binding.step ? item.batch?.identities : item.identity;
       }
@@ -614,13 +614,13 @@ export class Execution {
         const owner = this.ancestor(item, binding.set);
         if (owner !== undefined) {
           const value = this.bound(owner.record, set.source[KEYS.records], binding.member, input.ref);
-          return this.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(addresses.array_marker + addresses.member_separator) && !Array.isArray(value) ? [value] : value;
+          return this.wholeList(input) && !Array.isArray(value) ? [value] : value;
         }
         const batch = item?.batches?.get(binding.set) ?? item?.batches?.get(sourceRef(this.run, binding.set));
         const records = batch?.records ?? (item?.batch_for !== undefined && sourceRef(this.run, item.batch_for) === sourceRef(this.run, binding.set) ? item.batch?.records : undefined);
         if (records !== undefined) {
           const values = records.map((record) => this.bound(record, set.source![KEYS.records], binding.member, input.ref));
-          if (input.member.includes(addresses.array_marker) || this.memberDocument(input)?.[KEYS.many] !== undefined) return values;
+          if (this.listInput(input)) return values;
           if (values.some((value) => canonicalJson(value ?? null) !== canonicalJson(values[0] ?? null))) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [input.member, planStep(this.run, input.step)?.operation ?? ""]));
           return values[0];
         }
@@ -966,6 +966,15 @@ export class Execution {
       const value = this.resolveBinding(otherInput, otherInput.binding, item);
       return count + (Array.isArray(value) ? value.length : value === undefined ? 0 : 1);
     }, 0);
+  }
+
+  private listInput(input: PlanInput): boolean {
+    const member = this.memberDocument(input);
+    return member === undefined ? isArrayMember(input.member) : takesList(member);
+  }
+
+  private wholeList(input: PlanInput): boolean {
+    return this.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(addresses.array_marker + addresses.member_separator);
   }
 
   private memberDocument(input: PlanInput) {
@@ -1469,7 +1478,7 @@ export class Execution {
     const source = planStep(this.run, sourceRef(this.run, fills))?.source;
     const scalars = this.plan.inputs.filter((input) => input.binding?.kind === bindings.from_record && sourceRef(this.run, input.binding.set) === sourceRef(this.run, fills)
       && this.goals().some((goal) => goal.key === input.step && sourceRef(this.run, goal.repeat ?? this.plan.set?.ref ?? "") === sourceRef(this.run, fills))
-      && !input.member.includes(addresses.array_marker) && this.memberDocument(input)?.[KEYS.many] === undefined);
+      && !this.listInput(input));
     const groups = new Map<string, { readonly owner: OuterRecord | undefined; readonly indices: number[] }>();
     for (const [index] of selection.records.entries()) {
       const owner = selection.owners?.[index];

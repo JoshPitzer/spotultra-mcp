@@ -1,4 +1,4 @@
-import { KEYS, compareModes, enumChoicesView, interleave, isGapResource, isObject, shortMember, sourcesConfig, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRules, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isObject, shortMember, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRules, type ValueMember } from "@spotultra/server-core";
 import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
@@ -99,7 +99,7 @@ export function identityAnswer(context: StepContext, member: ValueMember, source
     return { kind: bindings.set, where: answer.set === wholeSet ? undefined : answer.set.where };
   }
   const single = answer.match !== undefined || answer.id !== undefined || answer.token !== undefined;
-  const each = answer.elements !== undefined ? answer.elements.map((element) => elementAnswer(key, element)) : member[KEYS.many] !== undefined && single && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) ? [answer] : undefined;
+  const each = answer.elements !== undefined ? answer.elements.map((element) => elementAnswer(key, element)) : member[KEYS.many] !== undefined && single && !isArrayMember(member[KEYS.member]) ? [answer] : undefined;
   if (each !== undefined) {
     if (member[KEYS.many] === undefined) formInvalid(key, reasons.each_not_allowed);
     const elements = each.map((element) => selectSpec(key, element, source, listFor));

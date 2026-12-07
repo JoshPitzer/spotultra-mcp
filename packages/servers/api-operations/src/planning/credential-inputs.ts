@@ -1,5 +1,5 @@
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, interleave, isUnder, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, isUnder, requestAddress, requestsConfig, secretGuidance, secretInputsNotice, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { Answer, PlanningForm, Question } from "./types.js";
@@ -21,7 +21,7 @@ export class CredentialInputs {
     for (const member of context.loaded.document[KEYS.members]) {
       const fill = context.form.sqlToken?.(member[KEYS.member]);
       const address = requestAddress(member[KEYS.member]);
-      if (fill?.sets === undefined || address === undefined || member[KEYS.member].includes(sourcesConfig.addresses.array_marker)) continue;
+      if (fill?.sets === undefined || address === undefined || isArrayMember(member[KEYS.member])) continue;
       const key = ref(context.key, member[KEYS.member]);
       if (!Object.hasOwn(this.given, key) || this.given[key]!.value !== fill.marker) continue;
       for (const set of fill.sets) {

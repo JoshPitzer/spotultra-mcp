@@ -1,4 +1,4 @@
-import { KEYS, interleave, isUnder, memberName, pattern, requestAddress, sourcesConfig, type JsonValue, type ValueMember } from "@spotultra/server-core";
+import { KEYS, interleave, isArrayMember, isUnder, memberName, pattern, requestAddress, type JsonValue, type ValueMember } from "@spotultra/server-core";
 import { valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
@@ -47,7 +47,7 @@ export function takesFile(context: StepContext, member: ValueMember): boolean {
 }
 
 export function takesFileSet(context: StepContext, member: ValueMember): boolean {
-  return context.goalIndex !== undefined && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker) && takesFile(context, member);
+  return context.goalIndex !== undefined && !isArrayMember(member[KEYS.member]) && takesFile(context, member);
 }
 
 export function checkAccepted(member: ValueMember, key: string, stated: readonly JsonValue[]): void {

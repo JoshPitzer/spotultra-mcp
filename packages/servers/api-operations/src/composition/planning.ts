@@ -1,5 +1,5 @@
 import { listSchema } from "../planning/schema.js";
-import { KEYS, acceptedValues, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, enumChoices, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, readCorpusEnum, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type CorpusEnum, type DiscriminatorDefinition, type EnumChoices, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { KEYS, acceptedValues, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, enumChoices, executionConfig, executorSettings, holdsPlaceholder, isArrayMember, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, readCorpusEnum, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type CorpusEnum, type DiscriminatorDefinition, type EnumChoices, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
@@ -114,7 +114,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       const key = slotKeyOf(member, open);
       const slot = key === undefined ? undefined : slots.find((candidate) => candidate.key === key);
       const within = key === undefined ? [] : memberWithin(key, member);
-      const inList = within.some((segment) => segment.includes(sourcesConfig.addresses.array_marker));
+      const inList = within.some((segment) => isArrayMember(segment));
       const leaf = key === undefined ? undefined : leafOf(slot?.descriptor, within);
       if (inList && leaf?.credential_input !== undefined) {
         const given = Array.isArray(value) ? value : [value];

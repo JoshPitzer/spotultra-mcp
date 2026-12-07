@@ -1294,7 +1294,7 @@ class Planner {
     const key = ref(context.key, member[KEYS.member]);
     if ((member[KEYS.gap] ?? "").startsWith(words.external_gap_prefix)) {
       const lookup = member[KEYS.lookup];
-      if (lookup !== undefined && !member[KEYS.member].includes(sourcesConfig.addresses.array_marker)) return this.lookup(context, member, required, lookup, known);
+      if (lookup !== undefined && !isArrayMember(member[KEYS.member])) return this.lookup(context, member, required, lookup, known);
       this.person(context, member, required, true);
       return;
     }
