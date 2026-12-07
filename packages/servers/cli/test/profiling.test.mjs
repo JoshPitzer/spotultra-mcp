@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const lakehouse = guid(30);
@@ -36,7 +36,7 @@ test("deploy_item creates a notebook from its payload with the definition format
   const fake = tenant({ "fabric/509": () => json(bodyOf("fabric/509", 201, { id: notebook, displayName: "nb_profiling" }), 201) });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectWork(data, subject), "payload", "notebook", "artifact.content.ipynb"), { nbformat: 4, cells: [] });
+  await writePayload(join(projectWork(data, subject), "payload", "notebook"), { "artifact.content.ipynb": { nbformat: 4, cells: [] } });
   const { call, settle } = await server(t, fake, data);
   const args = { subject, workspace, type: "Notebook", display_name: "nb_profiling", payload: "notebook", step: 1 };
   const done = await settle(await call("deploy_item", args), args);
@@ -86,7 +86,7 @@ test("deploy_item creates a data pipeline from its payload and replaces its defi
   });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectWork(data, subject), "payload", "pipeline", "pipeline-content.json"), { properties: { activities: [] } });
+  await writePayload(join(projectWork(data, subject), "payload", "pipeline"), { "pipeline-content.json": { properties: { activities: [] } } });
   const { call, settle } = await server(t, fake, data);
   const create = { subject, workspace, type: "DataPipeline", display_name: "pl_profiling", payload: "pipeline", step: 1 };
   const created = await settle(await call("deploy_item", create), create);
@@ -233,7 +233,7 @@ test("write_onelake_file uploads the payload's one file to the lakehouse path an
   });
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectWork(data, subject), "payload", "request", "request.json"), content);
+  await writePayload(join(projectWork(data, subject), "payload", "request"), { "request.json": content });
   const { call, settle } = await server(t, fake, data);
   const write = { subject, workspace, item: lakehouse, path: "request.json", payload: "request", step: 1 };
   const written = await settle(await call("write_onelake_file", write), write);
@@ -252,8 +252,7 @@ test("write_onelake_file uploads the payload's one file to the lakehouse path an
 test("write_onelake_file refuses a payload folder that does not hold exactly one file", async (t) => {
   const data = await dataFolder(t);
   const subject = project();
-  await writeJson(join(projectWork(data, subject), "payload", "two", "a.json"), {});
-  await writeJson(join(projectWork(data, subject), "payload", "two", "b.json"), {});
+  await writePayload(join(projectWork(data, subject), "payload", "two"), { "a.json": {}, "b.json": {} });
   const { call, settle } = await server(t, tenant({}), data);
   const args = { subject, workspace, item: lakehouse, path: "request.json", payload: "two", step: 1 };
   const done = await settle(await call("write_onelake_file", args), args);
@@ -342,7 +341,7 @@ test("an interrupted file write is completed when the lakehouse holds the payloa
     const fake = tenant({ "onelake/15": () => json(undefined, 201), "onelake/43": () => json(held) });
     const data = await dataFolder(t);
     const subject = project();
-    await writeJson(join(projectWork(data, subject), "payload", "request", "request.json"), content);
+    await writePayload(join(projectWork(data, subject), "payload", "request"), { "request.json": content });
     await writeJson(join(projectAnswers(data, subject), "outcome.json"), interrupted("write_onelake_file", "file_status", { workspace, item: lakehouse, path: "request.json", payload: "request" }));
     const { call, settle } = await server(t, fake, data);
     const done = await settle(await call("file_status", { subject, run_id: "run-1", step: 1 }), { subject });

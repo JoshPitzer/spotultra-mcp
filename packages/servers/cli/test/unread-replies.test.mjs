@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, contractOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson } from "./support/harness.mjs";
+import { bodyOf, contractOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
 const workspace = guid(10);
 const model = guid(20);
@@ -157,7 +157,7 @@ test("a deploy with an unread reply and no operation id cannot be checked, so it
   const data = await dataFolder(t);
   const subject = project();
   const work = projectWork(data, subject);
-  await writeJson(join(work, "payload", "model", "definition.pbism"), { version: "4.0" });
+  await writePayload(join(work, "payload", "model"), { "definition.pbism": { version: "4.0" } });
   const { call, settle } = await server(t, fake, data);
   const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", payload: "model", step: 1 };
   const done = await settle(await call("deploy_item", args), args);
@@ -181,7 +181,7 @@ test("a deploy whose long-running operation succeeded but whose result breaks it
   const data = await dataFolder(t);
   const subject = project();
   const work = projectWork(data, subject);
-  await writeJson(join(work, "payload", "model", "definition.pbism"), { version: "4.0" });
+  await writePayload(join(work, "payload", "model"), { "definition.pbism": { version: "4.0" } });
   const { call, settle } = await server(t, fake, data);
   const args = { subject, workspace, type: "SemanticModel", display_name: "Sales model", payload: "model", step: 1 };
   const done = await settle(await call("deploy_item", args), args);

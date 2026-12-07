@@ -27,7 +27,7 @@ function uploadOf(step: StepContext): Upload {
 
 async function onlyFile(folder: string): Promise<string | undefined> {
   const files = await payloadFiles(folder);
-  return files.length === 1 ? files[0] : undefined;
+  return files.length === 1 ? files[0]!.file : undefined;
 }
 
 async function readFrom(call: Call, on: Target, path: string): Promise<Reply> {
