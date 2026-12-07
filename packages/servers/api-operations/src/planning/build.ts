@@ -238,6 +238,7 @@ class Planner {
     this.finishFromRecord();
     this.finishQualifiers();
     for (const pending of this.personQuestions) this.questions.push(this.withRecordForm(pending.step, pending.question));
+    for (const [index, question] of this.questions.entries()) this.questions[index] = this.writtenListQuestion(question);
     const unknown = Object.keys(this.request.answers).find((key) => !this.used.has(key));
     if (unknown !== undefined) refuse(errors.ref_unknown, [unknown], { valid_refs: this.validRefs() });
     return this.result();
@@ -454,7 +455,7 @@ class Planner {
 
   private writtenListQuestion(question: Question): Question {
     const list = this.writtenListOf.get(question.ref);
-    return list === undefined ? question : { ...question, answer_forms: { ...question.answer_forms, [planningConfig.answers.question_forms.written_list]: list } };
+    return list === undefined ? question : { ...question, answer_forms: { ...question.answer_forms, [planningConfig.answers.answer_forms.written_list]: list } };
   }
 
   private requiredGroups(context: StepContext): void {
@@ -568,8 +569,8 @@ class Planner {
     if (member[KEYS.many] !== undefined) this.listInputs.add(key);
     const answer = this.answer(key);
     if (answer === undefined) {
-      const many = takesList(member);
-      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (many || !isArrayMember(entry[KEYS.returns])));
+      const acceptsList = takesList(member);
+      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (acceptsList || !isArrayMember(entry[KEYS.returns])));
       const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
       const producers = this.feedsContent(context) || unopened ? [] : this.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
       if (producers.length === 1) {
@@ -1771,7 +1772,7 @@ class Planner {
     return Object.freeze({
       proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(lists),
       ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.childRows, expand)) }), read_conditions: Object.freeze([...this.readConditions]), written_lists: Object.freeze(this.writtenLists.map((entry) => this.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.withoutContent()),
-      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.credentials.questionWithSecretNotice(this.writtenListQuestion(question)))), blocked: Object.freeze(this.blocked.map((entry) => this.credentials.withSecretNotice(entry))),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.inputs]), questions: Object.freeze(this.questions.map((question) => this.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.blocked.map((entry) => this.credentials.withSecretNotice(entry))),
       secret_inputs: Object.freeze(this.credentials.secretInputsForPlan()),
       ...(sets.length ? { set: { ...sets[0]!, ...(this.once.length ? { once: this.once } : {}) } } : {}),
       ...(sets.length > 1 ? { sets } : {}),

@@ -3,13 +3,13 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { inputOf as input } from "./support/plan-groups.mjs";
 import { confirmedRun, settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
 const corpus = planningCorpus();
 const goal = { operations: ["power-bi/82"] };
 const plan = (answers) => buildPlan(corpus, parsePlanRequest({ goal, ...(answers === undefined ? {} : { answers }) }));
-const input = (result, ref) => result.inputs.find((entry) => entry.ref === ref);
 
 test("a question about a member of a list the person writes names that list", async () => {
   const result = await plan();
@@ -45,4 +45,16 @@ test("a run sends a single member value as a one-element list", async (t) => {
   const sent = invoker.sent.filter((call) => call.id === "power-bi/82");
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].values["body:labels"], [{ text: "Alpha" }]);
+});
+
+test("a single value beside a list for another member of the same written list goes into every element", async (t) => {
+  const invoker = fakeInvoker(listHandlers({ "power-bi/82": () => completed(null) }));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  t.after(() => runner.close());
+  const answers = { "g1/body:labels[].text": { value: ["Alpha", "Beta"] }, "g1/body:labels[].color": { value: "Red" } };
+  const made = await plan(answers);
+  assert.deepEqual(input(made, "g1/body:labels[].color").binding, { kind: "value", value: "Red" });
+  const result = await confirmedRun(runner, { goal, answers, plan_sha256: made.plan_sha256 }, context, signal);
+  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.deepEqual(invoker.sent.find((call) => call.id === "power-bi/82").values["body:labels"], [{ text: "Alpha", color: "Red" }, { text: "Beta", color: "Red" }]);
 });

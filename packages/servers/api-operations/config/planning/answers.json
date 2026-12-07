@@ -30,7 +30,7 @@
     "list": "list",
     "child": "child"
   },
-  "question_forms": {
+  "answer_forms": {
     "written_list": "written_list"
   }
 }

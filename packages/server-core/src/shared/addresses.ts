@@ -73,6 +73,18 @@ export function valuesAt(value: unknown, parts: readonly string[]): readonly unk
   return Array.isArray(found) ? found.flatMap((entry) => valuesAt(entry, rest)) : [];
 }
 
+export function listAddress(path: string): boolean {
+  return path.split(MEMBER_SEPARATOR).some((part) => arrayPart(part).array);
+}
+
+export function addressValue(value: unknown, path: string): unknown {
+  return valueAt(value, path.split(MEMBER_SEPARATOR));
+}
+
+export function addressValues(value: unknown, path: string): readonly unknown[] {
+  return valuesAt(value, path.split(MEMBER_SEPARATOR));
+}
+
 export interface PathTest {
   readonly parts: readonly string[];
   readonly test: (value: unknown) => boolean;

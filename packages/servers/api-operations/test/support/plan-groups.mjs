@@ -23,6 +23,10 @@ export function optionalEntries(plan) {
   return groupEntries(plan, plan.optional);
 }
 
+export function inputOf(plan, ref) {
+  return plan.inputs.find((entry) => entry.ref === ref);
+}
+
 export function writtenListEntries(plan) {
   return groupEntries(plan, plan.written_lists?.lists);
 }

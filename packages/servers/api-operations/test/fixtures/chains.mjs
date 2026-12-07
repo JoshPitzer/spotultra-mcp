@@ -261,7 +261,7 @@ const operations = {
       member("body:updateDetails[].newValue", false, "person"),
     ],
   },
-  "power-bi/82": { name: "Labels_Set", effect: "write", path: "/v1.0/myorg/labels", members: [member("body:labels[].text", true, "person")] },
+  "power-bi/82": { name: "Labels_Set", effect: "write", path: "/v1.0/myorg/labels", members: [member("body:labels[].text", true, "person"), member("body:labels[].color", false, "person")] },
   "fabric/90": { name: "AdminWorkspaces_List", effect: "read", path: "/v1/admin/workspaces", members: [], lists: [list("response:workspaces[]", ["response:workspaces[].name"], [])] },
   "fabric/91": {
     name: "AdminItems_ListAll", effect: "read", path: "/v1/admin/items",

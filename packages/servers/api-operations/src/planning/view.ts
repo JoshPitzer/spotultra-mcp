@@ -207,7 +207,7 @@ export function planView(plan: Plan, request?: Pick<PlanRequest, "condition_form
     ...(plan.proposed.length ? { proposed: plan.proposed as unknown as JsonValue } : {}),
     ...(plan.optional.length ? { optional: optionalView(plan) } : {}),
     ...(plan.read_conditions.length ? { read_conditions: plan.read_conditions as unknown as JsonValue } : {}),
-    ...(plan.written_lists.length ? { written_lists: { says: planningConfig.texts.written_lists_says, lists: writtenListsView(plan) } } : {}),
+    ...(plan.written_lists.length ? { written_lists: { says: interleave(planningConfig.texts.written_lists_says, [planningConfig.answers.answer_forms.written_list]), lists: writtenListsView(plan) } } : {}),
     ...(plan.without_content.length ? { without_content: plan.without_content.map((ref) => ({ ref, says: interleave(planningConfig.texts.without_content_says, [ref]) })) } : {}),
     ...conditionForms(plan.lists, { ...(plan.expanded === undefined ? {} : { expanded: plan.expanded }), ...(request?.condition_forms_seen === undefined ? {} : { condition_forms_seen: request.condition_forms_seen }) }),
     blocked: plan.blocked as unknown as JsonValue,

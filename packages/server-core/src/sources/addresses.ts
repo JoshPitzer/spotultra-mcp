@@ -1,4 +1,3 @@
-import { valuesAt } from "../shared/addresses.js";
 import { sourcesConfig } from "./config.js";
 
 const { addresses } = sourcesConfig;
@@ -111,11 +110,6 @@ export function readPath(value: unknown, path: readonly string[]): unknown {
 
 export function isArrayMember(member: string): boolean {
   return member.includes(addresses.array_marker);
-}
-
-export function pathValue(value: unknown, path: string): unknown {
-  const parts = path.split(addresses.member_separator);
-  return isArrayMember(path) ? valuesAt(value, parts) : readPath(value, parts);
 }
 
 export function memberName(member: string): string {

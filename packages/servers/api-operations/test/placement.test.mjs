@@ -50,6 +50,15 @@ test("a value stated once for every element of a filled list is placed in each e
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/81").map((entry) => entry.values), [expected]);
 });
 
+test("a value for list elements with nothing to give the list its elements is refused at plan time", async () => {
+  const { plan } = setup({});
+  const planned = await plan(goal(["power-bi/81"]), { "g1/body:updateDetails[].newValue": { value: "prod-sql01" } });
+  assert.equal(planned.runnable, false);
+  assert.equal(planned.blocked.length, 1);
+  assert.equal(planned.blocked[0].ref, "g1/body:updateDetails[].newValue");
+  assert.match(planned.blocked[0].detail, /^One value for every element of body:updateDetails\[\] was given, but no other input gives that list its elements/u);
+});
+
 test("request values never drop a value they cannot place, and an array alone is built exactly as before", () => {
   const slots = new Set(["body:updateDetails", "body:items"]);
   const unplaced = [];

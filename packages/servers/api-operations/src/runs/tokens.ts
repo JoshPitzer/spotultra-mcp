@@ -1,6 +1,6 @@
 import { planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { KEYS, interleave, isArrayMember, memberName, pathValue, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, addressValue, addressValues, interleave, listAddress, memberName, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { RecordToken, RunItem, RunState, Selection, StepResult } from "./types.js";
@@ -19,7 +19,7 @@ export function chosen(token: RecordToken): Selection {
   return { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } };
 }
 
-export type HandedValue = string | number | (string | number)[];
+type HandedValue = string | number | (string | number)[];
 
 function handedScalar(value: unknown): value is string | number {
   return typeof value === "string" || typeof value === "number";
@@ -30,9 +30,8 @@ export function handable(value: unknown): value is HandedValue {
 }
 
 function handedValue(body: unknown, path: string): unknown {
-  const value = pathValue(body, path);
-  if (!isArrayMember(path) || !Array.isArray(value)) return value;
-  const values = value.filter(handedScalar);
+  if (!listAddress(path)) return addressValue(body, path);
+  const values = addressValues(body, path).filter(handedScalar);
   return values.length ? values : undefined;
 }
 
@@ -112,7 +111,7 @@ export class RunTokens {
       if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
       try {
         const value = this.extract(input, goal.key, input.binding.returns, result);
-        tokens[input.ref] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
+        tokens[input.ref] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: Array.isArray(value) ? value.join(texts.list_separator) : String(value) });
       } catch { continue; }
     }
     for (const followUp of this.run.plan.follow_ups) {

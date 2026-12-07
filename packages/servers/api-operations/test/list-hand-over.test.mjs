@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
+import { inputOf as input } from "./support/plan-groups.mjs";
 import { confirmedRun, settledRunner } from "./support/runs.mjs";
 
 const signal = new AbortController().signal;
@@ -15,7 +16,6 @@ const applyAnswers = {
 };
 
 const plan = (operations, answers) => buildPlan(corpus, parsePlanRequest({ goal: { operations }, answers }));
-const input = (result, ref) => result.inputs.find((entry) => entry.ref === ref);
 
 test("a list an earlier goal returns is handed over to an input that takes many", async () => {
   const result = await plan(["fabric/95", "fabric/96"], applyAnswers);
