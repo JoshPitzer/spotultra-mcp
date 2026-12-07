@@ -546,7 +546,8 @@ class Planner {
     if (member[KEYS.many] !== undefined) this.listInputs.add(key);
     const answer = this.answer(key);
     if (answer === undefined) {
-      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0);
+      const takesList = member[KEYS.many] !== undefined || member[KEYS.member].includes(sourcesConfig.addresses.array_marker);
+      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (takesList || !entry[KEYS.returns].includes(sourcesConfig.addresses.array_marker)));
       const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
       const producers = this.feedsContent(context) || unopened ? [] : this.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
       if (producers.length === 1) {

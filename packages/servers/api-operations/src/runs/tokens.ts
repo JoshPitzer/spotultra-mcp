@@ -1,6 +1,6 @@
 import { planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
-import { KEYS, interleave, memberName, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, interleave, memberName, pattern, readPath, shared, sourcesConfig, valuesAt, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { RecordToken, RunItem, RunState, Selection, StepResult } from "./types.js";
@@ -17,6 +17,14 @@ const pathSeparator = shared.paths.separator;
 
 export function chosen(token: RecordToken): Selection {
   return { records: [token.record], identities: [token.value], names: [token.name], read: { records: [], complete: true, first_page_only: false, pages: 0 } };
+}
+
+// A return path with an array marker, such as tags[].id, hands over that member of every element as a list of strings; an empty list counts as missing.
+function returnedValue(body: unknown, path: string): unknown {
+  const parts = path.split(addresses.member_separator);
+  if (!path.includes(addresses.array_marker)) return readPath(body, parts);
+  const values = valuesAt(body, parts).filter((value): value is string => typeof value === "string");
+  return values.length ? values : undefined;
 }
 
 export class RunTokens {
@@ -61,7 +69,7 @@ export class RunTokens {
     const section = returns.slice(0, at);
     const path = returns.slice(at + addresses.separator.length);
     let value: unknown;
-    if (section === addresses.response_section) value = readPath(result.body, path.split(addresses.member_separator));
+    if (section === addresses.response_section) value = returnedValue(result.body, path);
     else value = this.locationValue(result.headers?.[path.toLowerCase()], planStep(this.run, input.step)?.operation ?? "", input.member);
     if (value === undefined || value === null) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
     return value;

@@ -2358,7 +2358,7 @@ export class Execution {
       if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
       try {
         const value = this.tokens.extract(input, goal.key, input.binding.returns, result);
-        if (typeof value === "string" || typeof value === "number") values.push({ ref: input.ref, value });
+        if (typeof value === "string" || typeof value === "number" || Array.isArray(value) && value.every((entry) => typeof entry === "string")) values.push({ ref: input.ref, value: value as JsonValue });
       } catch { continue; }
     }
     if (values.length) result.returned = values;

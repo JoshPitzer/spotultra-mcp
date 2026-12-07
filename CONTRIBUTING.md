@@ -10,7 +10,7 @@ Include the MCP version or source commit, operating system, Node.js version, and
 
 1. Find the owning package in the [repository map](AGENTS.md). The [architecture docs](docs/architecture/README.md) explain how the gateway, authentication, upstream clients, and built-in servers fit together.
 2. Run the build, relevant checks, and tests for the behavior you changed. The [testing guide](docs/testing.md) gives the commands and explains when a local corpus is needed.
-3. Describe the behavior change and list what you verified in the pull request. Update the relevant docs and add a note under **Unreleased** in the [changelog](CHANGELOG.md) for changes users will notice.
+3. Describe the behavior change and list what you verified in the pull request. Docs and the [changelog](CHANGELOG.md) are updated once, when the change is ready to merge into `main` (see [Before you push](#before-you-push)), not for each commit along the way.
 
 Changes to Microsoft operation definitions belong in the [SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus).
 
@@ -31,6 +31,6 @@ Complete every item before pushing to `main`. Pushing does not publish a release
    ```
 
 3. **Run the tests.** For a code or configuration change, run `npm test` with a sibling `spotultra-corpus` checkout; the [testing guide](docs/testing.md) describes the setup. For a documentation-only change, check the affected links, paths and commands instead.
-4. **Update the docs and changelog.** Update the documentation the change affects, and add changes users will notice under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+4. **Update the docs and changelog.** Update the documentation the merged change affects, and add changes users will notice under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). Describe the net result going into `main`, not the intermediate steps, experiments or reverts made during development.
 5. **Coordinate the other repositories.** Changes to tool names, request or response shapes, shared file layouts or run behavior need matching work in `spotultra-cli`; operation definitions change in `spotultra-corpus`. Push a corpus change the MCP depends on first, then set the `SPOTULTRA_CI_CORPUS_REF` repository variable to that corpus commit.
 6. **Push and confirm.** After pushing, confirm the Source checks and Contributor CI runs passed with `gh run list --limit 2`. If push protection blocks the push, follow [secret scanning](docs/security-scanning.md); never bypass it for a real credential.

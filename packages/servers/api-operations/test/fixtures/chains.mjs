@@ -33,6 +33,7 @@ sources.adminItems = source("fabric/91", "/v1/admin/items", {
   context: [{ input: "query_parameters:workspaceId", from: "path_parameters:workspaceId" }],
 });
 sources.tags = source("fabric/94", "/v1/tags");
+sources.createdTags = { ...sources.tags, handed_over_by: [{ operation: "fabric/95", returns: "response:tags[].id" }] };
 sources.newFolders = { ...sources.folders, handed_over_by: [{ operation: "fabric/6", returns: "response:id", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
 sources.pipelines = source("fabric/11", "/v1/deploymentPipelines", { handed_over_by: [{ operation: "fabric/8", returns: "response:id" }] });
 sources.pipelineStages = source("fabric/9", "/v1/deploymentPipelines/{deploymentPipelineId}/stages", { context: [{ input: "path_parameters:deploymentPipelineId", from: "path_parameters:deploymentPipelineId" }] });
@@ -162,6 +163,16 @@ const operations = {
   },
   "fabric/48": { name: "AdminFolders_List", effect: "read", path: "/v1/workspaces/{workspaceId}/folders", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })], lists: [list("response:value[]", ["response:value[].displayName"], [], { by: "first-page-only", next: "response:next" })] },
   "fabric/94": { name: "Tags_List", effect: "read", path: "/v1/tags", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
+  "fabric/95": { name: "Tags_BulkCreate", effect: "write", path: "/v1/admin/tags/bulkCreateTags", members: [member("body:createTagsRequest", true, "person")] },
+  "fabric/96": {
+    name: "Items_ApplyTags", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/applyTags",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: sources.items }),
+      member("body:tags", true, "identity", { source: sources.createdTags, many: { element: "each element", fill: "either" } }),
+    ],
+  },
+  "fabric/97": { name: "Tags_Update", effect: "write", path: "/v1/admin/tags/{tagId}", members: [member("path_parameters:tagId", true, "identity", { source: sources.createdTags })] },
   "fabric/49": { name: "AdminItems_Tag", effect: "write", path: "/v1/admin/items/tag", members: [member("body:items", true, "identity", { source: source("fabric/47", "/v1/admin/items"), many: { element: "each element", fill: "either" } })] },
   "fabric/50": {
     name: "Items_Typed", effect: "write", path: "/v1/workspaces/{workspaceId}/items/typed",

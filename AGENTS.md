@@ -14,6 +14,11 @@
 - When you brief another session or subagent for research, do not ask it to run tests or checks.
 - If research turns into a prototype, run only the test files that cover what changed, for example `node --experimental-test-module-mocks --test packages/<package>/test/<file>.test.mjs` after building. Run the full `npm test` only before committing a change meant for `main`, or when the user asks.
 
+## Docs and changelog
+
+- On a development branch, do not update `CHANGELOG.md`, `CONTRIBUTING.md` or other documentation as you go. Development involves many changes, tests and reverts that these files should not record.
+- Update them once, when preparing a merge into `main`, and only for the net change that merge brings. See [Before you push](CONTRIBUTING.md#before-you-push).
+
 ## Merging into main
 
 - Never merge, rebase, cherry-pick, push or fast-forward anything into `main`, locally or on the remote, unless the user has explicitly approved that merge in this conversation. This includes merging a pull request.
