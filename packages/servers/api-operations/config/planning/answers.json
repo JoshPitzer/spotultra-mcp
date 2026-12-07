@@ -29,5 +29,8 @@
   "expand": {
     "list": "list",
     "child": "child"
+  },
+  "question_forms": {
+    "written_list": "written_list"
   }
 }

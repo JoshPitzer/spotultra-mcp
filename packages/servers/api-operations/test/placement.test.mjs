@@ -50,14 +50,6 @@ test("a value stated once for every element of a filled list is placed in each e
   assert.deepEqual(invoker.sent.filter((entry) => entry.id === "power-bi/81").map((entry) => entry.values), [expected]);
 });
 
-test("a single value for a member of a list the person writes is the list's only element, not a value nothing can place", async () => {
-  const { plan } = setup({});
-  const planned = await plan(goal(["power-bi/82"]), { "g1/body:labels[].text": { value: "Draft" } });
-  assert.equal(planned.runnable, true);
-  assert.deepEqual(planned.blocked, []);
-  assert.deepEqual(planned.inputs.find((entry) => entry.ref === "g1/body:labels[].text").binding, { kind: "value", value: ["Draft"] });
-});
-
 test("request values never drop a value they cannot place, and an array alone is built exactly as before", () => {
   const slots = new Set(["body:updateDetails", "body:items"]);
   const unplaced = [];

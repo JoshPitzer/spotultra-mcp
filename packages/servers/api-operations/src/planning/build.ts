@@ -1,7 +1,7 @@
 import { answerToken, conditionToken, checkSameAsTarget, conditionSelection, identityAnswer, identityQuestion, listLabel, lookupQuestion, matchNames, ownSource, selectSpec } from "./identity-inputs.js";
 import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
 import { ownListRef, ref, type StepContext } from "./step-context.js";
-import { KEYS, canonicalJson, catalogConfig, compareModes, deprecationView, digestHex, enumChoicesView, interleave, isArrayMember, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, canonicalJson, catalogConfig, compareModes, deprecationView, digestHex, enumChoicesView, interleave, isArrayMember, isChildList, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, readPath, requestAddress, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ChildList, type Choice, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type LoadedValueSource, type Lookup, type MatchFilter, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { absenceRules, answerableStates, appliedModes, bindings, choiceApplies, choiceRules, effects, ownerships, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { scopeDisagreement } from "./scopes.js";
@@ -410,7 +410,9 @@ class Planner {
       const answer = Object.hasOwn(this.request.answers, key) ? this.request.answers[key] : undefined;
       if (answer === undefined) {
         this.writtenLists.push({ ref: key, members: members.map((member) => short(list, member)), ...(files.length ? { files: files.map((member) => short(list, member)) } : {}) });
-        this.oneElement(context, key, members);
+        const leaves = members.map((member) => ref(context.key, member[KEYS.member]));
+        this.indexWrittenList(key, leaves);
+        this.singleValuesAsElements(leaves);
         continue;
       }
       this.used.add(key);
@@ -437,20 +439,22 @@ class Planner {
     if (unknown !== undefined) formInvalid(unknown[0], reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
   }
 
-  // Members of a list the person writes, answered one by one: when none of them is given as a list, each single value (not an object) is
-  // the only element of the list, as if the list were answered with one element. A list given for any of them keeps its
-  // element count, and a single value beside it still applies to every element.
-  private oneElement(context: StepContext, listRef: string, members: readonly ValueMember[]): void {
-    const leaves = members.map((member) => ref(context.key, member[KEYS.member]));
-    for (const leaf of leaves) this.writtenListOf.set(leaf, listRef);
-    const answered = leaves.filter((leaf) => Object.hasOwn(this.given, leaf) && this.given[leaf]!.value !== undefined);
-    if (answered.some((leaf) => Array.isArray(this.given[leaf]!.value))) return;
-    for (const leaf of answered) if (!isObject(this.given[leaf]!.value)) this.given[leaf] = { ...this.given[leaf]!, value: [this.given[leaf]!.value!], per_element: true };
+  private indexWrittenList(key: string, leaves: readonly string[]): void {
+    for (const leaf of leaves) this.writtenListOf.set(leaf, key);
+  }
+
+  private singleValuesAsElements(leaves: readonly string[]): void {
+    const answered = leaves.flatMap((leaf) => {
+      const given = this.given[leaf];
+      return given?.value === undefined ? [] : [{ leaf, given, value: given.value }];
+    });
+    if (answered.some((entry) => Array.isArray(entry.value))) return;
+    for (const { leaf, given, value } of answered) if (!isObject(value)) this.given[leaf] = { ...given, value: [value], per_element: true };
   }
 
   private writtenListQuestion(question: Question): Question {
     const list = this.writtenListOf.get(question.ref);
-    return list === undefined ? question : { ...question, answer_forms: { ...question.answer_forms, written_list: list } };
+    return list === undefined ? question : { ...question, answer_forms: { ...question.answer_forms, [planningConfig.answers.question_forms.written_list]: list } };
   }
 
   private requiredGroups(context: StepContext): void {
@@ -564,8 +568,8 @@ class Planner {
     if (member[KEYS.many] !== undefined) this.listInputs.add(key);
     const answer = this.answer(key);
     if (answer === undefined) {
-      const takesList = member[KEYS.many] !== undefined || member[KEYS.member].includes(sourcesConfig.addresses.array_marker);
-      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (takesList || !entry[KEYS.returns].includes(sourcesConfig.addresses.array_marker)));
+      const many = takesList(member);
+      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (many || !isArrayMember(entry[KEYS.returns])));
       const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
       const producers = this.feedsContent(context) || unopened ? [] : this.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
       if (producers.length === 1) {

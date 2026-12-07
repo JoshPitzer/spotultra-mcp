@@ -20,7 +20,7 @@ import type { GoneParent, UnverifiedLookup, ChildMatchProgress, Excluded, FileRu
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import { chosen, RunTokens } from "./tokens.js";
+import { chosen, handable, RunTokens } from "./tokens.js";
 import { clearStage, clearFileStage, RunReview } from "./review.js";
 import { inventoryFileSelection, inventoryFiles, fileStage, batchEnd } from "./file-inventory.js";
 
@@ -2358,7 +2358,7 @@ export class Execution {
       if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
       try {
         const value = this.tokens.extract(input, goal.key, input.binding.returns, result);
-        if (typeof value === "string" || typeof value === "number" || Array.isArray(value) && value.every((entry) => typeof entry === "string")) values.push({ ref: input.ref, value: value as JsonValue });
+        if (handable(value)) values.push({ ref: input.ref, value });
       } catch { continue; }
     }
     if (values.length) result.returned = values;

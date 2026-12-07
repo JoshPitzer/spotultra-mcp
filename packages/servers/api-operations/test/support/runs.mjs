@@ -27,3 +27,9 @@ export async function settledRun(runtime, request, signal) {
   await runtime.runner.idle();
   return operationHandlers.operation_run(runtime, { run_id: view.run_id, status: true }, fresh);
 }
+
+export async function confirmedRun(runner, request, context, signal, confirmations = 3) {
+  let view = await runner.handle(request, context, signal);
+  for (let turn = 0; view.status === "needs_confirmation" && turn < confirmations; turn += 1) view = await runner.handle({ run_id: view.run_id, confirm: view.confirmation.digest }, context, signal);
+  return view;
+}

@@ -1,4 +1,5 @@
 import type { JsonValue } from "../shared/json.js";
+import { isArrayMember } from "./addresses.js";
 import { KEYS } from "./config.js";
 
 export type ValueKind = "identity" | "fixed_values" | "person" | "same_record" | "option" | "runtime" | "gap";
@@ -373,6 +374,10 @@ export function isGapResource(resource: IdentitySource | GapResource | undefined
 
 export function isIdentitySource(source: ValueMember["source"]): source is IdentitySource {
   return source !== undefined && KEYS.operation in source && KEYS.records in source;
+}
+
+export function takesList(member: ValueMember): boolean {
+  return member[KEYS.many] !== undefined || isArrayMember(member[KEYS.member]);
 }
 
 export function isChildList(source: IdentitySource | ChildList): source is ChildList {
