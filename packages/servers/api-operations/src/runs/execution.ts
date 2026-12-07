@@ -1271,7 +1271,7 @@ export class Execution {
       });
       if (missed || !await this.resolveNestedConditions(inner, context)) continue;
       let read: ListRead;
-      try { read = await this.lookup(step, source, context); }
+      try { read = step.held === undefined ? await this.lookup(step, source, context) : this.heldRead(step.held, context); }
       catch (error) {
         if (this.parentGone(error, { record: owner.record, name: owner.name, id: owner.identity }, source[KEYS.collection])) continue;
         if (error instanceof RunStop && error.outcome !== undefined && !pausing.includes(error.reason)) throw new RunStop(error.reason, interleave(texts.nested_read_stopped, [source[KEYS.collection], outerSource[KEYS.collection], owner.name]) + error.detail, undefined, error.outcome, error.facts);
@@ -2110,7 +2110,7 @@ export class Execution {
           try { outcome = read === undefined ? await this.trackedRead(goal, item, values) : this.listOutcome(read, shown!, goal.own !== undefined && goal.own.where.length > 0 ? whole : undefined); }
           finally { delete this.run.in_flight; }
           this.record(item, goal, outcome);
-          if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; }
+          if (read !== undefined) { const result = item.steps.get(goal.key)!; result.records = shown!; result.list_complete = read.complete; if (this.holds(goal)) result.held = [...read.records]; }
           await this.settle(item, goal);
           if (outcome.status !== invoked.completed) { if (this.passOver(item, goal, outcome)) break; return; }
           continue;
@@ -2264,6 +2264,15 @@ export class Execution {
     const loaded = this.deps.corpus.valueSource(operation);
     const lists = isLoaded(loaded) ? loaded.document[KEYS.lists] ?? [] : [];
     return lists.length === 1 ? lists[0] : undefined;
+  }
+
+  private holds(goal: PlanStep): boolean {
+    return this.plan.steps.some((step) => step.held === goal.key);
+  }
+
+  private heldRead(holder: string, context: NestedContext): ListRead {
+    const records = resultItem(this.run, context, holder)?.steps.get(holder)?.held ?? [];
+    return { records, complete: true, first_page_only: false, pages: 0 };
   }
 
   private selected(goal: PlanStep): readonly string[] {

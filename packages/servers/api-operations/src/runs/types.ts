@@ -186,6 +186,7 @@ export interface StepResult {
   note?: string;
   handle_tokens?: JsonObject;
   records?: readonly unknown[];
+  held?: readonly unknown[];
   list_complete?: boolean;
   returned?: readonly Returned[];
 }

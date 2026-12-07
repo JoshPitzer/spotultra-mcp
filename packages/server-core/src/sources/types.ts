@@ -73,6 +73,16 @@ export interface HandOver {
   readonly reason?: string;
 }
 
+export interface HeldRecords {
+  readonly operation: string;
+  readonly records: string;
+  readonly identity: string;
+  readonly name?: string | null;
+  readonly context?: readonly StateBinding[];
+  readonly basis?: string;
+  readonly reason?: string;
+}
+
 export interface ContextBinding {
   readonly input: string;
   readonly from?: string;
@@ -117,6 +127,7 @@ export interface IdentitySource {
   readonly match_on: readonly string[];
   readonly paging: Paging;
   readonly handed_over_by?: readonly HandOver[];
+  readonly held_by?: readonly HeldRecords[];
   readonly context?: readonly ContextBinding[];
   readonly select_by?: readonly SelectBy[];
   readonly match?: readonly RecordMatch[];

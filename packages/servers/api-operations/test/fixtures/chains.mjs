@@ -33,6 +33,7 @@ sources.adminItems = source("fabric/91", "/v1/admin/items", {
   context: [{ input: "query_parameters:workspaceId", from: "path_parameters:workspaceId" }],
 });
 sources.tags = source("fabric/94", "/v1/tags");
+sources.heldItems = { ...sources.items, held_by: [{ operation: "fabric/98", records: "response:value[]", identity: "response:value[].id", name: "response:value[].displayName", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
 sources.createdTags = { ...sources.tags, handed_over_by: [{ operation: "fabric/95", returns: "response:tags[].id" }] };
 sources.newFolders = { ...sources.folders, handed_over_by: [{ operation: "fabric/6", returns: "response:id", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
 sources.pipelines = source("fabric/11", "/v1/deploymentPipelines", { handed_over_by: [{ operation: "fabric/8", returns: "response:id" }] });
@@ -170,6 +171,19 @@ const operations = {
       member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
       member("path_parameters:itemId", true, "identity", { source: sources.items }),
       member("body:tags", true, "identity", { source: sources.createdTags, many: { element: "each element", fill: "either" } }),
+    ],
+  },
+  "fabric/98": {
+    name: "Items_ListLakehouses", effect: "read", path: "/v1/workspaces/{workspaceId}/lakehouses",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })],
+    lists: [list("response:value[]", ["response:value[].displayName"], [{ member: "response:value[].displayName", compare: "value", applied: "after-reading" }])],
+  },
+  "fabric/99": {
+    name: "Items_ApplyLabel", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/applyLabel",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: sources.heldItems }),
+      member("body:label", true, "person"),
     ],
   },
   "fabric/97": { name: "Tags_Update", effect: "write", path: "/v1/admin/tags/{tagId}", members: [member("path_parameters:tagId", true, "identity", { source: sources.createdTags })] },

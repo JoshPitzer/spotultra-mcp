@@ -48,6 +48,7 @@
   "gaps": "gaps",
   "groups": "groups",
   "handed_over_by": "handed_over_by",
+  "held_by": "held_by",
   "handled_by": "handled_by",
   "http_status": "http_status",
   "id": "id",

@@ -48,6 +48,7 @@ interface MutableStep {
   in_kind?: PlanKin[];
   if_unlisted?: UnlistedProbe[];
   own?: OwnList;
+  held?: string;
   after: Set<string>;
 }
 
@@ -67,6 +68,7 @@ interface Deferred {
   readonly kind: ValueMember["kind"];
   readonly source: IdentitySource | ChildList;
   readonly role: StepRole;
+  readonly held?: string;
 }
 
 export function enclosingAddress(address: string, separator: string): string {
@@ -538,6 +540,34 @@ class Planner {
     return this.goalSteps.slice(0, context.goalIndex).filter((key) => operations.includes(this.steps.get(key)!.operation));
   }
 
+  private async holder(context: StepContext, source: IdentitySource): Promise<{ readonly step: string; readonly source: IdentitySource; readonly list: ListEntry } | undefined> {
+    for (const entry of source[KEYS.held_by] ?? []) {
+      const producers = this.earlierProducer(context, [entry[KEYS.operation]]);
+      const heldContext = entry[KEYS.context] ?? [];
+      if (producers.length !== 1 || !heldContext.length) continue;
+      const step = producers[0]!;
+      if (this.steps.get(step)!.effect !== effects.read || this.inputs.some((input) => input.step === step && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined)) continue;
+      const shared = heldContext.every((binding) => {
+        const consumer = this.byRef.get(ref(context.key, binding[KEYS.input]))?.binding;
+        const producer = this.byRef.get(ref(step, binding[KEYS.from_producer]))?.binding;
+        return consumer?.kind === bindings.same_as && consumer.ref === ref(step, binding[KEYS.from_producer]) && producer?.kind === bindings.set;
+      });
+      if (!shared) continue;
+      const found = await this.loaded(entry[KEYS.operation]);
+      if (typeof found === "string") continue;
+      const lists = found.loaded.document[KEYS.lists] ?? [];
+      const list = lists.length === 1 && lists[0]![KEYS.records] === entry[KEYS.records] ? lists[0] : undefined;
+      if (list === undefined) continue;
+      const held: IdentitySource = {
+        [KEYS.operation]: entry[KEYS.operation], [KEYS.collection]: found.operation.path, [KEYS.scope]: list[KEYS.scope], [KEYS.records]: entry[KEYS.records], [KEYS.identity]: entry[KEYS.identity],
+        [KEYS.name]: entry[KEYS.name] ?? null, [KEYS.match_on]: list[KEYS.match_on] ?? [], [KEYS.paging]: list[KEYS.paging],
+        [KEYS.context]: heldContext.map((binding) => ({ [KEYS.input]: binding[KEYS.from_producer], [KEYS.from]: binding[KEYS.input] })),
+      };
+      return { step, source: held, list };
+    }
+    return undefined;
+  }
+
   private async carriedParent(context: StepContext, member: ValueMember, source: IdentitySource): Promise<{ readonly anchor: string; readonly input: string; readonly record_member: string } | undefined> {
     for (const other of context.loaded.document[KEYS.members]) {
       const carrier = other[KEYS.source];
@@ -585,6 +615,14 @@ class Planner {
       if (producers.length > 1) {
         this.record(this.base(context, member, required, states.blocked));
         this.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
+        return;
+      }
+      const holder = await this.holder(context, source);
+      if (holder !== undefined) {
+        this.deferred.push({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: holder.source, role: roles.selection, held: holder.step });
+        this.selected.push({ ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source: holder.source, list: holder.list });
+        this.record(this.base(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [] } }));
+        this.proposals.push({ ref: key, step: holder.step, returns: holder.source[KEYS.identity], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
         return;
       }
       const carried = await this.carriedParent(context, member, source);
@@ -910,7 +948,7 @@ class Planner {
     const list = found.loaded.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === task.source[KEYS.records]);
     this.steps.set(task.ref, {
       key: task.ref, operation: found.operation.id, name: found.operation.name, effect: found.operation.effect, role: task.role, serves: task.ref,
-      ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), after: new Set(),
+      ...(isChildList(task.source) ? {} : { source: task.source }), ...(list === undefined ? {} : { list }), ...(task.held === undefined ? {} : { held: task.held }), after: new Set(task.held === undefined ? [] : [task.held]),
     });
     await this.attachKin(task.ref, found.operation.id, task.source[KEYS.records]);
     const probes = await this.unlisted(task);
@@ -1766,7 +1804,10 @@ class Planner {
       const fixed = this.fixedOptions.get(input.ref);
       return this.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
     });
-    const proposed = this.proposals.filter((entry) => this.byRef.get(entry.ref)?.binding?.kind === bindings.hand_over);
+    const proposed = this.proposals.filter((entry) => {
+      const binding = this.byRef.get(entry.ref)?.binding;
+      return binding?.kind === bindings.hand_over || binding?.kind === bindings.set && this.steps.get(binding.step)?.held === entry.step;
+    });
     const lists = this.referencedLists();
     const expand = this.request.expand;
     return Object.freeze({

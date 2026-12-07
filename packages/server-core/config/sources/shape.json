@@ -349,6 +349,7 @@
       },
       "optional": {
         "handed_over_by": "list:object:hand_over",
+        "held_by": "list:object:held_records",
         "context": "list:object:context",
         "select_by": "list:object:select_by",
         "match": "list:object:record_match",
@@ -442,6 +443,19 @@
       },
       "optional": {
         "next": "pattern:response_address"
+      }
+    },
+    "held_records": {
+      "required": {
+        "operation": "pattern:operation_ref",
+        "records": "pattern:response_address",
+        "identity": "pattern:response_address"
+      },
+      "optional": {
+        "name": "nullable:pattern:response_address",
+        "context": "list:object:state_binding",
+        "basis": "text",
+        "reason": "text"
       }
     },
     "hand_over": {

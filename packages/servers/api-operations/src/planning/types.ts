@@ -193,6 +193,7 @@ export interface PlanStep {
   readonly in_kind?: readonly PlanKin[];
   readonly if_unlisted?: readonly UnlistedProbe[];
   readonly own?: OwnList;
+  readonly held?: string;
   readonly after: readonly string[];
 }
 

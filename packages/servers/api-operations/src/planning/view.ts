@@ -31,6 +31,7 @@ function stepView(step: PlanStep, facts: JsonObject, shared: JsonObject): JsonOb
     ...(step.repeat === undefined ? {} : { repeat: step.repeat }),
     ...(step.in_kind === undefined ? {} : { in_kind: step.in_kind as unknown as JsonValue }),
     ...(step.own?.where.length ? { where: step.own.where as unknown as JsonValue } : {}),
+    ...(step.held === undefined ? {} : { held: step.held }),
     ...(step.if_unlisted === undefined ? {} : { if_unlisted: { reads: step.if_unlisted.map((probe) => ({ operation: probe.operation, name: probe.name, kind: probe.kind, input: probe.input })) } }),
     ...(step.after.length ? { after: [...step.after] } : {}),
   };
