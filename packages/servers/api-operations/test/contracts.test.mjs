@@ -8,7 +8,9 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { enclosingAddress } from "../dist/src/planning/build.js";
-import { contractsConfig, executionConfig, heldBody, requestDescriptorAt, requiredWrapperResolves, responsesConfig, sourcesConfig } from "@spotultra/server-core";
+import { createPlanningCorpus } from "../dist/src/composition/planning.js";
+import { operationHandlers } from "../dist/src/server/operations.js";
+import { contractsConfig, enumChoicesView, executionConfig, heldBody, requestDescriptorAt, requestsConfig, requiredWrapperResolves, responsesConfig, sourcesConfig } from "@spotultra/server-core";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
@@ -588,12 +590,19 @@ const parameters = {
   ] }] },
 };
 
-async function parametersReply(t, value) {
-  const root = await corpus(t, parameters);
+async function parametersRuntime(t, document, value, files = {}, reply = { status: 200, body: { value } }) {
+  const root = await corpus(t, document);
+  await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
+  for (const [path, content] of Object.entries(files)) await write(root, path, content);
   const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
   t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }) });
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } }) });
   t.after(() => runtime.close());
+  return runtime;
+}
+
+async function parametersReply(t, value) {
+  const runtime = await parametersRuntime(t, parameters, value);
   const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
   return JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
 }
@@ -623,6 +632,155 @@ test("a coercion is accepted only on a member of the type it converts to, and a 
   for (const member of [{ ...size, coercion: "canonical_boolean_string" }, { ...folder, coercion: "canonical_base10_integer_string" }, { name: "label", type: "string", always_present: false, coercion: "canonical_boolean_string" }, { ...folder, coercion: "toString" }]) {
     assert.equal((await reply([member], [])).code, "operation_contract_invalid", JSON.stringify(member));
   }
+});
+
+test("a deprecated response member loads, reaches the agent through operation_describe and is still read; a malformed one is refused", async (t) => {
+  const deprecated = { reason: "Microsoft returns an empty value here and will remove this field from the response.", replacements: [{ plane: "PowerBI", spotultra_id: "52" }, { plane: "PowerBI", spotultra_id: "18" }] };
+  const users = (marker) => ({ name: "users", type: "array", always_present: false, items: { type: "object", members: [{ name: "accessRight", type: "string", always_present: false }] }, ...(marker === undefined ? {} : { deprecated: marker }) });
+  const withUsers = (marker) => ({ ...parameters, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members: [{ name: "id", type: "string", always_present: true }, users(marker)] } }] }] } });
+  const value = [{ id: "1", users: [] }, { id: "2" }];
+  const setUp = (document) => parametersRuntime(t, document, value);
+
+  const runtime = await setUp(withUsers(deprecated));
+  const form = JSON.parse((await runtime.executor.form({ plane: "fabric", id: "70" })).text);
+  assert.equal(form.code, undefined, JSON.stringify(form));
+  const read = JSON.parse((await runtime.executor.send({ plane: "fabric", id: "70", operation_sha256: form.operation_sha256, values: {} }, context)).text);
+  assert.equal(read.code, undefined, JSON.stringify(read));
+  assert.deepEqual(read.response.data.value, value);
+  const [{ id }] = runtime.catalog.list();
+  const described = await operationHandlers.operation_describe(runtime, { id });
+  assert.deepEqual(described.contract.response.variants[0].members[0].items.members[1].deprecated, deprecated);
+
+  const reasonOnly = await setUp(withUsers({ reason: "Empty value." }));
+  assert.equal(JSON.parse((await reasonOnly.executor.form({ plane: "fabric", id: "70" })).text).code, undefined);
+
+  const { reason_max_characters: reasonLimit, replacements_max_entries: replacementsLimit } = contractsConfig.bounds.deprecation;
+  const longest = "x".repeat(reasonLimit);
+  const longestAstral = "😀".repeat(reasonLimit);
+  const replacing = (count) => Array.from({ length: count }, (_, index) => ({ plane: "PowerBI", spotultra_id: String(index + 1) }));
+  for (const marker of [
+    { reason: "Empty.", replacements: replacing(replacementsLimit + 1) },
+    true, [], {}, { reason: "" }, { reason: "   " }, { reason: 1 }, { reason: `${longest}x` }, { reason: `${longestAstral}😀` },
+    { reason: "Empty.", replacements: [] }, { reason: "Empty.", replacements: {} },
+    { reason: "Empty.", replacements: [{ plane: "PowerBI" }] }, { reason: "Empty.", replacements: [{ plane: "PowerBI", spotultra_id: 52 }] },
+    { reason: "Empty.", replacements: [{ plane: "PowerBI", spotultra_id: "052" }] }, { reason: "Empty.", replacements: [{ plane: "power bi", spotultra_id: "52" }] },
+    { reason: "Empty.", replacements: [{ plane: "PowerBI", spotultra_id: "52", operation: "x" }] }, { reason: "Empty.", replacements: ["PowerBI/52"] },
+    { reason: "Empty.", replacements: [{ plane: "PowerBI", spotultra_id: "52" }, { plane: "PowerBI", spotultra_id: "52" }] },
+    { reason: "Empty.", replaced_by: [] },
+  ]) {
+    const refused = JSON.parse((await (await setUp(withUsers(marker))).executor.form({ plane: "fabric", id: "70" })).text);
+    assert.equal(refused.code, "operation_contract_invalid", JSON.stringify(marker));
+    assert.equal(refused.reason, checks.deprecation_malformed, JSON.stringify(marker));
+    assert.equal(refused.path, "users", JSON.stringify(marker));
+  }
+  for (const marker of [{ reason: longest, replacements: replacing(replacementsLimit) }, { reason: longestAstral }]) {
+    const atLimit = JSON.parse((await (await setUp(withUsers(marker))).executor.form({ plane: "fabric", id: "70" })).text);
+    assert.equal(atLimit.code, undefined, JSON.stringify(atLimit));
+  }
+
+  const formCode = async (document) => JSON.parse((await (await setUp(document)).executor.form({ plane: "fabric", id: "70" })).text).code;
+  const marked = (marker) => (marker === undefined ? {} : { deprecated: marker });
+  const variant = (document) => document.response.variants[0];
+  const withRoot = (marker) => { const document = withUsers(undefined); variant(document).root = { ...variant(document).root, ...marked(marker) }; return document; };
+  const withItems = (marker) => { const document = withUsers(undefined); variant(document).members[0].items = { ...variant(document).members[0].items, ...marked(marker) }; return document; };
+  const headed = (header) => ({ ...withUsers(undefined), response: { variants: [{ ...variant(withUsers(undefined)), headers: { members: [header] } }] } });
+  const withHeader = (marker) => headed({ name: "x-ms-request-id", type: "string", always_present: false, ...marked(marker) });
+  const withNestedHeader = (marker) => headed({ name: "x-ms-routing", type: "object", always_present: false, members: [{ name: "region", type: "string", always_present: false, ...marked(marker) }] });
+  const scalar = "value[].value";
+  const typedAs = (branch, type) => ({ value: branch, members: [scalar], required: [], member_types: [{ path: scalar, type }] });
+  const withScalar = (marker) => ({ ...parameters, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" },
+    members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members: [{ name: "dataType", type: "string", always_present: true }, { name: "value", type: "discriminated_scalar", always_present: false, ...marked(marker) }] } }],
+    discriminators: [{ path: "value[].dataType", ownership: "derived", branches: [typedAs("Text", "string"), typedAs("Boolean", "boolean")] }] }] } });
+  for (const place of [withRoot, withItems, withHeader, withNestedHeader, withScalar]) {
+    assert.equal(await formCode(place(undefined)), undefined, place.name);
+    assert.equal(await formCode(place(deprecated)), "operation_contract_invalid", place.name);
+  }
+});
+
+test("a deprecated request field loads, the form shows it, and compose and send name every deprecated field the request sends", async (t) => {
+  const deprecated = { reason: "Microsoft ignores this field when it updates a workspace.", replacements: [{ plane: "PowerBI", spotultra_id: "52" }] };
+  const marked = (marker) => (marker === undefined ? {} : { deprecated: marker });
+  const sources = (marker) => ({ name: "datasources", type: "array", required: false, items: { type: "object", members: [{ ...text("name"), ...marked(marker) }, text("kind")] } });
+  const create = (marker) => writeContract("Things_Create", { members: [text("displayName"), { ...text("note"), ...marked(marker) }, sources(marker)] });
+  const setUp = (document) => parametersRuntime(t, document, undefined, {}, { status: 201, body: { id: "t-1" } });
+  const request = { plane: "fabric", id: "70" };
+
+  const runtime = await setUp(create(deprecated));
+  const form = JSON.parse((await runtime.executor.form(request)).text);
+  assert.equal(form.code, undefined, JSON.stringify(form));
+  const slot = (key) => form.slots.find((entry) => entry.key === key).descriptor;
+  assert.deepEqual(slot("body:note").deprecated, deprecated);
+  assert.deepEqual(slot("body:datasources").items.members.find((member) => member.name === "name").deprecated, deprecated);
+  assert.equal(Object.hasOwn(slot("body:displayName"), "deprecated"), false);
+
+  const composed = async (values) => JSON.parse((await runtime.executor.compose({ ...request, values }, context)).text);
+  const sending = await composed({ "body:displayName": "Sales", "body:note": "n", "body:datasources": [{ name: "a", kind: "Sql" }, { name: "b" }] });
+  assert.deepEqual(sending.deprecated_inputs, [{ input: "body:note", ...deprecated }, { input: "body:datasources[].name", ...deprecated }]);
+  const clean = await composed({ "body:displayName": "Sales", "body:datasources": [{ kind: "Sql" }] });
+  assert.equal(clean.code, undefined, JSON.stringify(clean));
+  assert.equal(Object.hasOwn(clean, "deprecated_inputs"), false);
+  const sent = JSON.parse((await runtime.executor.send({ digest: sending.digest }, context)).text);
+  assert.equal(sent.code, undefined, JSON.stringify(sent));
+  assert.deepEqual(sent.deprecated_inputs, sending.deprecated_inputs);
+
+  const refused = JSON.parse((await (await setUp(create({ reason: "" }))).executor.form(request)).text);
+  assert.equal(refused.code, "operation_contract_invalid");
+  assert.equal(refused.reason, checks.deprecation_malformed);
+  assert.equal(refused.path, "note");
+});
+
+test("a deprecated enum value stays accepted in requests and responses, and the form shows it apart with the corpus's entry unchanged", async (t) => {
+  const retired = { value: "Workspace", reason: "Microsoft is retiring this value as workspaces migrate.", replacement: "Tenant" };
+  const enumOf = (deprecated) => ({ id: 1, type: "string", closed: true, values: ["Capacity", "Tenant"], ...(deprecated === undefined ? {} : { deprecated_values: deprecated }) });
+  const kinds = { ...parameters, query_parameters: { members: [{ name: "kind", type: "string", required: false, enum_ref: 1 }] }, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members: [{ name: "kind", type: "string", always_present: true, enum_ref: 1 }] } }] }] } };
+  const value = [{ kind: "Workspace" }, { kind: "Tenant" }];
+  const setUp = (deprecated) => parametersRuntime(t, kinds, value, { "enum/1/enum.json": enumOf(deprecated) });
+  const request = { plane: "fabric", id: "70" };
+
+  const runtime = await setUp([retired]);
+  const form = JSON.parse((await runtime.executor.form(request)).text);
+  const kind = form.slots.find((slot) => slot.key === "query:kind").descriptor;
+  assert.deepEqual(kind.permitted_values, ["Capacity", "Tenant"]);
+  assert.deepEqual(kind.deprecated_values, [retired]);
+  const [{ id }] = runtime.catalog.list();
+  const described = await operationHandlers.operation_describe(runtime, { id });
+  assert.deepEqual(described.form.slots.find((slot) => slot.key === "query:kind").descriptor.deprecated_values, [retired]);
+  assert.deepEqual(described.deprecated_values, { 1: [retired] });
+  const composed = JSON.parse((await runtime.executor.compose({ ...request, values: { "query:kind": "Workspace" } }, context)).text);
+  assert.equal(composed.violations, undefined, JSON.stringify(composed));
+  const unknown = JSON.parse((await runtime.executor.compose({ ...request, values: { "query:kind": "Personal" } }, context)).text);
+  assert.deepEqual(unknown.violations.map((violation) => violation.code), [requestsConfig.violations.codes.value_not_permitted]);
+  const read = JSON.parse((await runtime.executor.send({ ...request, operation_sha256: form.operation_sha256, values: {} }, context)).text);
+  assert.equal(read.code, undefined, JSON.stringify(read));
+  assert.deepEqual(read.response.data.value, value);
+
+  const currentRuntime = await setUp(undefined);
+  const current = JSON.parse((await currentRuntime.executor.form(request)).text);
+  assert.equal(Object.hasOwn(current.slots.find((slot) => slot.key === "query:kind").descriptor, "deprecated_values"), false);
+  assert.equal(Object.hasOwn(await operationHandlers.operation_describe(currentRuntime, { id }), "deprecated_values"), false);
+  const refused = JSON.parse((await (await setUp(undefined)).executor.send({ ...request, values: {} }, context)).text);
+  assert.equal(refused.code, "response_contract_violation");
+
+  const { deprecated_reason_max_characters: reasonLimit } = requestsConfig.enums;
+  for (const deprecated of [
+    [], {}, ["Workspace"], [{ value: "Workspace" }], [{ value: "Workspace", reason: "  " }], [{ value: "Workspace", reason: "x".repeat(reasonLimit + 1) }],
+    [{ value: 7, reason: "Retiring." }], [{ value: "Tenant", reason: "Retiring." }], [{ value: "Workspace", reason: "Retiring." }, { value: "Workspace", reason: "Again." }],
+    [{ value: "Workspace", reason: "Retiring.", replacement: "Personal" }], [{ value: "Workspace", reason: "Retiring.", replaced_by: "Tenant" }],
+  ]) {
+    const invalid = JSON.parse((await (await setUp(deprecated)).executor.form(request)).text);
+    assert.equal(invalid.code, executionConfig.codes.enum_invalid, JSON.stringify(deprecated));
+  }
+  const atLimit = JSON.parse((await (await setUp([{ value: "Workspace", reason: "😀".repeat(reasonLimit) }])).executor.form(request)).text);
+  assert.equal(atLimit.code, undefined, JSON.stringify(atLimit));
+
+  const planningFor = (document) => createPlanningCorpus({ readText: async () => JSON.stringify(document) });
+  const planning = planningFor(enumOf([retired]));
+  assert.deepEqual(await planning.enumValues(1), ["Capacity", "Tenant", "Workspace"]);
+  assert.deepEqual(enumChoicesView(await planning.enumChoices(1)), { values: ["Capacity", "Tenant"], deprecated_values: [retired] });
+  assert.deepEqual(enumChoicesView(await planningFor(enumOf(undefined)).enumChoices(1)), { values: ["Capacity", "Tenant"] });
+  const malformed = planningFor(enumOf([{ value: "Tenant", reason: "Retiring." }]));
+  assert.deepEqual(await malformed.enumValues(1), []);
+  assert.deepEqual(await malformed.enumChoices(1), { values: [] });
 });
 
 test("a null optional member and a null array item are accepted and kept; a null always-present member is refused", async (t) => {

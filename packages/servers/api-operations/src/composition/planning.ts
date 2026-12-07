@@ -1,5 +1,5 @@
 import { listSchema } from "../planning/schema.js";
-import { KEYS, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type DiscriminatorDefinition, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
+import { KEYS, acceptedValues, catalogConfig, contractsConfig, credentialAccepted, discriminatorApplies, enclosingPaths, enumChoices, executionConfig, executorSettings, holdsPlaceholder, isLoaded, isObject, isUnder, memberWithin, membersOutsideScope, pattern, readCorpusEnum, requestAddress, requestMember, requestsConfig, secretGiven, secretInputs, shared, slotKeyOf, sourcesConfig, validateValue, type CorpusEnum, type DiscriminatorDefinition, type EnumChoices, type HandOver, type JobState, type LoadedOperationContract, type JsonValue, type KinLayer, type OperationCatalog, type OperationFormResolver, type RequestViolation, type ResolvedDescriptor, type ScopeLookup, type SensitiveInputBindings, type ValueSourceLayer } from "@spotultra/server-core";
 import { mapAllowedValue, parentReaders, type ChoiceScope, type DeclaredScope, type Fitted, type ParentReaders, type PlanningCorpus, type PlanningForm, type ValueViolation } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { compositionConfig } from "./config.js";
@@ -88,7 +88,7 @@ function choiceScopes(definitions: readonly DiscriminatorDefinition[]): Pick<Pla
 export function createPlanningCorpus(catalog: OperationCatalog, formsSource: OperationFormResolver, layer: ValueSourceLayer, kin: KinLayer, lookupEnabled: (operation: string) => Promise<boolean>, bindings?: SensitiveInputBindings): PlanningCorpus {
   const forms = new Map<string, Promise<PlanningForm>>();
   const declared = new Map<string, Result[]>();
-  const enums = new Map<number, Promise<readonly JsonValue[]>>();
+  const enums = new Map<number, Promise<CorpusEnum | undefined>>();
   async function readForm(id: string): Promise<PlanningForm> {
     const entry = catalog.entry(id);
     const { resolved } = await formsSource.resolvedForm({ [executorNames.plane]: entry.provider, [executorNames.id]: entry.reference_id });
@@ -161,6 +161,10 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     const credential = (name: string): string | undefined => { const input = credentialInput(name); return input === undefined ? undefined : input.accepts ?? input.sql_token?.says; };
     const sqlToken = (name: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined => credentialInput(name)?.sql_token;
     const credentialInstruction = (name: string): string | undefined => credentialInput(name)?.instruction;
+    const deprecated = (name: string): ResolvedDescriptor["deprecated"] => {
+      const key = slotKeyOf(name, open);
+      return key === undefined ? undefined : leafOf(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name))?.deprecated;
+    };
     const instruction = (name: string): string | undefined => {
       const key = slotKeyOf(name, open);
       const slot = key === undefined ? undefined : slots.find((candidate) => candidate.key === key);
@@ -194,13 +198,15 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
     };
     const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, secretInput, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, sqlToken, ...choiceScopes(discriminators) });
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, secretInput, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
   }
-  async function readEnum(ref: number): Promise<readonly JsonValue[]> {
+  async function readEnum(ref: number): Promise<CorpusEnum | undefined> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);
-    const document: unknown = JSON.parse(await catalog.readText(path, executorSettings.limits.enum_max_bytes));
-    const values = isObject(document) ? document[shared.corpus.enum_members.values] : undefined;
-    return Array.isArray(values) ? Object.freeze([...values]) : [];
+    return readCorpusEnum(JSON.parse(await catalog.readText(path, executorSettings.limits.enum_max_bytes)), ref);
+  }
+  function enumDocument(ref: number): Promise<CorpusEnum | undefined> {
+    if (!enums.has(ref)) enums.set(ref, readEnum(ref));
+    return enums.get(ref)!;
   }
   type Result = { state_operation: string; result_operation: string; result_context: JobState["context"]; evidence: string };
   function declareResults(id: string, contract: LoadedOperationContract): void {
@@ -276,9 +282,13 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       const loaded = layer.operation(id);
       return !isLoaded(loaded) ? loaded : { ...loaded, document: { ...loaded.document, ...(loaded.document.lists === undefined ? {} : { lists: loaded.document.lists.map((list) => listSchema(id, list)) }) } };
     },
-    enumValues(ref: number) {
-      if (!enums.has(ref)) enums.set(ref, readEnum(ref));
-      return enums.get(ref)!;
+    async enumValues(ref: number): Promise<readonly JsonValue[]> {
+      const document = await enumDocument(ref);
+      return document === undefined ? [] : acceptedValues(document);
+    },
+    async enumChoices(ref: number): Promise<EnumChoices> {
+      const document = await enumDocument(ref);
+      return document === undefined ? { values: [] } : enumChoices(document);
     },
     form(id: string) {
       if (!forms.has(id)) forms.set(id, readForm(id));

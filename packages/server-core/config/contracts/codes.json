@@ -16,6 +16,7 @@
     "member_group_choose_unknown": "A member group's choose is missing or not a known choice.",
     "member_group_members_too_few": "A member group does not list at least the least number of members, within the bound.",
     "member_group_member_repeated": "A member group lists the same member more than once.",
-    "member_group_member_required": "A member group holds a member the contract requires whenever its parent object is present, so no other member of the group can be sent."
+    "member_group_member_required": "A member group holds a member the contract requires whenever its parent object is present, so no other member of the group can be sent.",
+    "deprecation_malformed": "deprecated is not an object holding only a non-blank reason of at most the bounded number of characters and, optionally, replacements: a non-empty list, within the bound, of distinct references that each hold only a valid plane and spotultra_id."
   }
 }

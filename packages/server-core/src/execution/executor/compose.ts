@@ -1,7 +1,7 @@
 import { catalogConfig } from "../../catalog/config.js";
 import type { CapabilityExecution } from "../../ports/index.js";
 import type { InvocationContext } from "../../ports/index.js";
-import { composeOperation, compositionDocument, operationIdentity } from "../compose.js";
+import { composeOperation, compositionDocument, deprecatedNotice, operationIdentity } from "../compose.js";
 import { executorConfig } from "./config.js";
 import { fileValues, holdsSpooled, releaseSpooled, spoolValues } from "./files.js";
 import { shared } from "../../shared/config.js";
@@ -39,7 +39,7 @@ async function reviewReply(parts: ExecutorParts, ticket: ComposedTicket, signal?
     plane: review.plane, id: review.id, operation_sha256: review.operation_sha256, effect: review.effect,
     execution_identity: review.execution_identity, method: review.request.method,
     ...(limits.requests.display_max_text_bytes !== undefined && Buffer.byteLength(review.request.url) <= limits.requests.display_max_text_bytes ? { target_url: review.request.url } : {}),
-    review_file: file, next_step: settings.instruction,
+    review_file: file, next_step: settings.instruction, ...deprecatedNotice(ticket),
   };
 }
 

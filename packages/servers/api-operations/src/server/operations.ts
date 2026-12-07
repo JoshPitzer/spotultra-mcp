@@ -1,4 +1,4 @@
-import { ApiOperationsError, KEYS, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject } from "@spotultra/server-core";
+import { ApiOperationsError, KEYS, enumChoicesView, enumRefs, executionConfig, isLoaded, isObject, requestsConfig, retiredError, secretInputMark, shared, sourcesConfig, valueSourceView, type CapabilityExecution, type CatalogEntry, type CatalogFilters, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import type { ApiOperationsRuntime } from "../runtime.js";
 import { serverConfig } from "./config.js";
 import { buildPlan, parsePlanRequest, planView, scopeDisagreement } from "../planning/index.js";
@@ -11,6 +11,11 @@ const { errors } = serverConfig;
 const names = planningConfig.arguments;
 const executorNames = executionConfig.arguments;
 const { statuses } = sourcesConfig;
+
+async function deprecatedEnumValues(runtime: ApiOperationsRuntime, contract: unknown): Promise<JsonObject> {
+  const shown = await Promise.all(enumRefs(contract).map(async (ref) => [String(ref), enumChoicesView(await runtime.planning.enumChoices(ref)).deprecated_values] as const));
+  return Object.fromEntries(shown.filter((entry): entry is readonly [string, JsonValue] => entry[1] !== undefined));
+}
 
 function refuse(error: { readonly code: string; readonly message: string }): never {
   throw new ApiOperationsError(error.code, error.message);
@@ -85,7 +90,8 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     if (selected.retired !== undefined) return runtime.catalog.describe(selected.id);
     const [description, form] = await Promise.all([runtime.catalog.describe(selected.id), runtime.executor.form(operation(runtime, request))]);
     const { [requestsConfig.secrets.reply.secret_inputs]: secrets, ...shown } = await withValueSources(runtime, selected.id, executorReply(form));
-    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, operation_sha256: selected.contract_sha256, form: shown };
+    const deprecated = await deprecatedEnumValues(runtime, description.contract);
+    return { ...(secrets === undefined ? {} : { [requestsConfig.secrets.reply.secret_inputs]: secrets }), ...description, operation_sha256: selected.contract_sha256, form: shown, ...(Object.keys(deprecated).length === 0 ? {} : { deprecated_values: deprecated }) };
   },
   async operation_plan(runtime, request) {
     const parsed = parsePlanRequest(request);

@@ -5,6 +5,8 @@ export { credentialAccepted, credentialRefused, secretGiven, secretGuidance, sec
 export { holdsPlaceholder } from "./sql-token.js";
 export { escaped as escapedXml } from "./xml.js";
 export { isBinaryBody, multipartBody, multipartContentType, overLimit as binaryOverLimit } from "./binary.js";
+export { acceptedValues, enumChoices, enumChoicesView, enumRefs, readCorpusEnum, type CorpusEnum, type EnumChoices, type EnumDeprecation } from "./enums.js";
+export { deprecatedInputs, deprecationView, type DeprecatedInput } from "./deprecation.js";
 export { RequestCompositionError } from "./types.js";
 export type { RequestEnum, RequestSlot, RequestLimits, RequestViolation, ResolvedDescriptor, ResolvedMember, SensitiveInputBindings, RequestWirePolicy, ComposeRequestInput, ComposedOperationRequest } from "./types.js";
 export type { BodyFile, SqlTokenFill, SqlTokenRequest, StreamedBody } from "../shared/wire.js";

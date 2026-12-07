@@ -1,3 +1,4 @@
+import { declaresDeprecation } from "../descriptors/deprecation.js";
 import { loadMemberArray } from "../descriptors/response.js";
 import type { ResponseMember } from "../model/types.js";
 import { shared } from "../../shared/config.js";
@@ -21,7 +22,7 @@ export function loadResponseHeaders(raw: { readonly present: boolean; readonly v
   for (const value of members.value) {
     if (!isPlainJsonObject(value)) fail();
     const name = requireString(value, KEYS.name);
-    if (!PATTERNS.response_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes || seen.has(name.toLowerCase())) fail();
+    if (!PATTERNS.response_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes || seen.has(name.toLowerCase()) || declaresDeprecation(value)) fail();
     seen.add(name.toLowerCase());
     const normalized: Record<string, unknown> = {};
     for (const key of ownKeys(value)) normalized[key] = readOwnDataValue(value, key).value;

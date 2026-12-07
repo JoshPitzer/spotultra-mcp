@@ -1,4 +1,5 @@
-import type { JsonScalar, LoadedOperationContract, RequestDescriptor } from "../contracts/index.js";
+import type { JsonScalar, LoadedOperationContract, MemberDeprecation, RequestDescriptor } from "../contracts/index.js";
+import type { EnumChoices, EnumDeprecation } from "./enums.js";
 import type { SqlTokenRequest, StreamedBody } from "../shared/wire.js";
 
 export interface RequestEnum {
@@ -6,6 +7,7 @@ export interface RequestEnum {
   readonly type: string;
   readonly values: readonly JsonScalar[];
   readonly closed: boolean;
+  readonly choices: EnumChoices;
 }
 
 export interface ResolvedDescriptor extends Omit<RequestDescriptor, "enum_ref" | "items" | "members"> {
@@ -15,7 +17,9 @@ export interface ResolvedDescriptor extends Omit<RequestDescriptor, "enum_ref" |
   readonly input_transport?: string;
   readonly part_name?: string;
   readonly filename_policy?: { readonly allowed_exact_names: readonly string[]; readonly allowed_suffixes: readonly string[] };
+  readonly deprecated?: MemberDeprecation;
   readonly permitted_values?: readonly JsonScalar[];
+  readonly deprecated_values?: readonly EnumDeprecation[];
   readonly values_closed?: boolean;
   readonly items?: ResolvedDescriptor;
   readonly members?: readonly ResolvedMember[];

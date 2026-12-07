@@ -7,7 +7,13 @@
     "id": "id",
     "type": "type",
     "closed": "closed",
-    "values": "values"
+    "values": "values",
+    "deprecated_values": "deprecated_values"
+  },
+  "enum_deprecated_value": {
+    "value": "value",
+    "reason": "reason",
+    "replacement": "replacement"
   },
   "documents": {
     "contract": "operation-contract/operation-contract.json",

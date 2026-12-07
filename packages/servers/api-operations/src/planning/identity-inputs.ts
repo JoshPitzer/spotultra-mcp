@@ -1,4 +1,4 @@
-import { KEYS, compareModes, interleave, isGapResource, isObject, shortMember, sourcesConfig, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRules, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, enumChoicesView, interleave, isGapResource, isObject, shortMember, sourcesConfig, type EnumChoices, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type RecordRules, type ValueMember } from "@spotultra/server-core";
 import { bindings, manyFills, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { inputLabel, inputReason } from "./input-forms.js";
@@ -16,7 +16,7 @@ interface QuestionFacts {
   readonly list: ListEntry | undefined;
   readonly candidates: string[];
   readonly listed: string | undefined;
-  readonly enumValues: readonly (readonly JsonValue[])[];
+  readonly enumChoices: readonly EnumChoices[];
 }
 
 export function ownSource(operation: string, collection: string, list: ListEntry): OwnSource {
@@ -138,7 +138,7 @@ export function identityQuestion(context: StepContext, member: ValueMember, sour
   const { list, candidates, listed } = facts;
   const narrow = (source[KEYS.select_by] ?? []).map((entry, index) => {
     const meanings = list?.[KEYS.conditions].find((condition) => condition[KEYS.member] === entry[KEYS.member])?.[KEYS.meanings];
-    return { member: shortMember(source[KEYS.records], entry[KEYS.member]), values: [...facts.enumValues[index]!], ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) };
+    return { member: shortMember(source[KEYS.records], entry[KEYS.member]), ...enumChoicesView(facts.enumChoices[index]!), ...(meanings === undefined ? {} : { meanings: namesOf(meanings) }) };
   });
   const many = member[KEYS.many];
   const maxItems = many?.[KEYS.max_items];

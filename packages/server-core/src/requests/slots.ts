@@ -41,7 +41,7 @@ function descriptor(source: RequestDescriptor, enums: ReadonlyMap<number, Reques
   if (enumRef === undefined) return resolved;
   const entry = enums.get(enumRef);
   if (!entry || entry.type !== source.type) throw new RequestCompositionError(requestsConfig.errors.enum_unavailable);
-  return { ...resolved, permitted_values: entry.values, values_closed: entry.closed };
+  return { ...resolved, permitted_values: entry.choices.values, ...(entry.choices.deprecated_values === undefined ? {} : { deprecated_values: entry.choices.deprecated_values }), values_closed: entry.closed };
 }
 
 export function resolveRequestSlots(contract: LoadedOperationContract, enums: ReadonlyMap<number, RequestEnum>, _raw?: Readonly<Record<string, unknown>>, wirePolicy?: RequestWirePolicy, fixedQuery?: Readonly<Record<string, JsonScalar>>): readonly RequestSlot[] {

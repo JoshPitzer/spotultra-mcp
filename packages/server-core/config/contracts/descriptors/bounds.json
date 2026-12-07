@@ -1,0 +1,6 @@
+{
+  "deprecation": {
+    "reason_max_characters": 200,
+    "replacements_max_entries": 4
+  }
+}

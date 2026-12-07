@@ -3,7 +3,7 @@ import { contractsConfig } from "../../contracts/config.js";
 import type { CapabilityExecution } from "../../ports/index.js";
 import { shared } from "../../shared/config.js";
 import type { InvocationContext } from "../../ports/index.js";
-import { composeOperation, operationIdentity, requireOperationDigest } from "../compose.js";
+import { composeOperation, deprecatedNotice, operationIdentity, requireOperationDigest } from "../compose.js";
 import { executorConfig } from "./config.js";
 import { OperationExecutorError } from "../errors.js";
 import { verifyLinkedDigests } from "../links.js";
@@ -32,7 +32,7 @@ const byDigest: Mode = async (parts, input, context, observation, signal) => {
     requireOperationDigest({ [args.operation_sha256]: entry.contract_sha256 }, current);
     await verifyLinkedDigests(ticket.linked, parts.resolver);
     const verified = { ...ticket, operation: { ...ticket.operation, contract: current.contract } };
-    return await sendComposed(parts, verified, context, observation, input[args.wait_for_completion], signal);
+    return { ...await sendComposed(parts, verified, context, observation, input[args.wait_for_completion], signal), ...deprecatedNotice(ticket) };
   } finally { await parts.release(ticket); }
 };
 
@@ -41,7 +41,7 @@ const direct: Mode = async (parts, input, context, observation, signal) => {
     if (operation.entry.effect !== catalogConfig.effects.read) throw new OperationExecutorError(codes.write_requires_compose);
   });
   try {
-    return await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal);
+    return { ...await sendComposed(parts, ticket, context, observation, input[args.wait_for_completion], signal), ...deprecatedNotice(ticket) };
   } finally { await parts.release(ticket); }
 };
 

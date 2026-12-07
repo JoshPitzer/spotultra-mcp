@@ -72,10 +72,16 @@ export interface SqlTokenField {
   readonly declaration: SqlTokenDeclaration;
 }
 
+export interface MemberDeprecation {
+  readonly reason: string;
+  readonly replacements?: readonly { readonly plane: string; readonly spotultra_id: string }[];
+}
+
 export interface RequestMember extends RequestDescriptor {
   readonly name: string;
   readonly required: boolean;
   readonly recursive?: true;
+  readonly deprecated?: MemberDeprecation;
 
   readonly credentialInput?: {
     readonly mode: "opaque_binding" | "sql_token";

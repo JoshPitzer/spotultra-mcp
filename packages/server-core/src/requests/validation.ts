@@ -68,7 +68,7 @@ export function validateValue(value: unknown, descriptor: ResolvedDescriptor, ke
   if (!matches) { violations.push({ key, path, code: codes.wrong_type }); return; }
   const standIn = typeof value === "string" ? standIns?.get(value) : undefined;
   const same = (entry: unknown): boolean => standIn === undefined ? entry === value : typeof entry === "string" && digestHex(entry) === standIn.sha256;
-  if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some(same)) violations.push({ key, path, code: codes.value_not_permitted });
+  if (descriptor.permitted_values && descriptor.values_closed !== false && !descriptor.permitted_values.some(same) && !descriptor.deprecated_values?.some((entry) => same(entry.value))) violations.push({ key, path, code: codes.value_not_permitted });
   if (descriptor.not_values?.some(same)) violations.push({ key, path, code: codes.constraint_violated, bound: bounds.not_values });
   if (typeof value === "string") {
     const length = standIn?.characters ?? value.length;
