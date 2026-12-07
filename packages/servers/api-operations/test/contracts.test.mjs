@@ -634,6 +634,30 @@ test("a null optional member and a null array item are accepted and kept; a null
   assert.equal(refused.diagnostic.path, "response:value[0].name");
 });
 
+test("a paged list sent under its alias is read, counted and kept; a misnamed list or continuation is refused instead of reported empty", async (t) => {
+  const withList = (list) => ({ ...paged, response: { variants: [{ ...paged.response.variants[0], members: [list, ...paged.response.variants[0].members.slice(1)] }] } });
+  const optional = { ...paged.response.variants[0].members[0], always_present: false };
+  const aliased = withList({ ...optional, aliases: ["Value"] });
+  const reply = (document, body) => bodyReply(t, document, () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
+  const many = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }));
+
+  const read = await reply(aliased, { "@odata.context": "context", Value: many });
+  assert.equal(read.code, undefined, JSON.stringify(read).slice(0, 400));
+  assert.equal(read.outcome, "completed");
+  assert.deepEqual(read.items, { total: many.length, returned: read.response.data.value.length });
+  assert.deepEqual(read.response.data.value, many.slice(0, read.items.returned));
+  assert.equal(Object.hasOwn(read.response.data, "Value"), false);
+  assert.deepEqual(JSON.parse(await readFile(join(read.download.path, read.download.files[0]), "utf8")).Value, many);
+
+  assert.equal((await reply(aliased, { value: [{ id: "1" }], Value: [{ id: "2" }] })).code, "ambiguous_pagination_collection");
+  assert.equal((await reply(withList(optional), { Value: many })).code, "misnamed_pagination_collection");
+  assert.equal((await reply(withList(optional), { items: many })).code, "misnamed_pagination_collection");
+  assert.equal((await reply(withList(optional), { value: many, ContinuationToken: "next" })).code, "misnamed_pagination_continuation");
+  const empty = await reply(withList(optional), { "@odata.context": "context" });
+  assert.equal(empty.code, undefined, JSON.stringify(empty).slice(0, 400));
+  assert.equal(empty.outcome, "completed");
+});
+
 test("a read saves the complete list even when its displayed preview is trimmed", async (t) => {
   const many = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }));
   const finished = await bodyReply(t, paged, () => new Response(JSON.stringify({ value: many }), { status: 200, headers: { "content-type": "application/json" } }));

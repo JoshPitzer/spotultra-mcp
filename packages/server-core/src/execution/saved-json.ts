@@ -34,7 +34,7 @@ async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, c
       for await (const token of source) {
         document.consume(token);
         if (collection && token.name === executionConfig.downloads.start_array && document.depth === collection.members.length + 1
-            && document.path.every((member, index) => member === collection.members[index]) && Array.isArray(document.current)) {
+            && document.path.every((member, index) => member === collection.members[index] || index === 0 && collection.aliases?.includes(String(member)) === true) && Array.isArray(document.current)) {
           records = document.current;
           ordinals.set(records, ++ordinal);
         }

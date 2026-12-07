@@ -5,6 +5,7 @@ import { isObject } from "../shared/json.js";
 export interface ResponseCollection {
   readonly members: readonly string[];
   readonly prefix: string;
+  readonly aliases?: readonly string[];
 }
 
 export interface ItemCondition {
@@ -19,18 +20,37 @@ export function responseCollection(variant: ResponseVariant): ResponseCollection
     .map((path) => path.slice(RESPONSE_PREFIX.length, path.indexOf(ARRAY_SUFFIX))));
   const path = variant.pagination?.collectionPath ?? variant.resultCollection?.collectionPath ?? (derived.size === 1 ? [...derived][0] : undefined);
   if (path === undefined) return undefined;
-  return { members: path === ADDRESS_ROOT ? [] : path.split(MEMBER_SEPARATOR), prefix: memberPrefix(arrayItems(RESPONSE_PREFIX + path)) };
+  const members = path === ADDRESS_ROOT ? [] : path.split(MEMBER_SEPARATOR);
+  const aliases = members.length === 1 ? variant.root?.members?.find((member) => member.name === path)?.aliases ?? [] : [];
+  return { members, prefix: memberPrefix(arrayItems(RESPONSE_PREFIX + path)), aliases };
+}
+
+function collectionHead(body: unknown, collection: ResponseCollection): string | undefined {
+  const [declared] = collection.members;
+  if (declared === undefined) return undefined;
+  const present = [declared, ...collection.aliases ?? []].filter((name) => isObject(body) && Object.hasOwn(body, name));
+  return present.length > 1 ? undefined : present[0] ?? declared;
 }
 
 export function itemsOf(body: unknown, collection: ResponseCollection): readonly unknown[] | undefined {
-  const found = collection.members.reduce<unknown>(ownMember, body);
+  const [, ...rest] = collection.members;
+  const head = collectionHead(body, collection);
+  const found = collection.members.length === 0 ? body : head === undefined ? undefined : rest.reduce<unknown>(ownMember, ownMember(body, head));
   return Array.isArray(found) ? found : undefined;
 }
 
-export function withItems(body: unknown, members: readonly string[], items: readonly unknown[]): unknown {
+export function withItems(body: unknown, collection: ResponseCollection, items: readonly unknown[]): unknown {
+  const [declared, ...rest] = collection.members;
+  if (declared === undefined) return items;
+  const head = collectionHead(body, collection) ?? declared;
+  const kept = isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !collection.aliases?.includes(name))) : {};
+  return { ...kept, [declared]: nestedItems(ownMember(body, head), rest, items) };
+}
+
+function nestedItems(body: unknown, members: readonly string[], items: readonly unknown[]): unknown {
   const [head, ...rest] = members;
   if (head === undefined) return items;
-  return { ...(isObject(body) ? body : {}), [head]: withItems(ownMember(body, head), rest, items) };
+  return { ...(isObject(body) ? body : {}), [head]: nestedItems(ownMember(body, head), rest, items) };
 }
 
 function text(value: unknown): string | undefined {

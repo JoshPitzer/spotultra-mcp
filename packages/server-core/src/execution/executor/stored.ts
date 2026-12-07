@@ -72,7 +72,7 @@ async function storedBody(parts: ExecutorParts, ticket: StoredTicket, collection
   const first = bodies[0];
   if (!ticket.paged || collection === undefined || !isObject(first)) return first;
   const metadata = Object.fromEntries(Object.entries(first).filter(([name]) => !continuation.includes(name)));
-  return withItems(metadata, collection.members, bodies.flatMap((body) => itemsOf(body, collection) ?? []));
+  return withItems(metadata, collection, bodies.flatMap((body) => itemsOf(body, collection) ?? []));
 }
 
 async function storedSelection(
@@ -100,7 +100,7 @@ async function storedSelection(
     }
     if (index === 0) {
       const first = ticket.paged && isObject(body) ? Object.fromEntries(Object.entries(body).filter(([name]) => !continuation.includes(name))) : body;
-      metadata = withItems(first, collection.members, selected);
+      metadata = withItems(first, collection, selected);
     }
   }
   return { body: metadata, total, matched };
