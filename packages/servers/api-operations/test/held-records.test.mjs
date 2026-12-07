@@ -30,6 +30,22 @@ test("an input whose records an earlier goal read already selected is filled fro
   assert.deepEqual(result.proposed.map((entry) => [entry.ref, entry.step]), [["g2/path_parameters:itemId", "g1"]]);
 });
 
+test("an input listed before the input its held records depend on is still filled from the earlier read", async () => {
+  const base = planningCorpus();
+  const reversed = {
+    ...base,
+    valueSource: (id) => {
+      const entry = base.valueSource(id);
+      if (id !== "fabric/99") return entry;
+      return { ...entry, document: { ...entry.document, members: [...entry.document.members].reverse() } };
+    },
+  };
+  const result = await buildPlan(reversed, parsePlanRequest({ goal, answers }));
+  assert.equal(result.runnable, true, JSON.stringify(result.questions));
+  assert.equal(step(result, "g2/path_parameters:itemId").held, "g1");
+  assert.ok(!result.steps.some((entry) => entry.operation === "fabric/2"));
+});
+
 test("an answer for the input replaces the records the earlier read holds", async () => {
   const result = await plan({ ...answers, "g2/path_parameters:itemId": { set: { where: { displayName: { contains: "Silver" } } } } });
   assert.equal(step(result, "g2/path_parameters:itemId").operation, "fabric/2");

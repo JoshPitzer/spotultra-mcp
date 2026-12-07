@@ -548,9 +548,8 @@ class Planner {
       const step = producers[0]!;
       if (this.steps.get(step)!.effect !== effects.read || this.inputs.some((input) => input.step === step && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined)) continue;
       const shared = heldContext.every((binding) => {
-        const consumer = this.byRef.get(ref(context.key, binding[KEYS.input]))?.binding;
         const producer = this.byRef.get(ref(step, binding[KEYS.from_producer]))?.binding;
-        return consumer?.kind === bindings.same_as && consumer.ref === ref(step, binding[KEYS.from_producer]) && producer?.kind === bindings.set;
+        return this.given[ref(context.key, binding[KEYS.input])]?.same_as === ref(step, binding[KEYS.from_producer]) && producer?.kind === bindings.set;
       });
       if (!shared) continue;
       const found = await this.loaded(entry[KEYS.operation]);
