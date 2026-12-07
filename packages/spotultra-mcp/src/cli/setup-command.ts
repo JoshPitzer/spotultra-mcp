@@ -9,6 +9,7 @@ import { setupCorpus } from "../data/corpus.js";
 import { relocate } from "../data/relocation.js";
 import { dataHomeRequired, setupDataDirectory } from "../data/setup.js";
 import { dataSourceLabel } from "../data/status.js";
+import { findLongPathRisk, longPathWarning } from "../data/long-paths.js";
 import { findSyncFolder, syncFolderAllowed, syncFolderRefusal, syncFolderWarning } from "../data/sync-notice.js";
 import { recordTenant } from "../data/tenant.js";
 import { programFor } from "../instructions/pages.js";
@@ -50,6 +51,8 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
     messages: settings.data_messages,
     servers: Object.keys(settings.authored_servers),
   });
+  const longPaths = await findLongPathRisk({ ...notice, data_root: reply.data_root });
+  const warnings = [...finding === undefined ? [] : [syncFolderWarning(finding, notice)], ...longPaths === undefined ? [] : [longPathWarning(longPaths, notice)]];
   await saveDataLocation(configuration, reply.data_root);
   await recordTenant(configuration, reply.data_root, configuration.profile.authentication?.tenant_id);
   const corpus = await setupCorpus({
@@ -75,7 +78,7 @@ export async function setupCommand(configuration: ApplicationConfiguration, argu
       recorded_in: configuration.data_location_path,
       ...(relocation.moved === undefined ? {} : { moved: relocation.moved }),
       ...(relocation.previous_data_root === undefined ? {} : { previous_data_root: relocation.previous_data_root }),
-      ...(finding === undefined ? {} : { warnings: [syncFolderWarning(finding, notice)] }),
+      ...(warnings.length === 0 ? {} : { warnings }),
       corpus,
     },
   };

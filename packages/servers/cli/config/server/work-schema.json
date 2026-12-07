@@ -1,8 +1,13 @@
 {
   "wait_marker": "{wait_seconds}",
+  "query_folder_marker": "{query_folder_characters}",
+  "query_file_marker": "{query_file_characters}",
   "step": {
     "type": "integer",
     "maximum": 999,
-    "description": ["The step's number in the run. Defaults to ", "."]
+    "description": [
+      "The step's number in the run. Defaults to ",
+      "."
+    ]
   }
 }

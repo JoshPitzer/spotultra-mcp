@@ -90,6 +90,10 @@
   ],
   "workspace_file": "properties.json",
   "queries_folder": "queries",
+  "query_location_limits": {
+    "folder_characters": 16,
+    "file_characters": 28
+  },
   "item": {
     "model": [
       "model",

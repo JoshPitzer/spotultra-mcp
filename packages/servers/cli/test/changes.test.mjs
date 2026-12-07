@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { bodyOf, dataFolder, errors, guid, json, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
+import { bodyOf, dataFolder, errors, guid, json, layout, project, projectAnswers, projectWork, readJson, server, tenant, writeJson, writePayload } from "./support/harness.mjs";
 
+const limits = layout.query_location_limits;
 const workspace = guid(10);
 const model = guid(20);
 const operation = "0b2c1f3e-1111-4222-8333-444455556666";
@@ -343,6 +344,42 @@ test("run_queries refuses an answer location that leaves the queries folder", as
   const done = await settle(await call("run_queries", args), args);
   assert.equal(done.error.code, errors.query_location_invalid.code);
   assert.equal(fake.calls.length, 0);
+});
+
+for (const [name, change] of [
+  ["a folder part longer than the limit", (args) => { args.queries[0].file = `${"f".repeat(limits.folder_characters + 1)}/a.json`; }],
+  ["a file name longer than the limit", (args) => { args.queries[0].file = `${"a".repeat(limits.file_characters - 4)}.json`; }],
+  ["a fallback file name longer than the limit", (args) => { args.queries[0].fallback = [{ file: `${"b".repeat(limits.file_characters - 4)}.json`, query: "EVALUATE 2" }]; }],
+  ["a cleared folder longer than the limit", (args) => { args.clear = ["c".repeat(limits.folder_characters + 1)]; }],
+]) {
+  test(`run_queries refuses ${name} and sends nothing`, async (t) => {
+    const fake = tenant({ "fabric/113": group });
+    const data = await dataFolder(t);
+    const { call, settle } = await server(t, fake, data);
+    const args = { subject: project(), workspace, item: model, step: 1, clear: [], queries: [{ file: "verify/measures/001-001.json", query: "EVALUATE 1" }] };
+    change(args);
+    const done = await settle(await call("run_queries", args), args);
+    assert.equal(done.error?.code, errors.query_location_invalid.code, JSON.stringify(done));
+    assert.equal(fake.calls.length, 0);
+  });
+}
+
+test("run_queries tells the agent its folder and file name limits", async (t) => {
+  const { client } = await server(t, tenant({}));
+  const described = (await client.listTools()).tools.find((tool) => tool.name === "run_queries").description;
+  assert.ok(described.includes(`folder part may be at most ${limits.folder_characters} characters and its file name at most ${limits.file_characters}`), described);
+  assert.equal(/\{query_(folder|file)_characters\}/u.test(described), false);
+});
+
+test("run_queries accepts a folder part and file name at the limits", async (t) => {
+  const fake = tenant({ "fabric/113": group, "power-bi/177": () => json({ results: [{ tables: [{ rows: [] }] }] }) });
+  const data = await dataFolder(t);
+  const subject = project();
+  const { call, settle } = await server(t, fake, data);
+  const file = `${"f".repeat(limits.folder_characters)}/${"a".repeat(limits.file_characters - 5)}.json`;
+  const args = { subject, workspace, item: model, step: 1, clear: ["f".repeat(limits.folder_characters)], queries: [{ file, query: "EVALUATE 1" }] };
+  const done = await settle(await call("run_queries", args), args);
+  assert.equal(done.status, "completed", JSON.stringify(done));
 });
 
 test("configure_refresh_schedule refuses a time that is not on the hour or half hour, and otherwise sets and reads back the schedule", async (t) => {

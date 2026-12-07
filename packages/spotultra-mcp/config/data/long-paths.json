@@ -1,0 +1,32 @@
+{
+  "platform": "win32",
+  "windows_path_characters": 259,
+  "separator_characters": 1,
+  "deepest_relative_characters": 173,
+  "margin_characters": 20,
+  "registry_command": {
+    "command": "reg",
+    "arguments": [
+      "query",
+      "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+      "/v",
+      "LongPathsEnabled"
+    ]
+  },
+  "enabled_pattern": {
+    "source": "\\bLongPathsEnabled\\s+REG_DWORD\\s+0x0*1\\b",
+    "flags": "iu"
+  },
+  "states": {
+    "enabled": "enabled",
+    "disabled": "disabled",
+    "unknown": "unknown"
+  },
+  "code": "data_root_path_too_long",
+  "suggested_data_home": "C:\\SpotUltra",
+  "messages": {
+    "warning": "Windows by default limits a file path to 260 characters. SpotUltra stores its working files up to about {deepest} characters below spotultra-data, so with spotultra-data at {data_root} ({characters} characters) some of those file paths would exceed the limit, and Windows would refuse to create or open those files. {state} There are two options: choose a shorter folder, for example run {program} setup --data-home {suggested_argument} {move_flag}; or enable Windows long paths, which needs administrator rights, and then continue with this folder.",
+    "disabled": "Long paths are not enabled on this computer.",
+    "unknown": "SpotUltra could not confirm that long paths are enabled on this computer."
+  }
+}

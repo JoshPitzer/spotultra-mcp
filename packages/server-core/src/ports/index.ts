@@ -69,6 +69,7 @@ export interface DownloadRequest {
 export interface DownloadedFile {
   readonly path: string;
   readonly filename: string;
+  readonly original_filename?: string;
   readonly media_type: string;
   readonly sha256: string;
   readonly bytes: number;

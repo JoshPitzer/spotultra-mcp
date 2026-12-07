@@ -22,6 +22,10 @@ test("the REST API topic says a deprecated value is still accepted, explains its
   assert.match(await topic("servers/rest-api"), /Values a field offers, in `operation_form` and in a plan, may come with `deprecated_values` beside the current ones, and `operation_describe` lists them under `deprecated_values` by the `enum_ref` the contract's fields use: each is a value Microsoft is retiring that is still accepted and may still appear in results, its `reason` explains why, and when it names a `replacement`, choose that value instead whenever you pick a value yourself\./u);
 });
 
+test("the REST API topic says a saved file's name is kept short and Windows-safe, with the service's name given when it changed", async () => {
+  assert.match(await topic("servers/rest-api"), /A file name the service gave is kept short and free of characters Windows cannot store; when it had to change, the `download` also gives the service's name as `original_filename`, so tell the user both\./u);
+});
+
 test("the discover topic says limit sets the size of the catalog_search page", async () => {
   assert.match(await topic("calling/discover"), /`catalog_search` also holds that search's first page, with `limit` setting its size/u);
 });
