@@ -415,7 +415,7 @@ function slotKey(name) {
 
 export const noKin = Object.freeze({ status: "absent", file: "in-kind-lists.json", count: 0, reads: () => [] });
 
-export function planningCorpus({ status = "available", kin = noKin, deprecated = {} } = {}) {
+export function planningCorpus({ status = "available", kin = noKin, deprecated = {}, deprecatedInputs = {} } = {}) {
   const loaded = new Map(operationIds.map((id) => [id, { id, file: `${id}/value-source.json`, sha256: createHash("sha256").update(JSON.stringify(documentOf(id))).digest("hex"), document: documentOf(id) }]));
   const index = parentReaders(operationIds.map((id) => ({ id, path: operations[id].path, method: operations[id].effect === "read" ? "GET" : "POST", effect: operations[id].effect })), (id) => loaded.get(id));
   return {
@@ -445,7 +445,7 @@ export function planningCorpus({ status = "available", kin = noKin, deprecated =
     async enumChoices(ref) { return { values: enums[ref] ?? [], ...(deprecated[ref] === undefined ? {} : { deprecated_values: deprecated[ref] }) }; },
     async form(id) {
       const keys = new Set(operations[id].slots ?? operations[id].members.map((entry) => slotKey(entry.member)));
-      return { slot_keys: keys, server_keys: new Set() };
+      return { slot_keys: keys, server_keys: new Set(), deprecated: (member) => deprecatedInputs[id]?.[member] };
     },
   };
 }

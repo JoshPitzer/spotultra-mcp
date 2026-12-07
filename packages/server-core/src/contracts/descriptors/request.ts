@@ -1,4 +1,5 @@
 import { readRequestDescriptorType, requestMetadata, validateDescriptorMetadata } from "./metadata.js";
+import { loadDeprecation } from "./deprecation.js";
 import { loadSensitivity } from "./sensitivity.js";
 import { descriptorsConfig } from "./config.js";
 import type { RequestDescriptor, RequestMember, RequestSection } from "../model/types.js";
@@ -89,6 +90,11 @@ function loadScalarMember(rawMember: object, type: RequestMember["type"], depth:
   return Object.freeze({ name, required, type });
 }
 
+function markedDeprecated(rawMember: object, name: string): Pick<RequestMember, "deprecated"> {
+  const deprecated = loadDeprecation(rawMember, name);
+  return deprecated === undefined ? {} : { deprecated };
+}
+
 export function loadRequestMemberArray(
   rawMembers: readonly unknown[],
   depth: number,
@@ -123,7 +129,7 @@ export function loadRequestMemberArray(
     const type = readRequestDescriptorType(rawMember);
     const sensitivity = loadSensitivity(rawMember, "request", type, inheritedAlways);
     const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
-    const metadata = requestMetadata(rawMember);
+    const metadata = { ...requestMetadata(rawMember), ...markedDeprecated(rawMember, name) };
     const requiredRaw = readOwnDataValue(rawMember, KEYS.required);
     const required = requiredRaw.present ? requireBoolean(rawMember, KEYS.required) : false;
     const recursiveRaw = readOwnDataValue(rawMember, KEYS.recursive);

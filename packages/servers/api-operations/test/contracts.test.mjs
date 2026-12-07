@@ -590,13 +590,13 @@ const parameters = {
   ] }] },
 };
 
-async function parametersRuntime(t, document, value, files = {}) {
+async function parametersRuntime(t, document, value, files = {}, reply = { status: 200, body: { value } }) {
   const root = await corpus(t, document);
   await write(root, "fabric/70/operation-contract/operation-contract-value-directory.json", { document: "operation-contract-value-directory", plane: "Fabric", spotultra_id: "70", members: [] });
   for (const [path, content] of Object.entries(files)) await write(root, path, content);
   const downloads = await mkdtemp(join(tmpdir(), "contract-downloads-"));
   t.after(() => rm(downloads, { recursive: true, force: true }));
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify({ value }), { status: 200, headers: { "content-type": "application/json" } }) });
+  const runtime = await createApiOperationsRuntime({ corpus_root: root, downloads_root: downloads, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } }) });
   t.after(() => runtime.close());
   return runtime;
 }
@@ -691,11 +691,42 @@ test("a deprecated response member loads, reaches the agent through operation_de
   const withScalar = (marker) => ({ ...parameters, response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" },
     members: [{ name: "value", type: "array", always_present: true, items: { type: "object", members: [{ name: "dataType", type: "string", always_present: true }, { name: "value", type: "discriminated_scalar", always_present: false, ...marked(marker) }] } }],
     discriminators: [{ path: "value[].dataType", ownership: "derived", branches: [typedAs("Text", "string"), typedAs("Boolean", "boolean")] }] }] } });
-  const withBody = (marker) => writeContract("Things_Create", { members: [{ ...text("note"), ...marked(marker) }] });
-  for (const place of [withRoot, withItems, withHeader, withNestedHeader, withScalar, withBody]) {
+  for (const place of [withRoot, withItems, withHeader, withNestedHeader, withScalar]) {
     assert.equal(await formCode(place(undefined)), undefined, place.name);
     assert.equal(await formCode(place(deprecated)), "operation_contract_invalid", place.name);
   }
+});
+
+test("a deprecated request field loads, the form shows it, and compose and send name every deprecated field the request sends", async (t) => {
+  const deprecated = { reason: "Microsoft ignores this field when it updates a workspace.", replacements: [{ plane: "PowerBI", spotultra_id: "52" }] };
+  const marked = (marker) => (marker === undefined ? {} : { deprecated: marker });
+  const sources = (marker) => ({ name: "datasources", type: "array", required: false, items: { type: "object", members: [{ ...text("name"), ...marked(marker) }, text("kind")] } });
+  const create = (marker) => writeContract("Things_Create", { members: [text("displayName"), { ...text("note"), ...marked(marker) }, sources(marker)] });
+  const setUp = (document) => parametersRuntime(t, document, undefined, {}, { status: 201, body: { id: "t-1" } });
+  const request = { plane: "fabric", id: "70" };
+
+  const runtime = await setUp(create(deprecated));
+  const form = JSON.parse((await runtime.executor.form(request)).text);
+  assert.equal(form.code, undefined, JSON.stringify(form));
+  const slot = (key) => form.slots.find((entry) => entry.key === key).descriptor;
+  assert.deepEqual(slot("body:note").deprecated, deprecated);
+  assert.deepEqual(slot("body:datasources").items.members.find((member) => member.name === "name").deprecated, deprecated);
+  assert.equal(Object.hasOwn(slot("body:displayName"), "deprecated"), false);
+
+  const composed = async (values) => JSON.parse((await runtime.executor.compose({ ...request, values }, context)).text);
+  const sending = await composed({ "body:displayName": "Sales", "body:note": "n", "body:datasources": [{ name: "a", kind: "Sql" }, { name: "b" }] });
+  assert.deepEqual(sending.deprecated_inputs, [{ input: "body:note", ...deprecated }, { input: "body:datasources[].name", ...deprecated }]);
+  const clean = await composed({ "body:displayName": "Sales", "body:datasources": [{ kind: "Sql" }] });
+  assert.equal(clean.code, undefined, JSON.stringify(clean));
+  assert.equal(Object.hasOwn(clean, "deprecated_inputs"), false);
+  const sent = JSON.parse((await runtime.executor.send({ digest: sending.digest }, context)).text);
+  assert.equal(sent.code, undefined, JSON.stringify(sent));
+  assert.deepEqual(sent.deprecated_inputs, sending.deprecated_inputs);
+
+  const refused = JSON.parse((await (await setUp(create({ reason: "" }))).executor.form(request)).text);
+  assert.equal(refused.code, "operation_contract_invalid");
+  assert.equal(refused.reason, checks.deprecation_malformed);
+  assert.equal(refused.path, "note");
 });
 
 test("a deprecated enum value stays accepted in requests and responses, and the form shows it apart with the corpus's entry unchanged", async (t) => {

@@ -198,6 +198,19 @@ test("a plan offers a deprecated value apart from the current ones and still acc
   assert.deepEqual(type.deprecated_values, [retired]);
 });
 
+test("a plan marks a deprecated request input with the contract's reason, in its inputs and its optional inputs", async () => {
+  const ignored = { reason: "Microsoft ignores this field.", replacements: [{ plane: "Fabric", spotultra_id: "52" }] };
+  const marking = planningCorpus({ deprecatedInputs: { "fabric/2": { "query_parameters:type": ignored, "path_parameters:workspaceId": ignored } } });
+  const result = await buildPlan(marking, parsePlanRequest({ goal: goal(["fabric/2"]), answers: { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } } }));
+  assert.deepEqual(result.optional.find((entry) => entry.ref === "g1/query_parameters:type").deprecated, ignored);
+  assert.deepEqual(input(result, "g1/path_parameters:workspaceId").deprecated, ignored);
+  const { planView } = await import("../dist/src/planning/index.js");
+  const shown = inputEntries(planView(result)).find((entry) => entry.ref === "g1/path_parameters:workspaceId");
+  assert.deepEqual(shown.deprecated, ignored);
+  const plain = await plan(goal(["fabric/2"]), { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } });
+  assert.equal(Object.hasOwn(input(plain, "g1/path_parameters:workspaceId"), "deprecated"), false);
+});
+
 test("choices, single allowed values, external gaps and other gaps each get their own state", async () => {
   const open = await plan(goal(["fabric/40"]));
   assert.equal(input(open, "g1/body:role").state, "fixed");

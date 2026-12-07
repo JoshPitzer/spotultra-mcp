@@ -190,7 +190,8 @@
       "credential_input",
       "fixed_value",
       "members",
-      "nullable"
+      "nullable",
+      "deprecated"
     ],
     "dynamic_scalar_record": [
       "type"

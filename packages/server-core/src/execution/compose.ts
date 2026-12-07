@@ -1,5 +1,5 @@
 import { encodedTexts } from "./encoding.js";
-import { composeRequest, type BodyFile, type ComposedOperationRequest, type RequestWirePolicy } from "../requests/index.js";
+import { composeRequest, deprecatedInputs, type BodyFile, type ComposedOperationRequest, type DeprecatedInput, type RequestWirePolicy } from "../requests/index.js";
 import type { OperationExecutorInput } from "../ports/index.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
@@ -61,6 +61,11 @@ export async function composeOperation(input: OperationExecutorInput, resolver: 
   return { operation, request: composed, policy, linked };
 }
 
+export function deprecatedNotice(ticket: { readonly request: ComposedOperationRequest }): { readonly deprecated_inputs?: readonly DeprecatedInput[] } {
+  const sent = deprecatedInputs(ticket.request.slots, ticket.request.bound_values);
+  return sent.length === 0 ? {} : { deprecated_inputs: sent };
+}
+
 export function compositionDocument(ticket: ComposedTicket) {
   return {
     plane: ticket.operation.entry.provider, id: ticket.operation.entry.reference_id,
@@ -69,5 +74,6 @@ export function compositionDocument(ticket: ComposedTicket) {
     effect: ticket.operation.entry.effect, response_policy: ticket.policy,
     linked_contracts: ticket.linked,
     ...(ticket.operation.contract.concurrency ? { server_managed_concurrency: ticket.operation.contract.concurrency } : {}),
+    ...deprecatedNotice(ticket),
   };
 }

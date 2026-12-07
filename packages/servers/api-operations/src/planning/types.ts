@@ -1,4 +1,4 @@
-import { ApiOperationsError, type CompareMode, type EnumChoices, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
+import { ApiOperationsError, type CompareMode, type EnumChoices, type MemberDeprecation, type ContentCarry, type FileSet, type IdentitySource, type JobState, type JsonObject, type JsonValue, type KinLayer, type ListEntry, type SecretInput, type LoadedValueSource, type Paging, type ValueKind, type ValueSourceFailure, type ValueSourceLayer } from "@spotultra/server-core";
 
 export type InputState = "stated" | "set" | "each" | "same_as" | "from_record" | "supplied_by_step" | "same_record" | "fixed" | "context" | "runtime" | "left_out" | "not_chosen" | "awaiting_choice" | "unresolved" | "blocked";
 
@@ -133,6 +133,7 @@ export interface PlanInput {
   readonly binding?: Binding;
   readonly answered?: true;
   readonly mapped_from?: JsonValue;
+  readonly deprecated?: MemberDeprecation;
 }
 
 export interface ProposedBinding {
@@ -338,6 +339,7 @@ export interface PlanningForm {
   credentialInstruction?(member: string): string | undefined;
   sqlToken?(member: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined;
   instruction?(member: string): string | undefined;
+  deprecated?(member: string): MemberDeprecation | undefined;
   scopeDepth?(member: string): number;
   scope?(member: string, read: (member: string) => JsonValue | undefined): ChoiceScope | undefined;
   declaredScope?(member: string): DeclaredScope | undefined;

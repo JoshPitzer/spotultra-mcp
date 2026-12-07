@@ -1,5 +1,5 @@
 import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "./metadata.js";
-import { validateDeprecation } from "./deprecation.js";
+import { loadDeprecation } from "./deprecation.js";
 import { loadSensitivity } from "./sensitivity.js";
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { MEMBER_SEPARATOR } from "../../shared/addresses.js";
@@ -136,7 +136,7 @@ export function loadMemberArray(
     }
 
     validateDescriptorMetadata(rawMember);
-    validateDeprecation(rawMember, name);
+    loadDeprecation(rawMember, name);
 
     const type = readDescriptorType(rawMember);
     const sensitivity = loadSensitivity(rawMember, "response", type, inheritedAlways);

@@ -1,4 +1,4 @@
-import { KEYS, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { KEYS, deprecationView, interleave, requestsConfig, secretInputsNotice, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, effects, roles } from "./codes.js";
 import { planningConfig } from "./config.js";
 import type { Plan, PlanRequest, PlanStep } from "./types.js";
@@ -157,6 +157,7 @@ function inputsView(plan: Plan, optional: ReadonlySet<string>): JsonObject[] {
       goal,
       entry: {
         member, kind: input.kind, required: input.required, state: input.state,
+        ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }),
         ...(input.binding === undefined ? {} : { binding: relativeBinding(input.binding as unknown as JsonObject, goal) }),
       },
     };

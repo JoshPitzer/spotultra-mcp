@@ -14,7 +14,8 @@ test("the REST API topic starts the search at the gateway, whose catalog_search 
 test("the REST API topic says a deprecated response member is not relied on and how a replacement maps to a catalog id", async () => {
   const text = await topic("servers/rest-api");
   assert.match(text, /A response member in the described contract may carry `deprecated`, meaning Microsoft no longer fills it or will remove it; `reason` explains why\. Do not rely on a deprecated field's value\./u);
-  assert.match(text, /When `replacements` is present, each entry names an operation that returns that data by its contract `plane` and `spotultra_id`; its catalog `id` is the `provider` that `operation_search` shows beside that `plane`, then `\/` and the `spotultra_id` \(for example `power-bi\/52`\)\./u);
+  assert.match(text, /A request field may carry `deprecated` too, meaning Microsoft ignores it or will stop accepting it: `operation_form` shows it on the field, a plan shows it on the input, and `operation_compose` and `operation_send` list every deprecated field a request sends under `deprecated_inputs`\. Leave such a field out, and never tell the person that what it would change took effect\./u);
+  assert.match(text, /When `replacements` is present, each entry names an operation to use instead, by its contract `plane` and `spotultra_id`: for a response field one that returns that data, for a request field one that makes that change; its catalog `id` is the `provider` that `operation_search` shows beside that `plane`, then `\/` and the `spotultra_id` \(for example `power-bi\/52`\)\./u);
 });
 
 test("the REST API topic says a deprecated value is still accepted, explains its reason and points to its replacement", async () => {

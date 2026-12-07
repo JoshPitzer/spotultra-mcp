@@ -161,6 +161,10 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     const credential = (name: string): string | undefined => { const input = credentialInput(name); return input === undefined ? undefined : input.accepts ?? input.sql_token?.says; };
     const sqlToken = (name: string): { readonly marker: string; readonly says: string; readonly sets?: readonly { readonly member: string; readonly value: JsonValue }[]; readonly absent?: readonly string[]; readonly present?: readonly string[] } | undefined => credentialInput(name)?.sql_token;
     const credentialInstruction = (name: string): string | undefined => credentialInput(name)?.instruction;
+    const deprecated = (name: string): ResolvedDescriptor["deprecated"] => {
+      const key = slotKeyOf(name, open);
+      return key === undefined ? undefined : leafOf(slots.find((candidate) => candidate.key === key)?.descriptor, memberWithin(key, name))?.deprecated;
+    };
     const instruction = (name: string): string | undefined => {
       const key = slotKeyOf(name, open);
       const slot = key === undefined ? undefined : slots.find((candidate) => candidate.key === key);
@@ -194,7 +198,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       return at === undefined ? undefined : secrets.find((entry) => isUnder(at.location + sourcesConfig.addresses.separator + at.path, entry.key))?.when;
     };
     const selectable = isObject(document) && Array.isArray(document.selectable_response_paths) ? document.selectable_response_paths.filter((path): path is string => typeof path === "string") : [];
-    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, secretInput, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, sqlToken, ...choiceScopes(discriminators) });
+    return Object.freeze({ slot_keys: open, server_keys: keys(true), required_groups: groups, violations, secret, secretInput, longText, fileBytes, fit, accepted_only, selectable, standIn, credential, credentialInstruction, instruction, deprecated, sqlToken, ...choiceScopes(discriminators) });
   }
   async function readEnum(ref: number): Promise<CorpusEnum | undefined> {
     const path = [shared.corpus.enum_directory, String(ref), shared.corpus.enum_document].join(shared.paths.separator);
