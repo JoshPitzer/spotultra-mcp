@@ -87,7 +87,8 @@
   },
   "texts": {
     "suggested": "This is only a suggestion: no operation holds the word as written, and this is the nearest word of the catalogue by spelling. It was not searched; the results come from the query's other words. Search again with it only if it is what the user meant.",
-    "least_held": "No operation holds every word. This word is in the fewest of the operations shown; try another word for it, or leave it out."
+    "least_held": "No operation holds every word. This word is in the fewest of the operations shown; try another word for it, or leave it out.",
+    "deprecated": "These operations also match but are deprecated, so they are left out of items: use a replacement each names, or name one by its id to describe or call it anyway."
   },
   "worded_value": {
     "source": "\\p{L}",

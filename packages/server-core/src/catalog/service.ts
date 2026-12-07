@@ -7,6 +7,7 @@ import { deriveEntry } from "./entry.js";
 import { catalogHierarchy } from "./hierarchy.js";
 import { readInventory, readSelectors } from "./indexes.js";
 import { createCorpusReader } from "./reader.js";
+import { deprecatedViews } from "./deprecated.js";
 import { retiredViews } from "./retired.js";
 import { createCatalogSearch, type ValueName } from "./search.js";
 import type { CatalogEntry, CatalogFilters, OperationCatalog } from "./types.js";
@@ -14,16 +15,19 @@ import type { CatalogEntry, CatalogFilters, OperationCatalog } from "./types.js"
 async function loadEntries(root: string): Promise<CatalogEntry[]> {
   const references = await readInventory(root);
   const derived = await mapBounded(references, catalogConfig.limits.read_concurrency, (reference) => deriveEntry(root, reference));
-  const records = new Map(references.map((reference, index) => [derived[index]!.id, reference.retired]));
-  const views = retiredViews(derived.map((entry) => {
-    const retired = records.get(entry.id);
-    return retired === undefined ? entry : { ...entry, retired };
-  }));
+  const records = new Map(references.map((reference, index) => [derived[index]!.id, reference]));
+  const marked = derived.map(({ id, operation, summary }) => {
+    const { retired, deprecated } = records.get(id)!;
+    return { id, operation, summary, ...(retired === undefined ? {} : { retired }), ...(deprecated === undefined ? {} : { deprecated }) };
+  });
+  const views = retiredViews(marked);
+  const notices = deprecatedViews(marked);
   const selectors = await readSelectors(root, new Map(derived.map((entry) => [entry.plane, entry.provider])));
   return derived.map((entry) => {
     const selector = selectors.get(entry.id);
     const retired = views.get(entry.id);
-    return { ...entry, ...(selector === undefined ? {} : { selector }), ...(retired === undefined ? {} : { retired }) };
+    const deprecated = notices.get(entry.id);
+    return { ...entry, ...(selector === undefined ? {} : { selector }), ...(retired === undefined ? {} : { retired }), ...(deprecated === undefined ? {} : { deprecated }) };
   });
 }
 

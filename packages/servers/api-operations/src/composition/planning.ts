@@ -262,7 +262,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
   }
   let readerIndex: ParentReaders | undefined;
   function readers(source: { readonly operation: string; readonly records: string }) {
-    readerIndex ??= parentReaders(catalog.list().map((entry) => ({ id: entry.id, path: entry.path, method: entry.method, effect: entry.effect, retired: entry.retired })), (id) => layer.operation(id));
+    readerIndex ??= parentReaders(catalog.list().map((entry) => ({ id: entry.id, path: entry.path, method: entry.method, effect: entry.effect, retired: entry.retired, deprecated: entry.deprecated })), (id) => layer.operation(id));
     return readerIndex.readers(source);
   }
   return Object.freeze({
@@ -276,6 +276,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
       return entry === undefined ? undefined : {
         id: entry.id, plane: entry.provider, reference_id: entry.reference_id, path: entry.path, name: entry.operation, summary: entry.summary, effect: entry.effect, contract_sha256: entry.contract_sha256,
         ...(entry.retired === undefined ? {} : { retired: entry.retired.message }),
+        ...(entry.deprecated === undefined ? {} : { deprecated: entry.deprecated.message }),
       };
     },
     valueSource: (id: string) => {

@@ -57,6 +57,11 @@ function executorReply(reply: CapabilityExecution): JsonObject {
   };
 }
 
+function withDeprecation(runtime: ApiOperationsRuntime, reply: JsonObject, id?: unknown): JsonObject {
+  const found = typeof id === "string" ? runtime.catalog.entry(id) : runtime.catalog.list().find((entry) => entry.provider === reply.plane && entry.reference_id === reply.id);
+  return found?.deprecated === undefined ? reply : { ...reply, deprecated: found.deprecated as unknown as JsonObject };
+}
+
 async function withValueSources(runtime: ApiOperationsRuntime, id: string, reply: JsonObject): Promise<JsonObject> {
   if (isObject(reply.error)) return reply;
   const loaded = runtime.sources.operation(id);
@@ -104,7 +109,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_compose(runtime, request, signal) {
     const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;
     const target = { ...pinned(runtime, request), [executorNames.values]: input, ...selection };
-    return executorReply(await runtime.executor.compose(target, await runtime.invocation(signal), signal));
+    return withDeprecation(runtime, executorReply(await runtime.executor.compose(target, await runtime.invocation(signal), signal)), id);
   },
   async operation_send(runtime, request, signal) {
     const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, [executorNames.digest]: digest, [executorNames.resume_token]: resume_token, ...selection } = request;
@@ -112,7 +117,7 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     if (digest !== undefined) target = { [executorNames.digest]: digest };
     else if (resume_token !== undefined) target = { [executorNames.resume_token]: resume_token };
     else target = { ...pinned(runtime, request), ...(input === undefined ? {} : { [executorNames.values]: input }) };
-    return executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal));
+    return withDeprecation(runtime, executorReply(await runtime.executor.send({ ...target, ...selection }, await runtime.invocation(signal), signal)), digest === undefined && resume_token === undefined ? id : undefined);
   },
   async operation_result(runtime, request, signal) {
     return executorReply(await runtime.executor.read(request, await runtime.invocation(signal), signal));
@@ -120,6 +125,6 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
   async operation_call(runtime, request, signal) {
     const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;
     const target = { ...pinned(runtime, request), [executorNames.values]: input, ...selection };
-    return executorReply(await runtime.executor.send(target, await runtime.invocation(signal), signal));
+    return withDeprecation(runtime, executorReply(await runtime.executor.send(target, await runtime.invocation(signal), signal)), id);
   },
 };

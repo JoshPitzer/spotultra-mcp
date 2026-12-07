@@ -1,3 +1,4 @@
+import deprecated from "../../config/catalog/deprecated.json" with { type: "json" };
 import derivation from "../../config/catalog/derivation.json" with { type: "json" };
 import effects from "../../config/catalog/effects.json" with { type: "json" };
 import errors from "../../config/catalog/errors.json" with { type: "json" };
@@ -7,4 +8,4 @@ import markdown from "../../config/catalog/markdown.json" with { type: "json" };
 import retired from "../../config/catalog/retired.json" with { type: "json" };
 import search from "../../config/catalog/search.json" with { type: "json" };
 
-export const catalogConfig = { derivation, effects, errors, indexes, limits, markdown, retired, search };
+export const catalogConfig = { deprecated, derivation, effects, errors, indexes, limits, markdown, retired, search };

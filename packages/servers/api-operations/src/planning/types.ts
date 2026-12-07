@@ -290,6 +290,7 @@ export interface PlanningOperation {
   readonly effect: StepEffect;
   readonly contract_sha256: string;
   readonly retired?: string;
+  readonly deprecated?: string;
 }
 
 export interface ValueViolation {

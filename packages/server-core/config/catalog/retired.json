@@ -17,7 +17,7 @@
     "reason"
   ],
   "keys": {
-    "removed_on": "removed_on",
+    "date": "removed_on",
     "evidence": "evidence",
     "replaced_by": "replaced_by",
     "no_replacement": "no_replacement",
@@ -31,13 +31,13 @@
   },
   "code": "operation_retired",
   "texts": {
-    "retired": [
+    "marked": [
       "",
       " (",
       ") was retired by Microsoft",
       "."
     ],
-    "retired_on": [
+    "marked_on": [
       "",
       " (",
       ") was retired by Microsoft on ",
@@ -70,7 +70,7 @@
     },
     "reasons": {
       "shape": "it must be an object with removed_on, evidence and exactly one of replaced_by or no_replacement, and nothing else",
-      "removed_on": "removed_on must be a YYYY-MM-DD date or null",
+      "date": "removed_on must be a YYYY-MM-DD date or null",
       "evidence": "evidence must be a non-blank string",
       "replaced_by": "replaced_by must be a non-empty list of distinct entries, each with an operation and an optional non-blank when, and nothing else",
       "no_replacement": "no_replacement must hold a non-blank reason and nothing else",

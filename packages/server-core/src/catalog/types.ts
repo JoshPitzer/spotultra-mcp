@@ -1,4 +1,5 @@
 import type { JsonObject } from "../shared/json.js";
+import type { DeprecatedView } from "./deprecated.js";
 import type { RetiredView } from "./retired.js";
 
 export type CatalogEffect = "read" | "write";
@@ -28,6 +29,7 @@ export interface CatalogEntry {
   readonly search_terms: readonly string[];
   readonly documents: Readonly<Record<string, string>>;
   readonly retired?: RetiredView;
+  readonly deprecated?: DeprecatedView;
 }
 
 export interface CatalogFilters {
