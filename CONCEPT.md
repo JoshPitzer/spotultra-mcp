@@ -22,6 +22,20 @@ All three get worse when the chain ends in a write, because a wrong guess then c
 
 Value-source planning replaces the guess with a record. Where each input's value comes from is settled once, in advance, in a corpus that is reviewed and checked by machine. Planning is then a deterministic walk over that record, not a decision made at run time.
 
+## What is new
+
+Value-source planning builds on ideas that existed before it: planning backward from a goal, with or without a language model; describing what an API input refers to, or which operation lists its values; showing a plan before running it, and binding a run to an approved plan; and asking the person when a reference is ambiguous. [Relation to earlier work](#relation-to-earlier-work) names that work. What this specification adds is the combination of five things:
+
+1. **A recorded source for every input.** Every input of every operation has exactly one kind, and every `identity` input has exactly one list that supplies it, with how to read and match that list's records. Each entry rests on a recorded rule or ruling and is checked by machine against the operation's contract. An identity that no list can supply is a named gap (rules 1 to 6).
+2. **Planning without a model.** Because the sources are recorded, a plan is computed by following them backward from the goal. No language model chooses a step or a source, and the same request gives the same plan and the same digest (rules 7 to 9).
+3. **A plan the person sees, and a run bound to it.** The plan is returned with its questions and blocked inputs before any request is sent. A run starts only when the plan, computed again, has the digest the runner was given (rules 14 and 15).
+4. **Names matched to records by stated rules.** The source list is read to its end, within stated limits, before a record is selected. A person's words select a single record only when exactly one record matches them as a whole value. With no match or several, the run stops and asks (rules 16 to 18).
+5. **Writes bound to what was confirmed.** A write is confirmed against the records it will change, is recorded before it is sent, and is not sent again when its outcome is uncertain (rules 19 to 21).
+
+The first item makes the others possible. The question "which call supplies this value?" is otherwise left to a model at run time, to a planner that matches names or service descriptions, to the person who writes a workflow, or, for the inputs a connector's author chooses, to a hand-written option list. Here it is answered once for each input, in a published record that anyone can inspect.
+
+A web search in December 2026 of research papers, specifications, product documentation and open-source projects found the earlier work described below, and none that combines these five. The search was not exhaustive.
+
 ## Terminology
 
 | Term | Meaning |
@@ -141,23 +155,53 @@ The same two value sources serve a different goal, *refresh the model* (`power-b
 - **Safe for writes.** Nothing is changed without confirmation, and nothing uncertain is sent twice.
 - **Light for the agent.** The agent carries a goal, a few answers and a result. It doesn't carry the API surface or the intermediate lists.
 
+## Relation to earlier work
+
+### Automated service composition
+
+Research on automated web service composition treats the chaining of services as a planning problem. Sheshagiri, desJardins and Finin's [planner for services described in DAML-S](https://userpages.cs.umbc.edu/finin/papers/aamas03b.pdf) (2003) uses backward chaining: given a goal and a set of services, it finds the services that satisfy the goal and turns their inputs and preconditions into new goals. It divides inputs and preconditions into external ones, which the user or an outside source such as a database provides, and internal ones, which only another service can provide. Composition succeeds when every outstanding goal is external. A [2011 survey](https://arxiv.org/abs/1107.1932) covers planning in this field. Value-source planning shares the backward direction and a similar division of inputs. It differs in where the link from an input to the operation that supplies it comes from. That planner finds the link while it plans, by matching each goal against the outputs and effects in the service descriptions, and its first version assumes that a single service satisfies each goal. Here the one list that supplies each identity is recorded in the corpus before any planning, with the rule or ruling it rests on, and is checked against the operation's contract (rules 2 to 5).
+
+[The Pragmatic Proof](https://arxiv.org/abs/1512.07780) (Verborgh et al., 2015) composes hypermedia APIs with a generic Semantic Web reasoner, which generates a proof from semantic descriptions of what each API does. It checks a composition with a proof made before execution and another made after it. Here the plan is computed from recorded value sources, not from descriptions of what each operation achieves, and it is shown to the person before it runs (rule 14).
+
+### Resource annotations
+
+Google's API design guidance has an API declare a type for each resource ([AIP-123](https://google.aip.dev/123)) and annotate each field that refers to another resource with the type it refers to ([AIP-122](https://google.aip.dev/122)). It also requires a standard List method for every resource that is not a singleton ([AIP-132](https://google.aip.dev/132)), so the list for a referenced type can be found by convention. AWS [Smithy](https://smithy.io/2.0/spec/service-types.html) models bind an operation's input members to the identifiers of a resource, use the [`references` trait](https://smithy.io/2.0/spec/resource-traits.html) on a structure or string shape to define a reference to another resource, and let each resource name a `list` operation, the canonical operation that lists its collection. Both record what an input refers to, and from that a list can be found. Neither records which members of a listed record a person's words may match, a ruling with its reason where the convention does not settle the source, or a named gap where no list exists, and neither is a planner. A value source records these for every `identity` input (rules 2, 3 and 6).
+
+### Option lists in connector definitions
+
+Microsoft's connector definitions let an author attach [`x-ms-dynamic-values` or `x-ms-dynamic-list`](https://learn.microsoft.com/connectors/custom-connectors/openapi-extensions#x-ms-dynamic-values) to a parameter. The extension names the operation that returns the parameter's values, where they are in its response, which member is the value and which is its title, and how that operation's own parameters are bound. [Zapier dynamic dropdowns](https://docs.zapier.com/integrations/build-cli/dynamic-dropdowns) name, for an input field, the trigger or resource that lists its choices, the member that supplies the value and the member shown to the person. Both fill a list from which a person picks in a form, and both are written by hand for the inputs an author chooses. A value source has the same parts, and adds the list's scope and paging and the members a person's words may match (rule 2). In addition, every input has a kind, every entry rests on a recorded rule or ruling and is checked against the contract, and the planner follows the sources backward from a goal (rules 1 to 9).
+
+### Dependency inference in API fuzzers
+
+Fuzzers such as [RESTler](https://github.com/microsoft/restler-fuzzer) infer producer-consumer dependencies between requests from the API specification, and build request sequences from them to find bugs. Here each input has one source, fixed by a recorded rule or ruling and checked against the contract (rules 2 to 5), and planning runs backward from a goal the person wants.
+
+### Workflow descriptions
+
+[Arazzo](https://spec.openapis.org/arazzo/latest.html) describes workflows that someone authors, step by step, passing values between steps with runtime expressions. OpenAPI Links are likewise written by the API's author, one link at a time. Here nobody writes a chain. The corpus records one source per input, and every chain follows from those records.
+
+### Models and planners for tool calls
+
+In [RestGPT](https://arxiv.org/abs/2306.06624), a model plans sub-tasks, selects the APIs and fills their parameters as the work proceeds. [Reverse Chain](https://arxiv.org/abs/2310.04474) also starts from the final API and works backward, but a model selects each API and completes each argument. In [KAIJU](https://arxiv.org/abs/2604.02375), a model plans up front, and a separate kernel schedules the tools and authorizes each one. Here the model chooses nothing in the plan (rule 9), so the plan is the same on every run and can be approved before it executes.
+
+[CGAP](https://arxiv.org/abs/2610.41040) (Shrestha et al., 2026) also keeps the model out of the choice of steps. It compiles a tool catalog deterministically into a PDDL model, with required inputs as preconditions and outputs as effects, and solves it with a classical planner; it also evaluates a dependency-graph planner that traces preconditions backward from the requested actions. A tool supplies an input when the names match exactly after normalization, and the paper defines the achievers of a fact as the set of actions that add it. A model turns the request into goals and, during execution, proposes the entity-specific calls the abstract plan leaves out; deterministic checks reject any that break the plan. Whether an argument refers to the intended entity is checked after the call, and the paper leaves confirmation before consequential calls to the application. Here each identity input has one list, recorded with its rule or ruling (rules 2 and 3), the record is selected by stated matching rules before it is used (rules 16 to 18), and every write stops for confirmation (rule 19).
+
+[JitAPI](https://github.com/nk3750/jitapi) (2026), an MCP server, builds a dependency graph from an OpenAPI specification, finds the endpoints relevant to a request by semantic search, and adds the endpoints they depend on. The model then plans and executes the calls. Here the planner orders the steps and binds each input from the corpus (rules 7 to 9).
+
+### Selecting the intended record
+
+[Entity Binding Failures in Tool-Augmented Agents](https://arxiv.org/abs/2606.30531) (Babu and Indukuri, 2026) calls an agent's action on the wrong external entity, with the right tool, an entity binding failure. It evaluates entity-resolution preconditions, confidence-gated binding, clarification under ambiguity and provenance tracking. Rules 16 to 18 fix how a binding is made: the source list is read to its end, a single record is selected only on an exact whole-value match, and otherwise the run stops and asks.
+
+### Saved and approved plans
+
+Terraform can [save an execution plan](https://developer.hashicorp.com/terraform/cli/commands/plan) to a file, and [`terraform apply`](https://developer.hashicorp.com/terraform/cli/commands/apply) then performs the operations in that saved plan. Rules 14 and 15 apply the same principle to an agent's API work: the person sees the plan first, and the runner refuses any plan whose digest does not match.
+
+[planlock](https://github.com/JosephCurwin/planlock) (2026), a proxy between an agent and its MCP tools, applies a similar principle to tool calls. The agent writes a plan, a person approves it through a separate channel, the approved plan is hashed, and the proxy blocks any call outside the plan's steps and argument limits. Here the plan is computed by the planner from the corpus, not written by the agent, and the runner computes it again and compares digests before it starts (rules 9 and 15).
+
 ## FAQ
 
 ### Does the method need a language model?
 
 No. The planner and runner use none. A language model is useful on either side of them: turning the person's request into a goal, and putting the plan's questions to the person in plain words.
-
-### How is this different from inferring dependencies, as API fuzzers do?
-
-Fuzzers such as [RESTler](https://github.com/microsoft/restler-fuzzer) infer producer-consumer dependencies between requests from the API specification, and build request sequences from them to find bugs. Here each input has one source, fixed by a recorded rule or ruling and checked against the contract (rules 2 to 5), and planning runs backward from a goal the person wants.
-
-### How is this different from workflow descriptions such as Arazzo or OpenAPI Links?
-
-[Arazzo](https://spec.openapis.org/arazzo/latest.html) describes workflows that someone authors, step by step, passing values between steps with runtime expressions. OpenAPI Links are likewise written by the API's author, one link at a time. Here nobody writes a chain. The corpus records one source per input, and every chain follows from those records.
-
-### How is this different from letting a model chain tool calls?
-
-In [RestGPT](https://arxiv.org/abs/2306.06624), a model plans sub-tasks, selects the APIs and fills their parameters as the work proceeds. [Reverse Chain](https://arxiv.org/abs/2310.04474) is the closest in direction: it also starts from the final API and works backward, but a model selects each API and completes each argument. Here the model chooses nothing in the plan (rule 9), so the plan is the same on every run and can be approved before it executes.
 
 ### What happens when a value has no source?
 
@@ -188,7 +232,7 @@ The reference implementation was checked against this specification on 6 Decembe
 
 ## About
 
-Value-source planning was conceived and first implemented by Joshua Pitzer, and first published in November 2026 in the two repositories above.
+Value-source planning, as specified here, was conceived and first implemented by Joshua Pitzer, and first published in November 2026 in the two repositories above. It builds on the work named under [Relation to earlier work](#relation-to-earlier-work); what it adds is stated under [What is new](#what-is-new).
 
 To cite it:
 
