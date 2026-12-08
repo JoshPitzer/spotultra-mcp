@@ -13,7 +13,7 @@ import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, convertedSays, equalValue, excludedSays, goneSays, identityOf, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, presentKey, recordIdentity, recordName, recordsOf, sameRecordKey, satisfies } from "./match.js";
+import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, convertedSays, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, presentKey, recordIdentity, recordName, recordsOf, sameRecordKey, satisfies, sentIdentity } from "./match.js";
 import type { ProgressLine } from "./disk.js";
 import { settledResult, type Replayed } from "./replay.js";
 import type { GoneParent, UnverifiedLookup, ChildMatchProgress, Excluded, FileRun, KinFailure, KinReport, ListRead, NestedSelectionProgress, OffsetReadProgress, OwnRead, OuterRecord, OutsideList, PendingWrite, ProbeRead, RecordConditionProgress, RecordOrigin, RecordRun, Returned, ReviewedStage, ReviewedWrite, RunItem, RunState, Selection, StepResult, Withheld } from "./types.js";
@@ -841,7 +841,7 @@ export class Execution {
     const consumerMany = consumerMember?.[KEYS.many];
     if (binding?.kind === bindings.each && consumerMany !== undefined) this.checkElements(served!, consumerMany, selected, this.splittable(served!));
     const selection: Selection = {
-      records: selected, identities: selected.map((record) => this.bound(record, source[KEYS.records], source[KEYS.identity], step.key) as JsonValue),
+      records: selected, identities: selected.map((record) => sentIdentity(source, (member) => this.bound(record, source[KEYS.records], member, step.key)) as JsonValue),
       names: selected.map((record) => this.selectedName(record, source)), read, ...(outside.length ? { outside_list: outside } : {}),
     };
     this.selections(step, item).set(step.key, selection);
@@ -1096,7 +1096,7 @@ export class Execution {
     const visible = full ? offered : offered.slice(0, limits.candidate_preview_size);
     const shown = visible.map((record) => {
       const name = recordName(record, source);
-      const id = memberValue(record, source[KEYS.records], source[KEYS.identity]) as JsonValue;
+      const id = sentIdentity(source, (member) => memberValue(record, source[KEYS.records], member)) as JsonValue;
       const token = previous.get(id) ?? this.tokens.register({ kind: tokenKinds.record, operation: step.operation, value: id, record, name });
       return { record, name, id, token };
     });
@@ -1232,7 +1232,7 @@ export class Execution {
       return { records, identities: [], names: [], read, ...(unverified?.length ? { unverified } : {}), ...(undecided.length ? { undecided } : {}) };
     }
     return {
-      records, identities: records.map((record) => identityOf(source, (member) => this.bound(record, source[KEYS.records], member, step.key)) ?? null),
+      records, identities: records.map((record) => sentIdentity(source, (member) => this.bound(record, source[KEYS.records], member, step.key)) ?? null),
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(unverified?.length ? { unverified } : {}), ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
       ...(unreadable.length ? { unreadable } : {}), ...(gone.length ? { gone: [...gone] } : {}),
     };

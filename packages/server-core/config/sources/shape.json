@@ -355,7 +355,14 @@
         "match": "list:object:record_match",
         "scope_limitation": "text",
         "match_filter": "object:match_filter",
+        "composed": "object:composed_identity",
         "basis": "text"
+      }
+    },
+    "composed_identity": {
+      "required": {
+        "parts": "list:pattern:response_address",
+        "separator": "text"
       }
     },
     "fixed_source": {

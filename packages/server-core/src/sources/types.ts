@@ -133,7 +133,13 @@ export interface IdentitySource {
   readonly match?: readonly RecordMatch[];
   readonly scope_limitation?: string;
   readonly match_filter?: MatchFilter;
+  readonly composed?: ComposedIdentity;
   readonly basis?: string;
+}
+
+export interface ComposedIdentity {
+  readonly parts: readonly string[];
+  readonly separator: string;
 }
 
 export interface GapResource {

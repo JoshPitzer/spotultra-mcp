@@ -38,6 +38,11 @@ sources.schemas = source("fabric/15", "/v1/workspaces/{workspaceId}/items/{itemI
   records: "response:schemas[]", identity: "response:schemas[].name", name: "response:schemas[].name", match_on: ["response:schemas[].name"],
   context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: "path_parameters:itemId" }],
 });
+sources.tables = source("fabric/17", "/v1/workspaces/{workspaceId}/tables", {
+  records: "response:tables[]", identity: "response:tables[].name", name: "response:tables[].name", match_on: ["response:tables[].name", "response:tables[].schema"],
+  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }],
+  composed: { parts: ["response:tables[].catalog", "response:tables[].schema", "response:tables[].name"], separator: "." },
+});
 sources.createdTags = { ...sources.tags, handed_over_by: [{ operation: "fabric/95", returns: "response:tags[].id" }] };
 sources.newFolders = { ...sources.folders, handed_over_by: [{ operation: "fabric/6", returns: "response:id", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
 sources.pipelines = source("fabric/11", "/v1/deploymentPipelines", { handed_over_by: [{ operation: "fabric/8", returns: "response:id" }] });
@@ -460,6 +465,15 @@ Object.assign(operations, {
       member("query_parameters:schema", true, "identity", { source: sources.schemas }),
       member("body:name", true, "person"),
     ],
+  },
+  "fabric/17": {
+    name: "Tables_List", effect: "read", path: "/v1/workspaces/{workspaceId}/tables",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })],
+    lists: [list("response:tables[]", ["response:tables[].name"], [{ member: "response:tables[].name", compare: "value", applied: "after-reading" }])],
+  },
+  "fabric/18": {
+    name: "Tables_Refresh", effect: "write", path: "/v1/workspaces/{workspaceId}/tables/{table}/refresh",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }), member("path_parameters:table", true, "identity", { source: sources.tables })],
   },
   "fabric/14": {
     name: "Items_CreateShortcutsInBulk", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/shortcuts/bulkCreate",

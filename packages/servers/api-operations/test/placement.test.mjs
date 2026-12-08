@@ -75,6 +75,24 @@ test("a lookup that takes its context from the elements of a filled list is read
   assert.deepEqual(result.confirmation.writes[0].shown[0].body["body:requests"], [{ name: "Shortcut", target: { itemId: "it-1", workspaceId: "ws-abc" } }]);
 });
 
+test("an input whose source composes its value from members of the selected record is sent the composed value, whether matched or picked by token", async () => {
+  const tables = [{ name: "orders", schema: "dbo", catalog: "Sales" }, { name: "orders", schema: "raw", catalog: "Sales" }, { name: "returns", schema: "dbo", catalog: "Sales" }];
+  const { invoker, plan, start, call } = setup(listHandlers({ "fabric/17": () => completed({ tables }), "fabric/18": () => completed(null) }));
+  const workspace = { "g1/path_parameters:workspaceId": { id: "ws-abc" } };
+  const matched = await start(goal(["fabric/18"]), { ...workspace, "g1/path_parameters:table": { match: { name: "returns" } } });
+  assert.equal(matched.status, "needs_confirmation", JSON.stringify(matched.stop));
+  await call({ run_id: matched.run_id, confirm: matched.confirmation.digest });
+  const asked = await start(goal(["fabric/18"]), { ...workspace, "g1/path_parameters:table": { match: { name: "orders" } } });
+  assert.equal(asked.status, "needs_answer", JSON.stringify(asked.stop));
+  const answers = { ...workspace, "g1/path_parameters:table": { token: asked.questions[0].facts.candidates[1].token } };
+  const made = await plan(goal(["fabric/18"]), answers);
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  const picked = await start(goal(["fabric/18"]), answers);
+  assert.equal(picked.status, "needs_confirmation", JSON.stringify(picked.stop));
+  await call({ run_id: picked.run_id, confirm: picked.confirmation.digest });
+  assert.deepEqual(invoker.sent.filter((entry) => entry.id === "fabric/18").map((entry) => entry.values["path:table"]), ["Sales.dbo.returns", "Sales.raw.orders"]);
+});
+
 test("request values never drop a value they cannot place, and an array alone is built exactly as before", () => {
   const slots = new Set(["body:updateDetails", "body:items"]);
   const unplaced = [];

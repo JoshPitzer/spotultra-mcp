@@ -52,11 +52,18 @@ function identityMembers(source: Keyed): readonly string[] {
   return source[KEYS.key] === undefined ? [source[KEYS.identity]] : source[KEYS.key] ?? [];
 }
 
-export function identityOf(source: Keyed, read: (member: string) => unknown): JsonValue | undefined {
+function identityOf(source: Keyed, read: (member: string) => unknown): JsonValue | undefined {
   if (source[KEYS.key] === null) return null;
   const values = identityMembers(source).map((member) => read(member) as JsonValue | undefined);
   if (values.length === 1) return values[0];
   return values.some(hasIdentity) ? values.map((value) => value ?? null) : null;
+}
+
+export function sentIdentity(source: Keyed & Partial<Pick<IdentitySource, "composed">>, read: (member: string) => unknown): JsonValue | undefined {
+  const composed = source[KEYS.composed];
+  if (composed === undefined) return identityOf(source, read);
+  const parts = composed[KEYS.parts].map(read);
+  return parts.some((part) => part === undefined || part === null) ? null : parts.join(composed[KEYS.separator]);
 }
 
 export function presentKey(value: unknown): string | undefined {
@@ -64,7 +71,7 @@ export function presentKey(value: unknown): string | undefined {
 }
 
 export function sameRecordKey(record: unknown, source: IdentitySource, stated: readonly string[] | null | undefined, copied: readonly string[]): string | undefined {
-  const value = memberValue(record, source[KEYS.records], source[KEYS.identity]);
+  const value = sentIdentity(source, (member) => memberValue(record, source[KEYS.records], member));
   if (stated === undefined) return presentKey(value);
   if (stated === null) return presentKey(value) === undefined ? undefined : canonicalJson([value, ...copied.map((member) => memberValue(record, source[KEYS.records], member) ?? null)]);
   const keys = stated.map((member) => presentKey(memberValue(record, source[KEYS.records], member)));
