@@ -1,5 +1,5 @@
 import { access, constants, lstat, mkdir, readlink, realpath, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
+import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
@@ -62,11 +62,6 @@ function absolute(value: string): string {
     refuse(errors.path_invalid.code, errors.path_invalid.message);
   }
   return resolve(value);
-}
-
-export function dataRootFor(chosen: string, settings: DataLayoutSettings): string {
-  const path = resolve(chosen);
-  return basename(path) === settings.directory ? path : join(path, settings.directory);
 }
 
 export function dataHomeRequired(messages: DataMessages, program: string): GatewayError {

@@ -3,7 +3,8 @@ import test from "node:test";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { dataRootFor, serverDataPaths, setupDataDirectory } from "../dist/data/setup.js";
+import { dataRootFor } from "../dist/configuration/data.js";
+import { serverDataPaths, setupDataDirectory } from "../dist/data/setup.js";
 
 const settings = {
   directory: "spotultra-data",

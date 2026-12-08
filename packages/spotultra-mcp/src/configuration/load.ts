@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
 import { applicationPackage, missing, optionalProfile, readJson, readText, resourcePath, validated, validator, writePrivateJson } from "./files.js";
 import { composeCatalog } from "./catalog.js";
-import { dataRootFor } from "../data/setup.js";
+import { dataRootFor } from "./data.js";
 import { lookupKinds, permissionApis, type PermissionApi } from "./permissions.js";
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";

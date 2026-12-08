@@ -1,3 +1,5 @@
+import { basename, join, resolve } from "node:path";
+
 export type DataState = "ready" | "not_set_up" | "missing" | "not_created" | "record_invalid";
 
 export interface DataLayoutSettings {
@@ -24,4 +26,9 @@ export interface DataMessages {
   readonly record_invalid: string;
   readonly recorded_source: string;
   readonly status: Readonly<Record<Exclude<DataState, "record_invalid">, string>>;
+}
+
+export function dataRootFor(chosen: string, settings: DataLayoutSettings): string {
+  const path = resolve(chosen);
+  return basename(path) === settings.directory ? path : join(path, settings.directory);
 }
