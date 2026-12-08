@@ -1,0 +1,214 @@
+import { canonicalJson, KEYS, collectionPath, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, recordMemberPath, type JsonObject, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
+import { recordOrigin } from "./run-facts.js";
+import { RunStop } from "./run-errors.js";
+import { pagingModes } from "./codes.js";
+import { runsConfig } from "./config.js";
+import { equalValue, memberValue, presentKey, recordsOf } from "./match.js";
+import type { KinFailure, KinReport, ListRead, OffsetReadProgress, RunState } from "./types.js";
+import { assemble, type MemberValue } from "./values.js";
+import type { RunnerDependencies } from "./runner-types.js";
+import type { RunCatalog } from "./execution-catalog.js";
+import type { RunTransport } from "./execution-transport.js";
+import { executionTracksRecordSelection, executionInterrupted, executionWorkBudget, executionFailure } from "./execution-facts.js";
+
+const { codes, limits, members, texts } = runsConfig;
+
+const stops = codes.stop_reasons;
+const errorMembers = members.error;
+const invoked = executionConfig.invoke.statuses;
+
+function besideRecords(body: unknown, records: string): JsonObject | undefined {
+  const top = collectionPath(records)?.[0];
+  if (top === undefined || !isObject(body)) return undefined;
+  const { [top]: _records, ...rest } = body;
+  return rest;
+}
+
+export class RunLists {
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: RunState, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly transport: RunTransport) {}
+
+  private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
+    const output: Record<string, unknown> = {};
+    const unsupplied: string[] = [];
+    for (const member of join[KEYS.members]) {
+      let value = memberValue(record, join[KEYS.with][KEYS.records], member[KEYS.from]);
+      if (value === undefined || value === null) continue;
+      const mappings = member[KEYS.values];
+      if (mappings !== undefined) {
+        const mapped = mappings.find((entry) => entry[KEYS.from] === value);
+        if (mapped === undefined) { unsupplied.push(member[KEYS.to]); continue; }
+        value = mapped[KEYS.to];
+      }
+      const path = recordMemberPath(join[KEYS.list][KEYS.records], member[KEYS.to]);
+      if (path === undefined || path.length === 0) continue;
+      let target = output;
+      for (const segment of path.slice(0, -1)) {
+        const next = target[segment];
+        target = isObject(next) ? next as Record<string, unknown> : (target[segment] = {}) as Record<string, unknown>;
+      }
+      target[path.at(-1)!] = value;
+    }
+    return { record: output, unsupplied };
+  }
+
+  private async kinBase(report: KinReport, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
+    if (this.signal.aborted) throw executionInterrupted(this.signal);
+    const values = assemble(combo, await this.catalog.slots(operation));
+    const key = canonicalJson([operation, values]);
+    const known = this.run.kinFailures.get(key);
+    if (known !== undefined) { report.failures.push(known); return known.status === invoked.refused ? "refused" : undefined; }
+    try { return await this.readBase(operation, records, paging, values); }
+    catch (error) {
+      const composing = error instanceof RunStop && error.reason === stops.compose_refused && !this.signal.aborted;
+      const outcome = error instanceof RunStop ? error.outcome : undefined;
+      if (composing) {
+        const failure: KinFailure = { operation, status: stops.compose_refused, ...(input === undefined ? {} : { input }), ...(value === undefined ? {} : { value: value as JsonValue }) };
+        this.run.kinFailures.set(key, failure);
+        report.failures.push(failure);
+        this.run.notes.push(interleave(texts.in_kind_failed, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value), failure.status, texts.unknown_status]));
+        return undefined;
+      }
+      if (outcome === undefined || this.signal.aborted) throw error;
+      if (outcome.status !== invoked.failed && outcome.status !== invoked.refused) throw new RunStop(outcome.status, interleave(texts.in_kind_stopped, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value)]) + (error as RunStop).detail, undefined, outcome);
+      const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
+      const failure: KinFailure = {
+        operation, status: outcome.status,
+        ...(input === undefined ? {} : { input }), ...(value === undefined ? {} : { value: value as JsonValue }),
+        ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { code } : {}),
+      };
+      this.run.kinFailures.set(key, failure);
+      report.failures.push(failure);
+      this.run.notes.push(interleave(texts.in_kind_failed, [operation, input === undefined ? "" : memberName(input), value === undefined ? "" : String(value), outcome.status, String(outcome.http_status ?? texts.unknown_status)]));
+      return outcome.status === invoked.refused ? "refused" : undefined;
+    }
+  }
+
+  private async joinRead(join: KinRead, base: ListRead, merged: unknown[], entries: readonly MemberValue[]): Promise<KinReport> {
+    const report: KinReport = { group: join.group, operation: join[KEYS.with][KEYS.operation], reads: 0, matched: 0, added: 0, differing: 0, skipped: 0, unmapped: 0, incomplete: false, failures: [] };
+    if (join.unavailable !== undefined) { report.unavailable = join.unavailable; return report; }
+    const loaded = this.deps.corpus.valueSource(join[KEYS.with][KEYS.operation]);
+    const paging = this.catalog.listEntry(join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records])?.[KEYS.paging];
+    if (!isLoaded(loaded) || paging === undefined) return report;
+    const fixed: MemberValue[] = [];
+    const fan = (join[KEYS.inputs] ?? []).find((input) => input[KEYS.from_records] !== undefined);
+    for (const input of join[KEYS.inputs] ?? []) {
+      if (input[KEYS.from_input] === undefined) continue;
+      const value = entries.find((entry) => entry.member === input[KEYS.from_input])?.value;
+      if (value !== undefined) fixed.push({ member: input[KEYS.input], value });
+    }
+    const parents = new Map<string, unknown>();
+    const fromRecords = fan?.[KEYS.from_records];
+    if (fan !== undefined && fromRecords !== undefined) {
+      const keep = (value: unknown): void => { const key = presentKey(value); if (key !== undefined && !parents.has(key)) parents.set(key, value); };
+      for (const record of base.records) keep(memberValue(record, join[KEYS.list][KEYS.records], fromRecords));
+      const source = fan[KEYS.and_own_source] === true ? loaded.document[KEYS.members].find((member) => member[KEYS.member] === fan[KEYS.input])?.[KEYS.source] : undefined;
+      if (isIdentitySource(source)) {
+        const own = await this.kinBase(report, source[KEYS.operation], source[KEYS.records], source[KEYS.paging], []);
+        if (own !== undefined && own !== "refused") for (const record of own.records) keep(memberValue(record, source[KEYS.records], source[KEYS.identity]));
+      }
+    }
+    const index = new Map<string, unknown>();
+    for (const record of merged) { const key = presentKey(memberValue(record, join[KEYS.list][KEYS.records], join[KEYS.list][KEYS.key])); if (key !== undefined) index.set(key, record); }
+    const members = new Set(join[KEYS.members].map((member) => member[KEYS.to]));
+    const writes = (join[KEYS.writes] ?? []).map((write) => write[KEYS.operation]);
+    const matched = new Set<string>();
+    let remaining = fan === undefined ? 1 : parents.size;
+    for (const value of fan === undefined ? [undefined] : parents.values()) {
+      remaining -= 1;
+      const inputs = fan === undefined ? fixed : [...fixed, { member: fan[KEYS.input], value }];
+      const read = await this.kinBase(report, join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records], paging, inputs, fan?.[KEYS.input], value);
+      if (read === "refused") { report.skipped = remaining; break; }
+      if (read === undefined) continue;
+      report.reads += 1;
+      if (!read.complete) report.incomplete = true;
+      for (const record of read.records) {
+        if (!(join[KEYS.where] ?? []).every((condition) => equalValue(memberValue(record, join[KEYS.with][KEYS.records], condition[KEYS.member]), entries.find((entry) => entry.member === condition[KEYS.equals_input])?.value))) continue;
+        const key = presentKey(memberValue(record, join[KEYS.with][KEYS.records], join[KEYS.with][KEYS.key]));
+        if (key === undefined) continue;
+        const mapped = this.mapRecord(record, join);
+        const existing = index.get(key);
+        if (existing !== undefined) {
+          if (recordOrigin(this.run, existing) !== undefined || matched.has(key)) continue;
+          matched.add(key);
+          report.matched += 1;
+          if (join[KEYS.members].some((member) => { const left = memberValue(existing, join[KEYS.list][KEYS.records], member[KEYS.to]); const right = memberValue(mapped.record, join[KEYS.list][KEYS.records], member[KEYS.to]); return left !== undefined && left !== null && right !== undefined && !equalValue(left, right); })) report.differing += 1;
+          continue;
+        }
+        this.run.origins.set(mapped.record, { group: join.group, operation: join[KEYS.with][KEYS.operation], key: memberValue(record, join[KEYS.with][KEYS.records], join[KEYS.with][KEYS.key]) as JsonValue, record, members: mapped.unsupplied.length ? new Set([...members].filter((member) => !mapped.unsupplied.includes(member))) : members, writes });
+        index.set(key, mapped.record);
+        merged.push(mapped.record);
+        report.added += 1;
+        if (mapped.unsupplied.length) report.unmapped += 1;
+      }
+    }
+    return report;
+  }
+
+  async readList(operation: string, records: string, paging: Paging, values: Record<string, unknown>, entries: readonly MemberValue[]): Promise<ListRead> {
+    const base = await this.readBase(operation, records, paging, values);
+    const joins = this.deps.corpus.kin.reads(operation, records);
+    if (!joins.length) return base;
+    const key = canonicalJson([operation, values]);
+    const held = this.run.unions.get(key);
+    if (held !== undefined) return held;
+    const merged = [...base.records];
+    const reports: KinReport[] = [];
+    for (const join of joins) reports.push(await this.joinRead(join, base, merged, entries));
+    const union: ListRead = { records: merged, complete: base.complete, first_page_only: base.first_page_only, pages: base.pages, in_kind: reports };
+    this.run.unions.set(key, union);
+    return union;
+  }
+
+  async readBase(operation: string, records: string, paging: Paging, values: Record<string, unknown>): Promise<ListRead> {
+    const key = canonicalJson([operation, values]);
+    const cached = this.run.reads.get(key);
+    if (cached !== undefined) return cached;
+    let all: readonly unknown[] = [];
+    let complete = true;
+    let pages = 0;
+    let status: number | undefined;
+    let stop: ReadStop | undefined;
+    let beside: JsonObject | undefined;
+    const top = paging[KEYS.top];
+    const skip = paging[KEYS.skip];
+    if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
+      const size = paging[KEYS.page_size] ?? limits.offset_page_size;
+      const zeroRefused = ((await this.catalog.form(operation)).violations?.(skip, 0) ?? []).length > 0;
+      const saved = executionTracksRecordSelection(this.run) ? this.run.offsetReads ??= new Map() : undefined;
+      const progress: OffsetReadProgress = saved?.get(key) ?? { records: [], skip: 0, pages: 0 };
+      saved?.set(key, progress);
+      for (;;) {
+        if (saved !== undefined) executionWorkBudget(this.signal);
+        const pageValues: MemberValue[] = progress.skip === 0 && zeroRefused ? [{ member: top, value: size }] : [{ member: top, value: size }, { member: skip, value: progress.skip }];
+        const outcome = await this.transport.read(operation, { ...values, ...assemble(pageValues, await this.catalog.slots(operation)) }, false);
+        if (outcome.status !== invoked.completed) throw executionFailure(operation, outcome);
+        if (outcome.http_status !== undefined) progress.status = outcome.http_status;
+        const page = recordsOf(outcome.body, records) ?? [];
+        const found = progress.beside === undefined ? besideRecords(outcome.body, records) : undefined;
+        if (found !== undefined) progress.beside = found;
+        for (const record of page) progress.records.push(record);
+        progress.pages += 1;
+        if (page.length < size) break;
+        progress.skip += page.length;
+      }
+      all = progress.records;
+      pages = progress.pages;
+      status = progress.status;
+      beside = progress.beside;
+      saved?.delete(key);
+    } else {
+      const outcome = await this.transport.read(operation, values, false);
+      if (outcome.status !== invoked.completed && outcome.status !== invoked.in_progress) throw executionFailure(operation, outcome);
+      status = outcome.http_status;
+      all = recordsOf(outcome.body, records) ?? [];
+      beside = besideRecords(outcome.body, records);
+      complete = outcome.status === invoked.completed && outcome.complete !== false && paging[KEYS.by] !== pagingModes["first-page-only"];
+      pages = outcome.pages ?? outcome.read_stop?.pages ?? 1;
+      if (!complete && outcome.read_stop !== undefined) stop = outcome.read_stop;
+    }
+    const result: ListRead = { records: all, complete, first_page_only: paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }), ...(beside === undefined ? {} : { beside }) };
+    await this.deps.disk?.read(this.run.id, { key, read: result });
+    this.run.reads.set(key, result);
+    return result;
+  }
+}

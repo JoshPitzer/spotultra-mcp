@@ -1,0 +1,362 @@
+import { probeText } from "./match-question.js";
+import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, pattern, readPath, requestAddress, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
+import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+import { RunStop } from "./run-errors.js";
+import { bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/index.js";
+import { runsConfig } from "./config.js";
+import { convertedSays, memberValue, memberValues, recordName } from "./match.js";
+import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite, RunItem, RunState } from "./types.js";
+import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
+import { planningConfig } from "../planning/config.js";
+import type { RunnerDependencies } from "./runner-types.js";
+import type { RunTokens } from "./tokens.js";
+import type { RunCatalog } from "./execution-catalog.js";
+import { executionInput, executionHeld, executionGoals, executionSelectedAt, executionViolationsSay, executionAccepted } from "./execution-facts.js";
+
+const { codes, limits, texts } = runsConfig;
+const { addresses } = sourcesConfig;
+
+const outcomes = codes.outcomes;
+const stops = codes.stop_reasons;
+const invoked = executionConfig.invoke.statuses;
+const effects = catalogConfig.effects;
+const unfitted: readonly string[] = [bindings.value, bindings.file, bindings.files];
+const formatNames: Readonly<Record<string, string>> = texts.format_names;
+const formatName = (format: string | undefined): string => formatNames[format ?? ""] ?? format ?? "";
+const refSeparator = planningConfig.refs.separator;
+
+function placed(target: Readonly<Record<string, unknown>>, path: readonly string[], value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path;
+  const inner = target[head!];
+  return { ...target, [head!]: rest.length ? placed(isObject(inner) ? inner as Record<string, unknown> : {}, rest, value) : value };
+}
+
+export class Waiting {
+  constructor(readonly step: string) {}
+}
+
+class StandIn {
+  constructor(readonly member: string) {}
+}
+
+type Resolved = unknown;
+
+export class RunInputs {
+  private rehearsing = false;
+  private unrehearsed = false;
+  private readonly stoodIn = new Set<string>();
+  private readonly allowed = new Map<number, readonly JsonValue[]>();
+
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunState, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
+
+  async prepareAllowed(): Promise<void> {
+    for (const input of this.run.plan.inputs) {
+      if (input.binding?.kind === bindings.same_record && input.binding.allowed !== undefined && !this.allowed.has(input.binding.allowed)) this.allowed.set(input.binding.allowed, await this.deps.corpus.enumValues(input.binding.allowed));
+    }
+  }
+
+  bound(record: unknown, records: string, member: string, ref: string): unknown {
+    const origin = recordOrigin(this.run, record);
+    if (origin !== undefined && !origin.members.has(member)) throw new RunStop(stops.in_kind_member_unmapped, interleave(texts.in_kind_member_unmapped, [shortMember(records, member), origin.operation, ref]));
+    return memberValue(record, records, member);
+  }
+
+  resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItem): Resolved {
+    if (binding === undefined) return undefined;
+    const batch = item?.batches?.get(input.ref) ?? item?.batches?.get(sourceRef(this.run, input.ref));
+    if (batch !== undefined) return batch.identities;
+    switch (binding.kind) {
+      case bindings.value: return binding.value;
+      case bindings.token: return this.tokens.token(binding.token, input.ref).value;
+      case bindings.file: return new FileReference(binding.path);
+      case bindings.files: return binding.paths.map((path) => new FileReference(path));
+      case bindings.select: return binding.token === undefined ? executionSelectedAt(this.run, binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input)).value;
+      case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : executionSelectedAt(this.run, input.ref, item)?.identities;
+      case bindings.set: {
+        if (item === undefined) return undefined;
+        if (binding.files !== undefined) return typeof item.identity === "string" ? new FileReference(item.identity) : undefined;
+        const parent = this.ancestor(item, binding.step);
+        if (parent) return this.wholeList(input) ? [parent.identity] : parent.identity;
+        if (item.setRef !== undefined && sourceRef(this.run, binding.step) !== sourceRef(this.run, item.setRef)) return undefined;
+        return item.batch_for === binding.step ? item.batch?.identities : item.identity;
+      }
+      case bindings.same_as: {
+        if (item?.setRef === input.ref) return item.batch?.identities ?? item.identity;
+        const target = executionInput(this.run, binding.ref);
+        return target === undefined ? undefined : this.resolveBinding(target, target.binding, item);
+      }
+      case bindings.context: {
+        if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
+        const target = executionInput(this.run, binding.ref);
+        if (target === undefined) return executionSelectedAt(this.run, binding.ref, item)?.identities[0];
+        const value = this.resolveBinding(target, target.binding, item);
+        return Array.isArray(value) ? this.placed(input, value) : value;
+      }
+      case bindings.from_record: {
+        const file = executionInput(this.run, sourceRef(this.run, binding.set))?.binding;
+        if (file?.kind === bindings.set && file.files !== undefined) {
+          const record = this.ancestor(item, binding.set)?.record ?? item?.record;
+          return isObject(record) ? record[binding.member] as Resolved : undefined;
+        }
+        const set = planStep(this.run, sourceRef(this.run, binding.set));
+        if (set?.source === undefined) return undefined;
+        const owner = this.ancestor(item, binding.set);
+        if (owner !== undefined) {
+          const value = this.bound(owner.record, set.source[KEYS.records], binding.member, input.ref);
+          return this.wholeList(input) && !Array.isArray(value) ? [value] : value;
+        }
+        const batch = item?.batches?.get(binding.set) ?? item?.batches?.get(sourceRef(this.run, binding.set));
+        const records = batch?.records ?? (item?.batch_for !== undefined && sourceRef(this.run, item.batch_for) === sourceRef(this.run, binding.set) ? item.batch?.records : undefined);
+        if (records !== undefined) {
+          return this.placed(input, records.map((record) => this.bound(record, set.source![KEYS.records], binding.member, input.ref)));
+        }
+        return item?.record === undefined ? undefined : this.bound(item.record, set.source[KEYS.records], binding.member, input.ref);
+      }
+
+      case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item), item);
+      case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
+      default: return undefined;
+    }
+  }
+
+  private placed(input: PlanInput, values: readonly unknown[]): Resolved {
+    if (this.listInput(input)) return values;
+    if (values.some((value) => canonicalJson(value ?? null) !== canonicalJson(values[0] ?? null))) throw new RunStop(stops.value_unplaceable, interleave(texts.value_unplaceable, [input.member, planStep(this.run, input.step)?.operation ?? ""]));
+    return values[0];
+  }
+
+  private ancestor(item: RunItem | undefined, ref: string): OuterRecord | undefined {
+    for (let owner = item?.outer; owner; owner = owner.outer) if (sourceRef(this.run, owner.ref) === sourceRef(this.run, ref)) return owner;
+    return undefined;
+  }
+
+  anchorRecords(anchorRef: string, item?: RunItem): { readonly records: readonly unknown[]; readonly many: boolean } | undefined {
+    const batch = item?.batches?.get(anchorRef) ?? item?.batches?.get(sourceRef(this.run, anchorRef));
+    if (batch !== undefined) return { records: batch.records, many: true };
+    const anchor = executionInput(this.run, anchorRef);
+    const binding = anchor?.binding;
+    if (binding === undefined) return undefined;
+    if (binding.kind === bindings.same_as) {
+      if (item?.setRef === anchorRef) return { records: item.batch?.records ?? (item.record === undefined ? [] : [item.record]), many: item.batch !== undefined };
+      return this.anchorRecords(binding.ref, item);
+    }
+    if (binding.kind === bindings.context) return this.anchorRecords(binding.ref, item);
+    if (binding.kind === bindings.select) return { records: binding.token === undefined ? executionSelectedAt(this.run, binding.step, item)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.catalog.sourceOperation(anchor!)).record], many: false };
+    if (binding.kind === bindings.each) return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : executionSelectedAt(this.run, anchorRef, item)?.records ?? [], many: true };
+    if (binding.kind === bindings.set && item !== undefined) {
+      const owner = this.ancestor(item, binding.step);
+      if (owner) return { records: [owner.record], many: false };
+      if (item.setRef !== undefined && sourceRef(this.run, binding.step) !== sourceRef(this.run, item.setRef)) return undefined;
+      return item.batch_for === binding.step ? { records: item.batch?.records ?? [], many: true } : { records: item.record === undefined ? [] : [item.record], many: false };
+    }
+    return undefined;
+  }
+
+  private allowedCopy(input: PlanInput, allowed: number | undefined, value: Resolved): Resolved {
+    if (allowed === undefined || value === undefined) return value;
+    const permitted = this.allowed.get(allowed) ?? [];
+    for (const entry of Array.isArray(value) ? value : [value]) {
+      if (!permitted.some((candidate) => candidate === entry)) throw new RunStop(stops.not_allowed_copy, interleave(texts.not_allowed_copy, [JSON.stringify(entry), input.ref]));
+    }
+    return value;
+  }
+
+  private sameRecord(anchorRef: string, recordMember: string, item?: RunItem): Resolved {
+    const found = this.anchorRecords(anchorRef, item);
+    const anchor = executionInput(this.run, anchorRef);
+    const stepKey = anchor?.binding?.kind === bindings.set ? anchor.binding.step : anchor?.binding?.kind === bindings.select ? anchor.binding.step : anchorRef;
+    const declared = anchor === undefined ? undefined : this.catalog.memberDocument(anchor)?.[KEYS.source];
+    const records = planStep(this.run, stepKey)?.source?.[KEYS.records] ?? (isIdentitySource(declared) ? declared[KEYS.records] : undefined);
+    if (found === undefined || records === undefined) return undefined;
+    const values = found.records.map((record) => this.bound(record, records, recordMember, anchorRef));
+    return found.many ? values : values[0];
+  }
+
+  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item?: RunItem): Resolved {
+    const result = executionHeld(this.run, item, producer);
+    const saved = result?.returned?.find((entry) => entry.ref === input.ref);
+    if (saved !== undefined) return saved.value;
+    if (this.rehearsing && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
+    if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting(producer);
+    return this.tokens.extract(input, producer, returns, result);
+  }
+
+  private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item?: RunItem): Resolved {
+    if (carries === undefined || !isObject(value)) return value;
+    let sent: MemberValue[];
+    try { sent = this.memberValues(producer, resultItem(this.run, item, producer)); } catch { return value; }
+    let filled: Record<string, unknown> = value as Record<string, unknown>;
+    for (const carry of carries) {
+      const path = carry[KEYS.input].startsWith(input.member + addresses.member_separator) ? carry[KEYS.input].slice(input.member.length + addresses.member_separator.length).split(addresses.member_separator) : [];
+      const given = sent.find((entry) => entry.member === carry[KEYS.from_producer])?.value;
+      const present = path.length ? readPath(filled, path) : null;
+      if (!path.length || given === undefined || present !== undefined && present !== null) continue;
+      filled = placed(filled, path, given);
+    }
+    return filled;
+  }
+
+  memberValues(stepKey: string, item?: RunItem): MemberValue[] {
+    const entries: MemberValue[] = [];
+    for (const input of this.run.plan.inputs) {
+      if (input.step !== stepKey) continue;
+      const resolved = this.resolveBinding(input, input.binding, item);
+      const value = resolved instanceof StandIn || this.rehearsing && resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value ? this.standIn(input) : resolved;
+      if (value !== undefined) entries.push({ member: input.member, value: this.fitted(input, value) });
+    }
+    return entries;
+  }
+
+  private standIn(input: PlanInput): Resolved {
+    this.stoodIn.add(input.member);
+    const value = this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member);
+    if (value === undefined) this.unrehearsed = true;
+    return value;
+  }
+
+  async rehearse(goals: readonly PlanStep[], items: readonly RunItem[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {
+    for (const item of items) {
+      const first = goals.find((goal) => pending.some((write) => write.step === goal.key && write.item === item.index));
+      if (first === undefined || item.withheld !== undefined) continue;
+      for (const goal of goals.slice(goals.indexOf(first) + 1)) {
+        if (goal.effect !== effects.write || item.steps.get(goal.key) !== undefined || runsOnce(this.run, goal.key) !== (item === this.run.once)) continue;
+        this.rehearsing = true;
+        this.stoodIn.clear();
+        this.unrehearsed = false;
+        let entries: MemberValue[] | undefined;
+        try { entries = this.memberValues(goal.key, item); }
+        catch { entries = undefined; }
+        finally { this.rehearsing = false; }
+        if (entries === undefined || this.unrehearsed) continue;
+        const entry = this.deps.corpus.operation(goal.operation)!;
+        const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(assemble(entries, await this.catalog.slots(goal.operation)), executionConfig.files.key) });
+        if (!("error" in attempt)) { this.deps.invoker.release(attempt.composed); continue; }
+        const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
+        const slots = await this.catalog.slots(goal.operation);
+        const stood = new Set([...this.stoodIn].flatMap((member) => [slotKeyOf(member, slots) ?? member, ...slotKeysWithin(member, slots).map((inner) => inner.key)]));
+        const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
+        if (violations.length > 0 && own.length === 0) continue;
+        for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
+        for (const write of pending) (write.item === this.run.once?.index && runsOnce(this.run, write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item))?.steps.delete(write.step);
+        throw new RunStop(stops.compose_refused, interleave(texts.later_write_refused, [goal.operation, first.operation, item.name.length ? interleave(texts.compose_for_record, [item.name]) : "", executionViolationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
+      }
+    }
+  }
+
+  private fitted(input: PlanInput, value: Resolved): Resolved {
+    const fit = this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.fit;
+    if (fit === undefined || input.binding === undefined || unfitted.includes(input.binding.kind)) return value;
+    const one = (entry: unknown): unknown => {
+      if (typeof entry !== "string") return entry;
+      const made = fit(input.member, entry);
+      if (made.misfit === true) throw new RunStop(stops.format_misfit, interleave(texts.format_misfit, [JSON.stringify(entry), formatName(made.from), input.ref, formatName(made.to)]));
+      if (made.read !== undefined && !this.run.conversions.some((known) => known.ref === input.ref && known.read === made.read)) { this.run.conversions.push({ ref: input.ref, read: made.read, sent: made.value, from: made.from ?? "", to: made.to ?? "" }); if (this.run.conversions.length <= limits.max_names) this.run.notes.push(convertedSays(this.run.conversions.at(-1)!)); }
+      return made.value;
+    };
+    return Array.isArray(value) ? value.map(one) : one(value);
+  }
+
+  splittable(input: PlanInput): boolean {
+    const goals = executionGoals(this.run);
+    return this.run.plan.set === undefined && goals.length === 1 && goals[0]!.key === input.step;
+  }
+
+  checkElements(input: PlanInput, many: ManyInput, selected: readonly unknown[], split: boolean): void {
+    const maxItems = many[KEYS.max_items];
+    if (maxItems === undefined || split) return;
+    const shared = this.sharedCount(input.step, many);
+    if (selected.length + shared > maxItems) throw new RunStop(stops.element_limit, interleave(texts.element_limit, [String(maxItems), [input.member, ...many[KEYS.max_items_shared_with] ?? []].join(texts.list_separator), String(selected.length + shared)]));
+  }
+
+  sharedCount(stepKey: string, many: ManyInput, item?: RunItem): number {
+    return (many[KEYS.max_items_shared_with] ?? []).reduce((count, other) => {
+      const otherInput = executionInput(this.run, stepKey + refSeparator + other);
+      if (otherInput === undefined || otherInput.binding?.kind === bindings.each && !this.run.selections.has(otherInput.ref)) return count;
+      const value = this.resolveBinding(otherInput, otherInput.binding, item);
+      return count + (Array.isArray(value) ? value.length : value === undefined ? 0 : 1);
+    }, 0);
+  }
+
+  listInput(input: PlanInput): boolean {
+    const member = this.catalog.memberDocument(input);
+    return member === undefined ? isArrayMember(input.member) : takesList(member);
+  }
+
+  private wholeList(input: PlanInput): boolean {
+    return this.catalog.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(addresses.array_marker + addresses.member_separator);
+  }
+
+  verifyReusedScopes(goal: PlanStep, item: RunItem): void {
+    for (const input of this.run.plan.inputs) {
+      if (input.step !== goal.key || input.binding?.kind !== bindings.same_as) continue;
+      const source = this.catalog.memberDocument(input)?.[KEYS.source];
+      if (!isIdentitySource(source)) continue;
+      const original = executionInput(this.run, linkedOrigin(this.run, input.binding.ref, [bindings.same_as]));
+      if (!original) continue;
+      const producer = resultItem(this.run, item, original.step) ?? item;
+      for (const context of source[KEYS.context] ?? []) {
+        const from = context[KEYS.from];
+        if (from === undefined) continue;
+        const used = executionInput(this.run, original.ref + refSeparator + context[KEYS.input]);
+        const requested = executionInput(this.run, goal.key + refSeparator + from);
+        if (!used || !requested) continue;
+        const earlier = this.resolveBinding(used, used.binding, producer);
+        const current = this.resolveBinding(requested, requested.binding, item);
+        if (earlier !== undefined && current !== undefined && canonicalJson(earlier) !== canonicalJson(current)) {
+          throw new RunStop(stops.selection_scope_mismatch, texts.selection_scope_mismatch, undefined, undefined,
+            { input: input.ref, same_as: original.ref, owner_input: requested.ref, selected_owner: String(earlier), requested_owner: String(current) });
+        }
+      }
+    }
+  }
+
+  takenRecords(goal: PlanStep, item: RunItem): void {
+    for (const input of this.run.plan.inputs) {
+      if (input.step !== goal.key || input.kind !== valueKinds.identity) continue;
+      const rules = this.catalog.memberDocument(input)?.[KEYS.records];
+      const source = this.catalog.memberDocument(input)?.[KEYS.source];
+      if (rules === undefined || !isIdentitySource(source)) continue;
+      const records = this.anchorRecords(input.ref, item)?.records ?? [];
+      for (const [taken, requirement] of [...(rules[KEYS.requires] ?? []).map((entry) => [true, entry] as const), ...(rules[KEYS.excludes] ?? []).map((entry) => [false, entry] as const)]) {
+        const refused = records.filter((record) => !executionAccepted(record, source[KEYS.records], requirement, taken));
+        if (refused.length) throw new RunStop(stops.element_requirement, interleave(taken ? texts.element_requirement : texts.record_not_taken, [shortMember(source[KEYS.records], requirement[KEYS.member]), JSON.stringify(requirement[KEYS.values]), refused.map((record) => recordName(record, source)).join(texts.list_separator), rules[KEYS.reason]]), undefined, undefined, { operation: goal.operation, input: input.ref, basis: rules[KEYS.basis] });
+      }
+    }
+  }
+
+  targetOrigin(goal: PlanStep, item: RunItem): RecordOrigin | undefined {
+    for (const input of this.run.plan.inputs) {
+      if (input.step !== goal.key) continue;
+      const ref = input.binding?.kind === bindings.context ? input.binding.ref : input.ref;
+      for (const record of this.anchorRecords(ref, item)?.records ?? []) {
+        const origin = recordOrigin(this.run, record);
+        if (origin !== undefined && !origin.writes.includes(goal.operation)) return origin;
+      }
+    }
+    return undefined;
+  }
+
+  private parentOnly(path: string, member: string): boolean {
+    const readers = planningConfig.readers;
+    const address = requestAddress(member);
+    if (address === undefined || member.slice(0, member.indexOf(addresses.separator)) !== readers.path_section) return false;
+    const segments = path.split(readers.path_separator);
+    const at = segments.indexOf(readers.placeholder_open + address.path + readers.placeholder_close);
+    const parameter = pattern(readers.parameter_segment);
+    return at >= 0 && segments.slice(at + 1).some((segment) => parameter.test(segment));
+  }
+
+  unlistedTarget(goal: PlanStep, item: RunItem): void {
+    const path = this.deps.corpus.operation(goal.operation)?.path ?? "";
+    for (const input of this.run.plan.inputs) {
+      if (input.step !== goal.key || input.kind !== valueKinds.identity || this.parentOnly(path, input.member)) continue;
+      const ref = input.binding?.kind === bindings.context ? input.binding.ref : input.ref;
+      for (const record of this.anchorRecords(ref, item)?.records ?? []) {
+        const report = record !== null && typeof record === "object" ? this.run.unlisted.get(record) : undefined;
+        if (report === undefined || report.proven_by.kind === readerKinds.record) continue;
+        const recordRead = report.tried.find((entry) => entry.kind === readerKinds.record);
+        throw new RunStop(stops.outside_list_target, interleave(texts.outside_list_target, [String(report.id), report.collection, recordRead === undefined ? texts.no_record_read : probeText(recordRead), goal.operation]));
+      }
+    }
+  }
+}
