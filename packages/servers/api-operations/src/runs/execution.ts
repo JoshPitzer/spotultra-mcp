@@ -664,6 +664,7 @@ export class Execution {
       if (item?.setRef === anchorRef) return { records: item.batch?.records ?? (item.record === undefined ? [] : [item.record]), many: item.batch !== undefined };
       return this.anchorRecords(binding.ref, item);
     }
+    if (binding.kind === bindings.context) return this.anchorRecords(binding.ref, item);
     if (binding.kind === bindings.select) return { records: binding.token === undefined ? this.selectedAt(binding.step, item)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.sourceOperation(anchor!)).record], many: false };
     if (binding.kind === bindings.each) return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : this.selectedAt(anchorRef, item)?.records ?? [], many: true };
     if (binding.kind === bindings.set && item !== undefined) {

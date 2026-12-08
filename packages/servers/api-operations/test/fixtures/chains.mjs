@@ -34,6 +34,10 @@ sources.adminItems = source("fabric/91", "/v1/admin/items", {
 });
 sources.tags = source("fabric/94", "/v1/tags");
 sources.heldItems = { ...sources.items, held_by: [{ operation: "fabric/98", records: "response:value[]", identity: "response:value[].id", name: "response:value[].displayName", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
+sources.schemas = source("fabric/15", "/v1/workspaces/{workspaceId}/items/{itemId}/schemas", {
+  records: "response:schemas[]", identity: "response:schemas[].name", name: "response:schemas[].name", match_on: ["response:schemas[].name"],
+  context: [{ input: "path_parameters:workspaceId", from: "path_parameters:workspaceId" }, { input: "path_parameters:itemId", from: "path_parameters:itemId" }],
+});
 sources.createdTags = { ...sources.tags, handed_over_by: [{ operation: "fabric/95", returns: "response:tags[].id" }] };
 sources.newFolders = { ...sources.folders, handed_over_by: [{ operation: "fabric/6", returns: "response:id", context: [{ input: "path_parameters:workspaceId", from_producer: "path_parameters:workspaceId" }] }] };
 sources.pipelines = source("fabric/11", "/v1/deploymentPipelines", { handed_over_by: [{ operation: "fabric/8", returns: "response:id" }] });
@@ -436,6 +440,25 @@ Object.assign(operations, {
       member("path_parameters:deploymentPipelineId", true, "identity", { source: sources.pipelines }),
       member("path_parameters:stageId", true, "identity", { source: sources.pipelineStages }),
       member("body:workspaceId", true, "identity", { source: sources.workspaces }),
+    ],
+  },
+  "fabric/15": {
+    name: "Schemas_List", effect: "read", path: "/v1/workspaces/{workspaceId}/items/{itemId}/schemas",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: sources.items }),
+      member("query_parameters:catalog", true, "same_record", { source: { input: "path_parameters:itemId", record_member: "response:value[].id" } }),
+    ],
+    lists: [list("response:schemas[]", ["response:schemas[].name"], [{ member: "response:schemas[].name", compare: "value", applied: "after-reading" }])],
+  },
+  "fabric/16": {
+    name: "Tables_Create", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/tables",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: sources.heldItems }),
+      member("query_parameters:catalog", true, "same_record", { source: { input: "path_parameters:itemId", record_member: "response:value[].id" } }),
+      member("query_parameters:schema", true, "identity", { source: sources.schemas }),
+      member("body:name", true, "person"),
     ],
   },
   "fabric/14": {
