@@ -281,10 +281,26 @@ export interface FileRun extends ReviewedStage {
   fileSampleBytes: number;
 }
 
+export interface RecordProgressSnapshot {
+  readonly counts: {
+    readonly records: Readonly<Record<string, number>>;
+    readonly steps: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    readonly targets: Readonly<Record<string, number>>;
+  };
+  readonly unfinishedCount: number;
+  readonly unfinished: readonly RunItem[];
+}
+
+export interface RecordProgressTracker {
+  changed(item: RunItem): void;
+  update(run: RunState, items: readonly RunItem[]): void;
+  snapshot(limit: number): RecordProgressSnapshot;
+}
+
 export interface RecordRun extends ReviewedStage {
   phase: typeof runsConfig.codes.phases.review | typeof runsConfig.codes.phases.send;
   readonly targetItems: ReadonlyMap<number, RunItem>;
-  readonly changedItems: Set<RunItem>;
+  readonly progress: RecordProgressTracker;
   readonly evidence: string;
 }
 

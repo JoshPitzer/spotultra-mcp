@@ -1,6 +1,7 @@
+import { itemOutcomes, outcomeOf, recordState, settled } from "./progress.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { appliesToItem, inputOf, linkedOrigin, planStep, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
+import { inputOf, linkedOrigin, planStep, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
 import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionForms, excludesValues, isChildRow, ownListRef, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
@@ -13,7 +14,6 @@ import type { ListRead, PendingWrite, RecordRun, ReviewedWrite, RunItem, RunStat
 const { codes, errors, limits, members, texts } = runsConfig;
 const requestNames = planningConfig.answers.request;
 const statuses = codes.statuses;
-const stepOutcomes = codes.outcomes;
 const phases = codes.phases;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
@@ -47,18 +47,6 @@ interface WriteGroup {
   after?: readonly string[];
   startsWork: boolean;
 }
-
-interface RecordProgress {
-  readonly basis: string;
-  flight?: RunItem;
-  readonly counts: Record<string, number>;
-  readonly targets: Record<string, number>;
-  readonly steps: Record<string, Record<string, number>>;
-  readonly previous: Map<RunItem, { state: string; outcomes: JsonObject }>;
-  readonly unfinished: Set<RunItem>;
-}
-
-const recordProgress = new WeakMap<RecordRun, RecordProgress>();
 
 function cutTargets(total: number): JsonObject {
   return total > limits.max_names ? { targets_listed: limits.max_names } : {};
@@ -188,23 +176,6 @@ function withheldView(run: RunState): JsonObject {
 function foreign(run: RunState, records: readonly unknown[], offset: number): JsonObject {
   const found = records.map((record, index) => ({ index: offset + index, held: record !== null && typeof record === "object" ? run.origins.get(record) : undefined })).filter((entry) => entry.held !== undefined);
   return found.length ? { in_kind_only: found.map((entry) => ({ index: entry.index, found_through: entry.held!.operation, record: json(entry.held!.record) })) } : {};
-}
-
-function outcomeOf(run: RunState, item: RunItem | undefined, step: string): string {
-  if (item !== undefined && run.in_flight?.item === item && run.in_flight.step === step) return invoked.in_progress;
-  const result = item?.steps.get(step);
-  const waiting = run.status === statuses.needs_confirmation;
-  if (result !== undefined && (result.outcome !== stepOutcomes.awaiting_confirmation || waiting)) return result.outcome;
-  return run.status === statuses.stopped || run.status === statuses.failed ? stepOutcomes.not_sent : waiting ? stepOutcomes.awaiting_confirmation : limits.not_started_outcome;
-}
-
-function itemOutcomes(run: RunState, item: RunItem): JsonObject {
-  const outcomes: JsonObject = {};
-  for (const step of run.plan.steps) {
-    if (step.role !== roles.goal || runsOnce(run, step.key) || !appliesToItem(step, item)) continue;
-    outcomes[step.key] = outcomeOf(run, item, step.key);
-  }
-  return outcomes;
 }
 
 function returnedView(item: RunItem): JsonObject {
@@ -339,15 +310,6 @@ function itemView(run: RunState, item: RunItem, targets: Targets, reads?: Readon
   };
 }
 
-function settled(state: string): boolean {
-  return state === invoked.completed || ending.includes(state);
-}
-
-function recordState(outcomes: JsonObject): string {
-  const all = Object.values(outcomes).map(String);
-  return all.find((outcome) => !settled(outcome)) ?? all.find((outcome) => outcome !== invoked.completed) ?? invoked.completed;
-}
-
 function tally(counts: Record<string, number>, outcome: string): void {
   counts[outcome] = (counts[outcome] ?? 0) + 1;
 }
@@ -372,62 +334,16 @@ function unfinished(run: RunState, item: RunItem, targets: Targets): JsonObject 
   return { item: item.name, ...(item.setRef ? { set: item.setRef } : {}), ...itemTarget(targets, item), state, outcomes, ...(notes.length ? { notes } : {}), ...(failures.length ? { failures } : {}) };
 }
 
-function countBy(counts: Record<string, number>, outcome: string, change: number): void {
-  const next = (counts[outcome] ?? 0) + change;
-  if (next === 0) delete counts[outcome];
-  else counts[outcome] = next;
-}
-
 function recordProgressView(run: RunState, items: readonly RunItem[], targets: Targets, stage: RecordRun): JsonObject {
-  const basis = run.status;
-  const held = recordProgress.get(stage);
-  const current: RecordProgress = held !== undefined && held.basis === basis ? held : {
-    basis, counts: {}, targets: {}, steps: {}, previous: new Map(), unfinished: new Set(),
-  };
-  const changed = new Set(current === held ? stage.changedItems : items);
-  const flight = run.in_flight !== undefined && run.in_flight.item !== run.once ? run.in_flight.item : undefined;
-  if (current.flight !== undefined) changed.add(current.flight);
-  if (flight !== undefined) changed.add(flight);
-  if (flight === undefined) delete current.flight;
-  else current.flight = flight;
-  for (const item of changed) {
-    const outcomes = itemOutcomes(run, item);
-    const state = recordState(outcomes);
-    const before = current.previous.get(item);
-    const size = item.batch?.records.length ?? 1;
-    if (before?.state !== state) {
-      if (before !== undefined) {
-        countBy(current.counts, before.state, -1);
-        countBy(current.targets, before.state, -size);
-      }
-      countBy(current.counts, state, 1);
-      countBy(current.targets, state, size);
-    }
-    for (const [step, outcome] of Object.entries(outcomes)) {
-      const previous = before?.outcomes[step];
-      if (previous === outcome) continue;
-      const counts = current.steps[step] ??= {};
-      if (previous !== undefined) countBy(counts, String(previous), -1);
-      countBy(counts, String(outcome), 1);
-    }
-    if (settled(state)) current.unfinished.delete(item);
-    else current.unfinished.add(item);
-    current.previous.set(item, { state, outcomes });
-  }
-  recordProgress.set(stage, current);
-  stage.changedItems.clear();
-  const open: JsonObject[] = [];
-  for (const item of current.unfinished) {
-    if (open.length >= limits.max_names) break;
-    open.push(unfinished(run, item, targets)!);
-  }
+  const current = stage.progress.snapshot(limits.max_names);
+  const open = current.unfinished.map((item) => unfinished(run, item, targets)!);
   return {
     counts: {
-      records: { ...current.counts },
-      steps: Object.fromEntries(Object.entries(current.steps).map(([step, counts]) => [step, { ...counts }])),
-      ...(items[0]?.batch === undefined ? {} : { targets: { ...current.targets } }),
+      records: current.counts.records,
+      steps: current.counts.steps,
+      ...(items[0]?.batch === undefined ? {} : { targets: current.counts.targets }),
     },
-    ...(current.unfinished.size ? { not_completed_count: current.unfinished.size, [sections.not_completed]: bytePage(open, pageBytes(run)) } : {}),
+    ...(current.unfinishedCount ? { not_completed_count: current.unfinishedCount, [sections.not_completed]: bytePage(open, pageBytes(run)) } : {}),
   };
 }
 

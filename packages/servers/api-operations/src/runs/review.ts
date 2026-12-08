@@ -1,3 +1,4 @@
+import { RecordProgress } from "./progress.js";
 import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/index.js";
 import { RunStop } from "./run-errors.js";
@@ -104,7 +105,7 @@ export class RunReview {
       offset += item.batch?.records.length ?? 1;
     }
     for (const entry of this.run.withheld) evidence.update(Buffer.from(canonicalJson(entry)));
-    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), requestCounts: new Map(), digest: "", evidence: evidence.hex(), targetItems, changedItems: new Set() };
+    return { phase: phases.review, cursor: 0, onceDone: false, nextWriteAt: 0, reviewed: [], approved: new Map(), requestCounts: new Map(), digest: "", evidence: evidence.hex(), targetItems, progress: new RecordProgress() };
   }
 
   confirm(pending: readonly PendingWrite[]): void {

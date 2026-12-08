@@ -107,7 +107,7 @@ export class RunBatches {
                 }
               }
             }
-          } finally { if (!onceStage) stage.changedItems.add(item); }
+          } finally { if (!onceStage) stage.progress.changed(item); }
           stage.cursor += 1;
         }
         this.selection.ownSelections(goals, onceStage ? current : once === undefined ? items : [once, ...items]);
@@ -164,7 +164,7 @@ export class RunBatches {
             if (waiting === undefined) return;
             stalled ||= waiting;
             if (stage.phase === phases.send) this.assertStageConsumed(stage, item, [goal], item === once);
-            if (item !== once) stage.changedItems.add(item);
+            if (item !== once) stage.progress.changed(item);
           }
           this.selection.ownSelections([goal], due);
           if (stalled) break;

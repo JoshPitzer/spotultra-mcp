@@ -1,3 +1,4 @@
+import { updateRecordProgress } from "./progress.js";
 import { choiceItem, choiceScope, inputOf } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
@@ -39,6 +40,11 @@ export function createRunner(deps: RunnerDependencies): Runner {
   const factory = createRunFactory(deps);
   const { plan, fresh } = factory;
   const { held, startedRun, persist, renewReview, canUnload, unload } = createRunPersistence(deps, now, sleep, factory);
+
+  function statusView(run: RunState, read?: unknown): JsonObject {
+    if (read === undefined) updateRecordProgress(run);
+    return runView(run, deps, now(), read);
+  }
 
   async function choose(run: RunState, answers: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<boolean> {
     const entries = Object.entries(parsePlanRequest({ [requestNames.goal]: run.request.goal, [requestNames.answers]: answers }).answers);
@@ -86,7 +92,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
       await new Execution(deps, run, context, signal, now, sleep).advance();
     } finally { stopped(run); }
     await persist(run);
-    return runView(run, deps, now());
+    return statusView(run);
   }
   const working = new WorkRegistry();
   const activeCalls = new Map<string, number>();
@@ -112,7 +118,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
   }
   const refreshing = new Map<string, { original: Confirmation; done: Promise<RunState>; withdrawn?: true }>();
   function view(run: RunState, held = false): JsonObject {
-    const shown = runView(run, deps, now());
+    const shown = statusView(run);
     if (!working.holds(run.id) && run.status !== running) return shown;
     return held ? { ...shown, status: running } : { ...shown, status: running, wait_seconds: limits.wait_seconds };
   }
@@ -293,7 +299,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
             } finally { run.busy = false; }
           }
         }
-        return runView(run, deps, now(), read);
+        return statusView(run, read);
       }
 
       if (request[modeNames.status] !== undefined || waiting) {
@@ -314,7 +320,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
           try {
             if (!await choose(run, answers, context, signal)) {
               await persist(run);
-              return runView(run, deps, now());
+              return statusView(run);
             }
           } finally { run.busy = false; }
           return carry(run, context, signal);
@@ -358,7 +364,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
           run.questions = [...computed.plan.questions];
           stopped(run);
           await persist(run);
-          return runView(run, deps, now());
+          return statusView(run);
         }
         return carry(run, context, signal);
       }
@@ -375,7 +381,7 @@ export function createRunner(deps: RunnerDependencies): Runner {
         stopped(run);
         run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
         await persist(run);
-        return runView(run, deps, now());
+        return statusView(run);
       }
       if (confirmed !== undefined) {
         const confirmation = run.confirmation;

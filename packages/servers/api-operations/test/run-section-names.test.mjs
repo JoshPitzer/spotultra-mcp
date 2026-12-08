@@ -1,3 +1,4 @@
+import { RecordProgress } from "../dist/src/runs/progress.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ownerKey } from "@spotultra/server-core";
@@ -26,7 +27,7 @@ test("run status and paged reads use the same configured item and unfinished col
   for (const stage of ["ordinary", "files", "records"]) {
     const run = deps.store.create(ownerKey(context), (id) => factory.fresh(id, ownerKey(context), undefined, computed, {}));
     run.items = ["first", "second"].map((name, index) => ({ name, index, identity: name, steps: new Map() }));
-    const review = { phase: "review", cursor: 0, reviewed: [], approved: new Map(), changedItems: new Set() };
+    const review = { phase: "review", cursor: 0, reviewed: [], approved: new Map(), progress: new RecordProgress() };
     if (stage === "records") run.recordRun = review;
     if (stage === "files") run.fileRun = { ...review, totalBytes: 0 };
     Object.assign(keys, defaults);

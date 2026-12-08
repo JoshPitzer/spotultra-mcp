@@ -1,3 +1,4 @@
+import { updateRecordProgress } from "./progress.js";
 import { progressPlace } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { refuse } from "./run-errors.js";
@@ -157,6 +158,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
     } finally { run.busy = false; }
   }
   function snapshot(run: RunState): RunRecord {
+    updateRecordProgress(run);
     const shown = runView(run, deps, now());
     return {
       run_id: run.id, owner: run.owner, ...(run.start_token === undefined ? {} : { start_token: run.start_token }),
