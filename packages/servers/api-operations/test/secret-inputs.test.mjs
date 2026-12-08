@@ -7,7 +7,7 @@ import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { context, readCorpusJson, sharedRuntime, signal } from "./support/corpus.mjs";
-import { optionalEntries } from "./support/plan-groups.mjs";
+import { inputEntries, optionalEntries } from "./support/plan-groups.mjs";
 
 const secrets = requestsConfig.secrets;
 const planningTexts = JSON.parse(await readFile(new URL("../config/planning/texts.json", import.meta.url), "utf8"));
@@ -164,6 +164,21 @@ async function syntheticRuntime(t) {
   t.after(() => runtime.close());
   return { runtime, calls };
 }
+
+test("a body the operation's wire policy never sends is not blocked as a secret, while a withheld secret still is", async (t) => {
+  const answers = {
+    "g1/path_parameters:workspaceGUID": { id: "aaaaaaaa-0000-4000-8000-000000000001" },
+    "g1/path_parameters:itemGUID": { id: "bbbbbbbb-0000-4000-8000-000000000002" },
+    "g1/path_parameters:itemRelativePath": { value: "Files/report.csv" },
+  };
+  const unsent = await operationHandlers.operation_plan(await sharedRuntime(), { goal: { operations: ["onelake/51"] }, answers }, signal);
+  assert.deepEqual(unsent.blocked, []);
+  assert.equal(unsent.runnable, true, JSON.stringify(unsent.questions));
+  assert.equal(inputEntries(unsent).find((input) => input.ref === "g1/body:$root")?.state, "fixed");
+  const { runtime } = await syntheticRuntime(t);
+  const withheldSecret = await operationHandlers.operation_plan(runtime, { goal: { operations: ["fabric/91"] }, answers: {} }, signal);
+  assert.equal(withheldSecret.blocked.find((entry) => entry.ref === "g1/body:signature")?.detail, planningTexts.blocked_sensitive);
+});
 
 test("a required input that takes a secret is blocked with the notice, a required address input is asked with its condition, and other questions carry nothing", async (t) => {
   const { runtime, calls } = await syntheticRuntime(t);

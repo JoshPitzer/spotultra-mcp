@@ -411,7 +411,7 @@ class Planner {
       const serverSlot = slot === undefined ? slotKeyOf(member[KEYS.member], context.form.server_keys) : undefined;
       if (slot === undefined && slotKeysWithin(member[KEYS.member], context.form.slot_keys).length === 0) {
         if (this.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
-        if (serverSlot !== undefined) { this.record(this.base(context, member, required, states.fixed)); continue; }
+        if (serverSlot !== undefined || context.form.unsent?.(member[KEYS.member]) === true) { this.record(this.base(context, member, required, states.fixed)); continue; }
         this.record(this.base(context, member, required, required ? states.blocked : states.left_out));
         this.unanswerable.add(key);
         if (required) this.block(key, member[KEYS.kind], texts.blocked_sensitive);
