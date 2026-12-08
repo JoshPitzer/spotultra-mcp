@@ -1271,6 +1271,8 @@ class Planner {
     const source = member[KEYS.source] as RuntimeSource;
     const key = ref(context.key, member[KEYS.member]);
     const answer = this.answer(key);
+    const chosen = runtime.client_chosen_handlers.includes(source[KEYS.handled_by]);
+    if (chosen && answer !== undefined && answer.token === undefined) { this.person(context, member, required, true); return; }
     if (answer !== undefined) {
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.token, token: answerToken(key, answer) }, ...answered }));
       return;
@@ -1287,6 +1289,7 @@ class Planner {
       }
     }
     if (runtime.implemented_handlers.includes(source[KEYS.handled_by])) { this.record(this.base(context, member, required, states.runtime, { binding: { kind: bindings.runtime, handled_by: source[KEYS.handled_by] } })); return; }
+    if (chosen) { this.person(context, member, required, true); return; }
     if (!required) { this.record(this.base(context, member, required, states.left_out)); this.unanswerable.add(key); return; }
     this.record(this.base(context, member, required, states.blocked));
     this.block(key, member[KEYS.kind], interleave(texts.blocked_runtime, [source[KEYS.handled_by]]));

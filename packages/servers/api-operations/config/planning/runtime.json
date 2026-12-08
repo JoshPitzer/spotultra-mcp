@@ -1,3 +1,12 @@
 {
-  "implemented_handlers": ["paging", "offset-paging", "precondition", "long-running-operation"]
+  "implemented_handlers": [
+    "paging",
+    "offset-paging",
+    "precondition",
+    "long-running-operation"
+  ],
+  "client_chosen_handlers": [
+    "block-upload",
+    "transfer"
+  ]
 }

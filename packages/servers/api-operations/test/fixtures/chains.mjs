@@ -164,6 +164,8 @@ const operations = {
   },
   "fabric/48": { name: "AdminFolders_List", effect: "read", path: "/v1/workspaces/{workspaceId}/folders", members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })], lists: [list("response:value[]", ["response:value[].displayName"], [], { by: "first-page-only", next: "response:next" })] },
   "fabric/94": { name: "Tags_List", effect: "read", path: "/v1/tags", members: [], lists: [list("response:value[]", ["response:value[].displayName"], [])] },
+  "onelake/90": { name: "Path_Append", effect: "write", path: "/v1/files/append", members: [member("query_parameters:position", true, "runtime", { source: { handled_by: "transfer" } }), member("query_parameters:blockid", false, "runtime", { source: { handled_by: "block-upload" } })] },
+  "onelake/91": { name: "Path_Lease", effect: "write", path: "/v1/files/lease", members: [member("header_parameters:x-ms-lease-id", true, "runtime", { source: { handled_by: "lease" } })] },
   "fabric/95": { name: "Tags_BulkCreate", effect: "write", path: "/v1/admin/tags/bulkCreateTags", members: [member("body:createTagsRequest", true, "person")] },
   "fabric/96": {
     name: "Items_ApplyTags", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/applyTags",
