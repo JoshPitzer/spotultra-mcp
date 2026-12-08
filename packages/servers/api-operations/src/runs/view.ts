@@ -1,3 +1,4 @@
+import { targetsOf, usedMembers } from "./target-evidence.js";
 import { itemOutcomes, outcomeOf, recordState, settled } from "./progress.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
@@ -8,7 +9,7 @@ import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { conditionSays, type SentenceContext } from "./condition-sentences.js";
-import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, recordIdentity, recordNaming, shownRecords, unreadableSays } from "./match.js";
+import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, recordIdentity, recordNaming, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RecordRun, ReviewedWrite, RunItem, RunState, Selection } from "./types.js";
 
 const { codes, errors, limits, members, texts } = runsConfig;
@@ -56,13 +57,6 @@ function cutNames(total: number): JsonObject {
   return total > limits.max_names ? { names_listed: limits.max_names } : {};
 }
 
-function usedMembers(run: RunState, step: PlanStep): readonly string[] {
-  const binding = inputOf(run, step.serves ?? step.key)?.binding;
-  if (binding?.kind === bindings.select) return Object.keys(binding.match ?? {});
-  if (binding?.kind === bindings.each) return [...new Set(binding.elements.flatMap((element) => Object.keys(element.match ?? {})))];
-  return binding?.kind === bindings.set ? evidenceMembers(binding.where) : [];
-}
-
 function readOnly(run: RunState): boolean {
   return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write);
 }
@@ -87,28 +81,6 @@ function unnamedNames(run: RunState, step: PlanStep, selection: Selection): Json
   const summary: JsonObject = unnamed.length ? { no_name_count: unnamed.length, no_name: capped(unnamed), no_name_says: interleave(texts.unnamed_names, [String(unnamed.length), String(selection.records.length)]) } : {};
   if (run.recordRun !== undefined) unnamedSummaries.set(selection, summary);
   return summary;
-}
-
-export function targetsOf(run: RunState, step: PlanStep | undefined, selection: Selection | undefined): Map<unknown, JsonObject> {
-  const targets = new Map<unknown, JsonObject>();
-  const source = step?.source;
-  if (step === undefined || source === undefined || selection === undefined) return targets;
-  const used = usedMembers(run, step);
-  const shown = shownRecords(step.list, source, selection.records, selection.names, used);
-  selection.records.forEach((record, index) => {
-    const name = selection.names[index] ?? "";
-    const { show, naming } = shown[index]!;
-    const binding = run.plan.inputs.find((input) => input.binding?.kind === bindings.set && input.binding.step === step.key)?.binding;
-    const fallback = fallbackEvidence(record, source[KEYS.records], binding?.kind === bindings.set ? binding.where : []);
-    targets.set(record, {
-      name, id: json(selection.identities[index] ?? null),
-      ...(fallback.length ? { coalesce: fallback } : {}),
-      ...(Object.keys(show).length ? { show } : {}),
-      ...(naming.unnamed ? { no_name: true, named_by: shortMember(source[KEYS.records], naming.member) } : {}),
-      ...(record !== null && typeof record === "object" && run.matched.has(record) ? { matched_in: run.matched.get(record)!.map((entry) => ({ ...entry, records: [...entry.records] })) } : {}),
-    });
-  });
-  return targets;
 }
 
 function setTargets(run: RunState): Targets {

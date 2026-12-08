@@ -6,7 +6,7 @@ import { targetScope, selectionRefs, recordOrigin, runsOnce, planStep } from "./
 import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import type { FileRun, RecordRun, RunState, PendingWrite, ReviewedStage, ReviewedWrite, RunItem } from "./types.js";
-import { targetsOf } from "./view.js";
+import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
 
 const { codes, limits, members, texts } = runsConfig;
