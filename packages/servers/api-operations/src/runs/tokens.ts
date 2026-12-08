@@ -78,9 +78,15 @@ export class RunTokens {
     const path = returns.slice(at + addresses.separator.length);
     let value: unknown;
     if (section === addresses.response_section) value = handedValue(result.body, path);
-    else value = this.locationValue(result.headers?.[path.toLowerCase()], planStep(this.run, input.step)?.operation ?? "", input.member);
+    else value = this.headerValue(result.headers, path, planStep(this.run, input.step)?.operation ?? "", input.member);
     if (value === undefined || value === null) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
     return value;
+  }
+
+  headerValue(headers: StepResult["headers"], name: string, operation: string, memberAddress: string): unknown {
+    const header = name.toLowerCase();
+    const value = headers?.[header];
+    return header === shared.http.headers.location ? this.locationValue(value, operation, memberAddress) : value;
   }
 
   locationValue(location: string | undefined, operation: string, memberAddress: string): unknown {
@@ -121,7 +127,7 @@ export class RunTokens {
         const section = binding[KEYS.from_producer].slice(0, at);
         const path = binding[KEYS.from_producer].slice(at + addresses.separator.length);
         const value = section === addresses.response_section ? readPath(result.body, path.split(addresses.member_separator))
-          : section === addresses.header_section ? this.locationValue(result.headers?.[path.toLowerCase()], followUp.result_operation, binding[KEYS.input]) : undefined;
+          : section === addresses.header_section ? this.headerValue(result.headers, path, followUp.result_operation, binding[KEYS.input]) : undefined;
         if (value === undefined || value === null) continue;
         tokens[followUp.result_operation + refSeparator + binding[KEYS.input]] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
       }

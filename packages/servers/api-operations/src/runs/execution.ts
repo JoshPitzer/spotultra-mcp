@@ -2343,7 +2343,7 @@ export class Execution {
       const path = binding[KEYS.from_producer].slice(at + addresses.separator.length);
       let value: unknown;
       if (section === addresses.response_section) value = readPath(result?.body, path.split(addresses.member_separator));
-      else if (section === addresses.header_section) value = this.tokens.locationValue(result?.headers?.[path.toLowerCase()], state[KEYS.operation], binding[KEYS.input]);
+      else if (section === addresses.header_section) value = this.tokens.headerValue(result?.headers, path, state[KEYS.operation], binding[KEYS.input]);
       else value = sent.find((entry) => entry.member === binding[KEYS.from_producer])?.value;
       if (value === undefined || value === null) throw new RunStop(stops.state_inputs_unbound, interleave(texts.state_inputs_unbound, [producer, state[KEYS.operation]]));
       entries.push({ member: binding[KEYS.input], value });
