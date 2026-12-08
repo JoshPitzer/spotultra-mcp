@@ -48,3 +48,25 @@ test("a value an earlier step returns in a plain response header is handed over 
   assert.equal(result.status, "completed", JSON.stringify(result.stop));
   assert.deepEqual(invoker.sent.filter((call) => call.id === "onelake/93").map((call) => call.values["query:copyid"]), ["copy-123"]);
 });
+
+for (const head of ["head-1", null]) {
+  test(`a value beside the records of an earlier list read is handed over, and an optional one that is ${head === null ? "empty is left out" : "present is sent"}`, async (t) => {
+    const status = { workspaceHead: head, remoteCommitHash: "remote-9", changes: [{ itemMetadata: { displayName: "Sales" } }] };
+    const invoker = fakeInvoker(listHandlers({
+      "fabric/1": () => completed({ value: [{ id: "ws", displayName: "ABC" }] }),
+      "fabric/316": () => completed(status),
+      "fabric/317": () => completed(null),
+    }));
+    const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+    t.after(() => runner.close());
+    const goal = { operations: ["fabric/316", "fabric/317"] };
+    const answers = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } }, "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" } };
+    const made = await plan(goal.operations, answers);
+    assert.equal(made.runnable, true, JSON.stringify(made.questions));
+    const result = await confirmedRun(runner, { goal, answers, plan_sha256: made.plan_sha256 }, context, signal);
+    assert.equal(result.status, "completed", JSON.stringify(result.stop));
+    const sent = invoker.sent.find((call) => call.id === "fabric/317").values;
+    assert.equal(sent["body:remoteCommitHash"], "remote-9");
+    assert.equal(sent["body:workspaceHead"], head === null ? undefined : head);
+  });
+}

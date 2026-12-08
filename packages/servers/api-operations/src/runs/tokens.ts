@@ -79,8 +79,9 @@ export class RunTokens {
     let value: unknown;
     if (section === addresses.response_section) value = handedValue(result.body, path);
     else value = this.headerValue(result.headers, path, planStep(this.run, input.step)?.operation ?? "", input.member);
-    if (value === undefined || value === null) throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
-    return value;
+    if (value !== undefined && value !== null) return value;
+    if (value === null && !input.required) return undefined;
+    throw new RunStop(stops.handed_value_missing, interleave(texts.handed_value_missing, [input.ref, producer]));
   }
 
   headerValue(headers: StepResult["headers"], name: string, operation: string, memberAddress: string): unknown {
@@ -117,6 +118,7 @@ export class RunTokens {
       if (input.binding?.kind !== bindings.hand_over || input.binding.step !== goal.key) continue;
       try {
         const value = this.extract(input, goal.key, input.binding.returns, result);
+        if (value === undefined) continue;
         tokens[input.ref] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: Array.isArray(value) ? value.join(texts.list_separator) : String(value) });
       } catch { continue; }
     }

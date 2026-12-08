@@ -58,6 +58,7 @@ export interface ListRead {
   readonly stop?: ReadStop;
   readonly duplicates?: number;
   readonly parents?: readonly Parent[];
+  readonly beside?: JsonObject;
 }
 
 export type Parent = {
@@ -315,6 +316,7 @@ export interface OffsetReadProgress {
   skip: number;
   pages: number;
   status?: number;
+  beside?: JsonObject;
 }
 
 export interface Approval {

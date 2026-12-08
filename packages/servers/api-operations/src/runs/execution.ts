@@ -8,7 +8,7 @@ import { appliesToItem, choiceItem, choiceScope, copiedMembers, goneBefore, inpu
 import { selectSpec } from "../planning/identity-inputs.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
-import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isArrayMember, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement, type Sleep } from "@spotultra/server-core";
+import { KEYS, catalogConfig, collectionPath, compareModes, executionConfig, interleave, isArrayMember, isIdentitySource, isLoaded, isObject, memberName, pattern, readPath, recordMemberPath, requestAddress, resolveSelect, selectedRecord, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ComposedInvocation, type ContentCarry, type FileSet, type IdentitySource, type InvocationContext, type InvocationOutcome, type InvocationStatus, type JobState, type JsonObject, type JsonValue, type KinRead, type ListEntry, type LocalFile, type ManyInput, type Paging, type ReadStop, type RecordRequirement, type Sleep } from "@spotultra/server-core";
 import { listLabel, absentOnly, bindings, readerKinds, roles, states, valueKinds, excludesValues, fragmentSays, goalsBefore, readPrerequisites, normalized, readable, typedMatch, type Answer, type Question, type SelectSpec, type Binding, type Plan, type PlanSet, type PlanInput, type PlanningForm, type PlanStep, type SetCondition } from "../planning/index.js";
 import type { UnlistedProbe } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
@@ -91,6 +91,13 @@ function placed(target: Readonly<Record<string, unknown>>, path: readonly string
 function firstLine(message: string): string {
   const line = message.split(pattern(limits.line_break))[0]!.replace(messageEnd, "");
   return line.length > limits.max_message_length ? line.slice(0, limits.max_message_length) + texts.message_cut : line;
+}
+
+function besideRecords(body: unknown, records: string): JsonObject | undefined {
+  const top = collectionPath(records)?.[0];
+  if (top === undefined || !isObject(body)) return undefined;
+  const { [top]: _records, ...rest } = body;
+  return rest;
 }
 
 export class Execution {
@@ -508,6 +515,7 @@ export class Execution {
     let pages = 0;
     let status: number | undefined;
     let stop: ReadStop | undefined;
+    let beside: JsonObject | undefined;
     const top = paging[KEYS.top];
     const skip = paging[KEYS.skip];
     if (paging[KEYS.by] === pagingModes.offset && top !== undefined && skip !== undefined) {
@@ -523,6 +531,8 @@ export class Execution {
         if (outcome.status !== invoked.completed) throw this.failure(operation, outcome);
         if (outcome.http_status !== undefined) progress.status = outcome.http_status;
         const page = recordsOf(outcome.body, records) ?? [];
+        const found = progress.beside === undefined ? besideRecords(outcome.body, records) : undefined;
+        if (found !== undefined) progress.beside = found;
         for (const record of page) progress.records.push(record);
         progress.pages += 1;
         if (page.length < size) break;
@@ -531,17 +541,19 @@ export class Execution {
       all = progress.records;
       pages = progress.pages;
       status = progress.status;
+      beside = progress.beside;
       saved?.delete(key);
     } else {
       const outcome = await this.read(operation, values, false);
       if (outcome.status !== invoked.completed && outcome.status !== invoked.in_progress) throw this.failure(operation, outcome);
       status = outcome.http_status;
       all = recordsOf(outcome.body, records) ?? [];
+      beside = besideRecords(outcome.body, records);
       complete = outcome.status === invoked.completed && outcome.complete !== false && paging[KEYS.by] !== pagingModes["first-page-only"];
       pages = outcome.pages ?? outcome.read_stop?.pages ?? 1;
       if (!complete && outcome.read_stop !== undefined) stop = outcome.read_stop;
     }
-    const result: ListRead = { records: all, complete, first_page_only: paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }) };
+    const result: ListRead = { records: all, complete, first_page_only: paging[KEYS.by] === pagingModes["first-page-only"], pages, ...(status === undefined ? {} : { http_status: status }), ...(stop === undefined ? {} : { stop }), ...(beside === undefined ? {} : { beside }) };
     await this.deps.disk?.read(this.run.id, { key, read: result });
     this.run.reads.set(key, result);
     return result;
@@ -2300,7 +2312,7 @@ export class Execution {
   private listOutcome(read: ListRead, records: readonly unknown[], whole?: number): InvocationOutcome {
     const asked = this.run.projection[argumentNames.max_items];
     const shown = typeof asked === "number" ? asked : limits.read_default_limit;
-    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => recordOrigin(this.run, record) !== undefined).length }) } };
+    return { status: invoked.completed as InvocationStatus, sent: true, complete: read.complete, ...(read.beside === undefined ? {} : { body: read.beside }), result: { records: records.slice(0, shown) as JsonValue, total: read.records.length, ...(whole === undefined ? {} : { records_read: whole }), ...(records.length > shown ? { records_listed: shown, rest: interleave(texts.records_rest, [String(shown), String(records.length), String(shown)]) } : {}), list_complete: read.complete, ...(read.first_page_only ? { first_page_only: true } : {}), ...(read.in_kind === undefined ? {} : { in_kind: read.in_kind as unknown as JsonValue, in_kind_complete: kinComplete(read), in_kind_only: read.records.filter((record) => recordOrigin(this.run, record) !== undefined).length }) } };
   }
 
   private tracked(goal: PlanStep): boolean {

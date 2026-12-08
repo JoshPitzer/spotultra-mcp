@@ -167,6 +167,19 @@ const operations = {
   "onelake/90": { name: "Path_Append", effect: "write", path: "/v1/files/append", members: [member("query_parameters:position", true, "runtime", { source: { handled_by: "transfer" } }), member("query_parameters:blockid", false, "runtime", { source: { handled_by: "block-upload" } })] },
   "onelake/92": { name: "Blob_CopyFromUrl", effect: "write", path: "/v1/files/copy", members: [member("body:source", true, "person")] },
   "onelake/93": { name: "Blob_AbortCopy", effect: "write", path: "/v1/files/abort", members: [member("query_parameters:copyid", true, "runtime", { source: { handled_by: "copy", produced_by: "onelake/92", returns: "header:x-ms-copy-id" } })] },
+  "fabric/316": {
+    name: "Git_GetStatus", effect: "read", path: "/v1/workspaces/{workspaceId}/git/status",
+    members: [member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces })],
+    lists: [list("response:changes[]", ["response:changes[].itemMetadata.displayName"], [])],
+  },
+  "fabric/317": {
+    name: "Git_UpdateFromGit", effect: "write", path: "/v1/workspaces/{workspaceId}/git/updateFromGit",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("body:remoteCommitHash", true, "runtime", { source: { handled_by: "git-status", produced_by: "fabric/316", returns: "response:remoteCommitHash" } }),
+      member("body:workspaceHead", false, "runtime", { source: { handled_by: "git-status", produced_by: "fabric/316", returns: "response:workspaceHead" } }),
+    ],
+  },
   "onelake/91": { name: "Path_Lease", effect: "write", path: "/v1/files/lease", members: [member("header_parameters:x-ms-lease-id", true, "runtime", { source: { handled_by: "lease" } })] },
   "fabric/95": { name: "Tags_BulkCreate", effect: "write", path: "/v1/admin/tags/bulkCreateTags", members: [member("body:createTagsRequest", true, "person")] },
   "fabric/96": {
