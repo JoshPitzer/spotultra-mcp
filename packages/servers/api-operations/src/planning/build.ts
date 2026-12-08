@@ -1641,9 +1641,13 @@ class Planner {
   }
 
   private duringRun(step: PlanStep, waited: readonly string[], goals: ReadonlySet<string>): boolean {
-    const served = step.serves === undefined ? undefined : this.byRef.get(step.serves);
-    return step.role === roles.lookup && served !== undefined && goals.has(served.step)
-      && waited.every((key) => !this.selected.length || this.once.includes(key) || this.groupOf(served.step).some((set) => set.ref === this.steps.get(key)?.repeat));
+    const goal = this.servedGoal(step, goals);
+    return goal !== undefined && waited.every((key) => !this.selected.length || this.once.includes(key) || this.groupOf(goal).some((set) => set.ref === this.steps.get(key)?.repeat));
+  }
+
+  private servedGoal(step: Pick<PlanStep, "role" | "serves"> | undefined, goals: ReadonlySet<string>): string | undefined {
+    const served = step?.role === roles.lookup && step.serves !== undefined ? this.byRef.get(step.serves)?.step : undefined;
+    return served === undefined || goals.has(served) ? served : this.servedGoal(this.steps.get(served), goals);
   }
 
   private finishFromRecord(): void {

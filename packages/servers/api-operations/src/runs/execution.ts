@@ -161,7 +161,7 @@ export class Execution {
   private async lookedUp(goal: PlanStep, item: RunItem): Promise<boolean> {
     for (const step of this.plan.steps) {
       const waited = this.waited(step);
-      if ((!waited.length && step.repeat === undefined) || this.selections(step, item).has(step.key) || this.input(step.serves ?? "")?.step !== goal.key) continue;
+      if ((!waited.length && step.repeat === undefined) || this.selections(step, item).has(step.key) || !this.serves(step, goal)) continue;
       if (waited.some((key) => this.held(item, key)?.outcome !== invoked.completed)) return false;
       try { await this.resolveStep(step, item); }
       catch (error) {
@@ -170,6 +170,12 @@ export class Execution {
       }
     }
     return true;
+  }
+
+  private serves(step: PlanStep, goal: PlanStep): boolean {
+    const owner = this.input(step.serves ?? "")?.step;
+    const via = owner === undefined || owner === goal.key ? undefined : planStep(this.run, owner);
+    return owner === goal.key || via?.role === roles.lookup && this.serves(via, goal);
   }
 
   async advance(): Promise<void> {

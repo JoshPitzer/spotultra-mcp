@@ -163,6 +163,35 @@ test("a lookup behind a held input takes a value from the same record as its own
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/15").map((call) => [call.values["path:itemId"], call.values["query:catalog"]]), [["w-silver", "w-silver"]]);
 });
 
+test("a lookup nested inside the lookup of a held item's input is resolved for each held record during the run", async (t) => {
+  const tables = { operations: ["fabric/98", "fabric/28"] };
+  const given = {
+    "g1/path_parameters:workspaceId": { set: "all" },
+    "g1/list": answers["g1/list"],
+    "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+    "g2/path_parameters:table": { match: { name: "orders" } },
+    "g2/path_parameters:table/query_parameters:schema": { match: { name: "dbo" } },
+  };
+  const handlers = {
+    "fabric/1": () => completed({ value: [{ id: "west", displayName: "West" }] }),
+    "fabric/98": () => completed({ value: [{ id: "w-silver", displayName: "West_Silver" }] }),
+    "fabric/2": () => { throw new Error("the item list must not be read"); },
+    "fabric/15": () => completed({ schemas: [{ name: "dbo" }] }),
+    "fabric/27": () => completed({ tables: [{ name: "orders" }] }),
+    "fabric/28": () => completed(null),
+  };
+  const invoker = fakeInvoker(listHandlers(handlers));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  t.after(() => runner.close());
+  const made = await buildPlan(corpus, parsePlanRequest({ goal: tables, answers: given }));
+  assert.deepEqual(made.blocked, []);
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  const pending = await runner.handle({ goal: tables, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/15").map((call) => call.values["path:itemId"]), ["w-silver"]);
+  assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/27").map((call) => [call.values["path:itemId"], call.values["query:schema"]]), [["w-silver", "dbo"]]);
+});
+
 test("a run writes to exactly the records the earlier read selected, in each workspace, without a second list read", async (t) => {
   const lakehouses = { west: [{ id: "w-silver", displayName: "West_Silver" }, { id: "w-bronze", displayName: "West_Bronze" }], east: [{ id: "e-silver", displayName: "East_Silver" }] };
   const handlers = {
