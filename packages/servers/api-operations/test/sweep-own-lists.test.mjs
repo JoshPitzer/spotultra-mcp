@@ -45,7 +45,7 @@ test("every read that returns one list offers conditions on its own records, and
 
 test("a read goal with a condition returns only the records that meet it through the real executor, says how the condition was read, and stops with what the list holds when none does", async (t) => {
   const api = await corpusRuntime(t, fakeService());
-  const counts = { selected: 0, absent: 0, empty: 0 };
+  const counts = { selected: 0, absent: 0, empty: 0, first_page: 0 };
   for (const id of reads) {
     const list = valueSourceOf(id).lists[0];
     let plain;
@@ -63,6 +63,12 @@ test("a read goal with a condition returns only the records that meet it through
       assert.equal(plan.runnable, true, `${id} ${short}: ${JSON.stringify([plan.questions, plan.blocked]).slice(0, 300)}`);
       return settledRun(api, { plan_sha256: plan.plan_sha256, goal: plain.goal, answers, max_items: 100 }, signal);
     };
+    if (whole.result.first_page_only === true) {
+      const partial = await run({ [short]: value });
+      assert.deepEqual([partial.status, partial.stop?.reason, partial.stop?.facts?.stop_reason], ["stopped", "list_incomplete", "first-page-only"], `${id} ${short}: only the first page can be read, so a condition concludes nothing`);
+      counts.first_page += 1;
+      continue;
+    }
     const some = await run({ [short]: value });
     assert.equal(some.status, "completed", `${id} ${short}: ${JSON.stringify(some.stop)}`);
     assert.ok(some.result.total >= 1 && some.result.total < whole.result.total, `${id} ${short}: ${some.result.total} of ${whole.result.total}`);

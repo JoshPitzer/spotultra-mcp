@@ -4,6 +4,30 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Added
+
+- An identity source may carry `held_by`: when an earlier goal step of the plan read and selected the records an input needs, the input takes them from that read instead of reading again. The holder must be a read with exactly one list whose context maps the input's context; the first confirmation already shows the held records.
+- An identity source may carry `composed` (`parts` and `separator`): the value sent is the selected record's parts joined by the separator, so a target the service addresses by a joined name, such as a OneLake Delta table's `catalog.schema.table`, is filled from a list that returns the parts separately. Matching and display still use the source's identity, name and `match_on`.
+- A list value an earlier goal returns can be handed over into an input that takes many values.
+- `config/planning/runtime.json` lists `client_chosen_handlers`: a runtime value the client chooses, such as the block ID of a block upload, is asked of the person or taken as stated instead of being blocked.
+
+### Changed
+
+- A single value given for a written-list member is taken as a one-element list, and a written list whose elements hold a list of their own is answered as the whole list.
+- A plan whose read selects records by a fragment of a value says what else that condition also selects.
+- A lookup whose context comes from a filled list is read with one element's value, not the whole list.
+- A lookup nested inside the lookup of a held input, such as a schema lookup behind a table lookup, is resolved for each held record during the run.
+- A value-source `same_record` member of a lookup follows the lookup's context input to the record it comes from, so a nested lookup is sent with the held item's value.
+- An input a request needs once its optional body is sent is asked when that body is given.
+- A plain response header is handed over as it is; only the `location` header is read as a URL.
+- Values beside a list read's records, such as `workspaceHead` beside a Git status list, are handed over to later steps. An optional input whose producer returns `null` is left out instead of stopping the run.
+
+### Fixed
+
+- A body that the wire policy never sends is left out instead of blocked as a secret.
+- An input whose records depend on several context inputs is held whatever their order.
+- A confirmation that sends one request no longer says it is sent as several requests, and an item combined with element-list records is named "<item> with <records>" instead of as if one were inside the other.
+
 ## 0.2.0 — 2026-12-07
 
 ### Breaking

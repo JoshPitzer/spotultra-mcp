@@ -402,6 +402,7 @@
     "max_items": "the limit on records one read may return was reached",
     "max_pages": "the limit on pages one read may follow was reached",
     "aggregate_limit": "the size limit for one read was reached",
+    "first-page-only": "only the first page of this list can be read",
     "unknown": "the reason was not reported"
   },
   "duplicates_dropped": [

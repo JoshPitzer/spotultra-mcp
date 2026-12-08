@@ -1040,7 +1040,8 @@ export class Execution {
   private incomplete(collection: string, read: ListRead): RunStop {
     const reasons: Readonly<Record<string, string>> = texts.stop_reasons;
     const stop = read.stop;
-    const reason = stop === undefined ? reasons.unknown! : reasons[stop.reason] ?? stop.reason;
+    const cause = stop?.reason ?? (read.first_page_only ? pagingModes["first-page-only"] : undefined);
+    const reason = cause === undefined ? reasons.unknown! : reasons[cause] ?? cause;
     const error = stop?.page_error;
     const stated = error?.[errorMembers.http_status];
     const errorCode = error?.[errorMembers.error_code];
@@ -1049,7 +1050,7 @@ export class Execution {
     const code = typeof errorCode === "string" || typeof errorCode === "number" ? String(errorCode) : typeof plainCode === "string" ? plainCode : texts.no_code;
     const answer = httpStatus === undefined ? "" : interleave(texts.page_answer, [httpStatus, code, stop?.retry_after_ms === undefined ? "" : interleave(texts.retry_after, [String(stop.retry_after_ms)])]);
     return new RunStop(stops.list_incomplete, interleave(texts.list_incomplete, [collection, reason, String(read.pages), String(read.records.length)]) + answer + texts.list_incomplete_remedy, undefined, undefined, {
-      list: collection, stop_reason: stop?.reason ?? null, pages_read: read.pages, records_read: read.records.length,
+      list: collection, stop_reason: cause ?? null, pages_read: read.pages, records_read: read.records.length,
       ...(httpStatus === undefined ? {} : { http_status: Number(httpStatus) }), ...(errorCode === undefined ? {} : { error_code: code }), ...(stop?.retry_after_ms === undefined ? {} : { retry_after_ms: stop.retry_after_ms }), resumable: false,
     });
   }
