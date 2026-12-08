@@ -1,0 +1,90 @@
+import { matchNames } from "./identity-inputs.js";
+import { canonicalJson, deprecationView, digestHex, interleave } from "@spotultra/server-core";
+import { bindings, roles, states } from "./codes.js";
+import { planningConfig } from "./config.js";
+import type { Plan, PlanningCorpus, PlanSet, PlanRequest, SetCondition } from "./types.js";
+import { fieldOperand } from "./where.js";
+import { namesOf } from "./words.js";
+import { expandedRows } from "./catalog.js";
+import type { PlanCatalog } from "./build-catalog.js";
+import type { PlanForms } from "./build-forms.js";
+import type { PlanAnswers } from "./build-answers.js";
+import type { PlanConditions } from "./build-conditions.js";
+import type { PlanGraph } from "./build-graph.js";
+import type { PlanSets } from "./build-sets.js";
+import type { PlanInputPlanner } from "./build-inputs.js";
+import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
+import { readPrerequisites, goalsBefore } from "./build-facts.js";
+
+const { texts } = planningConfig;
+
+export class PlanResultBuilder {
+
+  constructor(private readonly corpus: Pick<PlanningCorpus, "kin" | "layer">, private readonly request: Pick<PlanRequest, "answers" | "expand" | "goal">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs">, private readonly graph: Pick<PlanGraph, "followUps" | "goalSteps" | "kinUsed" | "ordered" | "steps" | "withoutContent">, private readonly sets: Pick<PlanSets, "collections" | "duringRun" | "groups" | "identitySources" | "once" | "relations" | "selected" | "throughSet" | "unplaceable">, private readonly catalog: Pick<PlanCatalog, "operations">, private readonly forms: Pick<PlanForms, "childRows" | "referencedLists">, private readonly answers: Pick<PlanAnswers, "credentials" | "writtenLists">, private readonly feedback: Pick<PlanFeedback, "block" | "blocked" | "questions">, private readonly compiler: Pick<PlanConditions, "conditionMatches">, private readonly inputPlanner: Pick<PlanInputPlanner, "fixedOptions" | "proposals" | "readConditions" | "unanswerable">) {}
+
+  result(): Plan {
+    const goals = new Set(this.graph.goalSteps);
+    const steps = this.graph.ordered(this.compiler.conditionMatches);
+    this.sets.unplaceable(goals);
+    const sets: PlanSet[] = this.sets.groups.map((chain) => {
+      const leaf = chain.at(-1)!;
+      const ancestors = chain.slice(0, -1).map((set) => set.ref);
+      const outer = ancestors.at(-1);
+      const relations = chain.flatMap((set) => this.sets.relations.get(set.ref) ?? []);
+      const collections = this.sets.collections.get(leaf.ref);
+      const sources = Object.fromEntries([...chain.slice(0, -1), ...this.sets.selected.filter((set) => collections?.includes(set.ref))].flatMap((set) => set.source_ref ? [[set.ref, set.source_ref]] : []));
+      const selectors = new Set([...chain.map((set) => set.source_ref ?? set.ref), ...(collections ?? [])]);
+      const after = [...new Set([...selectors].flatMap((key) => goalsBefore(steps, key)))];
+      const consumer = this.graph.goalSteps.findIndex((key) => this.graph.steps.get(key)?.repeat === leaf.ref);
+      if (after.some((key) => this.graph.goalSteps.indexOf(key) >= consumer)) this.feedback.block(leaf.ref, states.set, texts.selection_dependency_cycle);
+      return {
+        ref: leaf.ref, step: leaf.step, fills: leaf.fills,
+        ...(outer ? { outer } : {}), ...(ancestors.length > 1 ? { ancestors } : {}),
+        ...(after.length ? { after } : {}), ...(collections ? { collections } : {}),
+        ...(Object.keys(sources).length ? { sources } : {}), ...(leaf.source_ref ? { source_ref: leaf.source_ref } : {}),
+        ...(relations.length ? { relations } : {}),
+      };
+    });
+    const stagedReads = readPrerequisites(steps, sets.flatMap((set) => {
+      if (!set.after?.length) return [];
+      const ancestors = set.ancestors ?? (set.outer ? [set.outer] : []);
+      return [set.source_ref ?? set.ref, ...ancestors, ...(set.collections ?? [])].map((key) => set.sources?.[key] ?? key);
+    }));
+    for (const step of steps) {
+      if (goals.has(step.key)) continue;
+      const waited = goalsBefore(steps, step.key);
+      if (waited.length && !stagedReads.has(step.key) && !this.sets.duringRun(step, waited, goals)) this.feedback.block(step.key, step.role, interleave(texts.blocked_lookup_after_write, [step.serves ?? step.key]));
+      else if (step.role === roles.lookup && step.repeat === undefined && this.registry.inputs.some((input) => input.step === step.key && this.sets.throughSet(input))) {
+        const served = step.serves ?? step.key;
+        const owner = this.registry.byRef.get(served)?.step;
+        this.feedback.block(step.key, step.role, interleave(texts.blocked_lookup_under_set, [served, owner ? this.graph.steps.get(owner)?.repeat ?? "" : ""]));
+      }
+    }
+    const operations = [...this.catalog.operations.values()].sort((left, right) => left.id.localeCompare(right.id));
+    const rules = this.corpus.layer.rules_sha256 ?? "";
+    const expressionConditions = [...this.registry.inputs.flatMap((input) => input.binding?.kind === bindings.set ? input.binding.where : []), ...steps.flatMap((step) => step.own?.where ?? [])];
+    const hasExpressions = (conditions: readonly SetCondition[]): boolean => conditions.some((condition) => condition.group !== undefined || condition.branches !== undefined || condition.coalesce !== undefined || condition.tests?.some((test) => fieldOperand(test.operand) !== undefined) || condition.child !== undefined && (condition.child.count !== undefined || condition.child.latest !== undefined || hasExpressions(condition.child.where)));
+    const plan_sha256 = digestHex(canonicalJson({ ...(hasExpressions(expressionConditions) ? { expression_schema: planningConfig.expressions } : {}), goal: this.request.goal, answers: this.request.answers, operations, rules, ...(this.graph.kinUsed ? { in_kind: this.corpus.kin.sha256 ?? "" } : {}) }));
+    const optional = this.registry.inputs.filter((input) => input.state === states.left_out && goals.has(input.step) && !this.inputPlanner.unanswerable.has(input.ref)).map((input) => {
+      const source = this.sets.identitySources.get(input.ref);
+      const fixed = this.inputPlanner.fixedOptions.get(input.ref);
+      return this.answers.credentials.withSecretNotice({ ref: input.ref, kind: input.kind, ...(input.deprecated === undefined ? {} : { deprecated: deprecationView(input.deprecated) }), ...(source === undefined ? {} : { match: matchNames(source) }), ...(fixed === undefined ? {} : { ...fixed.view, ...(fixed.meanings === undefined ? {} : { meanings: namesOf(fixed.meanings) }), ...(fixed.instruction === undefined ? {} : { instruction: fixed.instruction }) }) });
+    });
+    const proposed = this.inputPlanner.proposals.filter((entry) => {
+      const binding = this.registry.byRef.get(entry.ref)?.binding;
+      return binding?.kind === bindings.hand_over || binding?.kind === bindings.set && this.graph.steps.get(binding.step)?.held === entry.step;
+    });
+    const lists = this.forms.referencedLists(this.feedback.questions, this.inputPlanner.readConditions);
+    const expand = this.request.expand;
+    return Object.freeze({
+      proposed: Object.freeze(proposed), optional: Object.freeze(optional), lists: Object.freeze(lists),
+      ...(expand === undefined ? {} : { expanded: Object.freeze(expandedRows(lists, this.forms.childRows, expand)) }), read_conditions: Object.freeze([...this.inputPlanner.readConditions]), written_lists: Object.freeze(this.answers.writtenLists.map((entry) => this.answers.credentials.withSecretNotice(entry))), without_content: Object.freeze(this.graph.withoutContent()),
+      goal: this.request.goal, answers: this.request.answers, steps, inputs: Object.freeze([...this.registry.inputs]), questions: Object.freeze(this.feedback.questions.map((question) => this.answers.credentials.questionWithSecretNotice(question))), blocked: Object.freeze(this.feedback.blocked.map((entry) => this.answers.credentials.withSecretNotice(entry))),
+      secret_inputs: Object.freeze(this.answers.credentials.secretInputsForPlan()),
+      ...(sets.length ? { set: { ...sets[0]!, ...(this.sets.once.length ? { once: this.sets.once } : {}) } } : {}),
+      ...(sets.length > 1 ? { sets } : {}),
+      follow_ups: this.graph.followUps(),
+      operations, rules_sha256: rules, runnable: this.feedback.questions.length === 0 && this.feedback.blocked.length === 0, plan_sha256,
+    });
+  }
+}
