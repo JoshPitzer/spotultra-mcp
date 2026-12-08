@@ -15,6 +15,7 @@ interface FormSlot {
   readonly key?: unknown;
   readonly server_owned?: unknown;
   readonly required?: unknown;
+  readonly required_when_body_sent?: unknown;
   readonly descriptor?: ResolvedDescriptor;
   readonly instruction?: unknown;
 }
@@ -131,6 +132,7 @@ export function createPlanningCorpus(catalog: OperationCatalog, formsSource: Ope
     const wrappers = isObject(document) && Array.isArray(document.required_wrappers) ? document.required_wrappers as readonly { readonly path?: unknown; readonly when?: unknown }[] : [];
     const groups = [
       ...slots.filter((slot) => typeof slot.key === "string" && slot.required === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: true })),
+      ...slots.filter((slot) => typeof slot.key === "string" && slot.required_when_body_sent === true && slot.server_owned !== true).map((slot) => ({ address: requestMember(slot.key as string), always: false })),
       ...wrappers.filter((wrapper) => typeof wrapper.path === "string").map((wrapper) => ({ address: requestMember(planningConfig.refs.body_section + sourcesConfig.addresses.separator + String(wrapper.path)), always: wrapper.when === contractsConfig.grammar.required_wrapper_when.always })),
     ];
     const longText = (name: string): boolean => {

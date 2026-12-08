@@ -76,6 +76,12 @@ export function enclosingAddress(address: string, separator: string): string {
   return end < 0 ? "" : address.slice(0, end + separator.length);
 }
 
+function containerOf(address: string): string {
+  const enclosing = enclosingAddress(address, sourcesConfig.addresses.member_separator);
+  const section = requestAddress(address)?.section;
+  return enclosing.length > 0 || section === undefined ? enclosing : section + sourcesConfig.addresses.separator;
+}
+
 interface OfferedValues {
   readonly current: readonly JsonValue[];
   readonly view: JsonObject;
@@ -486,15 +492,14 @@ class Planner {
     const marker = sourcesConfig.addresses.array_marker;
     const given = (member: string): boolean => {
       const input = this.byRef.get(ref(context.key, member));
-      return input !== undefined && input.state !== states.left_out && input.state !== states.not_chosen;
+      return input !== undefined && input.state !== states.left_out && input.state !== states.not_chosen && input.state !== states.awaiting_choice;
     };
     const members = context.loaded.document[KEYS.members].map((member) => member[KEYS.member]);
     for (const group of context.form.required_groups ?? []) {
       const under = members.filter((member) => isUnder(member, group.address));
       if (this.inputs.some((input) => input.step === context.key && input.state !== states.left_out && input.state !== states.not_chosen && (isUnder(group.address, input.member) || isUnder(input.member, group.address)))) continue;
       const at = group.address.lastIndexOf(marker);
-      const enclosing = enclosingAddress(group.address, sourcesConfig.addresses.member_separator);
-      const parent = !group.always ? enclosing : at < 0 ? undefined : group.address.slice(0, at + marker.length);
+      const parent = !group.always ? containerOf(group.address) : at < 0 ? undefined : group.address.slice(0, at + marker.length);
       const needed = parent === undefined ? group.always : parent.length > 0 && members.some((member) => member.startsWith(parent) && given(member));
       if (!needed) continue;
       const key = ref(context.key, refs.required_marker + group.address);

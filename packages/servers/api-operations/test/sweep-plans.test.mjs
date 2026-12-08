@@ -68,6 +68,22 @@ test("every input or wrapper a request cannot be sent without is either given, a
   assert.ok(asked >= 60, `questions for an input or wrapper nothing was given for: ${asked}`);
 });
 
+test("an input the contract requires once an optional body is sent is asked for when another body input is given, and not before", async () => {
+  const goal = { operations: ["fabric/525"] };
+  const workspace = { "g1/path_parameters:workspaceId": { id: "aaaaaaaa-0000-4000-8000-000000000001" } };
+  const required = "g1/required:body:status";
+  const asked = (plan) => plan.questions.some((question) => question.ref === required);
+  const form = await api.planning.form("fabric/525");
+  assert.ok(form.required_groups.some((group) => group.address === "body:status" && group.always === false));
+  assert.equal(asked(await operationHandlers.operation_plan(api, { goal, answers: workspace })), false);
+  const sent = { ...workspace, "g1/body:destination.type": { value: "Lakehouse" } };
+  const missing = await operationHandlers.operation_plan(api, { goal, answers: sent });
+  assert.equal(asked(missing), true);
+  assert.equal(missing.runnable, false);
+  const given = await operationHandlers.operation_plan(api, { goal, answers: { ...sent, "g1/body:status": { value: "Enabled" } } });
+  assert.equal(asked(given), false);
+});
+
 test("a plan publishes child predicate schemas on expand and only the condition guidance its lists use", async () => {
   const plans = [];
   for (const id of liveOperations) {
