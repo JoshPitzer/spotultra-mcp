@@ -108,6 +108,35 @@ test("with a one-time write in between, the first confirmation already shows the
   assert.deepEqual(invoker.sent.filter((call) => call.id === "fabric/96").map((call) => [call.values["path:itemId"], call.values["body:tags"]]), [["w-silver", ["tag-new"]]]);
 });
 
+test("a held item combined with the workspaces of its request's elements is confirmed as one request named by the item with those workspaces", async (t) => {
+  const shortcuts = { operations: ["fabric/98", "fabric/14"] };
+  const given = {
+    "g1/path_parameters:workspaceId": { set: "all" },
+    "g1/list": answers["g1/list"],
+    "g2/path_parameters:workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+    "g2/body:requests[].name": { value: "Shortcut" },
+    "g2/body:requests[].target.workspaceId": { same_as: "g1/path_parameters:workspaceId" },
+    "g2/relationship/g2/path_parameters:itemId/g2/body:requests[].target.workspaceId": { value: "all_combinations" },
+  };
+  const handlers = {
+    "fabric/1": () => completed({ value: [{ id: "west", displayName: "West" }] }),
+    "fabric/98": () => completed({ value: [{ id: "w-silver", displayName: "West_Silver" }] }),
+    "fabric/2": () => { throw new Error("the item list must not be read"); },
+    "fabric/14": () => completed(null),
+  };
+  const invoker = fakeInvoker(listHandlers(handlers));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  t.after(() => runner.close());
+  const made = await buildPlan(corpus, parsePlanRequest({ goal: shortcuts, answers: given }));
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  const pending = await runner.handle({ goal: shortcuts, answers: given, plan_sha256: made.plan_sha256 }, context, signal);
+  assert.equal(pending.status, "needs_confirmation", JSON.stringify(pending.stop));
+  assert.equal(pending.confirmation.writes[0].requests, 1);
+  assert.equal(pending.confirmation.separate_requests, undefined);
+  assert.equal(pending.confirmation.skip_failures?.separate_requests, undefined);
+  assert.equal(pending.confirmation.writes[0].shown[0].item, "West_Silver with West");
+});
+
 test("a run writes to exactly the records the earlier read selected, in each workspace, without a second list read", async (t) => {
   const lakehouses = { west: [{ id: "w-silver", displayName: "West_Silver" }, { id: "w-bronze", displayName: "West_Bronze" }], east: [{ id: "e-silver", displayName: "East_Silver" }] };
   const handlers = {

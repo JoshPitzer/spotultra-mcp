@@ -1517,7 +1517,7 @@ export class Execution {
         const names = chosen.map((index) => selection.names[index] ?? "");
         const name = names.slice(0, limits.max_names).join(texts.list_separator);
         items.push({
-          index: items.length, name: owner === undefined ? name : interleave(texts.nested_item, [name, owner.name]),
+          index: items.length, name: owner === undefined ? name : this.ownedName(fills, name, owner),
           ...(owner === undefined ? {} : { outer: owner }),
           batch: { records: chosen.map((index) => selection.records[index]), identities: chosen.map((index) => selection.identities[index]!), names, indices: chosen.map((index) => indices?.[index] ?? index) },
           batch_for: fills, steps: new Map(),
@@ -1525,6 +1525,11 @@ export class Execution {
       }
     }
     return items;
+  }
+
+  private ownedName(ref: string, name: string, owner: OuterRecord): string {
+    const combined = this.scopes().some((scope) => scope.relations?.some((relation) => relation.child === ref && relation.parent === owner.ref) === true);
+    return combined ? interleave(texts.combined_item, [owner.name, name]) : interleave(texts.nested_item, [name, owner.name]);
   }
 
   private namedItems(): RunItem[] {

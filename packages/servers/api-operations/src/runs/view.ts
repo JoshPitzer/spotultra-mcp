@@ -628,9 +628,10 @@ function confirmationView(run: RunState, targets: Targets): JsonObject | undefin
   });
   const set = run.plan.set;
   const selection = set === undefined ? undefined : run.selections.get(set.ref);
-  const batches = items.some((item) => item.batch !== undefined) ? items.length : 0;
+  const sizes = items.flatMap((item) => item.batch === undefined ? [] : [item.batch.records.length]);
+  const batches = sizes.length;
   const lookups = [...run.selections.entries()].filter(([step, held]) => step !== set?.ref && held.read.in_kind !== undefined).map(([step, held]) => ({ step, ...kinView(run, held.read, held) }));
-  const batchFacts = [String(batches), String(items[0]?.batch?.records.length ?? 0)];
+  const batchFacts = [String(batches), String(Math.max(0, ...sizes))];
   const withheldIds = new Set(run.withheld.map((entry) => entry.id));
   const passing = run.on_failure !== undefined;
   const startsWork = [...byStep.values()].some((entry) => entry.startsWork);

@@ -438,6 +438,15 @@ Object.assign(operations, {
       member("body:workspaceId", true, "identity", { source: sources.workspaces }),
     ],
   },
+  "fabric/14": {
+    name: "Items_CreateShortcutsInBulk", effect: "write", path: "/v1/workspaces/{workspaceId}/items/{itemId}/shortcuts/bulkCreate",
+    members: [
+      member("path_parameters:workspaceId", true, "identity", { source: sources.workspaces }),
+      member("path_parameters:itemId", true, "identity", { source: sources.heldItems }),
+      member("body:requests[].name", true, "person"),
+      member("body:requests[].target.workspaceId", false, "identity", { source: sources.workspaces, many: { element: "each requests[] element's target.workspaceId", fill: "either" } }),
+    ],
+  },
   "fabric/12": {
     name: "Items_CreateShortcuts", effect: "write", path: "/v1/workspaces/{workspaceId}/shortcuts/bulkCreate",
     members: [
