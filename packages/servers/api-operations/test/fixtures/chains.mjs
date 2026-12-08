@@ -276,6 +276,14 @@ const operations = {
     ],
   },
   "power-bi/82": { name: "Labels_Set", effect: "write", path: "/v1.0/myorg/labels", members: [member("body:labels[].text", true, "person"), member("body:labels[].color", false, "person")] },
+  "power-bi/83": {
+    name: "Rules_Set", effect: "write", path: "/v1.0/myorg/rules",
+    members: [
+      member("body:rules[].effect", false, "fixed_values", { source: { enum_ref: 10 } }),
+      member("body:rules[].permission[].attributeName", true, "fixed_values", { source: { enum_ref: 9 } }),
+      member("body:rules[].permission[].includedIn", true, "person"),
+    ],
+  },
   "fabric/90": { name: "AdminWorkspaces_List", effect: "read", path: "/v1/admin/workspaces", members: [], lists: [list("response:workspaces[]", ["response:workspaces[].name"], [])] },
   "fabric/91": {
     name: "AdminItems_ListAll", effect: "read", path: "/v1/admin/items",

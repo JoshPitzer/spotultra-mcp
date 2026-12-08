@@ -85,6 +85,28 @@ function listedValues(values: readonly JsonValue[]): OfferedValues {
   return { current: values, view: { values: [...values] } };
 }
 
+function elementValue(element: JsonObject, path: string): JsonValue | undefined {
+  if (Object.hasOwn(element, path)) return element[path];
+  const at = path.indexOf(refs.element_list_marker);
+  if (at < 0) return readPath(element, path.split(refs.member_separator)) as JsonValue | undefined;
+  const inner = readPath(element, path.slice(0, at).split(refs.member_separator));
+  if (!Array.isArray(inner)) return undefined;
+  const values = inner.map((entry) => (isObject(entry) ? elementValue(entry, path.slice(at + refs.element_list_marker.length)) : undefined));
+  return values.every((value) => value === undefined) ? undefined : values.map((value) => value ?? null);
+}
+
+function elementKey(name: string): string {
+  return name.split(refs.member_separator)[0]!.split(refs.array_marker)[0]!;
+}
+
+function leaves(value: JsonValue): JsonValue[] {
+  return Array.isArray(value) ? value.flatMap(leaves) : [value];
+}
+
+function reshaped(value: JsonValue, mapped: JsonValue[]): JsonValue {
+  return Array.isArray(value) ? value.map((entry) => reshaped(entry, mapped)) : mapped.shift()!;
+}
+
 function conditionKey(list: ListEntry, condition: ListCondition): string {
   return condition[KEYS.child]?.[KEYS.operation] ?? shortMember(list[KEYS.records], condition[KEYS.member]);
 }
@@ -402,7 +424,7 @@ class Planner {
       const at = member[KEYS.member].indexOf(marker);
       if (at < 0 || requestAddress(member[KEYS.member])?.section !== refs.body_section) continue;
       const list = member[KEYS.member].slice(0, at);
-      if (member[KEYS.member].slice(at + marker.length).includes(refs.array_marker) || !writable.includes(member[KEYS.kind])) { mixed.add(list); continue; }
+      if (!writable.includes(member[KEYS.kind])) { mixed.add(list); continue; }
       written.set(list, [...written.get(list) ?? [], member]);
     }
     for (const list of mixed) written.delete(list);
@@ -421,10 +443,10 @@ class Planner {
       this.used.add(key);
       if (answer.elements === undefined) formInvalid(key, reasons.elements_not_list + [...written.keys()].join(texts.list_separator));
       const names = members.map((member) => short(list, member));
-      const top = new Set([...names, ...names.map((name) => name.split(refs.member_separator)[0]!)]);
+      const top = new Set([...names, ...names.map(elementKey)]);
       for (const element of answer.elements) if (!Object.keys(element).every((name) => top.has(name))) formInvalid(key, reasons.elements_members + names.join(texts.list_separator));
       for (const member of members) {
-        const values = answer.elements.map((element) => (Object.hasOwn(element, short(list, member)) ? element[short(list, member)] : readPath(element, short(list, member).split(refs.member_separator))) as JsonValue | undefined);
+        const values = answer.elements.map((element) => elementValue(element, short(list, member)));
         if (values.every((value) => value === undefined)) continue;
         const paths = values.map((value) => isObject(value) && Object.keys(value).length === 1 && typeof value[refs.file_key] === "string" ? value[refs.file_key] as string : undefined);
         const leaf = ref(context.key, member[KEYS.member]);
@@ -1142,7 +1164,7 @@ class Planner {
       const given = answer.value;
       const listed = (source[KEYS.applies_to] !== undefined || answer.per_element === true) && Array.isArray(given);
       if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
-      const items = listed ? given : [given];
+      const items = listed ? leaves(given) : [given];
       const mapped = items.map((item) => mapAllowedValue(item, allowed, meanings));
       const open = items.filter((_, index) => mapped[index] === undefined);
       if (open.length > 0) {
@@ -1151,7 +1173,7 @@ class Planner {
         this.questions.push({ ...question(), why: inputReason(context), answer_forms: { ...this.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
         return;
       }
-      const value = listed ? mapped as JsonValue[] : mapped[0]!;
+      const value = listed ? reshaped(given, [...mapped as JsonValue[]]) : mapped[0]!;
       const changed = items.some((item, index) => !sameWritten(mapped[index]!, item));
       this.record(this.base(context, member, required, states.stated, { binding: { kind: bindings.value, value }, ...answered, ...(changed ? { mapped_from: given } : {}) }));
       return;

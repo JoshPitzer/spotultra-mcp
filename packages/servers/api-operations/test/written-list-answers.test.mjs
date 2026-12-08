@@ -47,6 +47,21 @@ test("a run sends a single member value as a one-element list", async (t) => {
   assert.deepEqual(sent[0].values["body:labels"], [{ text: "Alpha" }]);
 });
 
+test("a written list whose elements hold a list of their own is answered with its elements and sent with both levels", async (t) => {
+  const invoker = fakeInvoker(listHandlers({ "power-bi/83": () => completed(null) }));
+  const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
+  t.after(() => runner.close());
+  const rules = { operations: ["power-bi/83"] };
+  const answers = { "g1/body:rules": { each: [{ effect: "viewer", permission: [{ attributeName: "report", includedIn: ["*"] }, { attributeName: "Lakehouse", includedIn: ["Sales"] }] }] } };
+  const made = await buildPlan(corpus, parsePlanRequest({ goal: rules, answers }));
+  assert.deepEqual(made.blocked, []);
+  assert.equal(made.runnable, true, JSON.stringify(made.questions));
+  assert.deepEqual(input(made, "g1/body:rules[].permission[].attributeName").binding, { kind: "value", value: [["Report", "Lakehouse"]] });
+  const result = await confirmedRun(runner, { goal: rules, answers, plan_sha256: made.plan_sha256 }, context, signal);
+  assert.equal(result.status, "completed", JSON.stringify(result.stop));
+  assert.deepEqual(invoker.sent.find((call) => call.id === "power-bi/83").values["body:rules"], [{ effect: "Viewer", permission: [{ attributeName: "Report", includedIn: ["*"] }, { attributeName: "Lakehouse", includedIn: ["Sales"] }] }]);
+});
+
 test("a single value beside a list for another member of the same written list goes into every element", async (t) => {
   const invoker = fakeInvoker(listHandlers({ "power-bi/82": () => completed(null) }));
   const runner = settledRunner(createRunner({ corpus, invoker, store: createRunStore() }));
