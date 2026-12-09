@@ -23,9 +23,10 @@ def main():
     parser.add_argument("--tag", default=os.environ.get("GITHUB_REF_NAME", ""))
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    assert re.fullmatch(r"v0\.[1-9]\d*\.\d+", args.tag), "A beta release tag is required."
+    identity = json.loads((root / "tooling/release-identity.json").read_text())
+    assert re.fullmatch(re.escape(identity["tagPrefix"]) + identity["versionPattern"], args.tag), "A beta release tag is required."
     version, repository, paths, expected = component_metadata(args.component, root)
-    assert args.tag == "v" + version, "Tag differs from package identity."
+    assert args.tag == identity["tagPrefix"] + version, "Tag differs from package identity."
     manifest = json.loads((args.artifacts / "RELEASE-MANIFEST.json").read_text())
     source = manifest["sources"][repository]["commit"]
     subprocess.run(

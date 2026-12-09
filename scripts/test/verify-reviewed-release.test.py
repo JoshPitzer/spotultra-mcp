@@ -28,6 +28,9 @@ class ReviewedReleaseTests(unittest.TestCase):
         self.scripts.mkdir(parents=True)
         for source in SCRIPTS.glob("*.py"):
             shutil.copyfile(source, self.scripts / source.name)
+        (self.root / "tooling").mkdir()
+        shutil.copyfile(SCRIPTS.parent / "tooling/release-identity.json",
+                        self.root / "tooling/release-identity.json")
         package = self.root / "packages/spotultra-mcp/package.json"
         package.parent.mkdir(parents=True)
         package.write_text(json.dumps({"version": VERSION}))
@@ -115,7 +118,12 @@ class ReviewedReleaseTests(unittest.TestCase):
 
     def test_tag_validation_precedes_metadata_and_git(self):
         self.manifest("mcp")
-        for tag, message in (("v1.0.0", "A beta release tag is required."),
+        for tag, message in (("", "A beta release tag is required."),
+                             ("v0.0.1", "A beta release tag is required."),
+                             ("v0.01.2", "A beta release tag is required."),
+                             ("v0.12.3\n", "A beta release tag is required."),
+                             ("v1.0.0", "A beta release tag is required."),
+                             ("v0.1٢.٣", "Tag differs from package identity."),
                              ("v0.12.4", "Tag differs from package identity.")):
             with self.subTest(tag=tag), self.assertRaisesRegex(AssertionError, message):
                 self.execute(tag=tag)

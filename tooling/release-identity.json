@@ -1,0 +1,4 @@
+{
+  "versionPattern": "0\\.[1-9]\\d*\\.\\d+",
+  "tagPrefix": "v"
+}
