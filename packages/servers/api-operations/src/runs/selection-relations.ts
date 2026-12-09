@@ -7,6 +7,7 @@ import { RunStop } from "./run-errors.js";
 import type { GoneParent, ListRead, NestedSelectionProgress, OuterRecord, RunItem, Selection, UnverifiedLookup } from "./types.js";
 import { lookupCandidates, memberValue, memberValues, recordIdentity, recordName, type Narrowing } from "./match.js";
 import type { RunLists } from "./execution-lists.js";
+import type { Matching } from "./selection-evidence.js";
 import type { MemberValue } from "./values.js";
 
 const { codes, limits, texts } = runsConfig;
@@ -20,13 +21,7 @@ export interface NestedContext extends RunItem {
   readonly unverified: UnverifiedLookup[];
 }
 
-export interface Matching {
-  readonly unverified?: readonly UnverifiedLookup[];
-  readonly records: readonly unknown[];
-  readonly where: readonly SetCondition[];
-  readonly undecided: readonly string[];
-  readonly excluded?: Selection["excluded"];
-}
+export type { Matching } from "./selection-evidence.js";
 
 interface NestedSelectionActions {
   readonly advance: () => void;

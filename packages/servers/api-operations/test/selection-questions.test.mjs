@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RunSelectionState } from "../dist/src/runs/state.js";
 import { RunSelection } from "../dist/src/runs/execution-selection.js";
 
 const source = {
@@ -15,7 +16,7 @@ function setup(sent = false) {
     register(value) { events.push(["register", value.value]); return "token-" + value.value; },
     save() { events.push(["save"]); },
   };
-  const selection = new RunSelection({ corpus: { readers() { events.push(["readers"]); return []; } } }, run, new AbortController().signal, {}, {}, {}, {}, tokens);
+  const selection = new RunSelection({ corpus: { readers() { events.push(["readers"]); return []; } } }, run, new RunSelectionState(run), new AbortController().signal, {}, {}, {}, {}, tokens);
   return { selection, events };
 }
 

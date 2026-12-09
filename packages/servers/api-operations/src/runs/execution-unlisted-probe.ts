@@ -14,7 +14,7 @@ const stops = codes.stop_reasons;
 const invoked = executionConfig.invoke.statuses;
 
 export class RunUnlistedProbe {
-  constructor(private readonly lists: RunLists, private readonly transport: RunTransport, private readonly signal: AbortSignal) {}
+  constructor(private readonly lists: Pick<RunLists, "readBase">, private readonly transport: Pick<RunTransport, "read">, private readonly signal: AbortSignal) {}
 
   private probeFailure(probe: UnlistedProbe, error: unknown): ProbeRead {
     if (error instanceof RunStop && error.reason === stops.compose_refused && !this.signal.aborted) return { operation: probe.operation, kind: probe.kind, status: error.reason };
