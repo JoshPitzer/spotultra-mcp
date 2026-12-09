@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completed, connectionHandlers, items, listHandlers, refreshHandlers, roleHandlers } from "./fixtures/chains.mjs";
+import { completed, items, listHandlers, refreshHandlers, roleHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { connectionsBy, itemsBy, workspacesBy } from "./support/run-scenario-builders.mjs";
 
 const abc = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
-
-function byCondition(where) {
-  return { ...abc, "g1/body:items": { set: { where } } };
-}
 
 const tagged = [
   { id: "t-1", displayName: "Budget", type: "Report", tags: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Viewer" }, { identifier: "bob@example.com", accessRight: "Owner" }] },
@@ -38,18 +35,6 @@ const typed = [
   { id: "y-6", displayName: "Null type", connectionDetails: { type: null } },
 ];
 
-async function connectionsBy(where) {
-  const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: typed }) }));
-  const view = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
-  return { view, invoker, call, names: view.confirmation?.set.targets.map((target) => target.name) };
-}
-
-async function itemsBy(where, records = items) {
-  const { invoker, start, call } = setup(listHandlers({ "fabric/2": (values) => completed({ value: records.filter((item) => values["query:type"] === undefined || item.type === values["query:type"]) }), "fabric/3": () => completed(null), "fabric/94": () => completed({ value: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }] }) }));
-  const view = await start(goal(["fabric/3"]), byCondition(where));
-  return { view, invoker, call, names: view.confirmation?.set.targets.map((target) => target.name) };
-}
-
 const named = [
   { id: "w-1", displayName: "Test alpha" },
   { id: "w-2", displayName: "beta TEST" },
@@ -62,14 +47,8 @@ const named = [
   { id: "w-9", displayName: ["Test"] },
 ];
 
-async function workspacesBy(where) {
-  const { invoker, start, call } = setup(listHandlers({ "fabric/1": () => completed({ value: named }), "fabric/22": () => completed(null) }));
-  const view = await start(goal(["fabric/22"]), { "g1/path_parameters:workspaceId": { set: { where } } });
-  return { view, invoker, call, ids: view.confirmation?.set.targets.map((target) => target.id) };
-}
-
 test("any_of reads the list once, confirms every record with one of the values by name in one confirmation and deletes them in one run", async () => {
-  const { view, invoker, call, names } = await connectionsBy({ "connectionDetails.type": { any_of: ["File", "Folder"] } });
+  const { view, invoker, call, names } = await connectionsBy({ "connectionDetails.type": { any_of: ["File", "Folder"] } }, typed);
   assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
   assert.deepEqual(names, ["Reports share", "Landing"]);
   assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [2, typed.length]);
@@ -83,7 +62,7 @@ test("any_of reads the list once, confirms every record with one of the values b
 });
 
 test("none_of selects every record with another value and every record without the field, and the confirmation says so", async () => {
-  const { view, invoker, call, names } = await connectionsBy({ "connectionDetails.type": { none_of: ["AzureDataLakeStorage"] } });
+  const { view, invoker, call, names } = await connectionsBy({ "connectionDetails.type": { none_of: ["AzureDataLakeStorage"] } }, typed);
   assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
   assert.deepEqual(names, ["Reports share", "Landing", "Warehouse", "Untyped", "Null type"]);
   assert.deepEqual([view.confirmation.set.count, view.confirmation.set.records_read], [5, typed.length]);
@@ -95,29 +74,29 @@ test("none_of selects every record with another value and every record without t
 });
 
 test("several excluded values and a condition beside them must all hold", async () => {
-  assert.deepEqual((await connectionsBy({ "connectionDetails.type": { none_of: ["file", "sql"] } })).names, ["Landing", "Lake", "Untyped", "Null type"]);
-  assert.deepEqual((await connectionsBy({ "connectionDetails.type": { none_of: ["file", "sql"] }, displayName: { any_of: ["Lake", "Untyped"] } })).names, ["Lake", "Untyped"]);
+  assert.deepEqual((await connectionsBy({ "connectionDetails.type": { none_of: ["file", "sql"] } }, typed)).names, ["Landing", "Lake", "Untyped", "Null type"]);
+  assert.deepEqual((await connectionsBy({ "connectionDetails.type": { none_of: ["file", "sql"] }, displayName: { any_of: ["Lake", "Untyped"] } }, typed)).names, ["Lake", "Untyped"]);
 });
 
 test("an excluded text value that no record read has stops the run instead of selecting every record", async () => {
-  const { view, invoker } = await connectionsBy({ "connectionDetails.type": { none_of: ["Azure Data Lake Storage"] } });
+  const { view, invoker } = await connectionsBy({ "connectionDetails.type": { none_of: ["Azure Data Lake Storage"] } }, typed);
   assert.equal(view.status, "stopped");
   assert.equal(view.stop.reason, "exclusion_unmatched");
   assert.match(view.stop.detail, /No record of \/v1\/connections has connectionDetails\.type equal to "Azure Data Lake Storage"/u);
   assert.match(view.stop.detail, /AzureDataLakeStorage/u);
   assert.equal(view.confirmation, undefined);
   assert.equal(writes(invoker, "fabric/71").length, 0);
-  const partly = await connectionsBy({ "connectionDetails.type": { none_of: ["File", "Oracle"] } });
+  const partly = await connectionsBy({ "connectionDetails.type": { none_of: ["File", "Oracle"] } }, typed);
   assert.equal(partly.view.stop.reason, "exclusion_unmatched");
   assert.match(partly.view.stop.detail, /"Oracle"/u);
 });
 
 test("an included value among several that no record has is reported with the set, and none matching is an empty set", async () => {
-  const { view, names } = await connectionsBy({ "connectionDetails.type": { any_of: ["File", "Oracle"] } });
+  const { view, names } = await connectionsBy({ "connectionDetails.type": { any_of: ["File", "Oracle"] } }, typed);
   assert.equal(view.status, "needs_confirmation");
   assert.deepEqual(names, ["Reports share"]);
   assert.ok(view.notes.some((note) => /No record of \/v1\/connections has connectionDetails\.type equal to "Oracle"/u.test(note)));
-  const none = await connectionsBy({ "connectionDetails.type": { any_of: ["Oracle", "Db2"] } });
+  const none = await connectionsBy({ "connectionDetails.type": { any_of: ["Oracle", "Db2"] } }, typed);
   assert.equal(none.view.stop.reason, "empty_set");
   assert.equal(writes(none.invoker, "fabric/71").length, 0);
 });
@@ -211,7 +190,7 @@ test("none_of in the inner set of a set inside a set keeps records without the f
 });
 
 test("contains reads the list once, confirms every matching workspace by name in one confirmation and deletes them in one run", async () => {
-  const { view, invoker, call, ids } = await workspacesBy({ displayName: { contains: "Test" } });
+  const { view, invoker, call, ids } = await workspacesBy({ displayName: { contains: "Test" } }, named);
   assert.equal(view.status, "needs_confirmation", JSON.stringify(view.stop));
   assert.deepEqual(ids, ["w-1", "w-2", "w-3", "w-7"]);
   assert.deepEqual(view.confirmation.set.targets.map((target) => target.name), ["Test alpha", "beta TEST", " Contest entries ", "Café test"]);
@@ -226,16 +205,16 @@ test("contains reads the list once, confirms every matching workspace by name in
 });
 
 test("starts_with and ends_with select the same way, ignoring case, outer spaces and the Unicode form, and never a record without text", async () => {
-  assert.deepEqual((await workspacesBy({ displayName: { starts_with: "test" } })).ids, ["w-1"]);
-  assert.deepEqual((await workspacesBy({ displayName: { ends_with: "TEST" } })).ids, ["w-2", "w-7"]);
-  assert.deepEqual((await workspacesBy({ displayName: { ends_with: "entries" } })).ids, ["w-3"]);
-  assert.deepEqual((await workspacesBy({ displayName: { starts_with: "CONTEST" } })).ids, ["w-3"]);
-  assert.deepEqual((await workspacesBy({ displayName: { starts_with: "Café" } })).ids, ["w-7"]);
-  assert.deepEqual((await workspacesBy({ displayName: { contains: "5" } })).view.stop.reason, "empty_set");
+  assert.deepEqual((await workspacesBy({ displayName: { starts_with: "test" } }, named)).ids, ["w-1"]);
+  assert.deepEqual((await workspacesBy({ displayName: { ends_with: "TEST" } }, named)).ids, ["w-2", "w-7"]);
+  assert.deepEqual((await workspacesBy({ displayName: { ends_with: "entries" } }, named)).ids, ["w-3"]);
+  assert.deepEqual((await workspacesBy({ displayName: { starts_with: "CONTEST" } }, named)).ids, ["w-3"]);
+  assert.deepEqual((await workspacesBy({ displayName: { starts_with: "Café" } }, named)).ids, ["w-7"]);
+  assert.deepEqual((await workspacesBy({ displayName: { contains: "5" } }, named)).view.stop.reason, "empty_set");
 });
 
 test("a fragment that matches nothing is an empty set that names the values the list holds, and nothing is sent", async () => {
-  const { view, invoker } = await workspacesBy({ displayName: { contains: "Staging" } });
+  const { view, invoker } = await workspacesBy({ displayName: { contains: "Staging" } }, named);
   assert.equal(view.status, "stopped");
   assert.equal(view.stop.reason, "empty_set");
   assert.match(view.stop.detail, /Values of displayName in the list: Test alpha/u);
@@ -244,32 +223,32 @@ test("a fragment that matches nothing is an empty set that names the values the 
 });
 
 test("a plain value is still compared with the whole text: part of a name selects nothing", async () => {
-  const part = await workspacesBy({ displayName: "Test" });
+  const part = await workspacesBy({ displayName: "Test" }, named);
   assert.equal(part.view.stop.reason, "empty_set");
   assert.equal(writes(part.invoker, "fabric/22").length, 0);
-  assert.deepEqual((await workspacesBy({ displayName: "test alpha" })).ids, ["w-1"]);
-  assert.deepEqual((await workspacesBy({ displayName: "Contest entries" })).ids, ["w-3"]);
+  assert.deepEqual((await workspacesBy({ displayName: "test alpha" }, named)).ids, ["w-1"]);
+  assert.deepEqual((await workspacesBy({ displayName: "Contest entries" }, named)).ids, ["w-3"]);
 });
 
 test("a fragment among any_of or none_of values, and beside another condition, selects with them", async () => {
-  const either = await connectionsBy({ displayName: { any_of: ["Lake", { starts_with: "Re" }] } });
+  const either = await connectionsBy({ displayName: { any_of: ["Lake", { starts_with: "Re" }] } }, typed);
   assert.deepEqual(either.names, ["Reports share", "Lake"]);
   assert.deepEqual(either.view.confirmation.set.conditions_read_as, ["displayName is one of: \"Lake\", starts with \"Re\". A record without it is not selected."]);
-  const except = await connectionsBy({ displayName: { none_of: [{ ends_with: "share" }] } });
+  const except = await connectionsBy({ displayName: { none_of: [{ ends_with: "share" }] } }, typed);
   assert.deepEqual(except.names, ["Landing", "Lake", "Warehouse", "Untyped", "Null type"]);
-  const beside = await connectionsBy({ "connectionDetails.type": "file", displayName: { any_of: [{ contains: "type" }, { contains: "share" }] } });
+  const beside = await connectionsBy({ "connectionDetails.type": "file", displayName: { any_of: [{ contains: "type" }, { contains: "share" }] } }, typed);
   assert.deepEqual(beside.names, ["Reports share"]);
-  const both = await connectionsBy({ displayName: { starts_with: "La" }, "connectionDetails.type": { contains: "lake" } });
+  const both = await connectionsBy({ displayName: { starts_with: "La" }, "connectionDetails.type": { contains: "lake" } }, typed);
   assert.deepEqual(both.names, ["Lake"]);
 });
 
 test("an excluded fragment that no record has stops the run, and an included one is reported with the set", async () => {
-  const { view, invoker } = await connectionsBy({ displayName: { none_of: [{ starts_with: "Zz" }] } });
+  const { view, invoker } = await connectionsBy({ displayName: { none_of: [{ starts_with: "Zz" }] } }, typed);
   assert.equal(view.stop.reason, "exclusion_unmatched");
   assert.match(view.stop.detail, /No record of \/v1\/connections has a displayName that starts with "Zz"/u);
   assert.match(view.stop.detail, /Reports share/u);
   assert.equal(writes(invoker, "fabric/71").length, 0);
-  const included = await connectionsBy({ displayName: { any_of: ["Lake", { contains: "Zz" }] } });
+  const included = await connectionsBy({ displayName: { any_of: ["Lake", { contains: "Zz" }] } }, typed);
   assert.deepEqual(included.names, ["Lake"]);
   assert.ok(included.view.notes.some((note) => /has a displayName that contains "Zz"/u.test(note)));
 });

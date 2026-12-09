@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { completed, connectionHandlers, context, fakeInvoker, listHandlers, namedConnections, planningCorpus } from "./fixtures/chains.mjs";
 import { running } from "./support/runs.mjs";
 import { signal, setup, continuePaused, goal, writes } from "./support/run-scenarios.mjs";
+import { deleteHandlers } from "./support/run-scenario-builders.mjs";
 
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 
@@ -45,10 +46,6 @@ const manyReports = Array.from({ length: 10 }, (_, index) => ({ id: `m-${index}`
 
 const ownedByOther = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges", error_message: "The caller is not the owner.", error_text: "x".repeat(4096) } };
 
-function deleteHandlers(failing, records = manyReports, outcome = ownedByOther) {
-  return listHandlers({ "power-bi/11": () => completed({ value: records }), "power-bi/12": (values) => failing.includes(values["path:reportId"]) ? outcome : completed(null) });
-}
-
 function deletedReports(invoker) {
   return writes(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]);
 }
@@ -84,7 +81,7 @@ test("an uncertain write is remembered beyond its run, so a new run of the same 
 });
 
 test("a set's confirmation offers carrying on past refused records as a second digest, and the confirmation's own digest still stops at the first failure", async () => {
-  const { invoker, start, call } = setup(deleteHandlers(["m-1"]));
+  const { invoker, start, call } = setup(deleteHandlers(["m-1"], manyReports, ownedByOther));
   const pending = await start(deleteGoal, deleteAll);
   assert.equal(pending.status, "needs_confirmation");
   assert.equal(pending.on_failure, undefined);
@@ -107,7 +104,7 @@ test("a set's confirmation offers carrying on past refused records as a second d
 });
 
 test("with the person's choice a refused record is passed over, every other record is attempted once, and the result names the refused record with the service's reason", async () => {
-  const { invoker, start, call } = setup(deleteHandlers(["m-1"]));
+  const { invoker, start, call } = setup(deleteHandlers(["m-1"], manyReports, ownedByOther));
   const pending = await start(deleteGoal, deleteAll);
   const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
   assert.equal(done.status, "failed");
@@ -140,7 +137,7 @@ test("a request that could not be sent for one record is passed over like a refu
 for (const failureCount of [3, manyReports.length]) {
   test(`an approved batch continues across ${failureCount} consecutive failures and accounts for every report`, async () => {
     const failed = manyReports.slice(0, failureCount);
-    const { invoker, start, call } = setup(deleteHandlers(failed.map((report) => report.id)));
+    const { invoker, start, call } = setup(deleteHandlers(failed.map((report) => report.id), manyReports, ownedByOther));
     const pending = await start(deleteGoal, deleteAll);
     const done = await call({ run_id: pending.run_id, confirm: pending.confirmation.skip_failures.digest });
     assert.equal(done.stop.reason, "records_failed");
@@ -198,7 +195,7 @@ test("when a record takes several operations, a refused step skips the rest for 
 test("a call cancelled while a set's run works does not stop it: the run ends by itself, and no record is composed or sent twice", async () => {
   const corpus = planningCorpus();
   const cancelled = new AbortController();
-  const invoker = fakeInvoker(deleteHandlers(["m-1"]));
+  const invoker = fakeInvoker(deleteHandlers(["m-1"], manyReports, ownedByOther));
   const send = invoker.send;
   invoker.send = async (entry, as) => {
     const outcome = await send(entry, as);
@@ -340,7 +337,7 @@ test("an uncertain record attempt in a large set cannot replay", async () => {
 });
 
 test("an empty read selection does not block review of an independent write selection", async () => {
-  const { start, call, invoker } = setup({ ...deleteHandlers([]), ...namedHandlers([]) });
+  const { start, call, invoker } = setup({ ...deleteHandlers([], manyReports, ownedByOther), ...namedHandlers([]) });
   const goal = { operations: ["fabric/72", "power-bi/12"] };
   const answers = {
     "g1/path_parameters:connectionId": { set: "all" },

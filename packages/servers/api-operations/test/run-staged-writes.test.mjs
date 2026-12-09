@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { completed, items, listHandlers, planningCorpus, stages as pipelineStages } from "./fixtures/chains.mjs";
 import { setup, recordPages, goal, writes } from "./support/run-scenarios.mjs";
+import { archiveHandlers } from "./support/run-scenario-builders.mjs";
 
 const largeSet = 256;
 
@@ -33,10 +34,6 @@ const release = {
 };
 
 const refusedWrite = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", error_code: "InsufficientPrivileges", error_message: "Not allowed." } };
-
-function archiveHandlers(overrides = {}) {
-  return listHandlers({ "fabric/6": () => completed({ id: "f-new", displayName: "Archive" }), "fabric/3": () => completed(null), "fabric/7": () => completed(null), ...overrides });
-}
 
 function pipelineHandlers(overrides = {}) {
   return listHandlers({ "fabric/8": () => completed({ id: "p-new", displayName: "Release" }), "fabric/9": () => completed({ value: pipelineStages }), "fabric/10": () => completed(null), ...overrides });

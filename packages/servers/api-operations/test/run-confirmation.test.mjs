@@ -4,6 +4,7 @@ import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { readFile } from "node:fs/promises";
 import { completed, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { setup, continuePaused, recordPages, goal, writes } from "./support/run-scenarios.mjs";
+import { deleteHandlers, archiveHandlers } from "./support/run-scenario-builders.mjs";
 
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 
@@ -37,10 +38,6 @@ const manyReports = Array.from({ length: 10 }, (_, index) => ({ id: `m-${index}`
 
 const ownedByOther = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges", error_message: "The caller is not the owner.", error_text: "x".repeat(4096) } };
 
-function deleteHandlers(failing, records = manyReports, outcome = ownedByOther) {
-  return listHandlers({ "power-bi/11": () => completed({ value: records }), "power-bi/12": (values) => failing.includes(values["path:reportId"]) ? outcome : completed(null) });
-}
-
 function deletedReports(invoker) {
   return writes(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]);
 }
@@ -51,10 +48,6 @@ const archive = {
 };
 
 const archiveAll = { ...archive, "g2/body:items": { set: { where: { type: "report" } } } };
-
-function archiveHandlers(overrides = {}) {
-  return listHandlers({ "fabric/6": () => completed({ id: "f-new", displayName: "Archive" }), "fabric/3": () => completed(null), "fabric/7": () => completed(null), ...overrides });
-}
 
 test("a goal can expand past 64 steps and its final write still needs confirmation", async () => {
   const { invoker, start } = setup(listHandlers());
@@ -249,7 +242,7 @@ test("a set cannot be split when the inputs sharing its limit already fill a req
 });
 
 test("a pending confirmation can be discarded: nothing is sent, its writes are released and the run ends stopped", async () => {
-  const { invoker, start, call } = setup(deleteHandlers([]));
+  const { invoker, start, call } = setup(deleteHandlers([], manyReports, ownedByOther));
   const pending = await start(deleteGoal, deleteAll);
   await assert.rejects(call({ run_id: pending.run_id, discard: true, continue: true }), { code: "run_request_invalid" });
   const dropped = await call({ run_id: pending.run_id, discard: true });
@@ -287,7 +280,7 @@ test("the run tool offers discard and the read of the records a step read", () =
 
 test("a retained stage digest cannot dispatch a request that changes on revalidation", async () => {
   const records = Array.from({ length: largeSet + 9 }, (_, index) => ({ id: `a-${index}`, name: `Report ${index}` }));
-  const { invoker, start, call } = setup(deleteHandlers([], records));
+  const { invoker, start, call } = setup(deleteHandlers([], records, ownedByOther));
   const pending = await continuePaused(call, await start(deleteGoal, deleteAll));
   assert.equal(pending.status, "needs_confirmation");
   const compose = invoker.compose;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completed, connectionHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { chosen } from "./support/run-scenario-builders.mjs";
 
 const used = (id, displayName, lastCredentialUsedDateTime, extra = {}) => ({ id, displayName, connectionRecency: { lastCredentialUsedDateTime }, ...extra });
 
@@ -18,12 +19,6 @@ const dated = [
   used("d-10", "Offset", "2026-01-01T01:00:00+02:00", { usageCount: 7, bindings: [{ boundDateTime: "2024-05-01T00:00:00Z" }, { boundDateTime: "2026-03-01T00:00:00Z" }] }),
 ];
 
-async function chosen(where) {
-  const { invoker, start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: dated }) }));
-  const pending = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
-  return { pending, invoker, names: pending.confirmation?.set.targets.map((target) => target.name) };
-}
-
 const lastUsed = "connectionRecency.lastCredentialUsedDateTime";
 
 const names = (view) => view.confirmation.set.targets.map((target) => target.name);
@@ -34,7 +29,7 @@ const forms = [
 ];
 
 test("a date bound selects only records before or after it, compared as instants, and never a record with no readable value", async () => {
-  const before = await chosen({ [lastUsed]: { before: "2026-01-01" } });
+  const before = await chosen({ [lastUsed]: { before: "2026-01-01" } }, dated);
   assert.equal(before.pending.status, "needs_confirmation");
   assert.deepEqual(before.names, ["Old", "Eve", "Local", "Offset"]);
   assert.equal(writes(before.invoker, "fabric/71").length, 0);
@@ -42,29 +37,29 @@ test("a date bound selects only records before or after it, compared as instants
   assert.deepEqual(before.invoker.sent[0].values, {});
   const stated = before.pending.stated.find((entry) => entry.ref === "g1/path_parameters:connectionId");
   assert.deepEqual(stated.binding.where[0].tests, [{ operator: "before", operand: "2026-01-01" }]);
-  assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01" } })).names, ["Next"]);
-  assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01T00:00:00Z" } })).names, ["Late", "Next"]);
-  assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01T00:00:00+02:00" } })).names, ["Old"]);
-  assert.deepEqual((await chosen({ [lastUsed]: { after: "2025-12-30", before: "2026-01-02" } })).names, ["Eve", "Day", "Late", "Local", "Offset"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01" } }, dated)).names, ["Next"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { after: "2026-01-01T00:00:00Z" } }, dated)).names, ["Late", "Next"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01T00:00:00+02:00" } }, dated)).names, ["Old"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { after: "2025-12-30", before: "2026-01-02" } }, dated)).names, ["Eve", "Day", "Late", "Local", "Offset"]);
 });
 
 test("absent selects only records with no value and or_absent adds them to a bound", async () => {
-  assert.deepEqual((await chosen({ [lastUsed]: { absent: true } })).names, ["Never", "Bare"]);
-  assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01", or_absent: true } })).names, ["Old", "Eve", "Never", "Bare", "Local", "Offset"]);
-  assert.deepEqual((await chosen({ usageCount: { absent: true } })).names, ["Next", "Bare"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { absent: true } }, dated)).names, ["Never", "Bare"]);
+  assert.deepEqual((await chosen({ [lastUsed]: { before: "2026-01-01", or_absent: true } }, dated)).names, ["Old", "Eve", "Never", "Bare", "Local", "Offset"]);
+  assert.deepEqual((await chosen({ usageCount: { absent: true } }, dated)).names, ["Next", "Bare"]);
 });
 
 test("a number bound compares numbers and canonical number text, below and above", async () => {
-  assert.deepEqual((await chosen({ usageCount: { above: 3 } })).names, ["Eve", "Late", "Offset"]);
-  assert.deepEqual((await chosen({ usageCount: { below: 3 } })).names, ["Old", "Never", "Local"]);
-  assert.deepEqual((await chosen({ usageCount: { above: 0, below: 5 } })).names, ["Old", "Day", "Late"]);
-  assert.deepEqual((await chosen({ usageCount: { below: 0, or_absent: true } })).names, ["Next", "Bare", "Local"]);
-  assert.deepEqual((await chosen({ usageCount: { above: 3 }, [lastUsed]: { before: "2026-01-01" } })).names, ["Eve", "Offset"]);
+  assert.deepEqual((await chosen({ usageCount: { above: 3 } }, dated)).names, ["Eve", "Late", "Offset"]);
+  assert.deepEqual((await chosen({ usageCount: { below: 3 } }, dated)).names, ["Old", "Never", "Local"]);
+  assert.deepEqual((await chosen({ usageCount: { above: 0, below: 5 } }, dated)).names, ["Old", "Day", "Late"]);
+  assert.deepEqual((await chosen({ usageCount: { below: 0, or_absent: true } }, dated)).names, ["Next", "Bare", "Local"]);
+  assert.deepEqual((await chosen({ usageCount: { above: 3 }, [lastUsed]: { before: "2026-01-01" } }, dated)).names, ["Eve", "Offset"]);
 });
 
 test("a date inside an array is met by any element, and a bound nothing meets stops with an empty set", async () => {
-  assert.deepEqual((await chosen({ "bindings[].boundDateTime": { before: "2025-01-01" } })).names, ["Offset"]);
-  const none = await chosen({ [lastUsed]: { before: "2020-01-01" } });
+  assert.deepEqual((await chosen({ "bindings[].boundDateTime": { before: "2025-01-01" } }, dated)).names, ["Offset"]);
+  const none = await chosen({ [lastUsed]: { before: "2020-01-01" } }, dated);
   assert.equal(none.pending.status, "stopped");
   assert.equal(none.pending.stop.reason, "empty_set");
   assert.equal(writes(none.invoker, "fabric/71").length, 0);

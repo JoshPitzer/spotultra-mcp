@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { recordName, recordNaming } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, connections as connectionRecords, items, listHandlers, namedConnections, refreshHandlers } from "./fixtures/chains.mjs";
+import { completed, connectionHandlers, connections as connectionRecords, listHandlers, namedConnections, refreshHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { chosen, connectionsBy, itemsBy, workspacesBy, deleteHandlers } from "./support/run-scenario-builders.mjs";
 
 const runLimits = JSON.parse(await readFile(new URL("../config/runs/limits.json", import.meta.url), "utf8"));
 
@@ -14,10 +15,6 @@ const connectionRef = "g1/path_parameters:connectionId";
 const namedHandlers = (records = namedConnections) => connectionHandlers({ "fabric/70": () => completed({ value: records }) });
 
 const byType = (type) => ({ [connectionRef]: { match: { "connectionDetails.type": type } } });
-
-function byCondition(where) {
-  return { ...abc, "g1/body:items": { set: { where } } };
-}
 
 const used = (id, displayName, lastCredentialUsedDateTime, extra = {}) => ({ id, displayName, connectionRecency: { lastCredentialUsedDateTime }, ...extra });
 
@@ -33,12 +30,6 @@ const dated = [
   used("d-9", "Local", "2025-12-31T23:30:00", { usageCount: -2 }),
   used("d-10", "Offset", "2026-01-01T01:00:00+02:00", { usageCount: 7, bindings: [{ boundDateTime: "2024-05-01T00:00:00Z" }, { boundDateTime: "2026-03-01T00:00:00Z" }] }),
 ];
-
-async function chosen(where) {
-  const { invoker, start } = setup(connectionHandlers({ "fabric/70": () => completed({ value: dated }) }));
-  const pending = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
-  return { pending, invoker, names: pending.confirmation?.set.targets.map((target) => target.name) };
-}
 
 const lastUsed = "connectionRecency.lastCredentialUsedDateTime";
 
@@ -58,18 +49,6 @@ const typed = [
   { id: "y-6", displayName: "Null type", connectionDetails: { type: null } },
 ];
 
-async function connectionsBy(where) {
-  const { invoker, start, call } = setup(connectionHandlers({ "fabric/70": () => completed({ value: typed }) }));
-  const view = await start(goal(["fabric/71"]), { "g1/path_parameters:connectionId": { set: { where } } });
-  return { view, invoker, call, names: view.confirmation?.set.targets.map((target) => target.name) };
-}
-
-async function itemsBy(where, records = items) {
-  const { invoker, start, call } = setup(listHandlers({ "fabric/2": (values) => completed({ value: records.filter((item) => values["query:type"] === undefined || item.type === values["query:type"]) }), "fabric/3": () => completed(null), "fabric/94": () => completed({ value: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }] }) }));
-  const view = await start(goal(["fabric/3"]), byCondition(where));
-  return { view, invoker, call, names: view.confirmation?.set.targets.map((target) => target.name) };
-}
-
 const named = [
   { id: "w-1", displayName: "Test alpha" },
   { id: "w-2", displayName: "beta TEST" },
@@ -82,12 +61,6 @@ const named = [
   { id: "w-9", displayName: ["Test"] },
 ];
 
-async function workspacesBy(where) {
-  const { invoker, start, call } = setup(listHandlers({ "fabric/1": () => completed({ value: named }), "fabric/22": () => completed(null) }));
-  const view = await start(goal(["fabric/22"]), { "g1/path_parameters:workspaceId": { set: { where } } });
-  return { view, invoker, call, ids: view.confirmation?.set.targets.map((target) => target.id) };
-}
-
 const deleteAll = {
   "g1/path_parameters:groupId": { match: { name: "ABC" } },
   "g1/path_parameters:reportId": { set: "all" },
@@ -98,10 +71,6 @@ const deleteGoal = goal(["power-bi/12"]);
 const manyReports = Array.from({ length: 10 }, (_, index) => ({ id: `m-${index}`, name: `Report ${index}` }));
 
 const ownedByOther = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges", error_message: "The caller is not the owner.", error_text: "x".repeat(4096) } };
-
-function deleteHandlers(failing, records = manyReports, outcome = ownedByOther) {
-  return listHandlers({ "power-bi/11": () => completed({ value: records }), "power-bi/12": (values) => failing.includes(values["path:reportId"]) ? outcome : completed(null) });
-}
 
 const threeReports = manyReports.slice(0, 3);
 
@@ -183,7 +152,7 @@ test("the records a read goal lists are marked the same way when they have no na
 });
 
 test("every form of a set condition is read back as a sentence in the confirmation", async () => {
-  const said = async (where) => (await chosen(where)).pending.confirmation.set.conditions_read_as;
+  const said = async (where) => (await chosen(where, dated)).pending.confirmation.set.conditions_read_as;
   assert.deepEqual(await said({ [lastUsed]: { before: "2026-01-01" } }), [`${lastUsed} is earlier than 2026-01-01T00:00:00.000Z, when the day "2026-01-01" begins in UTC. A record without a value that can be read is not selected.`]);
   assert.deepEqual(await said({ [lastUsed]: { after: "2026-01-01" } }), [`${lastUsed} is 2026-01-02T00:00:00.000Z or later, which is after the whole day "2026-01-01" in UTC. A record without a value that can be read is not selected.`]);
   assert.deepEqual(await said({ [lastUsed]: { after: "2025-12-31T00:00:00+02:00", before: "2026-01-01T12:00:00Z" } }), [`${lastUsed} is later than 2025-12-30T22:00:00.000Z (stated as "2025-12-31T00:00:00+02:00"). A value equal to it is not selected. ${lastUsed} is earlier than 2026-01-01T12:00:00.000Z (stated as "2026-01-01T12:00:00Z"). A value equal to it is not selected. A record without a value that can be read is not selected.`]);
@@ -227,21 +196,21 @@ test("a request that cannot be composed stops with the record's name and each vi
 });
 
 test("an excluded value no record has says the set would be the records that meet the other conditions, and lists their values first", async () => {
-  const alone = await connectionsBy({ "connectionDetails.type": { none_of: ["Oracle"] } });
+  const alone = await connectionsBy({ "connectionDetails.type": { none_of: ["Oracle"] } }, typed);
   assert.match(alone.view.stop.detail, /the set would be every record\. Nothing was sent/u);
-  const beside = await connectionsBy({ "connectionDetails.type": { none_of: ["Oracle"] }, displayName: "Lake" });
+  const beside = await connectionsBy({ "connectionDetails.type": { none_of: ["Oracle"] }, displayName: "Lake" }, typed);
   assert.equal(beside.view.stop.reason, "exclusion_unmatched");
   assert.match(beside.view.stop.detail, /the set would be the 1 records that meet the other stated conditions\. Nothing was sent/u);
   assert.match(beside.view.stop.detail, /Values of connectionDetails\.type in the list: AzureDataLakeStorage, /u);
 });
 
 test("an empty set from a plain value that records hold inside a longer text says so, counts them and lists their values first", async () => {
-  const part = await workspacesBy({ displayName: "Test" });
+  const part = await workspacesBy({ displayName: "Test" }, named);
   assert.equal(part.view.stop.reason, "empty_set");
   const holding = named.filter((workspace) => typeof workspace.displayName === "string" && workspace.displayName.normalize("NFC").toLowerCase().includes("test")).length;
   assert.ok(holding > 0);
   assert.match(part.view.stop.detail, new RegExp(`Records read whose displayName contains "Test" inside a longer text: ${holding}\\. A plain value is compared with the whole text, so none of them was selected\\. If the person meant part of the text, state the condition as contains, starts_with or ends_with`, "u"));
-  const nothing = await workspacesBy({ displayName: "Zebra" });
+  const nothing = await workspacesBy({ displayName: "Zebra" }, named);
   assert.doesNotMatch(nothing.view.stop.detail, /inside a longer text/u);
 });
 
@@ -250,7 +219,7 @@ test("a run without a set leaves out the empty item name, and a set confirmation
   const pending = await start(goal(["fabric/71"]), byType("mysql"));
   assert.equal("item" in pending.confirmation.writes[0].shown[0], false);
   assert.equal("item" in pending.outcome, false);
-  const set = setup(deleteHandlers([]));
+  const set = setup(deleteHandlers([], manyReports, ownedByOther));
   const waiting = await set.start(deleteGoal, deleteAll);
   assert.equal(waiting.items, undefined);
   assert.equal(waiting.item_count, manyReports.length);
