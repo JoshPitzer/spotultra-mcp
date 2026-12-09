@@ -1,5 +1,5 @@
 import type { ProjectedCandidate, ProjectionResult } from "./types.js";
-import { deepFreeze } from "./primitives.js";
+import { deepFreeze } from "./json.js";
 import { responsesConfig } from "./config.js";
 
 const { projection } = responsesConfig;

@@ -1,7 +1,8 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { JsonScalar, LoadedOperationContract, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
 import type { NormalizedResponseMatch, ProjectionLimits } from "./types.js";
-import { deepFreeze, ownEnumerableDataKeys, readRequestValue, validProjectionLimits } from "./primitives.js";
+import { deepFreeze, ownEnumerableDataKeys, readRequestValue } from "./json.js";
+import { validProjectionLimits } from "./budget.js";
 import { SCALAR_TYPES, hasLoaderProvenance, isPlainJsonObject, responseDescriptorAt, utf8Bytes } from "../contracts/index.js";
 import { contractsConfig } from "../contracts/config.js";
 import { pattern } from "../shared/pattern.js";

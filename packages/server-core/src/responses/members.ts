@@ -1,6 +1,6 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { ResponseMember } from "../contracts/index.js";
-import { ContractViolation } from "./primitives.js";
+import { ContractViolation } from "./errors.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR } from "../shared/addresses.js";
 

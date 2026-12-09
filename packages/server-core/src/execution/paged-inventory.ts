@@ -3,7 +3,7 @@ import type { LifecycleLimits } from "../lifecycle/index.js";
 import type { ProjectionLimits } from "../responses/index.js";
 import { responsesConfig } from "../responses/config.js";
 import { validateResponseDiscriminators } from "../responses/discriminators.js";
-import { shapeDiagnostic } from "../responses/primitives.js";
+import { shapeDiagnostic } from "../responses/diagnostics.js";
 import { RESPONSE_PREFIX } from "../shared/addresses.js";
 import { itemsOf, responseCollection, withItems, type ResponseCollection } from "./collection.js";
 import { OperationExecutorError } from "./errors.js";

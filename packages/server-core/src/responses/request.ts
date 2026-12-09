@@ -1,6 +1,6 @@
 import type { NormalizedProjectionRequest, ProjectionLimits, ProjectionRequest } from "./types.js";
 import { isNonblankString, utf8Bytes } from "../contracts/index.js";
-import { ownEnumerableDataKeys, readRequestValue } from "./primitives.js";
+import { ownEnumerableDataKeys, readRequestValue } from "./json.js";
 import { isPlainJsonArray, isPlainJsonObject } from "../contracts/index.js";
 
 const REQUEST_SHAPE: Readonly<Record<keyof ProjectionRequest, true>> = { select: true, maxItems: true, maxBytes: true };

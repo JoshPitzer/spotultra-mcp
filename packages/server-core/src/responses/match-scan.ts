@@ -1,6 +1,7 @@
 import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { MatchSlice, MatchScanResult, NormalizedResponseMatch, ProjectionLimits, ProjectionRuntimeOptions, ProjectionMatchMetadata, ProjectionMatchOutcome, ProjectionMatchStopReason } from "./types.js";
-import { ContractViolation, isRawJsonArray, ownEnumerableDataKeys } from "./primitives.js";
+import { ContractViolation } from "./errors.js";
+import { isRawJsonArray, ownEnumerableDataKeys } from "./json.js";
 import { isPlainJsonObject, readOwnDataValue, readResponseMemberValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { responsesConfig } from "./config.js";

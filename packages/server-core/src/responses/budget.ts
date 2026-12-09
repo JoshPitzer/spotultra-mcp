@@ -1,6 +1,9 @@
-import type { ProjectionContext } from "./types.js";
+import type { ProjectionContext, ProjectionLimits } from "./types.js";
 import { utf8Bytes } from "../contracts/index.js";
-import { BudgetExhausted, FALSE_JSON_BYTES, TRUE_JSON_BYTES } from "./primitives.js";
+import { BudgetExhausted } from "./errors.js";
+import { responsesConfig } from "./config.js";
+
+const { projection } = responsesConfig;
 
 export function consumeWorkUnit(ctx: ProjectionContext): void {
   if (ctx.budget.workUnits <= 0) {
@@ -30,4 +33,22 @@ export function accountScalar(ctx: ProjectionContext, value: string | number | b
     return;
   }
   addScalarBytes(ctx, JSON.stringify(value).length);
+}
+
+export const TRUE_JSON_BYTES = projection.literal_bytes.true;
+
+export const FALSE_JSON_BYTES = projection.literal_bytes.false;
+
+export const NULL_JSON_BYTES = projection.literal_bytes.null;
+
+export function validProjectionLimits(value: ProjectionLimits | undefined): value is ProjectionLimits {
+  return value !== undefined && [
+    value.defaultMaxItems, value.defaultMaxBytes, value.minMaxItems, value.maxMaxItems,
+    value.minMaxBytes, value.maxMaxBytes, value.maxSelectPaths, value.maxPathBytes,
+    value.workUnits, value.storedMaxItems, value.storedMaxBytes, value.storedWorkUnits,
+    value.maxCollectionScanContainers,
+  ].every((bound) => Number.isSafeInteger(bound) && bound > 0)
+    && value.minMaxItems <= value.defaultMaxItems && value.defaultMaxItems <= value.maxMaxItems
+    && value.minMaxBytes <= value.defaultMaxBytes && value.defaultMaxBytes <= value.maxMaxBytes
+    && value.storedMaxItems >= value.maxMaxItems && value.storedMaxBytes >= value.maxMaxBytes;
 }

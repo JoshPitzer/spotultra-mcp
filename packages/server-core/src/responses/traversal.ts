@@ -1,7 +1,9 @@
 import type { ProjectionContext } from "./types.js";
 import type { ResponseDescriptor, ResponseMember } from "../contracts/index.js";
 import { isScalarLeaf } from "../contracts/index.js";
-import { ContractViolation, NULL_JSON_BYTES, isRawJsonArray } from "./primitives.js";
+import { ContractViolation } from "./errors.js";
+import { NULL_JSON_BYTES } from "./budget.js";
+import { isRawJsonArray } from "./json.js";
 import { addScalarBytes, consumeWorkUnit } from "./budget.js";
 import { discriminatedScalarType } from "./discriminators.js";
 import { readOwnDataValue } from "../contracts/index.js";

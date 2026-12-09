@@ -1,7 +1,7 @@
 import { contractsConfig } from "../contracts/config.js";
 import type { ResponseMember } from "../contracts/index.js";
 import type { StructuralInsertResult } from "./types.js";
-import { ContractViolation } from "./primitives.js";
+import { ContractViolation } from "./errors.js";
 import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { MEMBER_SEPARATOR } from "../shared/addresses.js";
 

@@ -4,7 +4,7 @@ import type { ProjectionLimits } from "../responses/index.js";
 import { normalizeResponseMatch } from "../responses/index.js";
 import { responsesConfig } from "../responses/config.js";
 import { scanMatchItems } from "../responses/match-scan.js";
-import { shapeDiagnostic } from "../responses/primitives.js";
+import { shapeDiagnostic } from "../responses/diagnostics.js";
 import { RESPONSE_PREFIX } from "../shared/addresses.js";
 import { active, OperationExecutorError } from "./errors.js";
 import type { ResolvedOperation } from "./resolve.js";

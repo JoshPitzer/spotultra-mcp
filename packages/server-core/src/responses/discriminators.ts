@@ -2,7 +2,7 @@ import { scalarMatches } from "../contracts/schema/scalar.js";
 import type { DiscriminatorDefinition, JsonScalar, ResponseDescriptor, ResponseMember, ScalarType } from "../contracts/index.js";
 import type { ProjectionContext, ProjectionLimits } from "./types.js";
 import { isScalarLeaf } from "../contracts/index.js";
-import { ContractViolation } from "./primitives.js";
+import { ContractViolation } from "./errors.js";
 import { contextRead, discriminatorApplies, isPlainJsonArray, isPlainJsonObject, membersOutsideScope, readOwnDataValue, readResponseMemberValue, type ScopeLookup } from "../contracts/index.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESPONSE_PREFIX } from "../shared/addresses.js";
 import { shared } from "../shared/config.js";

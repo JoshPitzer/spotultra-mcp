@@ -1,7 +1,11 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
 import type { ProjectionAttempt } from "./budget-search.js";
 import type { ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
-import { BudgetExhausted, credentialWithheld, deepFreeze, refused, shapeDiagnostic, statusDiagnostic, validProjectionLimits } from "./primitives.js";
+import { BudgetExhausted } from "./errors.js";
+import { credentialWithheld } from "./selection.js";
+import { deepFreeze } from "./json.js";
+import { refused, shapeDiagnostic, statusDiagnostic } from "./diagnostics.js";
+import { validProjectionLimits } from "./budget.js";
 import { NORMALIZED_MATCHES } from "./match-normalization.js";
 import { hasLoaderProvenance, utf8Bytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
