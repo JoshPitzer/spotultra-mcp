@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { canonicalControlJson, loadReconciliationCandidate, loadReconciliationCompletion, loadReconciliationMatch, loadReconciliationResult, loadResponseLocationTarget, loadStateAddress, loadTerminalContinuation } from "./reconciliation.js";
 import { loadBindings, readIdentityReference } from "../controls/bindings.js";
 import { lifecycleConfig } from "./config.js";
@@ -5,22 +6,22 @@ import type { Plane, ReconciliationReadCandidate, ResponseLifecycle } from "../m
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
-import { bounds, lifecyclePlanePermitted } from "../validation/options.js";
+import { lifecyclePlanePermitted } from "../validation/options.js";
 
 const ACCEPTED_STATUS = lifecycleConfig.bounds.accepted_status;
 
 const LIFECYCLE = lifecycleConfig.grammar.lifecycle_kinds;
 
-export function loadLifecycle(obj: object, status: number, plane: Plane): ResponseLifecycle {
+export function loadLifecycle(context: ContractValidationContext, obj: object, status: number, plane: Plane): ResponseLifecycle {
   const kind = requireString(obj, KEYS.kind);
   if (kind === LIFECYCLE.terminal) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_terminal);
     const continuationRaw = readOwnDataValue(obj, KEYS.continuation);
-    return Object.freeze({ kind, ...(continuationRaw.present ? { continuation: loadTerminalContinuation(continuationRaw.value) } : {}) }) as ResponseLifecycle;
+    return Object.freeze({ kind, ...(continuationRaw.present ? { continuation: loadTerminalContinuation(context, continuationRaw.value) } : {}) }) as ResponseLifecycle;
   }
   if (kind === LIFECYCLE.fabric_core_lro) {
     requireClosedKeys(obj, CLOSED_KEYS.lifecycle_fabric_core_lro);
-    if (status !== ACCEPTED_STATUS || !lifecyclePlanePermitted(kind, plane)) {
+    if (status !== ACCEPTED_STATUS || !lifecyclePlanePermitted(context, kind, plane)) {
       fail();
     }
     const resultStatusRaw = readOwnDataValue(obj, KEYS.result_status);
@@ -50,14 +51,14 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   }
   if (readsRaw.present) {
     if (status !== ACCEPTED_STATUS) {fail();}
-    if (!isPlainJsonArray(readsRaw.value, bounds().maxReconciliationReads) || readsRaw.value.length < lifecycleConfig.bounds.minimum_reconciliation_reads) {fail();}
+    if (!isPlainJsonArray(readsRaw.value, context.limits.maxReconciliationReads) || readsRaw.value.length < lifecycleConfig.bounds.minimum_reconciliation_reads) {fail();}
     const reads: ReconciliationReadCandidate[] = [];
     let previous: string | undefined;
     for (const raw of readsRaw.value) {
       const canonicalCandidate = canonicalControlJson(raw);
       if (previous !== undefined && compareUtf8(previous, canonicalCandidate) >= 0) {fail();}
       previous = canonicalCandidate;
-      reads.push(loadReconciliationCandidate(raw));
+      reads.push(loadReconciliationCandidate(context, raw));
     }
     return Object.freeze({ kind, reads: Object.freeze(reads) }) as unknown as ResponseLifecycle;
   }
@@ -71,10 +72,10 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
   if (!targetRaw.present && !bindingsRaw.present) {
     fail();
   }
-  const bindings = bindingsRaw.present ? loadBindings(bindingsRaw.value, target !== undefined, true) : Object.freeze([]);
+  const bindings = bindingsRaw.present ? loadBindings(context, bindingsRaw.value, target !== undefined, true) : Object.freeze([]);
   const completionRaw = readOwnDataValue(read, KEYS.completion);
   if (!completionRaw.present) {fail();}
-  const completion = loadReconciliationCompletion(completionRaw.value);
+  const completion = loadReconciliationCompletion(context, completionRaw.value);
   const resultRaw = readOwnDataValue(read, KEYS.result);
   if (resultRaw.present && target !== undefined) {fail();}
   const initialRaw = readOwnDataValue(read, KEYS.initial);
@@ -86,9 +87,9 @@ export function loadLifecycle(obj: object, status: number, plane: Plane): Respon
       bindings,
       ...(target === undefined ? {} : { target }),
       completion,
-      ...(resultRaw.present ? { result: loadReconciliationResult(resultRaw.value) } : {}),
-      ...(initialRaw.present ? { initial: loadStateAddress(initialRaw.value) } : {}),
-      ...(matchRaw.present ? { match: loadReconciliationMatch(matchRaw.value) } : {}),
+      ...(resultRaw.present ? { result: loadReconciliationResult(context, resultRaw.value) } : {}),
+      ...(initialRaw.present ? { initial: loadStateAddress(context, initialRaw.value) } : {}),
+      ...(matchRaw.present ? { match: loadReconciliationMatch(context, matchRaw.value) } : {}),
     }),
   }) as ResponseLifecycle;
 }

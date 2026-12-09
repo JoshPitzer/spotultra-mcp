@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { requireSafeControlPath } from "./paths.js";
 import { loadBindings, readIdentityReference } from "./bindings.js";
 import type { EtagConcurrencyPolicy, OperationMethod, Plane } from "../model/types.js";
@@ -7,11 +8,10 @@ import { controlsConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, PATTERNS } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString, utf8Bytes } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 const CONCURRENCY = controlsConfig.grammar.concurrency;
 
-export function loadConcurrency(obj: object, contractPlane: Plane, contractId: string, method: OperationMethod): EtagConcurrencyPolicy {
+export function loadConcurrency(context: ContractValidationContext, obj: object, contractPlane: Plane, contractId: string, method: OperationMethod): EtagConcurrencyPolicy {
   requireClosedKeys(obj, CLOSED_KEYS.concurrency);
   if (requireString(obj, KEYS.kind) !== CONCURRENCY.kind || method === shared.http.methods.get) {
     fail();
@@ -27,7 +27,7 @@ export function loadConcurrency(obj: object, contractPlane: Plane, contractId: s
   if (identity.plane === contractPlane && identity.spotultraId === contractId) {
     fail();
   }
-  const bindings = loadBindings(readOwnDataValue(read, KEYS.bindings).value, false);
+  const bindings = loadBindings(context, readOwnDataValue(read, KEYS.bindings).value, false);
   const etagRaw = readOwnDataValue(read, KEYS.etag);
   if (!etagRaw.present || !isPlainJsonObject(etagRaw.value)) {
     fail();
@@ -41,7 +41,7 @@ export function loadConcurrency(obj: object, contractPlane: Plane, contractId: s
       fail();
     }
     const name = requireString(etag, KEYS.name);
-    if (!PATTERNS.control_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes) {
+    if (!PATTERNS.control_header_name.test(name) || utf8Bytes(name) > context.limits.maxHeaderNameBytes) {
       fail();
     }
     extraction = Object.freeze({ source, name }) as EtagConcurrencyPolicy["read"]["etag"];
@@ -49,21 +49,21 @@ export function loadConcurrency(obj: object, contractPlane: Plane, contractId: s
     if (readOwnDataValue(etag, KEYS.name).present) {
       fail();
     }
-    extraction = Object.freeze({ source, path: requireSafeControlPath(requireString(etag, KEYS.path), LOCATIONS.response) }) as EtagConcurrencyPolicy["read"]["etag"];
+    extraction = Object.freeze({ source, path: requireSafeControlPath(context, requireString(etag, KEYS.path), LOCATIONS.response) }) as EtagConcurrencyPolicy["read"]["etag"];
   } else {
     fail();
   }
   requireClosedKeys(applyRaw.value, CLOSED_KEYS.concurrency_apply);
   const location = requireString(applyRaw.value, KEYS.location);
   const name = requireString(applyRaw.value, KEYS.name);
-  if ((location !== LOCATIONS.header && location !== LOCATIONS.body) || !isNonblankString(name) || utf8Bytes(name) > bounds().maxNameBytes) {
+  if ((location !== LOCATIONS.header && location !== LOCATIONS.body) || !isNonblankString(name) || utf8Bytes(name) > context.limits.maxNameBytes) {
     fail();
   }
-  if (location === LOCATIONS.header && !PATTERNS.control_header_name.test(name) || utf8Bytes(name) > bounds().maxHeaderNameBytes) {
+  if (location === LOCATIONS.header && !PATTERNS.control_header_name.test(name) || utf8Bytes(name) > context.limits.maxHeaderNameBytes) {
     fail();
   }
   if (location === LOCATIONS.body) {
-    requireSafeControlPath(name);
+    requireSafeControlPath(context, name);
   }
   return Object.freeze({
     kind: CONCURRENCY.kind as EtagConcurrencyPolicy["kind"],

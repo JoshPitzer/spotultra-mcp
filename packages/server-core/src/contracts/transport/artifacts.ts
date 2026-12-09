@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import type { RequestBodySection, RequestDescriptor, RequestMember, ResponseDescriptor, ResponseVariant } from "../model/types.js";
 import { shared } from "../../shared/config.js";
 import { transportConfig } from "./config.js";
@@ -5,11 +6,10 @@ import { CLOSED_KEYS, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { requireBoundedByteCap } from "./inline.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
-import { activeContractLimits, bounds } from "../validation/options.js";
 import type { ContractLimits } from "../validation/options.js";
 
 export function isPrivateArtifactFilename(value: unknown, explicitLimits?: Pick<ContractLimits, "maxPrivateFilenameLength">): value is string {
-  const maximum = explicitLimits?.maxPrivateFilenameLength ?? activeContractLimits()?.maxPrivateFilenameLength;
+  const maximum = explicitLimits?.maxPrivateFilenameLength;
   return maximum !== undefined && typeof value === "string"
     && value.length >= 1 && value.length <= maximum
     && PATTERNS.private_filename.test(value)
@@ -17,20 +17,21 @@ export function isPrivateArtifactFilename(value: unknown, explicitLimits?: Pick<
 }
 
 export function isPrivateArtifactMediaType(value: unknown, explicitLimits?: Pick<ContractLimits, "maxPrivateMediaTypeLength">): value is string {
-  const maximum = explicitLimits?.maxPrivateMediaTypeLength ?? activeContractLimits()?.maxPrivateMediaTypeLength;
+  const maximum = explicitLimits?.maxPrivateMediaTypeLength;
   return maximum !== undefined && typeof value === "string"
     && value.length >= 1 && value.length <= maximum
     && PATTERNS.private_media_type.test(value);
 }
 
 export function readSortedUniqueStrings(
+  context: ContractValidationContext,
   obj: object,
   key: string,
   maximum: number,
   admits: (value: unknown) => boolean,
 ): readonly string[] {
   const found = readOwnDataValue(obj, key);
-  if (!found.present || !isPlainJsonArray(found.value, bounds().maxArrayLength) || found.value.length > maximum) {
+  if (!found.present || !isPlainJsonArray(found.value, context.limits.maxArrayLength) || found.value.length > maximum) {
     fail();
   }
   const values: string[] = [];
@@ -45,6 +46,7 @@ export function readSortedUniqueStrings(
 }
 
 export function loadPrivateMultipartFile(
+  context: ContractValidationContext,
   raw: unknown,
   root: RequestDescriptor,
   required: boolean,
@@ -62,20 +64,21 @@ export function loadPrivateMultipartFile(
   ) {
     fail();
   }
-  const allowedFilenames = readSortedUniqueStrings(raw, KEYS.allowed_filenames, bounds().maxPrivateFileNames, isPrivateArtifactFilename);
+  const allowedFilenames = readSortedUniqueStrings(context, raw, KEYS.allowed_filenames, context.limits.maxPrivateFileNames, (value) => isPrivateArtifactFilename(value, context.limits));
   const allowedExtensions = readSortedUniqueStrings(
+    context,
     raw,
     KEYS.allowed_extensions,
-    bounds().maxPrivateFileNames,
-    (value) => typeof value === "string" && value.length <= bounds().maxPrivateExtensionLength && PATTERNS.private_extension.test(value),
+    context.limits.maxPrivateFileNames,
+    (value) => typeof value === "string" && value.length <= context.limits.maxPrivateExtensionLength && PATTERNS.private_extension.test(value),
   );
   const total = allowedFilenames.length + allowedExtensions.length;
-  if (total < 1 || total > bounds().maxPrivateFileNames) {fail();}
-  const allowedMediaTypes = readSortedUniqueStrings(raw, KEYS.allowed_media_types, bounds().maxPrivateMediaTypes, isPrivateArtifactMediaType);
+  if (total < 1 || total > context.limits.maxPrivateFileNames) {fail();}
+  const allowedMediaTypes = readSortedUniqueStrings(context, raw, KEYS.allowed_media_types, context.limits.maxPrivateMediaTypes, (value) => isPrivateArtifactMediaType(value, context.limits));
   if (allowedMediaTypes.length === 0) {fail();}
   return Object.freeze({
     fieldName: transportConfig.grammar.multipart_part_name as "file",
-    maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, bounds().maxPrivateArtifactBytes),
+    maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, context.limits.maxPrivateArtifactBytes),
     allowedFilenames,
     allowedExtensions,
     allowedMediaTypes,
@@ -83,18 +86,19 @@ export function loadPrivateMultipartFile(
 }
 
 export function loadPrivateArtifactOutput(
+  context: ContractValidationContext,
   raw: unknown,
   root: ResponseDescriptor | null,
 ): NonNullable<ResponseVariant["privateArtifactOutput"]> {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.private_artifact_output);
   if (root === null || !(root.type === TYPES.binary || (root.type === TYPES.string && root.binaryFormat === true))) {fail();}
-  const allowedMediaTypes = readSortedUniqueStrings(raw, KEYS.allowed_media_types, bounds().maxPrivateMediaTypes, isPrivateArtifactMediaType);
+  const allowedMediaTypes = readSortedUniqueStrings(context, raw, KEYS.allowed_media_types, context.limits.maxPrivateMediaTypes, (value) => isPrivateArtifactMediaType(value, context.limits));
   if (allowedMediaTypes.length === 0) {fail();}
   const logicalFilename = requireString(raw, KEYS.logical_filename);
-  if (!isPrivateArtifactFilename(logicalFilename)) {fail();}
+  if (!isPrivateArtifactFilename(logicalFilename, context.limits)) {fail();}
   return Object.freeze({
-    maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, bounds().maxPrivateArtifactBytes),
+    maximumBytes: requireBoundedByteCap(raw, KEYS.maximum_bytes, context.limits.maxPrivateArtifactBytes),
     allowedMediaTypes,
     logicalFilename,
   });

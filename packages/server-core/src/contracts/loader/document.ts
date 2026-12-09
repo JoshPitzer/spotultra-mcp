@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { shared } from "../../shared/config.js";
 import { loaderConfig } from "./config.js";
 import { loadConcurrency } from "../controls/concurrency.js";
@@ -17,13 +18,12 @@ import type { NodeBudget } from "../validation/budget.js";
 import { fail, failUnsupported } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString, utf8Bytes } from "../validation/json.js";
 import { validateOperationPath } from "../validation/names.js";
-import { bounds } from "../validation/options.js";
 
 const METHODS: ReadonlySet<string> = new Set(Object.values(shared.http.methods));
 const { lifecycle_kinds: LIFECYCLE, read_effect: READ_EFFECT } = loaderConfig.grammar;
 const RESERVED_HEADER_PARAMETERS: ReadonlySet<string> = new Set([shared.http.headers.authorization, shared.http.headers.content_type]);
 
-export function loadOperationContractUnsafe(input: unknown): LoadedOperationContract {
+export function loadOperationContractUnsafe(context: ContractValidationContext, input: unknown): LoadedOperationContract {
   if (!isPlainJsonObject(input)) {
     failUnsupported();
   }
@@ -42,12 +42,12 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
   const plane = planeRaw.value as Plane;
 
   const spotultraId = requireString(input, KEYS.spotultra_id);
-  if (!PATTERNS.spotultra_id.test(spotultraId) || utf8Bytes(spotultraId) > bounds().maxIdentifierBytes) {
+  if (!PATTERNS.spotultra_id.test(spotultraId) || utf8Bytes(spotultraId) > context.limits.maxIdentifierBytes) {
     fail();
   }
 
   const operation = requireString(input, KEYS.operation);
-  if (!isNonblankString(operation) || utf8Bytes(operation) > bounds().maxOperationNameBytes) {
+  if (!isNonblankString(operation) || utf8Bytes(operation) > context.limits.maxOperationNameBytes) {
     fail();
   }
 
@@ -64,7 +64,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
   }
 
   const path = requireString(input, KEYS.path);
-  validateOperationPath(path);
+  validateOperationPath(context, path);
   if (path.includes(shared.paths.query_delimiter)) {
     fail();
   }
@@ -91,7 +91,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     if (!isPlainJsonObject(raw.value)) {
       fail();
     }
-    return loadRequestSection(raw.value, requestBudget);
+    return loadRequestSection(context, raw.value, requestBudget);
   };
   const pathParameters = readSection(KEYS.path_parameters);
   const queryParameters = readSection(KEYS.query_parameters);
@@ -105,14 +105,14 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     if (!isPlainJsonObject(bodyRaw.value)) {
       fail();
     }
-    body = loadRequestBodySection(bodyRaw.value, requestBudget, method !== shared.http.methods.get && !explicitRead);
+    body = loadRequestBodySection(context, bodyRaw.value, requestBudget, method !== shared.http.methods.get && !explicitRead);
   }
 
   const responseRaw = readOwnDataValue(input, KEYS.response);
   if (!responseRaw.present || !isPlainJsonObject(responseRaw.value)) {
     fail();
   }
-  const { variants: responseVariants, absent: absentResponses } = loadResponseVariants(responseRaw.value, plane, method, explicitRead);
+  const { variants: responseVariants, absent: absentResponses } = loadResponseVariants(context, responseRaw.value, plane, method, explicitRead);
   if (explicitRead) {
     const paginated = responseVariants.filter((variant) => variant.pagination !== undefined);
     const targets = new Set(paginated.map((variant) => {
@@ -145,15 +145,15 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
   if (bodyRaw.present && isPlainJsonObject(bodyRaw.value)) {
     const discriminatorsRaw = readOwnDataValue(bodyRaw.value, KEYS.discriminators);
     if (discriminatorsRaw.present) {
-      requestDiscriminators = loadDiscriminators(discriminatorsRaw.value, false, requestBudget);
+      requestDiscriminators = loadDiscriminators(context, discriminatorsRaw.value, false, requestBudget);
     }
     const wrappersRaw = readOwnDataValue(bodyRaw.value, KEYS.required_wrappers);
     if (wrappersRaw.present) {
-      requiredWrappers = loadRequiredWrappers(wrappersRaw.value);
+      requiredWrappers = loadRequiredWrappers(context, wrappersRaw.value);
     }
     const groupsRaw = readOwnDataValue(bodyRaw.value, KEYS.member_groups);
     if (groupsRaw.present) {
-      memberGroups = loadMemberGroups(groupsRaw.value);
+      memberGroups = loadMemberGroups(context, groupsRaw.value);
     }
   }
   validateSchema3RequestIdentity(path, pathParameters, queryParameters);
@@ -168,7 +168,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
     if (!isPlainJsonObject(concurrencyRaw.value)) {
       fail();
     }
-    const policy = loadConcurrency(concurrencyRaw.value, plane, spotultraId, method);
+    const policy = loadConcurrency(context, concurrencyRaw.value, plane, spotultraId, method);
     concurrency = policy;
     if (policy.apply.location === LOCATIONS.header) {
       if ((headerParameters?.members ?? []).some((member) => member.name.toLowerCase() === policy.apply.name.toLowerCase())) {fail();}
@@ -198,7 +198,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
   );
 
   return Object.freeze({
-    sourceDocument: freezeSourceDocument(input),
+    sourceDocument: freezeSourceDocument(context, input),
     plane,
     spotultraId,
     operation,

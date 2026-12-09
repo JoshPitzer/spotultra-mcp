@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { requireSafeControlPath } from "../controls/paths.js";
 import type { OperationMethod, PaginationDeclaration } from "../model/types.js";
 import { fail } from "../validation/errors.js";
@@ -11,9 +12,9 @@ const PAGINATION = lifecycleConfig.grammar.pagination;
 
 const METHODS = shared.http.methods;
 
-export function loadPagination(obj: object, method: OperationMethod): PaginationDeclaration {
+export function loadPagination(context: ContractValidationContext, obj: object, method: OperationMethod): PaginationDeclaration {
   requireClosedKeys(obj, CLOSED_KEYS.pagination);
-  const collectionPath = requireSafeControlPath(requireString(obj, KEYS.collection_path));
+  const collectionPath = requireSafeControlPath(context, requireString(obj, KEYS.collection_path));
   const uri = optionalString(obj, KEYS.continuation_uri_path);
   const token = optionalString(obj, KEYS.continuation_token_path);
   const query = optionalString(obj, KEYS.token_query_parameter);
@@ -35,7 +36,7 @@ export function loadPagination(obj: object, method: OperationMethod): Pagination
   if (method === METHODS.post && ((query === undefined) === (body === undefined) || uri !== undefined && body !== undefined)) {
     fail();
   }
-  const tokenBodyMember = body === undefined ? undefined : requireSafeControlPath(body);
+  const tokenBodyMember = body === undefined ? undefined : requireSafeControlPath(context, body);
   if (tokenBodyMember?.includes(ARRAY_SUFFIX) === true) {fail();}
   if (
     (continuationMode === undefined) !== (tokenTransform === undefined) ||
@@ -52,9 +53,9 @@ export function loadPagination(obj: object, method: OperationMethod): Pagination
   }
   return Object.freeze({
     collectionPath,
-    ...(uri === undefined ? {} : { continuationUriPath: requireSafeControlPath(uri) }),
-    ...(token === undefined ? {} : { continuationTokenPath: requireSafeControlPath(token) }),
-    ...(query === undefined ? {} : { tokenQueryParameter: requireSafeControlPath(query) }),
+    ...(uri === undefined ? {} : { continuationUriPath: requireSafeControlPath(context, uri) }),
+    ...(token === undefined ? {} : { continuationTokenPath: requireSafeControlPath(context, token) }),
+    ...(query === undefined ? {} : { tokenQueryParameter: requireSafeControlPath(context, query) }),
     ...(tokenBodyMember === undefined ? {} : { tokenBodyMember }),
     ...(continuationMode === undefined ? {} : {
       continuationMode: PAGINATION.continuation_mode as NonNullable<PaginationDeclaration["continuationMode"]>,

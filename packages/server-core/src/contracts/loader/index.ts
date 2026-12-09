@@ -6,8 +6,8 @@ import type { LoadedOperationContract } from "../model/types.js";
 import { KEYS } from "../schema/vocabulary.js";
 import { OperationContractError, fail } from "../validation/errors.js";
 import { utf8Bytes } from "../validation/json.js";
-import { withContractOptions } from "../validation/options.js";
-import type { ContractLoaderOptions } from "../validation/options.js";
+import { createContractValidationContext } from "../validation/options.js";
+import type { ContractLoaderOptions, ContractValidationContext } from "../validation/options.js";
 
 const LOADER_PROVENANCE = new WeakSet<object>();
 const JSON_SYNTAX = loaderConfig.syntax.json;
@@ -20,10 +20,10 @@ export function hasLoaderProvenance(value: unknown): boolean {
   return LOADER_PROVENANCE.has(value);
 }
 
-function loadDocumentWithinOptions(input: unknown): LoadedOperationContract {
+function loadDocumentWithinOptions(input: unknown, context: ContractValidationContext): LoadedOperationContract {
   let loaded: LoadedOperationContract;
   try {
-    loaded = loadOperationContractUnsafe(input);
+    loaded = loadOperationContractUnsafe(context, input);
   } catch (error) {
     if (error instanceof OperationContractError) {
       throw error;
@@ -34,7 +34,7 @@ function loadDocumentWithinOptions(input: unknown): LoadedOperationContract {
   return loaded;
 }
 
-function loadJsonWithinOptions(input: string | Uint8Array): LoadedOperationContract {
+function loadJsonWithinOptions(input: string | Uint8Array, context: ContractValidationContext): LoadedOperationContract {
   let text: string;
   try {
     text = decodeOperationContractInput(input);
@@ -56,7 +56,7 @@ function loadJsonWithinOptions(input: string | Uint8Array): LoadedOperationContr
     throw new OperationContractError("invalid_contract");
   }
 
-  return loadDocumentWithinOptions(parsed);
+  return loadDocumentWithinOptions(parsed, context);
 }
 
 function countTopLevelJsonKey(text: string, wanted: string): number {
@@ -110,4 +110,4 @@ function decodeOperationContractInput(input: string | Uint8Array): string {
   return new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(input);
 }
 
-export function loadOperationContractJson(input: string | Uint8Array, options: ContractLoaderOptions): LoadedOperationContract { return withContractOptions(options, () => loadJsonWithinOptions(input)); }
+export function loadOperationContractJson(input: string | Uint8Array, options: ContractLoaderOptions): LoadedOperationContract { return loadJsonWithinOptions(input, createContractValidationContext(options)); }

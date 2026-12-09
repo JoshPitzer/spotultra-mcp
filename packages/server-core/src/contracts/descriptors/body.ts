@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { loadRequestDescriptorNode, loadRequestMemberArray } from "./request.js";
 import type { RequestBodySection } from "../model/types.js";
 import { CLOSED_KEYS, KEYS, TYPES } from "../schema/vocabulary.js";
@@ -7,10 +8,10 @@ import { loadWireFormat } from "../transport/wire.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireBoolean, requireClosedKeys } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 import { descriptorsConfig } from "./config.js";
 
 export function loadRequestBodySection(
+  context: ContractValidationContext,
   obj: object,
   budget: NodeBudget,
   effectiveWrite: boolean,
@@ -23,22 +24,24 @@ export function loadRequestBodySection(
     fail();
   }
   const root = loadRequestDescriptorNode(
+    context,
     rootRaw.value,
     CLOSED_KEYS.root,
     1,
     budget,
   );
-  const wire = loadWireFormat(obj);
+  const wire = loadWireFormat(context, obj);
   const membersRaw = readOwnDataValue(obj, KEYS.members);
   if (root.type === TYPES.object) {
     if (
       !membersRaw.present ||
-      !isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) ||
+      !isPlainJsonArray(membersRaw.value, context.limits.maxArrayLength) ||
       membersRaw.value.length === 0
     ) {
       fail();
     }
     const members = loadRequestMemberArray(
+      context,
       membersRaw.value,
       descriptorsConfig.bounds.depth.root_members,
       budget,
@@ -58,6 +61,7 @@ export function loadRequestBodySection(
       ...(privateMultipartRaw.present
         ? {
             privateMultipartFile: loadPrivateMultipartFile(
+              context,
               privateMultipartRaw.value,
               root,
               required,
@@ -95,7 +99,7 @@ export function loadRequestBodySection(
       required,
       additionalPropertiesAllowed,
       root,
-      inlineMultipartFile: loadInlineMultipartFile(inlineMultipartRaw.value, root, required, false, effectiveWrite),
+      inlineMultipartFile: loadInlineMultipartFile(context, inlineMultipartRaw.value, root, required, false, effectiveWrite),
     });
   }
   return Object.freeze({ required, additionalPropertiesAllowed, root, ...wire });

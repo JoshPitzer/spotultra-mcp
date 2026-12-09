@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import type { CredentialSensitivity, JsonScalar, RequestBodySection, RequestDescriptor, RequestDescriptorType, RequestMember, SqlTokenDeclaration, SqlTokenSet } from "../model/types.js";
 import { shared } from "../../shared/config.js";
 import { pattern } from "../../shared/pattern.js";
@@ -5,7 +6,6 @@ import { transportConfig } from "./config.js";
 import { CLOSED_KEYS, KEYS, SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 const OCTET_STREAM = shared.http.media_types.octet_stream;
 const BASE64 = shared.text.base64;
@@ -53,6 +53,7 @@ export function loadInlineBinary(
 }
 
 export function loadInlineMultipartFile(
+  context: ContractValidationContext,
   raw: unknown,
   root: RequestDescriptor,
   required: boolean,
@@ -76,11 +77,11 @@ export function loadInlineMultipartFile(
   requireClosedKeys(policyRaw.value, CLOSED_KEYS.filename_policy);
   const readNames = (key: string, suffix: boolean): readonly string[] => {
     const found = readOwnDataValue(policyRaw.value as object, key);
-    if (!found.present || !isPlainJsonArray(found.value, bounds().maxArrayLength) || found.value.length === 0) {fail();}
+    if (!found.present || !isPlainJsonArray(found.value, context.limits.maxArrayLength) || found.value.length === 0) {fail();}
     const names: string[] = [];
     for (const entry of found.value) {
       if (
-        typeof entry !== "string" || entry.length === 0 || entry.length > bounds().maxPrivateFilenameLength ||
+        typeof entry !== "string" || entry.length === 0 || entry.length > context.limits.maxPrivateFilenameLength ||
         !SAFE_FILENAME.test(entry) || (suffix ? !entry.startsWith(suffixPrefix) : entry.startsWith(suffixPrefix))
       ) {
         fail();
@@ -104,18 +105,18 @@ export function loadInlineMultipartFile(
   });
 }
 
-function names(raw: object, key: string): readonly string[] {
+function names(context: ContractValidationContext, raw: object, key: string): readonly string[] {
   const { present, value } = readOwnDataValue(raw, key);
   if (!present) return Object.freeze([]);
-  if (!isPlainJsonArray(value, bounds().maxArrayLength) || value.length === 0 || value.some((entry) => typeof entry !== "string" || entry.length === 0)) fail();
+  if (!isPlainJsonArray(value, context.limits.maxArrayLength) || value.length === 0 || value.some((entry) => typeof entry !== "string" || entry.length === 0)) fail();
   if (new Set(value).size !== value.length) fail();
   return Object.freeze([...value as string[]]);
 }
 
-function sets(raw: object): readonly SqlTokenSet[] {
+function sets(context: ContractValidationContext, raw: object): readonly SqlTokenSet[] {
   const { present, value } = readOwnDataValue(raw, KEYS.sets);
   if (!present) return Object.freeze([]);
-  if (!isPlainJsonArray(value, bounds().maxArrayLength) || value.length === 0) fail();
+  if (!isPlainJsonArray(value, context.limits.maxArrayLength) || value.length === 0) fail();
   const loaded = value.map((entry): SqlTokenSet => {
     if (!isPlainJsonObject(entry)) fail();
     requireClosedKeys(entry, CLOSED_KEYS.sql_token_set);
@@ -136,7 +137,7 @@ function templateTokens(value: unknown): number {
   return 0;
 }
 
-function loadSqlToken(raw: unknown): SqlTokenDeclaration {
+function loadSqlToken(context: ContractValidationContext, raw: unknown): SqlTokenDeclaration {
   if (!isPlainJsonObject(raw)) {fail();}
   requireClosedKeys(raw, CLOSED_KEYS.sql_token);
   const encoding = requireString(raw, KEYS.encoding);
@@ -149,13 +150,14 @@ function loadSqlToken(raw: unknown): SqlTokenDeclaration {
   return Object.freeze({
     encoding: encoding as SqlTokenDeclaration["encoding"],
     ...(template.present ? { template: JSON.parse(JSON.stringify(template.value)) as unknown } : {}),
-    sets: sets(raw),
-    absent: names(raw, KEYS.absent),
-    present: names(raw, KEYS.present),
+    sets: sets(context, raw),
+    absent: names(context, raw, KEYS.absent),
+    present: names(context, raw, KEYS.present),
   });
 }
 
 export function loadCredentialInput(
+  context: ContractValidationContext,
   raw: unknown,
   type: RequestDescriptorType,
   required: boolean,
@@ -176,7 +178,7 @@ export function loadCredentialInput(
   if (declared.present && type !== TYPES.string) fail();
   return Object.freeze({
     mode: mode as NonNullable<RequestMember["credentialInput"]>["mode"],
-    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, bounds().maxCredentialDecodedBytes),
-    ...(declared.present ? { sqlToken: loadSqlToken(declared.value) } : {}),
+    maxDecodedBytes: requireBoundedByteCap(raw, KEYS.max_decoded_bytes, context.limits.maxCredentialDecodedBytes),
+    ...(declared.present ? { sqlToken: loadSqlToken(context, declared.value) } : {}),
   });
 }

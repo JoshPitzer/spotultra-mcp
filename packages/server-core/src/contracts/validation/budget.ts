@@ -1,13 +1,13 @@
+import type { ContractValidationContext } from "./options.js";
 import { fail } from "./errors.js";
-import { bounds } from "./options.js";
 
 export interface NodeBudget {
   count: number;
 }
 
-export function consumeNode(budget: NodeBudget, depth: number): void {
+export function consumeNode(context: ContractValidationContext, budget: NodeBudget, depth: number): void {
   budget.count += 1;
-  if (budget.count > bounds().maxNodes || depth > bounds().maxDepth) {
+  if (budget.count > context.limits.maxNodes || depth > context.limits.maxDepth) {
     fail();
   }
 }

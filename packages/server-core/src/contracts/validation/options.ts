@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { OperationContractError } from "./errors.js";
 
 export interface ContractLimits {
@@ -38,24 +37,14 @@ export interface ContractLoaderOptions {
   readonly lifecyclePlanes?: Readonly<Record<string, readonly string[]>>;
 }
 
-const context = new AsyncLocalStorage<ContractLoaderOptions>();
+export type ContractValidationContext = ContractLoaderOptions;
 
-export function bounds(): ContractLimits {
-  const limits = activeContractLimits();
-  if (limits === undefined) throw new OperationContractError("invalid_contract");
-  return limits;
-}
-
-export function activeContractLimits(): ContractLimits | undefined {
-  return context.getStore()?.limits;
-}
-
-export function lifecyclePlanePermitted(kind: string, plane: string): boolean {
-  const planes = context.getStore()?.lifecyclePlanes?.[kind];
+export function lifecyclePlanePermitted(context: ContractValidationContext, kind: string, plane: string): boolean {
+  const planes = context.lifecyclePlanes?.[kind];
   return planes === undefined || planes.includes(plane);
 }
 
-export function withContractOptions<T>(options: ContractLoaderOptions, load: () => T): T {
+export function createContractValidationContext(options: ContractLoaderOptions): ContractValidationContext {
   if (!options || !options.limits || Object.values(options.limits).some((limit) => !Number.isSafeInteger(limit) || limit < 1)) {
     throw new OperationContractError("invalid_contract");
   }
@@ -63,5 +52,5 @@ export function withContractOptions<T>(options: ContractLoaderOptions, load: () 
   const lifecyclePlanes = options.lifecyclePlanes === undefined ? undefined : Object.freeze(Object.fromEntries(
     Object.entries(options.lifecyclePlanes).map(([kind, planes]) => [kind, Object.freeze([...planes])]),
   ));
-  return context.run(Object.freeze({ limits, ...(lifecyclePlanes === undefined ? {} : { lifecyclePlanes }) }), load);
+  return Object.freeze({ limits, ...(lifecyclePlanes === undefined ? {} : { lifecyclePlanes }) });
 }

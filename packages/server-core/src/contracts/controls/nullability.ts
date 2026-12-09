@@ -1,10 +1,10 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { controlSegments, requireSafeControlPath } from "./paths.js";
 import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { ADDRESS_ROOT, LOCATIONS, MEMBER_SEPARATOR, ROOT_ITEMS, ROOT_ITEMS_PREFIX, address, indexPrefix, memberPrefix } from "../../shared/addresses.js";
 import { TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isPlainJsonArray } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 export type NullableContainerResolution = "none" | "one" | "ambiguous";
 
@@ -89,15 +89,16 @@ export function nullableContainerResolves(root: ResponseDescriptor, path: string
 }
 
 export function loadNullableContainers(
+  context: ContractValidationContext,
   value: unknown,
   root: ResponseDescriptor,
   credentialMaterialWithheld: readonly string[],
 ): readonly string[] {
-  if (!isPlainJsonArray(value, bounds().maxNullableContainers) || value.length === 0) {fail();}
+  if (!isPlainJsonArray(value, context.limits.maxNullableContainers) || value.length === 0) {fail();}
   const paths: string[] = [];
   let previous: string | undefined;
   for (const raw of value) {
-    const path = requireSafeControlPath(raw);
+    const path = requireSafeControlPath(context, raw);
     if (
       previous !== undefined && compareUtf8(previous, path) >= 0 ||
       !nullableContainerResolves(root, path) ||

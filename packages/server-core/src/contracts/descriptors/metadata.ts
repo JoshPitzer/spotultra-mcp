@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { scalarMatches } from "../schema/scalar.js";
 import type { DescriptorType, JsonScalar, RequestDescriptor, RequestDescriptorType, ResponseDescriptor, ScalarCoercion, ScalarType } from "../model/types.js";
 import { descriptorsConfig } from "./config.js";
@@ -5,11 +6,10 @@ import { CLOSED_KEYS, DESCRIPTOR_TYPES, KEYS, REQUEST_DESCRIPTOR_TYPES, SCALAR_T
 import { fail } from "../validation/errors.js";
 import { isFiniteNumber, isJsonScalar, isNonblankString, isNonnegativeInteger, isPlainJsonArray, optionalString, readOwnDataValue, utf8Bytes } from "../validation/json.js";
 import { validateName } from "../validation/names.js";
-import { bounds } from "../validation/options.js";
 
 const COERCED_TYPES: Readonly<Record<ScalarCoercion, string>> = descriptorsConfig.grammar.coercions;
 
-export function validateDescriptorMetadata(obj: object): void {
+export function validateDescriptorMetadata(context: ContractValidationContext, obj: object): void {
   const enumRef = readOwnDataValue(obj, KEYS.enum_ref);
   if (enumRef.present) {
     if (
@@ -81,7 +81,7 @@ export function validateDescriptorMetadata(obj: object): void {
 
   const notValues = readOwnDataValue(obj, KEYS.not_values);
   if (notValues.present) {
-    if (!isPlainJsonArray(notValues.value, bounds().maxArrayLength) || notValues.value.length === 0) {
+    if (!isPlainJsonArray(notValues.value, context.limits.maxArrayLength) || notValues.value.length === 0) {
       fail();
     }
     for (const entry of notValues.value) {
@@ -102,6 +102,7 @@ export function validateDescriptorMetadata(obj: object): void {
 }
 
 export function responseMetadata(
+  context: ContractValidationContext,
   obj: object,
 ): Pick<ResponseDescriptor, "format" | "enum_ref" | "aliases" | "coercion" | "nullable" | "additionalPropertiesType"> {
   const metadata: {
@@ -126,16 +127,16 @@ export function responseMetadata(
   }
   const aliasesRaw = readOwnDataValue(obj, KEYS.aliases);
   if (aliasesRaw.present) {
-    if (!isPlainJsonArray(aliasesRaw.value, bounds().maxAliases) || aliasesRaw.value.length === 0) {
+    if (!isPlainJsonArray(aliasesRaw.value, context.limits.maxAliases) || aliasesRaw.value.length === 0) {
       fail();
     }
     const aliases: string[] = [];
     const seen = new Set<string>();
     for (const value of aliasesRaw.value) {
-      if (!isNonblankString(value) || value.trim() !== value || utf8Bytes(value) > bounds().maxControlPathBytes) {
+      if (!isNonblankString(value) || value.trim() !== value || utf8Bytes(value) > context.limits.maxControlPathBytes) {
         fail();
       }
-      validateName(value);
+      validateName(context, value);
       if (seen.has(value)) {
         fail();
       }
@@ -171,7 +172,7 @@ export function readRequestDescriptorType(obj: object): RequestDescriptorType {
   return value as RequestDescriptorType;
 }
 
-export function requestMetadata(obj: object): Omit<RequestDescriptor, "type" | "items" | "members"> {
+export function requestMetadata(context: ContractValidationContext, obj: object): Omit<RequestDescriptor, "type" | "items" | "members"> {
   const metadata: Record<string, unknown> = {};
   const fixed = readOwnDataValue(obj, KEYS.fixed_value);
   if (fixed.present) {
@@ -197,7 +198,7 @@ export function requestMetadata(obj: object): Omit<RequestDescriptor, "type" | "
       continue;
     }
     if (key === KEYS.not_values) {
-      if (!isPlainJsonArray(found.value, bounds().maxArrayLength)) {
+      if (!isPlainJsonArray(found.value, context.limits.maxArrayLength)) {
         fail();
       }
       metadata[key] = Object.freeze([...found.value]) as readonly JsonScalar[];

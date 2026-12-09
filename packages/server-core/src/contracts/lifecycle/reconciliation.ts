@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { loadBindings, readIdentityReference, slotPath } from "../controls/bindings.js";
 import { requireSafeControlPath } from "../controls/paths.js";
 import type { JsonScalar, ReconciliationCompletion, ReconciliationMatch, ReconciliationReadCandidate, ReconciliationResult, ResponseLocationTarget, TerminalContinuation } from "../model/types.js";
@@ -7,19 +8,18 @@ import { shared } from "../../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import { fail } from "../validation/errors.js";
 import { compareUtf8, isJsonScalar, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 const { dispositions: DISPOSITIONS, location_target_kind: LOCATION_TARGET_KIND, location_target_origins: LOCATION_TARGET_ORIGINS } = lifecycleConfig.grammar;
 
-export function loadReconciliationResult(value: unknown): ReconciliationResult {
+export function loadReconciliationResult(context: ContractValidationContext, value: unknown): ReconciliationResult {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.reconciliation_result);
   const identity = readIdentityReference(value);
-  return Object.freeze({ ...identity, bindings: loadBindings(readOwnDataValue(value, KEYS.bindings).value, false) });
+  return Object.freeze({ ...identity, bindings: loadBindings(context, readOwnDataValue(value, KEYS.bindings).value, false) });
 }
 
-export function loadScalarSet(value: unknown, emptyAllowed = false): readonly JsonScalar[] {
-  if (!isPlainJsonArray(value, bounds().maxScalarSetItems) || value.length === 0 && !emptyAllowed) {
+export function loadScalarSet(context: ContractValidationContext, value: unknown, emptyAllowed = false): readonly JsonScalar[] {
+  if (!isPlainJsonArray(value, context.limits.maxScalarSetItems) || value.length === 0 && !emptyAllowed) {
     fail();
   }
   const result: JsonScalar[] = [];
@@ -56,36 +56,36 @@ export function loadResponseLocationTarget(value: unknown): ResponseLocationTarg
   });
 }
 
-export function loadStateAddress(value: unknown): string {
+export function loadStateAddress(context: ContractValidationContext, value: unknown): string {
   if (typeof value !== "string") {fail();}
-  if (!value.startsWith(RESPONSE_HEADER_PREFIX)) {return requireSafeControlPath(value, LOCATIONS.response);}
+  if (!value.startsWith(RESPONSE_HEADER_PREFIX)) {return requireSafeControlPath(context, value, LOCATIONS.response);}
   if (!PATTERNS.control_header_name.test(value.slice(RESPONSE_HEADER_PREFIX.length))) {fail();}
   return value;
 }
 
-export function loadReconciliationMatch(value: unknown): ReconciliationMatch {
+export function loadReconciliationMatch(context: ContractValidationContext, value: unknown): ReconciliationMatch {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.reconciliation_match);
-  return Object.freeze({ from: loadStateAddress(readOwnDataValue(value, KEYS.from).value), to: loadStateAddress(readOwnDataValue(value, KEYS.to).value) });
+  return Object.freeze({ from: loadStateAddress(context, readOwnDataValue(value, KEYS.from).value), to: loadStateAddress(context, readOwnDataValue(value, KEYS.to).value) });
 }
 
-export function loadTerminalContinuation(value: unknown): TerminalContinuation {
+export function loadTerminalContinuation(context: ContractValidationContext, value: unknown): TerminalContinuation {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.lifecycle_continuation);
   const header = requireString(value, KEYS.header);
   const to = requireString(value, KEYS.to);
   if (!PATTERNS.control_header_name.test(header) || !PATTERNS.slot_address.test(to)) {fail();}
-  requireSafeControlPath(slotPath(to));
+  requireSafeControlPath(context, slotPath(to));
   return Object.freeze({ header, to });
 }
 
-export function loadReconciliationCompletion(value: unknown): ReconciliationCompletion {
+export function loadReconciliationCompletion(context: ContractValidationContext, value: unknown): ReconciliationCompletion {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.completion);
-  const path = loadStateAddress(requireString(value, KEYS.path));
-  const pendingValues = loadScalarSet(readOwnDataValue(value, KEYS.pending_values).value, true);
-  const succeededValues = loadScalarSet(readOwnDataValue(value, KEYS.succeeded_values).value);
-  const failedValues = loadScalarSet(readOwnDataValue(value, KEYS.failed_values).value, true);
+  const path = loadStateAddress(context, requireString(value, KEYS.path));
+  const pendingValues = loadScalarSet(context, readOwnDataValue(value, KEYS.pending_values).value, true);
+  const succeededValues = loadScalarSet(context, readOwnDataValue(value, KEYS.succeeded_values).value);
+  const failedValues = loadScalarSet(context, readOwnDataValue(value, KEYS.failed_values).value, true);
   const all = [...pendingValues, ...succeededValues, ...failedValues].map((entry) => JSON.stringify(entry));
   if (new Set(all).size !== all.length) {fail();}
   return Object.freeze({ path, pendingValues, succeededValues, failedValues });
@@ -100,7 +100,7 @@ export function canonicalControlJson(value: unknown): string {
   return `${syntax.object_open}${keys.map((key) => `${JSON.stringify(key)}${syntax.name_separator}${canonicalControlJson(record[key])}`).join(syntax.value_separator)}${syntax.object_close}`;
 }
 
-export function loadReconciliationCandidate(value: unknown): ReconciliationReadCandidate {
+export function loadReconciliationCandidate(context: ContractValidationContext, value: unknown): ReconciliationReadCandidate {
   if (!isPlainJsonObject(value)) {fail();}
   requireClosedKeys(value, CLOSED_KEYS.reconciliation_candidate);
   const identity = readIdentityReference(value);
@@ -108,12 +108,12 @@ export function loadReconciliationCandidate(value: unknown): ReconciliationReadC
   const bindingsRaw = readOwnDataValue(value, KEYS.bindings);
   if (!targetRaw.present || !bindingsRaw.present) {fail();}
   const target = loadResponseLocationTarget(targetRaw.value);
-  const bindings = loadBindings(bindingsRaw.value, true);
+  const bindings = loadBindings(context, bindingsRaw.value, true);
   const disposition = requireString(value, KEYS.disposition);
   const completionRaw = readOwnDataValue(value, KEYS.completion);
   if (disposition === DISPOSITIONS.poll) {
     if (!completionRaw.present) {fail();}
-    return Object.freeze({ ...identity, target, bindings, disposition, completion: loadReconciliationCompletion(completionRaw.value) }) as ReconciliationReadCandidate;
+    return Object.freeze({ ...identity, target, bindings, disposition, completion: loadReconciliationCompletion(context, completionRaw.value) }) as ReconciliationReadCandidate;
   }
   if (disposition !== DISPOSITIONS.accepted_untrackable || completionRaw.present) {fail();}
   return Object.freeze({ ...identity, target, bindings, disposition }) as ReconciliationReadCandidate;

@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { discriminatedScalarPaths, loadDiscriminators, validateDiscriminatedScalars, validateDiscriminatorDescriptors } from "../controls/discriminators.js";
 import { loadNullableContainers } from "../controls/nullability.js";
 import { responseDescriptorAt } from "../controls/paths.js";
@@ -20,13 +21,12 @@ import { fail } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonArray, isPlainJsonObject, isSuccessStatus, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
 import { shared } from "../../shared/config.js";
 import { validateName } from "../validation/names.js";
-import { bounds } from "../validation/options.js";
 
 const { lifecycle_kinds: LIFECYCLE, sensitivity: SENSITIVITY } = responseConfig.grammar;
 
 const METHODS = shared.http.methods;
 
-export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plane, method: OperationMethod, explicitRead: boolean): ResponseVariant {
+export function loadResponseVariant(context: ContractValidationContext, obj: object, budget: NodeBudget, plane: Plane, method: OperationMethod, explicitRead: boolean): ResponseVariant {
   requireClosedKeys(obj, CLOSED_KEYS.response_variant);
   const statusRaw = readOwnDataValue(obj, KEYS.status);
   if (!statusRaw.present || !isSuccessStatus(statusRaw.value)) {
@@ -36,9 +36,9 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
   if (!lifecycleRaw.present || !isPlainJsonObject(lifecycleRaw.value)) {
     fail();
   }
-  const lifecycle = loadLifecycle(lifecycleRaw.value, statusRaw.value, plane);
-  const wire = loadWireFormat(obj);
-  const headers = loadResponseHeaders(readOwnDataValue(obj, KEYS.headers), budget);
+  const lifecycle = loadLifecycle(context, lifecycleRaw.value, statusRaw.value, plane);
+  const wire = loadWireFormat(context, obj);
+  const headers = loadResponseHeaders(context, readOwnDataValue(obj, KEYS.headers), budget);
   const rootRaw = readOwnDataValue(obj, KEYS.root);
   const membersRaw = readOwnDataValue(obj, KEYS.members);
   let root: ResponseDescriptor | null = null;
@@ -51,13 +51,14 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     const rootType = readDescriptorType(rootRaw.value);
     if (rootType === TYPES.object) {
       requireClosedKeys(rootRaw.value, CLOSED_KEYS.root);
-      consumeNode(budget, 1);
-      validateDescriptorMetadata(rootRaw.value);
+      consumeNode(context, budget, 1);
+      validateDescriptorMetadata(context, rootRaw.value);
       const sensitivity = loadSensitivity(rootRaw.value, "response", rootType, false);
-      if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) || membersRaw.value.length === 0) {
+      if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, context.limits.maxArrayLength) || membersRaw.value.length === 0) {
         fail();
       }
       const members = loadMemberArray(
+        context,
         membersRaw.value,
         responseConfig.bounds.depth.root_members,
         budget,
@@ -66,7 +67,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
       root = Object.freeze({
         type: rootType,
         binaryFormat: readBinaryFormat(rootRaw.value),
-        ...responseMetadata(rootRaw.value),
+        ...responseMetadata(context, rootRaw.value),
         ...(sensitivity === undefined ? {} : { sensitivity }),
         members: Object.freeze(members),
       });
@@ -74,7 +75,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
       if (membersRaw.present) {
         fail();
       }
-      root = loadDescriptorNode(rootRaw.value, CLOSED_KEYS.root, 1, budget);
+      root = loadDescriptorNode(context, rootRaw.value, CLOSED_KEYS.root, 1, budget);
     }
     const compiled = compileResponsePaths(root);
     selectablePaths = compiled.selectable;
@@ -86,7 +87,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
   let nullableContainers: readonly string[] | undefined;
   if (nullableContainersRaw.present) {
     if (root === null) {fail();}
-    nullableContainers = loadNullableContainers(nullableContainersRaw.value, root, credentialMaterialWithheld);
+    nullableContainers = loadNullableContainers(context, nullableContainersRaw.value, root, credentialMaterialWithheld);
   }
   const paginationRaw = readOwnDataValue(obj, KEYS.pagination);
   let pagination: PaginationDeclaration | undefined;
@@ -94,7 +95,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     if (!isPlainJsonObject(paginationRaw.value) || (method !== METHODS.get && !(method === METHODS.post && explicitRead)) || lifecycle.kind !== LIFECYCLE.terminal || root?.type !== TYPES.object) {
       fail();
     }
-    const loadedPagination = loadPagination(paginationRaw.value, method);
+    const loadedPagination = loadPagination(context, paginationRaw.value, method);
     pagination = loadedPagination;
     if (loadedPagination.collectionPath.includes(MEMBER_SEPARATOR) || loadedPagination.collectionPath.includes(ARRAY_SUFFIX)) {fail();}
     const collection = root?.members?.find((member) => member.name === loadedPagination.collectionPath);
@@ -127,7 +128,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     if (collectionPath.includes(MEMBER_SEPARATOR) || collectionPath.includes(ARRAY_SUFFIX) || !PATTERNS.safe_name_segment.test(collectionPath)) {
       fail();
     }
-    validateName(collectionPath);
+    validateName(context, collectionPath);
     const collection = root.members?.find((member) => member.name === collectionPath);
     if (collection?.type !== TYPES.array || collection.items === undefined) {
       fail();
@@ -140,7 +141,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
     if (root === null) {
       fail();
     }
-    discriminators = loadDiscriminators(discriminatorsRaw.value, true, budget);
+    discriminators = loadDiscriminators(context, discriminatorsRaw.value, true, budget);
     validateDiscriminatorDescriptors(discriminators, (path) => responseDescriptorAt(root, path));
     validateDiscriminatedScalars(discriminatedScalarPaths(root), discriminators, (path) => responseDescriptorAt(root, path));
   } else if (root !== null && discriminatedScalarPaths(root).length > 0) {
@@ -150,7 +151,7 @@ export function loadResponseVariant(obj: object, budget: NodeBudget, plane: Plan
   const privateArtifactOutputRaw = readOwnDataValue(obj, KEYS.private_artifact_output);
   let privateArtifactOutput: ResponseVariant["privateArtifactOutput"];
   if (privateArtifactOutputRaw.present) {
-    privateArtifactOutput = loadPrivateArtifactOutput(privateArtifactOutputRaw.value, root);
+    privateArtifactOutput = loadPrivateArtifactOutput(context, privateArtifactOutputRaw.value, root);
   }
   return Object.freeze({
     status: statusRaw.value,
@@ -180,7 +181,7 @@ function declaresAbsent(obj: object): boolean {
   return lifecycleRaw.present && isPlainJsonObject(lifecycleRaw.value) && readOwnDataValue(lifecycleRaw.value, KEYS.kind).value === ABSENT.kind;
 }
 
-function loadAbsentResponse(obj: object, method: OperationMethod): AbsentResponse {
+function loadAbsentResponse(context: ContractValidationContext, obj: object, method: OperationMethod): AbsentResponse {
   requireClosedKeys(obj, CLOSED_KEYS.absent_variant);
   const status = readOwnDataValue(obj, KEYS.status).value;
   if (method !== METHODS.get || typeof status !== "number" || !ABSENT.statuses.includes(status)) {
@@ -189,7 +190,7 @@ function loadAbsentResponse(obj: object, method: OperationMethod): AbsentRespons
   const lifecycle = readOwnDataValue(obj, KEYS.lifecycle).value as object;
   requireClosedKeys(lifecycle, CLOSED_KEYS.lifecycle_absent);
   const codesRaw = readOwnDataValue(lifecycle, KEYS.error_codes);
-  if (!codesRaw.present || !isPlainJsonArray(codesRaw.value, bounds().maxArrayLength) || codesRaw.value.length === 0) {
+  if (!codesRaw.present || !isPlainJsonArray(codesRaw.value, context.limits.maxArrayLength) || codesRaw.value.length === 0) {
     fail();
   }
   const errorCodes = codesRaw.value.map((code) => {
@@ -204,10 +205,10 @@ function loadAbsentResponse(obj: object, method: OperationMethod): AbsentRespons
   return Object.freeze({ status, errorCodes: Object.freeze(errorCodes) });
 }
 
-export function loadResponseVariants(obj: object, plane: Plane, method: OperationMethod, explicitRead: boolean): LoadedResponses {
+export function loadResponseVariants(context: ContractValidationContext, obj: object, plane: Plane, method: OperationMethod, explicitRead: boolean): LoadedResponses {
   requireClosedKeys(obj, CLOSED_KEYS.response_container);
   const variantsRaw = readOwnDataValue(obj, KEYS.variants);
-  if (!variantsRaw.present || !isPlainJsonArray(variantsRaw.value, bounds().maxVariants) || variantsRaw.value.length === 0) {
+  if (!variantsRaw.present || !isPlainJsonArray(variantsRaw.value, context.limits.maxVariants) || variantsRaw.value.length === 0) {
     fail();
   }
   const budget: NodeBudget = { count: 0 };
@@ -218,7 +219,7 @@ export function loadResponseVariants(obj: object, plane: Plane, method: Operatio
     if (!isPlainJsonObject(raw)) {
       fail();
     }
-    const variant = declaresAbsent(raw) ? loadAbsentResponse(raw, method) : loadResponseVariant(raw, budget, plane, method, explicitRead);
+    const variant = declaresAbsent(raw) ? loadAbsentResponse(context, raw, method) : loadResponseVariant(context, raw, budget, plane, method, explicitRead);
     if (statuses.has(variant.status)) {
       fail();
     }

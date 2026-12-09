@@ -1,16 +1,16 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import type { RequestDescriptor, RequestMember, ResponseDescriptor, ResponseMember } from "../model/types.js";
 import { ARRAY_SUFFIX, MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, locationPrefix, memberPrefix, stripArraySuffix } from "../../shared/addresses.js";
 import { PATTERNS, TYPES } from "../schema/vocabulary.js";
 import { fail } from "../validation/errors.js";
 import { isNonblankString, utf8Bytes } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 function isSafeSegment(segment: string): boolean {
   return segment.length > 0 && !RESERVED_MEMBER_NAMES.has(segment) && PATTERNS.safe_name_segment.test(segment);
 }
 
-export function requireSafeControlPath(value: unknown, prefix?: string): string {
-  if (!isNonblankString(value) || value !== value.trim() || utf8Bytes(value) > bounds().maxControlPathBytes) {
+export function requireSafeControlPath(context: ContractValidationContext, value: unknown, prefix?: string): string {
+  if (!isNonblankString(value) || value !== value.trim() || utf8Bytes(value) > context.limits.maxControlPathBytes) {
     fail();
   }
   let path = value;

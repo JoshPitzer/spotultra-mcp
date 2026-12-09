@@ -1,10 +1,10 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { descriptorsConfig } from "./config.js";
 import { loadIdentityReference } from "../controls/bindings.js";
 import type { MemberDeprecation } from "../model/types.js";
 import { CLOSED_KEYS, KEYS } from "../schema/vocabulary.js";
 import { CHECKS, OperationContractError, fail } from "../validation/errors.js";
 import { isNonblankString, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 const { reason_max_characters: REASON_MAX_CHARACTERS, replacements_max_entries: REPLACEMENTS_MAX_ENTRIES } = descriptorsConfig.bounds.deprecation;
 
@@ -19,11 +19,11 @@ export function loadDeprecation(member: object, name: string): MemberDeprecation
   }
 }
 
-export function declaresDeprecation(descriptor: unknown): boolean {
+export function declaresDeprecation(context: ContractValidationContext, descriptor: unknown): boolean {
   if (!isPlainJsonObject(descriptor)) return false;
-  if (readOwnDataValue(descriptor, KEYS.deprecated).present || declaresDeprecation(readOwnDataValue(descriptor, KEYS.items).value)) return true;
+  if (readOwnDataValue(descriptor, KEYS.deprecated).present || declaresDeprecation(context, readOwnDataValue(descriptor, KEYS.items).value)) return true;
   const members = readOwnDataValue(descriptor, KEYS.members).value;
-  return isPlainJsonArray(members, bounds().maxArrayLength) && members.some(declaresDeprecation);
+  return isPlainJsonArray(members, context.limits.maxArrayLength) && members.some((member) => declaresDeprecation(context, member));
 }
 
 function requireDeprecation(value: unknown): MemberDeprecation {

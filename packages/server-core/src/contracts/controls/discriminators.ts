@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { scalarMatches } from "../schema/scalar.js";
 import { requestDescriptorAt, requireSafeControlPath, requiredWrapperResolves } from "./paths.js";
 import type { DiscriminatorBranch, DiscriminatorDefinition, DiscriminatorMemberType, DiscriminatorScope, JsonScalar, MemberGroup, RequestBodySection, RequestDescriptor, RequestMember, RequiredWrapper, ResponseDescriptor, ResponseMember, ScalarType } from "../model/types.js";
@@ -8,7 +9,6 @@ import { consumeNode } from "../validation/budget.js";
 import type { NodeBudget } from "../validation/budget.js";
 import { CHECKS, fail } from "../validation/errors.js";
 import { isJsonScalar, isNonblankString, isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireClosedKeys, requireString } from "../validation/json.js";
-import { bounds } from "../validation/options.js";
 
 const MINIMUM_BRANCHES = controlsConfig.bounds.minimum_branches;
 
@@ -18,14 +18,14 @@ function contextEncloses(outer: string, inner: string): boolean {
   return outer.length === 0 || outer === inner || inner.startsWith(memberPrefix(outer));
 }
 
-function loadScope(value: unknown, path: string, earlier: readonly DiscriminatorDefinition[]): DiscriminatorScope {
+function loadScope(context: ContractValidationContext, value: unknown, path: string, earlier: readonly DiscriminatorDefinition[]): DiscriminatorScope {
   if (!isPlainJsonObject(value)) {
     fail();
   }
   requireClosedKeys(value, CLOSED_KEYS.discriminator_scope);
-  const enclosingPath = requireSafeControlPath(requireString(value, KEYS.path));
+  const enclosingPath = requireSafeControlPath(context, requireString(value, KEYS.path));
   const valuesRaw = readOwnDataValue(value, KEYS.values);
-  if (!valuesRaw.present || !isPlainJsonArray(valuesRaw.value, bounds().maxDiscriminatorBranches) || valuesRaw.value.length === 0 || !valuesRaw.value.every(isJsonScalar)) {
+  if (!valuesRaw.present || !isPlainJsonArray(valuesRaw.value, context.limits.maxDiscriminatorBranches) || valuesRaw.value.length === 0 || !valuesRaw.value.every(isJsonScalar)) {
     fail();
   }
   const values = valuesRaw.value as JsonScalar[];
@@ -40,11 +40,12 @@ function loadScope(value: unknown, path: string, earlier: readonly Discriminator
 }
 
 export function loadDiscriminators(
+  context: ContractValidationContext,
   value: unknown,
   response: boolean,
   budget?: NodeBudget,
 ): readonly DiscriminatorDefinition[] {
-  if (!isPlainJsonArray(value, bounds().maxDiscriminators) || value.length === 0) {
+  if (!isPlainJsonArray(value, context.limits.maxDiscriminators) || value.length === 0) {
     fail();
   }
   const result: DiscriminatorDefinition[] = [];
@@ -54,7 +55,7 @@ export function loadDiscriminators(
       fail();
     }
     requireClosedKeys(raw, CLOSED_KEYS.discriminator);
-    const path = requireSafeControlPath(requireString(raw, KEYS.path));
+    const path = requireSafeControlPath(context, requireString(raw, KEYS.path));
     const ownership = requireString(raw, KEYS.ownership);
     const derivedRaw = readOwnDataValue(raw, KEYS.derived_value);
     if ((ownership !== OWNERSHIP.person_owned && ownership !== OWNERSHIP.derived) || (response && ownership !== OWNERSHIP.derived)) {
@@ -64,10 +65,10 @@ export function loadDiscriminators(
       fail();
     }
     const scopeRaw = readOwnDataValue(raw, KEYS.scope);
-    const scope = scopeRaw.present ? loadScope(scopeRaw.value, path, result) : undefined;
+    const scope = scopeRaw.present ? loadScope(context, scopeRaw.value, path, result) : undefined;
     const branchesRaw = readOwnDataValue(raw, KEYS.branches);
     const minimumBranches = ownership === OWNERSHIP.derived && !response ? MINIMUM_BRANCHES.derived_request : MINIMUM_BRANCHES.otherwise;
-    if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, bounds().maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
+    if (!branchesRaw.present || !isPlainJsonArray(branchesRaw.value, context.limits.maxDiscriminatorBranches) || branchesRaw.value.length < minimumBranches) {
       fail(CHECKS.discriminator_branches_too_few, path);
     }
     const branches: DiscriminatorBranch[] = [];
@@ -88,18 +89,18 @@ export function loadDiscriminators(
       branchValues.add(valueKey);
       const membersRaw = readOwnDataValue(rawBranch, KEYS.members);
       const requiredRaw = readOwnDataValue(rawBranch, KEYS.required);
-      if (!membersRaw.present || !requiredRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || !isPlainJsonArray(requiredRaw.value, bounds().maxBranchMembers)) {
+      if (!membersRaw.present || !requiredRaw.present || !isPlainJsonArray(membersRaw.value, context.limits.maxBranchMembers) || !isPlainJsonArray(requiredRaw.value, context.limits.maxBranchMembers)) {
         fail();
       }
-      const members = membersRaw.value.map((member) => requireSafeControlPath(member));
-      const required = requiredRaw.value.map((member) => requireSafeControlPath(member));
+      const members = membersRaw.value.map((member) => requireSafeControlPath(context, member));
+      const required = requiredRaw.value.map((member) => requireSafeControlPath(context, member));
       if (new Set(members).size !== members.length || new Set(required).size !== required.length || required.some((member) => !members.includes(member))) {
         fail();
       }
       const memberTypesRaw = readOwnDataValue(rawBranch, KEYS.member_types);
       let memberTypes: readonly DiscriminatorMemberType[] | undefined;
       if (memberTypesRaw.present) {
-        if (budget === undefined || !isPlainJsonArray(memberTypesRaw.value, bounds().maxBranchMembers) || memberTypesRaw.value.length === 0) {
+        if (budget === undefined || !isPlainJsonArray(memberTypesRaw.value, context.limits.maxBranchMembers) || memberTypesRaw.value.length === 0) {
           fail();
         }
         const mappings: DiscriminatorMemberType[] = [];
@@ -109,8 +110,8 @@ export function loadDiscriminators(
             fail();
           }
           requireClosedKeys(rawMapping, CLOSED_KEYS.member_type);
-          consumeNode(budget, controlsConfig.bounds.depth.discriminator_member_types);
-          const mappingPath = requireSafeControlPath(requireString(rawMapping, KEYS.path));
+          consumeNode(context, budget, controlsConfig.bounds.depth.discriminator_member_types);
+          const mappingPath = requireSafeControlPath(context, requireString(rawMapping, KEYS.path));
           const mappingType = requireString(rawMapping, KEYS.type);
           if (!SCALAR_TYPES.has(mappingType) || mappedPaths.has(mappingPath) || !members.includes(mappingPath)) {
             fail();
@@ -149,8 +150,8 @@ export function loadDiscriminators(
   return Object.freeze(result);
 }
 
-export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[] {
-  if (!isPlainJsonArray(value, bounds().maxRequiredWrappers) || value.length === 0) {
+export function loadRequiredWrappers(context: ContractValidationContext, value: unknown): readonly RequiredWrapper[] {
+  if (!isPlainJsonArray(value, context.limits.maxRequiredWrappers) || value.length === 0) {
     fail();
   }
   const result: RequiredWrapper[] = [];
@@ -160,7 +161,7 @@ export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[]
       fail();
     }
     requireClosedKeys(raw, CLOSED_KEYS.required_wrapper);
-    const path = requireSafeControlPath(requireString(raw, KEYS.path));
+    const path = requireSafeControlPath(context, requireString(raw, KEYS.path));
     const when = requireString(raw, KEYS.when);
     if ((when !== WRAPPER_WHEN.always && when !== WRAPPER_WHEN.parent_present) || seen.has(path)) {
       fail();
@@ -171,8 +172,8 @@ export function loadRequiredWrappers(value: unknown): readonly RequiredWrapper[]
   return Object.freeze(result);
 }
 
-export function loadMemberGroups(value: unknown): readonly MemberGroup[] {
-  if (!isPlainJsonArray(value, bounds().maxMemberGroups) || value.length === 0) {
+export function loadMemberGroups(context: ContractValidationContext, value: unknown): readonly MemberGroup[] {
+  if (!isPlainJsonArray(value, context.limits.maxMemberGroups) || value.length === 0) {
     fail(CHECKS.member_groups_malformed, KEYS.member_groups);
   }
   const result: MemberGroup[] = [];
@@ -185,10 +186,10 @@ export function loadMemberGroups(value: unknown): readonly MemberGroup[] {
       fail(CHECKS.member_group_key_unknown, unknown);
     }
     const membersRaw = readOwnDataValue(raw, KEYS.members);
-    if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxBranchMembers) || membersRaw.value.length < controlsConfig.bounds.minimum_group_members) {
+    if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, context.limits.maxBranchMembers) || membersRaw.value.length < controlsConfig.bounds.minimum_group_members) {
       fail(CHECKS.member_group_members_too_few, KEYS.members);
     }
-    const members = membersRaw.value.map((member) => requireSafeControlPath(member));
+    const members = membersRaw.value.map((member) => requireSafeControlPath(context, member));
     const choose = readOwnDataValue(raw, KEYS.choose);
     if (!choose.present || typeof choose.value !== "string" || !Object.values(GROUP_CHOOSE).includes(choose.value)) {
       fail(CHECKS.member_group_choose_unknown, members[0]);

@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { readDescriptorType, responseMetadata, validateDescriptorMetadata } from "./metadata.js";
 import { loadDeprecation } from "./deprecation.js";
 import { loadSensitivity } from "./sensitivity.js";
@@ -11,7 +12,6 @@ import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, optionalString, readOwnDataValue, requireBoolean, requireClosedKeys, requireString } from "../validation/json.js";
 import { registerMemberName, validateName } from "../validation/names.js";
-import { bounds } from "../validation/options.js";
 
 const { name_semantics: { literal: LITERAL }, sensitivity: SENSITIVITY } = descriptorsConfig.grammar;
 
@@ -21,6 +21,7 @@ export function readBinaryFormat(obj: object): boolean {
 }
 
 export function loadResponseItemsDescriptor(
+  context: ContractValidationContext,
   obj: object,
   allowedKeys: ReadonlySet<string>,
   depth: number,
@@ -29,17 +30,18 @@ export function loadResponseItemsDescriptor(
 ): ResponseDescriptor {
   const rawType = readOwnDataValue(obj, KEYS.type);
   if (!rawType.present || rawType.value !== TYPES.dynamic_scalar_record) {
-    return loadDescriptorNode(obj, allowedKeys, depth, budget, inheritedAlways);
+    return loadDescriptorNode(context, obj, allowedKeys, depth, budget, inheritedAlways);
   }
   if (inheritedAlways) {
     fail();
   }
   requireClosedKeys(obj, CLOSED_KEYS.dynamic_scalar_record);
-  consumeNode(budget, depth);
+  consumeNode(context, budget, depth);
   return Object.freeze({ type: TYPES.dynamic_scalar_record as ResponseDescriptor["type"], binaryFormat: false });
 }
 
 export function loadDescriptorNode(
+  context: ContractValidationContext,
   obj: object,
   allowedKeys: ReadonlySet<string>,
   depth: number,
@@ -47,14 +49,14 @@ export function loadDescriptorNode(
   inheritedAlways = false,
 ): ResponseDescriptor {
   requireClosedKeys(obj, allowedKeys);
-  consumeNode(budget, depth);
-  validateDescriptorMetadata(obj);
+  consumeNode(context, budget, depth);
+  validateDescriptorMetadata(context, obj);
 
   const type = readDescriptorType(obj);
   const sensitivity = loadSensitivity(obj, "response", type, inheritedAlways);
   const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
   const binaryFormat = readBinaryFormat(obj);
-  const metadata = responseMetadata(obj);
+  const metadata = responseMetadata(context, obj);
 
   const itemsRaw = readOwnDataValue(obj, KEYS.items);
   const membersRaw = allowedKeys.has(KEYS.members) ? readOwnDataValue(obj, KEYS.members) : { present: false, value: undefined };
@@ -67,6 +69,7 @@ export function loadDescriptorNode(
       fail();
     }
     const items = loadResponseItemsDescriptor(
+      context,
       itemsRaw.value,
       CLOSED_KEYS.response_items,
       depth + 1,
@@ -84,10 +87,10 @@ export function loadDescriptorNode(
     if (!membersRaw.present) {
       return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
     }
-    if (!isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) || membersRaw.value.length === 0) {
+    if (!isPlainJsonArray(membersRaw.value, context.limits.maxArrayLength) || membersRaw.value.length === 0) {
       fail();
     }
-    const members = loadMemberArray(membersRaw.value, depth + 1, budget, credentialAlways);
+    const members = loadMemberArray(context, membersRaw.value, depth + 1, budget, credentialAlways);
     return Object.freeze({ type, binaryFormat, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(members) });
   }
 
@@ -98,6 +101,7 @@ export function loadDescriptorNode(
 }
 
 export function loadMemberArray(
+  context: ContractValidationContext,
   rawMembers: readonly unknown[],
   depth: number,
   budget: NodeBudget,
@@ -116,10 +120,10 @@ export function loadMemberArray(
       rawMember,
       discriminatedScalar ? CLOSED_KEYS.discriminated_scalar_member : CLOSED_KEYS.response_member,
     );
-    consumeNode(budget, depth);
+    consumeNode(context, budget, depth);
 
     const name = requireString(rawMember, KEYS.name);
-    validateName(name);
+    validateName(context, name);
     registerMemberName(name, seenNames, seenPrefixes);
 
     if (discriminatedScalar) {
@@ -135,14 +139,14 @@ export function loadMemberArray(
       continue;
     }
 
-    validateDescriptorMetadata(rawMember);
+    validateDescriptorMetadata(context, rawMember);
     loadDeprecation(rawMember, name);
 
     const type = readDescriptorType(rawMember);
     const sensitivity = loadSensitivity(rawMember, "response", type, inheritedAlways);
     const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
     const binaryFormat = readBinaryFormat(rawMember);
-    const metadata = responseMetadata(rawMember);
+    const metadata = responseMetadata(context, rawMember);
 
     const semanticsRaw = readOwnDataValue(rawMember, KEYS.name_semantics);
     let nameSemantics: "literal" | undefined;
@@ -192,6 +196,7 @@ export function loadMemberArray(
         fail();
       }
       const items = loadResponseItemsDescriptor(
+        context,
         itemsRaw.value,
         CLOSED_KEYS.response_items,
         depth + 1,
@@ -207,8 +212,8 @@ export function loadMemberArray(
     }
     const nestedMembersRaw = readOwnDataValue(rawMember, KEYS.members);
     if (nestedMembersRaw.present) {
-      if (type !== TYPES.object || !isPlainJsonArray(nestedMembersRaw.value, bounds().maxArrayLength)) fail();
-      const nested = loadMemberArray(nestedMembersRaw.value, depth + 1, budget, credentialAlways);
+      if (type !== TYPES.object || !isPlainJsonArray(nestedMembersRaw.value, context.limits.maxArrayLength)) fail();
+      const nested = loadMemberArray(context, nestedMembersRaw.value, depth + 1, budget, credentialAlways);
       members.push(Object.freeze({ name, type, alwaysPresent, binaryFormat, ...metadata, members: Object.freeze(nested), ...(sensitivity === undefined ? {} : { sensitivity }), ...(nameSemantics === undefined ? {} : { nameSemantics }) }));
       continue;
     }

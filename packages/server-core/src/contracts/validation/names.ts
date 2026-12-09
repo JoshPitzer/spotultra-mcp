@@ -1,15 +1,15 @@
+import type { ContractValidationContext } from "./options.js";
 import { shared } from "../../shared/config.js";
 import { validationConfig } from "./config.js";
 import { MEMBER_SEPARATOR, RESERVED_MEMBER_NAMES, memberPath } from "../../shared/addresses.js";
 import { PATTERNS } from "../schema/vocabulary.js";
 import { CHECKS, fail } from "./errors.js";
 import { utf8Bytes } from "./json.js";
-import { bounds } from "./options.js";
 
 const OPERATION_PATH = validationConfig.syntax.operation_path;
 
-export function validateOperationPath(path: string): void {
-  if (!path.startsWith(shared.paths.separator) || utf8Bytes(path) > bounds().maxPathBytes) {
+export function validateOperationPath(context: ContractValidationContext, path: string): void {
+  if (!path.startsWith(shared.paths.separator) || utf8Bytes(path) > context.limits.maxPathBytes) {
     fail();
   }
   if (OPERATION_PATH.forbidden_second_characters.includes(path.charAt(1))) {
@@ -23,8 +23,8 @@ export function validateOperationPath(path: string): void {
   }
 }
 
-export function validateName(name: string): void {
-  if (name.length === 0 || utf8Bytes(name) > bounds().maxNameBytes) {
+export function validateName(context: ContractValidationContext, name: string): void {
+  if (name.length === 0 || utf8Bytes(name) > context.limits.maxNameBytes) {
     fail();
   }
   if (PATTERNS.unsafe_name_characters.test(name)) {

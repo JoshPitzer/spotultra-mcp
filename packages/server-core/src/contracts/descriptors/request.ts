@@ -1,3 +1,4 @@
+import type { ContractValidationContext } from "../validation/options.js";
 import { readRequestDescriptorType, requestMetadata, validateDescriptorMetadata } from "./metadata.js";
 import { loadDeprecation } from "./deprecation.js";
 import { loadSensitivity } from "./sensitivity.js";
@@ -10,11 +11,11 @@ import type { NodeBudget } from "../validation/budget.js";
 import { fail } from "../validation/errors.js";
 import { isPlainJsonArray, isPlainJsonObject, readOwnDataValue, requireBoolean, requireClosedKeys, requireString } from "../validation/json.js";
 import { registerMemberName, validateName } from "../validation/names.js";
-import { bounds } from "../validation/options.js";
 
 const { sensitivity: SENSITIVITY } = descriptorsConfig.grammar;
 
 export function loadRequestDescriptorNode(
+  context: ContractValidationContext,
   obj: object,
   allowedKeys: ReadonlySet<string>,
   depth: number,
@@ -23,19 +24,19 @@ export function loadRequestDescriptorNode(
   arrayItem = false,
 ): RequestDescriptor {
   requireClosedKeys(obj, allowedKeys);
-  consumeNode(budget, depth);
+  consumeNode(context, budget, depth);
 
   if (readOwnDataValue(obj, KEYS.type).value === TYPES.dynamic_scalar) {
     if (!arrayItem) {fail();}
     requireClosedKeys(obj, CLOSED_KEYS.dynamic_scalar_record);
     return Object.freeze({ type: TYPES.dynamic_scalar as RequestDescriptor["type"] });
   }
-  validateDescriptorMetadata(obj);
+  validateDescriptorMetadata(context, obj);
   const type = readRequestDescriptorType(obj);
   if (type === TYPES.dynamic_scalar) {fail();}
   const sensitivity = loadSensitivity(obj, "request", type, inheritedAlways);
   const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
-  const metadata = requestMetadata(obj);
+  const metadata = requestMetadata(context, obj);
   const itemsRaw = readOwnDataValue(obj, KEYS.items);
   const membersRaw = allowedKeys.has(KEYS.members)
     ? readOwnDataValue(obj, KEYS.members)
@@ -46,6 +47,7 @@ export function loadRequestDescriptorNode(
       fail();
     }
     const items = loadRequestDescriptorNode(
+      context,
       itemsRaw.value,
       CLOSED_KEYS.items,
       depth + 1,
@@ -63,12 +65,12 @@ export function loadRequestDescriptorNode(
       return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
     }
     if (
-      !isPlainJsonArray(membersRaw.value, bounds().maxArrayLength) ||
+      !isPlainJsonArray(membersRaw.value, context.limits.maxArrayLength) ||
       membersRaw.value.length === 0
     ) {
       fail();
     }
-    const members = loadRequestMemberArray(membersRaw.value, depth + 1, budget, credentialAlways, arrayItem);
+    const members = loadRequestMemberArray(context, membersRaw.value, depth + 1, budget, credentialAlways, arrayItem);
     return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(members) });
   }
   if (membersRaw.present) {
@@ -77,11 +79,11 @@ export function loadRequestDescriptorNode(
   return Object.freeze({ type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }) });
 }
 
-function loadScalarMember(rawMember: object, type: RequestMember["type"], depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
+function loadScalarMember(context: ContractValidationContext, rawMember: object, type: RequestMember["type"], depth: number, budget: NodeBudget, seenNames: Set<string>, seenPrefixes: Set<string>): RequestMember {
   requireClosedKeys(rawMember, CLOSED_KEYS.request_scalar_member);
-  consumeNode(budget, depth);
+  consumeNode(context, budget, depth);
   const name = requireString(rawMember, KEYS.name);
-  validateName(name);
+  validateName(context, name);
   if (name.includes(descriptorsConfig.syntax.request_member_forbidden_character)) {
     fail();
   }
@@ -96,6 +98,7 @@ function markedDeprecated(rawMember: object, name: string): Pick<RequestMember, 
 }
 
 export function loadRequestMemberArray(
+  context: ContractValidationContext,
   rawMembers: readonly unknown[],
   depth: number,
   budget: NodeBudget,
@@ -114,14 +117,14 @@ export function loadRequestMemberArray(
       if (declared === TYPES.dynamic_scalar && !arrayItem) {
         fail();
       }
-      members.push(loadScalarMember(rawMember, declared as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
+      members.push(loadScalarMember(context, rawMember, declared as RequestMember["type"], depth, budget, seenNames, seenPrefixes));
       continue;
     }
     requireClosedKeys(rawMember, CLOSED_KEYS.request_member);
-    consumeNode(budget, depth);
-    validateDescriptorMetadata(rawMember);
+    consumeNode(context, budget, depth);
+    validateDescriptorMetadata(context, rawMember);
     const name = requireString(rawMember, KEYS.name);
-    validateName(name);
+    validateName(context, name);
     if (name.includes(descriptorsConfig.syntax.request_member_forbidden_character)) {
       fail();
     }
@@ -129,7 +132,7 @@ export function loadRequestMemberArray(
     const type = readRequestDescriptorType(rawMember);
     const sensitivity = loadSensitivity(rawMember, "request", type, inheritedAlways);
     const credentialAlways = inheritedAlways || sensitivity?.when === SENSITIVITY.when.always;
-    const metadata = { ...requestMetadata(rawMember), ...markedDeprecated(rawMember, name) };
+    const metadata = { ...requestMetadata(context, rawMember), ...markedDeprecated(rawMember, name) };
     const requiredRaw = readOwnDataValue(rawMember, KEYS.required);
     const required = requiredRaw.present ? requireBoolean(rawMember, KEYS.required) : false;
     const recursiveRaw = readOwnDataValue(rawMember, KEYS.recursive);
@@ -150,6 +153,7 @@ export function loadRequestMemberArray(
         fail();
       }
       const items = loadRequestDescriptorNode(
+        context,
         itemsRaw.value,
         CLOSED_KEYS.items,
         depth + 1,
@@ -165,8 +169,8 @@ export function loadRequestMemberArray(
     }
     const nestedMembers = readOwnDataValue(rawMember, KEYS.members);
     if (nestedMembers.present) {
-      if (type !== TYPES.object || !isPlainJsonArray(nestedMembers.value, bounds().maxArrayLength)) fail();
-      members.push(Object.freeze({ name, required, type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(loadRequestMemberArray(nestedMembers.value, depth + 1, budget, credentialAlways)) }));
+      if (type !== TYPES.object || !isPlainJsonArray(nestedMembers.value, context.limits.maxArrayLength)) fail();
+      members.push(Object.freeze({ name, required, type, ...metadata, ...(sensitivity === undefined ? {} : { sensitivity }), members: Object.freeze(loadRequestMemberArray(context, nestedMembers.value, depth + 1, budget, credentialAlways)) }));
       continue;
     }
     const credentialInputRaw = readOwnDataValue(rawMember, KEYS.credential_input);
@@ -174,7 +178,7 @@ export function loadRequestMemberArray(
       members.push(Object.freeze({
         name, required, type, ...metadata,
         ...(sensitivity === undefined ? {} : { sensitivity }),
-        credentialInput: loadCredentialInput(credentialInputRaw.value, type, required, sensitivity),
+        credentialInput: loadCredentialInput(context, credentialInputRaw.value, type, required, sensitivity),
       }));
       continue;
     }
@@ -183,12 +187,12 @@ export function loadRequestMemberArray(
   return members;
 }
 
-export function loadRequestSection(obj: object, budget: NodeBudget): RequestSection {
+export function loadRequestSection(context: ContractValidationContext, obj: object, budget: NodeBudget): RequestSection {
   requireClosedKeys(obj, CLOSED_KEYS.members_section);
   const membersRaw = readOwnDataValue(obj, KEYS.members);
-  if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, bounds().maxArrayLength)) {
+  if (!membersRaw.present || !isPlainJsonArray(membersRaw.value, context.limits.maxArrayLength)) {
     fail();
   }
-  const members = loadRequestMemberArray(membersRaw.value, 1, budget);
+  const members = loadRequestMemberArray(context, membersRaw.value, 1, budget);
   return Object.freeze({ members: Object.freeze(members) });
 }
