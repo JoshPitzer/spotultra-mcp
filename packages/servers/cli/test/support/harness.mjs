@@ -1,3 +1,7 @@
+import { json } from "../../../../../test/support/http-response.mjs";
+
+export { json } from "../../../../../test/support/http-response.mjs";
+
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -64,10 +68,6 @@ export function bodyOf(id, status, extra = {}) {
   const body = {};
   for (const [index, member] of (variant?.members ?? []).entries()) if (member.always_present === true) setDotted(body, member.name, sample(member, index));
   return merge(body, extra);
-}
-
-export function json(body, status = 200, headers = {}) {
-  return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers } });
 }
 
 function routeOf(id) {
