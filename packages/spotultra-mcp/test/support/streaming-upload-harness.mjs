@@ -10,7 +10,6 @@ import { filesUnder } from "./streaming-upload-measurements.mjs";
 
 const providerOrigins = new Set(["https://api.fabric.microsoft.com", "https://api.powerbi.com", "https://api.onelake.fabric.microsoft.com", "https://onelake.table.fabric.microsoft.com", "https://graph.microsoft.com"]);
 
-// Receive application dependencies after the suite has installed its module mocks.
 export function createStreamingUploadHarness({ loadConfiguration, createApplication, createGatewayServer, SpoolingStdioTransport, callServices, serveStdio, spoolFolder, cliUrl, settings, corpus, operation }) {
   return async function harness(t, { threshold, ceiling, binding } = {}) {
     const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-streaming-")));
