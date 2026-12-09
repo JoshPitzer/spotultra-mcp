@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { isObject } from "@spotultra/gateway-core";
-import { missing, readJson, writePrivateJson } from "./files.js";
+import { missing, readJson, writePrivateJson } from "./json.js";
 import type { ApplicationConfiguration } from "./types.js";
 
 export async function recordedDataHome(path: string, maxBytes: number): Promise<{ readonly root?: string; readonly invalid: boolean }> {

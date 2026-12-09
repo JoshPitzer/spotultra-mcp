@@ -4,7 +4,7 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { GatewayError } from "@spotultra/gateway-core";
 import { configurationConfig } from "../configuration/config.js";
-import { writePrivateJson } from "../configuration/files.js";
+import { writePrivateJson } from "../configuration/json.js";
 import { dataConfig } from "./config.js";
 
 const files = configurationConfig.files;

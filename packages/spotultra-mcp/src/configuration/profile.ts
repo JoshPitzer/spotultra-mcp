@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
 import type { ValidateFunction } from "ajv";
 import { GatewayError, isObject } from "@spotultra/gateway-core";
-import { optionalProfile, readJson, resourcePath, validated, validator, writePrivateJson } from "./files.js";
+import { optionalProfile, readJson, writePrivateJson } from "./json.js";
+import { resourcePath } from "./resources.js";
+import { validated, validator } from "./schema.js";
 import { configurationConfig } from "./config.js";
 import type { ApplicationConfiguration, TenantChange, UserProfile } from "./types.js";
 

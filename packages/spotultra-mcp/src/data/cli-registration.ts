@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError, isObject } from "@spotultra/gateway-core";
 import config from "../../config/data/cli-discovery.json" with { type: "json" };
-import { missing, writePrivateJson } from "../configuration/files.js";
+import { missing, writePrivateJson } from "../configuration/json.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 
 import type { CliDescriptor, RegisteredCli } from "./cli-types.js";

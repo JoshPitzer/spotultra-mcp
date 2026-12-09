@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { JsonObject } from "@spotultra/gateway-core";
-import { writePrivateJson } from "../configuration/files.js";
+import { writePrivateJson } from "../configuration/json.js";
 import { dataConfig } from "./config.js";
 
 const settings = dataConfig.diagnostics;
