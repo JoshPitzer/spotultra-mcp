@@ -1,15 +1,15 @@
-import { listLabel } from "./identity-inputs.js";
 import { ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isChildList, isIdentitySource, isUnder, type IdentitySource, type ListEntry } from "@spotultra/server-core";
-import { absenceRules, appliedModes, bindings, effects, readerKinds, roles, states } from "./codes.js";
+import { KEYS, interleave, isChildList, isIdentitySource, isUnder, type IdentitySource, type ListEntry } from "@spotultra/server-core";
+import { bindings, effects, readerKinds, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import type { Binding, FollowUp, PlanKin, PlanningCorpus, OwnList, PlanRequest, PlanStep, SelectSpec, SetCondition, UnlistedProbe } from "./types.js";
+import type { FollowUp, PlanKin, PlanningCorpus, OwnList, PlanRequest, PlanStep, SelectSpec, UnlistedProbe } from "./types.js";
 import { conditionLeaves } from "./where.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { resourceSteps, filterText } from "./build-facts.js";
+import { resourceSteps } from "./build-facts.js";
 import type { StepView, MutableStep, Deferred } from "./build-types.js";
+import { resolveSupplierBindings } from "./supplier-bindings.js";
 
 const { texts } = planningConfig;
 
@@ -100,53 +100,9 @@ export class PlanGraph {
     await this.attachKin(task.ref, found.operation.id, task.source[KEYS.records]);
     const probes = await this.unlisted(task);
     if (probes !== undefined) this._steps.get(task.ref)!.if_unlisted = probes;
-    const consumerStep = task.consumer;
-    const bound = new Map<string, Binding>();
-    for (const binding of task.source[KEYS.context] ?? []) {
-      if (this._unfiltered.get(task.ref)?.includes(binding[KEYS.input])) continue;
-      const value = binding[KEYS.value];
-      const fromMember = binding[KEYS.from_member];
-      const from = binding[KEYS.from];
-      const fallback = binding[KEYS.fallback];
-      if (value !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.value, value }); continue; }
-      if (fromMember !== undefined) { bound.set(binding[KEYS.input], { kind: bindings.record_member, member: fromMember }); continue; }
-      if (from === undefined) {
-        if (binding[KEYS.when_absent] === absenceRules["my-workspace"]) this.feedback.block(task.ref, task.kind, interleave(texts.why_my_workspace, [binding[KEYS.input], task.ref, binding[KEYS.input]]));
-        continue;
-      }
-      const fromRef = ref(consumerStep, from);
-      const fromInput = this.registry.byRef.get(fromRef);
-      const absent = fromInput === undefined || fromInput.state === states.left_out || fromInput.state === states.not_chosen;
-      if (!absent) { bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef }); continue; }
-      switch (binding[KEYS.when_absent]) {
-        case absenceRules.fallback:
-          if (fallback !== undefined) bound.set(binding[KEYS.input], { kind: bindings.context, ref: ref(consumerStep, fallback) });
-          break;
-        case absenceRules["my-workspace"]:
-          this.feedback.block(task.ref, task.kind, interleave(texts.why_my_workspace, [fromRef, task.ref, fromRef]));
-          bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef });
-          break;
-        case absenceRules["resolve-independently"]:
-          break;
-        default:
-          bound.set(binding[KEYS.input], { kind: bindings.context, ref: fromRef });
-      }
-    }
-    const filter = isChildList(task.source) ? undefined : task.source[KEYS.match_filter];
-    if (filter !== undefined && !isChildList(task.source)) {
-      const served = this.registry.byRef.get(task.ref)?.binding;
-      const text = filterText(filter, task.source, matches.get(task.ref)?.match ?? (served?.kind === bindings.select ? served.match : undefined));
-      if (text === undefined) this.feedback.block(task.ref, task.kind, interleave(texts.blocked_unfiltered, [listLabel(task.source)]));
-      else bound.set(filter[KEYS.input], { kind: bindings.value, value: text });
-    }
+    const { bound, blocked } = resolveSupplierBindings(task, this.registry.byRef, this._unfiltered.get(task.ref), matches);
+    for (const entry of blocked) this.feedback.block(entry.ref, entry.reason, entry.detail);
     const context: StepContext = { key: task.ref, operation: found.operation, loaded: found.loaded, form: found.form, bound, consumer: task.ref, depth: task.depth + 1 };
-    for (const condition of task.role === roles.selection ? this.setFilters(task.ref) : []) {
-      if (condition.filter === undefined) continue;
-      if (condition.resource_step !== undefined) bound.set(condition.filter[KEYS.input], { kind: bindings.context, ref: condition.resource_step });
-      else if (condition.value !== undefined) bound.set(condition.filter[KEYS.input], { kind: bindings.value, value: condition.value });
-      else continue;
-      for (const setting of condition.filter[KEYS.with] ?? []) bound.set(setting[KEYS.input], { kind: bindings.value, value: setting[KEYS.value] });
-    }
     return context;
   }
 
@@ -188,12 +144,6 @@ export class PlanGraph {
     if (!entries.length) return;
     this._steps.get(stepKey)!.in_kind = entries;
     this._kinUsed = true;
-  }
-
-  private setFilters(setRef: string): readonly SetCondition[] {
-    const input = this.registry.byRef.get(setRef);
-    if (input?.binding?.kind !== bindings.set) return [];
-    return input.binding.where.filter((condition) => condition.applied === appliedModes.filter && condition.compare !== compareModes.value && condition.tests === undefined && condition.filter !== undefined && (condition.value !== undefined || condition.resource_step !== undefined));
   }
 
   followUps(): FollowUp[] {
