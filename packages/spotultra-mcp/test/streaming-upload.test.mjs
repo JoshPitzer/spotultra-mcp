@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import fs, { createWriteStream } from "node:fs";
-import fsPromises, { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
-import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
-import { PassThrough } from "node:stream";
+import fsPromises, { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
+
+import { createStreamingUploadHarness } from "./support/streaming-upload-harness.mjs";
+import { big, digestOf, escapedAll, expectedSegments, manyParts, spelled, streamedPeriod, withBig, writeBigFile, writeFixtureFiles } from "./support/streaming-upload-payloads.mjs";
+import { filesUnder, sampleMemory, watchedSpool } from "./support/streaming-upload-measurements.mjs";
 
 const tenant = "00000000-0000-4000-8000-0000000000aa";
 const sqlToken = "eyJTUUxGQUtFIn0.c3FsLXRva2VuLWZha2UtcGF5bG9hZA.U0lHTkFUVVJFLVNRTA";
@@ -44,7 +42,6 @@ const settings = JSON.parse(await readFile(new URL("../config/runtime.json", imp
 const maxUploadPieceBytes = 128 * 1024;
 const fixture = JSON.parse(await readFile(new URL("./fixtures/report-definition.json", import.meta.url), "utf8"));
 const corpus = process.env.SPOTULTRA_TEST_CORPUS_ROOT ?? fileURLToPath(new URL("../../../../spotultra-corpus", import.meta.url));
-const providerOrigins = new Set(["https://api.fabric.microsoft.com", "https://api.powerbi.com", "https://api.onelake.fabric.microsoft.com", "https://onelake.table.fabric.microsoft.com", "https://graph.microsoft.com"]);
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const reportId = "00000000-0000-4000-8000-000000000002";
 const operation = "fabric/573";
@@ -54,258 +51,14 @@ const memorySampleMs = 100;
 const heavyTest = { timeout: 120000 };
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
-function isShown(value) {
-  return value !== null && typeof value === "object" && typeof value.sha256 === "string" && typeof value.bytes === "number";
-}
-
-function expectedSegments(body, payloads) {
-  const marks = [];
-  const text = JSON.stringify(body, (key, value) => {
-    if (!isShown(value)) return value;
-    marks.push(value.sha256);
-    return `\u0000${marks.length - 1}\u0000`;
-  });
-  const segments = [];
-  const pattern = /"\\u0000(\d+)\\u0000"/gu;
-  let from = 0;
-  for (const match of text.matchAll(pattern)) {
-    segments.push(text.slice(from, match.index));
-    const payload = payloads.get(marks[Number(match[1])]);
-    assert.notEqual(payload, undefined, "the review names a payload that was not given");
-    segments.push(payload);
-    from = match.index + match[0].length;
-  }
-  segments.push(text.slice(from));
-  return segments;
-}
-
-async function* bigPayload(blocks, seed) {
-  const block = Buffer.alloc(3 * 21845);
-  for (let index = 0; index < blocks; index += 1) {
-    const line = `{"block":${index},"seed":${seed},"text":"${"Lorem ipsum dolor sit amet ".repeat(4)}"}\n`;
-    for (let at = 0; at < block.length; at += 1) block[at] = line.charCodeAt(at % line.length);
-    yield Buffer.from(block);
-  }
-}
-
-async function big(blocks, seed) {
-  const raw = createHash("sha256");
-  const text = createHash("sha256");
-  let bytes = 0;
-  for await (const block of bigPayload(blocks, seed)) {
-    raw.update(block);
-    const encoded = block.toString("base64");
-    text.update(encoded);
-    bytes += encoded.length;
-  }
-  return { blocks, seed, bytes, sha256: text.digest("hex"), raw_sha256: raw.digest("hex"), async *stream() { for await (const block of bigPayload(blocks, seed)) yield Buffer.from(block.toString("base64")); } };
-}
-
-async function filesUnder(folder) {
-  const found = [];
-  const walk = async (path) => {
-    for (const entry of await readdir(path, { withFileTypes: true }).catch(() => [])) {
-      if (entry.isDirectory()) await walk(join(path, entry.name));
-      else found.push(join(path, entry.name));
-    }
-  };
-  await walk(folder);
-  return found;
-}
-
-async function harness(t, { threshold, ceiling, binding } = {}) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "spotultra-streaming-")));
-  const loaded = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(directory, "state"), data_home: join(directory, "spotultra-data"), profile: join(directory, "profile.json") });
-  const spoolSettings = { ...loaded.settings.stdio.spool, ...(threshold === undefined ? {} : { threshold_bytes: threshold }), ...(ceiling === undefined ? {} : { check_max_bytes: ceiling }) };
-  const configuration = { ...loaded, settings: { ...loaded.settings, stdio: { ...loaded.settings.stdio, spool: spoolSettings } }, corpus_root: corpus, corpus_source: "option" };
-  await mkdir(configuration.data_home);
-  if (binding) {
-    const user = join(configuration.data_home, settings.data.user_directory, settings.data.servers_directory, "api-operations");
-    await mkdir(user, { recursive: true });
-    await writeFile(join(user, "credential-bindings.json"), JSON.stringify({ bindings: { [binding]: { environment: "SPOTULTRA_FIXTURE_SPOOL_BINDING", encoding: "utf8" } } }));
-  }
-  const files = join(configuration.data_home, settings.data.files_directory);
-  await mkdir(files);
-  const spoolAt = spoolFolder(configuration.data_home, settings.data);
-
-  const records = [];
-  const receiver = { respond: undefined };
-  const server = createServer((request, response) => {
-    const record = { method: request.method, path: request.url, headers: request.headers, bytes: 0, largest: 0, hash: createHash("sha256"), aborted: false, held: undefined };
-    records.push(record);
-    request.once("aborted", () => { record.aborted = true; });
-    request.once("close", () => { if (!request.complete) record.aborted = true; });
-    response.once("close", () => { if (!response.writableEnded) record.aborted = true; });
-    if (receiver.respond !== undefined) { receiver.respond(record, request, response); return; }
-    request.on("data", (chunk) => {
-      if (record.held === undefined) record.held = filesUnder(spoolAt);
-      record.bytes += chunk.length;
-      record.largest = Math.max(record.largest, chunk.length);
-      record.hash.update(chunk);
-    });
-    request.once("end", () => {
-      record.sha256 = record.hash.digest("hex");
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end();
-    });
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }));
-  const receiverUrl = `http://127.0.0.1:${server.address().port}`;
-
-  const handed = [];
-  const privateGate = { tool: undefined, reached: undefined, opened: undefined };
-  const original = globalThis.fetch;
-  globalThis.fetch = async (input, init = {}) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname === "127.0.0.1") {
-      const gated = privateGate.tool !== undefined && typeof init.body === "string" && init.body.includes(`"name":"${privateGate.tool}"`);
-      if (gated) {
-        privateGate.tool = undefined;
-        privateGate.reached();
-        await privateGate.opened;
-      }
-      return original(input, init);
-    }
-    if (!providerOrigins.has(url.origin)) throw new Error(`the test sends nothing beyond this machine: ${url.origin}`);
-    const { dispatcher: _dispatcher, ...rest } = init;
-    const sent = { largest: 0, pieces: 0 };
-    handed.push(sent);
-    const body = rest.body instanceof ReadableStream ? rest.body.pipeThrough(new TransformStream({ transform(chunk, controller) { sent.largest = Math.max(sent.largest, chunk.byteLength); sent.pieces += 1; controller.enqueue(chunk); } })) : rest.body;
-    return original(`${receiverUrl}${url.pathname}${url.search}`, { ...rest, body, duplex: "half" });
-  };
-  t.after(() => { globalThis.fetch = original; });
-
-  const application = await createApplication(configuration);
-  const stdin = new PassThrough();
-  const stdout = new PassThrough();
-  const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(application.spool) }), {
-    transport: new SpoolingStdioTransport(stdin, stdout, application.spool, spoolSettings, settings.tool.name),
-    maxSubscriptions: settings.stdio.max_subscriptions,
-  });
-  t.after(async () => { stdin.end(); await handle.close(); await application.close(); });
-  t.after(() => rm(directory, { recursive: true, force: true }));
-
-  const waiting = new Map();
-  const written = [];
-  let rest = "";
-  stdout.on("data", (chunk) => {
-    rest += chunk.toString("utf8");
-    let at;
-    while ((at = rest.indexOf("\n")) >= 0) {
-      const text = rest.slice(0, at);
-      rest = rest.slice(at + 1);
-      written.push(text);
-      const message = JSON.parse(text);
-      waiting.get(message.id)?.(message);
-    }
-  });
-  let next = 1;
-  async function write(pieces) {
-    for await (const piece of pieces) if (!stdin.write(piece)) await once(stdin, "drain");
-  }
-  function send(method, params, pieces, reused) {
-    const id = reused ?? next;
-    if (reused === undefined) next += 1;
-    const answered = new Promise((resolve) => waiting.set(id, resolve));
-    const text = JSON.stringify({ jsonrpc: "2.0", id, method, params });
-    const done = write(pieces === undefined ? [`${text}\n`] : pieces(text));
-    return { id, answered: done.then(() => answered) };
-  }
-  await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "streaming-upload-test", version: "0.0.0" } }).answered;
-  await write([`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`]);
-
-  const digests = new Map();
-  async function gateway(request, pieces) {
-    const reply = await send("tools/call", { name: settings.tool.name, arguments: request }, pieces).answered;
-    const body = JSON.parse(reply.result.content[0].text);
-    return body;
-  }
-  async function called(tool, args, pieces) {
-    if (!digests.has(tool)) digests.set(tool, (await gateway({ mode: "describe", server_id: "spotultra/api-operations", tool })).schema_sha256);
-    return gateway({ mode: "call", server_id: "spotultra/api-operations", tool, schema_sha256: digests.get(tool), arguments: args }, pieces);
-  }
-  async function upstream(tool, args, pieces) {
-    const body = await called(tool, args, pieces);
-    assert.equal(body.error, undefined, JSON.stringify(body.error));
-    return JSON.parse(body.result.content[0].text);
-  }
-  function answersTo(id, count) {
-    const found = () => written.map((text) => JSON.parse(text)).filter((message) => message.id === id);
-    return new Promise((resolve) => {
-      const check = () => {
-        const answers = found();
-        if (answers.length < count) return;
-        stdout.off("data", check);
-        resolve(answers);
-      };
-      stdout.on("data", check);
-      check();
-    });
-  }
-  function holdPrivate(tool) {
-    let open;
-    privateGate.opened = new Promise((resolve) => { open = resolve; });
-    const reached = new Promise((resolve) => { privateGate.reached = resolve; });
-    privateGate.tool = tool;
-    return { reached, open };
-  }
-  async function schemaOf(tool) {
-    if (!digests.has(tool)) digests.set(tool, (await gateway({ mode: "describe", server_id: "spotultra/api-operations", tool })).schema_sha256);
-    return digests.get(tool);
-  }
-  const form = await upstream("operation_form", { id: operation });
-  const h = { configuration, files, spoolAt, records, receiver, handed, written, gateway, called, upstream, send, write, stdin, answersTo, holdPrivate, schemaOf, operation_sha256: form.operation_sha256 };
-  return h;
-}
+const harness = createStreamingUploadHarness({
+  loadConfiguration, createApplication, createGatewayServer, SpoolingStdioTransport, callServices, serveStdio, spoolFolder,
+  cliUrl: new URL("../dist/cli.mjs", import.meta.url).href, settings, corpus, operation,
+});
+const sampler = (t) => sampleMemory(t, { collect, intervalMs: memorySampleMs });
 
 function inlineArguments(h, parts) {
   return { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format, "body:definition.parts": parts } };
-}
-
-function withBig(payload) {
-  const marker = "\u0000big\u0000";
-  return {
-    parts: [...fixture.parts.slice(0, 3), { path: "StaticResources/RegisteredResources/large.json", payloadType: "InlineBase64", payload: marker }, ...fixture.parts.slice(3)],
-    pieces: (text) => {
-      const quoted = JSON.stringify(marker).slice(1, -1);
-      const at = text.indexOf(quoted);
-      return (async function* () {
-        yield text.slice(0, at);
-        yield* payload.stream();
-        yield `${text.slice(at + quoted.length)}\n`;
-      })();
-    },
-  };
-}
-
-async function writeFixtureFiles(h, folder) {
-  const parts = [];
-  for (const part of fixture.parts) {
-    const path = join(h.files, folder, part.path);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, Buffer.from(part.payload, "base64"));
-    parts.push({ path: part.path, payloadType: part.payloadType, payload: { file: `${folder}/${part.path}` } });
-  }
-  return parts;
-}
-
-async function writeBigFile(h, name, payload) {
-  const path = join(h.files, name);
-  const stream = createWriteStream(path);
-  for await (const block of bigPayload(payload.blocks, payload.seed)) if (!stream.write(block)) await once(stream, "drain");
-  stream.end();
-  await once(stream, "finish");
-}
-
-function sampler(t) {
-  const retained = () => { collect(); const usage = process.memoryUsage(); return usage.heapUsed + usage.arrayBuffers; };
-  const baseline = retained();
-  let peak = baseline;
-  const timer = setInterval(() => { peak = Math.max(peak, retained()); }, memorySampleMs).unref();
-  t.after(() => clearInterval(timer));
-  return () => { clearInterval(timer); peak = Math.max(peak, retained()); return peak - baseline; };
 }
 
 async function composeAndSend(h, args, pieces) {
@@ -327,19 +80,6 @@ function checkWire(result, payloads) {
   assert.equal(record.headers["content-length"], String(record.bytes));
   assert.equal(composed.request.headers["Content-Length"] ?? String(record.bytes), String(record.bytes));
   return expectedSegments(composed.request.body, payloads);
-}
-
-async function digestOf(segments) {
-  const hash = createHash("sha256");
-  let bytes = 0;
-  for (const segment of segments) {
-    if (typeof segment === "string") { hash.update(segment); bytes += Buffer.byteLength(segment); continue; }
-    hash.update("\"");
-    for await (const piece of segment.stream()) { hash.update(piece); bytes += piece.length; }
-    hash.update("\"");
-    bytes += 2;
-  }
-  return { sha256: hash.digest("hex"), bytes };
 }
 
 const spooledParts = fixture.parts.filter((part) => part.payload.length > settings.stdio.spool.threshold_bytes).length;
@@ -377,7 +117,7 @@ test("the original unminified report definition, refused before at the 256 KiB g
   assert.equal((await inline.record.held).length, spooledParts, "the large parts waited on disk, not in the ticket");
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 
-  const fromFiles = await writeFixtureFiles(h, "november");
+  const fromFiles = await writeFixtureFiles(h, "november", fixture);
   const filed = await composeAndSend(h, { id: operation, operation_sha256: h.operation_sha256, input: { "path:workspaceId": workspaceId, "path:reportId": reportId, "body:definition.format": fixture.format }, from_file: { "body:definition.parts": fromFiles } });
   const filedWire = checkWire(filed, fixturePayloads()).join("");
   assert.equal(filed.record.sha256, sha256(filedWire));
@@ -394,7 +134,7 @@ test("a definition far past every former SpotUltra ceiling is sent whole inline 
     assert.ok(payload.bytes > 2 * Math.max(...Object.values(formerCeilings)));
     const payloads = fixturePayloads();
     payloads.set(payload.sha256, payload);
-    const { parts, pieces } = withBig(payload);
+    const { parts, pieces } = withBig(payload, fixture);
     const inlineMemory = sampler(t);
     const inline = await composeAndSend(h, inlineArguments(h, parts), pieces);
     const inlinePeak = inlineMemory();
@@ -437,7 +177,7 @@ test("a Microsoft refusal of a large streamed upload is returned with its status
     });
   };
   const payload = await big(96, 7);
-  const { parts, pieces } = withBig(payload);
+  const { parts, pieces } = withBig(payload, fixture);
   const composed = await h.upstream("operation_compose", inlineArguments(h, parts), pieces);
   assert.equal(composed.error, undefined);
   const sent = await h.upstream("operation_send", { digest: composed.digest });
@@ -462,7 +202,7 @@ test("cancelling a send while the receiver holds the stream back ends the reques
     });
   };
   const payload = await big(256, 3);
-  const { parts, pieces } = withBig(payload);
+  const { parts, pieces } = withBig(payload, fixture);
   const composed = await h.upstream("operation_compose", inlineArguments(h, parts), pieces);
   assert.equal(composed.error, undefined);
   assert.equal((await filesUnder(h.spoolAt)).length, spooledParts + 1);
@@ -488,7 +228,7 @@ test("cancelling a send while the receiver holds the stream back ends the reques
 test("a compose refused after its content was spooled leaves nothing on disk, and closing the input mid-call removes the spool folder", async (t) => {
   const h = await harness(t);
   const payload = await big(32, 5);
-  const { parts, pieces } = withBig(payload);
+  const { parts, pieces } = withBig(payload, fixture);
   const refused = await h.upstream("operation_compose", { ...inlineArguments(h, parts), input: { ...inlineArguments(h, parts).input, "path:workspaceId": "not-a-workspace" } }, pieces);
   assert.notEqual(refused.error, undefined);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
@@ -537,21 +277,6 @@ const reproduced = [
   { id: "fabric/378", slot: "body:target.amazonS3.location", base: { "path:workspaceId": workspaceId, "path:itemId": reportId, "body:path": "Files", "body:name": "Example", "body:target.amazonS3.subpath": "/folder", "body:target.amazonS3.connectionId": workspaceId }, valid: (length) => padded("https://example.test/bucket/", length), invalid: (length) => padded("https://example.test/bucket /", length), bound: "format" },
 ];
 
-const escapedAll = (value) => Array.from({ length: value.length }, (_, at) => `\\u${value.charCodeAt(at).toString(16).padStart(4, "0")}`).join("");
-
-function spelled(value, spelling, pieceBytes) {
-  return (text) => {
-    const literal = JSON.stringify(value);
-    assert.ok(text.includes(literal));
-    const wire = spelling === "escaped" ? `"${escapedAll(value)}"` : literal;
-    const line = Buffer.from(`${text.replace(literal, () => wire)}\n`);
-    if (pieceBytes === undefined) return [line];
-    const pieces = [];
-    for (let at = 0; at < line.length; at += pieceBytes) pieces.push(line.subarray(at, at + pieceBytes));
-    return pieces;
-  };
-}
-
 async function composedWith(h, spec, value, pieces) {
   const form = await h.upstream("operation_form", { id: spec.id });
   const args = { id: spec.id, operation_sha256: form.operation_sha256, input: { ...spec.base, [spec.slot]: value } };
@@ -565,23 +290,6 @@ async function composedWith(h, spec, value, pieces) {
 
 function composed(h, spec, value, spelling, pieceBytes) {
   return composedWith(h, spec, value, spelled(value, spelling, pieceBytes));
-}
-
-function streamedPeriod(zeros) {
-  const marker = "\u0000period\u0000";
-  return {
-    marker,
-    pieces: (text) => {
-      const quoted = JSON.stringify(marker).slice(1, -1);
-      const at = text.indexOf(quoted);
-      return (async function* () {
-        yield text.slice(0, at);
-        const block = "0".repeat(threshold);
-        for (let left = zeros; left > 0; left -= block.length) yield block.slice(0, Math.min(left, block.length));
-        yield `7:01:00:00${text.slice(at + quoted.length)}\n`;
-      })();
-    },
-  };
 }
 
 async function sentField(h, digest, read) {
@@ -651,25 +359,6 @@ test("around the shipping threshold a spooled value is checked as the same value
   assert.deepEqual(await filesUnder(spooled.spoolAt), []);
 });
 
-async function watchedSpool(t, folder) {
-  const watched = { writes: [], reads: [] };
-  const inSpool = (path) => typeof path === "string" && path.startsWith(folder + sep);
-  const probePath = join(dirname(dirname(folder)), "probe");
-  const probe = await open(probePath, "w");
-  const handles = Object.getPrototypeOf(probe);
-  await probe.close();
-  await rm(probePath);
-  const append = handles.appendFile;
-  t.mock.method(handles, "appendFile", function (data, ...rest) { watched.writes.push(Buffer.byteLength(data)); return append.call(this, data, ...rest); });
-  const readSync = fs.readFileSync;
-  t.mock.method(fs, "readFileSync", (path, ...rest) => { const read = readSync(path, ...rest); if (inSpool(path)) watched.reads.push(Buffer.byteLength(read)); return read; });
-  const readWhole = fsPromises.readFile;
-  t.mock.method(fsPromises, "readFile", async (path, ...rest) => { const read = await readWhole(path, ...rest); if (inSpool(path)) watched.reads.push(Buffer.byteLength(read)); return read; });
-  syncBuiltinESMExports();
-  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
-  return watched;
-}
-
 test("a spooled value is checked when it fits the ceiling and refused as check unavailable with no digest past it, never read whole past the ceiling and written in pieces that do not grow with it, and one proven too long is refused as invalid", async (t) => {
   const ceiling = 2 * threshold;
   const h = await harness(t, { ceiling });
@@ -683,7 +372,7 @@ test("a spooled value is checked when it fits the ceiling and refused as check u
   for (const length of [ceiling + 1, 16 * ceiling, 160 * ceiling]) {
     watched.writes.length = 0;
     watched.reads.length = 0;
-    const streamed = streamedPeriod(length - 10);
+    const streamed = streamedPeriod(length - 10, threshold);
     const refused = await composedWith(h, retention, streamed.marker, streamed.pieces);
     measured.push({ length, largest_write: Math.max(...watched.writes), writes: watched.writes.length, reads: [...watched.reads] });
     assert.equal(refused.code, "compose_refused");
@@ -789,7 +478,7 @@ test("a compose whose JSON-RPC id another call reuses while it runs composes and
   const payload = await big(32, 7);
   const payloads = fixturePayloads();
   payloads.set(payload.sha256, payload);
-  const { parts, pieces } = withBig(payload);
+  const { parts, pieces } = withBig(payload, fixture);
   const schema = await h.schemaOf("operation_compose");
   const gate = h.holdPrivate("operation_compose");
   const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
@@ -810,7 +499,7 @@ test("a compose whose JSON-RPC id another call reuses while it runs composes and
 test("a compose cancelled while its call waits at the private hop sends nothing, answers nothing and leaves nothing on disk", async (t) => {
   const h = await harness(t);
   const payload = await big(32, 8);
-  const { parts, pieces } = withBig(payload);
+  const { parts, pieces } = withBig(payload, fixture);
   const schema = await h.schemaOf("operation_compose");
   const gate = h.holdPrivate("operation_compose");
   const composing = h.send("tools/call", { name: settings.tool.name, arguments: { mode: "call", server_id: "spotultra/api-operations", tool: "operation_compose", schema_sha256: schema, arguments: inlineArguments(h, parts) } }, pieces);
@@ -827,10 +516,6 @@ test("a compose cancelled while its call waits at the private hop sends nothing,
   assert.equal(h.written.map((text) => JSON.parse(text)).filter((message) => message.id === composing.id).length, 0);
   assert.deepEqual(await filesUnder(h.spoolAt), []);
 });
-
-function manyParts(count, seed) {
-  return Array.from({ length: count }, (_, index) => ({ path: `Many/${seed}/${index}.json`, payloadType: "InlineBase64", payload: Buffer.from(`{"part":${index},"seed":${seed},"pad":"${"x".repeat(40)}"}`).toString("base64") }));
-}
 
 test("a large review crosses the gateway as one complete review file and one single-use send digest", heavyTest, async (t) => {
   const h = await harness(t, { threshold: 16 });
