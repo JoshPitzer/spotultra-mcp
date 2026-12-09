@@ -1,9 +1,11 @@
+import { readView } from "./read.js";
+import { bytePage, capped, itemView, json, origin, pageBytes, pendingItem, readOnly, repeatedSteps, reviewedRecordRequest, reviewedRequest, setTargets, unfinished, worded, writeRequest, type Targets } from "./view-common.js";
 import { targetsOf, usedMembers } from "./target-evidence.js";
 import { itemOutcomes, outcomeOf, recordState, settled } from "./progress.js";
 import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { filesIn } from "./file-evidence.js";
-import { inputOf, linkedOrigin, planStep, selectionRefs, sourceRef, runsOnce } from "./run-facts.js";
-import { ApiOperationsError, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { inputOf, linkedOrigin, planStep, runsOnce } from "./run-facts.js";
+import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, shortMember, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionForms, excludesValues, isChildRow, ownListRef, requestAnswers, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { listScopes } from "./codes.js";
@@ -12,34 +14,15 @@ import { conditionSays, type SentenceContext } from "./condition-sentences.js";
 import { convertedSays, excludedSays, goneSays, kinComplete, memberValues, recordIdentity, recordNaming, unreadableSays } from "./match.js";
 import type { ListRead, PendingWrite, RecordRun, ReviewedWrite, RunItem, RunState, Selection } from "./types.js";
 
-const { codes, errors, limits, members, texts } = runsConfig;
+const { codes, limits, members, texts } = runsConfig;
 const requestNames = planningConfig.answers.request;
 const statuses = codes.statuses;
 const phases = codes.phases;
-const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 const argumentNames = executionConfig.arguments;
-const ending: readonly string[] = [invoked.accepted];
 const sections = members.sections;
 const readNames = planningConfig.arguments.read;
-const reasonMembers: readonly string[] = [members.error.code, members.error.error_code, members.error.error_message, members.error.detail];
 
-function json(value: unknown): JsonValue {
-  return value as JsonValue;
-}
-
-function capped<T>(values: readonly T[]): T[] {
-  return values.slice(0, limits.max_names);
-}
-
-function page(read: JsonObject): { offset: number; limit: number } {
-  const offset = Number.isSafeInteger(read[readNames.offset]) && (read[readNames.offset] as number) >= 0 ? read[readNames.offset] as number : 0;
-  const requested = Number.isSafeInteger(read[readNames.limit]) && (read[readNames.limit] as number) > 0 ? read[readNames.limit] as number : limits.read_default_limit;
-  return { offset, limit: Math.min(requested, limits.read_max_limit) };
-}
-
-type Targets = ReadonlyMap<unknown, JsonObject>;
-const recordTargets = new WeakMap<RecordRun, Targets>();
 const unnamedSummaries = new WeakMap<Selection, JsonObject>();
 
 interface WriteGroup {
@@ -57,17 +40,6 @@ function cutNames(total: number): JsonObject {
   return total > limits.max_names ? { names_listed: limits.max_names } : {};
 }
 
-function readOnly(run: RunState): boolean {
-  return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write);
-}
-
-function worded(run: RunState, text: string): string {
-  if (!readOnly(run)) return text;
-  let said = text;
-  for (const pair of texts.read_wording) said = said.split(pair.of_a_write).join(pair.of_a_read);
-  return said;
-}
-
 function unnamedNames(run: RunState, step: PlanStep, selection: Selection): JsonObject {
   const source = step.source ?? step.own?.source;
   if (source === undefined) return {};
@@ -81,30 +53,6 @@ function unnamedNames(run: RunState, step: PlanStep, selection: Selection): Json
   const summary: JsonObject = unnamed.length ? { no_name_count: unnamed.length, no_name: capped(unnamed), no_name_says: interleave(texts.unnamed_names, [String(unnamed.length), String(selection.records.length)]) } : {};
   if (run.recordRun !== undefined) unnamedSummaries.set(selection, summary);
   return summary;
-}
-
-function setTargets(run: RunState): Targets {
-  const set = run.plan.set;
-  if (set === undefined) return new Map();
-  const held = run.recordRun === undefined ? undefined : recordTargets.get(run.recordRun);
-  if (held !== undefined) return held;
-  const targets = new Map<unknown, JsonObject>();
-  for (const ref of selectionRefs(run)) {
-    for (const [record, facts] of targetsOf(run, run.plan.steps.find((step) => step.key === sourceRef(run, ref)), run.selections.get(ref))) targets.set(record, facts);
-  }
-  if (run.recordRun !== undefined) recordTargets.set(run.recordRun, targets);
-  return targets;
-}
-
-function itemTarget(targets: Targets, item: RunItem): JsonObject {
-  const target = item.record === undefined ? undefined : targets.get(item.record);
-  if (target === undefined) return {};
-  const { name: _name, ...facts } = target;
-  return facts;
-}
-
-function origin(run: RunState, record: unknown): string | undefined {
-  return record !== null && typeof record === "object" ? run.origins.get(record)?.operation : undefined;
 }
 
 function kinView(run: RunState, read: ListRead | undefined, selection?: Selection): JsonObject {
@@ -143,16 +91,6 @@ function acceptedOutside(run: RunState): JsonObject {
 function withheldView(run: RunState): JsonObject {
   if (!run.withheld.length) return {};
   return { withheld: { count: run.withheld.length, reason: run.withheld[0]!.reason, [sections.targets]: capped(run.withheld).map((entry) => ({ name: entry.name, id: entry.id, found_through: entry.found_through })) } };
-}
-
-function foreign(run: RunState, records: readonly unknown[], offset: number): JsonObject {
-  const found = records.map((record, index) => ({ index: offset + index, held: record !== null && typeof record === "object" ? run.origins.get(record) : undefined })).filter((entry) => entry.held !== undefined);
-  return found.length ? { in_kind_only: found.map((entry) => ({ index: entry.index, found_through: entry.held!.operation, record: json(entry.held!.record) })) } : {};
-}
-
-function returnedView(item: RunItem): JsonObject {
-  const returned = [...item.steps.entries()].flatMap(([step, result]) => (result.returned ?? []).map((entry) => ({ step, for: entry.ref, value: entry.value })));
-  return returned.length ? { returned } : {};
 }
 
 function onceView(run: RunState): JsonObject {
@@ -206,34 +144,9 @@ function stageView(run: RunState): JsonObject {
   return { between_stages: texts.stage_needs_confirmation };
 }
 
-function pendingItem(run: RunState, write: PendingWrite): RunItem | undefined {
-  return runsOnce(run, write.step) ? undefined : (run.items ?? []).find((item) => item.index === write.item);
-}
-
 interface RepeatedReads {
   readonly per: ReadonlyMap<RunItem, JsonObject[]>;
   readonly result?: JsonObject;
-}
-
-function repeatedSteps(run: RunState): PlanStep[] {
-  const items = run.items ?? [];
-  if (items.length <= limits.singular && !run.plan.sets) return [];
-  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !runsOnce(run, step.key) && items.some((item) => item.steps.get(step.key)?.records !== undefined));
-}
-
-function repeatedRecords(run: RunState, step: string, offset: number, limit: number): { total: number; rows: { parent: JsonObject; record: unknown }[] } {
-  const rows: { parent: JsonObject; record: unknown }[] = [];
-  let total = 0;
-  for (const item of run.items ?? []) {
-    const records = item.steps.get(step)?.records ?? [];
-    const start = Math.max(offset - total, 0);
-    const count = limit - rows.length;
-    if (count > 0) {
-      for (const record of records.slice(start, start + count)) rows.push({ parent: { name: item.name, id: item.identity ?? null }, record });
-    }
-    total += records.length;
-  }
-  return { total, rows };
 }
 
 function repeatedReads(run: RunState): RepeatedReads {
@@ -264,46 +177,8 @@ function repeatedReads(run: RunState): RepeatedReads {
   return { per, ...(result === undefined ? {} : { result }) };
 }
 
-function itemView(run: RunState, item: RunItem, targets: Targets, reads?: ReadonlyMap<RunItem, JsonObject[]>): JsonObject {
-  const notes = [...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined).map((note) => worded(run, note));
-  const tokens = [...item.steps.values()].map((result) => result.handle_tokens).filter((entry) => entry !== undefined);
-  const errorsSeen = [...item.steps.entries()].filter(([, result]) => result.error !== undefined).map(([step, result]) => ({ step, http_status: result.http_status ?? null, error: json(result.error) }));
-  const failures = reasons(item);
-  const answered = [...item.steps.entries()].flatMap(([step, result]) => {
-    const response = result.result?.response;
-    const headers = isObject(response) && isObject(response.headers) ? response.headers : {};
-    const absent = isObject(response) && Array.isArray(response.headers_not_sent) ? response.headers_not_sent : [];
-    return ending.includes(result.outcome) && (Object.keys(headers).length || absent.length) ? [{ step, http_status: result.http_status ?? null, ...(Object.keys(headers).length ? { headers: json(headers) } : {}), ...(absent.length ? { headers_not_sent: json(absent) } : {}) }] : [];
-  });
-  return {
-    ...(item.setRef ? { set: item.setRef } : {}), ...(item.name.length ? { item: item.name } : {}), ...itemTarget(targets, item), outcomes: itemOutcomes(run, item), ...returnedView(item),
-    ...(reads?.get(item) === undefined ? {} : { reads: reads.get(item)! }),
-    ...(notes.length ? { notes } : {}), ...(tokens.length ? { handle_tokens: json(Object.assign({}, ...tokens)) } : {}), ...(errorsSeen.length ? { errors: errorsSeen } : {}), ...(failures.length ? { failures } : {}), ...(answered.length ? { accepted: answered } : {}),
-  };
-}
-
 function tally(counts: Record<string, number>, outcome: string): void {
   counts[outcome] = (counts[outcome] ?? 0) + 1;
-}
-
-function reasons(item: RunItem): JsonObject[] {
-  return [...item.steps.entries()].flatMap(([step, result]) => {
-    if (result.outcome === invoked.completed) return [];
-    const reported = result.result?.operation_error;
-    const source = result.error ?? (isObject(reported) ? reported : undefined);
-    if (source === undefined) return [];
-    const stated = Object.fromEntries(reasonMembers.filter((member) => source[member] !== undefined).map((member) => [member, json(source[member])]));
-    return [{ step, ...(result.http_status === undefined ? {} : { http_status: result.http_status }), ...stated }];
-  });
-}
-
-function unfinished(run: RunState, item: RunItem, targets: Targets): JsonObject | undefined {
-  const outcomes = itemOutcomes(run, item);
-  const state = recordState(outcomes);
-  if (settled(state)) return undefined;
-  const notes = [...new Set([...item.steps.values()].map((result) => result.note).filter((note): note is string => note !== undefined))];
-  const failures = reasons(item);
-  return { item: item.name, ...(item.setRef ? { set: item.setRef } : {}), ...itemTarget(targets, item), state, outcomes, ...(notes.length ? { notes } : {}), ...(failures.length ? { failures } : {}) };
 }
 
 function recordProgressView(run: RunState, items: readonly RunItem[], targets: Targets, stage: RecordRun): JsonObject {
@@ -348,11 +223,6 @@ function waitingOn(run: RunState): JsonObject {
 
 function skipSays(accepted = false): string {
   return texts.on_failure_skip + (accepted ? texts.on_failure_skip_accepted : "");
-}
-
-function writeRequest(write: PendingWrite, item: RunItem | undefined): JsonObject {
-  const display = write.composed.display;
-  return { ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }), ...(item?.identity === undefined ? {} : { id: json(item.identity) }), method: json(display.method), url: json(display.url), ...(display.body === undefined ? {} : { body: json(display.body) }), ...(isObject(display.headers) && Object.keys(display.headers).length ? { headers: json(display.headers) } : {}) };
 }
 
 function setGroups(run: RunState, selection: Selection, items: readonly RunItem[], targets: Targets): JsonObject {
@@ -420,35 +290,6 @@ function unnamedView(targets: Targets): JsonObject {
 function laterView(run: RunState, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
   const follows = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write && !runsOnce(run, step.key));
   return follows && writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
-}
-
-function pageBytes(run: RunState): number {
-  return run.recordRun === undefined ? limits.file_batch.manifest_page_bytes : limits.record_batch.manifest_page_bytes;
-}
-
-function bytePage<T>(entries: readonly T[], maxBytes: number): T[] {
-  const page: T[] = [];
-  let bytes = Buffer.byteLength(JSON.stringify(page));
-  for (const entry of entries) {
-    const length = Buffer.byteLength(JSON.stringify(entry)) + 1;
-    if (bytes + length > maxBytes) {
-      if (page.length === 0) page.push(entry);
-      break;
-    }
-    bytes += length;
-    page.push(entry);
-  }
-  return page;
-}
-
-function reviewedRequest(run: RunState, write: ReviewedWrite): JsonObject {
-  const item = runsOnce(run, write.step) ? undefined : run.items?.[write.item];
-  return {
-    step: write.step, ...(item === undefined ? {} : { item: item.name, id: item.identity! }),
-    ...write.request, files: [...write.files], request_sha256: write.review_sha256,
-    ...(write.after === undefined ? {} : { after: [...write.after] }),
-    ...(write.accepted_only === undefined ? {} : { starts_work: texts.starts_work }),
-  };
 }
 
 function reviewedConfirmation(run: RunState, reviewed: readonly ReviewedWrite[]): JsonObject {
@@ -565,157 +406,6 @@ function resultView(run: RunState): JsonObject | undefined {
   const goals = run.plan.steps.filter((step) => step.role === roles.goal);
   const last = [...goals].reverse().map((step) => items[0]!.steps.get(step.key)).find((result) => result?.result !== undefined);
   return last?.result === undefined ? undefined : json(last.result) as JsonObject;
-}
-
-function reviewedRecordRequest(run: RunState, write: ReviewedWrite, paging: boolean): JsonObject {
-  const item = runsOnce(run, write.step) ? undefined : run.items?.[write.item];
-  return {
-    ...(item === undefined || item.name.length === 0 ? {} : { item: item.name }),
-    ...(item?.identity === undefined ? {} : { id: item.identity }),
-    ...(item?.setRef ? { set: item.setRef } : {}),
-    ...(item === undefined ? {} : { request_item: item.index, ...(item.batch === undefined ? {} : { record_count: item.batch.records.length }) }),
-    ...(item?.outer === undefined ? {} : { parent: { name: item.outer.name, id: item.outer.identity } }),
-    ...write.request, request_sha256: write.review_sha256,
-    ...(write.files.length ? { files: [...write.files] } : {}),
-    ...(paging && write.after !== undefined ? { after: [...write.after] } : {}),
-  };
-}
-
-function recordTargetPage(run: RunState, offset: number, limit: number): JsonObject {
-  const first = run.plan.set?.ref ?? run.items?.[0]?.batch_for;
-  const refs = run.plan.set === undefined ? (first === undefined ? [] : [first]) : selectionRefs(run);
-  const targets = run.plan.set === undefined ? targetsOf(run, run.plan.steps.find((step) => step.key === first), first ? run.selections.get(first) : undefined) : setTargets(run);
-  let total = 0;
-  const rows: JsonObject[] = [];
-  for (const ref of refs) {
-    const selection = run.selections.get(ref);
-    if (!selection) continue;
-    const start = Math.max(0, offset - total);
-    const end = Math.min(selection.records.length, start + limit - rows.length);
-    for (let at = start; at < end; at++) {
-      const record = selection.records[at];
-      const item = run.recordRun!.targetItems.get(total + at);
-      const proof = record !== null && typeof record === "object" ? run.unlisted.get(record) : undefined;
-      const provenance = origin(run, record);
-      rows.push({
-        ...(run.plan.sets || run.plan.set?.collections ? { set: ref } : {}),
-        ...(targets.get(record) ?? { name: selection.names[at] ?? "", id: selection.identities[at] ?? null }),
-        ...(item === undefined || item.withheld !== undefined ? { withheld: true } : { request_item: item.index }),
-        ...(item?.outer === undefined ? {} : { parent: { name: item.outer.name, id: item.outer.identity } }),
-        ...(proof === undefined ? {} : { outside_list: json(proof) }),
-        ...(provenance === undefined ? {} : { found_through: provenance }),
-      });
-    }
-    total += selection.records.length;
-  }
-  return filePage(run, offset, total, sections.targets, rows);
-}
-
-function recordEvidencePage(run: RunState, offset: number, limit: number): JsonObject {
-  const entries: JsonObject[] = [];
-  let total = 0;
-  const append = (step: string, key: "in_kind" | "outside_list", facts: readonly unknown[]): void => {
-    const start = Math.max(offset - total, 0);
-    const count = limit - entries.length;
-    if (count > 0) for (const fact of facts.slice(start, start + count)) entries.push({ step, [key]: json(fact) });
-    total += facts.length;
-  };
-  for (const [step, selection] of run.selections) {
-    append(step, "in_kind", selection.read.in_kind ?? []);
-    append(step, "outside_list", selection.outside_list ?? []);
-  }
-  return filePage(run, offset, total, sections.evidence, entries);
-}
-
-function filePage(run: RunState, offset: number, total: number, key: string, entries: readonly JsonObject[], fields: JsonObject = {}): JsonObject {
-  const shown = bytePage(entries, pageBytes(run));
-  const next = offset + shown.length;
-  return { run_id: run.id, ...fields, total, offset, [key]: shown, ...(next < total ? { next_offset: next } : {}) };
-}
-
-function readView(run: RunState, read: unknown): JsonObject {
-  if (!isObject(read)) throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
-  const { offset, limit } = page(read);
-  if (read[readNames.choices] === true) {
-    const question = run.questions.find((entry) => typeof entry.facts?.records_read === "number");
-    if (question === undefined) throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
-    return { run_id: run.id, ref: question.ref, total: question.facts!.candidate_count ?? 0, candidates: question.facts!.candidates ?? [] };
-  }
-  const readStep = read[readNames.step];
-  if (read[readNames.evidence] === true && run.recordRun !== undefined) return recordEvidencePage(run, offset, limit);
-  if (read[readNames.targets] === true && run.recordRun !== undefined) return recordTargetPage(run, offset, limit);
-  if (read[readNames.confirmation] === true && run.confirmation !== undefined) {
-    const reviewed = run.confirmation.reviewed;
-    if (reviewed !== undefined) return filePage(run, offset, reviewed.length, sections.writes, reviewed.slice(offset, offset + limit).map((write) => run.recordRun === undefined ? reviewedRequest(run, write) : { step: write.step, ...reviewedRecordRequest(run, write, true) }));
-    const writes = run.confirmation.writes.slice(offset, offset + limit).map((write) => ({ step: write.step, ...writeRequest(write, pendingItem(run, write)) }));
-    return { run_id: run.id, total: run.confirmation.writes.length, offset, [sections.writes]: writes };
-  }
-  if (typeof readStep === "string") {
-    if (read[readNames.records_read] !== true && repeatedSteps(run).some((step) => step.key === readStep)) {
-      const { total, rows } = repeatedRecords(run, readStep, offset, limit);
-      if (run.recordRun !== undefined) {
-        const result = filePage(run, offset, total, sections.records, rows as unknown as JsonObject[], { step: readStep, records_say: texts.repeated_say });
-        return { ...result, ...foreign(run, rows.slice(0, (result[sections.records] as JsonValue[]).length).map((entry) => entry.record), offset) };
-      }
-      return { run_id: run.id, step: readStep, total, offset, [sections.records]: json(rows), records_say: texts.repeated_say, ...foreign(run, rows.map((entry) => entry.record), offset) };
-    }
-    const selection = run.selections.get(readStep);
-    const child = run.childReads.get(readStep);
-    const all = read[readNames.records_read] === true ? child?.records ?? selection?.read.records : undefined;
-    const parents = child?.parents ?? selection?.read.parents;
-    if (run.recordRun !== undefined && (all !== undefined || selection !== undefined)) {
-      const records = all ?? selection!.records;
-      const slice = records.slice(offset, offset + limit);
-      const rows = all === undefined || parents === undefined ? slice : slice.map((record, index) => ({ parent: parents[offset + index] ?? null, record }));
-      const result = filePage(run, offset, records.length, sections.records, rows as unknown as JsonObject[], {
-        step: readStep, ...(all === undefined ? {} : { records_read: true, ...(parents === undefined ? {} : { records_say: texts.parents_say }) }),
-      });
-      return { ...result, ...foreign(run, slice.slice(0, (result[sections.records] as JsonValue[]).length), offset) };
-    }
-    if (run.fileRun !== undefined && readStep === run.plan.set?.ref && selection !== undefined) {
-      const rows = all ?? selection.records;
-      return filePage(run, offset, rows.length, sections.records, rows.slice(offset, offset + limit) as JsonObject[], { step: readStep, ...(all === undefined ? {} : { records_read: true }) });
-    }
-    if (all !== undefined) return { run_id: run.id, step: readStep, records_read: true, total: all.length, offset, ...(parents === undefined ? { [sections.records]: json(all.slice(offset, offset + limit)) } : { [sections.records]: json(all.slice(offset, offset + limit).map((record, index) => ({ parent: parents[offset + index] ?? null, record }))), records_say: texts.parents_say }), ...foreign(run, all.slice(offset, offset + limit), offset) };
-    if (selection !== undefined) return { run_id: run.id, step: readStep, total: selection.records.length, offset, [sections.records]: json(selection.records.slice(offset, offset + limit)), ...foreign(run, selection.records.slice(offset, offset + limit), offset) };
-    const lookup = run.lookups.get(readStep);
-    if (lookup !== undefined && run.recordRun !== undefined) {
-      const slice = lookup.records.slice(offset, offset + limit);
-      const result = filePage(run, offset, lookup.records.length, sections.records, slice as JsonObject[], { step: readStep, list_complete: lookup.complete });
-      return { ...result, ...foreign(run, slice.slice(0, (result[sections.records] as JsonValue[]).length), offset) };
-    }
-    if (lookup !== undefined) return { run_id: run.id, step: readStep, total: lookup.records.length, offset, list_complete: lookup.complete, [sections.records]: json(lookup.records.slice(offset, offset + limit)), ...foreign(run, lookup.records.slice(offset, offset + limit), offset) };
-    const scope = run.plan.sets && run.plan.steps.find((step) => step.key === readStep)?.repeat;
-    const items = scope ? (run.items ?? []).filter((item) => item.setRef === scope) : run.items ?? [];
-    const held = items.length === 1 ? items[0]!.steps.get(readStep)?.records : undefined;
-    if (held !== undefined) return { run_id: run.id, step: readStep, total: held.length, offset, [sections.records]: json(held.slice(offset, offset + limit)), ...foreign(run, held.slice(offset, offset + limit), offset) };
-    const results = items.slice(offset, offset + limit).map((item) => ({ item: item.name, outcome: item.steps.get(readStep)?.outcome ?? null, result: json(item.steps.get(readStep)?.result ?? null) }));
-    if (run.fileRun !== undefined || run.recordRun !== undefined) return filePage(run, offset, items.length, sections.results, results, { step: readStep });
-    return { run_id: run.id, step: readStep, total: items.length, offset, [sections.results]: results };
-  }
-  if (read[readNames.items] === true) {
-    const items = run.items ?? [];
-    const targets = setTargets(run);
-    const shown = items.slice(offset, offset + limit).map((item) => itemView(run, item, targets));
-    if (run.fileRun !== undefined || run.recordRun !== undefined) return filePage(run, offset, items.length, sections.items, shown);
-    return { run_id: run.id, total: items.length, offset, [sections.items]: shown };
-  }
-  if (read[readNames.not_completed] === true) {
-    const targets = setTargets(run);
-    if (run.fileRun !== undefined || run.recordRun !== undefined) {
-      let total = 0;
-      const entries: JsonObject[] = [];
-      for (const item of run.discarded === undefined ? run.items ?? [] : []) {
-        if (settled(recordState(itemOutcomes(run, item)))) continue;
-        if (total >= offset && entries.length < limit) entries.push(unfinished(run, item, targets)!);
-        total += 1;
-      }
-      return filePage(run, offset, total, sections.not_completed, entries);
-    }
-    const open = run.discarded !== undefined ? [] : (run.items ?? []).map((item) => unfinished(run, item, targets)).filter((entry): entry is JsonObject => entry !== undefined);
-    return { run_id: run.id, total: open.length, offset, [sections.not_completed]: open.slice(offset, offset + limit) };
-  }
-  throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
 }
 
 function readAs(run: RunState, confirmed: boolean): JsonObject {
