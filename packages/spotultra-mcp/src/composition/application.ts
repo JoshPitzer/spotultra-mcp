@@ -1,12 +1,12 @@
 import { createAuthentication, createApplicationAuthentication, type Authentication } from "@spotultra/authentication";
 import { randomBytes } from "node:crypto";
-import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
+import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { spoolFolder } from "../data/setup.js";
 import { createDiagnosticStore } from "../data/diagnostics.js";
-import { createSpool, expandSpooled, type Spool } from "../data/spool.js";
+import { createSpool, type Spool } from "../data/spool.js";
 import { corpusAvailable, corpusCommit } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
@@ -24,6 +24,7 @@ import { cliRegistration } from "../data/cli-registration.js";
 import type { RegisteredCli } from "../data/cli-types.js";
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 import { createEndpointDiscovery } from "./discovery.js";
+import { createApplicationProvider } from "./provider.js";
 import { corpusInspector } from "./corpus.js";
 import { createHostedServerStarter, type HostedServer } from "./hosted.js";
 
@@ -140,50 +141,8 @@ export async function createApplication(configuration: ApplicationConfiguration,
 
   const discovery = createEndpointDiscovery({ settings: configuration.settings, credentials: authentication, connection_key: composition.connection_key });
 
-  async function selectedTarget(target: ResolvedUpstream, signal?: AbortSignal): Promise<ResolvedUpstream> {
-    if (stopped) throw refusal(failures.closing);
-    if (target.definition.kind !== configuration.settings.upstream_transport.private_kind) return discovery.resolve(target, signal);
-    const entry = hosted.get(target.definition.id);
-    if (entry === undefined) throw refusal(failures.no_factory);
-    const deadline = AbortSignal.any([AbortSignal.timeout(configuration.settings.upstream_limits.connect_timeout_ms), ...(signal ? [signal] : [])]);
-    const ready = await waiting(start(entry), deadline);
-    return { definition: { ...target.definition, endpoint: ready.host.endpoint }, context: target.context, endpoint: ready.host.endpoint, connection_key: fill(composition.connection_key, { key: target.connection_key, endpoint: ready.host.endpoint }) };
-  }
-
-  async function rediscovered<T>(target: ResolvedUpstream, run: () => Promise<T>): Promise<T> {
-    try {
-      return await run();
-    } catch (error) {
-      discovery.forget(target);
-      throw error;
-    }
-  }
-
-  async function argumentsFor(target: ResolvedUpstream, tool: string, input: JsonObject): Promise<JsonObject> {
-    if (spool === undefined) return input;
-    const selected = hosted.get(target.definition.id)?.package;
-    const member = selected !== undefined && Object.values(selected.takes.roots).includes(composition.spool_root) ? selected.spooled?.[tool] : undefined;
-    if (member === undefined || !Object.hasOwn(input, member)) return await expandSpooled(input, spool) as JsonObject;
-    const { [member]: carried, ...rest } = input;
-    return { ...await expandSpooled(rest, spool) as JsonObject, [member]: carried! };
-  }
-
-  const upstream: UpstreamProvider = {
-    async listTools(target, signal) { return rediscovered(target, async () => client.listTools(await selectedTarget(target, signal), signal)); },
-    async callTool(target, tool, input, signal, definition) { return rediscovered(target, async () => client.callTool(await selectedTarget(target, signal), tool, await argumentsFor(target, tool, input), signal, definition)); },
-    async close() {
-      stopped = true;
-      const pending = [...hosted.values()].flatMap((entry) => entry.initializing === undefined ? [] : [entry.initializing.then(() => undefined, () => undefined)]);
-      const outcomes = await Promise.allSettled([client.close(), ...pending]);
-      for (const entry of hosted.values()) {
-        if (entry.started !== undefined) outcomes.push(...await Promise.allSettled([entry.started.server.close(), entry.started.host.close()]));
-        delete entry.started;
-        delete entry.initializing;
-      }
-      const rejected = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === composition.failed_outcome);
-      if (rejected.length) throw new AggregateError(rejected.map((failure) => failure.reason), failures.close_incomplete.message);
-    },
-  };
+  const upstream = createApplicationProvider({ settings: configuration.settings, client, discovery, hosted, start, waiting,
+    stopped: () => stopped, stop: () => { stopped = true; }, spool });
   function credential(): string {
     return randomBytes(composition.credential_bytes).toString(composition.credential_encoding as BufferEncoding);
   }
