@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { contractsConfig } from "@spotultra/gateway-core";
+import type { SpooledStrings } from "@spotultra/gateway-core";
 import { dataConfig } from "./config.js";
 import { createSpoolFiles, missing, verified } from "./spool-files.js";
 import type { SpooledFacts, SpoolWriter } from "./spool-types.js";
@@ -23,16 +24,13 @@ interface ScopeState extends SpoolScope {
   released: boolean;
 }
 
-export interface Spool {
+export interface Spool extends SpooledStrings {
   readonly folder: string;
   open(): Promise<SpoolWriter | undefined>;
   scope(request: string | number, paths: readonly string[]): SpoolScope;
   within<T>(scope: SpoolScope | undefined, run: () => T): T;
   current(): SpoolScope | undefined;
   find(id: string): SpoolScope | undefined;
-  facts(value: string): SpooledFacts | undefined;
-  read(value: string): string | undefined;
-  digest(text: string): string;
   owns(location: string): boolean;
   claim(value: string): Promise<string | undefined>;
   release(location: string): Promise<void>;

@@ -5,8 +5,4 @@ export interface SpoolWriter {
   discard(): Promise<void>;
 }
 
-export interface SpooledFacts {
-  readonly characters: number;
-  readonly bytes: number;
-  readonly sha256: string;
-}
+export type { SpooledFacts } from "@spotultra/gateway-core";

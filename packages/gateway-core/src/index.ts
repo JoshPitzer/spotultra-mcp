@@ -4,3 +4,4 @@ export { assertJson, canonicalJson, digestJson, isObject, jsonObject } from "./c
 export type * from "./contracts/types.js";
 export { createGateway, type GatewayInput } from "./routing/gateway.js";
 export { redacted } from "./routing/diagnostics.js";
+export type { SpooledFacts, SpooledStrings } from "./routing/spooled.js";
