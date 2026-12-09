@@ -6,6 +6,7 @@ export { fittingValues, mapAllowedValue, sameName, normalized } from "./words.js
 export { conditionLeaves, countRange, absentOnly, readable, sameReading, typedMatch, excludesValues, fragmentAlso, fragmentSays, testReadings, testsMet, type TestReading } from "./where.js";
 export { planView } from "./view.js";
 export { conditionForms, isChildRow } from "./catalog.js";
+export { createPlanningEligibility } from "./eligibility.js";
 export { parentReaders, type ParentReaders, type ReaderOperation } from "./readers.js";
 export { repeatsPerRecord } from "./repeats.js";
 export { ownListRef } from "./step-context.js";

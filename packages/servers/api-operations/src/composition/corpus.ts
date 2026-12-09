@@ -1,7 +1,7 @@
 import { finishedRunRetentionMs } from "./run-retention.js";
 import { loadApiLayers } from "./layers.js";
-import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, holdsAny, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type ProviderPolicy, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
-import type { PlanningCorpus } from "../planning/index.js";
+import { createCorpusExecutor, createSpool, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
+import { createPlanningEligibility, type PlanningCorpus } from "../planning/index.js";
 import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
 import { expiresAt } from "../runs/lifetime.js";
@@ -56,14 +56,7 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   });
   const { kin, gaps } = await loadApiLayers(corpus);
-  const enabled = async (id: string): Promise<boolean> => {
-    const entry = catalog.list().find((candidate) => candidate.id === id);
-    const provider = entry === undefined ? undefined : executorSettings.providers[entry.provider as keyof typeof executorSettings.providers] as ProviderPolicy | undefined;
-    if (entry === undefined || provider === undefined) return false;
-    if (provider.optional !== true) return true;
-    const granted = await input.credentials.optional?.(provider.resource);
-    return granted !== undefined && holdsAny(await documentedScopes(catalog.readText, entry.contract_path), granted);
-  };
+  const enabled = createPlanningEligibility(catalog, (resource) => input.credentials.optional?.(resource));
   const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
   const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root, retentionMs);
   const started = Date.now();

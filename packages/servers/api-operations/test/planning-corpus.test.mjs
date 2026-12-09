@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createPlanningEligibility } from "../dist/src/planning/index.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
 
 const entry = { id: "fabric/1", provider: "Fabric", reference_id: "1" };
@@ -87,4 +88,54 @@ test("enum values and choices share a lazy read and cache rejection", async () =
   await assert.rejects(failed.enumValues(2), (error) => error === failure);
   await assert.rejects(failed.enumChoices(2), (error) => error === failure);
   assert.equal(reads, 1);
+});
+
+
+test("planning eligibility short-circuits unknown and required providers and propagates lookup failures", async () => {
+  const optionalEntry = { id: "microsoft-graph/1", provider: "microsoft-graph", contract_path: "microsoft-graph/1/operation-contract/operation-contract.json" };
+  let entries = [optionalEntry, { id: "fabric/1", provider: "fabric" }, { id: "unknown/1", provider: "unknown" }];
+  const catalog = { list: () => entries, readText: () => assert.fail("evidence must not be read") };
+  const failure = new Error("credential lookup failed");
+  let lookups = 0;
+  const enabled = createPlanningEligibility(catalog, (resource) => {
+    lookups += 1;
+    assert.equal(resource, "graph");
+    throw failure;
+  });
+  assert.equal(await enabled("missing/1"), false);
+  assert.equal(await enabled("unknown/1"), false);
+  assert.equal(await enabled("fabric/1"), true);
+  assert.equal(lookups, 0);
+  await assert.rejects(enabled(optionalEntry.id), (error) => error === failure);
+  assert.equal(await createPlanningEligibility(catalog, () => undefined)(optionalEntry.id), false);
+  entries = [];
+  assert.equal(await enabled(optionalEntry.id), false);
+  catalog.list = () => { throw failure; };
+  await assert.rejects(enabled(optionalEntry.id), (error) => error === failure);
+});
+
+test("planning eligibility reads evidence after pending grants and refreshes grants on each call", async () => {
+  const entry = { id: "microsoft-graph/1", provider: "microsoft-graph", contract_path: "old/operation-contract/operation-contract.json" };
+  const pending = deferred();
+  let grant = pending.promise;
+  const catalog = { list: () => [entry], readText: () => assert.fail("evidence read before grants resolve") };
+  const enabled = createPlanningEligibility(catalog, () => grant);
+  const first = enabled(entry.id);
+  entry.contract_path = "new/operation-contract/operation-contract.json";
+  const reads = [];
+  catalog.readText = async (path) => {
+    reads.push(path);
+    return "Required Scope: User.Read.All or User.ReadBasic.All.";
+  };
+  pending.resolve(["https://graph.microsoft.com/user.readbasic.all"]);
+  assert.equal(await first, true);
+  assert.deepEqual(reads, ["new/evidence.md"]);
+  grant = Promise.resolve(["Group.Read.All"]);
+  assert.equal(await enabled(entry.id), false);
+  grant = Promise.resolve(undefined);
+  assert.equal(await enabled(entry.id), false);
+  assert.equal(reads.length, 2);
+  catalog.readText = async () => { throw new Error("evidence missing"); };
+  grant = Promise.resolve([]);
+  assert.equal(await enabled(entry.id), true);
 });
