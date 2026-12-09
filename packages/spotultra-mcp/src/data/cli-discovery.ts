@@ -7,8 +7,9 @@ import { promisify } from "node:util";
 import { GatewayError, isObject } from "@spotultra/gateway-core";
 import config from "../../config/data/cli-discovery.json" with { type: "json" };
 import { missing, writePrivateJson } from "../configuration/files.js";
-import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
+
+export { cliNotice, cliGuidance } from "../instructions/cli.js";
 
 const run = promisify(execFile);
 const summaryPattern = new RegExp(config.summary_pattern, config.pattern_flags);
@@ -143,19 +144,6 @@ export async function registerCli(configuration: ApplicationConfiguration, reque
 
 export async function unregisterCli(configuration: ApplicationConfiguration): Promise<void> {
   await rm(receiptPath(configuration), { force: true });
-}
-
-export function cliNotice(cli: RegisteredCli): string {
-  return fill(config.notice, { version: cli.version, capabilities: cli.capability_summary });
-}
-
-export function cliGuidance(cli: RegisteredCli) {
-  return {
-    name: config.topic,
-    description: config.topic_description,
-    route: fill(config.starter_route, { capabilities: cli.capability_summary, topic: config.topic }),
-    text: fill(config.details, { invocation: JSON.stringify({ executable: cli.launcher, args: [config.capabilities_command] }) }),
-  };
 }
 
 export async function registeredLauncher(configuration: ApplicationConfiguration): Promise<string | undefined> {

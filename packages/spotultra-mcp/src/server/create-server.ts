@@ -4,7 +4,8 @@ import type { ApplicationConfiguration } from "../configuration/types.js";
 import { renderPages } from "../instructions/pages.js";
 import { serverConfig } from "./config.js";
 import { errorResult } from "../presentation/error-result.js";
-import { cliGuidance, type RegisteredCli } from "../data/cli-discovery.js";
+import { cliGuidance } from "../instructions/cli.js";
+import type { RegisteredCli } from "../data/cli-discovery.js";
 
 export { errorResult } from "../presentation/error-result.js";
 
