@@ -5,7 +5,8 @@ import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, stepError } from "../shared/errors.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type StepContext } from "../work/steps.js";
-import { fileFailure, fileItem, target, type Target } from "./common.js";
+import { target, type Target } from "./common.js";
+import { fileFailure, fileItem } from "./file-answers.js";
 import { endOf } from "./ends.js";
 import { payloadPath, plainPath } from "./payloads.js";
 

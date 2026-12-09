@@ -5,7 +5,8 @@ import { operationFor, operations, slotValues, type Columns } from "../operation
 import { fileAnswer } from "../work/answers.js";
 import { completed, failed, type Final, type StepContext } from "../work/steps.js";
 import { failureOf } from "../operations/call.js";
-import { fileFailure, fileItem, guidArgument, readFor, target } from "./common.js";
+import { guidArgument, readFor, target } from "./common.js";
+import { fileFailure, fileItem } from "./file-answers.js";
 import { operationsConfig } from "../operations/config.js";
 import { toolsConfig } from "./config.js";
 

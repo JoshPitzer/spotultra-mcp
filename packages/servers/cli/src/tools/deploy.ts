@@ -6,7 +6,8 @@ import { type ConfiguredOperation, deployRoles, operationFor, operations, slotVa
 import { errors, refuse, stepError } from "../shared/errors.js";
 import { textOf } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
-import { fileItem, guidArgument, readFor } from "./common.js";
+import { guidArgument, readFor } from "./common.js";
+import { fileItem } from "./file-answers.js";
 import { endOf } from "./ends.js";
 import { payloadName, payloadPath } from "./payloads.js";
 

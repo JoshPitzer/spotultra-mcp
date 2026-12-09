@@ -6,7 +6,8 @@ import { type ConfiguredOperation, operationFor, operations, slotValues } from "
 import { errors, refuse, stepError } from "../shared/errors.js";
 import { fileAnswer } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
-import { failure, isPersonal, refreshable, target, type Target } from "./common.js";
+import { failure, isPersonal, target, type Target } from "./common.js";
+import { refreshable } from "./model-refreshability.js";
 import { toolsConfig } from "./config.js";
 import { errorCode } from "./codes.js";
 import { endOf } from "./ends.js";
