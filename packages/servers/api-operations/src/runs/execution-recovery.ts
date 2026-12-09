@@ -5,12 +5,14 @@ import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
 import type { ProgressLine } from "./persistence-contracts.js";
 import { settledResult, type Replayed } from "./replay.js";
-import type { RunState } from "./types.js";
+import type { Restored } from "./recovery-contracts.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { inventoryFiles, fileStage } from "./file-inventory.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunItems } from "./execution-items.js";
 import { executionGoals, executionPassed, executionScopes, executionStagedScopes, executionFileSet, executionWorkBudget } from "./execution-facts.js";
+
+export type { Restored } from "./recovery-contracts.js";
 
 const { codes, limits, texts } = runsConfig;
 const statuses = codes.statuses;
@@ -18,12 +20,6 @@ const phases = codes.phases;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
 const passable: readonly string[] = [invoked.failed, invoked.refused];
-
-export interface Restored {
-  readonly restored: boolean;
-  readonly status?: RunState["status"];
-  readonly stop?: NonNullable<RunState["stop"]>;
-}
 
 export class RunRecovery {
   constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "items" | "once" | "setItems" | "file" | "item">, private readonly signal: AbortSignal, private readonly selection: RunSelection, private readonly items: RunItems) {}

@@ -19,13 +19,14 @@ import { RunDispatch } from "./execution-dispatch.js";
 import { RunBatches } from "./execution-batches.js";
 import { RunTransport } from "./execution-transport.js";
 import { executionGoals, executionStagedScopes, executionFileSet, executionInterrupted } from "./execution-facts.js";
-import { RunRecovery, type Restored } from "./execution-recovery.js";
+import { RunRecovery } from "./execution-recovery.js";
+import type { Restored } from "./recovery-contracts.js";
 
 const { codes } = runsConfig;
 const tokenKinds = codes.token_kinds;
 const effects = catalogConfig.effects;
 
-export { type Restored } from "./execution-recovery.js";
+export { type Restored } from "./recovery-contracts.js";
 
 export class Execution {
   private readonly tokens: RunTokens;

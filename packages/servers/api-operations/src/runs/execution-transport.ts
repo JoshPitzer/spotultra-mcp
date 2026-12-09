@@ -1,4 +1,4 @@
-import type { RunReview } from "./review.js";
+import type { StagePreparationPort } from "./review-contracts.js";
 import type { RunCapability } from "./state.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, type ComposedInvocation, type InvocationContext, type InvocationOutcome, type JsonObject, type LocalFile } from "@spotultra/server-core";
@@ -13,7 +13,7 @@ const phases = codes.phases;
 const effects = catalogConfig.effects;
 
 export class RunTransport {
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunCapability<"notes">, private readonly review: Pick<RunReview, "preparing" | "prepared">, private readonly context: InvocationContext, private readonly signal: AbortSignal) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunCapability<"notes">, private readonly review: StagePreparationPort, private readonly context: InvocationContext, private readonly signal: AbortSignal) {}
 
   async compose(operation: string, values: Readonly<Record<string, unknown>>, record = "", reviewKey?: string, expectedFile?: LocalFile): Promise<ComposedInvocation> {
     const entry = this.deps.corpus.operation(operation)!;

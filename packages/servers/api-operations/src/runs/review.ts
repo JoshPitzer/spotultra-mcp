@@ -1,4 +1,5 @@
-import type { RunLifecycle } from "./lifecycle.js";
+import type { RunStatusPort } from "./lifecycle-contracts.js";
+import { clearStage, clearFileStage } from "./stage.js";
 import type { ReviewCapability, StateView, StageProgress, RunItemView } from "./state.js";
 import { RecordProgress } from "./progress.js";
 import { canonicalJson } from "@spotultra/server-core";
@@ -11,31 +12,16 @@ import type { FileRun, RecordRun, PendingWrite, ReviewedStage, ReviewedWrite } f
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
 
+export { clearStage, clearFileStage } from "./stage.js";
+
 const { codes, limits, members, texts } = runsConfig;
 const phases = codes.phases;
 const statuses = codes.statuses;
 const stops = codes.stop_reasons;
 const errorMembers = members.error;
 
-export function clearStage(stage: ReviewedStage): void {
-  delete stage.preparing;
-  stage.reviewed = [];
-  stage.approved.clear();
-  stage.requestCounts.clear();
-  stage.digest = "";
-  stage.cursor = 0;
-  stage.phase = phases.review;
-}
-
-export function clearFileStage(files: FileRun): void {
-  clearStage(files);
-  files.fileSample.length = 0;
-  files.fileSampleBytes = 0;
-  files.batchEnd = 0;
-}
-
 export class RunReview {
-  constructor(private readonly run: ReviewCapability, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItemView) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
+  constructor(private readonly run: ReviewCapability, private readonly lifecycle: RunStatusPort, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItemView) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
 
   private owned(stage: StateView<ReviewedStage>): ReviewedStage { return stage as ReviewedStage; }
 
