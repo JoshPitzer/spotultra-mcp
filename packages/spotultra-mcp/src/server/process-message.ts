@@ -1,7 +1,5 @@
 import type { Spool } from "../data/spool.js";
-import { serverConfig } from "./config.js";
-
-const { carried } = serverConfig;
+import { carried } from "./config.js";
 
 function member(value: unknown, path: readonly string[]): unknown {
   let current = value;
