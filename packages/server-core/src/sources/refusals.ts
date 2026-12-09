@@ -2,7 +2,7 @@ import { isObject, type JsonObject } from "../shared/json.js";
 import { requestAddress } from "./addresses.js";
 import { sourcesConfig } from "./config.js";
 import { KEYS } from "./shape.js";
-import type { ValueSourceDocument } from "./types.js";
+import { isLoaded, type ValueSourceDocument, type ValueSourceLayer } from "./types.js";
 
 const { addresses } = sourcesConfig;
 const text = sourcesConfig.errors.service_refusal;
@@ -21,6 +21,11 @@ function supplied(values: unknown): ReadonlyMap<string, readonly unknown[]> {
   };
   if (isObject(values)) for (const [slot, value] of Object.entries(values)) walk(value, slot);
   return found;
+}
+
+export function serviceRefusalValues(layer: ValueSourceLayer, id: string): readonly unknown[] {
+  const loaded = layer.operation(id);
+  return isLoaded(loaded) ? (loaded.document[KEYS.service_refusals] ?? []).flatMap((rule) => rule[KEYS.values]) : [];
 }
 
 export function refusedValues(document: ValueSourceDocument, values: unknown): JsonObject | undefined {

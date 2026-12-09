@@ -2,7 +2,7 @@ import { retiredError } from "../catalog/retired.js";
 import { createOperationExecutor as assembleExecutor, executorSettings } from "../execution/index.js";
 import type { OperationCredentialSource, OperationExecutor, OperationExecutorInput, OperationFormResolver, OperationFileReader, OperationSpool } from "../ports/index.js";
 import { shared } from "../shared/config.js";
-import { isLoaded, KEYS, refusedValues, requestMember } from "../sources/index.js";
+import { conditionalEncodings, isLoaded, refusedValues, requestMember, serviceRefusalValues } from "../sources/index.js";
 import { createDownloadWriter } from "../storage/downloads.js";
 import { createFileReader } from "../storage/local.js";
 import { createUncertainWrites } from "../storage/uncertain-writes.js";
@@ -48,17 +48,8 @@ export function createCorpusExecutor(input: CorpusExecutorInput): OperationExecu
     downloads: createDownloadWriter(input.downloads_root),
     files: input.files ?? createFileReader(input.files_root),
     ...(input.spool === undefined ? {} : { spool: input.spool }),
-    encodings: (id) => {
-      const loaded = sources.operation(id);
-      return isLoaded(loaded) ? loaded.document[KEYS.members].flatMap((member) => {
-        const encoded = member[KEYS.encoded];
-        return encoded === undefined ? [] : [{ member: member[KEYS.member], as: encoded[KEYS.as], when: { member: encoded[KEYS.when][KEYS.member], values: encoded[KEYS.when][KEYS.values] } }];
-      }) : undefined;
-    },
-    refusalValues: (id) => {
-      const loaded = sources.operation(id);
-      return isLoaded(loaded) ? (loaded.document[KEYS.service_refusals] ?? []).flatMap((rule) => rule[KEYS.values]) : [];
-    },
+    encodings: (id) => conditionalEncodings(sources, id),
+    refusalValues: (id) => serviceRefusalValues(sources, id),
     refusals: (id, values) => {
       const loaded = sources.operation(id);
       return isLoaded(loaded) ? refusedValues(loaded.document, values) : undefined;
