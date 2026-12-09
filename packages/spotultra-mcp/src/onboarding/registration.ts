@@ -31,4 +31,3 @@ export function serverEntry(configuration: ApplicationConfiguration): JsonObject
   const entry = serverRegistration(configuration);
   return { ...entry, args: [...entry.args] };
 }
-
