@@ -1,18 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { GatewayError, redacted, type JsonObject, type SearchToolDeclaration } from "@spotultra/gateway-core";
+import type { CredentialFunctions, InvocationIdentity } from "../credentials/authored.js";
 import type { ServerDataPaths } from "../data/setup.js";
 
-export interface InvocationIdentity {
-  readonly tenant_id: string;
-  readonly account_id: string;
-}
-
-export interface CredentialFunctions {
-  acquire(resource: string, context: InvocationIdentity, signal?: AbortSignal): Promise<string>;
-  granted(resource: string, context: InvocationIdentity): Promise<readonly string[] | undefined>;
-  optional(resource: string): Promise<readonly string[] | undefined>;
-  acquireApplication(resource: string, context: InvocationIdentity, signal?: AbortSignal): Promise<string>;
-}
+export type { CredentialFunctions, InvocationIdentity } from "../credentials/authored.js";
 
 export interface AuthoredServerRoots {
   readonly user_root?: string;
