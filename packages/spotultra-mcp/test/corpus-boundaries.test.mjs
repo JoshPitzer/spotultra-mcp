@@ -115,17 +115,62 @@ test("status presentation handles unmanaged, unavailable and unreadable reposito
   assert.equal("commit" in unmanaged, false);
 });
 
+test("installation validates and records the selected revision before promotion and removes staging", async (t) => {
+  const root = await temporary(t, "corpus-install-order-"), events = [];
+  const access = {
+    ...repository(events), unsafe: () => false,
+    clone: async (repository, staging) => { events.push(["clone", repository, staging]); await fs.mkdir(staging); },
+    hasRefs: async () => { events.push(["hasRefs"]); return true; },
+  };
+  const input = { data_root: root, directory: "_operations", repository: "fixture", ref: "requested", settings, inspector: { ...inspector(events), index_file: "index.json" } };
+  const outcome = await createCorpusWorkflows(access).setup(input, {});
+  const target = join(root, input.directory), staging = events[0][2];
+  assert.deepEqual(outcome, { path: target, result: { kind: "installed", repository: "fixture", ref: "pinned", commit: next, operations: 1 } });
+  assert.deepEqual(events.map(([name]) => name), ["clone", "hasRefs", "sparse", "resolveRef", "readerAt", "revision", "checkout", "content", "sparse", "inspect", "storeRef", "recordCheck"]);
+  assert.deepEqual(events[2], ["sparse", staging, ["index.json"]]);
+  assert.deepEqual(events[3], ["resolveRef", staging, "requested"]);
+  assert.equal((await fs.stat(target)).isDirectory(), true);
+  assert.deepEqual(await fs.readdir(root), [input.directory]);
+});
+
+test("inspection retains lazy repository access, source gating and commit failure handling", async (t) => {
+  const root = await temporary(t, "corpus-inspection-"), events = [];
+  const details = { kind: "unreadable" };
+  const workflows = createCorpusWorkflows({
+    installedDetails: async (path) => { events.push(["installedDetails", path]); return details; },
+    commit: async (path) => { events.push(["commit", path]); throw new Error("unreadable"); },
+  });
+  assert.deepEqual(Object.keys(workflows), ["check", "update", "setup", "status", "commit", "available"]);
+  assert.deepEqual(events, []);
+  const inspection = { valid: true };
+  const inspect = { inspect: async (path) => { events.push(["inspect", path]); return inspection; } };
+  const managed = { corpus_root: root, corpus_source: "installed" };
+  assert.deepEqual(await workflows.status({}, inspect), { present: false });
+  assert.equal(await workflows.available({}), false);
+  assert.equal(await workflows.commit({}), null);
+  assert.deepEqual(events, []);
+  assert.deepEqual(await workflows.status({ ...managed, corpus_source: "option" }, inspect), { present: true, inspection, repository: { kind: "unmanaged" } });
+  assert.equal(await workflows.commit({ ...managed, corpus_source: "option" }), null);
+  assert.equal(await workflows.available(managed), true);
+  assert.deepEqual(events, [["inspect", root]]);
+  events.length = 0;
+  assert.deepEqual(await workflows.status(managed, inspect), { present: true, inspection, repository: details });
+  assert.equal(await workflows.commit(managed), null);
+  assert.deepEqual(events, [["inspect", root], ["installedDetails", root], ["commit", root]]);
+});
+
 test("corpus dependencies remain acyclic including type imports, with concrete adapters composed only by the facade", async () => {
   const root = fileURLToPath(new URL("../src/data/", import.meta.url));
-  const files = ["corpus.ts", "corpus-types.ts", "corpus-errors.ts", "corpus-git.ts", "corpus-workflows.ts", "corpus-presentation.ts", "corpus-promote.ts"];
+  const files = (await fs.readdir(root)).filter((file) => /^corpus(?:-.*)?\.ts$/u.test(file));
   const graph = new Map();
   for (const file of files) {
     const ast = parse(await fs.readFile(join(root, file), "utf8"), { sourceType: "module", plugins: ["typescript"] });
     const imports = ast.program.body.filter((node) => ["ImportDeclaration", "ExportNamedDeclaration"].includes(node.type) && node.source).map((node) => node.source.value);
     graph.set(join(root, file), imports.filter((specifier) => specifier.startsWith(".")).map((specifier) => resolve(dirname(join(root, file)), specifier.replace(/\.js$/u, ".ts"))));
-    if (file === "corpus-workflows.ts") {
+    if (["corpus-workflows.ts", "corpus-installation.ts", "corpus-maintenance.ts", "corpus-inspection.ts", "corpus-workflow-access.ts"].includes(file)) {
       assert.equal(imports.some((specifier) => /corpus-(?:git|presentation)\.js$/u.test(specifier) || specifier === "node:child_process" || specifier.includes("/instructions/")), false);
     }
+    if (file !== "corpus-workflows.ts") assert.equal(imports.some((specifier) => /corpus-(?:installation|maintenance|inspection)\.js$/u.test(specifier)), false);
     if (file === "corpus-git.ts" || file === "corpus-presentation.ts") assert.equal(imports.some((specifier) => /corpus(?:-workflows)?\.js$/u.test(specifier)), false);
   }
   const visited = new Set(), active = new Set();
