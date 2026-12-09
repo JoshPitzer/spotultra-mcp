@@ -10,6 +10,7 @@ import { validatePostReadPaginationTargets } from "../lifecycle/pagination-targe
 import { freezeSourceDocument } from "./source.js";
 import type { DiscriminatorDefinition, EtagConcurrencyPolicy, ExecutionIdentity, LoadedOperationContract, MemberGroup, OperationMethod, PaginationDeclaration, Plane, RequestBodySection, RequestSection, RequiredWrapper } from "../model/types.js";
 import { loadResponseVariants } from "../response/variants.js";
+import { compileResponseVariantPaths } from "../response/paths.js";
 import { ARRAY_SUFFIX, LOCATIONS, address, memberPrefix } from "../../shared/addresses.js";
 import { CLOSED_KEYS, EXECUTION_IDENTITIES, KEYS, PATTERNS, TYPES } from "../schema/vocabulary.js";
 import type { NodeBudget } from "../validation/budget.js";
@@ -127,26 +128,7 @@ export function loadOperationContractUnsafe(input: unknown): LoadedOperationCont
       fail();
     }
   }
-  const union: string[] = [];
-  const seen = new Set<string>();
-  const withheldUnion: string[] = [];
-  const withheldSeen = new Set<string>();
-  for (const variant of responseVariants) {
-    for (const selectable of variant.selectablePaths) {
-      if (!seen.has(selectable)) {
-        seen.add(selectable);
-        union.push(selectable);
-      }
-    }
-    for (const withheld of variant.credentialMaterialWithheld ?? []) {
-      if (!withheldSeen.has(withheld)) {
-        withheldSeen.add(withheld);
-        withheldUnion.push(withheld);
-      }
-    }
-  }
-  const selectablePaths: readonly string[] = Object.freeze(union);
-  const credentialMaterialWithheld: readonly string[] = Object.freeze(withheldUnion.sort((left, right) => left.localeCompare(right)));
+  const { selectablePaths, credentialMaterialWithheld } = compileResponseVariantPaths(responseVariants);
 
   const requestCredentialPaths = compileRequestCredentialPaths(
     pathParameters,

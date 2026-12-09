@@ -1,4 +1,4 @@
-import type { ResponseDescriptor, ResponseMember } from "../model/types.js";
+import type { ResponseDescriptor, ResponseMember, ResponseVariant } from "../model/types.js";
 import { LOCATIONS, RESPONSE_ROOT, RESPONSE_ROOT_ITEMS, address, arrayItems, memberPath } from "../../shared/addresses.js";
 import { SCALAR_TYPES, TYPES } from "../schema/vocabulary.js";
 import { responseConfig } from "./config.js";
@@ -106,4 +106,31 @@ export function compileResponsePaths(root: ResponseDescriptor): {
     selectable: Object.freeze(paths),
     withheld: Object.freeze(withheld.sort((left, right) => left.localeCompare(right))),
   });
+}
+
+export function compileResponseVariantPaths(responseVariants: readonly ResponseVariant[]): {
+  readonly selectablePaths: readonly string[];
+  readonly credentialMaterialWithheld: readonly string[];
+} {
+  const union: string[] = [];
+  const seen = new Set<string>();
+  const withheldUnion: string[] = [];
+  const withheldSeen = new Set<string>();
+  for (const variant of responseVariants) {
+    for (const selectable of variant.selectablePaths) {
+      if (!seen.has(selectable)) {
+        seen.add(selectable);
+        union.push(selectable);
+      }
+    }
+    for (const withheld of variant.credentialMaterialWithheld ?? []) {
+      if (!withheldSeen.has(withheld)) {
+        withheldSeen.add(withheld);
+        withheldUnion.push(withheld);
+      }
+    }
+  }
+  const selectablePaths: readonly string[] = Object.freeze(union);
+  const credentialMaterialWithheld: readonly string[] = Object.freeze(withheldUnion.sort((left, right) => left.localeCompare(right)));
+  return { selectablePaths, credentialMaterialWithheld };
 }
