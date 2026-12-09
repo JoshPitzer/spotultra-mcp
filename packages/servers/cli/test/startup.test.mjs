@@ -4,7 +4,7 @@ import test from "node:test";
 import { createCliServer } from "../dist/src/index.js";
 import { serverConfig } from "../dist/src/server/config.js";
 import { checkOperations } from "../dist/src/operations/table.js";
-import { errors } from "./support/harness.mjs";
+import { errors } from "./support/config.mjs";
 
 const configured = JSON.parse(readFileSync(new URL("../config/operations/operations.json", import.meta.url), "utf8")).operations;
 const all = Object.values(configured).flatMap((columns) => Object.values(columns));
