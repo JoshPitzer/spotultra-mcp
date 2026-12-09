@@ -1,3 +1,4 @@
+import type { OnboardingStep } from "./onboarding.js";
 import type { ApplicationAuthenticationConfiguration, AuthenticationSettings } from "@spotultra/authentication";
 import type { GatewayLimits, JsonObject, UpstreamDefinition, UpstreamLimits } from "@spotultra/gateway-core";
 import type { DataLayoutSettings, DataMessages, DataState } from "./data.js";
@@ -11,7 +12,7 @@ export type FlagOption = "consent" | "stdio" | "update_corpus" | "allow_sync_fol
 export type CorpusSource = "option" | "environment" | "profile" | "installed";
 export type CorpusState = "ready" | "missing" | "invalid" | "plans_unavailable" | "git_unavailable";
 export type DataSource = "option" | "environment" | "record";
-export type OnboardingStep = "data" | "sign_in" | "account";
+export type { OnboardingStep } from "./onboarding.js";
 
 export interface OfferedServer {
   readonly id: string;

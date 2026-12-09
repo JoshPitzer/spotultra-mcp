@@ -1,4 +1,5 @@
 import type { JsonObject } from "@spotultra/gateway-core";
+import type { DataReport } from "../shared/status-report.js";
 import { fill } from "../configuration/text.js";
 import type { DataState } from "../configuration/data.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
@@ -28,7 +29,7 @@ export function downloadsNotice(configuration: ApplicationConfiguration, locatio
   return fill(configuration.settings.downloads_notice[location.state], placeholders(configuration, location));
 }
 
-export function dataStatus(configuration: ApplicationConfiguration, location: DataLocationState): JsonObject {
+export function dataStatus(configuration: ApplicationConfiguration, location: DataLocationState): DataReport {
   const messages = configuration.settings.data_messages;
   const template = location.state === states.record_invalid ? messages.record_invalid : messages.status[location.state as Exclude<DataState, "record_invalid">];
   return {

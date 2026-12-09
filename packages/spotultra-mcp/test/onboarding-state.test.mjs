@@ -73,3 +73,36 @@ test("status gathers each live observation once in the existing order and presen
   }
   assert.deepEqual(calls, before);
 });
+
+
+test("reporting keeps absent values, nulls, configured text and warnings", async () => {
+  const report = await state.statusReport({ ...configuration, corpus_root: undefined }, { status: async () => ({}) }, {});
+  assert.equal(report.install.corpus_root, null);
+  assert.deepEqual(report.sign_in, { mode: "own-app" });
+  assert.equal(Object.hasOwn(report.data, "warnings"), false);
+  assert.equal(Object.hasOwn(report.data, "windows_long_paths"), false);
+  const warnings = [{ code: "warning", message: "Keep this warning" }];
+  const supplied = { ...report, data: { state: "missing", warnings } };
+  const shown = operationalStatus(configuration, supplied, false);
+  assert.deepEqual(shown.warnings, warnings);
+  assert.notEqual(shown.warnings, warnings);
+  assert.equal(shown.downloads, null);
+  assert.equal(shown.files_to_send, null);
+  assert.equal(shown.corpus_root, null);
+  for (const field of ["account", "tenant_id", "client_id", "sign_in_option"]) assert.equal(Object.hasOwn(shown, field), false);
+  assert.deepEqual(report.onboarding, state.onboardingStatus(configuration, ["sign_in"]));
+  assert.equal(report.onboarding.next_step, onboardingNotice(configuration, ["sign_in"]));
+  const chosen = operationalStatus(configuration, {
+    ...supplied, onboarding: { pending: [] },
+    sign_in: { mode: "own-app", tenant_id: "tenant", client_id: "client" },
+    authentication: { account: { username: "test@example.invalid" } },
+    data: { state: "ready", downloads: "/downloads", files: "/files" },
+  }, false);
+  assert.equal(chosen.account, "test@example.invalid");
+  assert.equal(chosen.tenant_id, "tenant");
+  assert.equal(chosen.client_id, "client");
+  assert.equal(chosen.sign_in_option, "own-app");
+  assert.equal(chosen.downloads, "/downloads");
+  assert.equal(chosen.files_to_send, "/files");
+  assert.equal(Object.hasOwn(chosen, "warnings"), false);
+});
