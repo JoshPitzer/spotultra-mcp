@@ -44,3 +44,8 @@ export function acquireDispatcher() {
     },
   };
 }
+
+export function retainOperationDispatcher(): { close(): Promise<void> } {
+  const owner = acquireDispatcher();
+  return Object.freeze({ close: owner.close });
+}

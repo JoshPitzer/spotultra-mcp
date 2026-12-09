@@ -10,6 +10,7 @@ export { contractsConfig } from "./contracts/config.js";
 export { requestDescriptorAt, requiredWrapperResolves } from "./contracts/controls/paths.js";
 export { discriminatorApplies, enclosingPaths, loadOperationContractJson, membersOutsideScope, type DiscriminatorDefinition, type LoadedOperationContract, type ScopeLookup } from "./contracts/index.js";
 export { executionConfig } from "./execution/config.js";
+export { retainOperationDispatcher } from "./execution/dispatcher.js";
 export { createOperationExecutor } from "./assembly/executor.js";
 export { documentedScopes, executorSettings, holdsAny } from "./execution/index.js";
 export { scopeAdvice } from "./execution/scopes.js";

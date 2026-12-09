@@ -15,6 +15,7 @@ let state;
 mock.module("@spotultra/server-core", { namedExports: {
   ...core,
   executorSettings,
+  retainOperationDispatcher: () => ({ close: async () => {} }),
   loadOperationCorpus: async () => corpus,
   randomHex(bytes) {
     assert.equal(bytes, 16);

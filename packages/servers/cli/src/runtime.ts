@@ -1,4 +1,4 @@
-import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, executorSettings, isObject, loadOperationCorpus, randomHex, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep } from "@spotultra/server-core";
+import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, executorSettings, isObject, loadOperationCorpus, randomHex, retainOperationDispatcher, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep } from "@spotultra/server-core";
 import { createPayloadReader } from "./layout/payload-files.js";
 import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
@@ -103,12 +103,13 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
       },
     },
   };
+  const dispatcher = retainOperationDispatcher();
   return Object.freeze({
     environment,
     run: <T>(work: () => Promise<T>) => registry.run(work),
     close() {
       closed = true;
-      return registry.drain();
+      return registry.drain().then(() => dispatcher.close());
     },
   });
 }
