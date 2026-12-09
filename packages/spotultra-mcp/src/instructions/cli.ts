@@ -1,6 +1,6 @@
 import config from "../../config/data/cli-discovery.json" with { type: "json" };
 import { fill } from "../configuration/text.js";
-import type { RegisteredCli } from "../data/cli-discovery.js";
+import type { RegisteredCli } from "../data/cli-types.js";
 
 export function cliNotice(cli: RegisteredCli): string {
   return fill(config.notice, { version: cli.version, capabilities: cli.capability_summary });

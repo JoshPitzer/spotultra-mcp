@@ -3,7 +3,7 @@ import { corpusInspector } from "../composition/corpus.js";
 import { privateJsonEncoding } from "../configuration/files.js";
 import { recordedDataRoot, saveDataLocation } from "../configuration/load.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { registeredLauncher } from "../data/cli-discovery.js";
+import { registeredLauncher } from "../data/cli-registration.js";
 import { dataConfig } from "../data/config.js";
 import { setupCorpus } from "../data/corpus.js";
 import { relocate } from "../data/relocation.js";

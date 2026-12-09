@@ -12,7 +12,7 @@ import { programFor } from "../instructions/pages.js";
 import { setupCommand } from "./setup-command.js";
 import { loginCommand as runLoginCommand } from "./login-command.js";
 import { dataLocationState, dataLocationWarning } from "../data/status.js";
-import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";
+import { cliRegistration, registerCli, unregisterCli } from "../data/cli-registration.js";
 import { cliCatalogStatus } from "../data/cli-install.js";
 import { setTenant } from "../data/tenant.js";
 import { checkClientId, defaultStateHome, loadConfiguration, loadListChoices, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions } from "../configuration/load.js";
