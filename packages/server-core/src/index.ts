@@ -2,6 +2,7 @@ export { assemblyConfig, createCorpusExecutor, loadOperationCorpus, openCorpusCa
 export { createOperationCatalog, type CatalogEffect, type CatalogEntry, type CatalogFilters, type OperationCatalog } from "./catalog/index.js";
 export { catalogConfig } from "./catalog/config.js";
 export { inventoryOf, readInventory, type InventoryIndex } from "./catalog/indexes.js";
+export { corpusChange, corpusRevision, type CorpusChange, type CorpusRevision, type CorpusTextReader } from "./catalog/revision.js";
 export { corpusFile } from "./catalog/reader.js";
 export { retiredError } from "./catalog/retired.js";
 export { createCatalogSearch } from "./catalog/search.js";
