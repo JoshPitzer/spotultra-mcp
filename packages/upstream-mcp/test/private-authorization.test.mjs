@@ -193,3 +193,145 @@ test("an interrupted response fails its reader without replaying the request", a
   await assert.rejects(reader.read(), { code: "upstream_response_failed" });
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("endpoint admission preserves exact origins and rejects endpoint decorations and resource bindings", () => {
+  const target = selected("microsoft");
+  const origins = new Set([new URL(target.endpoint).origin]);
+  const admit = (endpoint, kind = "microsoft", resource = null) => admittedEndpoint({ ...target, endpoint, definition: { ...target.definition, kind, resource } }, origins, new Set(["127.0.0.1"]), "spotultra");
+  assert.equal(admit(target.endpoint).href, target.endpoint);
+  for (const endpoint of [target.endpoint + "?x=1", target.endpoint + "#fragment", target.endpoint.replace("https://", "https://user:pass@"), target.endpoint.replace("https:", "http:"), target.endpoint.replace(".invalid", ".invalid.evil")]) {
+    assert.throws(() => admit(endpoint), { code: "upstream_endpoint_refused" });
+  }
+  assert.throws(() => admit(selected().endpoint, "spotultra", "fabric"), { code: "upstream_credential_binding_refused" });
+});
+
+test("request headers merge before policy filtering and private header injection", async (t) => {
+  const target = selected();
+  t.mock.method(globalThis, "fetch", async (request, init) => {
+    assert.ok(request instanceof Request);
+    assert.equal(init.headers.get("x-keep"), "request");
+    assert.equal(init.headers.get("x-override"), "init");
+    assert.equal(init.headers.get("x-private"), "instance");
+    assert.equal(init.headers.get("authorization"), "Bearer fixture-token");
+    assert.equal(init.headers.has("cookie"), false);
+    assert.equal(init.headers.has("proxy-authorization"), false);
+    return new Response(null, { status: 204 });
+  });
+  const request = new Request(target.endpoint, { headers: { "x-keep": "request", "x-override": "request", authorization: "caller", cookie: "secret" } });
+  await transport(target, { authorize_private_request: async () => "fixture-token", private_headers: () => ({ "x-private": "instance" }) })(request, { headers: { "x-override": "init", "proxy-authorization": "secret" } });
+});
+
+test("request endpoint changes fail before authorization or dispatch", async (t) => {
+  const target = selected();
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected dispatch"); });
+  let authorized = false;
+  await assert.rejects(transport(target, { authorize_private_request: async () => { authorized = true; return "token"; } })(target.endpoint + "/other"), { code: "upstream_endpoint_refused" });
+  assert.equal(authorized, false);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("a response from another endpoint is cancelled before refusal even if cancellation fails", async (t) => {
+  const target = selected("microsoft");
+  let cancelled = 0;
+  const response = new Response(new ReadableStream({ cancel() { cancelled += 1; throw new Error("cancel failed"); } }));
+  Object.defineProperty(response, "url", { value: target.endpoint + "/other" });
+  t.mock.method(globalThis, "fetch", async () => response);
+  await assert.rejects(transport(target)(target.endpoint), { code: "upstream_endpoint_refused", message: "Fixture response_endpoint_refused" });
+  assert.equal(cancelled, 1);
+});
+
+function watchResponseSignal(t, signal) {
+  const listeners = new Set();
+  const add = signal.addEventListener.bind(signal);
+  const remove = signal.removeEventListener.bind(signal);
+  t.mock.method(signal, "addEventListener", (event, listener, options) => {
+    if (event === "abort") {
+      assert.equal(options.once, true);
+      listeners.add(listener);
+    }
+    return add(event, listener, options);
+  });
+  t.mock.method(signal, "removeEventListener", (event, listener, options) => {
+    if (event === "abort") listeners.delete(listener);
+    return remove(event, listener, options);
+  });
+  return listeners;
+}
+
+test("stream completion strips framing headers, preserves metadata and removes the abort listener", async (t) => {
+  const target = selected("microsoft");
+  const original = new Response("reply", { status: 201, statusText: "Created fixture", headers: { "content-length": "5", "content-encoding": "gzip", "x-fixture": "kept" } });
+  let listeners;
+  t.mock.method(globalThis, "fetch", async (_request, init) => {
+    listeners = watchResponseSignal(t, init.signal);
+    return original;
+  });
+  const response = await transport(target)(target.endpoint);
+  assert.equal(listeners.size, 1);
+  assert.equal(response.status, 201);
+  assert.equal(response.statusText, "Created fixture");
+  assert.equal(response.headers.get("x-fixture"), "kept");
+  assert.equal(response.headers.has("content-length"), false);
+  assert.equal(response.headers.has("content-encoding"), false);
+  assert.equal(await response.text(), "reply");
+  assert.equal(original.body.locked, false);
+  assert.equal(listeners.size, 0);
+});
+
+test("a bodyless response retains its identity and headers without a stream listener", async (t) => {
+  const target = selected("microsoft");
+  const original = new Response(null, { status: 204, headers: { "content-length": "0", "content-encoding": "gzip" } });
+  let listeners;
+  t.mock.method(globalThis, "fetch", async (_request, init) => {
+    listeners = watchResponseSignal(t, init.signal);
+    return original;
+  });
+  assert.equal(await transport(target)(target.endpoint), original);
+  assert.equal(original.headers.get("content-encoding"), "gzip");
+  assert.equal(listeners.size, 0);
+});
+
+test("caller abort cancels a pending body read once and removes the abort listener", async (t) => {
+  const target = selected("microsoft");
+  const caller = new AbortController();
+  let cancellations = 0;
+  let listeners;
+  t.mock.method(globalThis, "fetch", async (_request, init) => {
+    listeners = watchResponseSignal(t, init.signal);
+    return new Response(new ReadableStream({ cancel() { cancellations += 1; throw new Error("cancel failed"); } }));
+  });
+  const reader = (await transport(target)(target.endpoint, { signal: caller.signal })).body.getReader();
+  const rejected = assert.rejects(reader.read(), { code: "upstream_cancelled", message: "The upstream response was cancelled or exceeded its time limit." });
+  caller.abort();
+  await rejected;
+  assert.equal(cancellations, 1);
+  assert.equal(listeners.size, 0);
+});
+
+test("consumer cancellation swallows source cancellation failure and removes the abort listener", async (t) => {
+  const target = selected("microsoft");
+  let cancellations = 0;
+  let listeners;
+  t.mock.method(globalThis, "fetch", async (_request, init) => {
+    listeners = watchResponseSignal(t, init.signal);
+    return new Response(new ReadableStream({ cancel() { cancellations += 1; throw new Error("cancel failed"); } }));
+  });
+  const response = await transport(target)(target.endpoint);
+  await response.body.cancel("consumer reason");
+  assert.equal(cancellations, 1);
+  assert.equal(listeners.size, 0);
+});
+
+test("read failure removes the abort listener and exposes only the configured error", async (t) => {
+  const target = selected("microsoft");
+  let source;
+  let listeners;
+  t.mock.method(globalThis, "fetch", async (_request, init) => {
+    listeners = watchResponseSignal(t, init.signal);
+    return new Response(new ReadableStream({ start(controller) { source = controller; } }));
+  });
+  const response = await transport(target)(target.endpoint);
+  source.error(new Error("secret read failure"));
+  await assert.rejects(response.text(), { code: "upstream_response_failed", message: "The upstream HTTP response could not be read completely." });
+  assert.equal(listeners.size, 0);
+});
