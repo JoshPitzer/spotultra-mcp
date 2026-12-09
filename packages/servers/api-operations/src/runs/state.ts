@@ -1,23 +1,8 @@
 import type { JsonObject } from "@spotultra/server-core";
-import type { RunState, RunItem, DigestIndex, Selection, Pick as RunPick, RecordToken, StepResult, FileRun, RecordRun, ReviewedStage, RecordProgressTracker, NestedSelectionProgress, ChildMatchProgress, RecordConditionProgress, OffsetReadProgress } from "./types.js";
+import type { RunState, RunItem, DigestIndex, Selection, Pick as RunPick, RecordToken, StepResult, FileRun, RecordRun, ReviewedStage, StateView, RunItemView, RunView } from "./types.js";
 
-type CollectionView<T> = T extends ReadonlyMap<infer K, infer V> ? ReadonlyMap<K, CollectionView<V>>
-  : T extends WeakMap<infer K, infer V> ? Pick<WeakMap<K, CollectionView<V>>, "get" | "has">
-  : T extends ReadonlySet<infer V> ? ReadonlySet<V>
-  : T extends readonly (infer V)[] ? readonly CollectionView<V>[]
-  : T extends NonNullable<FileRun["inventory"]> ? { readonly found: ReadonlyMap<string, import("@spotultra/server-core").LocalFile> }
-  : T extends RunItem ? RunItemView
-  : T extends ReviewedStage | NestedSelectionProgress | ChildMatchProgress | RecordConditionProgress | OffsetReadProgress ? StateView<T>
-  : T extends RecordProgressTracker ? Pick<T, "snapshot">
-  : T extends object ? Readonly<T> : T;
+export type { StateView, RunItemView, RunView } from "./types.js";
 
-export type StateView<T> = { readonly [K in keyof T]: CollectionView<T[K]> };
-export type RunItemView = Omit<RunItem, "steps" | "selections" | "lookups"> & {
-  readonly steps: ReadonlyMap<string, Readonly<RunItem["steps"] extends Map<string, infer V> ? V : never>>;
-  readonly selections?: ReadonlyMap<string, import("./types.js").Selection>;
-  readonly lookups?: ReadonlyMap<string, import("./types.js").ListRead>;
-};
-export type RunView = StateView<RunState>;
 export type ProgressItem = Omit<RunItemView, "steps"> & Pick<RunItem, "steps">;
 export type SelectionItem = Omit<RunItemView, "selections" | "lookups"> & Pick<RunItem, "selections" | "lookups">;
 type StageProgressKeys = "phase" | "cursor" | "onceDone" | "nextWriteAt" | "batchEnd" | "totalBytes" | "inventory" | "progress";

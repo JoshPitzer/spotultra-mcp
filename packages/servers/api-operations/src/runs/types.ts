@@ -1,4 +1,3 @@
-import type { RunView, RunItemView } from "./state.js";
 import type { FileEvidence } from "./file-evidence.js";
 import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../planning/execution-contract.js";
 import type { runsConfig } from "./config.js";
@@ -421,3 +420,21 @@ export interface RecordToken {
   readonly record?: unknown;
   readonly name: string;
 }
+
+type CollectionView<T> = T extends ReadonlyMap<infer K, infer V> ? ReadonlyMap<K, CollectionView<V>>
+  : T extends WeakMap<infer K, infer V> ? globalThis.Pick<WeakMap<K, CollectionView<V>>, "get" | "has">
+  : T extends ReadonlySet<infer V> ? ReadonlySet<V>
+  : T extends readonly (infer V)[] ? readonly CollectionView<V>[]
+  : T extends NonNullable<FileRun["inventory"]> ? { readonly found: ReadonlyMap<string, LocalFile> }
+  : T extends RunItem ? RunItemView
+  : T extends ReviewedStage | NestedSelectionProgress | ChildMatchProgress | RecordConditionProgress | OffsetReadProgress ? StateView<T>
+  : T extends RecordProgressTracker ? globalThis.Pick<T, "snapshot">
+  : T extends object ? Readonly<T> : T;
+
+export type StateView<T> = { readonly [K in keyof T]: CollectionView<T[K]> };
+export type RunItemView = Omit<RunItem, "steps" | "selections" | "lookups"> & {
+  readonly steps: ReadonlyMap<string, Readonly<RunItem["steps"] extends Map<string, infer V> ? V : never>>;
+  readonly selections?: ReadonlyMap<string, Selection>;
+  readonly lookups?: ReadonlyMap<string, ListRead>;
+};
+export type RunView = StateView<RunState>;
