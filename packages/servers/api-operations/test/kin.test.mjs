@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { corpusReader } from "./support/corpus-reader.mjs";
 import { buildPlan, parsePlanRequest, planView } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { loadKin } from "@spotultra/server-core";
@@ -10,15 +11,8 @@ import { stepEntries } from "./support/plan-groups.mjs";
 const signal = new AbortController().signal;
 const file = "in-kind-lists.json";
 
-function reader(document) {
-  return async (path) => {
-    if (path !== file || document === undefined) throw Object.assign(new Error("missing"), { code: "ENOENT" });
-    return typeof document === "string" ? document : JSON.stringify(document);
-  };
-}
-
 async function kinFor(document) {
-  return loadKin(reader(document), kinOperations, planningCorpus().layer);
+  return loadKin(corpusReader(file, document), kinOperations, planningCorpus().layer);
 }
 
 async function setup(handlers, document = kinDocument(), options = {}) {
@@ -362,7 +356,7 @@ test("a connection inventory reads each distinct gateway once and returns source
 test("a join whose other operation has no usable value source is shown as unavailable and the list is read alone", async () => {
   const layer = planningCorpus().layer;
   const degraded = { ...layer, status: "degraded", operation: (id) => id === "power-bi/71" ? { id, file: "x", problem: "broken" } : layer.operation(id) };
-  const kin = await loadKin(reader(kinDocument()), kinOperations, degraded);
+  const kin = await loadKin(corpusReader(file, kinDocument()), kinOperations, degraded);
   assert.equal(kin.status, "available");
   const corpus = planningCorpus({ kin });
   const invoker = fakeInvoker(connectionHandlers());
