@@ -10,11 +10,12 @@ import { loadSetupGuidance } from "../instructions/setup.js";
 import { launcherFor } from "../instructions/launcher.js";
 import { programFor } from "../instructions/pages.js";
 import { setupCommand } from "./setup-command.js";
+import { loginCommand as runLoginCommand } from "./login-command.js";
 import { dataLocationState, dataLocationWarning } from "../data/status.js";
 import { cliRegistration, registerCli, unregisterCli } from "../data/cli-discovery.js";
 import { cliCatalogStatus } from "../data/cli-install.js";
-import { recordTenant, setTenant } from "../data/tenant.js";
-import { checkClientId, defaultStateHome, loadConfiguration, loadListChoices, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions, saveAuthenticationProfile } from "../configuration/load.js";
+import { setTenant } from "../data/tenant.js";
+import { checkClientId, defaultStateHome, loadConfiguration, loadListChoices, loadPublishedPermissions, loadRuntimeSettings, loadSetupPermissions } from "../configuration/load.js";
 import { appRequirements } from "../configuration/permissions.js";
 import { statusReport } from "../onboarding/state.js";
 import { appConsent } from "../onboarding/consent.js";
@@ -91,14 +92,8 @@ try {
     } else {
       const authentication = createLocalAuthentication(configuration);
       let reply;
-      if (arguments_.command === "login") {
-        reply = await authentication.login({
-          consent: arguments_.consent,
-          ...(arguments_.resource ? { resource: arguments_.resource } : {}),
-        });
-        await saveAuthenticationProfile(configuration);
-        await recordTenant(configuration, (await dataLocationState(configuration)).data_root, configuration.authentication.tenant_id);
-      } else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
+      if (arguments_.command === "login") reply = await runLoginCommand(configuration, authentication, arguments_);
+      else if (arguments_.command === "status") reply = await statusReport(configuration, authentication, corpusInspector);
       else reply = await authentication.logout();
       process.stdout.write(`${JSON.stringify(reply, null, indent)}${lineEnd}`);
     }
