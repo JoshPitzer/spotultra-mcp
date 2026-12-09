@@ -1,6 +1,6 @@
 import { runtimeConfig } from "./config.js";
 import { ApiOperationsError, validInvocationContext, type GapLayer, type InvocationContext, type OperationCatalog, type OperationExecutor, type ValueSourceLayer } from "@spotultra/server-core";
-import { createCorpusComposition, type CorpusCompositionInput } from "./composition/corpus.js";
+import { composeClose, createCorpusComposition, type CorpusCompositionInput } from "./composition/corpus.js";
 import type { PlanningCorpus } from "./planning/index.js";
 import type { Runner } from "./runs/index.js";
 
@@ -24,10 +24,9 @@ const { errors } = runtimeConfig;
 export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInput): Promise<ApiOperationsRuntime> {
   const composition = await createCorpusComposition(input);
   const { catalog, executor, sources, gaps, planning, runner } = composition;
-  let closing: Promise<void> | undefined;
-  let compositionClosing: Promise<void> | undefined;
+  let closed = false;
   let executorClosing: Promise<void> | undefined;
-  let pending = false;
+  const close = composeClose(composition.close, () => executorClosing ??= executor.close());
   return Object.freeze({
     catalog,
     executor,
@@ -37,31 +36,15 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
     runner,
     async invocation(signal?: AbortSignal): Promise<InvocationContext> {
       signal?.throwIfAborted();
-      if (closing !== undefined) throw new ApiOperationsError(errors.closed.code, errors.closed.message);
+      if (closed) throw new ApiOperationsError(errors.closed.code, errors.closed.message);
       const context = await input.invocation(signal);
       signal?.throwIfAborted();
       if (!validInvocationContext(context)) throw new ApiOperationsError(errors.identity_invalid.code, errors.identity_invalid.message);
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     close(): Promise<void> {
-      const current = composition.close();
-      if (current !== compositionClosing) {
-        compositionClosing = current;
-        if (!pending) {
-          pending = true;
-          closing = (async () => {
-            try {
-              let observed: Promise<void>;
-              do {
-                observed = compositionClosing!;
-                try { await observed; }
-                finally { executorClosing ??= executor.close(); await executorClosing; }
-              } while (observed !== compositionClosing);
-            } finally { pending = false; }
-          })();
-        }
-      }
-      return closing!;
+      closed = true;
+      return close();
     },
   });
 }

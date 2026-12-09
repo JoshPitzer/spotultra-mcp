@@ -1,3 +1,4 @@
+import { composeClose } from "./close.js";
 import { finishedRunRetentionMs } from "./run-retention.js";
 import { loadApiLayers } from "./layers.js";
 import { createCorpusExecutor, createSpool, loadOperationCorpus, readCredentialBindings, type GapLayer, type KinLayer, type OperationCatalog, type OperationCredentialSource, type OperationExecutor, type OperationFileReader, type SpoolRegistry, type ValueSourceLayer } from "@spotultra/server-core";
@@ -7,6 +8,8 @@ import { createPlanningCorpus } from "./planning.js";
 import { expiresAt } from "../runs/lifetime.js";
 import { removeExpired } from "../runs/retention.js";
 import { createRunDisk, createRunner, createRunStore, type OwnedRunner, type RunnerDependencies } from "../runs/index.js";
+
+export { composeClose };
 
 export interface CorpusCompositionInput {
   readonly corpus_root: string;
@@ -33,7 +36,7 @@ export interface CorpusComposition {
   readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
   readonly runner: OwnedRunner;
-  close(): Promise<void>;
+  close(abortWorkers?: boolean): Promise<void>;
 }
 
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
@@ -66,29 +69,8 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
     const acceptedReads = createAcceptedReads(catalog, planning.operation);
     const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
-    let closing: Promise<void> | undefined;
-    let runnerClosing: Promise<void> | undefined;
-    let pending = false;
-    return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
-      const current = runner.close();
-      if (current !== runnerClosing) {
-        runnerClosing = current;
-        if (!pending) {
-          pending = true;
-          closing = (async () => {
-            try {
-              let observed: Promise<void>;
-              do {
-                observed = runnerClosing!;
-                try { await observed; }
-                finally { store.clear(); }
-              } while (observed !== runnerClosing);
-            } finally { pending = false; }
-          })();
-        }
-      }
-      return closing!;
-    } });
+    const close = composeClose(runner.close, () => store.clear());
+    return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close });
   } catch (error) {
     await executor.close().catch(() => undefined);
     throw error;

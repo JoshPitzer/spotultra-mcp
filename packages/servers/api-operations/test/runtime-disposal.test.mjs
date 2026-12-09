@@ -39,7 +39,7 @@ mock.module("../dist/src/runs/index.js", { namedExports: {
   createRunner: (deps) => {
     const runner = runs.createRunner(deps);
     let failureClosing;
-    return { ...runner, close: () => state.runnerFailure ? failureClosing ??= Promise.reject(state.runnerFailure) : runner.close() };
+    return { ...runner, close: (abortWorkers) => state.runnerFailure ? failureClosing ??= Promise.reject(state.runnerFailure) : runner.close(abortWorkers) };
   },
 } });
 const { createApiOperationsRuntime } = await import("../dist/src/runtime.js");
@@ -199,5 +199,43 @@ for (const overlap of [false, true]) {
     await second;
     assert.deepEqual(state.events, ["disk", "released", "clear"]);
     assert.equal(runtime.close(), second);
+  });
+}
+
+for (const background of [false, true]) {
+  test(`parent close drains a direct ${background ? "background worker" : "foreground call"} admitted during executor disposal without a second close`, async () => {
+    const input = setup();
+    state.diskGate.resolve();
+    const runtime = await createApiOperationsRuntime({ ...input, wait: async () => {} });
+    const goal = { operations: [background ? "fabric/45" : "fabric/46"] };
+    const request = background ? { goal, answers: { "g1/path_parameters:stageId": { set: "all" } } } : { goal };
+    const plan = await buildPlan(corpus, parsePlanRequest(request));
+    const executing = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const send = state.invoker.send;
+    state.invoker.send = async (entry, as, signal) => {
+      executing.resolve(signal);
+      await finish.promise;
+      return send(entry, as, signal);
+    };
+
+    const closing = runtime.close();
+    while (!state.events.includes("executor")) await setImmediate();
+    state.diskGate = Promise.withResolvers();
+    const call = runtime.runner.handle({ ...request, plan_sha256: plan.plan_sha256 }, context, new AbortController().signal);
+    const signal = await executing.promise;
+    if (background) assert.equal((await call).status, "running");
+    state.executorGate.resolve();
+    await pending(closing);
+    assert.equal(signal.aborted, false);
+    finish.resolve();
+    await call;
+    while (state.events.filter((event) => event === "disk").length < 2) await setImmediate();
+    assert.equal(state.snapshots.at(-1).status, "completed");
+    await pending(closing);
+    state.diskGate.resolve();
+    await closing;
+    assert.deepEqual(state.events, ["disk", "released", "clear", "executor", "disk", "released", "clear"]);
+    assert.equal(runtime.close(), closing);
   });
 }

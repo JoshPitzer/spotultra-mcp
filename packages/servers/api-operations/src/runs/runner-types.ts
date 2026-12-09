@@ -28,5 +28,5 @@ export interface Runner {
 }
 
 export interface OwnedRunner extends Runner {
-  close(): Promise<void>;
+  close(abortWorkers?: boolean): Promise<void>;
 }
