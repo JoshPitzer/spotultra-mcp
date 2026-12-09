@@ -1,6 +1,6 @@
 import { KEYS, interleave, shortMember, type JsonValue, type IdentitySource } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import { excludedSays, goneSays, unreadableSays } from "./match.js";
+import { excludedSays, goneSays, unreadableSays } from "./record-explanation.js";
 import { kinSummary, probeText, statusText } from "./match-question.js";
 import type { Gone, ListRead, OutsideList, Unreadable } from "./types.js";
 import type { Matching, ObservedCondition, UnmatchedCondition } from "./selection-evidence.js";

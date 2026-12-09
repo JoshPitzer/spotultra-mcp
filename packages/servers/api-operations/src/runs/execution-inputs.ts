@@ -5,7 +5,8 @@ import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArra
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
-import { convertedSays, memberValue, memberValues, recordName } from "./match.js";
+import { memberValue, memberValues, recordName } from "./match.js";
+import { convertedSays } from "./record-explanation.js";
 import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
