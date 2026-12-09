@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { mock } from "node:test";
 import test from "node:test";
 import { resolved } from "./support/resolved.mjs";
+import { installComposeMock } from "./support/compose.mjs";
 
 const json = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
 const errors = await json("../config/lifecycle/errors.json");
@@ -11,15 +11,7 @@ const names = (await json("../config/execution/results.json")).precondition;
 const absentKind = (await json("../config/contracts/grammar.json")).absent_lifecycle.kind;
 const origin = "https://api.fabric.microsoft.com";
 
-mock.module(new URL("../dist/src/execution/compose.js", import.meta.url).href, {
-  exports: {
-    composeResolved: (_input, operation, values) => ({
-      method: operation.contract.method,
-      url: origin + operation.contract.path.replace(/\{(\w+)\}/g, (_whole, name) => values[`path:${name}`]),
-      headers: {},
-    }),
-  },
-});
+installComposeMock(origin);
 
 const { preconditionRequest, operationLifecycle } = await import("../dist/src/execution/lifecycle.js");
 const { evidence } = await import("../dist/src/execution/executor/result.js");
