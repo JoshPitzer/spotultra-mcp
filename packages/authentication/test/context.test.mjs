@@ -13,6 +13,11 @@ mock.module(new URL("../dist/runtime.js", import.meta.url).href, {
       if (scenario.runtime === undefined) throw new Error("Protected authentication runtime access is forbidden for context reads.");
       return scenario.runtime;
     },
+  },
+});
+
+mock.module(new URL("../dist/browser.js", import.meta.url).href, {
+  exports: {
     openBrowser: async () => { throw new Error("Browser access is forbidden for context reads."); },
   },
 });

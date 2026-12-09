@@ -13,6 +13,11 @@ mock.module(new URL("../dist/runtime.js", import.meta.url).href, {
       scenario.runtimeCalls += 1;
       return scenario.createRuntime ? scenario.createRuntime(...args) : scenario.runtime;
     },
+  },
+});
+
+mock.module(new URL("../dist/browser.js", import.meta.url).href, {
+  exports: {
     openBrowser: async () => {
       scenario.browserCalls += 1;
       throw new Error("Browser access is forbidden in authentication regression tests.");

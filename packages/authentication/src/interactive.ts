@@ -7,7 +7,7 @@ import { refusal } from "./errors.js";
 import { microsoftFailure } from "./failures.js";
 import { readGrants, removeGrants, writeGrants } from "./grants.js";
 import { checkResult } from "./result.js";
-import { openBrowser } from "./runtime.js";
+import { openBrowser } from "./browser.js";
 import { readSelection, removeSelection, writeSelection } from "./selection.js";
 import type { InteractiveSession } from "./session.js";
 import type { AccountSelection, AuthenticationInput, LoginOptions } from "./types.js";
