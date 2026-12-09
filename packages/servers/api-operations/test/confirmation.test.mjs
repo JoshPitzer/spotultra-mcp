@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parse } from "@babel/parser";
 import { RunReview } from "../dist/src/runs/review.js";
+import { RunStateOwner } from "../dist/src/runs/state.js";
+import { RunLifecycle } from "../dist/src/runs/lifecycle.js";
 import { runsConfig } from "../dist/src/runs/config.js";
 
 test("one run review method issues the confirmation and enters needs_confirmation", async () => {
@@ -20,6 +22,7 @@ test("one run review method issues the confirmation and enters needs_confirmatio
       if (property === "confirmation") issuers.push(owner);
       if (property === "status" && node.right.property?.name === "needs_confirmation") transitions.push(owner);
     }
+    if (node.type === "CallExpression" && node.callee.type === "MemberExpression" && node.callee.property.name === "status" && node.callee.object.type === "MemberExpression" && node.callee.object.property.name === "lifecycle" && node.arguments[0]?.property?.name === "needs_confirmation") transitions.push(owner);
     for (const child of Object.values(node)) visit(child, owner);
   }
   for (const file of await readdir(root, { recursive: true })) {
@@ -42,7 +45,7 @@ test("ordinary, record and file confirmations bind their evidence and nonce with
         selections: new Map(), kinFailures: new Map(), withheld: withheld ? [{ id: "held" }] : [],
         ...(stage === "records" ? { recordRun: { evidence: "records" } } : {}), ...(skip ? { on_failure: "skip" } : {}),
       };
-      const review = new RunReview(run, () => now, () => [], () => "nonce");
+      const review = new RunReview(new RunStateOwner(run).review(), new RunLifecycle(run), () => now, () => [], () => "nonce");
       const request = { step, item: 0, composed: { sha256: "request" } };
       const reviewed = [{ step, item: 0 }];
       const binding = [];

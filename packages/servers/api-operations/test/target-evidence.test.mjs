@@ -3,6 +3,8 @@ import test from "node:test";
 import { targetsOf } from "../dist/src/runs/target-evidence.js";
 import { runView } from "../dist/src/runs/view.js";
 import { RunReview } from "../dist/src/runs/review.js";
+import { RunStateOwner } from "../dist/src/runs/state.js";
+import { RunLifecycle } from "../dist/src/runs/lifecycle.js";
 
 function fixture() {
   const records = [
@@ -70,7 +72,7 @@ test("target evidence keeps selection binding variants, absent inputs and duplic
 test("confirmation evidence and digests retain their pre-extraction values and invalidate changed target evidence", () => {
   const { run, records, matched } = fixture();
   let nonceCalls = 0;
-  const review = new RunReview(run, () => 1000, () => [], () => { nonceCalls += 1; return "nonce"; });
+  const review = new RunReview(new RunStateOwner(run).review(), new RunLifecycle(run), () => 1000, () => [], () => { nonceCalls += 1; return "nonce"; });
   const writes = [{ step: "write", item: 0, composed: { sha256: "request" } }];
   review.confirm(writes);
   assert.equal(run.confirmation.evidence, "133ed6755623321564718c116d02e26119e7803a6e9960757223404d5f87249f");
