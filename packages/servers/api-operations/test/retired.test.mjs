@@ -3,8 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
-import { corpusChange, corpusRevision, createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
+import { corpusChange, corpusRevision, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
 
@@ -44,16 +45,10 @@ async function corpus(t, { retired = retirements } = {}) {
   return root;
 }
 
-async function runtimeFor(t, root) {
-  const runtime = await createApiOperationsRuntime({ corpus_root: root, invocation: async () => context, credentials: { acquire: async () => "test-token" }, fetch: async () => { throw new Error("no network in this test"); } });
-  t.after(() => runtime.close());
-  return runtime;
-}
-
 const signal = new AbortController().signal;
 
 test("search and describe return a retired operation as retired, with its replacements, after the live operations", async (t) => {
-  const runtime = await runtimeFor(t, await corpus(t));
+  const runtime = await offlineRuntime(t, context, await corpus(t));
   const found = await operationHandlers.operation_search(runtime, { query: "list workspaces" }, signal);
   assert.deepEqual(found.items.map((item) => item.id), ["fabric/58", "fabric/59", "fabric/60", "fabric/61", "fabric/62"]);
   assert.equal(found.items[0].retired, undefined);
@@ -79,7 +74,7 @@ test("search and describe return a retired operation as retired, with its replac
 });
 
 test("form, compose, send, call, plan and the executor refuse a retired operation and name its replacement", async (t) => {
-  const runtime = await runtimeFor(t, await corpus(t));
+  const runtime = await offlineRuntime(t, context, await corpus(t));
   const refused = (error) => error.code === "operation_retired" && error.message.includes("fabric/58 (Workspaces_List)") && error.details?.retired?.replaced_by?.[0]?.id === "fabric/58";
   for (const name of ["operation_form", "operation_compose", "operation_send", "operation_call"]) {
     await assert.rejects(Promise.resolve().then(() => operationHandlers[name](runtime, { id: "fabric/60", operation_sha256: "x".repeat(64), input: {} }, signal)), refused, name);
@@ -90,7 +85,7 @@ test("form, compose, send, call, plan and the executor refuse a retired operatio
 });
 
 test("value sources are not loaded for retired operations", async (t) => {
-  const runtime = await runtimeFor(t, await corpus(t));
+  const runtime = await offlineRuntime(t, context, await corpus(t));
   const failed = runtime.sources.failures.map((failure) => failure.id).sort();
   assert.deepEqual(failed, ["fabric/58", "fabric/59"]);
   const inspection = await inspectCorpus(await corpus(t));
@@ -102,7 +97,7 @@ test("inspection reports the same layers as startup and keeps a readable catalog
   const root = await corpus(t);
   for (const document of [undefined, sourcesConfig.layout.kin_file, sourcesConfig.layout.gaps_file, sourcesConfig.layout.rules_file]) {
     if (document !== undefined) await write(root, document, {});
-    const runtime = await runtimeFor(t, root);
+    const runtime = await offlineRuntime(t, context, root);
     const inspection = await inspectCorpus(root);
     assert.equal(inspection.operations_usable, true);
     assert.equal(inspection.valid, document === undefined);
@@ -113,7 +108,7 @@ test("inspection reports the same layers as startup and keeps a readable catalog
   }
   const absent = join(root, "missing");
   assert.equal((await inspectCorpus(absent)).operations_usable, false);
-  await assert.rejects(runtimeFor(t, absent));
+  await assert.rejects(offlineRuntime(t, context, absent));
 });
 
 test("a retirement record that is malformed or points at a missing or retired replacement refuses the corpus", async (t) => {
