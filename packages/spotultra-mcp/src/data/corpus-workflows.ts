@@ -4,7 +4,8 @@ import { createCorpusInstallation } from "./corpus-installation.js";
 import { createCorpusMaintenance } from "./corpus-maintenance.js";
 import { createCorpusInspection } from "./corpus-inspection.js";
 import type { CorpusOutcome, CorpusRepository, CorpusSetupInput, CorpusValues as Values } from "./corpus-types.js";
-import { createCorpusWorkflowAccess, present } from "./corpus-workflow-access.js";
+import { createCorpusWorkflowAccess } from "./corpus-workflow-access.js";
+import { isDirectory as present } from "./directory.js";
 
 export function createCorpusWorkflows(repositoryAccess: CorpusRepository) {
   const access = createCorpusWorkflowAccess(repositoryAccess);

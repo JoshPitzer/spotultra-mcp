@@ -1,13 +1,10 @@
-import { stat } from "node:fs/promises";
 import type { CorpusSettings } from "../configuration/types.js";
 import { classifyGitFailure, CorpusRefusal, CorpusRetrievalFailure, GitFailure, GitUnavailable } from "./corpus-errors.js";
 import type { CorpusInspector, CorpusRef, CorpusRepository, CorpusValues as Values } from "./corpus-types.js";
 
-class ContentUnreadable extends Error {}
+export { isDirectory as present } from "./directory.js";
 
-export async function present(path: string): Promise<boolean> {
-  return stat(path).then((status) => status.isDirectory(), () => false);
-}
+class ContentUnreadable extends Error {}
 
 export function createCorpusWorkflowAccess(repositoryAccess: CorpusRepository) {
   async function checkout(inspector: CorpusInspector, directory: string, commit: string): Promise<void> {

@@ -1,8 +1,9 @@
-import { cp, lstat, mkdir, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, realpath, rename, rm, rmdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { configurationConfig } from "../configuration/config.js";
 import type { DataLayoutSettings } from "../configuration/data.js";
 import { dataConfig } from "./config.js";
+import { isDirectory } from "./directory.js";
 
 const settings = dataConfig.relocation;
 const fileSettings = configurationConfig.files;
@@ -61,10 +62,6 @@ function refuse(refusal: { readonly code: string }, facts: RelocationFacts): Rel
 
 function reasonFor(error: unknown): RelocationReason {
   return { code: codeOf(error), error };
-}
-
-async function isDirectory(path: string): Promise<boolean> {
-  return stat(path).then((status) => status.isDirectory(), () => false);
 }
 
 async function canonical(path: string): Promise<string> {

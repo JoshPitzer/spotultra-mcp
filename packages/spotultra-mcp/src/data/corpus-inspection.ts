@@ -1,6 +1,6 @@
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import type { CorpusInspector, CorpusRepository, CorpusStatusSnapshot } from "./corpus-types.js";
-import { present } from "./corpus-workflow-access.js";
+import { isDirectory as present } from "./directory.js";
 
 export function createCorpusInspection(repositoryAccess: CorpusRepository) {
   async function status(configuration: ApplicationConfiguration, inspector: CorpusInspector): Promise<CorpusStatusSnapshot> {

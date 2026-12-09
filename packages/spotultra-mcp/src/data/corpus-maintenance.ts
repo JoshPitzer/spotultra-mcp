@@ -3,7 +3,8 @@ import type { CorpusSettings } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
 import { CorpusRefusal } from "./corpus-errors.js";
 import type { CorpusInspector, CorpusMaintenanceInput, CorpusManaged, CorpusOutcome, CorpusRepository, CorpusResult, CorpusRevision, CorpusSetupInput, CorpusValues as Values } from "./corpus-types.js";
-import { present, type CorpusWorkflowAccess } from "./corpus-workflow-access.js";
+import type { CorpusWorkflowAccess } from "./corpus-workflow-access.js";
+import { isDirectory as present } from "./directory.js";
 
 const corpusCodes = dataConfig.corpus;
 

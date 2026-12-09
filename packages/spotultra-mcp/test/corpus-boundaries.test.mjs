@@ -159,6 +159,21 @@ test("inspection retains lazy repository access, source gating and commit failur
   assert.deepEqual(events, [["inspect", root], ["installedDetails", root], ["commit", root]]);
 });
 
+test("directory presence follows symlinks, rejects files and treats stat failures as absent", async (t) => {
+  const root = await temporary(t, "corpus-directory-");
+  const file = join(root, "file"), link = join(root, "link"), missing = join(root, "missing");
+  await fs.writeFile(file, "content");
+  await fs.symlink(root, link, "dir");
+  const { isDirectory } = await import("../dist/data/directory.js");
+  const { present } = await import("../dist/data/corpus-workflow-access.js");
+  assert.equal(present, isDirectory);
+  const workflows = createCorpusWorkflows({});
+  for (const [path, expected] of [[root, true], [link, true], [file, false], [missing, false], [join(file, "child"), false]]) {
+    assert.equal(await present(path), expected);
+    assert.equal(await workflows.available({ corpus_root: path }), expected);
+  }
+});
+
 test("corpus dependencies remain acyclic including type imports, with concrete adapters composed only by the facade", async () => {
   const root = fileURLToPath(new URL("../src/data/", import.meta.url));
   const files = (await fs.readdir(root)).filter((file) => /^corpus(?:-.*)?\.ts$/u.test(file));
