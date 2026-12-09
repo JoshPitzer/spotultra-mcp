@@ -19,7 +19,7 @@
     "start": "node packages/spotultra-mcp/dist/cli.mjs"
   },
   "devDependencies": {
-    "@babel/parser": "8.1.2",
+    "@babel/parser": "8.1.5",
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
     "typescript": "7.0.2",
