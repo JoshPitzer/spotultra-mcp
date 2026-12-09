@@ -183,3 +183,57 @@ test("corpus dependencies remain acyclic including type imports, with concrete a
   }
   for (const file of graph.keys()) visit(file);
 });
+
+test("status freshness is observed after repository access and stays fixed during rendering", async (t) => {
+  const root = await temporary(t, "corpus-freshness-");
+  const now = Date.parse("2026-01-01T00:00:00Z");
+  const configuration = { corpus_root: root, corpus_source: "installed", settings: { corpus: { ...settings, check_interval_ms: 1 } } };
+  const inspection = { valid: true, operations_usable: true, operations: 2, value_sources: {} };
+  const inspect = { inspect: async () => inspection };
+  t.mock.method(Date, "now", () => now);
+  for (const [checked, due] of [
+    ["", true], ["invalid", true],
+    [new Date(now - settings.check_interval_ms).toISOString(), true],
+    [new Date(now - settings.check_interval_ms + 1).toISOString(), false],
+    [new Date(now + 1).toISOString(), false],
+  ]) {
+    const workflows = createCorpusWorkflows({ installedDetails: async () => {
+      await Promise.resolve();
+      configuration.settings.corpus.check_interval_ms = settings.check_interval_ms;
+      return { kind: "available", details: { commit: previous, date: "", ref: "main", origin: "fixture", changes: "", checked, available: previous } };
+    } });
+    const snapshot = await workflows.status(configuration, inspect);
+    assert.equal(snapshot.repository.check_due, due);
+    const first = formatCorpusStatus(configuration, "spotultra-mcp", snapshot);
+    Date.now.mock.mockImplementation(() => now + settings.check_interval_ms * 2);
+    assert.deepEqual(formatCorpusStatus(configuration, "spotultra-mcp", snapshot), first);
+    assert.equal(first.update.check_due, due);
+    Date.now.mock.mockImplementation(() => now);
+  }
+});
+
+test("injected two-argument Git failures are classified before presentation and retain cleanup details", async (t) => {
+  const root = await temporary(t, "corpus-injected-failure-");
+  const configured = { ...settings, failure_output: { ...settings.failure_output, access: ["denied"], network: ["offline"] } };
+  for (const [output, timedOut, reason] of [
+    ["denied offline", false, "access"], ["offline", false, "network"],
+    ["denied offline", true, "timeout"], ["unknown", false, "other"],
+  ]) {
+    const failure = new GitFailure(output, timedOut);
+    const workflows = createCorpusWorkflows({ unsafe: () => false, clone: async () => { throw failure; } });
+    const input = { data_root: root, directory: "_operations", repository: "fixture", settings: configured, inspector: {} };
+    const target = join(root, input.directory);
+    await assert.rejects(workflows.setup(input, {}), (error) => {
+      assert.ok(error instanceof CorpusRetrievalFailure);
+      assert.equal(error.failure, failure);
+      assert.equal(error.reason, reason);
+      const retained = error.withDetails({ cleanup_error: { stage: "cleanup" } });
+      const reply = formatCorpusFailure({ ...configured, failure_output: { ...configured.failure_output, access: [], network: [] } }, retained, {}, target);
+      assert.equal(reply.error.reason, reason);
+      assert.equal(reply.error.git_output, output);
+      assert.equal(reply.error.cleanup_error.stage, "cleanup");
+      if (reason === "access" || reason === "network") assert.ok(reply.error.message.includes(settings.messages.reasons[reason]));
+      return true;
+    });
+  }
+});

@@ -1,12 +1,17 @@
 import type { JsonObject } from "@spotultra/gateway-core";
-import type { CorpusMessage } from "../configuration/types.js";
+import type { CorpusMessage, CorpusSettings } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
-import type { CorpusValues } from "./corpus-types.js";
+import type { CorpusGitFailureReason, CorpusValues } from "./corpus-types.js";
+
+export function classifyGitFailure(settings: CorpusSettings, output: string, timedOut: boolean): CorpusGitFailureReason {
+  const reasons = dataConfig.corpus.reasons;
+  return (timedOut ? reasons.timeout : ([reasons.access, reasons.network] as ("access" | "network")[]).find((name) => settings.failure_output[name].some((text) => output.includes(text))) ?? reasons.other) as CorpusGitFailureReason;
+}
 
 export class GitUnavailable extends Error {}
 
 export class GitFailure extends Error {
-  constructor(readonly output: string, readonly timed_out: boolean) {
+  constructor(readonly output: string, readonly timed_out: boolean, readonly reason: CorpusGitFailureReason = timed_out ? dataConfig.corpus.reasons.timeout as CorpusGitFailureReason : dataConfig.corpus.reasons.other as CorpusGitFailureReason) {
     super(output);
   }
 }
@@ -22,12 +27,12 @@ export class CorpusRefusal extends Error {
 }
 
 export class CorpusRetrievalFailure extends CorpusRefusal {
-  constructor(override readonly key: "retrieve_failed" | "fetch_failed" | "check_failed", values: CorpusValues, readonly failure: GitFailure, details: JsonObject = {}) {
+  constructor(override readonly key: "retrieve_failed" | "fetch_failed" | "check_failed", values: CorpusValues, readonly failure: GitFailure, details: JsonObject = {}, readonly reason: CorpusGitFailureReason = failure.reason) {
     super(key, values, details);
   }
 
   override withDetails(details: JsonObject): CorpusRetrievalFailure {
-    return new CorpusRetrievalFailure(this.key, this.values, this.failure, details);
+    return new CorpusRetrievalFailure(this.key, this.values, this.failure, details, this.reason);
   }
 }
 

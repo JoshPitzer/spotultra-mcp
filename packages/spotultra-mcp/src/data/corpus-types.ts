@@ -49,6 +49,8 @@ export interface CorpusSetupInput {
   readonly inspector: CorpusInspector;
 }
 
+export type CorpusGitFailureReason = "timeout" | "access" | "network" | "other";
+
 export type CorpusValues = Readonly<Record<string, string>>;
 
 export interface CorpusRef {
@@ -136,4 +138,4 @@ export interface CorpusOutcome {
 
 export type CorpusStatusSnapshot =
   | { readonly present: false }
-  | { readonly present: true; readonly inspection: CorpusInspection; readonly repository: CorpusRepositoryStatus | { readonly kind: "unmanaged" } };
+  | { readonly present: true; readonly inspection: CorpusInspection; readonly repository: Exclude<CorpusRepositoryStatus, { readonly kind: "available" }> | { readonly kind: "unmanaged" } | { readonly kind: "available"; readonly details: CorpusRepositoryDetails; readonly check_due: boolean } };

@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
-import { CorpusRefusal, CorpusRetrievalFailure, GitFailure, GitUnavailable } from "./corpus-errors.js";
+import type { CorpusSettings } from "../configuration/types.js";
+import { classifyGitFailure, CorpusRefusal, CorpusRetrievalFailure, GitFailure, GitUnavailable } from "./corpus-errors.js";
 import type { CorpusInspector, CorpusRef, CorpusRepository, CorpusValues as Values } from "./corpus-types.js";
 
 class ContentUnreadable extends Error {}
@@ -33,9 +34,9 @@ export function createCorpusWorkflowAccess(repositoryAccess: CorpusRepository) {
     return resolved.reference;
   }
 
-  function retrieval(code: "retrieve_failed" | "fetch_failed" | "check_failed", values: Values, error: unknown): CorpusRetrievalFailure {
+  function retrieval(code: "retrieve_failed" | "fetch_failed" | "check_failed", values: Values, error: unknown, settings: CorpusSettings): CorpusRetrievalFailure {
     if (error instanceof GitUnavailable || !(error instanceof GitFailure)) throw error;
-    return new CorpusRetrievalFailure(code, values, error);
+    return new CorpusRetrievalFailure(code, values, error, {}, classifyGitFailure(settings, error.output, error.timed_out));
   }
 
   return { checkout, usable, resolveRef, retrieval };

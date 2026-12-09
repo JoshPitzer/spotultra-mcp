@@ -67,3 +67,23 @@ test("Git execution keeps output trimming, failure classification and the existi
     return true;
   });
 });
+
+test("Git failure reasons preserve timeout and access precedence without changing output", async () => {
+  const configured = { ...settings, failure_output: { ...settings.failure_output, access: ["denied"], network: ["offline"] } };
+  const repository = createGitCorpusRepository(configured);
+  for (const [output, code, killed, reason] of [
+    ["denied offline", null, true, "timeout"],
+    ["denied offline", 1, false, "access"],
+    ["offline", 1, false, "network"],
+    ["unknown failure", 1, false, "other"],
+    ["denied", "SIGNAL", true, "access"],
+  ]) {
+    reset(() => failed(output, code, killed));
+    await assert.rejects(repository.fetch("/installed", "fixture"), (error) => {
+      assert.ok(error instanceof GitFailure);
+      assert.equal(error.reason, reason);
+      assert.equal(error.output, output);
+      return true;
+    });
+  }
+});

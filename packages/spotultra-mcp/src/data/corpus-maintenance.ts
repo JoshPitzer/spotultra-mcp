@@ -37,9 +37,9 @@ export function createCorpusMaintenance(repositoryAccess: CorpusRepository, acce
     return new CorpusRefusal("local_commits", values);
   }
 
-  async function fetched(target: string, repository: string, values: Values, code: "fetch_failed" | "check_failed", ref: string | undefined): Promise<{ readonly label: string; readonly commit: string }> {
+  async function fetched(settings: CorpusSettings, target: string, repository: string, values: Values, code: "fetch_failed" | "check_failed", ref: string | undefined): Promise<{ readonly label: string; readonly commit: string }> {
     try { await repositoryAccess.fetch(target, repository); }
-    catch (error) { throw retrieval(code, values, error); }
+    catch (error) { throw retrieval(code, values, error, settings); }
     await repositoryAccess.recordCheck(target);
     const stored = await repositoryAccess.storedRef(target);
     return resolveRef(target, values, ref ?? (stored || undefined));
@@ -51,7 +51,7 @@ export function createCorpusMaintenance(repositoryAccess: CorpusRepository, acce
     const values = { ...base, repository: state.repository, commit: state.previous };
     if (state.blocked !== undefined) throw blockedRefusal(settings, state, values);
     const { previous, repository } = state;
-    const { label, commit } = await fetched(target, repository, values, "fetch_failed", input.ref);
+    const { label, commit } = await fetched(settings, target, repository, values, "fetch_failed", input.ref);
     if (commit === previous) {
       await repositoryAccess.storeRef(target, label);
       return { kind: "current", repository, ref: label, commit };
@@ -84,7 +84,7 @@ export function createCorpusMaintenance(repositoryAccess: CorpusRepository, acce
     if (!await present(target)) return { result: { kind: "not_installed", path: target } };
     const state = await managed(target, base);
     const values = { ...base, repository: state.repository, previous: state.previous };
-    const { label, commit } = await fetched(target, state.repository, values, "check_failed", undefined);
+    const { label, commit } = await fetched(settings, target, state.repository, values, "check_failed", undefined);
     const common = { path: target, repository: state.repository, ref: label, installed: state.previous, available: commit };
     if (commit === state.previous) return { result: { kind: "up_to_date", ...common } };
     const after = await input.inspector.revision(repositoryAccess.readerAt(target, commit));

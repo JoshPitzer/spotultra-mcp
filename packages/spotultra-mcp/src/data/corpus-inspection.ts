@@ -8,7 +8,10 @@ export function createCorpusInspection(repositoryAccess: CorpusRepository) {
     if (root === undefined || !await present(root)) return { present: false };
     const inspection = await inspector.inspect(root);
     const repository = configuration.corpus_source === "installed" ? await repositoryAccess.installedDetails(root) : { kind: "unmanaged" as const };
-    return { present: true, inspection, repository };
+    if (repository.kind !== "available") return { present: true, inspection, repository };
+    const checked = repository.details.checked;
+    const age = checked ? Date.now() - Date.parse(checked) : Number.POSITIVE_INFINITY;
+    return { present: true, inspection, repository: { ...repository, check_due: !(age < configuration.settings.corpus.check_interval_ms) } };
   }
 
   async function commit(configuration: ApplicationConfiguration): Promise<string | null> {

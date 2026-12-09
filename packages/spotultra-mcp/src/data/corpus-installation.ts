@@ -22,7 +22,7 @@ export function createCorpusInstallation(repositoryAccess: CorpusRepository, acc
     let primary: unknown;
     try {
       try { await repositoryAccess.clone(repository, staging); }
-      catch (error) { throw retrieval("retrieve_failed", values, error); }
+      catch (error) { throw retrieval("retrieve_failed", values, error, settings); }
       if (!await repositoryAccess.hasRefs(staging)) throw new CorpusRefusal("empty", values);
       stage = corpusCodes.stages.validate;
       await repositoryAccess.sparse(staging, [inspector.index_file]);

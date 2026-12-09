@@ -4,7 +4,7 @@ import { fill } from "../configuration/text.js";
 import { configurationConfig } from "../configuration/config.js";
 import type { CorpusSettings } from "../configuration/types.js";
 import { dataConfig } from "./config.js";
-import { GitFailure, GitUnavailable } from "./corpus-errors.js";
+import { classifyGitFailure, GitFailure, GitUnavailable } from "./corpus-errors.js";
 import type { CorpusRefResolution, CorpusRepository, CorpusRepositoryState, CorpusRepositoryStatus } from "./corpus-types.js";
 
 const { corpus: corpusCodes, git: gitArguments } = dataConfig;
@@ -23,7 +23,9 @@ function git(settings: CorpusSettings, args: readonly string[]): Promise<string>
       if ((error as NodeJS.ErrnoException).code === configurationConfig.files.missing_error) { reject(new GitUnavailable(error.message)); return; }
       const output = String(stderr).trim() || error.message;
       if (settings.failure_output.git_missing.some((text) => output.includes(text))) { reject(new GitUnavailable(lastLine(output))); return; }
-      reject(new GitFailure(output, error.killed === true && typeof (error as NodeJS.ErrnoException).code !== "string"));
+      const timedOut = error.killed === true && typeof (error as NodeJS.ErrnoException).code !== "string";
+      const reason = classifyGitFailure(settings, output, timedOut);
+      reject(new GitFailure(output, timedOut, reason));
     });
   });
 }

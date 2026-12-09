@@ -64,10 +64,10 @@ function refusalMessage(settings: CorpusSettings, error: CorpusRefusal, base: Va
 function retrieval(settings: CorpusSettings, error: CorpusRetrievalFailure): CorpusRefusal {
   const failure = error.failure;
   const reasons = settings.messages.reasons;
-  const kind = ([corpusCodes.reasons.access, corpusCodes.reasons.network] as ("access" | "network")[]).find((name) => settings.failure_output[name].some((text) => failure.output.includes(text)));
-  const reason = failure.timed_out ? fill(reasons.timeout, { seconds: String(Math.round(settings.timeout_ms / corpusCodes.milliseconds_per_second)) })
-    : kind === undefined ? fill(reasons.other, { output: lastLine(failure.output) }) : reasons[kind];
-  return new CorpusRefusal(error.key, { ...error.values, reason }, { reason: failure.timed_out ? corpusCodes.reasons.timeout : kind ?? corpusCodes.reasons.other, git_output: failure.output, ...error.details });
+  const kind = error.reason;
+  const reason = kind === corpusCodes.reasons.timeout ? fill(reasons.timeout, { seconds: String(Math.round(settings.timeout_ms / corpusCodes.milliseconds_per_second)) })
+    : kind === corpusCodes.reasons.other ? fill(reasons.other, { output: lastLine(failure.output) }) : reasons[kind];
+  return new CorpusRefusal(error.key, { ...error.values, reason }, { reason: kind, git_output: failure.output, ...error.details });
 }
 
 export function formatCorpusFailure(settings: CorpusSettings, error: unknown, base: Values, target: string): JsonObject {
@@ -128,14 +128,13 @@ function installedDetails(settings: CorpusSettings, repository: Extract<CorpusSt
   if (repository.kind === "unavailable") return undefined;
   if (repository.kind === "unreadable") return { repository: null, ref: null, commit: null, commit_short: null, commit_date: null, local_changes: null };
   const { commit, date, ref, origin, changes, checked, available } = repository.details;
-  const age = checked ? Date.now() - Date.parse(checked) : Number.POSITIVE_INFINITY;
   return {
     repository: origin || null, ref: ref || null, commit, commit_short: short(settings, commit), commit_date: date, local_changes: changes.length > 0,
     update: {
       last_checked: checked || null,
       available_commit: available ?? null,
       update_available: available !== undefined && available !== commit,
-      check_due: !(age < settings.check_interval_ms),
+      check_due: repository.check_due,
     },
   };
 }
