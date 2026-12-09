@@ -68,3 +68,28 @@ test("fake invoker preserves composition, call records and lifecycle", async () 
   assert.equal((await fixtures.fakeInvoker({ refuseCompose: () => error }).compose(target)).error, error);
   await assert.rejects(fixtures.fakeInvoker({}).send(composed, fixtures.context), { message: "no handler for fabric/20" });
 });
+
+test("rules fixtures preserve vocabulary, fields and array identity per fresh document", () => {
+  const first = fixtures.rulesDocument();
+  const second = fixtures.rulesDocument();
+  const lists = ["choices", "reading_a_list", "context", "scope", "matching", "sets", "hand_over", "content", "same_record", "person"];
+  assert.deepEqual(first, {
+    document: fixtures.shape.documents.rules,
+    kinds: Object.fromEntries(fixtures.shape.vocabularies.kind.map((kind) => [kind, "meaning"])),
+    meanings: "meanings", encoded: "encoded",
+    ...Object.fromEntries(lists.map((key) => [key, ["rule"]])),
+    basis: "basis",
+  });
+  assert.deepEqual(second, first);
+  assert.notEqual(first, second);
+  assert.notEqual(first.kinds, second.kinds);
+  assert.notEqual(first.choices, second.choices);
+  for (const key of lists) {
+    assert.equal(first[key], first.choices);
+    assert.equal(second[key], second.choices);
+  }
+  first.choices.push("changed");
+  first.kinds.extra = "changed";
+  assert.deepEqual(second.choices, ["rule"]);
+  assert.equal(second.kinds.extra, undefined);
+});

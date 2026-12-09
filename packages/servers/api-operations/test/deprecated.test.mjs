@@ -3,13 +3,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
 import { createAcceptedReads } from "../dist/src/composition/accepted.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { sourcesConfig } from "@spotultra/server-core";
 
-const shape = sourcesConfig.shape;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 const signal = new AbortController().signal;
 const names = { "70": "Things_List", "71": "Things_ListOld", "72": "Things_ListWithdrawing" };
@@ -17,14 +16,6 @@ const notices = {
   "71": { retires_on: "2027-03-31", evidence: "Microsoft announced its retirement.", replaced_by: [{ operation: "fabric/70" }] },
   "72": { retires_on: null, evidence: "Microsoft will withdraw the feature.", no_replacement: { reason: "The feature is being withdrawn." } },
 };
-
-function rules() {
-  const lines = ["rule"];
-  return {
-    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
-    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-  };
-}
 
 async function corpus(t, { deprecated = notices, retired = {}, path = (id) => `/v1/things/${id}` } = {}) {
   const root = await mkdtemp(join(tmpdir(), "deprecated-corpus-"));

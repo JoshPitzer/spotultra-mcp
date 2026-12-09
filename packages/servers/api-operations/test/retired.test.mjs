@@ -3,13 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { rulesDocument as rules } from "./fixtures/rules.mjs";
 import { offlineRuntime } from "./support/offline-runtime.mjs";
 import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { corpusChange, corpusRevision, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
 
-const shape = sourcesConfig.shape;
 const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 
 const live = { "58": "Workspaces_List", "59": "Workspaces_ListAll" };
@@ -18,14 +18,6 @@ const retirements = {
   "61": { removed_on: null, evidence: "Split in two.", replaced_by: [{ operation: "fabric/58", when: "For the caller's own workspaces." }, { operation: "fabric/59", when: "For every workspace in the tenant." }] },
   "62": { removed_on: "2026-09-15", evidence: "Withdrawn.", no_replacement: { reason: "Microsoft withdrew the feature." } },
 };
-
-function rules() {
-  const lines = ["rule"];
-  return {
-    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
-    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-  };
-}
 
 async function corpus(t, { retired = retirements } = {}) {
   const root = await mkdtemp(join(tmpdir(), "retired-corpus-"));

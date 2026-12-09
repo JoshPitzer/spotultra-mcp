@@ -1,5 +1,7 @@
 import { sourcesConfig } from "@spotultra/server-core";
 
+export { rulesDocument } from "../rules.mjs";
+
 export const shape = sourcesConfig.shape;
 export const context = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "tester" };
 export const otherContext = { tenant_id: "11111111-2222-4333-8444-555555555555", account_id: "someone-else" };
@@ -519,14 +521,6 @@ export function documentOf(id) {
   const [plane, number] = id.split("/");
   const entry = operations[id];
   return { document: shape.documents.operation, plane: plane === "power-bi" ? "PowerBI" : "Fabric", spotultra_id: number, rules: "value-source-rules.json", members: entry.members, ...(entry.lists ? { lists: entry.lists } : {}), ...(entry.choices ? { choices: entry.choices } : {}), ...(entry.content ? { content: entry.content } : {}) };
-}
-
-export function rulesDocument() {
-  const lines = ["rule"];
-  return {
-    document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
-    choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
-  };
 }
 
 export const operationIds = Object.keys(operations);
