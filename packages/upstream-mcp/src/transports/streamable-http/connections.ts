@@ -1,8 +1,9 @@
 import { Agent } from "undici";
 import { StreamableHTTPClientTransport, type StreamableHTTPClientTransportOptions } from "@modelcontextprotocol/client";
 import type { CredentialProvider, ResolvedUpstream } from "@spotultra/gateway-core";
+import { admittedEndpoint } from "./admission.js";
 import { streamableHttpConfig } from "./config.js";
-import { admittedEndpoint, createUpstreamFetch, type PrivateRequestAuthorizer, type UpstreamTransportSettings } from "./fetch.js";
+import { createUpstreamFetch, type PrivateRequestAuthorizer, type UpstreamTransportSettings } from "./fetch.js";
 
 export interface HttpTransportInput {
   readonly credentials: CredentialProvider;
