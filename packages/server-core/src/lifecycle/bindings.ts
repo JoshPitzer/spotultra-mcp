@@ -4,7 +4,11 @@ import { address, LOCATION_BINDING_PREFIX, LOCATIONS, RESPONSE_HEADER_PREFIX, RE
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleLimits, LifecycleRequest, LifecycleResponse, LinkedComposer, LinkedOperation } from "./types.js";
-import { trackingUrl, header, LifecycleError, lifecycleKinds, own, readPath, sameJson } from "./support.js";
+import { trackingUrl } from "./urls.js";
+import { header } from "./headers.js";
+import { LifecycleError } from "./errors.js";
+import { lifecycleKinds, sameJson } from "./support.js";
+import { own, readPath } from "./paths.js";
 
 const { errors, patterns } = lifecycleConfig;
 const integerText = pattern(shared.patterns.decimal_integer);

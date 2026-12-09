@@ -5,7 +5,11 @@ import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { ConcurrencyInput, LifecycleRequest, LifecycleResponse } from "./types.js";
-import { active, boundedText, header, LifecycleError, lifecycleKinds, readPath, setPath, withBody } from "./support.js";
+import { active } from "./timing.js";
+import { boundedText, lifecycleKinds } from "./support.js";
+import { header, withBody } from "./headers.js";
+import { LifecycleError } from "./errors.js";
+import { readPath, setPath } from "./paths.js";
 import { linkedValues, requireLinkedRead } from "./bindings.js";
 
 const { errors } = lifecycleConfig;

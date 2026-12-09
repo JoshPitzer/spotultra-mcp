@@ -2,7 +2,12 @@ import { isBinaryRoot } from "../contracts/index.js";
 import { shared } from "../shared/config.js";
 import { lifecycleConfig } from "./config.js";
 import type { FabricLroPolicy, LifecycleInput, LifecycleResult } from "./types.js";
-import { active, trackingUrl, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, readPath } from "./support.js";
+import { active, delay, pause } from "./timing.js";
+import { trackingUrl } from "./urls.js";
+import { failureCode, LifecycleError } from "./errors.js";
+import { header } from "./headers.js";
+import { lifecycleKinds, outcomes } from "./support.js";
+import { readPath } from "./paths.js";
 
 const { errors, fabric, stopReasons } = lifecycleConfig;
 

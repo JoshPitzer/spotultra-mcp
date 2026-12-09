@@ -5,7 +5,10 @@ import { digestHex } from "../shared/digest.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { FailedRequest, LifecycleInput, LifecycleRequest, LifecycleResult, LifecycleResponse } from "./types.js";
-import { active, bytes, deletePath, failureCode, LifecycleError, outcomes, readPath, setPath } from "./support.js";
+import { active } from "./timing.js";
+import { bytes, outcomes } from "./support.js";
+import { deletePath, readPath, setPath } from "./paths.js";
+import { failureCode, LifecycleError } from "./errors.js";
 import { continuationControls, nextPageRequest } from "./continuation.js";
 import { declaredNames, matchedMember } from "../shared/members.js";
 

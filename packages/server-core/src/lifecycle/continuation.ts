@@ -5,7 +5,11 @@ import { shared } from "../shared/config.js";
 import { isObject } from "../shared/json.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleLimits, LifecycleRequest } from "./types.js";
-import { boundedText, cleanHttps, LifecycleError, readPath, setPath, withBody } from "./support.js";
+import { boundedText } from "./support.js";
+import { cleanHttps } from "./urls.js";
+import { LifecycleError } from "./errors.js";
+import { readPath, setPath } from "./paths.js";
+import { withBody } from "./headers.js";
 
 const { continuation, errors, patterns } = lifecycleConfig;
 const quotedTokenForbidden = pattern(patterns.quoted_token_forbidden);

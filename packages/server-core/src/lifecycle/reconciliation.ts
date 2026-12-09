@@ -2,7 +2,10 @@ import { contractsConfig } from "../contracts/config.js";
 import type { ReconciliationCompletion, ReconciliationRead, ReconciliationReadCandidate } from "../contracts/index.js";
 import { lifecycleConfig } from "./config.js";
 import type { LifecycleRequest, LifecycleResult, LinkedOperation, NextRead, ReconciliationInput, ReconciliationTracking } from "./types.js";
-import { active, delay, failureCode, header, LifecycleError, lifecycleKinds, outcomes, pause, sameJson } from "./support.js";
+import { active, delay, pause } from "./timing.js";
+import { failureCode, LifecycleError } from "./errors.js";
+import { header } from "./headers.js";
+import { lifecycleKinds, outcomes, sameJson } from "./support.js";
 import { composeLocation, followsItself, linkedValues, readMethod, requireLinkedRead, returned } from "./bindings.js";
 import { RESPONSE_HEADER_PREFIX } from "../shared/addresses.js";
 
