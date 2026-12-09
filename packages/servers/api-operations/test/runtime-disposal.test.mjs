@@ -38,7 +38,8 @@ mock.module("../dist/src/runs/index.js", { namedExports: {
   }),
   createRunner: (deps) => {
     const runner = runs.createRunner(deps);
-    return { ...runner, close: () => state.runnerFailure ? Promise.reject(state.runnerFailure) : runner.close() };
+    let failureClosing;
+    return { ...runner, close: () => state.runnerFailure ? failureClosing ??= Promise.reject(state.runnerFailure) : runner.close() };
   },
 } });
 const { createApiOperationsRuntime } = await import("../dist/src/runtime.js");
@@ -157,3 +158,46 @@ test("public server keeps passing a resolved context to an injected runner with 
   assert.ok(!reply.isError, JSON.stringify(reply));
   assert.equal(handled, 1);
 });
+
+for (const overlap of [false, true]) {
+  test(`runtime close owns later direct-use generations, overlapping executor disposal: ${overlap}`, async () => {
+    const input = setup();
+    state.diskGate.resolve();
+    if (!overlap) state.executorGate.resolve();
+    const runtime = await createApiOperationsRuntime(input);
+    const first = runtime.close();
+    if (overlap) {
+      while (!state.events.includes("executor")) await setImmediate();
+    } else await first;
+    assert.equal(runtime.close(), first);
+    state.events.length = 0;
+    state.diskGate = Promise.withResolvers();
+    const executing = Promise.withResolvers();
+    const finalize = Promise.withResolvers();
+    let cut;
+    state.invoker.send = async (_entry, _context, signal) => { cut = signal; executing.resolve(); await finalize.promise; signal.throwIfAborted(); };
+    const goal = { operations: ["fabric/45"] };
+    const answers = { "g1/path_parameters:stageId": { set: "all" } };
+    const plan = await buildPlan(corpus, parsePlanRequest({ goal, answers }));
+    await runtime.runner.handle({ goal, answers, plan_sha256: plan.plan_sha256 }, context, new AbortController().signal);
+    await executing.promise;
+    const second = runtime.close();
+    if (overlap) assert.equal(second, first);
+    else assert.notEqual(second, first);
+    assert.equal(runtime.close(), second);
+    await assert.rejects(runtime.invocation(), { code: "api_runtime_closed" });
+    assert.equal(cut.aborted, true);
+    await pending(second);
+    assert.deepEqual(state.events, []);
+    finalize.resolve();
+    while (!state.events.includes("disk")) await setImmediate();
+    await pending(second);
+    assert.deepEqual(state.events, ["disk"]);
+    state.executorGate.resolve();
+    await pending(second);
+    state.diskGate.resolve();
+    await second;
+    assert.deepEqual(state.events, ["disk", "released", "clear"]);
+    assert.equal(runtime.close(), second);
+  });
+}

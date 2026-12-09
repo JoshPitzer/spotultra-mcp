@@ -56,6 +56,8 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
   const activeCalls = new Map<string, number>();
   const calls = new Set<Promise<void>>();
   let closing: Promise<void> | undefined;
+  let closed = false;
+  let invocationClosed = false;
   function trimIdle(): void {
     if (deps.disk) deps.store.trim((run) => !activeCalls.has(run.id) && !working.holds(run.id) && canUnload(run), unload);
   }
@@ -175,14 +177,22 @@ export function createRunner(deps: RunnerDependencies): OwnedRunner {
     } catch (error) { return Promise.reject(error); }
   });
   return Object.freeze({
-    handle,
-    handleWithInvocation: handle,
+    handle: (request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> => {
+      if (closed) { closing = undefined; closed = false; }
+      return handle(request, context, signal);
+    },
+    handleWithInvocation: async (request: JsonObject, invocation: () => Promise<InvocationContext>, signal: AbortSignal): Promise<JsonObject> => {
+      if (invocationClosed) refuse(runtimeClosed);
+      return handle(request, invocation, signal);
+    },
     idle: () => working.idle(),
     close: () => {
+      invocationClosed = true;
       if (closing === undefined) {
         closing = (async () => {
           await Promise.all(calls);
           await working.idle().then(() => deps.disk?.releaseAll()).catch(() => undefined);
+          closed = true;
         })();
         working.abortAll(new Closing());
       }

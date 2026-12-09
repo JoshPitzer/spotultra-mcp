@@ -67,12 +67,27 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     const acceptedReads = createAcceptedReads(catalog, planning.operation);
     const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
     let closing: Promise<void> | undefined;
+    let runnerClosing: Promise<void> | undefined;
+    let pending = false;
     return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
-      closing ??= (async () => {
-        try { await runner.close(); }
-        finally { store.clear(); }
-      })();
-      return closing;
+      const current = runner.close();
+      if (current !== runnerClosing) {
+        runnerClosing = current;
+        if (!pending) {
+          pending = true;
+          closing = (async () => {
+            try {
+              let observed: Promise<void>;
+              do {
+                observed = runnerClosing!;
+                try { await observed; }
+                finally { store.clear(); }
+              } while (observed !== runnerClosing);
+            } finally { pending = false; }
+          })();
+        }
+      }
+      return closing!;
     } });
   } catch (error) {
     await executor.close().catch(() => undefined);

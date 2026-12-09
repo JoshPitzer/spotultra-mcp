@@ -25,6 +25,9 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
   const composition = await createCorpusComposition(input);
   const { catalog, executor, sources, gaps, planning, runner } = composition;
   let closing: Promise<void> | undefined;
+  let compositionClosing: Promise<void> | undefined;
+  let executorClosing: Promise<void> | undefined;
+  let pending = false;
   return Object.freeze({
     catalog,
     executor,
@@ -41,11 +44,24 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     close(): Promise<void> {
-      closing ??= (async () => {
-        try { await composition.close(); }
-        finally { await executor.close(); }
-      })();
-      return closing;
+      const current = composition.close();
+      if (current !== compositionClosing) {
+        compositionClosing = current;
+        if (!pending) {
+          pending = true;
+          closing = (async () => {
+            try {
+              let observed: Promise<void>;
+              do {
+                observed = compositionClosing!;
+                try { await observed; }
+                finally { executorClosing ??= executor.close(); await executorClosing; }
+              } while (observed !== compositionClosing);
+            } finally { pending = false; }
+          })();
+        }
+      }
+      return closing!;
     },
   });
 }

@@ -134,7 +134,9 @@ export function createRunDisk(root: string, finishedTtlMs = limits.finished_run_
     hold: (id: string) => queued(id, () => claim(id)),
     release,
     async releaseAll(): Promise<void> {
-      await Promise.all([...holding].map(release));
+      while (chains.size) await Promise.all(chains.values());
+      try { await Promise.all([...holding].map(release)); }
+      finally { while (chains.size) await Promise.all(chains.values()); }
     },
     async records(): Promise<readonly RunRecord[]> {
       const found: RunRecord[] = [];
