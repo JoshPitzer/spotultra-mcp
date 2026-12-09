@@ -1,6 +1,6 @@
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { places } from "../layout/paths.js";
-import { body, lifecycleDelay, list, read, withCall, write, type Call } from "../operations/call.js";
+import { body, list, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
@@ -74,7 +74,7 @@ async function awaitJob(step: StepContext, call: Call, on: Target, job: string, 
     const instance = await body(call, answer);
     if (!isObject(instance)) return uncertain(stepError(errors.uncertain));
     if (!pending(instance)) return settled(step, on, instance, adopted);
-    await call.sleep(lifecycleDelay());
+    await call.sleep(call.polling.delay());
   }
 }
 

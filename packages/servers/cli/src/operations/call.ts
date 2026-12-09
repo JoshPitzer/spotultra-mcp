@@ -1,4 +1,5 @@
-import { executorSettings, isObject, type InvocationContext, type JsonObject, type OperationExecutor, type Sleep } from "@spotultra/server-core";
+import { isObject, type InvocationContext, type JsonObject, type OperationExecutor, type Sleep } from "@spotultra/server-core";
+import type { OperationStatusClassifier, PollingPolicy } from "./lifecycle.js";
 import type { DownloadedArtifactReader } from "./artifacts.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
@@ -18,12 +19,16 @@ export interface CallSessionFactory {
 
 export interface CallEnvironment {
   readonly sessions: CallSessionFactory;
+  readonly operationStatus: OperationStatusClassifier;
+  readonly polling: PollingPolicy;
   readonly artifacts: DownloadedArtifactReader;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
 }
 
 export interface Call extends CallSession {
+  readonly operationStatus: OperationStatusClassifier;
+  readonly polling: PollingPolicy;
   readonly artifacts: DownloadedArtifactReader;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
@@ -44,7 +49,7 @@ export class ReplyUnread extends Error {
 }
 
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
-  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, artifacts: environment.artifacts, identities: environment.identities, redact: environment.redact }));
+  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, operationStatus: environment.operationStatus, polling: environment.polling, artifacts: environment.artifacts, identities: environment.identities, redact: environment.redact }));
 }
 
 function target(call: Call, operation: ConfiguredOperation): OperationIdentity {
@@ -133,13 +138,4 @@ export function failureOf(answer: Reply): StepError {
   if (notFoundReply(answer)) return withDetails(stepError(errors.item_not_found), answer);
   const failed = stepError(errors.operation_failed);
   return withDetails({ code: failed.code, message: tenantMessage(answer) ?? failed.message }, answer);
-}
-
-export function lroPolicy(): { readonly pending_values: readonly string[]; readonly succeeded_values: readonly string[]; readonly failed_values: readonly string[]; readonly state_path: string } {
-  const provider = executorSettings.providers[operationsConfig.lro.provider as keyof typeof executorSettings.providers] as { readonly lifecycle?: Readonly<Record<string, unknown>> };
-  return provider.lifecycle?.[operationsConfig.lro.kind] as { readonly pending_values: readonly string[]; readonly succeeded_values: readonly string[]; readonly failed_values: readonly string[]; readonly state_path: string };
-}
-
-export function lifecycleDelay(): number {
-  return executorSettings.lifecycle.default_delay_ms;
 }

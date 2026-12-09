@@ -524,3 +524,28 @@ test("bind_connections binds in order and stops at the first that fails, listing
   const filed = await readJson(join(projectAnswers(data, subject), model, "data-sources", "bindings.json"));
   assert.deepEqual(filed.answer, { bindings: [binding(1)] });
 });
+
+
+for (const [state, expected, requests] of [
+  ["Running", "completed", ["fabric/91", "fabric/91", "fabric/92"]],
+  ["Succeeded", "completed", ["fabric/91", "fabric/92"]],
+  ["Failed", "failed", ["fabric/91"]],
+  ["succeeded", "uncertain", ["fabric/91"]],
+  [42, "uncertain", ["fabric/91"]],
+]) test(`interrupted deployment recovery preserves ${state} handling and request order`, async (t) => {
+  let polls = 0;
+  const fake = tenant({
+    ...lro(["Succeeded"]),
+    "fabric/91": () => json(bodyOf("fabric/91", 200, { status: polls++ === 0 ? state : "Succeeded", error: { errorCode: "TenantFailure", message: "Tenant operation failed" } })),
+  });
+  const data = await dataFolder(t);
+  const subject = project();
+  await writeJson(join(projectAnswers(data, subject), "outcome.json"), { run_id: "run-1", steps: { 1: { tool: "deploy_item", status: "running", files: [], values: {}, handle: { workspace, type: "SemanticModel", operation_id: operation }, status_tool: "deploy_status", wait_seconds: 10 } } });
+  const { call, settle } = await server(t, fake, data);
+  const args = { subject, run_id: "run-1", step: 1 };
+  const done = await settle(await call("deploy_status", args), args);
+  assert.equal(done.status, expected, JSON.stringify(done));
+  assert.deepEqual(fake.calls.map(({ id }) => id), requests);
+  if (expected === "completed") assert.deepEqual(done.values, { item_id: model, created: true });
+  if (expected === "failed") assert.equal(done.error.message, "Tenant operation failed");
+});

@@ -9,9 +9,11 @@ const corpus = { catalog: { entry(id) {
   const operation = all.find((entry) => entry.id === id);
   return { provider: id.split("/")[0], reference_id: id.split("/")[1], contract_sha256: "hash", operation: operation.name, path: operation.path };
 } } };
+const executorSettings = structuredClone(core.executorSettings);
 let state;
 mock.module("@spotultra/server-core", { namedExports: {
   ...core,
+  executorSettings,
   loadOperationCorpus: async () => corpus,
   randomHex(bytes) {
     assert.equal(bytes, 16);
@@ -74,6 +76,8 @@ test("runtime sessions preserve per-call assembly, identity timing, injected obj
     assert.equal(await withCall(cli.environment, filesRoot, async (call) => {
       state.events.push("work");
       assert.equal(call.executor, state.executors.at(-1));
+      assert.equal(call.operationStatus, cli.environment.operationStatus);
+      assert.equal(call.polling, cli.environment.polling);
       assert.equal(call.artifacts, cli.environment.artifacts);
       assert.equal(call.identities, cli.environment.identities);
       assert.equal(call.redact, redact);
@@ -125,12 +129,14 @@ test("withCall accepts an operation session without concrete assembly ingredient
   const session = { executor: {}, context, sleep };
   const identities = new Map();
   const artifacts = { bytes: async () => undefined, body: async () => undefined };
-  const environment = { artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
+  const operationStatus = { classify: () => "unknown" };
+  const polling = { delay: () => 123 };
+  const environment = { operationStatus, polling, artifacts, identities, redact, sessions: { async withSession(filesRoot, work) {
     assert.equal(filesRoot, "/files");
     return work(session);
   } } };
   await withCall(environment, "/files", async (call) => {
-    assert.deepEqual(call, { ...session, artifacts, identities, redact });
+    assert.deepEqual(call, { ...session, operationStatus, polling, artifacts, identities, redact });
   });
 });
 
@@ -161,4 +167,26 @@ test("public invocation retains validation and identity acquisition failures wit
   const rejected = await runtime("identity");
   await assert.rejects(rejected.environment.invocation(), (error) => error === state.error);
   assert.deepEqual(state.events, ["identity"]);
+});
+
+
+test("runtime status classification retains raw equality, precedence and unknown values", async () => {
+  const cli = await runtime();
+  const { lro } = JSON.parse(readFileSync(new URL("../config/operations/operations.json", import.meta.url), "utf8"));
+  const policy = executorSettings.providers[lro.provider].lifecycle[lro.kind];
+  const original = structuredClone(policy);
+  const originalDelay = executorSettings.lifecycle.default_delay_ms;
+  try {
+    Object.assign(policy, { state_path: "raw", pending_values: ["overlap", "pending"], failed_values: ["overlap", "failed", "terminal"], succeeded_values: ["overlap", "terminal", "succeeded"] });
+    for (const [raw, expected] of [["overlap", "pending"], ["terminal", "failed"], ["pending", "pending"], ["failed", "failed"], ["succeeded", "succeeded"], ["Succeeded", "unknown"], [0, "unknown"], [null, "unknown"], [undefined, "unknown"], [{ toString: () => "pending" }, "unknown"]]) {
+      assert.equal(cli.environment.operationStatus.classify({ raw }), expected);
+    }
+    for (const body of [null, undefined, [], "pending", { status: "pending" }]) assert.equal(cli.environment.operationStatus.classify(body), "unknown");
+    assert.equal(cli.environment.polling.delay(), originalDelay);
+    executorSettings.lifecycle.default_delay_ms = 123;
+    assert.equal(cli.environment.polling.delay(), 123);
+  } finally {
+    Object.assign(policy, original);
+    executorSettings.lifecycle.default_delay_ms = originalDelay;
+  }
 });

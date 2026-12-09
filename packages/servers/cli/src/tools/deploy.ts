@@ -8,7 +8,6 @@ import { textOf } from "../work/answers.js";
 import { completed, failed, requireSubject, uncertain, type Ends, type Final, type Resume, type StepContext } from "../work/steps.js";
 import { fileItem, guidArgument, readFor } from "./common.js";
 import { endOf } from "./ends.js";
-import { lroPolicy } from "../operations/call.js";
 import { payloadName, payloadPath } from "./payloads.js";
 
 const names = operationsConfig.arguments;
@@ -107,23 +106,22 @@ export async function settleDeploy(step: StepContext, ends: Ends): Promise<Final
   const handle: DeployHandle = step.handle();
   const operationId = handle.operation_id;
   if (typeof operationId !== "string") return uncertain(ends.unknown);
-  const policy = lroPolicy();
   return withCall(step.environment, undefined, async (call): Promise<Final | Resume> => {
     const stateOperation = operationFor(operations.operation_state, false);
     const state = await read(call, stateOperation, slotValues(stateOperation, { operation: operationId }));
     if (!state.ok) return uncertain(ends.unknown);
     const value = await body(call, state);
-    const current = isObject(value) ? value[policy.state_path] : undefined;
-    if (policy.pending_values.some((pending) => pending === current)) {
+    const current = call.operationStatus.classify(value);
+    if (current === "pending") {
       return { resume: async (resumed) => withCall(resumed.environment, undefined, async (again) => settled(resumed, again, deploy, await waitOperation(again, deploy.operation, operationId))) };
     }
-    if (policy.failed_values.some((failure) => failure === current)) {
+    if (current === "failed") {
       const error = isObject(value) ? value[operationsConfig.operation_error_member] : undefined;
       const message = isObject(error) ? error[operationsConfig.message_member] : undefined;
       const failure = stepError(errors.operation_failed);
       return failed({ code: failure.code, message: typeof message === "string" ? message : failure.message });
     }
-    if (!policy.succeeded_values.some((success) => success === current)) return uncertain(ends.unknown);
+    if (current !== "succeeded") return uncertain(ends.unknown);
     if (deploy.item !== undefined) return deployed(step, call, deploy, undefined);
     const resultOperation = operationFor(operations.operation_result, false);
     const result = await read(call, resultOperation, slotValues(resultOperation, { operation: operationId }));

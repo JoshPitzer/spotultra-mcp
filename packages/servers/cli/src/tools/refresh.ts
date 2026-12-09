@@ -1,6 +1,6 @@
 import { isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { itemFolder, jsonFile, places } from "../layout/paths.js";
-import { lifecycleDelay, list, read, withCall, write, type Call } from "../operations/call.js";
+import { list, read, withCall, write, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
 import { errors, refuse, stepError } from "../shared/errors.js";
@@ -72,7 +72,7 @@ interface RefreshValues {
 async function awaitRun(step: StepContext, call: Call, on: Target, personal: boolean, requestId: unknown, after: unknown): Promise<Ending> {
   const operation = history(personal);
   for (;;) {
-    await call.sleep(lifecycleDelay());
+    await call.sleep(call.polling.delay());
     const answer = await read(call, operation, slotValues(operation, { ...on, top: settings.history_top }));
     if (!answer.ok) return { final: endOf(answer) };
     const own = ownRefresh(await list(call, answer), requestId, after);

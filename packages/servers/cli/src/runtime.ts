@@ -1,8 +1,10 @@
-import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, loadOperationCorpus, randomHex, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep, WorkRegistry } from "@spotultra/server-core";
+import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, executorSettings, isObject, loadOperationCorpus, randomHex, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep, WorkRegistry } from "@spotultra/server-core";
 import { createPayloadReader } from "./layout/payload-files.js";
 import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
 import { rawFolder } from "./layout/paths.js";
+import { operationsConfig } from "./operations/config.js";
+import type { OperationStatusClassifier } from "./operations/lifecycle.js";
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/store.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
@@ -44,6 +46,18 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   const downloads = createReplacingWriter(input.downloads_root);
   const environment: CliRuntimeEnvironment = {
     corpus,
+    operationStatus: {
+      classify(body) {
+        const provider = executorSettings.providers[operationsConfig.lro.provider as keyof typeof executorSettings.providers] as { readonly lifecycle?: Readonly<Record<string, unknown>> };
+        const policy = provider.lifecycle?.[operationsConfig.lro.kind] as { readonly pending_values: readonly unknown[]; readonly failed_values: readonly unknown[]; readonly succeeded_values: readonly unknown[]; readonly state_path: string };
+        const current = isObject(body) ? body[policy.state_path] : undefined;
+        if (policy.pending_values.some((pending) => pending === current)) return "pending";
+        if (policy.failed_values.some((failure) => failure === current)) return "failed";
+        if (policy.succeeded_values.some((success) => success === current)) return "succeeded";
+        return "unknown";
+      },
+    } satisfies OperationStatusClassifier,
+    polling: { delay: () => executorSettings.lifecycle.default_delay_ms },
     payloads: createPayloadReader(),
     artifacts: createDownloadedArtifactReader(),
     identities,
