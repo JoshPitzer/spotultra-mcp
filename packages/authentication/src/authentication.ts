@@ -38,6 +38,14 @@ function checkResult(result: AuthenticationResult, identity: AuthenticationIdent
   };
 }
 
+function interactiveConsentOptions(input: AuthenticationInput, options: LoginOptions, scopes: string[]): { extraScopesToConsent?: string[] } {
+  const staticConsent = scopes.some((scope) => scope.endsWith(authenticationConfig.login.default_scope_suffix));
+  const extra = options.resource === undefined && !staticConsent
+    ? (input.consent_scopes ?? []).filter((scope) => !scopes.includes(scope) && !scope.endsWith(authenticationConfig.login.default_scope_suffix))
+    : [];
+  return extra.length ? { extraScopesToConsent: extra } : {};
+}
+
 export function createAuthentication(suppliedInput: AuthenticationInput): Authentication {
   const input: AuthenticationInput = structuredClone(suppliedInput);
   const accounts = new SelectedAccountCache();
@@ -224,14 +232,11 @@ export function createAuthentication(suppliedInput: AuthenticationInput): Authen
           }
           if (!result) {
             assertActive();
-            const staticConsent = scopes.some((scope) => scope.endsWith(authenticationConfig.login.default_scope_suffix));
-            const extra = options.resource === undefined && !staticConsent
-              ? (input.consent_scopes ?? []).filter((scope) => !scopes.includes(scope) && !scope.endsWith(authenticationConfig.login.default_scope_suffix))
-              : [];
+            const consentOptions = interactiveConsentOptions(input, options, scopes);
             browser.push({ resource, ...(silentFailure === undefined ? {} : { after_silent: silentFailure }) });
             result = await current.app.acquireTokenInteractive({
               scopes,
-              ...(extra.length ? { extraScopesToConsent: extra } : {}),
+              ...consentOptions,
               ...(selection === undefined ? { prompt: options.consent ? prompts.consent : prompts.select_account } : selection.username ? { loginHint: selection.username } : {}),
               openBrowser: async (url) => {
                 assertActive();
