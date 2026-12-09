@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as gatewayCore from "@spotultra/gateway-core";
+import * as authenticationModule from "@spotultra/authentication";
 import * as upstreamMcp from "@spotultra/upstream-mcp";
 import { loadConfiguration } from "../dist/configuration/load.js";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
@@ -11,6 +12,10 @@ import { apiOperationsServer } from "@spotultra/server-api-operations";
 let upstream;
 let hosted;
 let state;
+mock.module("@spotultra/authentication", { namedExports: { ...authenticationModule, createAuthentication: (...args) => {
+  const authentication = authenticationModule.createAuthentication(...args);
+  return state?.authenticationFailure === undefined ? authentication : { ...authentication, status: async () => { throw state.authenticationFailure; } };
+} } });
 mock.module("@spotultra/gateway-core", { namedExports: { ...gatewayCore, createGateway(input) { upstream = input.upstream; return { execute: async () => ({}) }; } } });
 mock.module("@spotultra/upstream-mcp", { namedExports: { ...upstreamMcp, createUpstreamProvider: () => ({
   listTools: (...args) => state.list(...args), callTool: (...args) => state.call(...args), close: () => state.close(),
@@ -25,12 +30,12 @@ mock.module("../dist/composition/hosted.js", { namedExports: { createHostedServe
 } } });
 const { createApplication } = await import("../dist/composition/application.js");
 
-async function fixture(t, closeError) {
+async function fixture(t, closeError, authenticationFailure) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "spotultra-provider-")));
   t.after(() => rm(root, { recursive: true, force: true }));
   const config = await loadConfiguration(new URL("../dist/cli.mjs", import.meta.url).href, { home: join(root, "state"), data_home: join(root, "spotultra-data"), profile: join(root, "profile.json") });
   await mkdir(config.data_home);
-  state = { starts: 0, forgotten: [], resolve: async (target) => target, list: async () => [], call: async () => ({}), close: async () => {}, start: async () => { throw new Error("unexpected start"); } };
+  state = { authenticationFailure, starts: 0, forgotten: [], resolve: async (target) => target, list: async () => [], call: async () => ({}), close: async () => {}, start: async () => { throw new Error("unexpected start"); } };
   hosted = undefined;
   const application = await createApplication({ ...config, settings: { ...config.settings, direct_host: { ...config.settings.direct_host, servers: [] } } });
   t.after(() => closeError === undefined ? application.close() : assert.rejects(application.close(), (error) => error instanceof AggregateError && error.errors.includes(closeError)));
@@ -150,4 +155,10 @@ test("close stops selection immediately, waits for initialization, then closes s
   assert.deepEqual(events, ["client", "server", "host"]);
   assert.equal(hosted.started, undefined);
   assert.equal(hosted.initializing, undefined);
+});
+
+test("application tolerates startup authentication failure but propagates live status failure", async (t) => {
+  const failure = new Error("authentication unavailable");
+  const { application } = await fixture(t, undefined, failure);
+  await assert.rejects(application.status(), (error) => error === failure);
 });

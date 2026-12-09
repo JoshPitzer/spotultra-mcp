@@ -13,7 +13,7 @@ import { dataLocationState } from "../data/status.js";
 import { dataStatus, downloadsNotice } from "../presentation/data-status.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
-import { operationalStatus, statusReport } from "../onboarding/state.js";
+import { createOperationalStatus } from "../onboarding/operational.js";
 import { clientWaitLimit, type AuthoredServerPackage } from "./authored.js";
 import { createAuthoredCredentialAdapter } from "../credentials/authored.js";
 import { compositionConfig } from "./config.js";
@@ -67,10 +67,6 @@ async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   finally { if (abort) signal.removeEventListener(abortEvent, abort); }
 }
 
-async function restartKey(configuration: ApplicationConfiguration, signIn: JsonObject): Promise<string> {
-  return JSON.stringify([configuration.authentication, configuration.data_home ?? null, configuration.corpus_root ?? null, await corpusAvailable(configuration), await corpusCommit(configuration), signIn.account_selected ?? null, signIn.account ?? null]);
-}
-
 export async function createApplication(configuration: ApplicationConfiguration, reload: () => Promise<ApplicationConfiguration> = async () => configuration): Promise<Application> {
   const authentication = createLocalAuthentication(configuration);
   const applicationAuthentication = createApplicationAuthentication({ settings: configuration.settings.authentication,
@@ -97,13 +93,11 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const lineEnd = configurationConfig.files.line_end;
   const instructions = registeredCli === undefined ? configuration.settings.instructions
     : cliNotice(registeredCli) + lineEnd + lineEnd + configuration.settings.instructions;
-  const startedWith = await restartKey(configuration, await authentication.status().catch(() => ({})));
-  const status = async (): Promise<JsonObject> => {
-    const current = await reload();
-    const report = await statusReport(current, createLocalAuthentication(current), corpusInspector);
-    const changed = await restartKey(current, report.authentication as JsonObject) !== startedWith;
-    return operationalStatus(current, report, changed);
-  };
+  const status = await createOperationalStatus({
+    initial: { configuration, authentication: await authentication.status().catch(() => ({})) },
+    reload, authenticate: createLocalAuthentication,
+    corpus: { available: corpusAvailable, commit: corpusCommit, inspector: corpusInspector },
+  });
   const unboundEndpoint = fill(composition.endpoint, { hostname: hostSettings.hostname, port: composition.unbound_port, path: hostSettings.path });
   for (const { package: selected, metadata } of hosted.values()) {
     if ("gateway" in metadata) continue;
