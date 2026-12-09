@@ -1,6 +1,6 @@
 import { executionConfig } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import type { ProgressLine } from "./disk.js";
+import type { ProgressLine } from "./persistence-contracts.js";
 import type { StepResult } from "./types.js";
 
 const { disk } = runsConfig;

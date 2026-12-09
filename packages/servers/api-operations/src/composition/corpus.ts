@@ -4,7 +4,9 @@ import { createCorpusExecutor, createSpool, documentedScopes, executorSettings, 
 import type { PlanningCorpus } from "../planning/index.js";
 import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
-import { createRunDisk, createRunner, createRunStore, expiresAt, removeExpired, type Runner, type RunnerDependencies } from "../runs/index.js";
+import { expiresAt } from "../runs/lifetime.js";
+import { removeExpired } from "../runs/retention.js";
+import { createRunDisk, createRunner, createRunStore, type Runner, type RunnerDependencies } from "../runs/index.js";
 
 export interface CorpusCompositionInput {
   readonly corpus_root: string;

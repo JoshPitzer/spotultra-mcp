@@ -627,3 +627,31 @@ test("independent report and connection writes retain their own targets, approva
     assert.deepEqual(writes(), expected);
   } finally { await shutDown(second); }
 });
+
+test("expiration removal rechecks queued snapshots and preserves existing holds when the deadline changes", async (t) => {
+  const root = await folder(t);
+  const runs = createRunDisk(root, 20);
+  t.after(() => runs.releaseAll());
+  const id = "expiration-recheck";
+  const snapshot = (stopped_at) => ({ run_id: id, owner: "owner", goal: {}, answers: {}, projection: {}, plan_sha256: "plan", status: "completed", written_at: 0, stopped_at });
+  await runs.record(id, () => snapshot(0));
+  for (const held of [false, true]) {
+    if (held) assert.equal(await runs.hold(id), true);
+    const writing = runs.record(id, () => snapshot(20));
+    const removing = runs.remove(id, 20);
+    await Promise.all([writing, removing]);
+    assert.equal((await runs.load(id)).record.stopped_at, 20);
+    assert.equal((await readdir(join(root, id))).includes(disk.holder_file), held);
+  }
+  const other = createRunDisk(root, 20);
+  t.after(() => other.releaseAll());
+  await other.remove(id, 40);
+  assert.ok((await readdir(root)).includes(id));
+  await runs.remove(id, 40);
+  assert.equal((await readdir(root)).includes(id), false);
+  await runs.record(id, () => snapshot(0));
+  assert.equal(await other.hold(id), true);
+  await other.releaseAll();
+  await runs.remove(id, 20);
+  assert.equal((await readdir(root)).includes(id), false);
+});

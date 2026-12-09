@@ -3,7 +3,7 @@ import { canonicalJson, catalogConfig, executionConfig, interleave } from "@spot
 import { relocatedItem, progressPlace, targetScope, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
-import type { ProgressLine } from "./disk.js";
+import type { ProgressLine } from "./persistence-contracts.js";
 import { settledResult, type Replayed } from "./replay.js";
 import type { RunState } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";

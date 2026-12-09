@@ -1,5 +1,5 @@
 import { randomHex } from "@spotultra/server-core";
-import { runLifetime } from "./codes.js";
+import { runLifetime } from "./lifetime.js";
 import { runsConfig } from "./config.js";
 import type { RecordOrigin, RecordToken, RunState } from "./types.js";
 

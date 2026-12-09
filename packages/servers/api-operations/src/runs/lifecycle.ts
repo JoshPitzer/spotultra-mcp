@@ -7,7 +7,7 @@ import { ended } from "./codes.js";
 import { clearStage, clearFileStage } from "./review.js";
 import type { RunStop } from "./run-errors.js";
 import type { RunState, Confirmation } from "./types.js";
-import type { RunRecord } from "./disk.js";
+import type { RunRecord } from "./persistence-contracts.js";
 import type { Replayed } from "./replay.js";
 import type { Restored } from "./execution-recovery.js";
 import type { createRunFactory } from "./run-creation.js";

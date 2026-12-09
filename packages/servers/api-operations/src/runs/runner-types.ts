@@ -1,7 +1,7 @@
 import type { InvocationContext, JsonObject, OperationInvoker, Sleep } from "@spotultra/server-core";
 import type { PlanningCorpus, PlanningOperation } from "../planning/index.js";
 import type { RunStore } from "./store.js";
-import type { RunDisk } from "./disk.js";
+import type { RunDisk } from "./persistence-contracts.js";
 
 export interface AcceptedReads {
   readOnPath(operation: string): PlanningOperation | undefined;

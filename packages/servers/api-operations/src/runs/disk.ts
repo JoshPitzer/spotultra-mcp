@@ -1,4 +1,4 @@
-import { createReplacingWriter, isObject, randomHex, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { createReplacingWriter, isObject, randomHex } from "@spotultra/server-core";
 import { createReadStream } from "node:fs";
 import { constants } from "node:os";
 import { Readable } from "node:stream";
@@ -6,62 +6,12 @@ import { pipeline } from "node:stream/promises";
 import { stringifyChunked } from "@discoveryjs/json-ext";
 import Assembler from "stream-json/assembler.js";
 import { parser, type Token } from "stream-json/parser.js";
-import { runLifetime } from "./codes.js";
+import { expiresAt } from "./lifetime.js";
 import { runsConfig } from "./config.js";
-import type { ListRead, Pick as RunPick, RecordToken, StepResult } from "./types.js";
+import type { ProgressLine, ReadRecord, RunDisk, RunRecord, SavedRun } from "./persistence-contracts.js";
+import type { RecordToken } from "./types.js";
 
 const { disk, limits } = runsConfig;
-
-export interface RunRecord {
-  readonly run_id: string;
-  readonly owner: string;
-  readonly start_token?: string;
-  readonly goal: JsonValue;
-  readonly answers: JsonValue;
-  readonly projection: JsonObject;
-  readonly plan_sha256: string;
-  readonly status: string;
-  readonly written_at: number;
-  readonly stopped_at?: number;
-  readonly stop?: JsonObject;
-  readonly questions?: JsonValue;
-  readonly result?: JsonValue;
-  readonly picks?: readonly RunPick[];
-  readonly on_failure?: typeof runsConfig.codes.on_failure.skip;
-}
-
-export interface ReadRecord {
-  readonly key: string;
-  readonly read: ListRead;
-}
-
-export interface ProgressLine {
-  readonly scope?: readonly unknown[];
-  readonly event: string;
-  readonly item: number;
-  readonly name: string;
-  readonly identity?: JsonValue;
-  readonly once?: boolean;
-  readonly step: string;
-  readonly sha256?: string;
-  readonly target_digest?: string;
-  readonly record_digest?: string;
-  readonly result?: Omit<StepResult, "continuation">;
-}
-
-export interface RunDisk {
-  readonly finishedTtlMs: number;
-  record(id: string, snapshot: () => RunRecord): Promise<void>;
-  read(id: string, entry: ReadRecord): Promise<void>;
-  tokens(id: string, tokens: ReadonlyMap<string, RecordToken>): Promise<void>;
-  progress(id: string, line: ProgressLine): Promise<void>;
-  remove(id: string, expiredAt?: number): Promise<void>;
-  records(): Promise<readonly RunRecord[]>;
-  load(id: string): Promise<SavedRun | undefined>;
-  hold(id: string): Promise<boolean>;
-  release(id: string): Promise<void>;
-  releaseAll(): Promise<void>;
-}
 
 interface Holder {
   readonly pid: number;
@@ -75,13 +25,6 @@ function alive(pid: number): boolean {
   } catch (error) {
     return !(error instanceof Error && "code" in error && error.code === disk.no_process_error);
   }
-}
-
-export interface SavedRun {
-  readonly record: RunRecord;
-  readonly tokens: Readonly<Record<string, RecordToken>>;
-  readonly reads: readonly ReadRecord[];
-  readonly lines: readonly ProgressLine[];
 }
 
 function parsed(content: string | undefined): unknown {
@@ -106,19 +49,6 @@ async function savedRead(path: string): Promise<unknown> {
 
 function recordOf(id: string, value: unknown): RunRecord | undefined {
   return isObject(value) && value.run_id === id && typeof value.owner === "string" && typeof value.plan_sha256 === "string" && typeof value.status === "string" && isObject(value.answers) ? value as unknown as RunRecord : undefined;
-}
-
-export function expiresAt(record: Pick<RunRecord, "status" | "stopped_at" | "written_at">, finishedTtlMs = limits.finished_run_ttl_ms): number {
-  return (record.stopped_at ?? record.written_at) + runLifetime(record.status, finishedTtlMs);
-}
-
-export async function removeExpired(runs: RunDisk, now: number): Promise<readonly RunRecord[]> {
-  const kept: RunRecord[] = [];
-  for (const record of await runs.records()) {
-    if (expiresAt(record, runs.finishedTtlMs) <= now) await runs.remove(record.run_id, now);
-    else kept.push(record);
-  }
-  return kept.sort((first, second) => (first.stopped_at ?? first.written_at) - (second.stopped_at ?? second.written_at));
 }
 
 function text(value: unknown): string {

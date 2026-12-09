@@ -4,7 +4,7 @@ import { requestAnswers, roles, type Answer } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
 import { runsConfig } from "./config.js";
 import { ended } from "./codes.js";
-import type { RunRecord, SavedRun } from "./disk.js";
+import type { RunRecord, SavedRun } from "./persistence-contracts.js";
 import { Execution, type Restored } from "./execution.js";
 import { replay, type Replayed } from "./replay.js";
 import type { createRunFactory } from "./run-creation.js";
