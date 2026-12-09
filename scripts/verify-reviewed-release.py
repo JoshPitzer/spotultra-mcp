@@ -10,6 +10,15 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+def verify_artifact(item, version, artifacts):
+    assert item["version"] == version
+    path = artifacts / item["filename"]
+    assert path.name == item["filename"] and path.is_file()
+    assert path.stat().st_size == item["bytes"]
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"], path.name
+    return path
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--component", choices=["mcp", "cli"], required=True)
 parser.add_argument("--artifacts", type=Path, required=True)
@@ -51,10 +60,6 @@ assert {item["filename"] for item in files} == expected
 args.publish_dir.mkdir(exist_ok=True)
 assert not any(args.publish_dir.iterdir()), "Publish directory must be empty."
 for item in files:
-    assert item["version"] == version
-    path = args.artifacts / item["filename"]
-    assert path.name == item["filename"] and path.is_file()
-    assert path.stat().st_size == item["bytes"]
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"], path.name
+    path = verify_artifact(item, version, args.artifacts)
     shutil.copyfile(path, args.publish_dir / path.name)
     print("Reviewed artifact verified:", path.name)
