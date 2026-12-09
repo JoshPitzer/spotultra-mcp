@@ -1,6 +1,7 @@
+import { runProjection } from "./projection.js";
 import { readView } from "./read.js";
 import { absentSelected, bytePage, capped, conditionsReadAs, itemView, json, kinView, outsideView, pageBytes, readOnly, repeatedSteps, sentenceContext, setTargets, skipSays, withheldView, worded } from "./view-common.js";
-import { repeatedReads, progress } from "./view-progress.js";
+import { progress } from "./view-progress.js";
 import { confirmationView } from "./view-confirmation.js";
 import { usedMembers } from "./target-evidence.js";
 import { outcomeOf } from "./progress.js";
@@ -11,7 +12,7 @@ import { planningConfig } from "../planning/config.js";
 import { runsConfig } from "./config.js";
 import { conditionSays } from "./condition-sentences.js";
 import { recordIdentity, recordNaming } from "./match.js";
-import type { ListRead, RunItem, RunState, Selection } from "./types.js";
+import type { ListRead, RunState, Selection } from "./types.js";
 
 const { codes, limits, members, texts } = runsConfig;
 const requestNames = planningConfig.answers.request;
@@ -90,14 +91,6 @@ function waitingOn(run: RunState): JsonObject {
   return { waiting_on: { step: flight.step, ...(item.name.length ? { item: item.name } : {}), ...(item.identity === undefined ? {} : { id: json(item.identity) }) } };
 }
 
-function resultView(run: RunState): JsonObject | undefined {
-  const items = run.items ?? [];
-  if (items.length !== 1) return undefined;
-  const goals = run.plan.steps.filter((step) => step.role === roles.goal);
-  const last = [...goals].reverse().map((step) => items[0]!.steps.get(step.key)).find((result) => result?.result !== undefined);
-  return last?.result === undefined ? undefined : json(last.result) as JsonObject;
-}
-
 function readAs(run: RunState, confirmed: boolean): JsonObject {
   const own = run.plan.steps.flatMap((step) => {
     const selection = run.selections.get(step.key);
@@ -136,9 +129,7 @@ export function runView(run: RunState, _deps: unknown, _now: number, read?: unkn
   const items = run.items ?? [];
   const targets = setTargets(run);
   const confirmation = confirmationView(run, targets);
-  const repeated = run.fileRun === undefined ? repeatedReads(run) : { per: new Map<RunItem, JsonObject[]>(), result: undefined };
-  const nothing = readOnly(run) && run.status === statuses.completed && run.plan.set !== undefined && items.length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
-  const result = run.plan.sets ? repeated.result : resultView(run) ?? repeated.result ?? nothing;
+  const { repeated, result, questions } = runProjection(run);
   const steps = run.plan.steps.map((step) => {
     const selection = run.selections.get(step.key);
     const lookup = selection === undefined ? run.lookups.get(step.key) : undefined;
@@ -170,7 +161,7 @@ export function runView(run: RunState, _deps: unknown, _now: number, read?: unkn
     ...onceView(run),
     ...(run.recordRun === undefined ? {} : { record_set: { phase: run.recordRun.phase, items_in_phase: run.recordRun.cursor, ...(run.recordRun.phase === phases.review ? { requests_reviewed: run.recordRun.reviewed.length } : { approved_requests_remaining: run.recordRun.approved.size }) } }),
     ...(items.length > 1 || run.plan.set !== undefined ? { item_count: items.length, ...(run.confirmation !== undefined && !run.sent ? {} : { [sections.items]: file === undefined && run.recordRun === undefined ? shown : bytePage(shown, pageBytes(run)) }), ...progress(run, items, targets) } : items.length === 1 ? { outcome: itemView(run, items[0]!, targets) } : {}),
-    ...(run.questions.length ? { questions: json(run.questions.map(({ lookup: _lookup, ...question }) => {
+    ...(questions ? { questions: json(run.questions.map(({ lookup: _lookup, ...question }) => {
       const candidates = question.facts?.candidates;
       return Array.isArray(candidates) && candidates.length > limits.candidate_preview_size
         ? { ...question, facts: { ...question.facts, candidates: candidates.slice(0, limits.candidate_preview_size) } } : question;

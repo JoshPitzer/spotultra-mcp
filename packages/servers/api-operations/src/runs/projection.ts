@@ -1,0 +1,59 @@
+import { executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { roles } from "../planning/index.js";
+import { readOnly, repeatedSteps } from "./run-facts.js";
+import { runsConfig } from "./config.js";
+import type { RunItem, RunState } from "./types.js";
+
+const { codes, limits, members, texts } = runsConfig;
+const argumentNames = executionConfig.arguments;
+const sections = members.sections;
+
+interface RepeatedReads {
+  readonly per: ReadonlyMap<RunItem, JsonObject[]>;
+  readonly result?: JsonObject;
+}
+
+function repeatedReads(run: RunState): RepeatedReads {
+  const per = new Map<RunItem, JsonObject[]>();
+  const summaries = new Map<string, JsonObject>();
+  for (const step of repeatedSteps(run)) {
+    const asked = run.projection[argumentNames.max_items];
+    const limit = typeof asked === "number" ? asked : limits.read_default_limit;
+    let listed = 0;
+    let total = 0;
+    let parents = 0;
+    for (const item of run.items ?? []) {
+      const held = item.steps.get(step.key);
+      if (held?.records === undefined) continue;
+      const shown = held.records.slice(0, Math.max(limit - listed, 0));
+      listed += shown.length;
+      total += held.records.length;
+      parents += 1;
+      const read = isObject(held.result) && typeof held.result.records_read === "number" ? { records_read: held.result.records_read } : {};
+      if (run.recordRun === undefined || item.index < limits.max_names) per.set(item, [...per.get(item) ?? [], { step: step.key, total: held.records.length, ...read, ...(held.list_complete === undefined ? {} : { list_complete: held.list_complete }), [sections.records]: shown as JsonValue, ...(shown.length < held.records.length ? { records_listed: shown.length } : {}) }]);
+    }
+    summaries.set(step.key, { step: step.key, total, read_for: parents, records_listed: listed, ...(listed < total ? { rest: interleave(texts.repeated_rest, [String(listed), String(total), step.key, String(listed)]) } : {}) });
+  }
+  const result = run.plan.sets ? { steps: run.plan.steps.filter((step) => step.role === roles.goal && step.repeat).map((step) => ({
+    step: step.key, operation: step.operation, set: step.repeat!, selected: run.selections.get(step.repeat!)?.records.length ?? 0,
+    ...summaries.get(step.key), read: { step: step.key },
+  })) } : [...summaries.values()].at(-1);
+  return { per, ...(result === undefined ? {} : { result }) };
+}
+
+function singleResult(run: RunState): JsonObject | undefined {
+  const items = run.items ?? [];
+  if (items.length !== 1) return undefined;
+  const goals = run.plan.steps.filter((step) => step.role === roles.goal);
+  const last = [...goals].reverse().map((step) => items[0]!.steps.get(step.key)).find((result) => result?.result !== undefined);
+  return last?.result === undefined ? undefined : last.result as JsonObject;
+}
+
+export function runProjection(run: RunState): { questions: boolean; result?: JsonObject; repeated: RepeatedReads } {
+  const empty: RepeatedReads = { per: new Map<RunItem, JsonObject[]>() };
+  if (run.discarded !== undefined) return { questions: false, repeated: empty };
+  const repeated = run.fileRun === undefined ? repeatedReads(run) : empty;
+  const nothing = readOnly(run) && run.status === codes.statuses.completed && run.plan.set !== undefined && (run.items ?? []).length === 0 ? { total: 0, read_for: 0, records_listed: 0 } : undefined;
+  const result = run.plan.sets ? repeated.result : singleResult(run) ?? repeated.result ?? nothing;
+  return { questions: run.questions.length > 0, repeated, ...(result === undefined ? {} : { result }) };
+}

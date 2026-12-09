@@ -1,6 +1,6 @@
-import { canonicalJson, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
+import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./disk.js";
-import { bindings, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
+import { bindings, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { DigestIndex, GoneParent, OuterRecord, RecordOrigin, RunItem, RunState } from "./types.js";
 import { hasIdentity } from "./match.js";
@@ -191,4 +191,14 @@ export function choiceItem(run: RunState, question: Question | undefined): RunIt
   const item = run.items?.find((candidate) => candidate.index === facts.request_item);
   const step = run.plan.steps.find((candidate) => candidate.serves === question?.ref);
   return item !== undefined && choiceScope(run, item, step) === facts.selection_scope ? item : undefined;
+}
+
+export function readOnly(run: RunState): boolean {
+  return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === catalogConfig.effects.write);
+}
+
+export function repeatedSteps(run: RunState): PlanStep[] {
+  const items = run.items ?? [];
+  if (items.length <= runsConfig.limits.singular && !run.plan.sets) return [];
+  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === catalogConfig.effects.read && !runsOnce(run, step.key) && items.some((item) => item.steps.get(step.key)?.records !== undefined));
 }

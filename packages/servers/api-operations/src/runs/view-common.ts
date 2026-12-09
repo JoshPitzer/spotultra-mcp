@@ -1,9 +1,9 @@
 import { conditionSays, type SentenceContext } from "./condition-sentences.js";
 import { kinComplete, memberValues } from "./match.js";
-import { KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { bindings, excludesValues, roles, testReadings, type PlanStep, type SetCondition } from "../planning/index.js";
+import { KEYS, compareModes, executionConfig, interleave, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { bindings, excludesValues, testReadings, type SetCondition } from "../planning/index.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
-import { selectionRefs, sourceRef, runsOnce, inputOf, planStep } from "./run-facts.js";
+import { selectionRefs, sourceRef, runsOnce, inputOf, planStep, readOnly } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import type { PendingWrite, RecordRun, ReviewedWrite, RunItem, RunState, ListRead, Selection } from "./types.js";
@@ -11,9 +11,10 @@ import type { PendingWrite, RecordRun, ReviewedWrite, RunItem, RunState, ListRea
 const { limits, members, texts } = runsConfig;
 const sections = members.sections;
 const invoked = executionConfig.invoke.statuses;
-const effects = catalogConfig.effects;
 const ending: readonly string[] = [invoked.accepted];
 const reasonMembers: readonly string[] = [members.error.code, members.error.error_code, members.error.error_message, members.error.detail];
+
+export { readOnly, repeatedSteps } from "./run-facts.js";
 
 export type Targets = ReadonlyMap<unknown, JsonObject>;
 const recordTargets = new WeakMap<RecordRun, Targets>();
@@ -24,10 +25,6 @@ export function json(value: unknown): JsonValue {
 
 export function capped<T>(values: readonly T[]): T[] {
   return values.slice(0, limits.max_names);
-}
-
-export function readOnly(run: RunState): boolean {
-  return !run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write);
 }
 
 export function worded(run: RunState, text: string): string {
@@ -68,12 +65,6 @@ function returnedView(item: RunItem): JsonObject {
 
 export function pendingItem(run: RunState, write: PendingWrite): RunItem | undefined {
   return runsOnce(run, write.step) ? undefined : (run.items ?? []).find((item) => item.index === write.item);
-}
-
-export function repeatedSteps(run: RunState): PlanStep[] {
-  const items = run.items ?? [];
-  if (items.length <= limits.singular && !run.plan.sets) return [];
-  return run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !runsOnce(run, step.key) && items.some((item) => item.steps.get(step.key)?.records !== undefined));
 }
 
 export function itemView(run: RunState, item: RunItem, targets: Targets, reads?: ReadonlyMap<RunItem, JsonObject[]>): JsonObject {

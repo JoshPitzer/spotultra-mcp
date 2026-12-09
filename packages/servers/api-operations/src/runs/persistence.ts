@@ -8,7 +8,7 @@ import { runsConfig } from "./config.js";
 import { expiresAt, type ProgressLine, type RunDisk, type RunRecord } from "./disk.js";
 import { replay, replayKey } from "./replay.js";
 import type { RunState } from "./types.js";
-import { runView } from "./view.js";
+import { runProjection } from "./projection.js";
 import "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import "./tokens.js";
@@ -97,14 +97,14 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
   }
   function snapshot(run: RunState): RunRecord {
     updateRecordProgress(run);
-    const shown = runView(run, deps, now());
+    const shown = runProjection(run);
     return {
       run_id: run.id, owner: run.owner, ...(run.start_token === undefined ? {} : { start_token: run.start_token }),
       goal: run.request.goal as unknown as JsonValue, answers: run.request.answers as unknown as JsonValue, projection: run.projection as JsonObject,
       plan_sha256: run.plan.plan_sha256, status: run.busy && repeatsPerRecord(run.plan) ? running : run.status, written_at: now(),
       ...(run.stopped_at === undefined ? {} : { stopped_at: run.stopped_at }),
       ...(run.stop === undefined ? {} : { stop: run.stop as unknown as JsonObject }),
-      ...(shown.questions === undefined ? {} : { questions: run.questions as unknown as JsonValue }),
+      ...(!shown.questions ? {} : { questions: run.questions as unknown as JsonValue }),
       ...(shown.result === undefined ? {} : { result: shown.result }),
       ...(run.picks.length ? { picks: [...run.picks] } : {}),
       ...(run.on_failure === undefined ? {} : { on_failure: run.on_failure }),
