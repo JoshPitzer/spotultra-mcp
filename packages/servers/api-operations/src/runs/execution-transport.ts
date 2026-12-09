@@ -1,7 +1,8 @@
+import type { RunReview } from "./review.js";
+import type { RunCapability } from "./state.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, type ComposedInvocation, type InvocationContext, type InvocationOutcome, type JsonObject, type LocalFile } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import type { RunState } from "./types.js";
 import { splitFiles } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { executionInterrupted, executionWorkBudget, executionUnsigned, executionSignInPause, executionViolationsSay } from "./execution-facts.js";
@@ -12,7 +13,7 @@ const phases = codes.phases;
 const effects = catalogConfig.effects;
 
 export class RunTransport {
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunState, private readonly context: InvocationContext, private readonly signal: AbortSignal) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunCapability<"notes">, private readonly review: Pick<RunReview, "preparing" | "prepared">, private readonly context: InvocationContext, private readonly signal: AbortSignal) {}
 
   async compose(operation: string, values: Readonly<Record<string, unknown>>, record = "", reviewKey?: string, expectedFile?: LocalFile): Promise<ComposedInvocation> {
     const entry = this.deps.corpus.operation(operation)!;
@@ -21,7 +22,7 @@ export class RunTransport {
     const current = stage?.preparing;
     if (stage !== undefined) {
       executionWorkBudget(this.signal);
-      if (current?.key !== reviewKey) stage.preparing = { key: reviewKey!, state: {} };
+      if (current?.key !== reviewKey) this.review.preparing(stage, reviewKey!);
     }
     const attempt = await this.deps.invoker.compose({
       plane: entry.plane, id: entry.reference_id, ...splitFiles(values, executionConfig.files.key),
@@ -35,7 +36,7 @@ export class RunTransport {
       if ("composed" in attempt) this.deps.invoker.release(attempt.composed);
       throw executionInterrupted(this.signal);
     }
-    if (stage !== undefined) delete stage.preparing;
+    if (stage !== undefined) this.review.prepared(stage);
     if ("error" in attempt) throw new RunStop(stops.compose_refused, interleave(texts.compose_refused, [operation, record.length ? interleave(texts.compose_for_record, [record]) : "", executionViolationsSay(attempt.error)]), undefined, undefined, { operation, ...(record.length ? { record } : {}), error: attempt.error as JsonObject });
     return attempt.composed;
   }

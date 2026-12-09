@@ -1,3 +1,4 @@
+import type { RunView, RunItemView } from "./state.js";
 import type { FileEvidence } from "./file-evidence.js";
 import type { Plan, PlanRequest, Question, ReaderKind, SetCondition } from "../planning/index.js";
 import type { runsConfig } from "./config.js";
@@ -21,15 +22,15 @@ export interface KinFailure {
 export interface KinReport {
   readonly group: string;
   readonly operation: string;
-  reads: number;
-  matched: number;
-  added: number;
-  differing: number;
-  skipped: number;
-  unmapped: number;
-  incomplete: boolean;
-  unavailable?: string;
-  readonly failures: KinFailure[];
+  readonly reads: number;
+  readonly matched: number;
+  readonly added: number;
+  readonly differing: number;
+  readonly skipped: number;
+  readonly unmapped: number;
+  readonly incomplete: boolean;
+  readonly unavailable?: string;
+  readonly failures: readonly KinFailure[];
 }
 
 export interface RecordOrigin {
@@ -203,9 +204,9 @@ export interface Chosen {
 }
 
 export interface DigestIndex {
-  readonly items: readonly RunItem[];
+  readonly items: readonly RunItemView[];
   readonly count: number;
-  readonly byDigest: ReadonlyMap<string, readonly RunItem[]>;
+  readonly byDigest: ReadonlyMap<string, readonly RunItemView[]>;
   readonly groups: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
@@ -288,18 +289,18 @@ export interface RecordProgressSnapshot {
     readonly targets: Readonly<Record<string, number>>;
   };
   readonly unfinishedCount: number;
-  readonly unfinished: readonly RunItem[];
+  readonly unfinished: readonly RunItemView[];
 }
 
 export interface RecordProgressTracker {
-  changed(item: RunItem): void;
-  update(run: RunState, items: readonly RunItem[]): void;
+  changed(item: RunItemView): void;
+  update(run: RunView, items: readonly RunItemView[]): void;
   snapshot(limit: number): RecordProgressSnapshot;
 }
 
 export interface RecordRun extends ReviewedStage {
   phase: typeof runsConfig.codes.phases.review | typeof runsConfig.codes.phases.send;
-  readonly targetItems: ReadonlyMap<number, RunItem>;
+  readonly targetItems: ReadonlyMap<number, RunItemView>;
   readonly progress: RecordProgressTracker;
   readonly evidence: string;
 }
@@ -402,7 +403,7 @@ export interface RunState {
   readonly tokens: Map<string, RecordToken>;
   readonly picks: Pick[];
   stopped_at?: number;
-  in_flight?: { readonly item: RunItem; readonly step: string };
+  in_flight?: { readonly item: RunItemView; readonly step: string };
 }
 
 export interface Pick {

@@ -1,13 +1,13 @@
+import type { RunCapability } from "./state.js";
 import { planStep } from "./run-facts.js";
 import { KEYS, isIdentitySource, isLoaded, type ListEntry } from "@spotultra/server-core";
 import type { PlanInput, PlanningForm } from "../planning/index.js";
-import type { RunState } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
 export class RunCatalog {
   private readonly forms = new Map<string, PlanningForm>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunState) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunCapability<never>) {}
 
   async prepareForms(): Promise<void> {
     for (const step of this.run.plan.steps) if (!this.forms.has(step.operation)) this.forms.set(step.operation, await this.deps.corpus.form(step.operation));

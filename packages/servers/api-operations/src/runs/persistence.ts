@@ -1,3 +1,4 @@
+import { RunLifecycle } from "./lifecycle.js";
 import { updateRecordProgress } from "./progress.js";
 import { progressPlace } from "./run-facts.js";
 import { ended } from "./codes.js";
@@ -78,7 +79,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
   }
   async function renewReview(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<RunState> {
     const record = snapshot(run);
-    run.busy = true;
+    new RunLifecycle(run).busy(true);
     try {
       const results = new Map<string, ProgressLine>();
       for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
@@ -93,7 +94,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
       const renewed = await restore(record, Object.fromEntries(run.tokens), [], { results, unsettled: [], uncertain: false, sent: run.sent }, context, signal);
       for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
       return renewed;
-    } finally { run.busy = false; }
+    } finally { new RunLifecycle(run).busy(false); }
   }
   function snapshot(run: RunState): RunRecord {
     updateRecordProgress(run);

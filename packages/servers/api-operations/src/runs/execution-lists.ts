@@ -1,10 +1,11 @@
+import type { RunCapability } from "./state.js";
 import { canonicalJson, KEYS, collectionPath, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, recordMemberPath, type JsonObject, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
 import { recordOrigin } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { equalValue, memberValue, presentKey, recordsOf } from "./match.js";
-import type { KinFailure, KinReport, ListRead, OffsetReadProgress, RunState } from "./types.js";
+import type { KinFailure, KinReport, ListRead, OffsetReadProgress } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunCatalog } from "./execution-catalog.js";
@@ -24,8 +25,10 @@ function besideRecords(body: unknown, records: string): JsonObject | undefined {
   return rest;
 }
 
+type KinReportBuilder = { -readonly [K in keyof KinReport]: K extends "failures" ? KinFailure[] : KinReport[K] };
+
 export class RunLists {
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: RunState, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly transport: RunTransport) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: RunCapability<"kinFailures" | "notes" | "origins" | "unions" | "offsetReads" | "reads">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly transport: RunTransport) {}
 
   private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
     const output: Record<string, unknown> = {};
@@ -51,7 +54,7 @@ export class RunLists {
     return { record: output, unsupplied };
   }
 
-  private async kinBase(report: KinReport, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
+  private async kinBase(report: KinReportBuilder, operation: string, records: string, paging: Paging, combo: readonly MemberValue[], input?: string, value?: unknown): Promise<ListRead | "refused" | undefined> {
     if (this.signal.aborted) throw executionInterrupted(this.signal);
     const values = assemble(combo, await this.catalog.slots(operation));
     const key = canonicalJson([operation, values]);
@@ -84,7 +87,7 @@ export class RunLists {
   }
 
   private async joinRead(join: KinRead, base: ListRead, merged: unknown[], entries: readonly MemberValue[]): Promise<KinReport> {
-    const report: KinReport = { group: join.group, operation: join[KEYS.with][KEYS.operation], reads: 0, matched: 0, added: 0, differing: 0, skipped: 0, unmapped: 0, incomplete: false, failures: [] };
+    const report: KinReportBuilder = { group: join.group, operation: join[KEYS.with][KEYS.operation], reads: 0, matched: 0, added: 0, differing: 0, skipped: 0, unmapped: 0, incomplete: false, failures: [] };
     if (join.unavailable !== undefined) { report.unavailable = join.unavailable; return report; }
     const loaded = this.deps.corpus.valueSource(join[KEYS.with][KEYS.operation]);
     const paging = this.catalog.listEntry(join[KEYS.with][KEYS.operation], join[KEYS.with][KEYS.records])?.[KEYS.paging];

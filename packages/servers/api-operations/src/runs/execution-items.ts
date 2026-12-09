@@ -1,10 +1,11 @@
+import type { RunProgressState, RunCapability } from "./state.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, shared } from "@spotultra/server-core";
 import { appliesToItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { bindings, readPrerequisites, type Plan, type PlanSet, type PlanInput } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import type { OuterRecord, RunItem, RunState, Selection, Withheld } from "./types.js";
+import type { OuterRecord, RunItem, Selection, Withheld } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { chosen } from "./tokens.js";
 import { inventoryFileSelection } from "./file-inventory.js";
@@ -22,7 +23,7 @@ const effects = catalogConfig.effects;
 export class RunItems {
   private readonly fileItems = new Map<string, readonly RunItem[]>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunState, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly selection: RunSelection) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly selection: RunSelection) {}
 
   private batches(fills: string, selection: Selection, size: number, indices?: readonly number[]): RunItem[] {
     const source = planStep(this.run, sourceRef(this.run, fills))?.source;
@@ -103,26 +104,24 @@ export class RunItems {
   }
 
   async loadScope(scope: PlanSet): Promise<void> {
-    const loaded = this.run.loadedScopes ??= new Set();
+    const loaded = this.progress.beginScope();
     if (loaded.has(scope.ref)) return;
     const parents = scope.ancestors ?? (scope.outer ? [scope.outer] : []);
     const sources = [scope.ref, ...(scope.collections ?? []), ...parents].map((key) => sourceRef(this.run, key));
     await this.selection.resolve(readPrerequisites(this.run.plan.steps, sources));
     const members = await this.buildItems(scope);
-    const items = this.run.items!;
-    for (const item of members) items.push({ ...item, index: items.length, setRef: scope.ref });
-    loaded.add(scope.ref);
+    this.progress.appendScope(scope.ref, members, loaded);
   }
 
   async buildItems(only?: PlanSet): Promise<RunItem[]> {
     const set = this.run.plan.set;
     if (set === undefined) return this.namedItems();
     const items: RunItem[] = [];
-    if (!only) this.run.withheld = [];
+    if (!only) this.progress.withheld([]);
     for (const input of this.run.plan.inputs) {
       if (input.binding?.kind !== bindings.set || input.binding.files === undefined) continue;
       const found = await inventoryFileSelection(this.deps.invoker, input.binding.files, executionGoals(this.run).filter((goal) => goal.repeat === input.ref), () => executionWorkBudget(this.signal));
-      this.run.selections.set(input.ref, found.selection);
+      this.selection.remember(input.ref, found.selection);
       this.fileItems.set(input.ref, found.items);
     }
     for (const scope of only ? [only] : executionScopes(this.run)) {
@@ -132,7 +131,7 @@ export class RunItems {
         const source = original === ref ? undefined : original;
         if (source !== undefined && !this.run.selections.has(ref)) {
           const selection = this.run.selections.get(source);
-          if (selection !== undefined) this.run.selections.set(ref, selection);
+          if (selection !== undefined) this.selection.remember(ref, selection);
         }
       }
       for (let i = 1; i < chain.length; i++) {
@@ -147,7 +146,7 @@ export class RunItems {
         const source = sourceRef(this.run, ref);
         if (source !== ref && !this.run.selections.has(ref)) {
           const selection = this.run.selections.get(source);
-          if (selection !== undefined) this.run.selections.set(ref, selection);
+          if (selection !== undefined) this.selection.remember(ref, selection);
         }
         if (scope.outer !== undefined) await this.selection.nestedSelection(ref, scope.outer);
       }
@@ -176,7 +175,7 @@ export class RunItems {
       const refused = origin === undefined ? undefined : writers.find((goal) => !origin.writes.includes(goal.operation));
       return origin === undefined || refused === undefined ? undefined : { found_through: origin.operation, reason: interleave(texts.withheld, [origin.operation, refused.operation]) };
     });
-    this.run.withheld = this.run.withheld.concat(reasons.flatMap((entry, index): Withheld[] => entry === undefined ? [] : [{ name: selection.names[index] ?? "", id: selection.identities[index] ?? null, ...entry }]));
+    this.progress.withheld(this.run.withheld.concat(reasons.flatMap((entry, index): Withheld[] => entry === undefined ? [] : [{ name: selection.names[index] ?? "", id: selection.identities[index] ?? null, ...entry }])));
     if (!set.fills) {
       return selection.records.map((record, index) => {
         const owner = owners?.[index];

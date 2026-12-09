@@ -1,10 +1,11 @@
+import type { RunProgressState, ProgressItem, RunCapability } from "./state.js";
 import { canonicalJson, catalogConfig, executionConfig, interleave } from "@spotultra/server-core";
 import { relocatedItem, progressPlace, targetScope, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { runsConfig } from "./config.js";
 import type { ProgressLine } from "./disk.js";
 import { settledResult, type Replayed } from "./replay.js";
-import type { RunItem, RunState } from "./types.js";
+import type { RunState } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { inventoryFiles, fileStage } from "./file-inventory.js";
 import type { RunSelection } from "./execution-selection.js";
@@ -25,20 +26,20 @@ export interface Restored {
 }
 
 export class RunRecovery {
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunState, private readonly signal: AbortSignal, private readonly selection: RunSelection, private readonly items: RunItems) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "items" | "once" | "setItems" | "file" | "item">, private readonly signal: AbortSignal, private readonly selection: RunSelection, private readonly items: RunItems) {}
 
   async restoreProgress(replayed: Replayed): Promise<void> {
     await this.selection.resolve();
     const named = executionFileSet(this.run);
     if (named !== undefined) {
-      const files = fileStage(this.run, this.deps.invoker, named);
-      if (files.phase === phases.inventory) await inventoryFiles(this.run, files, named, executionGoals(this.run), () => executionWorkBudget(this.signal));
-    } else if (this.run.items === undefined) this.run.items = executionStagedScopes(this.run) ? [] : await this.items.buildItems();
-    const placed = (line: ProgressLine): RunItem | undefined => {
-      if (line.once === true) return this.run.once ??= { index: 0, name: "", steps: new Map() };
-      const at = this.run.items?.[line.item];
+      const files = fileStage(this.progress, this.deps.invoker, named);
+      if (files.phase === phases.inventory) await inventoryFiles(this.run, this.progress, (ref, selection) => this.selection.remember(ref, selection), files, named, executionGoals(this.run), () => executionWorkBudget(this.signal));
+    } else if (this.run.items === undefined) this.progress.setItems(executionStagedScopes(this.run) ? [] : await this.items.buildItems());
+    const placed = (line: ProgressLine): ProgressItem | undefined => {
+      if (line.once === true) return this.progress.once();
+      const at = this.progress.items()?.[line.item];
       if (!at || canonicalJson(targetScope(at) ?? null) !== canonicalJson(line.scope ?? null) || at.name !== line.name || canonicalJson(at.identity ?? null) !== canonicalJson(line.identity ?? null)) return undefined;
-      const item = relocatedItem(this.run, at, line);
+      const item = this.progress.item(relocatedItem(this.run, at, line));
       if (this.run.recheckTargets && progressPlace(this.run, item, line.step).target_digest !== line.target_digest) return undefined;
       return item;
     };

@@ -1,3 +1,4 @@
+import type { RunSelectionState, RunProgressState, RunCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, pattern, readPath, requestAddress, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
@@ -5,13 +6,13 @@ import { RunStop } from "./run-errors.js";
 import { bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { convertedSays, memberValue, memberValues, recordName } from "./match.js";
-import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite, RunItem, RunState } from "./types.js";
+import type { OuterRecord, PendingWrite, RecordOrigin, ReviewedWrite } from "./types.js";
 import { assemble, FileReference, splitFiles, type MemberValue } from "./values.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
-import { executionInput, executionHeld, executionGoals, executionSelectedAt, executionViolationsSay, executionAccepted } from "./execution-facts.js";
+import { executionInput, executionHeld, executionGoals, executionViolationsSay, executionAccepted } from "./execution-facts.js";
 
 const { codes, limits, texts } = runsConfig;
 const { addresses } = sourcesConfig;
@@ -47,7 +48,7 @@ export class RunInputs {
   private readonly stoodIn = new Set<string>();
   private readonly allowed = new Map<number, readonly JsonValue[]>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunState, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunCapability<"conversions" | "notes">, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
 
   async prepareAllowed(): Promise<void> {
     for (const input of this.run.plan.inputs) {
@@ -61,7 +62,7 @@ export class RunInputs {
     return memberValue(record, records, member);
   }
 
-  resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItem): Resolved {
+  resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItemView): Resolved {
     if (binding === undefined) return undefined;
     const batch = item?.batches?.get(input.ref) ?? item?.batches?.get(sourceRef(this.run, input.ref));
     if (batch !== undefined) return batch.identities;
@@ -70,8 +71,8 @@ export class RunInputs {
       case bindings.token: return this.tokens.token(binding.token, input.ref).value;
       case bindings.file: return new FileReference(binding.path);
       case bindings.files: return binding.paths.map((path) => new FileReference(path));
-      case bindings.select: return binding.token === undefined ? executionSelectedAt(this.run, binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input)).value;
-      case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : executionSelectedAt(this.run, input.ref, item)?.identities;
+      case bindings.select: return binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.identities[0] : this.tokens.token(binding.token, input.ref, this.catalog.sourceOperation(input)).value;
+      case bindings.each: return item?.batch_for === input.ref ? item.batch?.identities : this.selections.selectedAt(input.ref, item)?.identities;
       case bindings.set: {
         if (item === undefined) return undefined;
         if (binding.files !== undefined) return typeof item.identity === "string" ? new FileReference(item.identity) : undefined;
@@ -88,7 +89,7 @@ export class RunInputs {
       case bindings.context: {
         if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
         const target = executionInput(this.run, binding.ref);
-        if (target === undefined) return executionSelectedAt(this.run, binding.ref, item)?.identities[0];
+        if (target === undefined) return this.selections.selectedAt(binding.ref, item)?.identities[0];
         const value = this.resolveBinding(target, target.binding, item);
         return Array.isArray(value) ? this.placed(input, value) : value;
       }
@@ -125,12 +126,12 @@ export class RunInputs {
     return values[0];
   }
 
-  private ancestor(item: RunItem | undefined, ref: string): OuterRecord | undefined {
+  private ancestor(item: RunItemView | undefined, ref: string): OuterRecord | undefined {
     for (let owner = item?.outer; owner; owner = owner.outer) if (sourceRef(this.run, owner.ref) === sourceRef(this.run, ref)) return owner;
     return undefined;
   }
 
-  anchorRecords(anchorRef: string, item?: RunItem): { readonly records: readonly unknown[]; readonly many: boolean } | undefined {
+  anchorRecords(anchorRef: string, item?: RunItemView): { readonly records: readonly unknown[]; readonly many: boolean } | undefined {
     const batch = item?.batches?.get(anchorRef) ?? item?.batches?.get(sourceRef(this.run, anchorRef));
     if (batch !== undefined) return { records: batch.records, many: true };
     const anchor = executionInput(this.run, anchorRef);
@@ -141,8 +142,8 @@ export class RunInputs {
       return this.anchorRecords(binding.ref, item);
     }
     if (binding.kind === bindings.context) return this.anchorRecords(binding.ref, item);
-    if (binding.kind === bindings.select) return { records: binding.token === undefined ? executionSelectedAt(this.run, binding.step, item)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.catalog.sourceOperation(anchor!)).record], many: false };
-    if (binding.kind === bindings.each) return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : executionSelectedAt(this.run, anchorRef, item)?.records ?? [], many: true };
+    if (binding.kind === bindings.select) return { records: binding.token === undefined ? this.selections.selectedAt(binding.step, item)?.records.slice(0, 1) ?? [] : [this.tokens.token(binding.token, anchorRef, this.catalog.sourceOperation(anchor!)).record], many: false };
+    if (binding.kind === bindings.each) return { records: item?.batch_for === anchorRef ? item.batch?.records ?? [] : this.selections.selectedAt(anchorRef, item)?.records ?? [], many: true };
     if (binding.kind === bindings.set && item !== undefined) {
       const owner = this.ancestor(item, binding.step);
       if (owner) return { records: [owner.record], many: false };
@@ -161,7 +162,7 @@ export class RunInputs {
     return value;
   }
 
-  private sameRecord(anchorRef: string, recordMember: string, item?: RunItem): Resolved {
+  private sameRecord(anchorRef: string, recordMember: string, item?: RunItemView): Resolved {
     const found = this.anchorRecords(anchorRef, item);
     const anchor = executionInput(this.run, anchorRef);
     const stepKey = anchor?.binding?.kind === bindings.set ? anchor.binding.step : anchor?.binding?.kind === bindings.select ? anchor.binding.step : anchorRef;
@@ -172,7 +173,7 @@ export class RunInputs {
     return found.many ? values : values[0];
   }
 
-  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item?: RunItem): Resolved {
+  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item?: RunItemView): Resolved {
     const result = executionHeld(this.run, item, producer);
     const saved = result?.returned?.find((entry) => entry.ref === input.ref);
     if (saved !== undefined) return saved.value;
@@ -181,7 +182,7 @@ export class RunInputs {
     return this.tokens.extract(input, producer, returns, result);
   }
 
-  private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item?: RunItem): Resolved {
+  private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item?: RunItemView): Resolved {
     if (carries === undefined || !isObject(value)) return value;
     let sent: MemberValue[];
     try { sent = this.memberValues(producer, resultItem(this.run, item, producer)); } catch { return value; }
@@ -196,7 +197,7 @@ export class RunInputs {
     return filled;
   }
 
-  memberValues(stepKey: string, item?: RunItem): MemberValue[] {
+  memberValues(stepKey: string, item?: RunItemView): MemberValue[] {
     const entries: MemberValue[] = [];
     for (const input of this.run.plan.inputs) {
       if (input.step !== stepKey) continue;
@@ -214,7 +215,7 @@ export class RunInputs {
     return value;
   }
 
-  async rehearse(goals: readonly PlanStep[], items: readonly RunItem[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {
+  async rehearse(goals: readonly PlanStep[], items: readonly RunItemView[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {
     for (const item of items) {
       const first = goals.find((goal) => pending.some((write) => write.step === goal.key && write.item === item.index));
       if (first === undefined || item.withheld !== undefined) continue;
@@ -237,7 +238,7 @@ export class RunInputs {
         const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
         if (violations.length > 0 && own.length === 0) continue;
         for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
-        for (const write of pending) (write.item === this.run.once?.index && runsOnce(this.run, write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item))?.steps.delete(write.step);
+        for (const write of pending) this.progress.forgetResult(write.item === this.run.once?.index && runsOnce(this.run, write.step) ? this.run.once : this.run.items?.find((candidate) => candidate.index === write.item), write.step);
         throw new RunStop(stops.compose_refused, interleave(texts.later_write_refused, [goal.operation, first.operation, item.name.length ? interleave(texts.compose_for_record, [item.name]) : "", executionViolationsSay({ ...attempt.error, violations: own })]), undefined, undefined, { operation: goal.operation, after: first.operation, error: { ...attempt.error, violations: own } as JsonObject });
       }
     }
@@ -268,7 +269,7 @@ export class RunInputs {
     if (selected.length + shared > maxItems) throw new RunStop(stops.element_limit, interleave(texts.element_limit, [String(maxItems), [input.member, ...many[KEYS.max_items_shared_with] ?? []].join(texts.list_separator), String(selected.length + shared)]));
   }
 
-  sharedCount(stepKey: string, many: ManyInput, item?: RunItem): number {
+  sharedCount(stepKey: string, many: ManyInput, item?: RunItemView): number {
     return (many[KEYS.max_items_shared_with] ?? []).reduce((count, other) => {
       const otherInput = executionInput(this.run, stepKey + refSeparator + other);
       if (otherInput === undefined || otherInput.binding?.kind === bindings.each && !this.run.selections.has(otherInput.ref)) return count;
@@ -286,7 +287,7 @@ export class RunInputs {
     return this.catalog.memberDocument(input)?.[KEYS.many] !== undefined && !input.member.includes(addresses.array_marker + addresses.member_separator);
   }
 
-  verifyReusedScopes(goal: PlanStep, item: RunItem): void {
+  verifyReusedScopes(goal: PlanStep, item: RunItemView): void {
     for (const input of this.run.plan.inputs) {
       if (input.step !== goal.key || input.binding?.kind !== bindings.same_as) continue;
       const source = this.catalog.memberDocument(input)?.[KEYS.source];
@@ -310,7 +311,7 @@ export class RunInputs {
     }
   }
 
-  takenRecords(goal: PlanStep, item: RunItem): void {
+  takenRecords(goal: PlanStep, item: RunItemView): void {
     for (const input of this.run.plan.inputs) {
       if (input.step !== goal.key || input.kind !== valueKinds.identity) continue;
       const rules = this.catalog.memberDocument(input)?.[KEYS.records];
@@ -324,7 +325,7 @@ export class RunInputs {
     }
   }
 
-  targetOrigin(goal: PlanStep, item: RunItem): RecordOrigin | undefined {
+  targetOrigin(goal: PlanStep, item: RunItemView): RecordOrigin | undefined {
     for (const input of this.run.plan.inputs) {
       if (input.step !== goal.key) continue;
       const ref = input.binding?.kind === bindings.context ? input.binding.ref : input.ref;
@@ -346,7 +347,7 @@ export class RunInputs {
     return at >= 0 && segments.slice(at + 1).some((segment) => parameter.test(segment));
   }
 
-  unlistedTarget(goal: PlanStep, item: RunItem): void {
+  unlistedTarget(goal: PlanStep, item: RunItemView): void {
     const path = this.deps.corpus.operation(goal.operation)?.path ?? "";
     for (const input of this.run.plan.inputs) {
       if (input.step !== goal.key || input.kind !== valueKinds.identity || this.parentOnly(path, input.member)) continue;

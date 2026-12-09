@@ -1,3 +1,5 @@
+import type { RunLifecycle } from "./lifecycle.js";
+import type { ReviewCapability, StateView, StageProgress, RunItemView } from "./state.js";
 import { RecordProgress } from "./progress.js";
 import { canonicalJson } from "@spotultra/server-core";
 import { bindings } from "../planning/index.js";
@@ -5,7 +7,7 @@ import { RunStop } from "./run-errors.js";
 import { targetScope, selectionRefs, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { executionConfig, runningDigest, randomHex, shared, digestHex, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
-import type { FileRun, RecordRun, RunState, PendingWrite, ReviewedStage, ReviewedWrite, RunItem } from "./types.js";
+import type { FileRun, RecordRun, PendingWrite, ReviewedStage, ReviewedWrite } from "./types.js";
 import { targetsOf } from "./target-evidence.js";
 import { filesIn } from "./file-evidence.js";
 
@@ -33,7 +35,18 @@ export function clearFileStage(files: FileRun): void {
 }
 
 export class RunReview {
-  constructor(private readonly run: RunState, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItem) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
+  constructor(private readonly run: ReviewCapability, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly now: () => number, private readonly recordsFor: (ref: string, item: RunItemView) => readonly unknown[], private readonly nonce = () => randomHex(limits.random_bytes)) {}
+
+  private owned(stage: StateView<ReviewedStage>): ReviewedStage { return stage as ReviewedStage; }
+
+  reset(stage: StateView<ReviewedStage>): void { clearStage(this.owned(stage)); }
+  resetFile(stage: StateView<FileRun>): void { clearFileStage(stage as FileRun); }
+  forgetConfirmed(key: string): void { this.run.confirmed.delete(key); }
+  clearApproved(stage: StateView<ReviewedStage>): void { this.owned(stage).approved.clear(); }
+  restoreApproved(stage: StateView<ReviewedStage>, key: string, write: ReviewedWrite): void { this.owned(stage).approved.set(key, write); }
+  dropApproved(stage: StateView<ReviewedStage>, key: string): void { this.owned(stage).approved.delete(key); }
+  preparing(stage: StateView<ReviewedStage>, key: string): void { this.owned(stage).preparing = { key, state: {} }; }
+  prepared(stage: StateView<ReviewedStage>): void { delete this.owned(stage).preparing; }
 
   private recordOriginProof(record: unknown): unknown {
     const found = recordOrigin(this.run, record);
@@ -41,7 +54,7 @@ export class RunReview {
     return [found === undefined ? null : [found.group, found.operation, found.key, found.writes], outside ?? null];
   }
 
-  private recordTargetProof(item: RunItem): string {
+  private recordTargetProof(item: RunItemView): string {
     return digestHex(canonicalJson([
       ...(targetScope(item) ?? []),
       item.name, item.identity ?? null, item.outer?.identity ?? null, this.recordOriginProof(item.outer?.record),
@@ -51,7 +64,7 @@ export class RunReview {
     ]));
   }
 
-  requestTargetProof(step: string, item: RunItem): string {
+  requestTargetProof(step: string, item: RunItemView): string {
     const proof = runningDigest();
     proof.update(Buffer.from(this.recordTargetProof(item)));
     for (const input of this.run.plan.inputs) {
@@ -74,9 +87,9 @@ export class RunReview {
     return proof.hex();
   }
 
-  recordStage(items: readonly RunItem[]): RecordRun {
+  recordStage(items: readonly RunItemView[]): StageProgress<RecordRun> {
     const evidence = runningDigest();
-    const targetItems = new Map<number, RunItem>();
+    const targetItems = new Map<number, RunItemView>();
     let offset = 0;
     const starts = new Map<string, number>();
     let total = 0;
@@ -114,7 +127,7 @@ export class RunReview {
     this.issue(bound, (this.run.items ?? []).filter((item) => item.withheld === undefined).length, pending);
   }
 
-  confirmReviewed(stage: ReviewedStage): void {
+  confirmReviewed(stage: StateView<ReviewedStage>): void {
     const bound = [stage.digest, stage.reviewed.length, ...(this.run.recordRun === undefined ? [] : [this.run.recordRun.evidence, this.recordProofs()])];
     const eligible = this.run.recordRun === undefined ? this.run.items?.length ?? 0 : this.run.items?.filter((item) => item.withheld === undefined).length ?? 0;
     this.issue(bound, eligible, [], stage.reviewed);
@@ -141,21 +154,21 @@ export class RunReview {
     this.run.confirmation = {
       ...approval, recheckAfter: this.now() + limits.review_recheck_ms, writes, ...(reviewed === undefined ? {} : { reviewed }),
     };
-    this.run.status = statuses.needs_confirmation;
+    this.lifecycle.status(statuses.needs_confirmation);
   }
 
-  changedReview(step: string, item: RunItem): RunStop {
+  changedReview(step: string, item: RunItemView): RunStop {
     if (this.run.recordRun === undefined) return this.changedFile(step, item);
     return new RunStop(stops.compose_refused, texts.record_review_changed, undefined, undefined, { operation: planStep(this.run, step)?.operation ?? "", record: item.name });
   }
 
-  private changedFile(step: string, item: RunItem): RunStop {
+  private changedFile(step: string, item: RunItemView): RunStop {
     const operation = planStep(this.run, step)?.operation ?? "";
     const message = executionConfig.files.messages.changed;
     return new RunStop(stops.compose_refused, message, undefined, undefined, { operation, record: item.name, error: { [errorMembers.code]: shared.codes.file_changed, [errorMembers.message]: message } });
   }
 
-  reviewWrite(write: PendingWrite, item: RunItem, records: boolean): ReviewedWrite {
+  reviewWrite(write: PendingWrite, item: RunItemView, records: boolean): ReviewedWrite {
     const display = write.composed.display;
     const files = filesIn(display.body);
     if (!records && write.composed.review_sha256 === undefined) throw this.changedFile(write.step, item);
@@ -174,7 +187,8 @@ export class RunReview {
     };
   }
 
-  addReview(stage: ReviewedStage, key: string, write: ReviewedWrite): void {
+  addReview(view: StateView<ReviewedStage>, key: string, write: ReviewedWrite): void {
+    const stage = this.owned(view);
     stage.reviewed.push(write);
     stage.approved.set(key, write);
     stage.requestCounts.set(write.step, (stage.requestCounts.get(write.step) ?? 0) + 1);

@@ -1,3 +1,4 @@
+import { RunLifecycle } from "./lifecycle.js";
 import { updateRecordProgress } from "./progress.js";
 import { ended } from "./codes.js";
 import { Cancelled, Closing, refuse } from "./run-errors.js";
@@ -8,7 +9,6 @@ import type { Confirmation, RunState } from "./types.js";
 import { goalResults, runView } from "./view.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies, Runner } from "./runner-types.js";
-import { clearStage, clearFileStage } from "./review.js";
 import { Execution } from "./execution.js";
 import { createRunFactory } from "./run-creation.js";
 import { createRunPersistence } from "./persistence.js";
@@ -17,8 +17,6 @@ import { createExistingRunHandler } from "./existing-run-request.js";
 
 const { codes, errors, limits, texts } = runsConfig;
 const statuses = codes.statuses;
-const outcomes = codes.outcomes;
-const phases = codes.phases;
 const invoked = executionConfig.invoke.statuses;
 const toolArguments = planningConfig.arguments;
 const running = limits.running_status;
@@ -40,13 +38,12 @@ export function createRunner(deps: RunnerDependencies): Runner {
   }
 
   function stopped(run: RunState): void {
-    run.busy = false;
-    run.stopped_at = now();
+    new RunLifecycle(run).stopped(now);
     deps.store.stopped(run.id);
   }
   async function advance(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> {
     if (run.busy) refuse(errors.run_busy);
-    run.busy = true;
+    new RunLifecycle(run).busy(true);
     try {
       await persist(run);
       await new Execution(deps, run, context, signal, now, sleep).advance();
@@ -97,12 +94,12 @@ export function createRunner(deps: RunnerDependencies): Runner {
   function failedWork(run: RunState, error: unknown): void {
     const reason = error instanceof ApiOperationsError ? error.code : errors.work_failed.code;
     const detail = error instanceof ApiOperationsError ? error.message : errors.work_failed.message;
-    run.status = statuses.paused;
-    run.stop = { reason, detail: texts.work_failed + detail };
+    new RunLifecycle(run).status(statuses.paused);
+    new RunLifecycle(run).stop({ reason, detail: texts.work_failed + detail });
   }
   function begin(run: RunState, context: InvocationContext): void {
-    run.busy = true;
-    run.status = running;
+    new RunLifecycle(run).busy(true);
+    new RunLifecycle(run).status(running);
     void working.add(run.id, async (signal) => {
       try {
         await new Execution(deps, run, context, signal, now, sleep).advance();
@@ -136,34 +133,16 @@ export function createRunner(deps: RunnerDependencies): Runner {
   async function recheck(run: RunState, original: Confirmation, context: InvocationContext, signal: AbortSignal): Promise<RunState> {
     const renewed = await renewReview(run, context, signal);
     if (renewed.status === running || renewed.stop?.reason === limits.restarted_reason) {
-      renewed.previousApproval = { evidence: original.evidence, digest: original.digest, ...(original.skip_digest ? { skip_digest: original.skip_digest } : {}) };
+      new RunLifecycle(renewed).previousApproval({ evidence: original.evidence, digest: original.digest, ...(original.skip_digest ? { skip_digest: original.skip_digest } : {}) });
       try {
         await proceed(renewed, context, signal);
         await working.done(renewed.id);
-      } finally { delete renewed.previousApproval; }
+      } finally { new RunLifecycle(renewed).previousApproval(undefined); }
     }
     return renewed;
   }
   function endCancelled(run: RunState): void {
-    for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
-    delete run.confirmation;
-    for (const write of run.confirmed.values()) deps.invoker.release(write.composed);
-    run.confirmed.clear();
-    for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
-      for (const result of item.steps.values()) {
-        if (result.outcome === outcomes.awaiting_confirmation || result.outcome === outcomes.not_sent && result.note === texts.not_sent) { result.outcome = outcomes.not_sent; result.note = texts.not_sent_cancelled; }
-      }
-    }
-    if (run.fileRun !== undefined) clearFileStage(run.fileRun);
-    if (run.recordRun !== undefined) clearStage(run.recordRun);
-    delete run.nestedSelection;
-    delete run.childMatches;
-    delete run.recordConditions;
-    delete run.offsetReads;
-    delete run.in_flight;
-    run.questions = [];
-    run.status = statuses.stopped;
-    run.stop = { reason: limits.cancelled_reason, detail: texts.cancelled };
+    new RunLifecycle(run).cancel((composed) => deps.invoker.release(composed));
   }
   async function cancel(run: RunState): Promise<JsonObject> {
     if (working.holds(run.id)) {

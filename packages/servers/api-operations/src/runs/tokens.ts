@@ -1,9 +1,10 @@
+import type { RunTokenState, RunItemView } from "./state.js";
 import { planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { KEYS, addressValue, addressValues, interleave, listAddress, memberName, pattern, readPath, shared, sourcesConfig, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import type { RecordToken, RunItem, RunState, Selection, StepResult } from "./types.js";
+import type { RecordToken, Selection, StepResult } from "./types.js";
 import { planningConfig } from "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
 
@@ -38,11 +39,13 @@ function handedValue(body: unknown, path: string): unknown {
 export class RunTokens {
   private readonly writing: Promise<void>[] = [];
 
-  constructor(private readonly deps: RunnerDependencies, private readonly run: RunState) {}
+  private readonly run: RunTokenState["view"];
+
+  constructor(private readonly deps: RunnerDependencies, private readonly state: RunTokenState) { this.run = state.view; }
 
   register(value: RecordToken): string {
     const key = this.deps.store.token(value, this.run.owner);
-    this.run.tokens.set(key, value);
+    this.state.keep(key, value);
     return key;
   }
 
@@ -66,7 +69,7 @@ export class RunTokens {
     const token = local && (rechecking || local.kind === tokenKinds.record) ? local : this.deps.store.resolve(key, this.run.owner);
     if (token === undefined || operation !== undefined && (token.kind !== tokenKinds.record || token.operation !== operation)) throw new RunStop(stops.token_unknown, interleave(texts.token_unknown, [ref]));
     if (operation !== undefined && !this.run.tokens.has(key)) {
-      this.run.tokens.set(key, token);
+      this.state.keep(key, token);
       if (this.deps.disk) this.writing.push(this.deps.disk.tokens(this.run.id, this.run.tokens));
     }
     return token;
@@ -110,7 +113,7 @@ export class RunTokens {
     return captured;
   }
 
-  handleTokens(item: RunItem, goal: PlanStep): void {
+  handleTokens(item: RunItemView, goal: PlanStep): void {
     const result = item.steps.get(goal.key);
     if (result === undefined) return;
     const tokens: JsonObject = {};
@@ -134,6 +137,6 @@ export class RunTokens {
         tokens[followUp.result_operation + refSeparator + binding[KEYS.input]] = this.issue({ kind: tokenKinds.handle, operation: goal.operation, value: value as JsonValue, name: String(value) });
       }
     }
-    if (Object.keys(tokens).length) result.handle_tokens = tokens;
+    if (Object.keys(tokens).length) this.state.handed(result, tokens);
   }
 }

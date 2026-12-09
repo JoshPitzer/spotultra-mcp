@@ -1,8 +1,9 @@
+import type { RunView, RunItemView, StateView } from "./state.js";
 import type { JsonObject } from "@spotultra/server-core";
 import { bytePage, pageBytes, unfinished, type Targets } from "./view-common.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
 import { runsConfig } from "./config.js";
-import type { RecordRun, RunItem, RunState } from "./types.js";
+import type { RecordRun } from "./types.js";
 
 const { limits, members } = runsConfig;
 const sections = members.sections;
@@ -11,7 +12,7 @@ function tally(counts: Record<string, number>, outcome: string): void {
   counts[outcome] = (counts[outcome] ?? 0) + 1;
 }
 
-function recordProgressView(run: RunState, items: readonly RunItem[], targets: Targets, stage: RecordRun): JsonObject {
+function recordProgressView(run: RunView, items: readonly RunItemView[], targets: Targets, stage: StateView<RecordRun>): JsonObject {
   const current = stage.progress.snapshot(limits.max_names);
   const open = current.unfinished.map((item) => unfinished(run, item, targets)!);
   return {
@@ -24,7 +25,7 @@ function recordProgressView(run: RunState, items: readonly RunItem[], targets: T
   };
 }
 
-export function progress(run: RunState, items: readonly RunItem[], targets: Targets): JsonObject {
+export function progress(run: RunView, items: readonly RunItemView[], targets: Targets): JsonObject {
   if (run.confirmation !== undefined && !run.sent) return {};
   if (run.recordRun !== undefined) return recordProgressView(run, items, targets, run.recordRun);
   const records: Record<string, number> = {};

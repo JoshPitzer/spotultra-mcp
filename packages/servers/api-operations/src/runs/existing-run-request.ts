@@ -1,3 +1,5 @@
+import { RunStateOwner } from "./state.js";
+import { RunLifecycle } from "./lifecycle.js";
 import { choiceItem, choiceScope, inputOf } from "./run-facts.js";
 import { ApiOperationsError, interleave, isObject, type InvocationContext, type JsonObject, type JsonValue, type Sleep } from "@spotultra/server-core";
 import { bindings, requestAnswers, roles, parsePlanRequest } from "../planning/index.js";
@@ -7,22 +9,18 @@ import { refuse } from "./run-errors.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { Confirmation, RunState } from "./types.js";
 import { chosen } from "./tokens.js";
-import { clearStage, clearFileStage } from "./review.js";
 import { Execution } from "./execution.js";
 import type { createRunFactory } from "./run-creation.js";
 import type { createRunPersistence } from "./persistence.js";
 
 const { codes, errors, limits, texts } = runsConfig;
 const statuses = codes.statuses;
-const outcomes = codes.outcomes;
-const phases = codes.phases;
 const tokenKinds = codes.token_kinds;
 const requestNames = planningConfig.answers.request;
 const toolArguments = planningConfig.arguments;
 const modeNames = toolArguments.modes;
 const runModes: readonly string[] = [requestNames.answers, ...Object.values(modeNames)];
 const running = limits.running_status;
-const refSeparator = planningConfig.refs.separator;
 
 type ExistingRunWork = Pick<ReturnType<typeof createRunFactory>, "plan"> & Pick<ReturnType<typeof createRunPersistence>, "held" | "persist"> & {
   readonly now: () => number;
@@ -60,16 +58,10 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     }
     const token = run.tokens.get(key);
     if (token === undefined || token.kind !== tokenKinds.record || token.operation !== step.operation) refuse(errors.answers_after_writes);
-    if (step.repeat !== undefined) {
-      if (binding?.kind === bindings.select) (item!.selections ??= new Map()).set(step.key, chosen(token));
-      else item!.selections?.delete(step.key);
-    } else run.selections.set(step.key, chosen(token));
-    run.chosen.push({ ref, name: token.name });
-    run.picks.push({ ref, token: key,
+    new RunStateOwner(run).selection.accept(step.key, step.repeat !== undefined && binding?.kind !== bindings.select ? undefined : chosen(token), { ref, name: token.name }, () => ({ ref, token: key,
       ...(step.repeat === undefined ? {} : { item: item!.index, scope: choiceScope(run, item!, step), ...(isObject(question.facts?.selection_spec) ? { selection: question.facts.selection_spec } : {}) }),
-    });
-    if (run.fileRun?.phase === phases.review) clearFileStage(run.fileRun);
-    if (run.recordRun?.phase === phases.review) clearStage(run.recordRun);
+    }), step.repeat === undefined ? undefined : item);
+    new RunLifecycle(run).resetReview();
     return true;
   }
 
@@ -107,11 +99,11 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
         const choices = question?.facts?.candidates;
         if (question !== undefined && Array.isArray(choices) && choices.length < Number(question.facts?.candidate_count)) {
           if (run.busy) refuse(errors.run_busy);
-          run.busy = true;
+          new RunLifecycle(run).busy(true);
           try {
-            run.questions = [await new Execution(deps, run, context, signal, now, sleep).expandChoices(question)];
+            new RunLifecycle(run).questions([await new Execution(deps, run, context, signal, now, sleep).expandChoices(question)]);
             await persist(run);
-          } finally { run.busy = false; }
+          } finally { new RunLifecycle(run).busy(false); }
         }
       }
       return statusView(run, read);
@@ -131,52 +123,22 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     if (answers !== undefined) {
       if (!isObject(answers)) refuse(run.sent ? errors.answers_after_writes : errors.request_invalid);
       if (run.sent || run.questions.some((question) => typeof question.facts?.request_item === "number")) {
-        run.busy = true;
+        new RunLifecycle(run).busy(true);
         try {
           if (!await choose(run, answers, context, signal)) {
             await persist(run);
             return statusView(run);
           }
-        } finally { run.busy = false; }
+        } finally { new RunLifecycle(run).busy(false); }
         return carry(run, context, signal);
       }
       const merged: Record<string, unknown> = { ...requestAnswers(run.request.answers), ...answers };
-      run.busy = true;
-      const computed = await plan({ [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: merged as JsonObject }).finally(() => { run.busy = false; });
-      for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) {
-        for (const result of item.steps.values()) if (result.continuation !== undefined) deps.invoker.release(result.continuation.composed);
-      }
-      if (run.stopped_at !== undefined && now() - run.stopped_at >= limits.review_recheck_ms) {
-        run.reads.clear();
-        run.unions.clear();
-        run.ownReads.clear();
-        run.lookups.clear();
-        run.kinFailures.clear();
-      }
-      delete run.recheckTargets;
-      run.request = computed.request;
-      run.plan = computed.plan;
-      run.selections = new Map();
-      run.withheld = [];
-      delete run.items;
-      delete run.loadedScopes;
-      delete run.once;
-      for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
-      delete run.confirmation;
-      delete run.on_failure;
-      for (const write of run.confirmed.values()) deps.invoker.release(write.composed);
-      run.confirmed.clear();
-      delete run.fileRun;
-      delete run.recordRun;
-      delete run.nestedSelection;
-      delete run.childMatches;
-      delete run.recordConditions;
-      delete run.offsetReads;
-      delete run.discarded;
-      delete run.stop;
+      new RunLifecycle(run).busy(true);
+      const computed = await plan({ [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: merged as JsonObject }).finally(() => { new RunLifecycle(run).busy(false); });
+      new RunLifecycle(run).replan(computed, (composed) => deps.invoker.release(composed), now);
       if (!computed.plan.runnable) {
-        run.status = statuses.needs_answer;
-        run.questions = [...computed.plan.questions];
+        new RunLifecycle(run).status(statuses.needs_answer);
+        new RunLifecycle(run).questions([...computed.plan.questions]);
         stopped(run);
         await persist(run);
         return statusView(run);
@@ -186,15 +148,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
     if (request[modeNames.discard] !== undefined) {
       const confirmation = run.confirmation;
       if (run.status !== statuses.needs_confirmation || confirmation === undefined) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));
-      for (const write of confirmation.writes) deps.invoker.release(write.composed);
-      delete run.confirmation;
-      for (const item of [...run.once === undefined ? [] : [run.once], ...run.items ?? []]) for (const result of item.steps.values()) if (result.outcome === outcomes.awaiting_confirmation) { result.outcome = outcomes.not_sent; result.note = texts.discarded_note; }
-      run.status = statuses.stopped;
-      run.discarded = confirmation.reviewed?.length ?? confirmation.writes.length;
-      if (run.fileRun !== undefined) clearFileStage(run.fileRun);
-      if (run.recordRun !== undefined) clearStage(run.recordRun);
-      stopped(run);
-      run.stop = { reason: limits.discarded_reason, detail: run.sent ? texts.discarded_after_writes : texts.discarded };
+      new RunLifecycle(run).discard(confirmation, (composed) => deps.invoker.release(composed), () => stopped(run));
       await persist(run);
       return statusView(run);
     }
@@ -202,19 +156,7 @@ export function createExistingRunHandler(deps: RunnerDependencies, { now, sleep,
       const confirmation = run.confirmation;
       const passing = confirmation?.skip_digest !== undefined && confirmation.skip_digest === confirmed;
       if (run.status !== statuses.needs_confirmation || confirmation === undefined || !passing && confirmation.digest !== confirmed) refuse(errors.confirm_mismatch);
-      if (passing) run.on_failure = codes.on_failure.skip;
-      if (confirmation.reviewed !== undefined) {
-        const stage = (run.fileRun ?? run.recordRun)!;
-        stage.phase = phases.send;
-        stage.cursor = 0;
-        stage.reviewed = [];
-        if (run.fileRun !== undefined) {
-          run.fileRun.batchEnd = 0;
-          run.fileRun.fileSample.length = 0;
-        }
-      }
-      for (const write of confirmation.writes) run.confirmed.set(write.step + refSeparator + String(write.item), write);
-      delete run.confirmation;
+      new RunLifecycle(run).approve(confirmation, passing);
       return carry(run, context, signal);
     }
     if (run.status !== statuses.paused) throw new ApiOperationsError(errors.not_waiting.code, interleave(errors.not_waiting.parts, [run.status]));

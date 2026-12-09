@@ -1,3 +1,4 @@
+import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bindings, roles, type PlanStep } from "../planning/index.js";
 import { planningConfig } from "../planning/config.js";
@@ -8,7 +9,7 @@ import { linkedOrigin, runsOnce } from "./run-facts.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
 import { convertedSays, excludedSays, goneSays, unreadableSays } from "./match.js";
-import type { PendingWrite, ReviewedWrite, RunItem, RunState, Selection } from "./types.js";
+import type { PendingWrite, ReviewedWrite, Selection } from "./types.js";
 
 const { limits, members, texts } = runsConfig;
 const effects = catalogConfig.effects;
@@ -26,14 +27,14 @@ function cutTargets(total: number): JsonObject {
   return total > limits.max_names ? { targets_listed: limits.max_names } : {};
 }
 
-function acceptedOutside(run: RunState): JsonObject {
+function acceptedOutside(run: RunView): JsonObject {
   const accepted = [...run.selections.entries()].flatMap(([step, selection]) => (selection.outside_list ?? []).map((entry) => ({ step, ...entry })));
   if (run.recordRun === undefined) return accepted.length ? { accepted_outside_list: json(accepted) } : {};
   const shown = bytePage(capped(accepted), pageBytes(run));
   return shown.length ? { accepted_outside_list: json(shown), ...(shown.length < accepted.length ? { accepted_outside_list_count: accepted.length } : {}) } : {};
 }
 
-function filledBy(run: RunState, steps: ReadonlySet<string>): JsonObject {
+function filledBy(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const items = run.items ?? [];
   const filled = run.plan.inputs.flatMap((input) => {
     const binding = input.binding;
@@ -51,7 +52,7 @@ function filledBy(run: RunState, steps: ReadonlySet<string>): JsonObject {
   return filled.length ? { filled_by_earlier_steps: filled } : {};
 }
 
-function setGroups(run: RunState, selection: Selection, items: readonly RunItem[], targets: Targets): JsonObject {
+function setGroups(run: RunView, selection: Selection, items: readonly RunItemView[], targets: Targets): JsonObject {
   const groups = new Map<unknown, { name: string; id: JsonValue; count: number; targets: JsonObject[] }>();
   for (const item of items) {
     const owner = item.outer;
@@ -67,12 +68,12 @@ function setGroups(run: RunState, selection: Selection, items: readonly RunItem[
   return { group_count: groups.size, groups: run.recordRun === undefined ? seen : bytePage(seen, pageBytes(run)) };
 }
 
-function callerScope(run: RunState, set = run.plan.set): JsonObject {
+function callerScope(run: RunView, set = run.plan.set): JsonObject {
   const scoped = run.plan.steps.filter((step) => (step.key === set?.ref || step.key === set?.outer || set?.ancestors?.includes(step.key)) && step.source?.[KEYS.scope] === listScopes.caller).map((step) => step.source![KEYS.collection]);
   return scoped.length ? { scope: interleave(texts.caller_scope_of, [[...new Set(scoped)].join(texts.list_separator)]) } : {};
 }
 
-function lookedUp(run: RunState, steps: ReadonlySet<string>): JsonObject {
+function lookedUp(run: RunView, steps: ReadonlySet<string>): JsonObject {
   const refs = new Set(run.plan.inputs.filter((input) => steps.has(input.step)).map((input) => linkedOrigin(run, input.ref, [bindings.same_as, bindings.context])));
   const found = run.plan.steps.flatMap((step) => {
     if (step.role !== roles.lookup || step.serves === undefined || !refs.has(step.serves) || step.source === undefined) return [];
@@ -93,12 +94,12 @@ function unnamedView(targets: Targets): JsonObject {
   return unnamed ? { unnamed: interleave(texts.unnamed_targets, [String(unnamed), String(targets.size)]) } : {};
 }
 
-function laterView(run: RunState, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
+function laterView(run: RunView, writes: readonly (PendingWrite | ReviewedWrite)[], count: number): JsonObject {
   const follows = run.plan.steps.some((step) => step.role === roles.goal && step.effect === effects.write && !runsOnce(run, step.key));
   return follows && writes.every((write) => runsOnce(run, write.step)) ? { confirmed_later: interleave(count === limits.singular ? texts.set_confirmed_later_one : texts.set_confirmed_later, [String(count)]) } : {};
 }
 
-function reviewedConfirmation(run: RunState, reviewed: readonly ReviewedWrite[]): JsonObject {
+function reviewedConfirmation(run: RunView, reviewed: readonly ReviewedWrite[]): JsonObject {
   const confirmation = run.confirmation!;
   const first = reviewed.slice(0, limits.max_shown_writes).map((write) => reviewedRequest(run, write));
   const shown = bytePage(first, limits.file_batch.manifest_page_bytes);
@@ -130,7 +131,7 @@ function filesOf(writes: readonly PendingWrite[]): JsonObject {
   return files.length ? { files } : {};
 }
 
-export function confirmationView(run: RunState, targets: Targets): JsonObject | undefined {
+export function confirmationView(run: RunView, targets: Targets): JsonObject | undefined {
   const confirmation = run.confirmation;
   if (confirmation === undefined) return undefined;
   if (confirmation.reviewed !== undefined && run.fileRun !== undefined) return reviewedConfirmation(run, confirmation.reviewed);

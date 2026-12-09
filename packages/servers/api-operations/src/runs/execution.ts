@@ -1,14 +1,16 @@
+import { RunLifecycle } from "./lifecycle.js";
+import { RunStateOwner } from "./state.js";
 import { choiceItem, planStep } from "./run-facts.js";
 import { selectSpec } from "../planning/identity-inputs.js";
 import { RunStop, Cancelled, refuse } from "./run-errors.js";
-import { KEYS, catalogConfig, executionConfig, isIdentitySource, type InvocationContext, type Sleep } from "@spotultra/server-core";
+import { KEYS, catalogConfig, isIdentitySource, type InvocationContext, type Sleep } from "@spotultra/server-core";
 import { bindings, type Answer, type Question, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import type { Replayed } from "./replay.js";
 import type { RunState } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { chosen, RunTokens } from "./tokens.js";
-import { clearStage, clearFileStage, RunReview } from "./review.js";
+import { RunReview } from "./review.js";
 import { RunCatalog } from "./execution-catalog.js";
 import { RunInputs } from "./execution-inputs.js";
 import { RunLists } from "./execution-lists.js";
@@ -17,15 +19,12 @@ import { RunItems } from "./execution-items.js";
 import { RunDispatch } from "./execution-dispatch.js";
 import { RunBatches } from "./execution-batches.js";
 import { RunTransport } from "./execution-transport.js";
-import { executionGoals, executionStagedScopes, executionFileSet, executionSelections, executionInterrupted } from "./execution-facts.js";
+import { executionGoals, executionStagedScopes, executionFileSet, executionInterrupted } from "./execution-facts.js";
 import { RunRecovery, type Restored } from "./execution-recovery.js";
 
-const { codes, limits, texts } = runsConfig;
-const statuses = codes.statuses;
+const { codes } = runsConfig;
 const tokenKinds = codes.token_kinds;
 const effects = catalogConfig.effects;
-const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
-const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 
 export { type Restored } from "./execution-recovery.js";
 
@@ -40,18 +39,28 @@ export class Execution {
   private readonly dispatch: RunDispatch;
   private readonly items: RunItems;
 
-  constructor(private readonly deps: RunnerDependencies, private readonly run: RunState, context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep) {
-    this.tokens = new RunTokens(deps, run);
-    this.catalog = new RunCatalog(deps, run);
-    this.inputs = new RunInputs(deps, run, this.catalog, this.tokens);
-    this.review = new RunReview(run, now, (ref, item) => this.inputs.anchorRecords(ref, item)?.records ?? []);
-    const transport = new RunTransport(deps, run, context, signal);
-    const lists = new RunLists(deps, run, signal, this.catalog, transport);
-    this.selection = new RunSelection(deps, run, signal, this.catalog, this.inputs, lists, transport, this.tokens);
-    const items = new RunItems(deps, run, signal, this.catalog, this.inputs, this.selection);
-    this.dispatch = new RunDispatch(deps, run, context, signal, now, sleep, this.catalog, this.inputs, lists, this.selection, transport, this.tokens, this.review);
-    this.batches = new RunBatches(deps, run, signal, items, this.selection, this.dispatch, this.review);
-    this.recovery = new RunRecovery(deps, run, signal, this.selection, items);
+  private readonly run: ReturnType<RunStateOwner["execution"]>;
+  private readonly lifecycle: RunLifecycle;
+  private readonly progress: RunStateOwner["progress"];
+  private readonly selectionState: RunStateOwner["selection"];
+
+  constructor(private readonly deps: RunnerDependencies, run: RunState, context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep) {
+    const state = new RunStateOwner(run);
+    this.run = state.execution();
+    this.progress = state.progress;
+    this.lifecycle = new RunLifecycle(run);
+    this.selectionState = state.selection;
+    this.tokens = new RunTokens(deps, state.tokens);
+    this.catalog = new RunCatalog(deps, state.catalog());
+    this.inputs = new RunInputs(deps, state.inputs(), state.progress, state.selection, this.catalog, this.tokens);
+    this.review = new RunReview(state.review(), this.lifecycle, now, (ref, item) => this.inputs.anchorRecords(ref, item)?.records ?? []);
+    const transport = new RunTransport(deps, state.transport(), this.review, context, signal);
+    const lists = new RunLists(deps, state.lists(), signal, this.catalog, transport);
+    this.selection = new RunSelection(deps, state.selecting(), state.selection, signal, this.catalog, this.inputs, lists, transport, this.tokens);
+    const items = new RunItems(deps, state.items(), state.progress, signal, this.catalog, this.inputs, this.selection);
+    this.dispatch = new RunDispatch(deps, state.dispatch(), state.progress, this.lifecycle, context, signal, now, sleep, this.catalog, this.inputs, lists, this.selection, transport, this.tokens, this.review);
+    this.batches = new RunBatches(deps, state.batches(), state.progress, this.lifecycle, signal, items, this.selection, this.dispatch, this.review);
+    this.recovery = new RunRecovery(deps, state.recovery(), state.progress, signal, this.selection, items);
     this.items = items;
   }
 
@@ -71,22 +80,20 @@ export class Execution {
   }
 
   async advance(): Promise<void> {
-    this.run.questions = [];
-    if (this.run.items === undefined && this.run.nestedSelection === undefined && this.run.childMatches === undefined) { this.run.childReads.clear(); this.run.gone.length = 0; this.run.goneParents = new WeakMap(); this.run.unreadable.length = 0; }
-    delete this.run.stop;
+    this.lifecycle.beginAdvance();
     await this.prepare();
     try {
       await this.selection.resolve();
       const named = executionFileSet(this.run);
       if (named !== undefined) { await this.batches.walkFiles(named); return; }
       if (executionStagedScopes(this.run)) {
-        this.run.items ??= [];
-        await this.batches.walkOrderedRecords(this.run.items);
+        this.progress.ensureItems();
+        await this.batches.walkOrderedRecords(this.progress.items()!);
         return;
       }
-      if (this.run.items === undefined) this.run.items = await this.items.buildItems();
-      if (executionGoals(this.run).some((goal) => goal.effect === effects.write) && (this.run.plan.set !== undefined || this.run.items.some((item) => item.batch !== undefined))) {
-        await this.batches.walkRecords(this.run.items);
+      if (this.run.items === undefined) this.progress.setItems(await this.items.buildItems());
+      if (executionGoals(this.run).some((goal) => goal.effect === effects.write) && (this.run.plan.set !== undefined || this.run.items!.some((item) => item.batch !== undefined))) {
+        await this.batches.walkRecords(this.progress.items()!);
       } else await this.batches.walk();
     } catch (thrown) {
       const error = !(thrown instanceof RunStop) && this.signal.reason instanceof Cancelled ? executionInterrupted(this.signal) : thrown;
@@ -113,24 +120,7 @@ export class Execution {
   }
 
   private halted(error: RunStop): void {
-    this.run.stop = { reason: error.reason, detail: error.detail, ...(error.facts === undefined ? {} : { facts: error.facts }) };
-    if (error.question !== undefined) { this.run.questions = [error.question]; this.run.status = statuses.needs_answer; }
-    else this.run.status = pausing.includes(error.reason) ? statuses.paused : statuses.stopped;
-    if (this.run.status === statuses.stopped && this.run.fileRun !== undefined) {
-      clearFileStage(this.run.fileRun);
-      delete this.run.fileRun.inventory;
-      this.dispatch.release(texts.not_sent);
-    }
-    if (this.run.status === statuses.stopped && this.run.recordRun !== undefined) {
-      clearStage(this.run.recordRun);
-      this.dispatch.release(texts.not_sent);
-    }
-    if (this.run.status === statuses.stopped) {
-      delete this.run.nestedSelection;
-      delete this.run.childMatches;
-      delete this.run.recordConditions;
-      delete this.run.offsetReads;
-    }
+    this.lifecycle.halted(error, (note) => this.dispatch.release(note));
   }
 
   async expandChoices(question: Question): Promise<Question> {
@@ -138,7 +128,7 @@ export class Execution {
     const step = spec === undefined ? undefined : planStep(this.run, spec.step);
     if (step?.source === undefined || spec === undefined) refuse(runsConfig.errors.read_invalid);
     await this.prepare();
-    const item = choiceItem(this.run, question);
+    const item = this.selectionState.item(choiceItem(this.run, question));
     const read = (step.repeat !== undefined ? item?.lookups : this.run.lookups)?.get(step.key) ?? await this.selection.lookup(step, step.source, item);
     const matching = await this.selection.recordMatcher(step, step.source, item);
     const expanded = this.selection.matchQuestion(step, step.source, read, matching(read.records, spec), spec, item, undefined, question, true);
@@ -151,7 +141,7 @@ export class Execution {
     const source = step.source!;
     const spec = selectSpec(ref, answer, source, () => step.list);
     await this.prepare();
-    const item = choiceItem(this.run, this.run.questions.find((question) => question.ref === ref));
+    const item = this.selectionState.item(choiceItem(this.run, this.run.questions.find((question) => question.ref === ref)));
     try {
       await this.selection.resolveStep(step, item, spec);
     } catch (error) {
@@ -160,8 +150,7 @@ export class Execution {
       await this.tokens.written();
       return undefined;
     }
-    const selection = executionSelections(this.run, step, item).get(step.key);
-    executionSelections(this.run, step, item).delete(step.key);
+    const selection = this.selectionState.take(step.key, step.repeat === undefined ? undefined : item);
     if (selection?.identities[0] == null) refuse(runsConfig.errors.answers_after_writes);
     const token = this.tokens.issue({ kind: tokenKinds.record, operation: step.operation, value: selection.identities[0], name: selection.names[0]!, record: selection.records[0] });
     await this.tokens.written();

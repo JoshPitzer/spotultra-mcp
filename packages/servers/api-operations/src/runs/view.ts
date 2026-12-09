@@ -1,3 +1,4 @@
+import type { RunView } from "./state.js";
 import { runProjection } from "./projection.js";
 import { readView } from "./read.js";
 import { absentSelected, bytePage, capped, conditionsReadAs, itemView, json, kinView, outsideView, pageBytes, readOnly, repeatedSteps, sentenceContext, setTargets, skipSays, withheldView, worded } from "./view-common.js";
@@ -28,7 +29,7 @@ function cutNames(total: number): JsonObject {
   return total > limits.max_names ? { names_listed: limits.max_names } : {};
 }
 
-function unnamedNames(run: RunState, step: PlanStep, selection: Selection): JsonObject {
+function unnamedNames(run: RunView, step: PlanStep, selection: Selection): JsonObject {
   const source = step.source ?? step.own?.source;
   if (source === undefined) return {};
   const held = run.recordRun === undefined ? undefined : unnamedSummaries.get(selection);
@@ -51,7 +52,7 @@ function readFacts(read: ListRead): JsonObject {
   };
 }
 
-function onceView(run: RunState): JsonObject {
+function onceView(run: RunView): JsonObject {
   const once = run.plan.set?.once ?? [];
   if (!once.length) return {};
   return {
@@ -67,7 +68,7 @@ function onceView(run: RunState): JsonObject {
   };
 }
 
-function statedView(run: RunState): JsonObject[] {
+function statedView(run: RunView): JsonObject[] {
   return [
     ...run.plan.inputs.filter((input) => input.answered === true).map((input) => ({ ref: input.ref, binding: json(input.binding?.kind === bindings.set && input.binding.files !== undefined && "files" in input.binding.files
       ? { ...input.binding, files: { count: input.binding.files.files.length } }
@@ -77,21 +78,21 @@ function statedView(run: RunState): JsonObject[] {
   ];
 }
 
-function stageView(run: RunState): JsonObject {
+function stageView(run: RunView): JsonObject {
   if (!run.sent) return {};
   if (run.status === statuses.needs_answer) return { between_stages: texts.stage_needs_answer };
   if (run.status !== statuses.needs_confirmation || run.confirmation === undefined) return {};
   return { between_stages: texts.stage_needs_confirmation };
 }
 
-function waitingOn(run: RunState): JsonObject {
+function waitingOn(run: RunView): JsonObject {
   const flight = run.in_flight;
   if (flight === undefined) return {};
   const item = flight.item;
   return { waiting_on: { step: flight.step, ...(item.name.length ? { item: item.name } : {}), ...(item.identity === undefined ? {} : { id: json(item.identity) }) } };
 }
 
-function readAs(run: RunState, confirmed: boolean): JsonObject {
+function readAs(run: RunView, confirmed: boolean): JsonObject {
   const own = run.plan.steps.flatMap((step) => {
     const selection = run.selections.get(step.key);
     if (step.own === undefined) return [];
@@ -107,13 +108,13 @@ function expandWith(run: Pick<RunState, "plan" | "request">): JsonObject {
   return { tool: texts.expand_with.tool, request: { [requestNames.goal]: run.request.goal as unknown as JsonValue, [requestNames.answers]: requestAnswers(run.request.answers) }, plan_sha256: run.plan.plan_sha256, says: texts.expand_with.says };
 }
 
-export function runCatalogView(run: Pick<RunState, "plan" | "questions" | "request">): JsonObject {
+export function runCatalogView(run: { readonly plan: RunState["plan"]; readonly questions: RunView["questions"]; readonly request: RunState["request"] }): JsonObject {
   const lists = Object.fromEntries(Object.entries(run.plan.lists).filter(([key]) => run.questions.some((question) => isObject(question.answer_forms.set) && question.answer_forms.set.conditions_in === key)));
   const children = Object.values(lists).some((list) => Array.isArray(list.conditions) && list.conditions.some((row) => isObject(row) && isChildRow(row)));
   return { ...conditionForms(lists), ...(children ? { expand_with: expandWith(run) } : {}) };
 }
 
-export function goalResults(run: RunState): JsonObject {
+export function goalResults(run: RunView): JsonObject {
   if (run.status !== statuses.completed || !readOnly(run) || run.fileRun !== undefined || run.plan.set === undefined && !run.plan.sets) return {};
   const listed = new Set(repeatedSteps(run).map((step) => step.key));
   const pages = run.plan.steps.filter((step) => step.role === roles.goal && step.effect === effects.read && !listed.has(step.key)).map((step) => {
@@ -123,7 +124,7 @@ export function goalResults(run: RunState): JsonObject {
   return pages.length ? { [sections.goal_results]: pages } : {};
 }
 
-export function runView(run: RunState, _deps: unknown, _now: number, read?: unknown): JsonObject {
+export function runView(run: RunView, _deps: unknown, _now: number, read?: unknown): JsonObject {
   if (read !== undefined) return readView(run, read);
   if (run.discarded !== undefined) return { run_id: run.id, status: run.status, plan_sha256: run.plan.plan_sha256, stop: { reason: run.stop?.reason ?? "", detail: run.stop?.detail ?? "" }, released: run.discarded, record_count: (run.items ?? []).length, ...onceView(run) };
   const items = run.items ?? [];

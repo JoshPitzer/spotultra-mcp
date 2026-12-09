@@ -1,3 +1,4 @@
+import type { RunView } from "./state.js";
 import { ApiOperationsError, isObject, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { planningConfig } from "../planning/config.js";
 import { itemOutcomes, recordState, settled } from "./progress.js";
@@ -5,7 +6,6 @@ import { selectionRefs } from "./run-facts.js";
 import { targetsOf } from "./target-evidence.js";
 import { runsConfig } from "./config.js";
 import { bytePage, itemView, json, origin, pageBytes, pendingItem, repeatedSteps, reviewedRecordRequest, reviewedRequest, setTargets, unfinished, writeRequest } from "./view-common.js";
-import type { RunState } from "./types.js";
 
 const { errors, limits, members, texts } = runsConfig;
 const sections = members.sections;
@@ -17,12 +17,12 @@ function page(read: JsonObject): { offset: number; limit: number } {
   return { offset, limit: Math.min(requested, limits.read_max_limit) };
 }
 
-function foreign(run: RunState, records: readonly unknown[], offset: number): JsonObject {
+function foreign(run: RunView, records: readonly unknown[], offset: number): JsonObject {
   const found = records.map((record, index) => ({ index: offset + index, held: record !== null && typeof record === "object" ? run.origins.get(record) : undefined })).filter((entry) => entry.held !== undefined);
   return found.length ? { in_kind_only: found.map((entry) => ({ index: entry.index, found_through: entry.held!.operation, record: json(entry.held!.record) })) } : {};
 }
 
-function repeatedRecords(run: RunState, step: string, offset: number, limit: number): { total: number; rows: { parent: JsonObject; record: unknown }[] } {
+function repeatedRecords(run: RunView, step: string, offset: number, limit: number): { total: number; rows: { parent: JsonObject; record: unknown }[] } {
   const rows: { parent: JsonObject; record: unknown }[] = [];
   let total = 0;
   for (const item of run.items ?? []) {
@@ -37,7 +37,7 @@ function repeatedRecords(run: RunState, step: string, offset: number, limit: num
   return { total, rows };
 }
 
-function recordTargetPage(run: RunState, offset: number, limit: number): JsonObject {
+function recordTargetPage(run: RunView, offset: number, limit: number): JsonObject {
   const first = run.plan.set?.ref ?? run.items?.[0]?.batch_for;
   const refs = run.plan.set === undefined ? (first === undefined ? [] : [first]) : selectionRefs(run);
   const targets = run.plan.set === undefined ? targetsOf(run, run.plan.steps.find((step) => step.key === first), first ? run.selections.get(first) : undefined) : setTargets(run);
@@ -67,7 +67,7 @@ function recordTargetPage(run: RunState, offset: number, limit: number): JsonObj
   return filePage(run, offset, total, sections.targets, rows);
 }
 
-function recordEvidencePage(run: RunState, offset: number, limit: number): JsonObject {
+function recordEvidencePage(run: RunView, offset: number, limit: number): JsonObject {
   const entries: JsonObject[] = [];
   let total = 0;
   const append = (step: string, key: "in_kind" | "outside_list", facts: readonly unknown[]): void => {
@@ -83,13 +83,13 @@ function recordEvidencePage(run: RunState, offset: number, limit: number): JsonO
   return filePage(run, offset, total, sections.evidence, entries);
 }
 
-function filePage(run: RunState, offset: number, total: number, key: string, entries: readonly JsonObject[], fields: JsonObject = {}): JsonObject {
+function filePage(run: RunView, offset: number, total: number, key: string, entries: readonly JsonObject[], fields: JsonObject = {}): JsonObject {
   const shown = bytePage(entries, pageBytes(run));
   const next = offset + shown.length;
   return { run_id: run.id, ...fields, total, offset, [key]: shown, ...(next < total ? { next_offset: next } : {}) };
 }
 
-export function readView(run: RunState, read: unknown): JsonObject {
+export function readView(run: RunView, read: unknown): JsonObject {
   if (!isObject(read)) throw new ApiOperationsError(errors.read_invalid.code, errors.read_invalid.message);
   const { offset, limit } = page(read);
   if (read[readNames.choices] === true) {

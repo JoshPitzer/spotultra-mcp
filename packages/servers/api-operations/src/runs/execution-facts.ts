@@ -1,10 +1,11 @@
-import { inputOf, resultItem, runsOnce, planStep } from "./run-facts.js";
+import type { RunView, RunCapability, RunItemView, SelectionItem } from "./state.js";
+import { inputOf, resultItem, runsOnce } from "./run-facts.js";
 import { RunStop, Cancelled } from "./run-errors.js";
 import { KEYS, catalogConfig, executionConfig, interleave, isObject, pattern, type FileSet, type InvocationOutcome, type JsonObject, type RecordRequirement } from "@spotultra/server-core";
 import { bindings, roles, type PlanSet, type PlanInput, type PlanStep } from "../planning/index.js";
 import { runsConfig } from "./config.js";
 import { memberValue } from "./match.js";
-import type { RunItem, RunState, Selection, StepResult } from "./types.js";
+import type { Selection, StepResult } from "./types.js";
 
 const { limits, members, texts } = runsConfig;
 const messageEnd = pattern(limits.message_end);
@@ -26,62 +27,57 @@ export function executionAccepted(record: unknown, records: string, requirement:
   return held === taken;
 }
 
-export function executionInput(run: RunState, ref: string): PlanInput | undefined {
+export function executionInput(run: RunView, ref: string): PlanInput | undefined {
   return inputOf(run, ref);
 }
 
-export function executionHeld(run: RunState, item: RunItem | undefined, key: string): StepResult | undefined {
+export function executionHeld(run: RunView, item: RunItemView | undefined, key: string): Readonly<StepResult> | undefined {
   return resultItem(run, item, key)?.steps.get(key);
 }
 
-export function executionGoals(run: RunState): PlanStep[] {
+export function executionGoals(run: RunView): PlanStep[] {
   return run.plan.steps.filter((step) => step.role === roles.goal);
 }
 
-export function executionPassed(run: RunState, result: StepResult | undefined): boolean {
+export function executionPassed(run: RunView, result: StepResult | undefined): boolean {
   return run.on_failure !== undefined && result !== undefined && passable.includes(result.outcome);
 }
 
-export function executionFailedRecord(run: RunState, item: RunItem): boolean {
+export function executionFailedRecord(run: RunView, item: RunItemView): boolean {
   return [...item.steps.values()].some((result) => executionPassed(run, result));
 }
 
-export function executionSettled(run: RunState, result: StepResult | undefined): boolean {
+export function executionSettled(run: RunView, result: StepResult | undefined): boolean {
   return result !== undefined && (result.outcome === invoked.completed || ending.includes(result.outcome));
 }
 
-export function executionScopes(run: RunState): readonly PlanSet[] {
+export function executionScopes(run: RunView): readonly PlanSet[] {
   return run.plan.sets ?? (run.plan.set ? [run.plan.set] : []);
 }
 
-export function executionOrderedScopes(run: RunState): boolean {
+export function executionOrderedScopes(run: RunView): boolean {
   const goals = executionGoals(run);
   const first = goals.findIndex((goal) => !runsOnce(run, goal.key));
   return run.plan.sets !== undefined || run.plan.set?.fills === true && goals.length > 1 || goals.some((goal, index) => index > first && runsOnce(run, goal.key));
 }
 
-export function executionStagedScopes(run: RunState): boolean {
+export function executionStagedScopes(run: RunView): boolean {
   return executionScopes(run).some((scope) => scope.after?.length);
 }
 
-export function executionFileSet(run: RunState): FileSet | undefined {
+export function executionFileSet(run: RunView): FileSet | undefined {
   const set = run.plan.set;
   if (run.plan.sets !== undefined || set?.outer !== undefined || executionOrderedScopes(run)) return undefined;
   const binding = set === undefined ? undefined : executionInput(run, set.ref)?.binding;
   return binding?.kind === bindings.set ? binding.files : undefined;
 }
 
-export function executionTracksRecordSelection(run: RunState): boolean {
+export function executionTracksRecordSelection(run: RunView): boolean {
   return run.plan.set !== undefined && executionFileSet(run) === undefined && executionGoals(run).some((goal) => goal.effect === effects.write);
 }
 
-export function executionSelections(run: RunState, step: PlanStep, item?: RunItem): Map<string, Selection> {
+export function executionSelections(run: RunCapability<"selections">, step: PlanStep, item?: SelectionItem): Map<string, Selection> {
   return step.repeat !== undefined && item !== undefined ? item.selections ??= new Map() : run.selections;
-}
-
-export function executionSelectedAt(run: RunState, ref: string, item?: RunItem): Selection | undefined {
-  const step = planStep(run, ref);
-  return step === undefined ? run.selections.get(ref) : executionSelections(run, step, item).get(ref);
 }
 
 export function executionInterrupted(signal: AbortSignal): RunStop {
