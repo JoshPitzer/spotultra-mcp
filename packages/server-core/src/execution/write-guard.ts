@@ -1,18 +1,21 @@
 import { shared } from "../shared/config.js";
 import type { LifecycleDispatch } from "../lifecycle/index.js";
 import { catalogConfig } from "../catalog/config.js";
-import { refreshCorrelation, recoverRefresh } from "./recovery.js";
+import { refreshCorrelation, recoverRefresh, type RecoveryDependencies } from "./recovery.js";
 import { RESPONSE_PREFIX } from "../shared/addresses.js";
 import { lifecycleKinds } from "../lifecycle/support.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
-import type { ExecutorParts } from "./executor/parts.js";
 import type { ComposedTicket } from "./state.js";
 import type { TransportObservation, TransportResponse } from "./transport.js";
-import { decision, uncertainOutcome, writeKey } from "./uncertain.js";
+import { decision, uncertainOutcome, writeKey, type UncertainWrites } from "./uncertain.js";
 
-export async function dispatchWrite(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, send: () => Promise<TransportResponse>, signal?: AbortSignal): Promise<TransportResponse> {
+export interface WriteGuardDependencies extends RecoveryDependencies {
+  readonly uncertain: Pick<UncertainWrites, "get" | "begin" | "settle">;
+}
+
+export async function dispatchWrite(parts: WriteGuardDependencies, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, send: () => Promise<TransportResponse>, signal?: AbortSignal): Promise<TransportResponse> {
   if (ticket.operation.entry.effect !== catalogConfig.effects.write) return send();
   const key = writeKey(ticket.operation.entry.id, ticket.request.display);
   const previous = parts.uncertain.get(context, key);

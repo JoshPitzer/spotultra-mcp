@@ -2,15 +2,20 @@ import { contractsConfig } from "../contracts/config.js";
 import { lifecycleKinds } from "../lifecycle/support.js";
 import { readPath } from "../lifecycle/index.js";
 import { linkedValues } from "../lifecycle/bindings.js";
-import type { InvocationContext } from "../ports/index.js";
+import type { InvocationContext, OperationExecutorInput } from "../ports/index.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import { executionConfig } from "./config.js";
 import { executionLane } from "./identity.js";
 import { linkedServices } from "./lifecycle.js";
-import type { ExecutorParts } from "./executor/parts.js";
+import type { OperationResolver } from "./resolve.js";
 import type { ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation, type TransportResponse } from "./transport.js";
+
+export interface RecoveryDependencies {
+  readonly input: OperationExecutorInput;
+  readonly resolver: OperationResolver;
+}
 
 const settings = executionConfig.invoke.refresh_evidence;
 
@@ -28,7 +33,7 @@ export function refreshCorrelation(ticket: ComposedTicket, id?: string): string 
   return id && uuid.test(id) && refreshRead(ticket) ? id : undefined;
 }
 
-export async function recoverRefresh(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, correlation: string, signal?: AbortSignal) {
+export async function recoverRefresh(parts: RecoveryDependencies, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, correlation: string, signal?: AbortSignal) {
   const read = refreshRead(ticket);
   if (!read?.target || !uuid.test(correlation)) return undefined;
   const lastStatus = observation.last_status;
