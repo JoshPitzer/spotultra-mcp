@@ -1,11 +1,11 @@
-import { answerToken, checkSameAsTarget, identityAnswer, identityQuestion, lookupQuestion, matchNames, ownSource, selectSpec } from "./identity-inputs.js";
+import { answerToken, identityAnswer, identityQuestion, lookupQuestion, matchNames, ownSource, selectSpec } from "./identity-inputs.js";
 import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
 import { ownListRef, ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isArrayMember, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, memberName, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListEntry, type Lookup, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
+import { KEYS, compareModes, interleave, isArrayMember, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListEntry, type Lookup, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
 import { appliedModes, bindings, roles, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { refuse, formInvalid } from "./request.js";
-import { PlanRefusal, type Answer, type Binding, type InputState, type PlanInput, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
+import { PlanRefusal, type Answer, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
 import { blank, fittingValues, mapAllowedValue, sameWritten, type ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
@@ -14,7 +14,8 @@ import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { containerOf, leaves, reshaped, baseInput, selectionRecordMembers, selectionShortMember } from "./build-facts.js";
+import { containerOf, leaves, reshaped, baseInput } from "./build-facts.js";
+import { PlanInputRelations } from "./build-input-relations.js";
 import type { Known, PlannedSet } from "./build-types.js";
 
 const { errors, limits, refs, runtime, texts, words } = planningConfig;
@@ -24,14 +25,10 @@ const contentKind: ValueMember["kind"] = valueKinds.person;
 const answered = { answered: true } as const;
 
 export class PlanInputPlanner {
-  private readonly _sameAs: { readonly ref: string; readonly target: string }[] = [];
-  private readonly _fromRecord: { readonly ref: string; readonly step: string; readonly set: string; readonly member: string }[] = [];
+  private readonly relations: PlanInputRelations;
   private readonly _personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[] = [];
-  private readonly _qualifiers: { readonly ref: string; readonly context: StepContext; readonly member: ValueMember }[] = [];
   private readonly _readConditions: ReadConditions[] = [];
   private readonly _answeredReads: Pick<ReadConditions, "ref" | "conditions_in">[] = [];
-  private readonly _handOverContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from_producer: string }[] }[] = [];
-  private readonly _producerContexts: { readonly consumer: string; readonly producer: string; readonly context: readonly { readonly input: string; readonly from?: string }[] }[] = [];
   private readonly _proposals: ProposedBinding[] = [];
   private readonly _unanswerable = new Set<string>();
   private readonly _fixedOptions = new Map<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }>();
@@ -43,7 +40,9 @@ export class PlanInputPlanner {
   get unanswerable(): ReadonlySet<string> { return this._unanswerable; }
   get fixedOptions(): ReadonlyMap<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }> { return this._fixedOptions; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormantChoices" | "elementLists" | "given" | "lookupKind" | "markUsed">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {}
+  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormantChoices" | "elementLists" | "given" | "lookupKind" | "markUsed">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
+    this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
+  }
 
   async members(context: StepContext): Promise<void> {
     if (context.depth > limits.max_depth) throw new PlanRefusal(errors.plan_too_large.code, errors.plan_too_large.message);
@@ -170,7 +169,7 @@ export class PlanInputPlanner {
         const handOver = usable.find((entry) => entry[KEYS.operation] === this.graph.steps.get(step)!.operation)!;
         this.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
         const handOverContext = handOver[KEYS.context];
-        if (handOverContext !== undefined) this._handOverContexts.push({ consumer: context.key, producer: step, context: handOverContext });
+        if (handOverContext !== undefined) this.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
         this._proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
         return;
       }
@@ -204,7 +203,7 @@ export class PlanInputPlanner {
     }
     const binding = identityAnswer(context, member, source, answer, (source) => this.catalog.listOf(source));
     if (binding.kind === bindings.same_as) {
-      this._sameAs.push({ ref: key, target: binding.ref });
+      this.relations.deferSameAs({ ref: key, target: binding.ref });
       this.registry.record(baseInput(context, member, required, states.same_as, { binding, ...answered }));
       return;
     }
@@ -310,7 +309,7 @@ export class PlanInputPlanner {
     const answer = this.answers.answer(key);
     if (answer !== undefined) {
       if (answer.from_record !== undefined) {
-        this._fromRecord.push({ ref: key, step: context.key, set: answer.from_record.set, member: answer.from_record.member });
+        this.relations.deferFromRecord({ ref: key, step: context.key, set: answer.from_record.set, member: answer.from_record.member });
         this.registry.record(baseInput(context, member, required, states.from_record, { binding: { kind: bindings.from_record, set: answer.from_record.set, member: answer.from_record.member }, ...answered }));
         return;
       }
@@ -340,7 +339,7 @@ export class PlanInputPlanner {
       this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
       return;
     }
-    if (member[KEYS.qualifies] !== undefined) this._qualifiers.push({ ref: key, context, member });
+    if (member[KEYS.qualifies] !== undefined) this.relations.deferQualifier({ ref: key, context, member });
     if (!required) { this.registry.record(baseInput(context, member, required, states.left_out)); return; }
     this.registry.record(baseInput(context, member, required, states.unresolved));
     const question = member[KEYS.kind] === valueKinds.gap
@@ -393,7 +392,7 @@ export class PlanInputPlanner {
       if (producers.length === 1) {
         this.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step: producers[0]!, returns, ...(source[KEYS.state] === undefined ? {} : { state: source[KEYS.state] }) } }));
         const producerContext = source[KEYS.context];
-        if (producerContext !== undefined) this._producerContexts.push({ consumer: context.key, producer: producers[0]!, context: producerContext });
+        if (producerContext !== undefined) this.relations.deferProducerContext({ consumer: context.key, producer: producers[0]!, context: producerContext });
         return;
       }
     }
@@ -468,94 +467,7 @@ export class PlanInputPlanner {
     if (required) this.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_gap, [member[KEYS.gap] ?? ""]));
   }
 
-  finishBeforeSets(): void {
-    this.finishProducerContexts();
-    this.finishHandOverContexts();
-    this.finishSameAs();
-  }
+  finishBeforeSets(): void { this.relations.finishBeforeSets(); }
 
-  finishAfterSets(): void {
-    this.finishFromRecord();
-    this.finishQualifiers();
-  }
-
-  private finishHandOverContexts(): void {
-    const sections = new Set(Object.keys(sourcesConfig.addresses.request_sections));
-    for (const entry of this._handOverContexts) {
-      for (const binding of entry.context) {
-        const key = ref(entry.consumer, binding[KEYS.input]);
-        const consumer = this.registry.byRef.get(key);
-        if (consumer === undefined || consumer.state !== states.unresolved && consumer.state !== states.left_out) continue;
-        const section = binding[KEYS.from_producer].slice(0, binding[KEYS.from_producer].indexOf(sourcesConfig.addresses.separator));
-        const value: Binding = sections.has(section) ? { kind: bindings.context, ref: ref(entry.producer, binding[KEYS.from_producer]) } : { kind: bindings.hand_over, step: entry.producer, returns: binding[KEYS.from_producer] };
-        this.registry.replace({ ...consumer, state: value.kind === bindings.context ? states.context : states.supplied_by_step, binding: value });
-        for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);
-        for (let index = this._personQuestions.length - 1; index >= 0; index -= 1) if (this._personQuestions[index]!.ref === key) this._personQuestions.splice(index, 1);
-      }
-    }
-  }
-
-  private finishProducerContexts(): void {
-    const settled = (input: PlanInput): boolean => input.state !== states.unresolved && input.state !== states.left_out;
-    const unask = (key: string): void => {
-      for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);
-      for (let index = this._personQuestions.length - 1; index >= 0; index -= 1) if (this._personQuestions[index]!.ref === key) this._personQuestions.splice(index, 1);
-    };
-    for (const entry of this._producerContexts) {
-      for (const binding of entry.context) {
-        const from = binding[KEYS.from];
-        if (from === undefined) continue;
-        const producerRef = ref(entry.producer, binding[KEYS.input]);
-        const consumerRef = ref(entry.consumer, from);
-        const producer = this.registry.byRef.get(producerRef);
-        const consumer = this.registry.byRef.get(consumerRef);
-        if (producer === undefined || consumer === undefined) continue;
-        if (!settled(producer) && (settled(consumer) || consumer.state === states.unresolved)) {
-          this.registry.replace({ ...producer, state: states.context, binding: { kind: bindings.context, ref: consumerRef } });
-          unask(producerRef);
-        } else if (settled(producer) && consumer.state === states.unresolved) {
-          this.registry.replace({ ...consumer, state: states.context, binding: { kind: bindings.context, ref: producerRef } });
-          unask(consumerRef);
-        }
-      }
-    }
-  }
-
-  private finishSameAs(): void {
-    for (const entry of this._sameAs) {
-      const target = this.registry.byRef.get(entry.target);
-      const source = this.sets.identitySources.get(entry.ref)!;
-      if (this.registry.byRef.get(this.sets.resolveSameAs(entry.ref))?.binding?.kind === bindings.same_as) formInvalid(entry.ref, texts.selection_dependency_cycle);
-      checkSameAsTarget(entry.ref, target, this.sets.compatible(source, this.sets.identitySources.get(entry.target)), () => this.sets.sameAsCandidates(entry.ref, source));
-    }
-  }
-
-  private finishFromRecord(): void {
-    for (const entry of this._fromRecord) {
-      const group = this.sets.groupOf(entry.step);
-      const set = group.find((candidate) => candidate.ref === entry.set || candidate.source_ref === entry.set);
-      const step = this.graph.steps.get(entry.step);
-      const members = set === undefined ? [] : selectionRecordMembers(set);
-      const full = set === undefined ? undefined : members.find((candidate) => selectionShortMember(set, candidate) === entry.member);
-      if (set === undefined || step?.repeat !== group.at(-1)?.ref || full === undefined) {
-        formInvalid(entry.ref, reasons.from_record_target + (set === undefined ? "" : [...new Set(members.map((candidate) => selectionShortMember(set, candidate)))].join(texts.list_separator)));
-      }
-      const input = this.registry.byRef.get(entry.ref)!;
-      this.registry.replace({ ...input, binding: { kind: bindings.from_record, set: entry.set, member: full } });
-    }
-  }
-
-  private finishQualifiers(): void {
-    for (const entry of this._qualifiers) {
-      const input = this.registry.byRef.get(entry.ref);
-      if (input === undefined || input.state !== states.left_out) continue;
-      const supplied = (entry.member[KEYS.qualifies] ?? []).filter((qualified) => {
-        const target = this.registry.byRef.get(ref(entry.context.key, qualified));
-        return target !== undefined && !([states.left_out, states.not_chosen, states.awaiting_choice, states.blocked] as readonly InputState[]).includes(target.state);
-      });
-      if (!supplied.length) continue;
-      this.registry.replace({ ...input, state: states.unresolved });
-      this._personQuestions.push({ ref: entry.ref, step: entry.context.key, question: personQuestion(entry.context, entry.member, interleave(texts.why_qualifies, [supplied.map(memberName).join(texts.list_separator)])) });
-    }
-  }
+  finishAfterSets(): void { this.relations.finishAfterSets(); }
 }
