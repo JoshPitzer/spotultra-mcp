@@ -2,14 +2,14 @@ import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
 import { evaluateChildren } from "./child-selection.js";
 import { conditionLeaves, conditionMembers } from "../planning/where.js";
 import { kinSummary, matchQuestion, probeText, statusText } from "./match-question.js";
-import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, readPath, recordMemberPath, requestAddress, shortMember, type IdentitySource, type InvocationOutcome, type JsonObject, type JsonValue } from "@spotultra/server-core";
+import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, interleave, isObject, recordMemberPath, requestAddress, shortMember, type IdentitySource, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { appliesToItem, choiceItem, choiceScope, copiedMembers, goneBefore, markGone, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
 import { likelyValues } from "../planning/words.js";
 import { RunStop } from "./run-errors.js";
-import { listLabel, absentOnly, bindings, readerKinds, roles, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition, type UnlistedProbe } from "../planning/index.js";
+import { listLabel, absentOnly, bindings, readerKinds, roles, excludesValues, fragmentSays, goalsBefore, normalized, readable, typedMatch, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/index.js";
 import { listScopes, pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, equalValue, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordIdentity, recordName, sameRecordKey, satisfies, sentIdentity } from "./match.js";
+import { type Narrowing, recordShow, suppliedMember, selectionTruth, carried, excludedSays, goneSays, kinComplete, unreadableSays, lookupCandidates, memberValue, memberValues, recordIdentity, recordName, sameRecordKey, satisfies, sentIdentity } from "./match.js";
 import type { GoneParent, UnverifiedLookup, ChildMatchProgress, Excluded, ListRead, NestedSelectionProgress, OuterRecord, OutsideList, ProbeRead, RecordConditionProgress, RunItem, RunState, Selection } from "./types.js";
 import { assemble, type MemberValue } from "./values.js";
 import { planningConfig } from "../planning/config.js";
@@ -19,7 +19,8 @@ import type { RunCatalog } from "./execution-catalog.js";
 import { type RunInputs, Waiting } from "./execution-inputs.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunTransport } from "./execution-transport.js";
-import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionTracksRecordSelection, executionSelections, executionWorkBudget, executionFailure, executionAccepted } from "./execution-facts.js";
+import { RunUnlistedProbe } from "./execution-unlisted-probe.js";
+import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionTracksRecordSelection, executionSelections, executionWorkBudget, executionAccepted } from "./execution-facts.js";
 
 const { codes, limits, members, texts } = runsConfig;
 
@@ -47,10 +48,13 @@ export interface Matching {
 }
 
 export class RunSelection {
+  private readonly probes: RunUnlistedProbe;
   private readonly waits = new Map<string, readonly string[]>();
   private readonly relatedEdges = new Set<string>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunState, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly lists: RunLists, private readonly transport: RunTransport, private readonly tokens: RunTokens) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunState, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly lists: RunLists, transport: RunTransport, private readonly tokens: RunTokens) {
+    this.probes = new RunUnlistedProbe(lists, transport, signal);
+  }
 
   private waited(step: PlanStep): readonly string[] {
     const known = this.waits.get(step.key);
@@ -195,36 +199,12 @@ export class RunSelection {
     return interleave(texts.unlisted_name, [String(report.id)]);
   }
 
-  private probeFailure(probe: UnlistedProbe, error: unknown): ProbeRead {
-    if (error instanceof RunStop && error.reason === stops.compose_refused && !this.signal.aborted) return { operation: probe.operation, kind: probe.kind, status: error.reason };
-    const outcome = error instanceof RunStop ? error.outcome : undefined;
-    if (outcome === undefined || this.signal.aborted || outcome.status !== invoked.failed && outcome.status !== invoked.refused) throw error;
-    return { operation: probe.operation, kind: probe.kind, status: outcome.status, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }) };
-  }
-
-  private async probe(probe: UnlistedProbe, source: IdentitySource, values: Record<string, unknown>, id: string): Promise<{ readonly read: ProbeRead; readonly record?: unknown }> {
-    if (probe.kind === readerKinds.list) {
-      try {
-        const read = await this.lists.readBase(probe.operation, probe.records ?? "", probe.paging ?? { [KEYS.by]: pagingModes.none }, values);
-        return { read: { operation: probe.operation, kind: probe.kind, status: invoked.completed, ...(read.http_status === undefined ? {} : { http_status: read.http_status }) }, record: {} };
-      } catch (error) { return { read: this.probeFailure(probe, error) }; }
-    }
-    let outcome: InvocationOutcome;
-    try { outcome = await this.transport.read(probe.operation, values, false); }
-    catch (error) { return { read: this.probeFailure(probe, error) }; }
-    if (outcome.status !== invoked.completed) return { read: this.probeFailure(probe, executionFailure(probe.operation, outcome)) };
-    const path = recordMemberPath(source[KEYS.records], source[KEYS.identity]);
-    const same = path !== undefined && equalValue(readPath(outcome.body, path), id);
-    const read: ProbeRead = { operation: probe.operation, kind: probe.kind, status: same ? invoked.completed : limits.different_id_status, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }) };
-    return same && isObject(outcome.body) ? { read, record: outcome.body } : { read };
-  }
-
   private async outsideList(step: PlanStep, source: IdentitySource, read: ListRead, id: string, item?: RunItem): Promise<{ readonly record: object; readonly report: OutsideList }> {
     const parents = this.inputs.memberValues(step.key, item).filter((entry) => requestAddress(entry.member)?.section === planningConfig.readers.path_section);
     const tried: ProbeRead[] = [];
     for (const probe of step.if_unlisted ?? []) {
       const entries = [...parents.filter((entry) => entry.member !== probe.input), { member: probe.input, value: id }];
-      const attempt = await this.probe(probe, source, assemble(entries, await this.catalog.slots(probe.operation)), id);
+      const attempt = await this.probes.read(probe, source, assemble(entries, await this.catalog.slots(probe.operation)), id);
       if (attempt.record === undefined) { tried.push(attempt.read); continue; }
       const path = recordMemberPath(source[KEYS.records], source[KEYS.identity]) ?? [];
       const record: object = probe.kind === readerKinds.record ? attempt.record as object : path.reduceRight<unknown>((inner, segment) => ({ [segment]: inner }), id) as object;
