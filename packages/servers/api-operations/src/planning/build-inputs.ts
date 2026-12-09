@@ -1,24 +1,31 @@
-import { answerToken, identityAnswer, identityQuestion, lookupQuestion, matchNames, ownSource, selectSpec } from "./identity-inputs.js";
-import { checkAccepted, checkValue, inputReason, inputLabel, personQuestion, takesFile, takesFileSet } from "./input-forms.js";
+import { IdentityBindings } from "./bind-identity.js";
+import { FixedBindings } from "./bind-fixed.js";
+import { PersonBindings } from "./bind-person.js";
+import { SameRecordBindings } from "./bind-same-record.js";
+import { OptionBindings } from "./bind-option.js";
+import { RuntimeBindings } from "./bind-runtime.js";
+import { GapBindings } from "./bind-gap.js";
+import { ownSource } from "./identity-inputs.js";
+import { inputLabel } from "./input-forms.js";
 import { ownListRef, ref, type StepContext } from "./step-context.js";
-import { KEYS, compareModes, interleave, isArrayMember, isGapResource, isIdentitySource, isLoaded, isObject, isUnder, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type FixedSource, type IdentitySource, type JsonObject, type JsonValue, type ListEntry, type Lookup, type RuntimeSource, type SameRecordSource, type ValueMember } from "@spotultra/server-core";
-import { appliedModes, bindings, roles, states, valueKinds, wholeSet } from "./codes.js";
+import { KEYS, interleave, isUnder, slotKeyOf, slotKeysWithin, sourcesConfig, type JsonObject, type JsonValue, type ListEntry, type ValueMember } from "@spotultra/server-core";
+import { appliedModes, bindings, states, valueKinds, wholeSet } from "./codes.js";
 import { planningConfig } from "./config.js";
 import { refuse, formInvalid } from "./request.js";
 import { PlanRefusal, type Answer, type PlanningCorpus, type ReadConditions, type ProposedBinding, type Question } from "./types.js";
-import { blank, fittingValues, mapAllowedValue, sameWritten, type ValueNames } from "./words.js";
+import type { ValueNames } from "./words.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
-import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { containerOf, leaves, reshaped, baseInput } from "./build-facts.js";
+import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
+import { containerOf, baseInput } from "./build-facts.js";
 import { PlanInputRelations } from "./build-input-relations.js";
-import type { Known, PlannedSet } from "./build-types.js";
+import type { Known } from "./build-types.js";
 
-const { errors, limits, refs, runtime, texts, words } = planningConfig;
+const { errors, limits, refs, texts } = planningConfig;
 const reasons = errors.reasons;
 const contentChoiceKind: ValueMember["kind"] = valueKinds.fixed_values;
 const contentKind: ValueMember["kind"] = valueKinds.person;
@@ -26,6 +33,14 @@ const answered = { answered: true } as const;
 
 export class PlanInputPlanner {
   private readonly relations: PlanInputRelations;
+  private readonly identityBindings: IdentityBindings;
+  private readonly fixedBindings: FixedBindings;
+  private readonly personBindings: PersonBindings;
+  private readonly sameRecordBindings: SameRecordBindings;
+  private readonly optionBindings: OptionBindings;
+  private readonly runtimeBindings: RuntimeBindings;
+  private readonly gapBindings: GapBindings;
+
   private readonly _personQuestions: { readonly ref: string; readonly step: string; readonly question: Question }[] = [];
   private readonly _readConditions: ReadConditions[] = [];
   private readonly _answeredReads: Pick<ReadConditions, "ref" | "conditions_in">[] = [];
@@ -40,8 +55,15 @@ export class PlanInputPlanner {
   get unanswerable(): ReadonlySet<string> { return this._unanswerable; }
   get fixedOptions(): ReadonlyMap<string, { readonly view: JsonObject; readonly meanings?: ValueNames; readonly instruction?: string }> { return this._fixedOptions; }
 
-  constructor(private readonly corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, private readonly sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, private readonly catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormantChoices" | "elementLists" | "given" | "lookupKind" | "markUsed">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
+  constructor(corpus: Pick<PlanningCorpus, "enumChoices" | "lookupEnabled" | "operation" | "valueSource">, private readonly registry: Pick<PlanInputRegistry, "byRef" | "inputs" | "record" | "replace">, private readonly graph: Pick<PlanGraph, "defer" | "earlierProducer" | "feedsContent" | "holder" | "recordGoalContext" | "setOwn" | "steps" | "unfilter">, sets: Pick<PlanSets, "compatible" | "groupOf" | "identitySources" | "registerIdentity" | "registerListInput" | "resolveSameAs" | "sameAsCandidates" | "select">, catalog: Pick<PlanCatalog, "allowedValues" | "listOf">, private readonly forms: Pick<PlanForms, "clarify" | "fixedQuestion" | "listConditions" | "offeredValues" | "requiredGroupQuestion">, private readonly answers: Pick<PlanAnswers, "answer" | "choiceStatus" | "credentials" | "dormantChoices" | "elementLists" | "given" | "lookupKind" | "markUsed">, private readonly feedback: Pick<PlanFeedback, "ask" | "block" | "questions" | "removeAt">, private readonly compiler: Pick<PlanConditions, "conditions">) {
     this.relations = new PlanInputRelations(registry, graph, sets, feedback, this._personQuestions);
+    this.identityBindings = new IdentityBindings({ corpus, registry, graph, sets, catalog, forms, answers, feedback, compiler, relations: this.relations, proposals: this._proposals });
+    this.fixedBindings = new FixedBindings({ registry, catalog, forms, answers, feedback, fixedOptions: this._fixedOptions });
+    this.personBindings = new PersonBindings({ registry, answers, sets, relations: this.relations, personQuestions: this._personQuestions });
+    this.sameRecordBindings = new SameRecordBindings({ registry, answers, unanswerable: this._unanswerable });
+    this.optionBindings = new OptionBindings({ registry, answers, person: this.personBindings.person.bind(this.personBindings) });
+    this.runtimeBindings = new RuntimeBindings({ registry, answers, graph, relations: this.relations, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
+    this.gapBindings = new GapBindings({ corpus, registry, answers, catalog, graph, feedback, unanswerable: this._unanswerable, person: this.personBindings.person.bind(this.personBindings) });
   }
 
   async members(context: StepContext): Promise<void> {
@@ -143,105 +165,14 @@ export class PlanInputPlanner {
 
   private async member(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
     switch (member[KEYS.kind]) {
-      case valueKinds.identity: return this.identity(context, member, required);
-      case valueKinds.fixed_values: return this.fixed(context, member, required);
-      case valueKinds.person: return this.person(context, member, required, false);
-      case valueKinds.same_record: return this.sameRecord(context, member, required);
-      case valueKinds.option: return this.option(context, member, required);
-      case valueKinds.runtime: return this.runtimeValue(context, member, required);
-      case valueKinds.gap: return this.gap(context, member, required, known);
+      case valueKinds.identity: return this.identityBindings.identity(context, member, required);
+      case valueKinds.fixed_values: return this.fixedBindings.fixed(context, member, required);
+      case valueKinds.person: return this.personBindings.person(context, member, required, false);
+      case valueKinds.same_record: return this.sameRecordBindings.sameRecord(context, member, required);
+      case valueKinds.option: return this.optionBindings.option(context, member, required);
+      case valueKinds.runtime: return this.runtimeBindings.runtimeValue(context, member, required);
+      case valueKinds.gap: return this.gapBindings.gap(context, member, required, known);
     }
-  }
-
-  private async identity(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
-    const source = member[KEYS.source] as IdentitySource;
-    const key = ref(context.key, member[KEYS.member]);
-    this.sets.registerIdentity(key, source);
-    if (member[KEYS.many] !== undefined) this.sets.registerListInput(key);
-    const answer = this.answers.answer(key);
-    if (answer === undefined) {
-      const acceptsList = takesList(member);
-      const usable = (source[KEYS.handed_over_by] ?? []).filter((entry) => (entry[KEYS.unbound] ?? []).length === 0 && (acceptsList || !isArrayMember(entry[KEYS.returns])));
-      const unopened = !required && (context.loaded.document[KEYS.choices] ?? []).some((choice) => this.answers.dormantChoices.has(ref(context.key, choice[KEYS.at])) && isUnder(member[KEYS.member], choice[KEYS.at]));
-      const producers = this.graph.feedsContent(context) || unopened ? [] : this.graph.earlierProducer(context, usable.map((entry) => entry[KEYS.operation]));
-      if (producers.length === 1) {
-        const step = producers[0]!;
-        const handOver = usable.find((entry) => entry[KEYS.operation] === this.graph.steps.get(step)!.operation)!;
-        this.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step, returns: handOver[KEYS.returns], ...(handOver[KEYS.state] === undefined ? {} : { state: handOver[KEYS.state] }) } }));
-        const handOverContext = handOver[KEYS.context];
-        if (handOverContext !== undefined) this.relations.deferHandOverContext({ consumer: context.key, producer: step, context: handOverContext });
-        this._proposals.push({ ref: key, step, returns: handOver[KEYS.returns], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
-        return;
-      }
-      if (producers.length > 1) {
-        this.registry.record(baseInput(context, member, required, states.blocked));
-        this.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_hand_over, [producers.join(texts.list_separator)]));
-        return;
-      }
-      const holder = await this.graph.holder(context, source);
-      if (holder !== undefined) {
-        this.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source: holder.source, role: roles.selection, held: holder.step });
-        this.sets.select({ ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source: holder.source, list: holder.list });
-        this.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [] } }));
-        this._proposals.push({ ref: key, step: holder.step, returns: holder.source[KEYS.identity], list: source[KEYS.collection], override: { match: matchNames(source), id: shortMember(source[KEYS.records], source[KEYS.identity]) } });
-        return;
-      }
-      const carried = await this.carriedParent(context, member, source);
-      if (carried !== undefined) {
-        this.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: carried.anchor, record_member: carried.record_member } }));
-        this.graph.unfilter(carried.anchor, carried.input);
-        return;
-      }
-      if (!required) { this.registry.record(baseInput(context, member, required, states.left_out)); return; }
-      this.registry.record(baseInput(context, member, required, states.unresolved));
-      const list = this.catalog.listOf(source);
-      const enumChoices = await Promise.all((source[KEYS.select_by] ?? []).map((entry) => this.corpus.enumChoices(entry[KEYS.enum_ref])));
-      const listed = list !== undefined ? await this.forms.listConditions(source, list) : undefined;
-      const candidates = this.sets.sameAsCandidates(key, source);
-      this.feedback.ask(identityQuestion(context, member, source, { list, enumChoices, listed, candidates }));
-      return;
-    }
-    const binding = identityAnswer(context, member, source, answer, (source) => this.catalog.listOf(source));
-    if (binding.kind === bindings.same_as) {
-      this.relations.deferSameAs({ ref: key, target: binding.ref });
-      this.registry.record(baseInput(context, member, required, states.same_as, { binding, ...answered }));
-      return;
-    }
-    if (binding.kind === bindings.set) {
-      const list = await this.catalog.listOf(source);
-      this.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.selection });
-      const where = binding.where === undefined ? [] : await this.compiler.conditions(key, list?.[KEYS.conditions] ?? [], list, binding.where, context.depth, false);
-      const chosen: PlannedSet = { ref: key, step: context.key, fills: member[KEYS.many] !== undefined, source, ...(list === undefined ? {} : { list }) };
-      this.sets.select(chosen);
-      this.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where }, ...answered }));
-      return;
-    }
-    this.registry.record(baseInput(context, member, required, binding.kind === bindings.each ? states.each : states.stated, { binding, ...answered }));
-    if (binding.kind === bindings.each || binding.token === undefined) this.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
-  }
-
-  private async carriedParent(context: StepContext, member: ValueMember, source: IdentitySource): Promise<{ readonly anchor: string; readonly input: string; readonly record_member: string } | undefined> {
-    for (const other of context.loaded.document[KEYS.members]) {
-      const carrier = other[KEYS.source];
-      if (other === member || other[KEYS.kind] !== valueKinds.identity || !isIdentitySource(carrier) || other[KEYS.many] !== undefined) continue;
-      const anchor = ref(context.key, other[KEYS.member]);
-      if (!Object.hasOwn(this.answers.given, anchor)) continue;
-      const given = this.answers.given[anchor]!;
-      if (given.set === undefined && given.match === undefined && given.id === undefined && given.token === undefined) continue;
-      const binding = (carrier[KEYS.context] ?? []).find((entry) => entry[KEYS.from] === member[KEYS.member]);
-      if (binding === undefined) continue;
-      const supplier = this.corpus.valueSource(carrier[KEYS.operation]);
-      if (!isLoaded(supplier)) continue;
-      if (supplier.document[KEYS.members].find((entry) => entry[KEYS.member] === binding[KEYS.input])?.[KEYS.required] !== false) continue;
-      const list = supplier.document[KEYS.lists]?.find((entry) => entry[KEYS.records] === carrier[KEYS.records]);
-      const condition = list?.[KEYS.conditions].find((entry) => {
-        const resource = entry[KEYS.resource];
-        return entry[KEYS.compare] === compareModes.identity && entry[KEYS.filter]?.[KEYS.input] === binding[KEYS.input]
-          && resource !== undefined && !isGapResource(resource) && resource[KEYS.operation] === source[KEYS.operation] && resource[KEYS.records] === source[KEYS.records];
-      });
-      if (condition !== undefined) return { anchor, input: binding[KEYS.input], record_member: condition[KEYS.member] };
-    }
-    return undefined;
   }
 
   async ownList(context: StepContext, list: ListEntry): Promise<void> {
@@ -255,216 +186,6 @@ export class PlanInputPlanner {
     const stated = answer.set === wholeSet ? [] : await this.compiler.conditions(key, list[KEYS.conditions], list, answer.set.where, context.depth, false, context.key);
     const where = stated.map(({ filter: _filter, ...condition }) => ({ ...condition, applied: appliedModes["after-reading"] }));
     this.graph.setOwn(context.key, { source, list, where });
-  }
-
-  private async fixed(context: StepContext, member: ValueMember, required: boolean): Promise<void> {
-    const source = member[KEYS.source] as FixedSource;
-    const key = ref(context.key, member[KEYS.member]);
-    const answer = this.answers.answer(key);
-    const fixedValue = source[KEYS.fixed_value];
-    const meanings = member[KEYS.meanings];
-    if (fixedValue !== undefined) {
-      if (answer !== undefined) formInvalid(key, reasons.not_answerable);
-      this.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: fixedValue } }));
-      return;
-    }
-    const allowed = await this.catalog.allowedValues(source);
-    const shown = await this.forms.offeredValues(source);
-    const instruction = context.form.instruction?.(member[KEYS.member]);
-    const question = (): Question => this.forms.fixedQuestion(context, member, source, shown, instruction);
-    if (answer !== undefined) {
-      if (answer.value === undefined) formInvalid(key, reasons.value_required);
-      const given = answer.value;
-      const listed = (source[KEYS.applies_to] !== undefined || answer.per_element === true) && Array.isArray(given);
-      if (!listed && (Array.isArray(given) || isObject(given))) formInvalid(key, reasons.one_value);
-      const items = listed ? leaves(given) : [given];
-      const mapped = items.map((item) => mapAllowedValue(item, allowed, meanings));
-      const open = items.filter((_, index) => mapped[index] === undefined);
-      if (open.length > 0) {
-        const reason = open.some((item) => fittingValues(item, allowed, meanings).length > 1) ? "fits_several" : "fits_none";
-        this.registry.record(baseInput(context, member, required, states.unresolved));
-        this.feedback.ask({ ...question(), why: inputReason(context), answer_forms: { ...this.forms.clarify(inputLabel(context, member[KEYS.member]), open, allowed, meanings, reason, shown), ...(source[KEYS.applies_to] === undefined ? {} : { each_element: true }), ...(instruction === undefined ? {} : { instruction }) } });
-        return;
-      }
-      const value = listed ? reshaped(given, [...mapped as JsonValue[]]) : mapped[0]!;
-      const changed = items.some((item, index) => !sameWritten(mapped[index]!, item));
-      this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value }, ...answered, ...(changed ? { mapped_from: given } : {}) }));
-      return;
-    }
-    if (required && shown.current.length === 1 && source[KEYS.applies_to] === undefined) {
-      this.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: shown.current[0]! } }));
-      return;
-    }
-    if (!required) {
-      this._fixedOptions.set(key, { view: shown.view, ...(meanings === undefined ? {} : { meanings }), ...(instruction === undefined ? {} : { instruction }) });
-      this.registry.record(baseInput(context, member, required, states.left_out));
-      return;
-    }
-    this.registry.record(baseInput(context, member, required, states.unresolved));
-    this.feedback.ask(question());
-  }
-
-  private person(context: StepContext, member: ValueMember, required: boolean, exact: boolean, ask?: string, remedy?: string): void {
-    const key = ref(context.key, member[KEYS.member]);
-    const answer = this.answers.answer(key);
-    if (answer !== undefined) {
-      if (answer.from_record !== undefined) {
-        this.relations.deferFromRecord({ ref: key, step: context.key, set: answer.from_record.set, member: answer.from_record.member });
-        this.registry.record(baseInput(context, member, required, states.from_record, { binding: { kind: bindings.from_record, set: answer.from_record.set, member: answer.from_record.member }, ...answered }));
-        return;
-      }
-      if (answer.set !== undefined) {
-        const named = answer.set;
-        if (named === wholeSet || "where" in named || exact || !takesFileSet(context, member)) formInvalid(key, reasons.file_set_not_allowed);
-        const chosen = { ref: key, step: context.key, fills: false };
-        this.sets.select(chosen);
-        this.registry.record(baseInput(context, member, required, states.set, { binding: { kind: bindings.set, step: key, where: [], files: named }, ...answered }));
-        return;
-      }
-      if (answer.files !== undefined) {
-        if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.files, paths: [...answer.files] }, ...answered }));
-        return;
-      }
-      if (answer.file !== undefined) {
-        if (exact || !takesFile(context, member)) formInvalid(key, reasons.file_not_allowed);
-        this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.file, path: answer.file }, ...answered }));
-        return;
-      }
-      if (answer.value === undefined) formInvalid(key, reasons.value_required);
-      const stated = answer.per_element === true && Array.isArray(answer.value) ? answer.value.filter((value) => value !== null) : [answer.value];
-      checkValue(context, member, key, answer.value, remedy);
-      if ((exact || member[KEYS.existing] !== undefined || member[KEYS.accepts] !== undefined) && stated.some(blank)) formInvalid(key, reasons.value_blank);
-      checkAccepted(member, key, stated);
-      this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
-      return;
-    }
-    if (member[KEYS.qualifies] !== undefined) this.relations.deferQualifier({ ref: key, context, member });
-    if (!required) { this.registry.record(baseInput(context, member, required, states.left_out)); return; }
-    this.registry.record(baseInput(context, member, required, states.unresolved));
-    const question = member[KEYS.kind] === valueKinds.gap
-      ? { ...personQuestion(context, member), ask: ask ?? interleave(texts.gap_external_ask, [inputLabel(context, member[KEYS.member]), member[KEYS.gap] ?? ""]) }
-      : personQuestion(context, member);
-    this._personQuestions.push({ ref: key, step: context.key, question });
-  }
-
-  private sameRecord(context: StepContext, member: ValueMember, required: boolean): void {
-    const source = member[KEYS.source] as SameRecordSource;
-    const key = ref(context.key, member[KEYS.member]);
-    if (this.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
-    const anchor = this.registry.byRef.get(ref(context.key, source[KEYS.input]));
-    const absent = anchor === undefined || anchor.state === states.left_out || anchor.state === states.not_chosen;
-    if (absent) {
-      const rule = source[KEYS.when_anchor_absent];
-      if (typeof rule === "object") { this.registry.record(baseInput(context, member, required, states.fixed, { binding: { kind: bindings.value, value: rule[KEYS.value] } })); return; }
-      this.registry.record(baseInput(context, member, required, states.left_out));
-      this._unanswerable.add(key);
-      return;
-    }
-    const allowed = source[KEYS.allowed];
-    this.registry.record(baseInput(context, member, required, states.same_record, { binding: { kind: bindings.same_record, anchor: anchor.ref, record_member: source[KEYS.record_member], ...(allowed === undefined ? {} : { allowed: allowed[KEYS.enum_ref] }) } }));
-  }
-
-  private option(context: StepContext, member: ValueMember, required: boolean): void {
-    const key = ref(context.key, member[KEYS.member]);
-    const answer = this.answers.answer(key);
-    if (answer === undefined && required) { this.person(context, member, required, false); return; }
-    if (answer === undefined) { this.registry.record(baseInput(context, member, required, states.left_out)); return; }
-    if (answer.value === undefined) formInvalid(key, reasons.value_required);
-    checkValue(context, member, key, answer.value);
-    this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.value, value: answer.value }, ...answered }));
-  }
-
-  private runtimeValue(context: StepContext, member: ValueMember, required: boolean): void {
-    const source = member[KEYS.source] as RuntimeSource;
-    const key = ref(context.key, member[KEYS.member]);
-    const answer = this.answers.answer(key);
-    const chosen = runtime.client_chosen_handlers.includes(source[KEYS.handled_by]);
-    if (chosen && answer !== undefined && answer.token === undefined) { this.person(context, member, required, true); return; }
-    if (answer !== undefined) {
-      this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.token, token: answerToken(key, answer) }, ...answered }));
-      return;
-    }
-    const producedBy = source[KEYS.produced_by];
-    const returns = source[KEYS.returns];
-    if (producedBy !== undefined && returns !== undefined) {
-      const producers = this.graph.earlierProducer(context, [producedBy]);
-      if (producers.length === 1) {
-        this.registry.record(baseInput(context, member, required, states.supplied_by_step, { binding: { kind: bindings.hand_over, step: producers[0]!, returns, ...(source[KEYS.state] === undefined ? {} : { state: source[KEYS.state] }) } }));
-        const producerContext = source[KEYS.context];
-        if (producerContext !== undefined) this.relations.deferProducerContext({ consumer: context.key, producer: producers[0]!, context: producerContext });
-        return;
-      }
-    }
-    if (runtime.implemented_handlers.includes(source[KEYS.handled_by])) { this.registry.record(baseInput(context, member, required, states.runtime, { binding: { kind: bindings.runtime, handled_by: source[KEYS.handled_by] } })); return; }
-    if (chosen) { this.person(context, member, required, true); return; }
-    if (!required) { this.registry.record(baseInput(context, member, required, states.left_out)); this._unanswerable.add(key); return; }
-    this.registry.record(baseInput(context, member, required, states.blocked));
-    this.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_runtime, [source[KEYS.handled_by]]));
-  }
-
-  private async lookup(context: StepContext, member: ValueMember, required: boolean, lookup: Lookup, known: Known): Promise<void> {
-    const key = ref(context.key, member[KEYS.member]);
-    const given = Object.hasOwn(this.answers.given, key) ? this.answers.given[key]! : undefined;
-    const named = given?.match !== undefined;
-    const by = inputLabel(context, lookup[KEYS.by]);
-    const kind = await this.answers.lookupKind(context, lookup[KEYS.by], known);
-    if (given !== undefined && !named) {
-      const listed = kind !== undefined && Object.hasOwn(lookup[KEYS.sources], String(kind)) ? lookup[KEYS.sources][String(kind)] : undefined;
-      const remedy = listed === undefined ? "" : await this.corpus.lookupEnabled(listed[KEYS.operation]) ? interleave(reasons.lookup_name_with_match, [matchNames(listed).join(texts.list_separator)]) : texts.sentence_separator + this.lookupOff(context, member, String(kind));
-      this.person(context, member, required, true, undefined, remedy);
-      return;
-    }
-    if (kind === undefined) {
-      if (named) formInvalid(key, reasons.lookup_kind_first + by);
-      const sibling = context.loaded.document[KEYS.members].find((entry) => entry[KEYS.member] === lookup[KEYS.by]);
-      const asked = sibling?.[KEYS.required] === true || ["awaiting", "required"].includes(known.choices.get(lookup[KEYS.by]) ?? "");
-      if (required && asked) { this.registry.record(baseInput(context, member, required, states.awaiting_choice)); return; }
-      this.person(context, member, required, true);
-      return;
-    }
-    const source = Object.hasOwn(lookup[KEYS.sources], String(kind)) ? lookup[KEYS.sources][String(kind)] : undefined;
-    if (source === undefined) {
-      if (named) formInvalid(key, interleave(reasons.lookup_no_list, [String(kind), Object.keys(lookup[KEYS.sources]).join(texts.list_separator)]));
-      this.person(context, member, required, true);
-      return;
-    }
-    if (!await this.corpus.lookupEnabled(source[KEYS.operation])) {
-      if (named) formInvalid(key, this.lookupOff(context, member, String(kind)));
-      this.person(context, member, required, true, this.lookupOff(context, member, String(kind)));
-      return;
-    }
-    if (given === undefined) {
-      if (!required) { this.registry.record(baseInput(context, member, required, states.left_out)); return; }
-      this.registry.record(baseInput(context, member, required, states.unresolved));
-      this.feedback.ask(lookupQuestion(context, member, kind, source));
-      return;
-    }
-    this.answers.markUsed(key);
-    const spec = selectSpec(key, given, source, (source) => this.catalog.listOf(source));
-    this.registry.record(baseInput(context, member, required, states.stated, { binding: { kind: bindings.select, ...spec }, ...answered }));
-    this.graph.defer({ ref: key, consumer: context.key, depth: context.depth, kind: member[KEYS.kind], source, role: roles.lookup });
-  }
-
-  private lookupOff(context: StepContext, member: ValueMember, kind: string): string {
-    const signInName = member[KEYS.sign_in_name];
-    const taking = signInName?.[KEYS.for] === kind ? signInName[KEYS.operations] : [];
-    const named = taking.map((id) => interleave(texts.operation_named, [id, this.corpus.operation(id)?.name ?? ""])).join(texts.list_separator);
-    return taking.length ? interleave(texts.gap_lookup_off_by_name, [inputLabel(context, member[KEYS.member]), kind, named]) : interleave(texts.gap_lookup_off, [inputLabel(context, member[KEYS.member]), kind]);
-  }
-
-  private async gap(context: StepContext, member: ValueMember, required: boolean, known: Known): Promise<void> {
-    const key = ref(context.key, member[KEYS.member]);
-    if ((member[KEYS.gap] ?? "").startsWith(words.external_gap_prefix)) {
-      const lookup = member[KEYS.lookup];
-      if (lookup !== undefined && !isArrayMember(member[KEYS.member])) return this.lookup(context, member, required, lookup, known);
-      this.person(context, member, required, true);
-      return;
-    }
-    if (this.answers.answer(key) !== undefined) formInvalid(key, reasons.not_answerable);
-    this.registry.record(baseInput(context, member, required, required ? states.blocked : states.left_out));
-    this._unanswerable.add(key);
-    if (required) this.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_gap, [member[KEYS.gap] ?? ""]));
   }
 
   finishBeforeSets(): void { this.relations.finishBeforeSets(); }
