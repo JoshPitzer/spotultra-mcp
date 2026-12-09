@@ -1,9 +1,11 @@
 import type { LoadedOperationContract } from "../contracts/index.js";
-import type { ProjectedCandidate, ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
+import type { ProjectionAttempt } from "./budget-search.js";
+import type { ProjectionContext, ProjectionMatchMetadata, ProjectionRefusalCode, ProjectionResult, ProjectionRuntimeOptions } from "./types.js";
 import { BudgetExhausted, credentialWithheld, deepFreeze, refused, shapeDiagnostic, statusDiagnostic, validProjectionLimits } from "./primitives.js";
 import { NORMALIZED_MATCHES } from "./match-normalization.js";
 import { hasLoaderProvenance, utf8Bytes } from "../contracts/index.js";
 import { isRootBinary, projectRoot } from "./traversal.js";
+import { searchProjectionBudget } from "./budget-search.js";
 import { isSingleCollection } from "./structure.js";
 import { normalizeProjectionRequest } from "./request.js";
 import { scanResponseMatch } from "./match-scan.js";
@@ -11,7 +13,7 @@ import { validateResponseDiscriminators } from "./discriminators.js";
 import { responsesConfig } from "./config.js";
 import { LOCATIONS, RESPONSE_PREFIX } from "../shared/addresses.js";
 
-const { codes, diagnostics, projection } = responsesConfig;
+const { codes, diagnostics } = responsesConfig;
 const refusals = codes.refusals as Readonly<Record<keyof typeof codes.refusals, ProjectionRefusalCode>>;
 const outcomes = codes.outcomes as { readonly [K in keyof typeof codes.outcomes]: Extract<ProjectionResult["outcome"], K> };
 const incompleteCollection = codes.stop_reasons.collection_incomplete as NonNullable<ProjectionRuntimeOptions["matchIncompleteReason"]>;
@@ -107,7 +109,7 @@ export function projectOperationResponse(
 
   const selected = new Set<string>([...(trustedDefault ? activePaths : callerSelected), ...withheldPaths]);
 
-  const attempt = (itemLimit: number): ProjectionResult | { readonly candidate: ProjectedCandidate; readonly byteLength: number } | "over_budget" => {
+  const attempt = (itemLimit: number): ProjectionAttempt => {
     const ctx: ProjectionContext = {
       limits,
       selected,
@@ -159,40 +161,17 @@ export function projectOperationResponse(
     return { candidate, byteLength: utf8Bytes(JSON.stringify(runtime.frame === undefined ? candidate : runtime.frame(candidate))) };
   };
 
-  const first = attempt(maxItems);
-  if (first !== "over_budget" && !("candidate" in first)) {
-    return first;
-  }
-  if (first !== "over_budget" && first.byteLength <= maxBytes) {
-    return deepFreeze(first.candidate);
-  }
-  const overBytes = first === "over_budget" ? undefined : first.byteLength;
-  const tooLarge = (): ProjectionResult => refused(refusals.projection_too_large, {
+  const tooLarge = (overBytes: number | undefined): ProjectionResult => refused(refusals.projection_too_large, {
     constraint: overBytes === undefined ? diagnostics.too_large.budget_constraint : diagnostics.too_large.bytes_constraint,
     limit: maxBytes,
     ...(overBytes === undefined ? {} : { observed: overBytes }),
   });
 
-  if (first !== "over_budget" && !isSingleCollection(first.candidate.data, limits.maxCollectionScanContainers)) {
-    return tooLarge();
-  }
-
-  let low = 0;
-  let high = maxItems - 1;
-  let best: ProjectedCandidate | null = null;
-  while (low <= high) {
-    const middle = Math.floor((low + high) / projection.item_limit_search_divisor);
-    const outcome = attempt(middle);
-    if (outcome !== "over_budget" && !("candidate" in outcome)) {
-      return outcome;
-    }
-    const fits = outcome !== "over_budget" && outcome.byteLength <= maxBytes && isSingleCollection(outcome.candidate.data, limits.maxCollectionScanContainers);
-    if (fits) {
-      best = (outcome as { candidate: ProjectedCandidate }).candidate;
-      low = middle + 1;
-      continue;
-    }
-    high = middle - 1;
-  }
-  return best === null ? tooLarge() : deepFreeze(best);
+  return searchProjectionBudget(
+    maxItems,
+    maxBytes,
+    attempt,
+    (candidate) => isSingleCollection(candidate.data, limits.maxCollectionScanContainers),
+    tooLarge,
+  );
 }
