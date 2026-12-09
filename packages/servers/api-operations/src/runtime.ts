@@ -41,8 +41,10 @@ export async function createApiOperationsRuntime(input: ApiOperationsRuntimeInpu
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     close(): Promise<void> {
-      composition.close();
-      closing ??= executor.close();
+      closing ??= (async () => {
+        try { await composition.close(); }
+        finally { await executor.close(); }
+      })();
       return closing;
     },
   });

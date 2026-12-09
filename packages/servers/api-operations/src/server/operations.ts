@@ -104,7 +104,9 @@ export const operationHandlers: Readonly<Record<string, ToolHandler>> = {
     return { ...planView(plan, parsed), ...plannedConditions(plan) };
   },
   async operation_run(runtime, request, signal) {
-    return runtime.runner.handle(request, await runtime.invocation(signal), signal);
+    return runtime.runner.handleWithInvocation === undefined
+      ? runtime.runner.handle(request, await runtime.invocation(signal), signal)
+      : runtime.runner.handleWithInvocation(request, () => runtime.invocation(signal), signal);
   },
   async operation_compose(runtime, request, signal) {
     const { [names.id]: id, [executorNames.operation_sha256]: operation_sha256, [names.input]: input, ...selection } = request;

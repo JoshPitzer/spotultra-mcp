@@ -6,7 +6,7 @@ import { createAcceptedReads } from "./accepted.js";
 import { createPlanningCorpus } from "./planning.js";
 import { expiresAt } from "../runs/lifetime.js";
 import { removeExpired } from "../runs/retention.js";
-import { createRunDisk, createRunner, createRunStore, type Runner, type RunnerDependencies } from "../runs/index.js";
+import { createRunDisk, createRunner, createRunStore, type OwnedRunner, type RunnerDependencies } from "../runs/index.js";
 
 export interface CorpusCompositionInput {
   readonly corpus_root: string;
@@ -32,8 +32,8 @@ export interface CorpusComposition {
   readonly kin: KinLayer;
   readonly gaps: GapLayer;
   readonly planning: PlanningCorpus;
-  readonly runner: Runner;
-  close(): void;
+  readonly runner: OwnedRunner;
+  close(): Promise<void>;
 }
 
 export async function createCorpusComposition(input: CorpusCompositionInput): Promise<CorpusComposition> {
@@ -66,9 +66,13 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
     const acceptedReads = createAcceptedReads(catalog, planning.operation);
     const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
+    let closing: Promise<void> | undefined;
     return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
-      runner.close();
-      store.clear();
+      closing ??= (async () => {
+        try { await runner.close(); }
+        finally { store.clear(); }
+      })();
+      return closing;
     } });
   } catch (error) {
     await executor.close().catch(() => undefined);

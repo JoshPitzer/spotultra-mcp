@@ -22,6 +22,11 @@ export interface RunnerDependencies {
 
 export interface Runner {
   handle(request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject>;
+  handleWithInvocation?(request: JsonObject, invocation: () => Promise<InvocationContext>, signal: AbortSignal): Promise<JsonObject>;
   idle(): Promise<void>;
-  close(): void;
+  close(): void | Promise<void>;
+}
+
+export interface OwnedRunner extends Runner {
+  close(): Promise<void>;
 }

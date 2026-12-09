@@ -1,3 +1,4 @@
+import { runtimeClosed } from "../protocol/lifecycle.js";
 import { runRequestMembers } from "../protocol/runs.js";
 import { repeatsPerRecord, type Answer } from "../planning/execution-contract.js";
 import { RunLifecycle } from "./lifecycle.js";
@@ -8,7 +9,7 @@ import { ApiOperationsError, WorkRegistry, defaultSleep, executionConfig, ownerK
 import { runsConfig } from "./config.js";
 import type { Confirmation, RunState } from "./types.js";
 import { goalResults, runView } from "./view.js";
-import type { RunnerDependencies, Runner } from "./runner-types.js";
+import type { RunnerDependencies, OwnedRunner } from "./runner-types.js";
 import { Execution } from "./execution.js";
 import { createRunFactory } from "./run-creation.js";
 import { createRunPersistence } from "./persistence.js";
@@ -22,9 +23,9 @@ const toolArguments = runRequestMembers;
 const running = limits.running_status;
 const followed = invoked.in_progress;
 
-export type { Runner, RunnerDependencies } from "./runner-types.js";
+export type { Runner, OwnedRunner, RunnerDependencies } from "./runner-types.js";
 
-export function createRunner(deps: RunnerDependencies): Runner {
+export function createRunner(deps: RunnerDependencies): OwnedRunner {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
   const wait = deps.wait ?? defaultSleep;
@@ -53,10 +54,15 @@ export function createRunner(deps: RunnerDependencies): Runner {
   }
   const working = new WorkRegistry();
   const activeCalls = new Map<string, number>();
+  const calls = new Set<Promise<void>>();
+  let closing: Promise<void> | undefined;
   function trimIdle(): void {
     if (deps.disk) deps.store.trim((run) => !activeCalls.has(run.id) && !working.holds(run.id) && canUnload(run), unload);
   }
   async function duringCall(work: (pin: (id: string) => void) => Promise<JsonObject>): Promise<JsonObject> {
+    if (closing !== undefined) refuse(runtimeClosed);
+    const call = Promise.withResolvers<void>();
+    calls.add(call.promise);
     const pinned = new Set<string>();
     const pin = (id: string): void => {
       if (pinned.has(id)) return;
@@ -70,7 +76,8 @@ export function createRunner(deps: RunnerDependencies): Runner {
         if (remaining) activeCalls.set(id, remaining);
         else activeCalls.delete(id);
       }
-      trimIdle();
+      try { trimIdle(); }
+      finally { calls.delete(call.promise); call.resolve(); }
     }
   }
   const refreshing = new Map<string, { original: Confirmation; done: Promise<RunState>; withdrawn?: true }>();
@@ -157,20 +164,29 @@ export function createRunner(deps: RunnerDependencies): Runner {
   }
   const startRequest = createStartRequestHandler(deps, { plan, fresh, startedRun, settle, carry });
   const existingRunRequest = createExistingRunHandler(deps, { now, sleep, plan, held, persist, refreshing, statusView, view, stopped, begin, proceed, carry, settle, cancel, recheck });
+  const handle = (request: JsonObject, invocation: InvocationContext | (() => Promise<InvocationContext>), signal: AbortSignal): Promise<JsonObject> => duringCall(async (pin) => {
+    try {
+      const context = typeof invocation === "function" ? await invocation() : invocation;
+      const owner = ownerKey(context);
+      const runId = request[toolArguments.run_id];
+      return typeof runId !== "string"
+        ? startRequest(request, owner, context, signal, pin)
+        : existingRunRequest(request, runId, owner, context, signal, pin);
+    } catch (error) { return Promise.reject(error); }
+  });
   return Object.freeze({
-    handle: (request: JsonObject, context: InvocationContext, signal: AbortSignal): Promise<JsonObject> => duringCall((pin) => {
-      try {
-        const owner = ownerKey(context);
-        const runId = request[toolArguments.run_id];
-        return typeof runId !== "string"
-          ? startRequest(request, owner, context, signal, pin)
-          : existingRunRequest(request, runId, owner, context, signal, pin);
-      } catch (error) { return Promise.reject(error); }
-    }),
+    handle,
+    handleWithInvocation: handle,
     idle: () => working.idle(),
     close: () => {
-      working.abortAll(new Closing());
-      void working.idle().then(() => deps.disk?.releaseAll()).catch(() => undefined);
+      if (closing === undefined) {
+        closing = (async () => {
+          await Promise.all(calls);
+          await working.idle().then(() => deps.disk?.releaseAll()).catch(() => undefined);
+        })();
+        working.abortAll(new Closing());
+      }
+      return closing;
     },
   });
 }
