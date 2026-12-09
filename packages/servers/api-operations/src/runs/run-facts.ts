@@ -1,11 +1,13 @@
-import { cacheDigestIndex } from "./state.js";
+import { digestGroup, digestIndex, recordDigest, sourceRef } from "./identity-index.js";
 import type { RunView, RunCapability, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
 import { bindings, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
-import type { DigestIndex, GoneParent, OuterRecord, RecordOrigin } from "./types.js";
+import type { GoneParent, OuterRecord, RecordOrigin } from "./types.js";
 import { hasIdentity } from "./match.js";
+
+export { sourceRef } from "./identity-index.js";
 
 export function recordOrigin(run: RunView, record: unknown): RecordOrigin | undefined {
   return record !== null && typeof record === "object" ? run.origins.get(record) : undefined;
@@ -18,50 +20,7 @@ export function targetScope(item: RunItemView): readonly unknown[] | undefined {
   return [item.setRef ?? null, owners];
 }
 
-function recordDigest(record: unknown): string | undefined {
-  return isObject(record) ? digestHex(canonicalJson(record)) : undefined;
-}
-
-type Holder = RunItemView | OuterRecord;
-
-function holderRef(holder: Holder): string | null {
-  return ("ref" in holder ? holder.ref : holder.setRef) ?? null;
-}
-
-function digestGroup(run: RunView, holder: Holder): string {
-  const ref = holderRef(holder);
-  return canonicalJson([ref === null ? null : sourceRef(run, ref), holder.name]);
-}
-
-function digestIndex(run: RunView): DigestIndex | undefined {
-  const items = run.items;
-  if (items === undefined) return undefined;
-  const cached = run.digestIndex;
-  if (cached?.items === items && cached.count === items.length) return cached;
-  const byDigest = new Map<string, RunItemView[]>();
-  const groups = new Map<string, Set<string>>();
-  const note = (holder: Holder): string | undefined => {
-    if (hasIdentity(holder.identity)) return undefined;
-    const digest = recordDigest(holder.record);
-    if (digest === undefined) return undefined;
-    const group = digestGroup(run, holder);
-    groups.set(group, (groups.get(group) ?? new Set<string>()).add(digest));
-    return digest;
-  };
-  for (const item of items) {
-    for (let owner = item.outer; owner; owner = owner.outer) note(owner);
-    const digest = note(item);
-    if (digest === undefined) continue;
-    const held = byDigest.get(digest);
-    if (held === undefined) byDigest.set(digest, [item]);
-    else held.push(item);
-  }
-  const index = { items, count: items.length, byDigest, groups };
-  cacheDigestIndex(run, index);
-  return index;
-}
-
-export function heldIdentity(run: RunView, holder: Holder): JsonValue {
+export function heldIdentity(run: RunView, holder: RunItemView | OuterRecord): JsonValue {
   if (hasIdentity(holder.identity)) return holder.identity;
   if ((digestIndex(run)?.groups.get(digestGroup(run, holder))?.size ?? 0) <= 1) return null;
   const digest = recordDigest(holder.record);
@@ -137,17 +96,6 @@ export function runsOnce(run: RunView, key: string): boolean {
 
 export function planStep(run: Pick<RunView, "plan">, key: string): PlanStep | undefined {
   return run.plan.steps.find((step) => step.key === key);
-}
-
-export function sourceRef(run: RunView, ref: string): string {
-  const seen = new Set<string>();
-  for (;;) {
-    const scopes = run.plan.sets ?? (run.plan.set ? [run.plan.set] : []);
-    const source = scopes.find((set) => set.ref === ref)?.source_ref ?? scopes.find((set) => set.sources?.[ref] !== undefined)?.sources?.[ref];
-    if (source === undefined || seen.has(ref)) return ref;
-    seen.add(ref);
-    ref = source;
-  }
 }
 
 export function resultItem(run: RunView, item: RunItemView | undefined, key: string): RunItemView | undefined {

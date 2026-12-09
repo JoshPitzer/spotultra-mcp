@@ -1,5 +1,6 @@
+import { shareIdentityIndex } from "./identity-index.js";
 import type { JsonObject } from "@spotultra/server-core";
-import type { RunState, RunItem, DigestIndex, Selection, Pick as RunPick, RecordToken, StepResult, FileRun, RecordRun, ReviewedStage, StateView, RunItemView, RunView } from "./types.js";
+import type { RunState, RunItem, Selection, Pick as RunPick, RecordToken, StepResult, FileRun, RecordRun, ReviewedStage, StateView, RunItemView, RunView } from "./types.js";
 
 export type { StateView, RunItemView, RunView } from "./types.js";
 
@@ -12,12 +13,6 @@ type OwnedFields<K extends keyof RunState> = {
 };
 export type RunCapability<K extends keyof RunState> = Omit<RunView, K> & OwnedFields<K>;
 export type ReviewCapability = Omit<RunCapability<"confirmation" | "confirmed">, "fileRun" | "recordRun"> & Pick<RunState, "fileRun" | "recordRun">;
-
-const aggregates = new WeakMap<object, RunState>();
-
-export function cacheDigestIndex(run: RunView, index: DigestIndex): void {
-  (aggregates.get(run) ?? run as RunState).digestIndex = index;
-}
 
 export class RunSelectionState {
   constructor(private readonly run: RunCapability<"selections" | "chosen" | "picks">) {}
@@ -87,7 +82,6 @@ export class RunStateOwner {
   readonly progress: RunProgressState;
 
   constructor(private readonly run: RunState) {
-    aggregates.set(run, run);
     this.selection = new RunSelectionState(this.capability(["selections", "chosen", "picks"]));
     this.tokens = new RunTokenState(this.capability([]), run.tokens);
     this.progress = new RunProgressState(this.capability(["items", "once", "loadedScopes", "in_flight", "sent", "withheld", "fileRun", "recordRun"]));
@@ -115,7 +109,7 @@ export class RunStateOwner {
       ownKeys: () => Reflect.ownKeys(this.run),
       getOwnPropertyDescriptor: (_target, key) => key in this.run ? { enumerable: true, configurable: true } : undefined,
     });
-    aggregates.set(access, this.run);
+    shareIdentityIndex(this.run, access);
     return access;
   }
 }
