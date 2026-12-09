@@ -5,7 +5,7 @@ import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS } from "../shared/addresses.js";
 import type { SqlTokenRequest } from "../shared/wire.js";
 import { binaryRequest, isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
-import { resolveCredentials, validateCredentialInputs } from "./credentials.js";
+import { resolveCredentials, validateCredentialInputs } from "./credential-resolution.js";
 import { validateMemberGroups, validateNestedDiscriminators, validateWrappers } from "./discriminators.js";
 import { place } from "./json.js";
 import { placeholderCount, placeholderRefused, planSqlToken } from "./sql-token.js";

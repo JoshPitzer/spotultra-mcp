@@ -2,7 +2,7 @@ import { isPlainJsonObject, readOwnDataValue } from "../contracts/index.js";
 import { ADDRESS_ROOT, BODY_ROOT, LOCATIONS, address } from "../shared/addresses.js";
 import { isBinaryBody } from "./binary.js";
 import { requestsConfig } from "./config.js";
-import { refuseSecrets } from "./credentials.js";
+import { refuseSecrets } from "./credential-refusals.js";
 import { deriveDirectDiscriminators } from "./discriminators.js";
 import { dataKeys, validateJsonValue } from "./json.js";
 import { normalizeStructure } from "./structure.js";
