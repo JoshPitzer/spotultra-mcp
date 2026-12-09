@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,7 +13,7 @@ async function workspace(t) {
   const root = await mkdtemp(join(tmpdir(), "boundaries-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const folder of ["scripts", "tooling"]) await mkdir(join(root, folder));
-  for (const path of ["scripts/check-boundaries.mjs", "scripts/diagnostic-text.mjs", "scripts/walk-files.mjs", "tooling/boundaries.json"]) await copyFile(join(repo, path), join(root, path));
+  for (const path of ["scripts/check-boundaries.mjs", "scripts/boundary-policy.mjs", "scripts/manifest-graph.mjs", "scripts/module-specifiers.mjs", "scripts/diagnostic-text.mjs", "scripts/walk-files.mjs", "tooling/boundaries.json"]) await copyFile(join(repo, path), join(root, path));
   await symlink(join(repo, "node_modules"), join(root, "node_modules"), "dir");
   for (const folder of Object.values(policy.folders)) {
     const path = join(policy.packagesFolder, folder);
@@ -92,4 +92,85 @@ test("server-core work imports nothing while CLI work can use its lower layers",
     assert.equal(result.status, 1);
     assert.match(result.stderr, /work\/example.ts: import-free folder cannot depend on/);
   }
+});
+
+
+test("boundary diagnostics preserve manifest, syntax, file and cycle order", async (t) => {
+  const root = await workspace(t);
+  const gateway = join(root, "packages/gateway-core/package.json");
+  const core = join(root, "packages/server-core/package.json");
+  const gatewayManifest = JSON.parse(await readFile(gateway, "utf8"));
+  const coreManifest = JSON.parse(await readFile(core, "utf8"));
+  gatewayManifest.dependencies = { "@spotultra/server-core": coreManifest.version };
+  coreManifest.name = "wrong-identity";
+  coreManifest.dependencies = { "@spotultra/gateway-core": "wrong-version" };
+  await writeFile(gateway, JSON.stringify(gatewayManifest));
+  await writeFile(core, JSON.stringify(coreManifest));
+  const src = join(root, "packages/server-core/src");
+  await mkdir(join(src, "work"));
+  await writeFile(join(src, "work/a.ts"), `
+    import "@spotultra/server-cli/private";
+    export * from "../assembly/index.js";
+    export { value } from "/absolute.js";
+    import alias = require("file:///absolute.js");
+    type Value = import("missing-type").Value;
+    import("missing-dynamic");
+    import(variable);
+    require(require("nested"));
+    require();
+    require("one", "two");
+    require(\`template\`);
+    require("node:fs");
+    import "../../../../escape.js";
+  `);
+  await writeFile(join(src, "work/z.mts"), 'import "last";');
+  await writeFile(join(src, "ignored.txt"), "not valid source");
+  const result = spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  const file = "packages/server-core/src/work/a.ts";
+  assert.equal(result.stderr, [
+    "server-core: package identity does not match the boundary policy",
+    "@spotultra/gateway-core: forbidden dependency @spotultra/server-core",
+    "@spotultra/server-core: forbidden dependency @spotultra/gateway-core",
+    "@spotultra/server-core: internal dependency version mismatch @spotultra/gateway-core",
+    `${file}: import-free folder cannot depend on @spotultra/server-cli/private`,
+    `${file}: internal package deep import`,
+    `${file}: forbidden internal import @spotultra/server-cli`,
+    `${file}: undeclared dependency @spotultra/server-cli`,
+    `${file}: import-free folder cannot depend on ../assembly/index.js`,
+    `${file}: forbidden folder dependency work -> assembly`,
+    `${file}: import-free folder cannot depend on /absolute.js`,
+    `${file}: absolute filesystem imports are forbidden`,
+    `${file}: import-free folder cannot depend on file:///absolute.js`,
+    `${file}: absolute filesystem imports are forbidden`,
+    `${file}: import-free folder cannot depend on missing-type`,
+    `${file}: undeclared dependency missing-type`,
+    `${file}: import-free folder cannot depend on missing-dynamic`,
+    `${file}: undeclared dependency missing-dynamic`,
+    `${file}: dynamic module names are forbidden`,
+    `${file}: dynamic module names are forbidden`,
+    `${file}: import-free folder cannot depend on nested`,
+    `${file}: undeclared dependency nested`,
+    `${file}: dynamic module names are forbidden`,
+    `${file}: dynamic module names are forbidden`,
+    `${file}: dynamic module names are forbidden`,
+    `${file}: import-free folder cannot depend on node:fs`,
+    `${file}: import-free folder cannot depend on ../../../../escape.js`,
+    `${file}: cross-package filesystem import`,
+    "packages/server-core/src/work/z.mts: import-free folder cannot depend on last",
+    "packages/server-core/src/work/z.mts: undeclared dependency last",
+    "Dependency cycle at @spotultra/gateway-core",
+    "",
+  ].join("\n"));
+});
+
+test("an empty source workspace preserves the success output", async (t) => {
+  const root = await workspace(t);
+  const result = spawnSync(process.execPath, ["scripts/check-boundaries.mjs"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, "Package boundaries verified for 7 packages.\n");
+  assert.equal(result.stderr, "");
 });
