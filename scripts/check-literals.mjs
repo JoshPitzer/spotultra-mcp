@@ -1,5 +1,6 @@
 import { interleave } from "./diagnostic-text.mjs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { walkFiles } from "./walk-files.mjs";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
@@ -16,14 +17,6 @@ const propertyOperators = new Set(policy.propertyOperators);
 const sources = [];
 const tags = new Set();
 const findings = [];
-
-async function collect(directory) {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) await collect(path);
-    else if (policy.extensions.includes(extname(entry.name))) sources.push(path);
-  }
-}
 
 function children(node, visit) {
   for (const [field, value] of Object.entries(node)) {
@@ -75,7 +68,12 @@ function inspect(file, record) {
   return visit;
 }
 
-for (const directory of policy.roots) await collect(join(root, directory));
+for (const directory of policy.roots) {
+  for await (const path of walkFiles(join(root, directory), {
+    directory: () => true,
+    file: (entry) => policy.extensions.includes(extname(entry.name)),
+  })) sources.push(path);
+}
 const parsed = [];
 for (const path of sources) {
   const program = parse(await readFile(path, policy.encoding), { sourceType: policy.parserSourceType, plugins: policy.parserPlugins }).program;

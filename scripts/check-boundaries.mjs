@@ -1,5 +1,6 @@
 import { interleave } from "./diagnostic-text.mjs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { walkFiles } from "./walk-files.mjs";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
@@ -11,16 +12,6 @@ const packages = new Map();
 const failures = [];
 
 const portable = (from, to) => relative(from, to).split(sep).join("/");
-
-async function sourceFiles(directory) {
-  const files = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await sourceFiles(path));
-    else if (policy.sourceExtensions.includes(extname(entry.name))) files.push(path);
-  }
-  return files;
-}
 
 for (const [name, allowed] of Object.entries(policy.packages)) {
   const directory = policy.folders[name];
@@ -83,7 +74,10 @@ for (const [name, info] of packages) {
     }
     if (!(dependency in declared)) failures.push(interleave(messages.undeclaredDependency, [portable(root, file), dependency]));
   }
-  for (const file of await sourceFiles(sourceRoot)) {
+  for (const file of await Array.fromAsync(walkFiles(sourceRoot, {
+    directory: () => true,
+    file: (entry) => policy.sourceExtensions.includes(extname(entry.name)),
+  }))) {
     const source = parse(await readFile(file, policy.encoding), { sourceType: policy.parserSourceType, plugins: policy.parserPlugins });
     function inspect(node) {
       if (node === null || typeof node !== "object") return;
