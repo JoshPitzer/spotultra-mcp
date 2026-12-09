@@ -3,24 +3,25 @@ import { progressPlace } from "./run-facts.js";
 import { ended } from "./codes.js";
 import { refuse } from "./run-errors.js";
 import type { InvocationContext, JsonObject, JsonValue, Sleep } from "@spotultra/server-core";
-import { repeatsPerRecord, requestAnswers, roles, type Answer } from "../planning/index.js";
+import { repeatsPerRecord } from "../planning/index.js";
 import { runsConfig } from "./config.js";
-import { expiresAt, type ProgressLine, type RunDisk, type RunRecord, type SavedRun } from "./disk.js";
-import { replay, replayKey, type Replayed } from "./replay.js";
+import { expiresAt, type ProgressLine, type RunDisk, type RunRecord } from "./disk.js";
+import { replay, replayKey } from "./replay.js";
 import type { RunState } from "./types.js";
 import { runView } from "./view.js";
-import { planningConfig } from "../planning/config.js";
+import "../planning/config.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import { chosen } from "./tokens.js";
-import { Execution, type Restored } from "./execution.js";
+import "./tokens.js";
+import "./execution.js";
 import type { createRunFactory } from "./run-creation.js";
+import { createRunRestoration } from "./restoration.js";
 
-const { codes, errors, limits, texts } = runsConfig;
+const { codes, errors, limits } = runsConfig;
 const statuses = codes.statuses;
-const requestNames = planningConfig.answers.request;
 const running = limits.running_status;
 
-export function createRunPersistence(deps: RunnerDependencies, now: () => number, sleep: Sleep, { plan, fresh }: ReturnType<typeof createRunFactory>) {
+export function createRunPersistence(deps: RunnerDependencies, now: () => number, sleep: Sleep, factory: ReturnType<typeof createRunFactory>) {
+  const restore = createRunRestoration(deps, now, sleep, factory, adoptRestored);
   const checkpoints = new WeakMap<RunState, { ready: boolean }>();
   const loading = new Map<string, Promise<RunState | undefined>>();
   async function held(id: string, owner: string, context: InvocationContext): Promise<RunState | undefined> {
@@ -62,81 +63,18 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
         return undefined;
       }
       for (const [key, token] of Object.entries(current.tokens)) deps.store.keep(key, token, owner);
-      return await rebuild(current.record, current.tokens, current.reads, replay(current.lines), context);
+      return await restore(current.record, current.tokens, current.reads, replay(current.lines), context);
     }
     catch (error) {
       await disk.release(id);
       throw error;
     }
   }
-  async function rebuild(record: RunRecord, tokens: SavedRun["tokens"], reads: SavedRun["reads"], replayed: Replayed, context: InvocationContext, signal = new AbortController().signal): Promise<RunState> {
-    const { run_id: id, owner } = record;
-    const computed = await plan({ [requestNames.goal]: record.goal, [requestNames.answers]: requestAnswers(record.answers as unknown as Readonly<Record<string, Answer>>) });
-    const run = fresh(id, owner, record.start_token, computed, record.projection);
-    for (const [key, token] of Object.entries(tokens)) run.tokens.set(key, token);
-    if (record.status === statuses.needs_confirmation) run.recheckTargets = true;
-    else for (const entry of reads) run.reads.set(entry.key, entry.read);
-    if (record.stopped_at !== undefined || ended.includes(record.status)) run.stopped_at = record.stopped_at ?? record.written_at;
-    if (record.on_failure !== undefined) run.on_failure = record.on_failure;
-    run.sent = replayed.sent;
-    if (computed.plan.plan_sha256 !== record.plan_sha256) {
-      run.status = statuses.stopped;
-      run.stop = { reason: errors.plan_changed.code, detail: errors.plan_changed.message };
-      return adoptRestored(run, record);
-    }
-    for (const kept of record.picks ?? []) {
-      const step = run.plan.steps.find((candidate) => candidate.role === roles.lookup && candidate.serves === kept.ref);
-      const token = run.tokens.get(kept.token) ?? deps.store.resolve(kept.token, owner);
-      if (!step) continue;
-      run.picks.push(kept);
-      if (!token) continue;
-      if (!run.recheckTargets && step.repeat === undefined) run.selections.set(step.key, chosen(token));
-      run.chosen.push({ ref: kept.ref, name: token.name });
-    }
-    run.busy = true;
-    let restored: Restored;
-    const progress = run.recheckTargets && !replayed.sent ? replay([]) : replayed;
-    const execution = new Execution(deps, run, context, signal, now, sleep);
-    try { restored = await execution.restore(progress); }
-    finally { run.busy = false; }
-    settleLoaded(run, record, replayed, restored);
-    if (run.sent && run.status === statuses.needs_answer) run.questions = await Promise.all(run.questions.map((question) => execution.restoreChoices(question)));
-    return adoptRestored(run, record);
-  }
   async function adoptRestored(run: RunState, record: RunRecord): Promise<RunState> {
     if (ended.includes(run.status) && run.status !== record.status) run.stopped_at = now();
     await persist(run);
     deps.store.adopt(run, expiresAt({ status: run.status, stopped_at: run.stopped_at ?? record.written_at, written_at: record.written_at }, deps.store.finishedTtlMs));
     return run;
-  }
-  function settleLoaded(run: RunState, record: RunRecord, replayed: Replayed, restored: Restored): void {
-    const stop = record.stop as unknown as RunState["stop"];
-    if (ended.includes(record.status)) {
-      run.status = record.status as RunState["status"];
-      if (stop !== undefined) run.stop = stop;
-    } else if (replayed.unsettled.length || replayed.uncertain) {
-      run.status = statuses.stopped;
-      run.stop = { reason: limits.uncertain_reason, detail: texts.uncertain_restart };
-    } else if (restored.status !== undefined && restored.stop !== undefined) {
-      run.status = restored.status;
-      run.stop = restored.stop;
-    } else if (!restored.restored) {
-      if (!replayed.sent) return;
-      run.status = statuses.stopped;
-      run.stop = { reason: limits.records_changed_reason, detail: texts.records_changed };
-    }
-    else if (record.status === running) run.status = running;
-    else if (record.status === statuses.needs_confirmation) {
-      if (repeatsPerRecord(run.plan)) run.status = running;
-      else {
-        run.status = statuses.paused;
-        run.stop = { reason: limits.restarted_reason, detail: texts.restarted_confirmation };
-      }
-    } else {
-      run.status = record.status as RunState["status"];
-      if (stop !== undefined) run.stop = stop;
-      if (record.status === statuses.needs_answer && !run.questions.length) run.questions = (record.questions ?? []) as unknown as RunState["questions"];
-    }
   }
   async function renewReview(run: RunState, context: InvocationContext, signal: AbortSignal): Promise<RunState> {
     const record = snapshot(run);
@@ -152,7 +90,7 @@ export function createRunPersistence(deps: RunnerDependencies, now: () => number
           });
         }
       }
-      const renewed = await rebuild(record, Object.fromEntries(run.tokens), [], { results, unsettled: [], uncertain: false, sent: run.sent }, context, signal);
+      const renewed = await restore(record, Object.fromEntries(run.tokens), [], { results, unsettled: [], uncertain: false, sent: run.sent }, context, signal);
       for (const write of run.confirmation?.writes ?? []) deps.invoker.release(write.composed);
       return renewed;
     } finally { run.busy = false; }
