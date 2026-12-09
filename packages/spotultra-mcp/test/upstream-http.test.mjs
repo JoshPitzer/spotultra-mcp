@@ -129,6 +129,23 @@ test("caller cancellation does not replay a started tool and the same session re
   assert.ok(fixture.state.requests.filter((request) => request.method === "tools/call").every((request) => request.session === fixture.state.session));
 });
 
+for (const action of ["cancel", "close", "cancel and close"]) {
+  test(`${action} immediately after admission prevents connection setup`, async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
+    const upstream = provider();
+    t.after(() => upstream.close());
+    const caller = new AbortController();
+    const pending = upstream.listTools(target("http://127.0.0.1:8765/mcp"), caller.signal);
+    if (action.includes("cancel")) caller.abort();
+    if (action.includes("close")) void upstream.close();
+    await assert.rejects(pending, {
+      code: action.includes("cancel") ? "upstream_cancelled" : "upstream_closed",
+      message: action.includes("cancel") ? "The upstream request was cancelled by its caller." : "The upstream provider has closed.",
+    });
+    assert.equal(fetch.mock.callCount(), 0);
+  });
+}
+
 test("waiting requests run in order after a failure, and cancelling one removes only that request", async (t) => {
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();

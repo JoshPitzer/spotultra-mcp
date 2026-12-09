@@ -1,8 +1,8 @@
-import { addAbortListener } from "node:events";
 import { ProtocolError, type Client, type Transport } from "@modelcontextprotocol/client";
 import { GatewayError, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
 import { abortable, deadlineSignal, upstreamError } from "./abort.js";
 import { lifecycleConfig } from "./config.js";
+import { RequestQueue } from "./request-queue.js";
 
 const { codes, messages, operations } = lifecycleConfig.errors;
 
@@ -31,9 +31,7 @@ interface Connection {
 export class ConnectionPool {
   private readonly entries = new Map<string, Connection>();
   private readonly retiring = new Set<Promise<void>>();
-  private readonly waiting = new Set<(error?: GatewayError) => void>();
-  private active = 0;
-  private closed = false;
+  private readonly requests: RequestQueue;
   private cleanupFailures = 0;
   private closing: Promise<void> | undefined;
   private readonly factory: ConnectionFactory;
@@ -42,6 +40,7 @@ export class ConnectionPool {
     if (!Object.values(limits).every((value) => Number.isSafeInteger(value) && value > 0)) {
       throw new GatewayError(codes.limits_invalid, messages.limits_invalid);
     }
+    this.requests = new RequestQueue(limits);
     this.factory = factory();
   }
 
@@ -146,37 +145,12 @@ export class ConnectionPool {
     return entry;
   }
 
-  private acquireSlot(signal: AbortSignal | undefined): Promise<void> {
-    if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
-    if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
-    if (this.active < this.limits.max_concurrent_requests) {
-      this.active += 1;
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve, reject) => {
-      const settle = (error?: GatewayError): void => {
-        this.waiting.delete(settle);
-        subscription?.[Symbol.dispose]();
-        if (error === undefined) resolve();
-        else reject(error);
-      };
-      const subscription = signal && addAbortListener(signal, () => settle(new GatewayError(codes.cancelled, messages.caller_cancelled)));
-      this.waiting.add(settle);
-    });
-  }
-
-  private releaseSlot(): void {
-    const next = this.waiting.values().next();
-    if (next.done) this.active -= 1;
-    else next.value();
-  }
-
   async use<T>(target: ResolvedUpstream, signal: AbortSignal | undefined, operation: (client: Client, signal: AbortSignal) => Promise<T>): Promise<T> {
-    await this.acquireSlot(signal);
+    await this.requests.acquire(signal);
     let entry: Connection | undefined;
     try {
       if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
-      if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
+      if (this.requests.closed) throw new GatewayError(codes.closed, messages.provider_closed);
       entry = this.reserve(target);
       const operationSignal = AbortSignal.any(signal === undefined ? [] : [signal]);
       await abortable(entry.ready, operationSignal);
@@ -188,11 +162,11 @@ export class ConnectionPool {
       if (signal?.aborted) throw new GatewayError(codes.cancelled, messages.caller_cancelled);
       const failure = upstreamError(error, operations.request);
       if (entry?.failure !== undefined && (failure.code === codes.cancelled || failure.code === codes.connection_closed)) throw entry.failure;
-      if (this.closed) throw new GatewayError(codes.closed, messages.provider_closed);
+      if (this.requests.closed) throw new GatewayError(codes.closed, messages.provider_closed);
       if (entry !== undefined && !(error instanceof GatewayError) && !(error instanceof ProtocolError)) entry.unhealthy = true;
       throw failure;
     } finally {
-      this.releaseSlot();
+      this.requests.release();
       if (entry !== undefined) {
         entry.active -= 1;
         entry.last_used = Date.now();
@@ -212,8 +186,7 @@ export class ConnectionPool {
 
   close(): Promise<void> {
     if (this.closing !== undefined) return this.closing;
-    this.closed = true;
-    for (const settle of this.waiting) settle(new GatewayError(codes.closed, messages.provider_closed));
+    this.requests.close();
     const entries = [...this.entries.values()];
     this.entries.clear();
     const disposals = new Set([...this.retiring, ...entries.map((entry) => this.dispose(entry))]);
