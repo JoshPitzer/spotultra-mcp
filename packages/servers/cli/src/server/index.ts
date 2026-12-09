@@ -1,5 +1,5 @@
-import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import { ApiOperationsError, interleave, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
+import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
+import { ApiOperationsError, interleave, isObject, toolResult, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
 import { operationsConfig } from "../operations/config.js";
 import { workConfig } from "../work/config.js";
@@ -12,10 +12,6 @@ import { serverConfig } from "./config.js";
 
 const { identity, result, tools } = serverConfig;
 const argumentNames: readonly string[] = Object.values(operationsConfig.arguments);
-
-function toolResult(value: unknown, isError: boolean): CallToolResult {
-  return { isError, content: [{ type: result.content_type as "text", text: JSON.stringify(value) }] };
-}
 
 interface ErrorReply {
   readonly error: StepError;
@@ -83,9 +79,9 @@ export function createCliServer(runtime: CliRuntime): McpServer {
     }, async (request, context) => {
       try {
         const reply = await handle(tool.key, request, context.mcpReq.signal);
-        return toolResult(reply, isObject(reply.error));
+        return toolResult(reply, isObject(reply.error), result.content_type as "text");
       } catch (error) {
-        return toolResult(errorResult(error), true);
+        return toolResult(errorResult(error), true, result.content_type as "text");
       }
     });
   }

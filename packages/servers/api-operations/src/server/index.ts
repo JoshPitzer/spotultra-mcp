@@ -1,16 +1,12 @@
-import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
+import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { createApiOperationsRuntime, type ApiOperationsRuntime, type ApiOperationsRuntimeInput } from "../runtime.js";
-import { ApiOperationsError, isObject, type InvocationContext, type JsonObject, type OperationCredentialSource, type SpoolRegistry } from "@spotultra/server-core";
+import { ApiOperationsError, isObject, toolResult, type InvocationContext, type JsonObject, type OperationCredentialSource, type SpoolRegistry } from "@spotultra/server-core";
 import { serverConfig } from "./config.js";
 import { apiOperationsErrorResult } from "./errors.js";
 import { operationHandlers, type ToolHandler } from "./operations.js";
 import { advertisedSchema } from "./schemas.js";
 
 const { errors, identity, result, tools } = serverConfig;
-
-function toolResult(value: unknown, isError: boolean): CallToolResult {
-  return { isError, content: [{ type: result.content_type as "text", text: JSON.stringify(value) }] };
-}
 
 function handlers(): ReadonlyMap<string, ToolHandler> {
   const configured = new Map(tools.map((tool) => [tool.key, operationHandlers[tool.key]]));
@@ -39,9 +35,9 @@ export function createApiOperationsServer(runtime: ApiOperationsRuntime): McpSer
         const signal = context.mcpReq.signal;
         signal.throwIfAborted();
         const reply = await handler(runtime, request, signal);
-        return toolResult(reply, isObject(reply.error));
+        return toolResult(reply, isObject(reply.error), result.content_type as "text");
       } catch (error) {
-        return toolResult(apiOperationsErrorResult(error), true);
+        return toolResult(apiOperationsErrorResult(error), true, result.content_type as "text");
       }
     });
   }
