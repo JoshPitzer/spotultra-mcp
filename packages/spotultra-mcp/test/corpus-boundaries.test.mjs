@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import test, { mock } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parse } from "@babel/parser";
+import { temporary } from "./corpus-fixture.mjs";
+import { CorpusRefusal, CorpusRetrievalFailure, GitFailure } from "../dist/data/corpus-errors.js";
+import { corpusMaintenanceValues, formatCorpusFailure, formatCorpusOutcome, formatCorpusStatus } from "../dist/data/corpus-presentation.js";
+
+const settings = JSON.parse(await fs.readFile(new URL("../config/runtime.json", import.meta.url), "utf8")).corpus;
+const previous = "a".repeat(40), next = "b".repeat(40);
+let cleanupFailure = false;
+mock.module("node:fs/promises", { namedExports: {
+  ...fs,
+  rm: async (path, options) => {
+    if (cleanupFailure && String(path).includes(settings.staging_prefix)) throw Object.assign(new Error("private filesystem detail"), { code: "EACCES", syscall: "rm" });
+    return fs.rm(path, options);
+  },
+} });
+const { createCorpusWorkflows } = await import("../dist/data/corpus-workflows.js");
+
+async function maintained(t) {
+  const root = await temporary(t, "corpus-boundary-");
+  const configuration = { corpus_root: root, corpus_source: "installed", data_home: root, settings: { corpus: settings } };
+  return { configuration, program: "spotultra-mcp", inspector: {}, base: corpusMaintenanceValues(configuration, "spotultra-mcp") };
+}
+
+function repository(events) {
+  const record = (name, value) => async (...args) => { events.push([name, ...args]); return value; };
+  return {
+    managed: record("managed", { kind: "managed", state: { repository: "fixture", previous, changes: [] } }),
+    fetch: record("fetch"), recordCheck: record("recordCheck"), storedRef: record("storedRef", "pinned"),
+    resolveRef: record("resolveRef", { found: true, reference: { label: "pinned", commit: next } }),
+    readerAt: (root, commit) => { events.push(["readerAt", root, commit]); return async () => commit; },
+    changedPaths: record("changedPaths", ["fabric/1/operation-contract/operation-contract.json"]),
+    checkout: record("checkout"), sparse: record("sparse"), storeRef: record("storeRef"),
+  };
+}
+
+function inspector(events, valid = true) {
+  return {
+    content: async () => { events.push(["content"]); return ["index.json", "fabric"]; },
+    inspect: async () => { events.push(["inspect"]); return { valid, problem: "incompatible" }; },
+    revision: async (read) => { events.push(["revision", await read("index.json")]); return { operations: ["fabric/1"], retired: [] }; },
+    change: () => ({ added: [], removed: [], changed: ["fabric/1"], retired: [] }),
+  };
+}
+
+test("maintenance uses a repository interface and returns an outcome independently of CLI formatting", async (t) => {
+  const input = await maintained(t), events = [];
+  input.inspector = inspector(events);
+  const outcome = await createCorpusWorkflows(repository(events)).update(input, input.base);
+  assert.equal(outcome.result.kind, "updated");
+  assert.equal(outcome.result.commit, next);
+  assert.equal("message" in outcome.result, false);
+  assert.deepEqual(events.map(([name]) => name), ["managed", "fetch", "recordCheck", "storedRef", "resolveRef", "readerAt", "revision", "readerAt", "revision", "changedPaths", "checkout", "content", "sparse", "inspect", "storeRef"]);
+  assert.deepEqual(events.find(([name]) => name === "resolveRef"), ["resolveRef", input.configuration.corpus_root, "pinned"]);
+  const reply = formatCorpusOutcome(settings, outcome, input.base, input.configuration);
+  assert.deepEqual(Object.keys(reply), ["path", "state", "repository", "ref", "commit", "previous", "changes", "message"]);
+  assert.equal(reply.message, `The corpus was updated from commit ${previous.slice(0, settings.commit_short_length)} to ${next.slice(0, settings.commit_short_length)}: 0 operations added, 0 removed, 1 changed and 0 retired by Microsoft (1 before, 1 after). Tell the user what changed. The MCP client must be restarted before the server uses the new corpus.`);
+});
+
+test("a rejected update restores checkout and sparse content before reporting the refusal", async (t) => {
+  const input = await maintained(t), events = [];
+  input.inspector = inspector(events, false);
+  await assert.rejects(createCorpusWorkflows(repository(events)).update(input, input.base), (error) => {
+    assert.ok(error instanceof CorpusRefusal);
+    const reply = formatCorpusFailure(settings, error, input.base, input.configuration.corpus_root);
+    assert.equal(reply.error.code, "corpus_update_invalid");
+    assert.equal(reply.error.message, `The corpus at commit ${next.slice(0, settings.commit_short_length)} is not usable, so the update was undone and commit ${previous.slice(0, settings.commit_short_length)} is installed again: incompatible`);
+    return true;
+  });
+  assert.deepEqual(events.filter(([name]) => ["checkout", "content", "sparse", "storeRef"].includes(name)), [
+    ["checkout", input.configuration.corpus_root, next], ["content"], ["sparse", input.configuration.corpus_root, ["index.json", "fabric"]],
+    ["checkout", input.configuration.corpus_root, previous], ["content"], ["sparse", input.configuration.corpus_root, ["index.json", "fabric"]],
+  ]);
+});
+
+test("retrieval and cleanup failures retain both diagnostics through presentation", async (t) => {
+  const root = await temporary(t, "corpus-retrieval-cleanup-");
+  const failure = new GitFailure("fatal: fixture retrieval failed", false);
+  const workflows = createCorpusWorkflows({ unsafe: () => false, clone: async () => { throw failure; } });
+  const input = { data_root: root, directory: "_operations", repository: "fixture", settings, inspector: {} };
+  const target = join(root, input.directory), base = { program: "spotultra-mcp", data_root_argument: root, path: target };
+  cleanupFailure = true;
+  try {
+    await assert.rejects(workflows.setup(input, base), (error) => {
+      assert.ok(error instanceof CorpusRetrievalFailure);
+      const reply = formatCorpusFailure(settings, error, base, target);
+      assert.equal(reply.error.code, "corpus_retrieve_failed");
+      assert.equal(reply.error.git_output, failure.output);
+      assert.equal(reply.error.reason, "other");
+      assert.match(reply.error.message, /git reported: "fatal: fixture retrieval failed"/u);
+      assert.equal(reply.error.cleanup_error.stage, "cleanup");
+      assert.equal(reply.error.cleanup_error.filesystem_code, "EACCES");
+      assert.equal(reply.error.cleanup_error.target_path, target);
+      assert.equal(JSON.stringify(reply).includes("private filesystem detail"), false);
+      return true;
+    });
+  } finally { cleanupFailure = false; }
+});
+
+test("status presentation handles unmanaged, unavailable and unreadable repositories without repository access", () => {
+  const configuration = { corpus_root: "/corpus", corpus_source: "installed", settings: { corpus: settings } };
+  const inspection = { valid: true, operations_usable: true, operations: 2, value_sources: {} };
+  const snapshot = (kind) => ({ present: true, inspection, repository: { kind } });
+  assert.equal(formatCorpusStatus(configuration, "spotultra-mcp", snapshot("unavailable")).state, "git_unavailable");
+  const unreadable = formatCorpusStatus(configuration, "spotultra-mcp", snapshot("unreadable"));
+  assert.equal(unreadable.state, "ready");
+  assert.equal(unreadable.commit, null);
+  assert.equal(unreadable.next_step, "The operations corpus is ready.");
+  const unmanaged = formatCorpusStatus({ ...configuration, corpus_source: "option" }, "spotultra-mcp", snapshot("unmanaged"));
+  assert.equal(unmanaged.state, "ready");
+  assert.equal("commit" in unmanaged, false);
+});
+
+test("corpus dependencies remain acyclic including type imports, with concrete adapters composed only by the facade", async () => {
+  const root = fileURLToPath(new URL("../src/data/", import.meta.url));
+  const files = ["corpus.ts", "corpus-types.ts", "corpus-errors.ts", "corpus-git.ts", "corpus-workflows.ts", "corpus-presentation.ts", "corpus-promote.ts"];
+  const graph = new Map();
+  for (const file of files) {
+    const ast = parse(await fs.readFile(join(root, file), "utf8"), { sourceType: "module", plugins: ["typescript"] });
+    const imports = ast.program.body.filter((node) => ["ImportDeclaration", "ExportNamedDeclaration"].includes(node.type) && node.source).map((node) => node.source.value);
+    graph.set(join(root, file), imports.filter((specifier) => specifier.startsWith(".")).map((specifier) => resolve(dirname(join(root, file)), specifier.replace(/\.js$/u, ".ts"))));
+    if (file === "corpus-workflows.ts") {
+      assert.equal(imports.some((specifier) => /corpus-(?:git|presentation)\.js$/u.test(specifier) || specifier === "node:child_process" || specifier.includes("/instructions/")), false);
+    }
+    if (file === "corpus-git.ts" || file === "corpus-presentation.ts") assert.equal(imports.some((specifier) => /corpus(?:-workflows)?\.js$/u.test(specifier)), false);
+  }
+  const visited = new Set(), active = new Set();
+  function visit(file) {
+    assert.equal(active.has(file), false, `dependency cycle at ${file}`);
+    if (visited.has(file)) return;
+    active.add(file);
+    for (const target of graph.get(file) ?? []) visit(target);
+    active.delete(file); visited.add(file);
+  }
+  for (const file of graph.keys()) visit(file);
+});
