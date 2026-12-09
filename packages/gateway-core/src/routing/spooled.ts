@@ -5,6 +5,7 @@ import { isObject } from "../contracts/json.js";
 import type { JsonObject, UpstreamTool } from "../contracts/types.js";
 import { argumentDiagnostics } from "./argument-diagnostics.js";
 import { routingConfig } from "./config.js";
+import { escapePointerSegment } from "./json-pointer.js";
 import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
 import { argumentsRejected, argumentValidator } from "./tools.js";
 
@@ -117,10 +118,6 @@ function spoolAware(validator: Ajv, spooled: SpooledStrings, keyOf: (value: unkn
   keyedUniqueItems(validator, keyOf);
 }
 
-function escaped(name: string): string {
-  return pointer.escapes.reduce((text, [from, to]) => text.replaceAll(from!, to!), name);
-}
-
 function placesOf(value: unknown, wanted: ReadonlySet<string>, path: string, found: Map<string, string[]>): Map<string, string[]> {
   if (typeof value === "string" && wanted.has(value)) {
     const known = found.get(value);
@@ -128,7 +125,7 @@ function placesOf(value: unknown, wanted: ReadonlySet<string>, path: string, fou
     else known.push(path);
   }
   else if (Array.isArray(value)) value.forEach((entry, index) => placesOf(entry, wanted, path + pointer.separator + String(index), found));
-  else if (isObject(value)) for (const [name, entry] of Object.entries(value)) placesOf(entry, wanted, path + pointer.separator + escaped(name), found);
+  else if (isObject(value)) for (const [name, entry] of Object.entries(value)) placesOf(entry, wanted, path + pointer.separator + escapePointerSegment(name), found);
   return found;
 }
 

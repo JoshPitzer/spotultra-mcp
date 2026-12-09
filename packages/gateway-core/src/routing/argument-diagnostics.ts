@@ -2,6 +2,7 @@ import type { ErrorObject } from "ajv";
 import { isObject } from "../contracts/json.js";
 import type { JsonObject, JsonValue } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
+import { escapePointerSegment } from "./json-pointer.js";
 
 const settings = routingConfig.tools.argument_diagnostics;
 const { pointer, notes } = settings;
@@ -14,10 +15,6 @@ interface Located {
   readonly schema: JsonObject | undefined;
   readonly data: unknown;
   readonly undeclared: boolean;
-}
-
-function escaped(name: string): string {
-  return pointer.escapes.reduce((text, [from, to]) => text.replaceAll(from!, to!), name);
 }
 
 function unescaped(segment: string): string {
@@ -132,7 +129,7 @@ function locate(root: JsonObject, input: JsonObject, instancePath: string): Loca
     const next = child(root, located.schema, located.data, segment);
     const data = isObject(located.data) || Array.isArray(located.data) ? (located.data as Record<string, unknown>)[segment] : undefined;
     located = {
-      path: located.path + pointer.separator + (next.declared ? escaped(segment) : settings.undeclared_segment),
+      path: located.path + pointer.separator + (next.declared ? escapePointerSegment(segment) : settings.undeclared_segment),
       schema: next.schema,
       data,
       undeclared: located.undeclared || !next.declared,
@@ -167,7 +164,7 @@ function memberOf(error: ErrorObject): string | undefined {
 function violation(node: ErrorNode, located: Located, root: JsonObject, input: JsonObject): JsonObject {
   const { error } = node;
   const member = memberOf(error);
-  const path = member === undefined ? located.path : located.path + pointer.separator + escaped(member);
+  const path = member === undefined ? located.path : located.path + pointer.separator + escapePointerSegment(member);
   const params = Object.fromEntries(Object.entries(error.params).filter(([name]) => !Object.hasOwn(suppliedParameters, name))) as JsonObject;
   const withheld = Object.keys(error.params).filter((name) => Object.hasOwn(suppliedParameters, name)).map((name) => noteTexts[suppliedParameters[name]!]!);
   const base: JsonObject = {

@@ -168,6 +168,28 @@ test("a refusal of a spooled value names what the schema declares and never a me
   assert.equal(JSON.stringify(unchecked.details).includes("/data/spool"), false, "no spool path is named");
 });
 
+test("in-memory and spooled refusals preserve JSON Pointer escapes and empty property names", async () => {
+  for (const [name, segment] of [["", ""], ["~/", "~0~1"], ["~1/", "~01~1"]]) {
+    const contents = new Map();
+    const schema = { type: "array", items: { type: "object", properties: { "": { type: "string", pattern: "^x" } }, required: [""] } };
+    const { call, calls } = fixture({ [name]: schema }, contents);
+    const args = (value) => ({ [name]: [{ "": value }] });
+    const expectedPath = `/${segment}/0/`;
+    for (const [value, code] of [
+      ["y".repeat(900), "arguments_invalid"],
+      [spooledAs(contents, "y".repeat(900)), "arguments_invalid"],
+      [spooledAs(contents, "y".repeat(ceiling + 1)), settings.codes.unavailable],
+    ]) {
+      const error = await refused(call(args(value)));
+      assert.equal(error.code, code);
+      assert.deepEqual(error.details.violations.map((entry) => [entry.path, entry.rule, entry.constraint]), [[expectedPath, "pattern", "^x"]]);
+    }
+    const missing = await refused(call({ [name]: [{}] }));
+    assert.deepEqual(missing.details.violations.map((entry) => [entry.path, entry.rule]), [[expectedPath, "required"]]);
+    assert.equal(calls.length, 0);
+  }
+});
+
 test("uniqueItems, enum and const on a call that holds a spooled value cost time linear in the input", async () => {
   const contents = new Map();
   const properties = { list: { type: "array", uniqueItems: true, items: { type: "string" } }, records: { type: "array", uniqueItems: true }, kind: { enum: ["one", "two"] }, text: { type: "string" } };
