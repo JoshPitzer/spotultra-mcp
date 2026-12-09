@@ -4,18 +4,16 @@ import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonOb
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
 import { apiOperationsServer } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { availableDataPaths, spoolFolder } from "../data/setup.js";
+import { spoolFolder } from "../data/setup.js";
 import { createDiagnosticStore } from "../data/diagnostics.js";
 import { createSpool, expandSpooled, type Spool } from "../data/spool.js";
-import { corpusAvailable, corpusCommit, corpusInstallStep } from "../data/corpus.js";
+import { corpusAvailable, corpusCommit } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
-import { programFor } from "../instructions/pages.js";
 import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
-import { hostPrivateServer, type PrivateServerHandle } from "../hosting/private-http.js";
 import { hostingConfig } from "../hosting/config.js";
 import { cliServer } from "@spotultra/server-cli";
 import { operationalStatus, statusReport } from "../onboarding/state.js";
-import { authoredInput, clientWaitLimit, type AuthoredServerPackage, type StartedAuthoredServer } from "./authored.js";
+import { clientWaitLimit, type AuthoredServerPackage } from "./authored.js";
 import { createAuthoredCredentialAdapter } from "../credentials/authored.js";
 import { compositionConfig } from "./config.js";
 import { dataConfig } from "../data/config.js";
@@ -25,6 +23,7 @@ import { cliNotice, cliRegistration, type RegisteredCli } from "../data/cli-disc
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 import { createEndpointDiscovery } from "./discovery.js";
 import { corpusInspector } from "./corpus.js";
+import { createHostedServerStarter, type HostedServer } from "./hosted.js";
 
 export { corpusInspector } from "./corpus.js";
 
@@ -40,19 +39,6 @@ export interface Application {
   status(): Promise<JsonObject>;
   identify(client: string | undefined): void;
   close(): Promise<void>;
-}
-
-interface StartedServer {
-  readonly server: StartedAuthoredServer;
-  readonly host: PrivateServerHandle;
-  readonly credential: string;
-}
-
-interface HostedServer {
-  readonly package: AuthoredServerPackage;
-  readonly metadata: ApplicationConfiguration["settings"]["authored_servers"][string];
-  initializing?: Promise<StartedServer>;
-  started?: StartedServer;
 }
 
 const serverPackages: readonly AuthoredServerPackage[] = [apiOperationsServer, cliServer];
@@ -85,7 +71,7 @@ export async function createApplication(configuration: ApplicationConfiguration,
   const authentication = createLocalAuthentication(configuration);
   const applicationAuthentication = createApplicationAuthentication({ settings: configuration.settings.authentication,
     ...(configuration.application_authentication === undefined ? {} : { configuration: configuration.application_authentication }) });
-  const { invocationFor, credentialsFor } = createAuthoredCredentialAdapter({ authentication, applicationAuthentication, configuration });
+  const credentials = createAuthoredCredentialAdapter({ authentication, applicationAuthentication, configuration });
   const composition = configuration.settings.authored_composition;
   const failures = composition.errors;
   const hostSettings = configuration.settings.authored_host;
@@ -123,53 +109,13 @@ export async function createApplication(configuration: ApplicationConfiguration,
   let stopped = false;
   let closing: Promise<void> | undefined;
   const refusal = (error: { readonly code: string; readonly message: string }): GatewayError => new GatewayError(error.code, error.message);
-  const unknownCall = (): never => { throw refusal(dataConfig.spool.unknown_call); };
 
   async function dataRequired(): Promise<GatewayError | undefined> {
     const location = await dataLocationState(configuration);
     return location.state === dataConfig.status.states.ready ? undefined : new GatewayError(codes.data_folder_required, String(dataStatus(configuration, location).next_step));
   }
 
-  async function start(entry: HostedServer): Promise<StartedServer> {
-    if (stopped) throw refusal(failures.closing);
-    const corpusRoot = configuration.corpus_root;
-    const corpusMessages = configuration.settings.corpus.messages;
-    if (corpusRoot === undefined || configuration.corpus_source === "installed" && !await corpusAvailable(configuration)) {
-      throw new GatewayError(codes.corpus_root_unconfigured, corpusInstallStep(configuration, programFor(configuration)));
-    }
-    if (!await corpusAvailable(configuration)) {
-      throw new GatewayError(codes.corpus_root_missing, fill(corpusMessages.root_missing, { path: corpusRoot, source: configuration.settings.corpus.sources[configuration.corpus_source ?? "option"] }));
-    }
-    const selected = entry.package;
-    entry.initializing ??= (async () => {
-      let server: StartedAuthoredServer | undefined;
-      let host: PrivateServerHandle | undefined;
-      try {
-        const paths = await availableDataPaths(configuration.data_home, selected.key, configuration.settings.data);
-        if (paths === undefined) throw await dataRequired() ?? new GatewayError(codes.data_folder_required, fill(configuration.settings.data_messages.home_required, { program: programFor(configuration) }));
-        server = await selected.start(authoredInput(selected, paths, corpusRoot, invocationFor(selected), credentialsFor(selected), failures.takes_invalid, waitLimit, spool === undefined ? undefined : { sha256: (value) => spool.facts(value)?.sha256, owns: spool.owns, claim: spool.claim, release: spool.release, check_max_bytes: configuration.settings.stdio.spool.check_max_bytes }));
-        if (stopped) throw refusal(failures.closing);
-        const key = credential();
-        const activeServer = server;
-        host = await hostPrivateServer({ createServer: () => activeServer.createServer(), credential: key, settings: hostSettings, wire: hostWire, ...(spool === undefined ? {} : { call: (id, run) => spool.within(id === undefined ? undefined : spool.find(id) ?? unknownCall(), run) }) });
-        if (stopped) throw refusal(failures.closing);
-        entry.started = { server, host, credential: key };
-        return entry.started;
-      } catch (error) {
-        await Promise.allSettled([...(host ? [host.close()] : []), ...(server ? [server.close()] : [])]);
-        if (error instanceof GatewayError) throw error;
-        const reason = selected.reason(error);
-        if (reason !== undefined) {
-          throw new GatewayError(failures.start_failed.code, fill(failures.start_failed.message, { message: reason.message }), { cause: reason.code, corpus_root: corpusRoot });
-        }
-        throw new GatewayError(failures.start_failed_host.code, failures.start_failed_host.message, { cause: failures.start_failed_host.cause });
-      }
-    })().catch((error: unknown) => {
-      delete entry.initializing;
-      throw error;
-    });
-    return entry.initializing;
-  }
+  const start = createHostedServerStarter({ configuration, credentials, stopped: () => stopped, dataRequired, waitLimit, spool, hostWire, credential });
 
   const client = createUpstreamProvider({
     identity: configuration.identity,
