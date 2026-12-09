@@ -6,7 +6,7 @@ import { rawFolder } from "./layout/paths.js";
 import { operationsConfig } from "./operations/config.js";
 import type { OperationStatusClassifier } from "./operations/lifecycle.js";
 import { checkOperations } from "./operations/table.js";
-import { SubjectLocks } from "./outcomes/store.js";
+import { SubjectLocks } from "./outcomes/subject-locks.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
 import type { Environment } from "./work/steps.js";
 

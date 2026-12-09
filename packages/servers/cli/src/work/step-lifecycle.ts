@@ -4,7 +4,8 @@ import { subjectKey, type Subject } from "../layout/paths.js";
 import { ReplyUnread, type CallEnvironment } from "../operations/call.js";
 import { type Final } from "./wire.js";
 import { outcomesConfig } from "../outcomes/config.js";
-import { readOutcome, writeOutcome, type Entry, type Outcome, type SubjectLocks } from "../outcomes/store.js";
+import { readOutcome, writeOutcome, type Entry, type Outcome } from "../outcomes/store.js";
+import type { SubjectLocks } from "../outcomes/subject-locks.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 
 const statuses = outcomesConfig.statuses;

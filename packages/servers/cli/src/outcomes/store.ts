@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isObject, type JsonObject, type ReplacingWriter } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
-import { outcomeFile, subjectKey, type Subject } from "../layout/paths.js";
+import { outcomeFile, type Subject } from "../layout/paths.js";
 import type { StepError } from "../shared/errors.js";
 
 export interface Entry {
@@ -23,25 +23,6 @@ export interface Outcome {
 }
 
 const encoding = layoutConfig.encoding as BufferEncoding;
-
-export class SubjectLocks {
-  private readonly tails = new Map<string, Promise<void>>();
-
-  async hold<T>(subject: Subject, work: () => Promise<T>): Promise<T> {
-    const key = subjectKey(subject);
-    const before = this.tails.get(key) ?? Promise.resolve();
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const tail = before.then(() => held);
-    this.tails.set(key, tail);
-    await before;
-    try { return await work(); }
-    finally {
-      release();
-      if (this.tails.get(key) === tail) this.tails.delete(key);
-    }
-  }
-}
 
 export async function readOutcome(downloads: ReplacingWriter, subject: Subject): Promise<Outcome | undefined> {
   let text: string;
