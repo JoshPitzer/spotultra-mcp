@@ -46,4 +46,3 @@ export async function scanCollection(parts: ExecutorParts, file: DownloadedFile,
   if (records) visit(body, records);
   return body;
 }
-

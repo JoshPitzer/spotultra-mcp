@@ -6,7 +6,7 @@ import { watchBody } from "../../download.js";
 import { active, OperationExecutorError } from "../../errors.js";
 import { executorConfig } from "../config.js";
 import type { ExecutorParts, SendPlan } from "../parts.js";
-import type { ResponseTarget } from "./index.js";
+import type { ResponseTarget } from "./target.js";
 
 const codes = executorConfig.codes;
 const textFiles = executorConfig.downloads.text_files;
@@ -77,4 +77,3 @@ export function held(response: LifecycleResponse): ReadableStream<Uint8Array> | 
   const bytes = raw instanceof Uint8Array ? raw : Buffer.from(typeof raw === "string" ? raw : JSON.stringify(raw), shared.text.encoding as BufferEncoding);
   return new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
 }
-

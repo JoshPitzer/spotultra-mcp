@@ -1,20 +1,16 @@
-import type { LoadedOperationContract } from "../../../contracts/index.js";
 import type { LifecycleResponse, LifecycleResult } from "../../../lifecycle/index.js";
-import type { DownloadedFile, RequestEnum } from "../../../ports/index.js";
+import type { DownloadedFile } from "../../../ports/index.js";
 import { contractStatus } from "../../lifecycle.js";
 import { declaresNoBody, isBinaryResponse } from "../../projection.js";
 import type { ExecutorParts, SendPlan } from "../parts.js";
 import { executorConfig } from "../config.js";
 import { held, received, save, unreadableBody } from "./capture.js";
 import { inline } from "./saved.js";
+import type { ResponseTarget } from "./target.js";
+
+export type { ResponseTarget } from "./target.js";
 
 const textFiles = executorConfig.downloads.text_files;
-
-export interface ResponseTarget {
-  readonly contract: LoadedOperationContract;
-  readonly enums: ReadonlyMap<number, RequestEnum>;
-  readonly status: number;
-}
 
 async function responseTarget(parts: ExecutorParts, plan: SendPlan, result: LifecycleResult): Promise<ResponseTarget | undefined> {
   const operation = plan.operation;
@@ -54,4 +50,3 @@ export async function store(parts: ExecutorParts, plan: SendPlan, result: Lifecy
   if (body === undefined && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker))) throw unreadableBody(result.response, file);
   return { target, file, body };
 }
-
