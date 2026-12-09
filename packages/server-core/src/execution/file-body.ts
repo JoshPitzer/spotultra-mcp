@@ -73,4 +73,3 @@ export async function* fileBody(input: OperationExecutorInput, body: StreamedBod
     if (last.byteLength) { sending.bytes += last.byteLength; yield last; }
   }
 }
-
