@@ -2,6 +2,7 @@ import { mapBounded } from "../catalog/concurrency.js";
 import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
 import { interleave } from "../shared/interleave.js";
+import { acquireSource } from "./acquire.js";
 import { sourcesConfig } from "./config.js";
 import { KEYS, shapeViolations } from "./shape.js";
 import type { LoadedValueSource, ValueSourceDocument, ValueSourceFailure, ValueSourceLayer, ValueSourceStatus } from "./types.js";
@@ -21,14 +22,6 @@ function corpusPath(...segments: string[]): string {
   return segments.join(shared.paths.separator);
 }
 
-function parse(textValue: string): unknown {
-  try { return JSON.parse(textValue) as unknown; } catch { return undefined; }
-}
-
-function missing(error: unknown): boolean {
-  return error instanceof Error && (error as NodeJS.ErrnoException).code === layout.missing_file_code;
-}
-
 function unavailable(code: string, reason: string, rulesFile: string): ValueSourceLayer {
   return Object.freeze({ status: statuses.unavailable, code, reason, rules_file: rulesFile, failures: [], operation: () => undefined });
 }
@@ -36,11 +29,10 @@ function unavailable(code: string, reason: string, rulesFile: string): ValueSour
 async function loadOperation(read: ValueSourceReader, operation: ValueSourceOperation): Promise<LoadedValueSource | ValueSourceFailure> {
   const file = corpusPath(operation.id, layout.operation_document);
   const failure = (parts: readonly string[], detail: string): ValueSourceFailure => ({ id: operation.id, file, problem: interleave(parts, [detail]) });
-  let content: string;
-  try { content = await read(file, layout.file_max_bytes); }
-  catch (error) { return missing(error) ? failure(errors.operation.missing, file) : failure(errors.operation.unreadable, file); }
-  const value = parse(content);
-  if (value === undefined) return failure(errors.operation.unreadable, file);
+  const acquired = await acquireSource(read, file, layout.file_max_bytes);
+  if (acquired.kind === "missing") return failure(errors.operation.missing, file);
+  if (acquired.kind === "unreadable") return failure(errors.operation.unreadable, file);
+  const { content, value } = acquired;
   const violations = shapeViolations(value, shape.root_shapes.operation, layout.max_violations_per_file);
   if (violations.length) return failure(errors.operation.shape, violations.join(errors.violations.separator));
   const document = value as ValueSourceDocument;
@@ -50,15 +42,10 @@ async function loadOperation(read: ValueSourceReader, operation: ValueSourceOper
 
 export async function loadValueSources(read: ValueSourceReader, operations: readonly ValueSourceOperation[]): Promise<ValueSourceLayer> {
   const rulesFile = corpusPath(layout.rules_file);
-  let content: string;
-  try { content = await read(rulesFile, layout.file_max_bytes); }
-  catch (error) {
-    return missing(error)
-      ? unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_missing, [rulesFile]), rulesFile)
-      : unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]), rulesFile);
-  }
-  const rules = parse(content);
-  if (rules === undefined) return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]), rulesFile);
+  const acquired = await acquireSource(read, rulesFile, layout.file_max_bytes);
+  if (acquired.kind === "missing") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_missing, [rulesFile]), rulesFile);
+  if (acquired.kind === "unreadable") return unavailable(errors.unavailable.code, interleave(errors.unavailable.rules_unreadable, [rulesFile]), rulesFile);
+  const { content, value: rules } = acquired;
   const violations = shapeViolations(rules, shape.root_shapes.rules, layout.max_violations_per_file);
   const documentName = (rules as Readonly<Record<string, unknown>>)[KEYS.document];
   if (violations.length || documentName !== shape.documents.rules) {

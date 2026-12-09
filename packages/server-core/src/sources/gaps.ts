@@ -1,6 +1,7 @@
 import { digestHex } from "../shared/digest.js";
 import type { JsonObject } from "../shared/json.js";
 import { interleave } from "../shared/interleave.js";
+import { acquireSource } from "./acquire.js";
 import { sourcesConfig } from "./config.js";
 import { KEYS, shapeViolations } from "./shape.js";
 
@@ -63,17 +64,12 @@ function unavailable(reason: string): GapLayer {
   return layer(statuses.unavailable, { code: errors.gaps.code, reason });
 }
 
-function missing(error: unknown): boolean {
-  return error instanceof Error && (error as NodeJS.ErrnoException).code === layout.missing_file_code;
-}
-
 export async function loadGaps(read: GapReader, operations: readonly GapOperation[]): Promise<GapLayer> {
   const file = layout.gaps_file;
-  let content: string;
-  try { content = await read(file, layout.file_max_bytes); }
-  catch (error) { return missing(error) ? layer(statuses.absent) : unavailable(interleave(errors.gaps.unreadable, [file])); }
-  let value: unknown;
-  try { value = JSON.parse(content) as unknown; } catch { return unavailable(interleave(errors.gaps.unreadable, [file])); }
+  const acquired = await acquireSource(read, file, layout.file_max_bytes);
+  if (acquired.kind === "missing") return layer(statuses.absent);
+  if (acquired.kind === "unreadable") return unavailable(interleave(errors.gaps.unreadable, [file]));
+  const { content, value } = acquired;
   const violations = shapeViolations(value, shape.root_shapes.gaps, layout.max_violations_per_file);
   const document = value as GapDocument;
   if (violations.length || document[KEYS.document] !== shape.documents.gaps) return unavailable(interleave(errors.gaps.shape, [file, violations.join(errors.violations.separator)]));

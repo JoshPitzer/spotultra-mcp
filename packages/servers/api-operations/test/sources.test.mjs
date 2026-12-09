@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadValueSources, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
+import { digestHex, interleave, loadGaps, loadKin, loadValueSources, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
 import { mapAllowedValue } from "../dist/src/planning/index.js";
 import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains/catalog.mjs";
 
@@ -173,5 +173,50 @@ test("a list entry may state its key, name and match_on, a key of several member
   for (const [id, document] of [["power-bi/160", single], ["fabric/11", several], ["power-bi/183", none]]) {
     const list = layer.operation(id).document.lists[0];
     assert.deepEqual([list.key, list.name, list.match_on], [document.lists[0].key, document.lists[0].name, document.lists[0].match_on], id);
+  }
+});
+
+
+test("source acquisition keeps configured read bounds and hashes the original text for every loader", async () => {
+  const documents = new Map([
+    [rulesPath, rulesDocument()],
+    [layout.gaps_file, { document: "capability-gaps", gaps: [] }],
+    [layout.kin_file, { document: "in-kind-lists", groups: [] }],
+    [documentPath(operations[0].id), documentOf(operations[0].id)],
+  ].map(([file, document]) => [file, ` \n${JSON.stringify(document, null, 2)}\n`]));
+  const reads = [];
+  const read = async (file, maxBytes) => {
+    reads.push([file, maxBytes]);
+    assert.ok(documents.has(file), file);
+    return documents.get(file);
+  };
+  const sources = await loadValueSources(read, [operations[0]]);
+  const gaps = await loadGaps(read, []);
+  const kin = await loadKin(read, [], sources);
+  for (const layer of [sources, gaps, kin]) assert.equal(layer.status, "available", layer.reason);
+  assert.deepEqual(reads, [rulesPath, documentPath(operations[0].id), layout.gaps_file, layout.kin_file].map((file) => [file, layout.file_max_bytes]));
+  assert.equal(sources.rules_sha256, digestHex(documents.get(rulesPath)));
+  assert.equal(sources.operation(operations[0].id).sha256, digestHex(documents.get(documentPath(operations[0].id))));
+  assert.equal(gaps.sha256, digestHex(documents.get(layout.gaps_file)));
+  assert.equal(kin.sha256, digestHex(documents.get(layout.kin_file)));
+});
+
+test("source loaders distinguish configured missing errors from unreadable files and JSON", async () => {
+  const missing = Object.assign(new Error("missing"), { code: layout.missing_file_code });
+  const cases = [missing, Object.assign(new Error("denied"), { code: "EACCES" }), { code: layout.missing_file_code }, "{"];
+  const { errors } = sourcesConfig;
+  for (const problem of cases) {
+    const read = async () => { if (typeof problem === "string") return problem; throw problem; };
+    const sources = await loadValueSources(read, operations);
+    assert.equal(sources.status, "unavailable");
+    assert.equal(sources.reason, interleave(problem === missing ? errors.unavailable.rules_missing : errors.unavailable.rules_unreadable, [rulesPath]));
+    for (const [load, file, diagnostics] of [[loadGaps, layout.gaps_file, errors.gaps], [loadKin, layout.kin_file, errors.kin]]) {
+      const layer = await load(read, [], sources);
+      assert.equal(layer.status, problem === missing ? "absent" : "unavailable");
+      assert.equal(layer.reason, problem === missing ? undefined : interleave(diagnostics.unreadable, [file]));
+    }
+    const layer = await loadValueSources(async (file) => file === rulesPath ? JSON.stringify(rulesDocument()) : read(), [operations[0]]);
+    assert.equal(layer.status, "degraded");
+    assert.equal(layer.failures[0].problem, interleave(problem === missing ? errors.operation.missing : errors.operation.unreadable, [documentPath(operations[0].id)]));
   }
 });

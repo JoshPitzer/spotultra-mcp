@@ -3,6 +3,7 @@ import { digestHex } from "../shared/digest.js";
 import { shared } from "../shared/config.js";
 import type { JsonObject, JsonValue } from "../shared/json.js";
 import { interleave } from "../shared/interleave.js";
+import { acquireSource } from "./acquire.js";
 import { sourcesConfig } from "./config.js";
 import { KEYS, shapeViolations } from "./shape.js";
 import { isIdentitySource, isLoaded, type ValueSourceLayer } from "./types.js";
@@ -103,10 +104,6 @@ function unavailable(reason: string): KinLayer {
   return layer(statuses.unavailable, { code: errors.kin.code, reason });
 }
 
-function missing(error: unknown): boolean {
-  return error instanceof Error && (error as NodeJS.ErrnoException).code === layout.missing_file_code;
-}
-
 function within(records: string, member: string): boolean {
   return member.startsWith(records + sourcesConfig.addresses.member_separator);
 }
@@ -175,11 +172,10 @@ function problems(read: KinReadDocument, operations: ReadonlyMap<string, KinOper
 
 export async function loadKin(read: KinReader, operations: readonly KinOperation[], sources: ValueSourceLayer): Promise<KinLayer> {
   const file = layout.kin_file;
-  let content: string;
-  try { content = await read(file, layout.file_max_bytes); }
-  catch (error) { return missing(error) ? layer(statuses.absent) : unavailable(interleave(errors.kin.unreadable, [file])); }
-  let value: unknown;
-  try { value = JSON.parse(content) as unknown; } catch { return unavailable(interleave(errors.kin.unreadable, [file])); }
+  const acquired = await acquireSource(read, file, layout.file_max_bytes);
+  if (acquired.kind === "missing") return layer(statuses.absent);
+  if (acquired.kind === "unreadable") return unavailable(interleave(errors.kin.unreadable, [file]));
+  const { content, value } = acquired;
   const violations = shapeViolations(value, shape.root_shapes.kin, layout.max_violations_per_file);
   const document = value as KinDocument;
   if (violations.length || document[KEYS.document] !== shape.documents.kin) return unavailable(interleave(errors.kin.shape, [file, violations.join(errors.violations.separator)]));
