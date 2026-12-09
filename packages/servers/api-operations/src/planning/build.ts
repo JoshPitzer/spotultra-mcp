@@ -70,12 +70,9 @@ class Planner {
       const context = await this.graph.supplier(this.graph.takeDeferred(), this.compiler.conditionMatches);
       if (context !== undefined) await this.inputPlanner.members(context);
     }
-    this.inputPlanner.finishProducerContexts();
-    this.inputPlanner.finishHandOverContexts();
-    this.inputPlanner.finishSameAs();
+    this.inputPlanner.finishBeforeSets();
     this.sets.finishSet();
-    this.inputPlanner.finishFromRecord();
-    this.inputPlanner.finishQualifiers();
+    this.inputPlanner.finishAfterSets();
     for (const pending of this.inputPlanner.personQuestions) this.feedback.ask(this.forms.withRecordForm(pending.step, pending.question, this.sets.groupOf(pending.step)));
     for (const [index, question] of this.feedback.questions.entries()) this.feedback.replaceAt(index, this.answers.writtenListQuestion(question));
     const unknown = Object.keys(this.request.answers).find((key) => !this.answers.wasUsed(key));

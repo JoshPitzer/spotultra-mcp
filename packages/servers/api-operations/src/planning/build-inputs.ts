@@ -468,7 +468,18 @@ export class PlanInputPlanner {
     if (required) this.feedback.block(key, member[KEYS.kind], interleave(texts.blocked_gap, [member[KEYS.gap] ?? ""]));
   }
 
-  finishHandOverContexts(): void {
+  finishBeforeSets(): void {
+    this.finishProducerContexts();
+    this.finishHandOverContexts();
+    this.finishSameAs();
+  }
+
+  finishAfterSets(): void {
+    this.finishFromRecord();
+    this.finishQualifiers();
+  }
+
+  private finishHandOverContexts(): void {
     const sections = new Set(Object.keys(sourcesConfig.addresses.request_sections));
     for (const entry of this._handOverContexts) {
       for (const binding of entry.context) {
@@ -484,7 +495,7 @@ export class PlanInputPlanner {
     }
   }
 
-  finishProducerContexts(): void {
+  private finishProducerContexts(): void {
     const settled = (input: PlanInput): boolean => input.state !== states.unresolved && input.state !== states.left_out;
     const unask = (key: string): void => {
       for (let index = this.feedback.questions.length - 1; index >= 0; index -= 1) if (this.feedback.questions[index]!.ref === key) this.feedback.removeAt(index);
@@ -510,7 +521,7 @@ export class PlanInputPlanner {
     }
   }
 
-  finishSameAs(): void {
+  private finishSameAs(): void {
     for (const entry of this._sameAs) {
       const target = this.registry.byRef.get(entry.target);
       const source = this.sets.identitySources.get(entry.ref)!;
@@ -519,7 +530,7 @@ export class PlanInputPlanner {
     }
   }
 
-  finishFromRecord(): void {
+  private finishFromRecord(): void {
     for (const entry of this._fromRecord) {
       const group = this.sets.groupOf(entry.step);
       const set = group.find((candidate) => candidate.ref === entry.set || candidate.source_ref === entry.set);
@@ -534,7 +545,7 @@ export class PlanInputPlanner {
     }
   }
 
-  finishQualifiers(): void {
+  private finishQualifiers(): void {
     for (const entry of this._qualifiers) {
       const input = this.registry.byRef.get(entry.ref);
       if (input === undefined || input.state !== states.left_out) continue;
