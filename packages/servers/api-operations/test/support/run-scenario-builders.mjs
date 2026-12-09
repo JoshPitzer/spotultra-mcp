@@ -1,4 +1,4 @@
-import { completed, connectionHandlers, items, listHandlers } from "../fixtures/chains.mjs";
+import { completed, connectionHandlers, items, listHandlers, namedConnections } from "../fixtures/chains.mjs";
 import { goal, setup } from "./run-scenarios.mjs";
 
 export async function chosen(where, records) {
@@ -31,3 +31,5 @@ export function deleteHandlers(failing, records, outcome) {
 export function archiveHandlers(overrides = {}) {
   return listHandlers({ "fabric/6": () => completed({ id: "f-new", displayName: "Archive" }), "fabric/3": () => completed(null), "fabric/7": () => completed(null), ...overrides });
 }
+
+export const namedHandlers = (records = structuredClone(namedConnections)) => connectionHandlers({ "fabric/70": () => completed({ value: records }) });

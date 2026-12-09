@@ -3,23 +3,9 @@ import test from "node:test";
 import { completed, connectionHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
 import { chosen } from "./support/run-scenario-builders.mjs";
+import { datedConnections, lastUsed, used } from "./fixtures/run-scenarios.mjs";
 
-const used = (id, displayName, lastCredentialUsedDateTime, extra = {}) => ({ id, displayName, connectionRecency: { lastCredentialUsedDateTime }, ...extra });
-
-const dated = [
-  used("d-1", "Old", "2025-06-30T10:00:00Z", { usageCount: 1 }),
-  used("d-2", "Eve", "2025-12-31T23:59:59.999Z", { usageCount: "12" }),
-  used("d-3", "Day", "2026-01-01T00:00:00Z", { usageCount: 3 }),
-  used("d-4", "Late", "2026-01-01T23:59:59Z", { usageCount: 4.5 }),
-  used("d-5", "Next", "2026-01-02T00:00:00Z", { usageCount: null }),
-  used("d-6", "Never", null, { usageCount: 0 }),
-  { id: "d-7", displayName: "Bare" },
-  used("d-8", "Odd", "last winter", { usageCount: "many" }),
-  used("d-9", "Local", "2025-12-31T23:30:00", { usageCount: -2 }),
-  used("d-10", "Offset", "2026-01-01T01:00:00+02:00", { usageCount: 7, bindings: [{ boundDateTime: "2024-05-01T00:00:00Z" }, { boundDateTime: "2026-03-01T00:00:00Z" }] }),
-];
-
-const lastUsed = "connectionRecency.lastCredentialUsedDateTime";
+const dated = datedConnections();
 
 const names = (view) => view.confirmation.set.targets.map((target) => target.name);
 

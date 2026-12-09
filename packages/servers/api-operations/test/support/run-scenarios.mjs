@@ -55,3 +55,7 @@ export function goal(operations) {
 export function writes(invoker, id) {
   return invoker.sent.filter((call) => call.id === id);
 }
+
+export function deletedReports(invoker) {
+  return writes(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]);
+}

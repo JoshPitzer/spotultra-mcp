@@ -3,52 +3,27 @@ import test from "node:test";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { createRunner, createRunStore } from "../dist/src/runs/index.js";
 import { readFile } from "node:fs/promises";
-import { completed, connectionHandlers, context, fakeInvoker, listHandlers, namedConnections, planningCorpus } from "./fixtures/chains.mjs";
+import { completed, context, fakeInvoker, listHandlers, planningCorpus } from "./fixtures/chains.mjs";
 import { running } from "./support/runs.mjs";
-import { signal, setup, continuePaused, goal, writes } from "./support/run-scenarios.mjs";
-import { deleteHandlers } from "./support/run-scenario-builders.mjs";
+import { signal, setup, continuePaused, goal, writes, deletedReports } from "./support/run-scenarios.mjs";
+import { deleteHandlers, namedHandlers } from "./support/run-scenario-builders.mjs";
+import { moveAnswers, cloneDeleteAnswers, deleteAllAnswers, buildDeleteGoal, reportRecords, ownershipFailure, byType } from "./fixtures/run-scenarios.mjs";
 
 const tools = JSON.parse(await readFile(new URL("../config/tools.json", import.meta.url), "utf8"));
 
 const largeSet = 256;
 
-const abc = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
+const move = moveAnswers();
 
-const move = {
-  ...abc,
-  "g1/body:items": { set: { where: { type: "report" } } },
-  "g1/body:targetFolderId": { match: { displayName: "Archive" } },
-};
+const cloneDelete = cloneDeleteAnswers();
 
-const cloneDelete = {
-  "g1/path_parameters:groupId": { match: { name: "ABC" } },
-  "g1/path_parameters:reportId": { set: "all" },
-  "g1/body:targetWorkspaceId": { match: { name: "XYZ" } },
-  "g1/body:name": { from_record: { set: "g1/path_parameters:reportId", member: "name" } },
-  "g2/path_parameters:groupId": { same_as: "g1/path_parameters:groupId" },
-  "g2/path_parameters:reportId": { same_as: "g1/path_parameters:reportId" },
-};
+const deleteAll = deleteAllAnswers();
 
-const connectionRef = "g1/path_parameters:connectionId";
+const deleteGoal = buildDeleteGoal();
 
-const namedHandlers = (records = namedConnections) => connectionHandlers({ "fabric/70": () => completed({ value: records }) });
+const manyReports = reportRecords();
 
-const byType = (type) => ({ [connectionRef]: { match: { "connectionDetails.type": type } } });
-
-const deleteAll = {
-  "g1/path_parameters:groupId": { match: { name: "ABC" } },
-  "g1/path_parameters:reportId": { set: "all" },
-};
-
-const deleteGoal = goal(["power-bi/12"]);
-
-const manyReports = Array.from({ length: 10 }, (_, index) => ({ id: `m-${index}`, name: `Report ${index}` }));
-
-const ownedByOther = { status: "failed", sent: true, http_status: 403, error: { code: "api_error_response", http_status: 403, error_code: "InsufficientPrivileges", error_message: "The caller is not the owner.", error_text: "x".repeat(4096) } };
-
-function deletedReports(invoker) {
-  return writes(invoker, "power-bi/12").map((entry) => entry.values["path:reportId"]);
-}
+const ownedByOther = ownershipFailure();
 
 const acceptedOnly = { status: "accepted", sent: true, http_status: 202 };
 

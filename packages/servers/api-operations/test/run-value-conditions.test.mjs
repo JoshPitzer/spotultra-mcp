@@ -3,49 +3,21 @@ import test from "node:test";
 import { completed, items, listHandlers, refreshHandlers, roleHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
 import { connectionsBy, itemsBy, workspacesBy } from "./support/run-scenario-builders.mjs";
+import { workspaceAnswers, typedConnections, namedWorkspaces, taggedItems, failedRefreshAnswers, buildRefreshGoal } from "./fixtures/run-scenarios.mjs";
 
-const abc = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
+const abc = workspaceAnswers();
 
-const tagged = [
-  { id: "t-1", displayName: "Budget", type: "Report", tags: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Viewer" }, { identifier: "bob@example.com", accessRight: "Owner" }] },
-  { id: "t-2", displayName: "Roster", type: "Report", tags: [{ id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Owner" }] },
-  { id: "t-3", displayName: "Empty", type: "Report", tags: [], users: [] },
-  { id: "t-4", displayName: "Absent", type: "Report" },
-  { id: "t-5", displayName: "Upper", type: "Report", tags: [{ id: "tag-fin-2", displayName: " FINANCE " }] },
-  { id: "t-6", displayName: "Partial", type: "Report", tags: [{ id: "tag-team", displayName: "Finance team" }] },
-  { id: "t-7", displayName: "Nulls", type: "Report", tags: null },
-  { id: "t-8", displayName: "NotArray", type: "Report", tags: { id: "tag-fin", displayName: "Finance" } },
-];
+const tagged = taggedItems();
 
-const failedRefresh = {
-  "g1/path_parameters:groupId": { match: { name: "ABC" } },
-  "g1/path_parameters:datasetId": { set: { where: { "power-bi/183": { where: { status: "Failed" } } } } },
-};
+const failedRefresh = failedRefreshAnswers();
 
-const refreshGoal = goal(["power-bi/184"]);
+const refreshGoal = buildRefreshGoal();
 
 const names = (view) => view.confirmation.set.targets.map((target) => target.name);
 
-const typed = [
-  { id: "y-1", displayName: "Reports share", connectionDetails: { type: "File" } },
-  { id: "y-2", displayName: "Landing", connectionDetails: { type: " folder " } },
-  { id: "y-3", displayName: "Lake", connectionDetails: { type: "AzureDataLakeStorage" } },
-  { id: "y-4", displayName: "Warehouse", connectionDetails: { type: "SQL" } },
-  { id: "y-5", displayName: "Untyped" },
-  { id: "y-6", displayName: "Null type", connectionDetails: { type: null } },
-];
+const typed = typedConnections();
 
-const named = [
-  { id: "w-1", displayName: "Test alpha" },
-  { id: "w-2", displayName: "beta TEST" },
-  { id: "w-3", displayName: " Contest entries " },
-  { id: "w-4", displayName: "Production" },
-  { id: "w-5", displayName: null },
-  { id: "w-6" },
-  { id: "w-7", displayName: "Café test" },
-  { id: "w-8", displayName: 5 },
-  { id: "w-9", displayName: ["Test"] },
-];
+const named = namedWorkspaces();
 
 test("any_of reads the list once, confirms every record with one of the values by name in one confirmation and deletes them in one run", async () => {
   const { view, invoker, call, names } = await connectionsBy({ "connectionDetails.type": { any_of: ["File", "Folder"] } }, typed);

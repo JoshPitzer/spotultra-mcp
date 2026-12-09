@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completed, listHandlers } from "./fixtures/chains.mjs";
 import { setup, goal, writes } from "./support/run-scenarios.mjs";
+import { workspaceAnswers, taggedItems } from "./fixtures/run-scenarios.mjs";
 
-const abc = { "g1/path_parameters:workspaceId": { match: { displayName: "ABC" } } };
+const abc = workspaceAnswers();
 
 const connected = [
   { id: "c-1", displayName: "Exact", type: "Report", connectionDetails: { type: "SQL" }, configuredBy: "kelly@example.com" },
@@ -19,16 +20,7 @@ function byCondition(where) {
   return { ...abc, "g1/body:items": { set: { where } } };
 }
 
-const tagged = [
-  { id: "t-1", displayName: "Budget", type: "Report", tags: [{ id: "tag-fin", displayName: "Finance" }, { id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Viewer" }, { identifier: "bob@example.com", accessRight: "Owner" }] },
-  { id: "t-2", displayName: "Roster", type: "Report", tags: [{ id: "tag-oth", displayName: "Other" }], users: [{ identifier: "ann@example.com", accessRight: "Owner" }] },
-  { id: "t-3", displayName: "Empty", type: "Report", tags: [], users: [] },
-  { id: "t-4", displayName: "Absent", type: "Report" },
-  { id: "t-5", displayName: "Upper", type: "Report", tags: [{ id: "tag-fin-2", displayName: " FINANCE " }] },
-  { id: "t-6", displayName: "Partial", type: "Report", tags: [{ id: "tag-team", displayName: "Finance team" }] },
-  { id: "t-7", displayName: "Nulls", type: "Report", tags: null },
-  { id: "t-8", displayName: "NotArray", type: "Report", tags: { id: "tag-fin", displayName: "Finance" } },
-];
+const tagged = taggedItems();
 
 test("a nested value condition selects whole values ignoring case and outer spaces, and skips absent, null and array members", async () => {
   const { invoker, start } = setup(listHandlers({ "fabric/2": () => completed({ value: connected }) }));
