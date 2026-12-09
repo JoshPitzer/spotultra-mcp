@@ -23,13 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '26'
-          package-manager-cache: false
-      - run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
-      - run: npm install --global npm@11.19.1
-      - run: npm ci
+      - uses: ./.github/actions/bootstrap-node
       - run: npm run build
       - name: Validate release identity
         run: node scripts/check-npm-release.mjs

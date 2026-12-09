@@ -1,0 +1,27 @@
+name: Bootstrap Node build toolchain
+description: Set up Node, npm and clean workspace dependencies for builds.
+inputs:
+  working-directory:
+    description: Repository checkout directory relative to the workspace.
+    default: '.'
+  install-linux-dependencies:
+    description: Install native credential-store build dependencies on Linux.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '26'
+        package-manager-cache: false
+    - name: Linux credential-store build dependencies
+      if: runner.os == 'Linux' && inputs.install-linux-dependencies == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm install --global npm@11.19.1
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci
