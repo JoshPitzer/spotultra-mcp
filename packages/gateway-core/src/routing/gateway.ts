@@ -10,7 +10,8 @@ import { diagnosticError } from "./diagnostics.js";
 import { parseRequest } from "./requests.js";
 import "./result.js";
 import { validatedSpooled, type SpooledStrings } from "./spooled.js";
-import { admitTools, describeTool, toolDigest, validateArguments } from "./tools.js";
+import { admitTools, describeTool, toolDigest } from "./tools.js";
+import { validateArguments } from "./argument-validation.js";
 import { callTool } from "./call-tool.js";
 
 const shared = contractsConfig.errors.codes;

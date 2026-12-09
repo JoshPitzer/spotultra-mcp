@@ -4,7 +4,7 @@ import { isObject, jsonObject, parsed } from "../contracts/json.js";
 import type { JsonObject, JsonValue, ResolvedUpstream, SearchToolDeclaration, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
 import { routingConfig } from "./config.js";
 import { redacted } from "./diagnostics.js";
-import { validateArguments } from "./tools.js";
+import { validateArguments } from "./argument-validation.js";
 
 const shared = contractsConfig.errors.codes;
 const { catalog_search_kind: kind, read_only_annotation: readOnly, text_content_type: textType, codes, messages } = routingConfig.gateway;

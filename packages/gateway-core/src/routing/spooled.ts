@@ -7,7 +7,7 @@ import { argumentDiagnostics } from "./argument-diagnostics.js";
 import { routingConfig } from "./config.js";
 import { escapePointerSegment } from "./json-pointer.js";
 import { keyedEnum, keyedUniqueItems } from "./comparisons.js";
-import { argumentsRejected, argumentValidator } from "./tools.js";
+import { argumentsRejected, argumentValidator } from "./argument-validation.js";
 
 const settings = routingConfig.spooled;
 const { codes, messages } = routingConfig.tools;
