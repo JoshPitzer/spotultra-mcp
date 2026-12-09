@@ -15,7 +15,9 @@ import { dispatchWrite, headerTracking, withVerifiedPoll } from "../write-guard.
 import { followedWrite } from "../uncertain.js";
 import { responseOverlay } from "../wire.js";
 import type { ExecutorParts, SendPlan } from "./parts.js";
-import { createPager, evidence, finish, store, type StoredResponse } from "./result.js";
+import { evidence, finish } from "./result.js";
+import { store, type StoredResponse } from "./response-storage/index.js";
+import { createPager } from "./response-storage/paging.js";
 import { describeStored } from "./stored.js";
 
 export interface Continuation {

@@ -16,7 +16,8 @@ import type { ResolvedOperation } from "../resolve.js";
 import type { StoredTicket } from "../state.js";
 import { run } from "./outcome.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
-import { inline, scanCollection, type StoredResponse } from "./result.js";
+import type { StoredResponse } from "./response-storage/index.js";
+import { inline, scanCollection } from "./response-storage/saved.js";
 
 const codes = executorConfig.codes;
 const refusals = responsesConfig.codes.refusals;
