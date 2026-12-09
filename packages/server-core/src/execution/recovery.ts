@@ -1,3 +1,4 @@
+import type { Agent } from "undici";
 import { contractsConfig } from "../contracts/config.js";
 import { lifecycleKinds } from "../lifecycle/support.js";
 import { readPath } from "../lifecycle/index.js";
@@ -13,6 +14,7 @@ import type { ComposedTicket } from "./state.js";
 import { createOperationTransport, type TransportObservation, type TransportResponse } from "./transport.js";
 
 export interface RecoveryDependencies {
+  readonly dispatcher: () => Agent;
   readonly input: OperationExecutorInput;
   readonly resolver: OperationResolver;
 }
@@ -44,7 +46,7 @@ export async function recoverRefresh(parts: RecoveryDependencies, ticket: Compos
     const headers = { [settings.header]: correlation };
     const values = linkedValues(ticket.request.bound_values, read.bindings, { status: acceptedStatus, headers, body: null });
     const request = services.compose(linked, values);
-    const dispatch = createOperationTransport(parts.input, context, executionLane(ticket.operation), observation, false);
+    const dispatch = createOperationTransport(parts.input, context, executionLane(ticket.operation), observation, false, parts.dispatcher);
     const reply = await dispatch(request, signal, { evidenceCheck: true });
     const status = readPath(reply.body, read.completion.path).value;
     if (!linked.contract.responseVariants.some((variant) => variant.status === reply.status) || typeof status !== "string") return undefined;

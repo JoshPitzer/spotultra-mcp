@@ -55,18 +55,23 @@ export async function createCorpusComposition(input: CorpusCompositionInput): Pr
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
     ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
   });
-  const { kin, gaps } = await loadApiLayers(corpus);
-  const enabled = createPlanningEligibility(catalog, (resource) => input.credentials.optional?.(resource));
-  const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
-  const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root, retentionMs);
-  const started = Date.now();
-  const kept = disk === undefined ? [] : await removeExpired(disk, started);
-  const store = createRunStore(Date.now, (id) => { void disk?.remove(id, Date.now()).catch(() => undefined); }, retentionMs);
-  for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
-  const acceptedReads = createAcceptedReads(catalog, planning.operation);
-  const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
-  return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
-    runner.close();
-    store.clear();
-  } });
+  try {
+    const { kin, gaps } = await loadApiLayers(corpus);
+    const enabled = createPlanningEligibility(catalog, (resource) => input.credentials.optional?.(resource));
+    const planning = createPlanningCorpus(catalog, executor, sources, kin, enabled, bindings);
+    const disk = input.runs_root === undefined ? undefined : createRunDisk(input.runs_root, retentionMs);
+    const started = Date.now();
+    const kept = disk === undefined ? [] : await removeExpired(disk, started);
+    const store = createRunStore(Date.now, (id) => { void disk?.remove(id, Date.now()).catch(() => undefined); }, retentionMs);
+    for (const record of kept) store.known(record.run_id, record.owner, expiresAt(record, retentionMs), record.start_token);
+    const acceptedReads = createAcceptedReads(catalog, planning.operation);
+    const runner = createRunner({ acceptedReads, corpus: planning, invoker: executor.invoker, store, ...(disk === undefined ? {} : { disk }), ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.wait === undefined ? {} : { wait: input.wait }), ...(input.wait_limit === undefined ? {} : { waitLimit: input.wait_limit }) });
+    return Object.freeze({ catalog, executor, sources, kin, gaps, planning, runner, close: () => {
+      runner.close();
+      store.clear();
+    } });
+  } catch (error) {
+    await executor.close().catch(() => undefined);
+    throw error;
+  }
 }

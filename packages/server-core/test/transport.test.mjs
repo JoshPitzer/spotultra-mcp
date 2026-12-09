@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { Agent } from "undici";
+import test, { after } from "node:test";
 import { createOperationTransport, heldBody } from "../dist/src/execution/transport.js";
+
+const dispatcher = new Agent();
+after(() => dispatcher.close());
 
 function setup({ fetch, credentials, limits = {} } = {}) {
   const observation = { attempted: 0, successful_write_response: false, downloads: [] };
   const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits, fetch };
-  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true) };
+  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true, dispatcher) };
 }
 const request = { method: "POST", url: "https://api.example/items", headers: {}, body: "{}" };
 

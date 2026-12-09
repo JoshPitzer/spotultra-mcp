@@ -41,7 +41,7 @@ async function report(parts: ExecutorParts, plan: SendPlan, status: number, resu
 
 export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, wait: unknown, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
   const operation = ticket.operation;
-  const dispatch = createOperationTransport(parts.input, context, executionLane(operation), observation, operation.entry.effect === catalogConfig.effects.write);
+  const dispatch = createOperationTransport(parts.input, context, executionLane(operation), observation, operation.entry.effect === catalogConfig.effects.write, parts.dispatcher);
   const values = ticket.request.bound_values;
   const { request: prepared, precondition } = await preconditionRequest(parts.input, parts.resolver, operation, ticket.request, values, ticket.linked, dispatch, signal);
   const request = ticket.request.sql_token === undefined ? prepared : { ...prepared, sql_token: ticket.request.sql_token };
@@ -64,7 +64,7 @@ export async function sendComposed(parts: ExecutorParts, ticket: ComposedTicket,
 
 export async function followVerifiedRefresh(parts: ExecutorParts, ticket: ComposedTicket, context: InvocationContext, observation: TransportObservation, recovered: NonNullable<Awaited<ReturnType<typeof recoverRefresh>>>, signal?: AbortSignal) {
   const operation = ticket.operation;
-  const read = createOperationTransport(parts.input, context, executionLane(operation), observation, false);
+  const read = createOperationTransport(parts.input, context, executionLane(operation), observation, false, parts.dispatcher);
   let first = true;
   const result = await operationLifecycle(parts.input, parts.resolver, operation, ticket.request, recovered.accepted, ticket.request.bound_values, async (request, abort, intake) => {
     if (first && request.method === shared.http.methods.get && request.url === recovered.url) {
@@ -77,7 +77,7 @@ export async function followVerifiedRefresh(parts: ExecutorParts, ticket: Compos
 }
 
 export async function continueLifecycle(parts: ExecutorParts, plan: SendPlan, request: LifecycleRequest, status: number, continuation: Continuation, context: InvocationContext, observation: TransportObservation, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
-  const dispatch = createOperationTransport(parts.input, context, executionLane(plan.operation), observation, false);
+  const dispatch = createOperationTransport(parts.input, context, executionLane(plan.operation), observation, false, parts.dispatcher);
   const response = { status, headers: {}, body: null };
   const result = await operationLifecycle(parts.input, parts.resolver, plan.operation, request, response, {}, dispatch, { ...continuation, ...(signal ? { signal } : {}) });
   return report(parts, plan, status, result, context, observation, plan.operation.entry.effect === catalogConfig.effects.write, signal);

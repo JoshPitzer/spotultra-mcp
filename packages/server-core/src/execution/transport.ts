@@ -1,5 +1,5 @@
 import { lanes, type ExecutionLane } from "./identity.js";
-import { Agent } from "undici";
+import type { Agent } from "undici";
 import { serviceWait } from "../shared/wait.js";
 import { statedThrottle, type LifecycleRequest } from "../lifecycle/index.js";
 import type { OperationExecutorInput, ProviderPolicy } from "../ports/index.js";
@@ -20,7 +20,6 @@ export type { TransportResponse } from "./response-decoder.js";
 
 const codes = executionConfig.codes;
 const transport = executionConfig.transport;
-const dispatcher = new Agent({ headersTimeout: transport.no_time_limit, bodyTimeout: transport.no_time_limit });
 const http = shared.http;
 const unsafeUrl = pattern(shared.patterns.unsafe_url_characters);
 const reservedHeaders = [http.headers.authorization, ...transport.reserved_request_headers];
@@ -87,7 +86,7 @@ async function unchanged(input: OperationExecutorInput, body: StreamedBody): Pro
   }
 }
 
-export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, observation: TransportObservation, write: boolean) {
+export function createOperationTransport(input: OperationExecutorInput, context: InvocationContext, lane: ExecutionLane, observation: TransportObservation, write: boolean, dispatcher: Agent | (() => Agent)) {
   const fetcher = input.fetch ?? globalThis.fetch;
   function policyFor(url: URL): ProviderPolicy {
     const matches = Object.values(input.providers).filter((provider) => provider.origins.includes(url.origin));
@@ -148,7 +147,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     try {
       const content = source !== undefined ? { body: streamOf(source), duplex: transport.stream_duplex }
         : body === undefined ? {} : { body: typeof body === "string" ? body : Buffer.from(body as Uint8Array) };
-      const sent: RequestInit & { readonly dispatcher: Agent } = { method: request.method, headers, redirect, signal: deadline, dispatcher, ...content } as RequestInit & { readonly dispatcher: Agent };
+      const sent: RequestInit & { readonly dispatcher: Agent } = { method: request.method, headers, redirect, signal: deadline, dispatcher: typeof dispatcher === "function" ? dispatcher() : dispatcher, ...content } as RequestInit & { readonly dispatcher: Agent };
       response = await fetcher(url, sent);
     } catch {
       if (sending.changed) throw new OperationExecutorError(shared.codes.file_changed, { request_attempted: true, message: executionConfig.files.messages.changed });

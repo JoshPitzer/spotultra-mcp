@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { Agent } from "undici";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
+import test, { after } from "node:test";
 import { followPagination, pollFabricOperation } from "../dist/src/lifecycle/index.js";
 import { createOperationTransport } from "../dist/src/execution/transport.js";
+
+const dispatcher = new Agent();
+after(() => dispatcher.close());
 
 const settings = JSON.parse(await readFile(new URL("../config/execution/settings.json", import.meta.url), "utf8"));
 const policy = settings.providers.fabric.lifecycle.fabric_core_lro;
@@ -177,7 +181,7 @@ test("accepted polling and throttled reads wait for each service interval withou
       requests.push({ method: init.method, path: new URL(url).pathname, time });
       return responses.shift();
     },
-  }, { tenant_id: "tenant", account_id: "account" }, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false);
+  }, { tenant_id: "tenant", account_id: "account" }, "delegated", { attempted: 0, successful_write_response: false, downloads: [] }, false, dispatcher);
   const request = { method: "POST", url: `${origin}/v1/workspaces/a/notebooks/b/getDefinition`, headers: {} };
   const response = await dispatch(request);
   const result = await pollFabricOperation({
