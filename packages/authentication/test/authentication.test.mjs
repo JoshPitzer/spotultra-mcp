@@ -616,3 +616,59 @@ test("inspect reports a cached account that is gone, and other failures, as reas
   assert.deepEqual(await createAuthentication(current.input).inspect(inspected), { refused: "token_unavailable", microsoft_error: "network_error" });
   inspectionUntouched(current);
 });
+
+test("failed login invalidates in-memory grants before validation and releases management exclusion", async () => {
+  const current = setup();
+  current.silent = async () => ({ ...current.result(), scopes: ["synthetic-scope"] });
+  const authentication = createAuthentication(current.input);
+  await authentication.acquire("fabric");
+  const granted = authentication.granted("fabric");
+  assert.deepEqual(granted, ["synthetic-scope"]);
+  assert.equal(Object.isFrozen(granted), true);
+  await assert.rejects(authentication.login({ resource: "unknown-resource" }), GatewayError);
+  assert.equal(authentication.granted("fabric"), undefined);
+  assert.equal(await authentication.acquire("fabric"), "synthetic-token");
+  assert.equal(current.accountReads, 2);
+});
+
+test("logout invalidates grants and runtime while retaining the pinned account identity", async () => {
+  const current = setup();
+  current.silent = async () => ({ ...current.result(), scopes: ["synthetic-scope"] });
+  const authentication = createAuthentication(current.input);
+  const original = structuredClone(current.selection);
+  await authentication.acquire("fabric");
+  assert.deepEqual(authentication.granted("fabric"), ["synthetic-scope"]);
+  await authentication.logout();
+  assert.equal(authentication.granted("fabric"), undefined);
+  current.selection = { ...original, homeAccountId: "different-synthetic-account" };
+  await assert.rejects(authentication.acquire("fabric"), gatewayCode("auth_selection_changed"));
+  current.selection = original;
+  await authentication.acquire("fabric");
+  assert.equal(current.runtimeCalls, 2);
+  assert.equal(current.accountReads, 3);
+});
+
+test("active login excludes silent workflows and invalidates grants until the login result arrives", async () => {
+  const current = setup();
+  current.silent = async () => ({ ...current.result(), scopes: ["previous-scope"] });
+  const started = deferred();
+  const response = deferred();
+  current.runtime.app.acquireTokenInteractive = async () => {
+    started.resolve();
+    return response.promise;
+  };
+  const authentication = createAuthentication(current.input);
+  await authentication.acquire("fabric");
+  const login = authentication.login({ resource: "fabric" });
+  await started.promise;
+  assert.equal(authentication.granted("fabric"), undefined);
+  const reads = current.selectionReads;
+  await assert.rejects(authentication.acquire("fabric"), gatewayCode("auth_operation_in_progress"));
+  await assert.rejects(authentication.context(), gatewayCode("auth_operation_in_progress"));
+  await assert.rejects(authentication.inspect(["scope"]), gatewayCode("auth_operation_in_progress"));
+  assert.equal(current.selectionReads, reads + 1);
+  response.resolve({ ...current.result(), scopes: ["new-scope"] });
+  assert.equal((await login).complete, true);
+  assert.deepEqual(authentication.granted("fabric"), ["new-scope"]);
+  assert.equal((await authentication.context()).account_id, current.account.homeAccountId);
+});
