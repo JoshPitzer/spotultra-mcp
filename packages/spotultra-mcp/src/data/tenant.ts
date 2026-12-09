@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isObject, type JsonObject } from "@spotultra/gateway-core";
 import { privateJsonEncoding, readJson, writePrivateJson } from "../configuration/files.js";
-import { saveTenant } from "../configuration/load.js";
+import { saveTenant } from "../configuration/profile.js";
 import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { dataConfig } from "./config.js";

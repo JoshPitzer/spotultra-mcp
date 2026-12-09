@@ -3,14 +3,19 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { GatewayError, isObject, type JsonObject, type UpstreamDefinition } from "@spotultra/gateway-core";
-import { applicationPackage, missing, optionalProfile, readJson, readText, resourcePath, validated, validator, writePrivateJson } from "./files.js";
+import { applicationPackage, readJson, readText, resourcePath, validated, validator } from "./files.js";
+import { recordedDataHome } from "./data-location.js";
+import { readProfile } from "./profile.js";
 import { composeCatalog } from "./catalog.js";
 import { dataRootFor } from "./data.js";
 import { lookupKinds, permissionApis, type PermissionApi } from "./permissions.js";
 import { signInSettings } from "./sign-in.js";
 import { fill } from "./text.js";
 import { configurationConfig } from "./config.js";
-import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, TenantChange, UserProfile, ValueOption } from "./types.js";
+import type { ApplicationConfiguration, ConfigurationOptions, CorpusSource, DataSource, InstructionSet, ListChoices, RuntimeSettings, ValueOption } from "./types.js";
+
+export { recordedDataRoot, saveDataLocation } from "./data-location.js";
+export { saveAuthenticationProfile, saveTenant } from "./profile.js";
 
 const { errors, files: fileSettings, load } = configurationConfig;
 const remoteRepositories = load.remote_repository_patterns.map((pattern) => new RegExp(pattern.source, pattern.flags));
@@ -19,22 +24,10 @@ function refusal(error: { readonly code: string; readonly message: string }): Ga
   return new GatewayError(error.code, error.message);
 }
 
-async function recordedDataHome(path: string, maxBytes: number): Promise<{ readonly root?: string; readonly invalid: boolean }> {
-  let recorded: unknown;
-  try { recorded = await readJson(path, maxBytes); }
-  catch (error) { return { invalid: !missing(error) }; }
-  const root = isObject(recorded) ? recorded.data_root : undefined;
-  return typeof root === "string" && isAbsolute(root) ? { root, invalid: false } : { invalid: true };
-}
-
 function expandHome(value: string, shorthand: string): string {
   if (value === shorthand) return homedir();
   if (value.startsWith(`${shorthand}${sep}`)) return join(homedir(), value.slice(shorthand.length + sep.length));
   return value;
-}
-
-export async function recordedDataRoot(configuration: ApplicationConfiguration): Promise<string | undefined> {
-  return (await recordedDataHome(configuration.data_location_path, configuration.settings.profile_max_bytes)).root;
 }
 
 export function defaultStateHome(settings: RuntimeSettings): string | undefined {
@@ -111,7 +104,7 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
   const profileOverride = options.profile ?? (process.env[environment.profile] || undefined);
   const profilePath = resolve(profileOverride ?? resolve(home, settings.storage.profile_file));
   const profileValidator = validator(await readJson(resourcePath(root, files.profile_schema)));
-  const profile = validated<UserProfile>(profileValidator, await optionalProfile(profilePath, settings.profile_max_bytes));
+  const profile = await readProfile(profilePath, settings.profile_max_bytes, profileValidator);
   const upstreamValidator = validator(await readJson(resourcePath(root, files.upstreams_schema)));
   const shipped = validated<{ upstreams: UpstreamDefinition[] }>(upstreamValidator, await readJson(resourcePath(root, files.catalog)));
   const extra = { upstreams: profile.additional_servers ?? [] };
@@ -194,40 +187,4 @@ export async function loadConfiguration(entry: string, options: ConfigurationOpt
     permission_apis: apis,
     ...(profile.application_authentication === undefined ? {} : { application_authentication: profile.application_authentication }),
   };
-}
-
-export async function saveDataLocation(configuration: ApplicationConfiguration, dataRoot: string): Promise<void> {
-  await writePrivateJson(configuration.data_location_path, { data_root: dataRoot });
-}
-
-async function updateProfile(configuration: ApplicationConfiguration, change: (current: UserProfile) => UserProfile): Promise<UserProfile> {
-  const files = await readJson(resolve(configuration.package_root, fileSettings.manifest_file));
-  if (!isObject(files)) throw refusal(errors.package_metadata_invalid);
-  const resources = files.spotultra;
-  if (!isObject(resources)) throw refusal(errors.resource_metadata_invalid);
-  const validate = validator(await readJson(resourcePath(configuration.package_root, resources.profile_schema)));
-  const current = validated<UserProfile>(validate, await optionalProfile(configuration.profile_path, configuration.settings.profile_max_bytes));
-  const updated = change(current);
-  validated(validate, updated);
-  await writePrivateJson(configuration.profile_path, updated);
-  return current;
-}
-
-export async function saveAuthenticationProfile(configuration: ApplicationConfiguration): Promise<void> {
-  await updateProfile(configuration, (current) => ({ ...current, authentication: configuration.authentication }));
-}
-
-function movedFrom(authentication: UserProfile["authentication"], tenantId: string): boolean {
-  return authentication?.tenant_id !== undefined && authentication.tenant_id.toLowerCase() !== tenantId.toLowerCase();
-}
-
-export async function saveTenant(configuration: ApplicationConfiguration, tenantId: string): Promise<TenantChange> {
-  const current = await updateProfile(configuration, (profile) => {
-    const { client_id: clientId, ...authentication } = profile.authentication ?? {};
-    const kept = clientId === undefined || movedFrom(profile.authentication, tenantId) ? {} : { client_id: clientId };
-    return { ...profile, authentication: { ...authentication, ...kept, tenant_id: tenantId } };
-  });
-  const previous = current.authentication;
-  if (previous?.tenant_id === undefined || !movedFrom(previous, tenantId)) return {};
-  return { previous_tenant_id: previous.tenant_id, ...(previous.client_id === undefined ? {} : { removed_client_id: previous.client_id }) };
 }

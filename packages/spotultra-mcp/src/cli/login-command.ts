@@ -1,6 +1,6 @@
 import type { Authentication } from "@spotultra/authentication";
 import type { JsonObject } from "@spotultra/gateway-core";
-import { saveAuthenticationProfile } from "../configuration/load.js";
+import { saveAuthenticationProfile } from "../configuration/profile.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { dataLocationState } from "../data/status.js";
 import { recordTenant } from "../data/tenant.js";
