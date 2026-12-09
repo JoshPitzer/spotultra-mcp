@@ -1,15 +1,15 @@
 import { digestGroup, digestIndex, recordDigest, sourceRef } from "./identity-index.js";
-import type { RunView, RunCapability, RunItemView } from "./state.js";
+import type { RunView, RunItemView } from "./state.js";
 import { canonicalJson, catalogConfig, digestHex, isObject, type JsonValue } from "@spotultra/server-core";
 import type { ProgressLine } from "./persistence-contracts.js";
 import { bindings, roles, type Binding, type PlanInput, type PlanStep, type Question } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
-import type { GoneParent, OuterRecord, RecordOrigin } from "./types.js";
+import type { RunState, GoneParent, OuterRecord, RecordOrigin } from "./types.js";
 import { hasIdentity } from "./match.js";
 
 export { sourceRef } from "./identity-index.js";
 
-export function recordOrigin(run: RunView, record: unknown): RecordOrigin | undefined {
+export function recordOrigin(run: Pick<RunView, "origins">, record: unknown): RecordOrigin | undefined {
   return record !== null && typeof record === "object" ? run.origins.get(record) : undefined;
 }
 
@@ -20,14 +20,14 @@ export function targetScope(item: RunItemView): readonly unknown[] | undefined {
   return [item.setRef ?? null, owners];
 }
 
-export function heldIdentity(run: RunView, holder: RunItemView | OuterRecord): JsonValue {
+export function heldIdentity(run: Pick<RunView, "items" | "plan">, holder: RunItemView | OuterRecord): JsonValue {
   if (hasIdentity(holder.identity)) return holder.identity;
   if ((digestIndex(run)?.groups.get(digestGroup(run, holder))?.size ?? 0) <= 1) return null;
   const digest = recordDigest(holder.record);
   return digest === undefined ? null : { [runsConfig.members.held.record_digest]: digest };
 }
 
-export function relocatedItem(run: RunView, at: RunItemView, line: ProgressLine): RunItemView {
+export function relocatedItem(run: Pick<RunView, "items" | "plan">, at: RunItemView, line: ProgressLine): RunItemView {
   const digest = line.record_digest;
   if (hasIdentity(at.identity) || digest === undefined || recordDigest(at.record) === digest) return at;
   const scope = canonicalJson(line.scope ?? null);
@@ -35,22 +35,22 @@ export function relocatedItem(run: RunView, at: RunItemView, line: ProgressLine)
   return moved !== undefined && others.length === 0 ? moved : at;
 }
 
-export function goneBefore(run: RunView, parent: GoneParent, list: string): boolean {
+export function goneBefore(run: Pick<RunView, "gone" | "goneParents">, parent: GoneParent, list: string): boolean {
   if (hasIdentity(parent.id)) return run.gone.some((entry) => entry.list === list && canonicalJson(entry.id) === canonicalJson(parent.id));
   return isObject(parent.record) && (run.goneParents.get(parent.record)?.has(list) ?? false);
 }
 
-export function markGone(run: RunCapability<"goneParents">, parent: GoneParent, list: string): void {
+export function markGone(run: Pick<RunState, "goneParents">, parent: GoneParent, list: string): void {
   if (isObject(parent.record)) run.goneParents.set(parent.record, (run.goneParents.get(parent.record) ?? new Set<string>()).add(list));
 }
 
-export function inputOf(run: RunView, ref: string): PlanInput | undefined {
+export function inputOf(run: Pick<RunView, "plan">, ref: string): PlanInput | undefined {
   return run.plan.inputs.find((input) => input.ref === ref);
 }
 
 type LinkKind = Extract<Binding, { readonly ref: string }>["kind"];
 
-export function linkedOrigin(run: RunView, ref: string, links: readonly LinkKind[]): string {
+export function linkedOrigin(run: Pick<RunView, "plan">, ref: string, links: readonly LinkKind[]): string {
   const seen = new Set<string>();
   let origin = ref;
   for (let binding = inputOf(run, origin)?.binding; !seen.has(origin) && (binding?.kind === bindings.same_as || binding?.kind === bindings.context) && links.includes(binding.kind); binding = inputOf(run, origin)?.binding) {
@@ -60,7 +60,7 @@ export function linkedOrigin(run: RunView, ref: string, links: readonly LinkKind
   return origin;
 }
 
-export function copiedMembers(run: RunView, step: PlanStep): readonly string[] {
+export function copiedMembers(run: Pick<RunView, "plan">, step: PlanStep): readonly string[] {
   const fromStep = (ref: string): boolean => {
     const origin = linkedOrigin(run, ref, [bindings.same_as]);
     const binding = inputOf(run, origin)?.binding;
@@ -78,7 +78,7 @@ export function appliesToItem(step: PlanStep, item: RunItemView): boolean {
   return item.setRef === undefined || step.repeat === item.setRef;
 }
 
-export function progressPlace(run: RunView, item: RunItemView, step: string): Omit<ProgressLine, "event"> {
+export function progressPlace(run: Pick<RunView, "once">, item: RunItemView, step: string): Omit<ProgressLine, "event"> {
   const scope = targetScope(item);
   const digest = hasIdentity(item.identity) ? undefined : recordDigest(item.record);
   const complex = item.batch !== undefined || item.batches !== undefined || item.outer !== undefined;
@@ -90,7 +90,7 @@ export function progressPlace(run: RunView, item: RunItemView, step: string): Om
   };
 }
 
-export function runsOnce(run: RunView, key: string): boolean {
+export function runsOnce(run: Pick<RunView, "plan">, key: string): boolean {
   return run.plan.set?.once?.includes(key) === true;
 }
 
@@ -98,7 +98,7 @@ export function planStep(run: Pick<RunView, "plan">, key: string): PlanStep | un
   return run.plan.steps.find((step) => step.key === key);
 }
 
-export function resultItem(run: RunView, item: RunItemView | undefined, key: string): RunItemView | undefined {
+export function resultItem(run: Pick<RunView, "items" | "once" | "plan">, item: RunItemView | undefined, key: string): RunItemView | undefined {
   if (runsOnce(run, key)) return run.once;
   const step = planStep(run, key);
   if (item === run.once && step?.repeat !== undefined) return undefined;
@@ -123,11 +123,11 @@ export function resultItem(run: RunView, item: RunItemView | undefined, key: str
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export function selectionRefs(run: RunView): string[] {
+export function selectionRefs(run: Pick<RunView, "plan">): string[] {
   return [...new Set((run.plan.sets ?? (run.plan.set ? [run.plan.set] : [])).flatMap((set) => set.collections ?? [set.ref]))];
 }
 
-export function choiceScope(run: RunView, item: RunItemView, step: PlanStep | undefined): string {
+export function choiceScope(run: Pick<RunView, "items" | "plan">, item: RunItemView, step: PlanStep | undefined): string {
   if (step?.repeat !== undefined) for (let owner = item.outer; owner; owner = owner.outer) {
     if (sourceRef(run, owner.ref) !== sourceRef(run, step.repeat)) continue;
     const lineage = [];
@@ -137,7 +137,7 @@ export function choiceScope(run: RunView, item: RunItemView, step: PlanStep | un
   return canonicalJson([heldIdentity(run, item), item.name, targetScope(item) ?? null, item.batch?.identities ?? null, ...item.batches === undefined ? [] : [[...item.batches].map(([ref, selection]) => [ref, selection.identities])]]);
 }
 
-export function choiceItem(run: RunView, question: Question | undefined): RunItemView | undefined {
+export function choiceItem(run: Pick<RunView, "items" | "plan">, question: Question | undefined): RunItemView | undefined {
   const facts = question?.facts;
   if (typeof facts?.request_item !== "number") return run.items?.[0];
   const item = run.items?.find((candidate) => candidate.index === facts.request_item);

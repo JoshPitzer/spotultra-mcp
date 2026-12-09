@@ -1,6 +1,6 @@
 import { RunSelectionMatching } from "./selection-matching.js";
 import { RunSelectionTraversal } from "./selection-traversal.js";
-import type { RunCapability, RunSelectionState, RunItemView } from "./state.js";
+import type { SelectionCapability, RunSelectionState, RunItemView } from "./state.js";
 
 import { conditionLeaves, conditionMembers, absentOnly, bindings, roles, goalsBefore, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/execution-contract.js";
 import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, isObject, type IdentitySource, type JsonValue } from "@spotultra/server-core";
@@ -39,7 +39,7 @@ export class RunSelection {
   private readonly waits = new Map<string, readonly string[]>();
   private readonly relatedEdges = new Set<string>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunCapability<"selections" | "lookups" | "chosen" | "unlisted" | "notes" | "childMatches" | "recordConditions" | "nestedSelection" | "goneParents" | "gone" | "unreadable" | "matched" | "childReads">, private readonly state: RunSelectionState, signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, transport: RunTransport, private readonly tokens: RunTokens) {
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: SelectionCapability, private readonly state: RunSelectionState, signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, transport: RunTransport, private readonly tokens: RunTokens) {
     this.questions = new RunSelectionQuestions(tokens);
     this.lookups = new RunSelectionLookup(deps, run, catalog, inputs, lists, transport, signal);
     this.traversals = new RunSelectionTraversal(deps, run, state, signal, inputs, lists, this.lookups, {

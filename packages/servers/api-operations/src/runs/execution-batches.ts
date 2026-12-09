@@ -1,6 +1,6 @@
 import { itemReference, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
-import type { RunProgressState, ProgressItem, RunCapability, StateView, StageProgress } from "./state.js";
+import type { RunProgressState, ProgressItem, BatchesCapability, StateView, StageProgress } from "./state.js";
 import { appliesToItem, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, shared, type FileSet } from "@spotultra/server-core";
@@ -26,7 +26,7 @@ const effects = catalogConfig.effects;
 const ending: readonly string[] = [invoked.accepted];
 
 export class RunBatches {
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: RunItems, private readonly selection: RunSelection, private readonly dispatch: RunDispatch, private readonly review: RunReview) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: BatchesCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "record" | "replaceRecord" | "file" | "setItems">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly signal: AbortSignal, private readonly items: RunItems, private readonly selection: RunSelection, private readonly dispatch: RunDispatch, private readonly review: RunReview) {}
 
   async walkFiles(named: FileSet): Promise<void> {
     const files = fileStage(this.progress, this.deps.invoker, named);

@@ -6,7 +6,7 @@ import { executionInput } from "./execution-facts.js";
 import { copiedMembers } from "./run-facts.js";
 import { memberValue, sameRecordKey, type Narrowing } from "./match.js";
 import { RunStop } from "./run-errors.js";
-import type { RunCapability, RunItemView } from "./state.js";
+import type { SelectionLookupCapability, RunItemView } from "./state.js";
 import type { ListRead, OutsideList, ProbeRead } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunCatalog } from "./execution-catalog.js";
@@ -22,7 +22,7 @@ const stops = codes.stop_reasons;
 export class RunSelectionLookup {
   private readonly probes: RunUnlistedProbe;
 
-  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "enumValues"> }, private readonly run: RunCapability<"notes">, private readonly catalog: Pick<RunCatalog, "slots" | "listEntry">, private readonly inputs: Pick<RunInputs, "memberValues" | "resolveBinding" | "bound">, private readonly lists: Pick<RunLists, "readList" | "readBase">, transport: Pick<RunTransport, "read">, signal: AbortSignal) {
+  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "enumValues"> }, private readonly run: SelectionLookupCapability, private readonly catalog: Pick<RunCatalog, "slots" | "listEntry">, private readonly inputs: Pick<RunInputs, "memberValues" | "resolveBinding" | "bound">, private readonly lists: Pick<RunLists, "readList" | "readBase">, transport: Pick<RunTransport, "read">, signal: AbortSignal) {
     this.probes = new RunUnlistedProbe(lists, transport, signal);
   }
 

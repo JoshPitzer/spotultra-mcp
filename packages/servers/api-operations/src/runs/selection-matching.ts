@@ -1,6 +1,6 @@
 import { canonicalJson, KEYS, catalogConfig, compareModes, shortMember, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { bindings, conditionLeaves, conditionMembers, readable, type PlanStep, type SelectSpec, type SetCondition } from "../planning/execution-contract.js";
-import type { RunCapability, RunSelectionState, RunItemView } from "./state.js";
+import type { SelectionMatchingCapability, RunSelectionState, RunItemView } from "./state.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunSelectionLookup } from "./selection-lookup.js";
 import type { ListRead, Excluded } from "./types.js";
@@ -24,7 +24,7 @@ interface MatchingTraversals {
 }
 
 export class RunSelectionMatching {
-  constructor(private readonly run: RunCapability<"selections" | "notes" | "unreadable" | "childMatches" | "recordConditions">, private readonly state: Pick<RunSelectionState, "remember">, private readonly catalog: Pick<RunCatalog, "memberDocument" | "preparedForm">, private readonly lookups: Pick<RunSelectionLookup, "narrowing" | "constraints">, private readonly tokens: RunTokens, private readonly traversals: MatchingTraversals) {}
+  constructor(private readonly run: SelectionMatchingCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly catalog: Pick<RunCatalog, "memberDocument" | "preparedForm">, private readonly lookups: Pick<RunSelectionLookup, "narrowing" | "constraints">, private readonly tokens: RunTokens, private readonly traversals: MatchingTraversals) {}
 
   async recordMatcher(step: PlanStep, source: IdentitySource, item?: RunItemView) {
     const served = step.serves === undefined ? undefined : executionInput(this.run, step.serves);

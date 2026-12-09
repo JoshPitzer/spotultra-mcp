@@ -46,7 +46,7 @@ export async function inventoryFileSelection(invoker: OperationInvoker, named: F
   finally { await scan.return(undefined); }
 }
 
-export async function inventoryFiles(run: RunView, progress: Pick<RunProgressState, "setItems">, remember: (ref: string, selection: Selection) => void, files: StageProgress<FileRun>, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
+export async function inventoryFiles(run: Pick<RunView, "plan">, progress: Pick<RunProgressState, "setItems">, remember: (ref: string, selection: Selection) => void, files: StageProgress<FileRun>, named: FileSet, goals: readonly PlanStep[], checkBudget: () => void): Promise<void> {
   const { selection, items, totalBytes } = await collectFiles(files.inventory!, named, goals, checkBudget);
   delete files.inventory;
   remember(run.plan.set!.ref, selection);

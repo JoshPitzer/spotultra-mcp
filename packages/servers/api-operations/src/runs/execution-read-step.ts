@@ -1,6 +1,6 @@
 import type { PlanStep } from "../planning/execution-contract.js";
 import { KEYS, executionConfig, interleave, isObject, resolveSelect, selectedRecord, type InvocationOutcome, type InvocationStatus, type JsonValue } from "@spotultra/server-core";
-import type { ProgressItem, RunCapability, RunProgressState } from "./state.js";
+import type { ProgressItem, ReadStepCapability, RunProgressState } from "./state.js";
 import { runsConfig } from "./config.js";
 import { recordOrigin } from "./run-facts.js";
 import { kinComplete } from "./match.js";
@@ -18,7 +18,7 @@ const invoked = executionConfig.invoke.statuses;
 const argumentNames = executionConfig.arguments;
 
 export class RunReadStep {
-  constructor(private readonly run: RunCapability<"ownReads" | "origins">, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight">, private readonly catalog: Pick<RunCatalog, "ownList" | "preparedForm">, private readonly lists: Pick<RunLists, "readList">, private readonly selection: Pick<RunSelection, "matching" | "holds">, private readonly trackedReads: Pick<RunTrackedReads, "tracked" | "read">, private readonly results: Pick<RunStepResults, "record" | "settle">, private readonly passOver: PassOverStep) {}
+  constructor(private readonly run: ReadStepCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight">, private readonly catalog: Pick<RunCatalog, "ownList" | "preparedForm">, private readonly lists: Pick<RunLists, "readList">, private readonly selection: Pick<RunSelection, "matching" | "holds">, private readonly trackedReads: Pick<RunTrackedReads, "tracked" | "read">, private readonly results: Pick<RunStepResults, "record" | "settle">, private readonly passOver: PassOverStep) {}
 
   async execute(item: ProgressItem, goal: PlanStep, values: Record<string, unknown>, entries: MemberValue[], waitsOn: readonly string[]): Promise<TraversalOutcome> {
     if (waitsOn.length) return TraversalOutcome.Stall;

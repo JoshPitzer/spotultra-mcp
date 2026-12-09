@@ -11,11 +11,32 @@ export type StageProgress<T extends ReviewedStage> = Omit<StateView<T>, StagePro
 type OwnedFields<K extends keyof RunState> = {
   [P in keyof Pick<RunState, K>]: P extends "fileRun" ? StageProgress<FileRun> : P extends "recordRun" ? StageProgress<RecordRun> : P extends "items" ? ProgressItem[] : P extends "once" ? ProgressItem : RunState[P];
 };
-export type RunCapability<K extends keyof RunState> = Omit<RunView, K> & OwnedFields<K>;
-export type ReviewCapability = Omit<RunCapability<"confirmation" | "confirmed">, "fileRun" | "recordRun"> & Pick<RunState, "fileRun" | "recordRun">;
+export type RunCapability<R extends keyof RunState, K extends keyof RunState> = Pick<RunView, Exclude<R, K>> & OwnedFields<K>;
+type RunAccess = Partial<{ [K in keyof RunState]: K extends "fileRun" | "recordRun" ? "read" | "write" | "review" : "read" | "write" }>;
+type AccessFields<T, A> = Extract<{ [K in keyof T]: T[K] extends A ? K : never }[keyof T], keyof RunState>;
+type FieldCapability<T extends RunAccess> = RunCapability<AccessFields<T, "read">, AccessFields<T, "write">> & Pick<RunState, AccessFields<T, "review">>;
+export type BatchesCapability = ReturnType<RunStateOwner["batches"]>;
+export type CatalogCapability = ReturnType<RunStateOwner["catalog"]>;
+export type DispatchCapability = ReturnType<RunStateOwner["dispatch"]>;
+export type InputsCapability = ReturnType<RunStateOwner["inputs"]>;
+export type ItemsCapability = ReturnType<RunStateOwner["items"]>;
+export type ListsCapability = ReturnType<RunStateOwner["lists"]>;
+export type ReadStepCapability = RunCapability<"projection", "origins" | "ownReads">;
+export type RecoveryCapability = ReturnType<RunStateOwner["recovery"]>;
+export type SelectionCapability = ReturnType<RunStateOwner["selecting"]>;
+export type StepResultsCapability = RunCapability<"id" | "once" | "plan", never>;
+export type TrackedReadsCapability = RunCapability<"items" | "once" | "plan", never>;
+export type TransportCapability = ReturnType<RunStateOwner["transport"]>;
+export type WriteStepCapability = RunCapability<"confirmed" | "fileRun" | "id" | "once" | "projection" | "recordRun" | "sent", "notes">;
+export type ReviewCapability = ReturnType<RunStateOwner["review"]>;
+export type SelectionLookupCapability = RunCapability<"plan", "notes">;
+export type SelectionMatchingCapability = RunCapability<"origins" | "plan", "childMatches" | "notes" | "recordConditions" | "selections" | "unreadable">;
+export type SelectionTraversalCapability = RunCapability<"items" | "on_failure" | "once" | "plan" | "selections", "childMatches" | "childReads" | "gone" | "goneParents" | "matched" | "nestedSelection" | "notes" | "recordConditions">;
+
+export type ExecutionCapability = ReturnType<RunStateOwner["execution"]>;
 
 export class RunSelectionState {
-  constructor(private readonly run: RunCapability<"selections" | "chosen" | "picks">) {}
+  constructor(private readonly run: RunCapability<"plan", "selections" | "chosen" | "picks">) {}
 
   selectedAt(ref: string, item?: RunItemView): Selection | undefined {
     const step = this.run.plan.steps.find((candidate) => candidate.key === ref);
@@ -53,7 +74,7 @@ export class RunTokenState {
 }
 
 export class RunProgressState {
-  constructor(private readonly run: RunCapability<"items" | "once" | "loadedScopes" | "in_flight" | "sent" | "withheld" | "fileRun" | "recordRun">) {}
+  constructor(private readonly run: RunCapability<never, "items" | "once" | "loadedScopes" | "in_flight" | "sent" | "withheld" | "fileRun" | "recordRun">) {}
 
   items(): readonly ProgressItem[] | undefined { return this.run.items; }
   setItems(items: ProgressItem[]): void { this.run.items = items; }
@@ -82,32 +103,34 @@ export class RunStateOwner {
   readonly progress: RunProgressState;
 
   constructor(private readonly run: RunState) {
-    this.selection = new RunSelectionState(this.capability(["selections", "chosen", "picks"]));
-    this.tokens = new RunTokenState(this.capability([]), run.tokens);
-    this.progress = new RunProgressState(this.capability(["items", "once", "loadedScopes", "in_flight", "sent", "withheld", "fileRun", "recordRun"]));
+    this.selection = new RunSelectionState(this.capability({ plan: "read", selections: "write", chosen: "write", picks: "write" }));
+    this.tokens = new RunTokenState(this.capability({ id: "read", owner: "read", plan: "read", tokens: "read" }), run.tokens);
+    this.progress = new RunProgressState(this.capability({ items: "write", once: "write", loadedScopes: "write", in_flight: "write", sent: "write", withheld: "write", fileRun: "write", recordRun: "write" }));
   }
 
-  catalog() { return this.capability([]); }
-  transport() { return this.capability(["notes"]); }
-  inputs() { return this.capability(["conversions", "notes"]); }
-  lists() { return this.capability(["kinFailures", "notes", "origins", "unions", "offsetReads", "reads"]); }
-  selecting() { return this.capability(["selections", "lookups", "chosen", "unlisted", "notes", "childMatches", "recordConditions", "nestedSelection", "goneParents", "gone", "unreadable", "matched", "childReads"]); }
-  items() { return this.capability([]); }
-  dispatch() { return this.capability(["ownReads", "origins", "notes"]); }
-  batches() { return this.capability([]); }
-  recovery() { return this.capability([]); }
-  review(): ReviewCapability { return this.capability(["confirmation", "confirmed", "fileRun", "recordRun"]) as ReviewCapability; }
-  execution(): RunCapability<"picked"> { return this.capability(["picked"]); }
+  catalog() { return this.capability({ plan: "read" }); }
+  transport() { return this.capability({ fileRun: "read", projection: "read", recordRun: "read", notes: "write" }); }
+  inputs() { return this.capability({ items: "read", once: "read", origins: "read", plan: "read", selections: "read", unlisted: "read", conversions: "write", notes: "write" }); }
+  lists() { return this.capability({ id: "read", plan: "read", kinFailures: "write", notes: "write", origins: "write", unions: "write", offsetReads: "write", reads: "write" }); }
+  selecting() { return this.capability({ items: "read", on_failure: "read", once: "read", origins: "read", ownReads: "read", picks: "read", plan: "read", recheckTargets: "read", sent: "read", selections: "write", lookups: "write", chosen: "write", unlisted: "write", notes: "write", childMatches: "write", recordConditions: "write", nestedSelection: "write", goneParents: "write", gone: "write", unreadable: "write", matched: "write", childReads: "write" }); }
+  items() { return this.capability({ items: "read", loadedScopes: "read", notes: "read", on_failure: "read", once: "read", origins: "read", plan: "read", selections: "read", withheld: "read" }); }
+  dispatch() { return this.capability({ confirmed: "read", fileRun: "read", id: "read", items: "read", on_failure: "read", once: "read", plan: "read", projection: "read", recordRun: "read", sent: "read", ownReads: "write", origins: "write", notes: "write" }); }
+  batches() { return this.capability({ items: "read", loadedScopes: "read", on_failure: "read", once: "read", plan: "read", status: "read", withheld: "read" }); }
+  recovery() { return this.capability({ items: "read", on_failure: "read", once: "read", plan: "read", recheckTargets: "read" }); }
+  review() { return this.capability({ id: "read", items: "read", kinFailures: "read", matched: "read", on_failure: "read", origins: "read", owner: "read", plan: "read", previousApproval: "read", selections: "read", unlisted: "read", withheld: "read", confirmation: "write", confirmed: "write", fileRun: "review", recordRun: "review" }); }
+  execution() { return this.capability({ items: "read", lookups: "read", owner: "read", plan: "read", questions: "read", recheckTargets: "read", selections: "read", tokens: "read", picked: "write" }); }
 
-  private capability<K extends keyof RunState>(keys: readonly K[]): RunCapability<K> {
-    const writable = new Set<keyof RunState>(keys);
-    const access = new Proxy(Object.create(null) as RunCapability<K>, {
-      get: (_target, key) => Reflect.get(this.run, key),
-      set: (_target, key, value) => writable.has(key as K) && Reflect.set(this.run, key, value),
-      deleteProperty: (_target, key) => writable.has(key as K) && Reflect.deleteProperty(this.run, key),
-      has: (_target, key) => key in this.run,
-      ownKeys: () => Reflect.ownKeys(this.run),
-      getOwnPropertyDescriptor: (_target, key) => key in this.run ? { enumerable: true, configurable: true } : undefined,
+  private capability<const T extends RunAccess>(fields: T): FieldCapability<T> {
+    const entries = Object.entries(fields);
+    const readable = new Set<PropertyKey>(entries.map(([key]) => key));
+    const writable = new Set<PropertyKey>(entries.filter(([, mode]) => mode !== "read").map(([key]) => key));
+    const access = new Proxy(Object.create(null) as FieldCapability<T>, {
+      get: (_target, key) => readable.has(key) ? Reflect.get(this.run, key) : undefined,
+      set: (_target, key, value) => writable.has(key) && Reflect.set(this.run, key, value),
+      deleteProperty: (_target, key) => writable.has(key) && Reflect.deleteProperty(this.run, key),
+      has: (_target, key) => readable.has(key) && key in this.run,
+      ownKeys: () => Reflect.ownKeys(this.run).filter((key) => readable.has(key)),
+      getOwnPropertyDescriptor: (_target, key) => readable.has(key) && key in this.run ? { enumerable: true, configurable: true } : undefined,
     });
     shareIdentityIndex(this.run, access);
     return access;

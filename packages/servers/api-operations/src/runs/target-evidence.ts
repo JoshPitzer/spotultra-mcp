@@ -6,14 +6,14 @@ import { shownRecords } from "./match.js";
 import { inputOf } from "./run-facts.js";
 import type { Selection } from "./types.js";
 
-export function usedMembers(run: RunView, step: PlanStep): readonly string[] {
+export function usedMembers(run: Pick<RunView, "plan">, step: PlanStep): readonly string[] {
   const binding = inputOf(run, step.serves ?? step.key)?.binding;
   if (binding?.kind === bindings.select) return Object.keys(binding.match ?? {});
   if (binding?.kind === bindings.each) return [...new Set(binding.elements.flatMap((element) => Object.keys(element.match ?? {})))];
   return binding?.kind === bindings.set ? evidenceMembers(binding.where) : [];
 }
 
-export function targetsOf(run: RunView, step: PlanStep | undefined, selection: Selection | undefined): Map<unknown, JsonObject> {
+export function targetsOf(run: Pick<RunView, "matched" | "plan">, step: PlanStep | undefined, selection: Selection | undefined): Map<unknown, JsonObject> {
   const targets = new Map<unknown, JsonObject>();
   const source = step?.source;
   if (step === undefined || source === undefined || selection === undefined) return targets;

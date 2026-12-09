@@ -293,7 +293,7 @@ export interface RecordProgressSnapshot {
 
 export interface RecordProgressTracker {
   changed(item: RunItemView): void;
-  update(run: RunView, items: readonly RunItemView[]): void;
+  update(run: globalThis.Pick<RunView, "plan" | "status" | "in_flight" | "once">, items: readonly RunItemView[]): void;
   snapshot(limit: number): RecordProgressSnapshot;
 }
 

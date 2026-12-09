@@ -1,6 +1,6 @@
 import { itemReference, type PlanStep } from "../planning/execution-contract.js";
 import { executionConfig, interleave, type InvocationContext, type InvocationOutcome, type InvocationStatus, type OperationInvoker, type Sleep } from "@spotultra/server-core";
-import type { ProgressItem, RunCapability, RunProgressState, StageProgress } from "./state.js";
+import type { ProgressItem, WriteStepCapability, RunProgressState, StageProgress } from "./state.js";
 import { runsConfig } from "./config.js";
 import { progressPlace } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
@@ -26,7 +26,7 @@ const uncertainMessage = executionConfig.invoke.uncertain_message;
 export class RunWriteStep {
   nextWriteAt = 0;
 
-  constructor(private readonly invoker: Pick<OperationInvoker, "send" | "release" | "uncertain" | "uncertainDecision">, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly run: RunCapability<"notes">, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld">, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: Sleep, private readonly catalog: Pick<RunCatalog, "preparedForm">, private readonly inputs: Pick<RunInputs, "unlistedTarget" | "targetOrigin">, private readonly transport: Pick<RunTransport, "compose">, private readonly tokens: Pick<RunTokens, "written">, private readonly review: Pick<RunReview, "changedReview" | "requestTargetProof" | "dropApproved" | "restoreApproved" | "forgetConfirmed" | "reviewWrite" | "addReview">, private readonly trackedReads: Pick<RunTrackedReads, "trackedBy">, private readonly results: Pick<RunStepResults, "record" | "settle">, private readonly passOver: PassOverStep) {}
+  constructor(private readonly invoker: Pick<OperationInvoker, "send" | "release" | "uncertain" | "uncertainDecision">, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly run: WriteStepCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld">, private readonly context: InvocationContext, private readonly signal: AbortSignal, private readonly now: () => number, private readonly sleep: Sleep, private readonly catalog: Pick<RunCatalog, "preparedForm">, private readonly inputs: Pick<RunInputs, "unlistedTarget" | "targetOrigin">, private readonly transport: Pick<RunTransport, "compose">, private readonly tokens: Pick<RunTokens, "written">, private readonly review: Pick<RunReview, "changedReview" | "requestTargetProof" | "dropApproved" | "restoreApproved" | "forgetConfirmed" | "reviewWrite" | "addReview">, private readonly trackedReads: Pick<RunTrackedReads, "trackedBy">, private readonly results: Pick<RunStepResults, "record" | "settle">, private readonly passOver: PassOverStep) {}
 
   async execute(item: ProgressItem, goal: PlanStep, values: Record<string, unknown>, waitsOn: readonly string[], pending: PendingWrite[], records: boolean, current: Readonly<StepResult> | undefined, stage?: StageProgress<ReviewedStage>): Promise<TraversalOutcome> {
     const key = itemReference(goal.key, item.index);

@@ -1,4 +1,4 @@
-import type { RunProgressState, RunCapability } from "./state.js";
+import type { RunProgressState, ItemsCapability } from "./state.js";
 import { jointCollectionItems } from "./joint-collections.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, shared } from "@spotultra/server-core";
 import { appliesToItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
@@ -24,7 +24,7 @@ const effects = catalogConfig.effects;
 export class RunItems {
   private readonly fileItems = new Map<string, readonly RunItem[]>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly selection: RunSelection) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: ItemsCapability, private readonly progress: Pick<RunProgressState, "beginScope" | "appendScope" | "withheld">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly selection: RunSelection) {}
 
   private batches(fills: string, selection: Selection, size: number, indices?: readonly number[]): RunItem[] {
     const source = planStep(this.run, sourceRef(this.run, fills))?.source;

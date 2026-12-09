@@ -1,6 +1,6 @@
 import { bindings, type PlanStep } from "../planning/execution-contract.js";
 import { KEYS, executionConfig, interleave, readPath, sourcesConfig, type InvocationOutcome, type InvocationStatus, type JobState, type Sleep } from "@spotultra/server-core";
-import type { RunCapability, RunProgressState, ProgressItem } from "./state.js";
+import type { TrackedReadsCapability, RunProgressState, ProgressItem } from "./state.js";
 import { planStep, resultItem } from "./run-facts.js";
 import { executionHeld } from "./execution-facts.js";
 import { runsConfig } from "./config.js";
@@ -18,7 +18,7 @@ const stops = codes.stop_reasons;
 const errorMembers = members.error;
 
 export class RunTrackedReads {
-  constructor(private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "item">, private readonly inputs: RunInputs, private readonly catalog: RunCatalog, private readonly transport: RunTransport, private readonly tokens: RunTokens, private readonly sleep: Sleep, private readonly signal: AbortSignal) {}
+  constructor(private readonly run: TrackedReadsCapability, private readonly progress: Pick<RunProgressState, "item">, private readonly inputs: RunInputs, private readonly catalog: RunCatalog, private readonly transport: RunTransport, private readonly tokens: RunTokens, private readonly sleep: Sleep, private readonly signal: AbortSignal) {}
 
   tracked(goal: PlanStep): boolean {
     return this.run.plan.inputs.some((input) => input.step === goal.key && input.binding?.kind === bindings.hand_over && input.binding.state !== undefined);

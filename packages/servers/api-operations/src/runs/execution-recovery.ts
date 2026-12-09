@@ -1,4 +1,4 @@
-import type { RunProgressState, ProgressItem, RunCapability } from "./state.js";
+import type { RunProgressState, ProgressItem, RecoveryCapability } from "./state.js";
 import { canonicalJson, catalogConfig, executionConfig, interleave } from "@spotultra/server-core";
 import { relocatedItem, progressPlace, targetScope, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
@@ -23,7 +23,7 @@ const effects = catalogConfig.effects;
 const passable: readonly string[] = [invoked.failed, invoked.refused];
 
 export class RunRecovery {
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RunCapability<never>, private readonly progress: Pick<RunProgressState, "items" | "once" | "setItems" | "file" | "item">, private readonly signal: AbortSignal, private readonly selection: RunSelection, private readonly items: RunItems) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker">, private readonly run: RecoveryCapability, private readonly progress: Pick<RunProgressState, "items" | "once" | "setItems" | "file" | "item">, private readonly signal: AbortSignal, private readonly selection: RunSelection, private readonly items: RunItems) {}
 
   async restoreProgress(replayed: Replayed): Promise<void> {
     await this.selection.resolve();

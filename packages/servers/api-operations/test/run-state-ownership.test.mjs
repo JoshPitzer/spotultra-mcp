@@ -8,6 +8,7 @@ import test from "node:test";
 import { RunLifecycle } from "../dist/src/runs/lifecycle.js";
 import { digestIndex, recordDigest } from "../dist/src/runs/identity-index.js";
 import { heldIdentity, progressPlace, relocatedItem, sourceRef } from "../dist/src/runs/run-facts.js";
+import { RunCatalog } from "../dist/src/runs/execution-catalog.js";
 import { RunStateOwner } from "../dist/src/runs/state.js";
 import { RunReview } from "../dist/src/runs/review.js";
 import { createRunFactory } from "../dist/src/runs/run-creation.js";
@@ -21,13 +22,19 @@ test("component capabilities reject mutation outside their state area, including
   const root = await mkdtemp(join(tmpdir(), "run-state-types-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const stateModule = fileURLToPath(new URL("../dist/src/runs/state.js", import.meta.url));
+  const catalogModule = fileURLToPath(new URL("../dist/src/runs/execution-catalog.js", import.meta.url));
   const typesModule = fileURLToPath(new URL("../dist/src/runs/types.js", import.meta.url));
   const valid = [
     `import type { RunStateOwner } from ${JSON.stringify(stateModule)};`,
     `import type { RecordRun } from ${JSON.stringify(typesModule)};`,
+    `import { RunCatalog } from ${JSON.stringify(catalogModule)};`,
+    "declare const deps: ConstructorParameters<typeof RunCatalog>[0];",
     "declare const owner: RunStateOwner;",
+    "new RunCatalog(deps, { plan: owner.catalog().plan });",
     "declare const record: RecordRun;",
-    "const view = owner.catalog();",
+    "const view = owner.batches();",
+    "const selected = owner.selecting();",
+    "const dispatch = owner.dispatch();",
     "const stage = owner.progress.record(() => record);",
     "stage.cursor += 1;",
     "owner.progress.item(view.items![0]!).steps.clear();",
@@ -39,10 +46,10 @@ test("component capabilities reject mutation outside their state area, including
     "view.items?.push(view.items[0]!);",
     "view.items?.[0]?.steps.clear();",
     'view.items![0]!.steps.get("g1")!.outcome = "completed";',
-    "view.recordRun?.approved.clear();",
-    "view.recordRun?.targetItems.get(0)?.steps.clear();",
-    "view.fileRun?.inventory?.found.clear();",
-    'view.selections.get("s1")!.read.in_kind![0]!.reads = 0;',
+    "dispatch.recordRun?.approved.clear();",
+    "dispatch.recordRun?.targetItems.get(0)?.steps.clear();",
+    "dispatch.fileRun?.inventory?.found.clear();",
+    'selected.selections.get("s1")!.read.in_kind![0]!.reads = 0;',
     "owner.inputs().tokens.clear();",
     "owner.lists().confirmed.clear();",
     "owner.dispatch().selections.clear();",
@@ -52,6 +59,15 @@ test("component capabilities reject mutation outside their state area, including
     "stage.approved.clear();",
     "stage.reviewed.push(record.reviewed[0]!);",
     "owner.tokens.view.items;",
+    "owner.catalog().items;",
+    "owner.catalog().tokens;",
+    "owner.transport().plan;",
+    "owner.items().confirmation;",
+    "owner.recovery().notes;",
+    "owner.execution().status;",
+    "owner.selecting().confirmation;",
+    "owner.review().tokens;",
+    "owner.batches().tokens;",
   ];
   const source = join(root, "ownership.mts");
   await writeFile(source, [...valid, ...forbidden].join("\n"));
@@ -75,14 +91,15 @@ test("state owners preserve item, record, map, stage and weak-map identity", () 
   run.origins.set(record, { key: "id" });
   const review = new RunReview(owner.review(), lifecycle, () => 0, () => []);
   const stage = owner.progress.record(() => review.recordStage([item]));
-  const view = owner.catalog();
+  const view = owner.dispatch();
   assert.equal(view.items, run.items);
   assert.equal(view.items[0], item);
   assert.equal(owner.progress.item(view.items[0]), item);
   assert.equal(owner.selection.item(view.items[0]), item);
-  assert.equal(view.selections, run.selections);
-  assert.equal(view.selections.get("s1"), selection);
-  assert.equal(view.selections.get("s1").records[0], record);
+  const selected = owner.selecting();
+  assert.equal(selected.selections, run.selections);
+  assert.equal(selected.selections.get("s1"), selection);
+  assert.equal(selected.selections.get("s1").records[0], record);
   assert.equal(view.origins.get(record), run.origins.get(record));
   assert.equal(view.recordRun, stage);
   assert.equal(view.recordRun.targetItems.get(0), item);
@@ -161,25 +178,25 @@ test("identity lookup caches across capabilities without writing to the aggregat
   const second = item(1, "second");
   owner.progress.setItems([first, second]);
   const before = Reflect.ownKeys(run);
-  const catalog = owner.catalog();
-  const index = digestIndex(catalog);
-  assert.equal(digestIndex(owner.recovery()), index);
+  const recovery = owner.recovery();
+  const index = digestIndex(recovery);
+  assert.equal(digestIndex(owner.dispatch()), index);
   assert.equal(digestIndex(run), index);
   assert.deepEqual(Reflect.ownKeys(run), before);
   const frozen = Object.freeze({ items: run.items, plan: run.plan });
   assert.deepEqual(heldIdentity(frozen, first), { record_digest: recordDigest(first.record) });
   assert.equal(digestIndex(frozen), digestIndex(frozen));
   run.items.push(item(2, "third"));
-  const appended = digestIndex(catalog);
+  const appended = digestIndex(recovery);
   assert.notEqual(appended, index);
   assert.equal(appended.count, 3);
   assert.equal(digestIndex(owner.batches()), appended);
   owner.progress.setItems([...run.items]);
-  const replaced = digestIndex(catalog);
+  const replaced = digestIndex(recovery);
   assert.notEqual(replaced, appended);
   assert.equal(replaced.items, run.items);
   delete run.items;
-  assert.equal(digestIndex(catalog), undefined);
+  assert.equal(digestIndex(recovery), undefined);
 });
 
 test("identity indexes retain ancestor source grouping and unique held-record relocation", () => {
@@ -192,7 +209,7 @@ test("identity indexes retain ancestor source grouping and unique held-record re
   const first = item(0, firstParent, "first");
   const second = item(1, secondParent, "second");
   run.items = [first, second];
-  const view = new RunStateOwner(run).catalog();
+  const view = new RunStateOwner(run).recovery();
   assert.equal(sourceRef(view, "alias"), "original");
   assert.deepEqual(heldIdentity(view, firstParent), { record_digest: recordDigest(firstParent.record) });
   assert.deepEqual(heldIdentity(view, secondParent), { record_digest: recordDigest(secondParent.record) });
@@ -202,4 +219,55 @@ test("identity indexes retain ancestor source grouping and unique held-record re
   assert.equal(relocatedItem(view, first, line), second);
   run.items.push(item(2, secondParent, "second"));
   assert.equal(relocatedItem(view, first, line), first);
+});
+
+test("service read boundaries stay live and hide unrelated state", () => {
+  const run = fresh();
+  const owner = new RunStateOwner(run);
+  const catalog = owner.catalog();
+  assert.deepEqual(Reflect.ownKeys(catalog), ["plan"]);
+  assert.equal(catalog.plan, run.plan);
+  assert.equal(catalog.tokens, undefined);
+  assert.equal("tokens" in catalog, false);
+  assert.equal(Object.getOwnPropertyDescriptor(catalog, "tokens"), undefined);
+  run.plan = { ...run.plan, steps: [{ key: "later", operation: "later" }] };
+  assert.equal(catalog.plan, run.plan);
+  const recovery = owner.recovery();
+  assert.equal(recovery.items, undefined);
+  const item = { index: 0, name: "later", steps: new Map() };
+  owner.progress.setItems([item]);
+  assert.equal(recovery.items, run.items);
+  assert.equal(recovery.items[0], item);
+  assert.equal(Reflect.set(catalog, "plan", {}), false);
+  assert.equal(Reflect.set(owner.transport(), "notes", run.notes), true);
+  assert.equal(owner.transport().notes, run.notes);
+});
+
+test("catalog keeps form iteration across awaits and observes later plan replacements", async () => {
+  const run = fresh();
+  run.plan.steps.push({ key: "first", operation: "first" }, { key: "second", operation: "second" });
+  const calls = [];
+  const forms = new Map();
+  const catalog = new RunCatalog({ corpus: {
+    form: async (operation) => {
+      calls.push(operation);
+      if (operation === "first") {
+        await Promise.resolve();
+        run.plan = { ...run.plan, steps: [{ key: "later", operation: "later" }] };
+      }
+      const form = { operation };
+      forms.set(operation, form);
+      return form;
+    },
+    valueSource: (operation) => ({ status: "loaded", document: { members: [{ member: operation }] } }),
+  } }, new RunStateOwner(run).catalog());
+  await catalog.prepareForms();
+  assert.deepEqual(calls, ["first", "second"]);
+  assert.equal(catalog.preparedForm("first"), forms.get("first"));
+  assert.equal(catalog.preparedForm("later"), undefined);
+  await catalog.prepareForms();
+  await catalog.prepareForms();
+  assert.deepEqual(calls, ["first", "second", "later"]);
+  assert.equal(await catalog.form("later"), forms.get("later"));
+  assert.deepEqual(catalog.memberDocument({ step: "later", member: "later" }), { member: "later" });
 });

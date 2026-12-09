@@ -1,4 +1,4 @@
-import type { RunCapability } from "./state.js";
+import type { ListsCapability } from "./state.js";
 import { canonicalJson, KEYS, collectionPath, executionConfig, interleave, isIdentitySource, isLoaded, isObject, memberName, recordMemberPath, type JsonObject, type JsonValue, type KinRead, type Paging, type ReadStop } from "@spotultra/server-core";
 import { recordOrigin } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
@@ -30,7 +30,7 @@ function besideRecords(body: unknown, records: string): JsonObject | undefined {
 type KinReportBuilder = { -readonly [K in keyof KinReport]: K extends "failures" ? KinFailure[] : KinReport[K] };
 
 export class RunLists {
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: RunCapability<"kinFailures" | "notes" | "origins" | "unions" | "offsetReads" | "reads">, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly transport: RunTransport) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "disk">, private readonly run: ListsCapability, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly transport: RunTransport) {}
 
   private mapRecord(record: unknown, join: KinRead): { readonly record: Record<string, unknown>; readonly unsupplied: readonly string[] } {
     const output: Record<string, unknown> = {};

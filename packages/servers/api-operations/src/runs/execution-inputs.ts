@@ -1,5 +1,5 @@
 import { inputReference, parentPathParameter, bindings, readerKinds, valueKinds, type Binding, type PlanInput, type PlanStep } from "../planning/execution-contract.js";
-import type { RunSelectionState, RunProgressState, RunCapability, RunItemView } from "./state.js";
+import type { RunSelectionState, RunProgressState, InputsCapability, RunItemView } from "./state.js";
 import { probeText } from "./match-question.js";
 import { canonicalJson, KEYS, catalogConfig, executionConfig, interleave, isArrayMember, isIdentitySource, isObject, readPath, shared, shortMember, slotKeyOf, slotKeysWithin, sourcesConfig, takesList, type ContentCarry, type JobState, type JsonObject, type JsonValue, type ManyInput } from "@spotultra/server-core";
 import { linkedOrigin, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
@@ -61,7 +61,7 @@ class RehearsalEvaluation {
 export class RunInputs {
   private readonly allowed = new Map<number, readonly JsonValue[]>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunCapability<"conversions" | "notes">, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: InputsCapability, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
 
   async prepareAllowed(): Promise<void> {
     for (const input of this.run.plan.inputs) {

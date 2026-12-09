@@ -1,6 +1,6 @@
 import { bindings, type PlanStep } from "../planning/execution-contract.js";
 import { executionConfig, interleave, shared, type InvocationOutcome } from "@spotultra/server-core";
-import type { ProgressItem, RunCapability } from "./state.js";
+import type { ProgressItem, StepResultsCapability } from "./state.js";
 import { runsConfig } from "./config.js";
 import { progressPlace } from "./run-facts.js";
 import type { Returned } from "./types.js";
@@ -16,7 +16,7 @@ export enum TraversalOutcome { Continue, Break, Stall, Return }
 export type PassOverStep = (item: ProgressItem, goal: PlanStep, outcome: InvocationOutcome) => boolean;
 
 export class RunStepResults {
-  constructor(private readonly run: RunCapability<never>, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly acceptedReads: AcceptedReads | undefined, private readonly tokens: Pick<RunTokens, "written" | "handleTokens" | "extract">) {}
+  constructor(private readonly run: StepResultsCapability, private readonly disk: Pick<RunDisk, "progress"> | undefined, private readonly acceptedReads: AcceptedReads | undefined, private readonly tokens: Pick<RunTokens, "written" | "handleTokens" | "extract">) {}
 
   async settle(item: ProgressItem, goal: PlanStep): Promise<void> {
     await this.tokens.written();

@@ -1,6 +1,6 @@
 import { itemReference, states, type PlanStep } from "../planning/execution-contract.js";
 import type { RunLifecycle } from "./lifecycle.js";
-import type { RunProgressState, ProgressItem, RunCapability, StageProgress } from "./state.js";
+import type { RunProgressState, ProgressItem, DispatchCapability, StageProgress } from "./state.js";
 import { appliesToItem, resultItem, runsOnce } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { catalogConfig, executionConfig, interleave, type InvocationContinuation, type InvocationContext, type InvocationOutcome, type Sleep } from "@spotultra/server-core";
@@ -41,7 +41,7 @@ export class RunDispatch {
   get nextWriteAt(): number { return this.writeStep.nextWriteAt; }
   set nextWriteAt(value: number) { this.writeStep.nextWriteAt = value; }
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "invoker" | "disk" | "acceptedReads">, private readonly run: RunCapability<"ownReads" | "origins" | "notes">, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld" | "item">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, private readonly selection: RunSelection, transport: RunTransport, tokens: RunTokens, private readonly review: RunReview) {
+  constructor(private readonly deps: Pick<RunnerDependencies, "invoker" | "disk" | "acceptedReads">, private readonly run: DispatchCapability, private readonly progress: Pick<RunProgressState, "flight" | "clearFlight" | "sent" | "withheld" | "item">, private readonly lifecycle: Pick<RunLifecycle, "status" | "stop">, private readonly context: InvocationContext, private readonly signal: AbortSignal, now: () => number, sleep: Sleep, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, private readonly selection: RunSelection, transport: RunTransport, tokens: RunTokens, private readonly review: RunReview) {
     this.trackedReads = new RunTrackedReads(run, progress, inputs, catalog, transport, tokens, sleep, signal);
     this.results = new RunStepResults(run, deps.disk, deps.acceptedReads, tokens);
     const passOver: PassOverStep = (item, goal, outcome) => this.passOver(item, goal, outcome);

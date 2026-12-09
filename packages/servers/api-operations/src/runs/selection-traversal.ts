@@ -1,6 +1,6 @@
 import { canonicalJson, KEYS, executionConfig, type IdentitySource, type JsonValue, type JsonObject } from "@spotultra/server-core";
 import { bindings, conditionLeaves, conditionMembers, absentOnly, type PlanStep, type SetCondition } from "../planning/execution-contract.js";
-import type { RunCapability, RunSelectionState } from "./state.js";
+import type { SelectionTraversalCapability, RunSelectionState } from "./state.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunInputs } from "./execution-inputs.js";
 import type { RunLists } from "./execution-lists.js";
@@ -35,7 +35,7 @@ interface TraversalActions {
 }
 
 export class RunSelectionTraversal {
-  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "operation"> }, private readonly run: RunCapability<"nestedSelection" | "childMatches" | "recordConditions" | "goneParents" | "gone" | "notes" | "matched" | "childReads">, private readonly state: Pick<RunSelectionState, "remember">, private readonly signal: AbortSignal, private readonly inputs: Pick<RunInputs, "bound">, private readonly lists: Pick<RunLists, "readList">, private readonly lookups: Pick<RunSelectionLookup, "read" | "recordValues" | "narrowing" | "constraints" | "unique">, private readonly actions: TraversalActions) {}
+  constructor(private readonly deps: { readonly corpus: Pick<RunnerDependencies["corpus"], "operation"> }, private readonly run: SelectionTraversalCapability, private readonly state: Pick<RunSelectionState, "remember">, private readonly signal: AbortSignal, private readonly inputs: Pick<RunInputs, "bound">, private readonly lists: Pick<RunLists, "readList">, private readonly lookups: Pick<RunSelectionLookup, "read" | "recordValues" | "narrowing" | "constraints" | "unique">, private readonly actions: TraversalActions) {}
 
   async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
     const step = planStep(this.run, sourceRef(this.run, inner));

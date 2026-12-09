@@ -11,7 +11,7 @@ const stepOutcomes = codes.outcomes;
 const invoked = executionConfig.invoke.statuses;
 const ending: readonly string[] = [invoked.accepted];
 
-export function outcomeOf(run: RunView, item: RunItemView | undefined, step: string): string {
+export function outcomeOf(run: Pick<RunView, "status" | "in_flight">, item: RunItemView | undefined, step: string): string {
   if (item !== undefined && run.in_flight?.item === item && run.in_flight.step === step) return invoked.in_progress;
   const result = item?.steps.get(step);
   const waiting = run.status === statuses.needs_confirmation;
@@ -19,7 +19,7 @@ export function outcomeOf(run: RunView, item: RunItemView | undefined, step: str
   return run.status === statuses.stopped || run.status === statuses.failed ? stepOutcomes.not_sent : waiting ? stepOutcomes.awaiting_confirmation : limits.not_started_outcome;
 }
 
-export function itemOutcomes(run: RunView, item: RunItemView): JsonObject {
+export function itemOutcomes(run: Pick<RunView, "plan" | "status" | "in_flight">, item: RunItemView): JsonObject {
   const outcomes: JsonObject = {};
   for (const step of run.plan.steps) {
     if (step.role !== roles.goal || runsOnce(run, step.key) || !appliesToItem(step, item)) continue;
@@ -61,7 +61,7 @@ export class RecordProgress implements RecordProgressTracker {
     this.changedItems.add(item);
   }
 
-  update(run: RunView, items: readonly RunItemView[]): void {
+  update(run: Pick<RunView, "plan" | "status" | "in_flight" | "once">, items: readonly RunItemView[]): void {
     const basis = run.status;
     const held = this.current;
     const current: ProgressState = held !== undefined && held.basis === basis ? held : {
@@ -120,7 +120,7 @@ export class RecordProgress implements RecordProgressTracker {
   }
 }
 
-export function updateRecordProgress(run: RunCapability<"recordRun">): void {
+export function updateRecordProgress(run: RunCapability<"plan" | "status" | "in_flight" | "once" | "discarded" | "confirmation" | "sent" | "items", "recordRun">): void {
   if (run.recordRun === undefined || run.discarded !== undefined || run.confirmation !== undefined && !run.sent) return;
   const items = run.items ?? [];
   if (items.length > 1 || run.plan.set !== undefined) run.recordRun.progress.update(run, items);
