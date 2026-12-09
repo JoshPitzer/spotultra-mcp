@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readFile, unlink } from "node:fs/promises";
 import { GatewayError } from "@spotultra/gateway-core";
 import { authenticationConfig } from "./config.js";
 import { refusal } from "./errors.js";
+import { writeJson } from "./json-writer.js";
 import type { AccountSelection, AuthenticationIdentity } from "./types.js";
 
 const { errors, files } = authenticationConfig;
@@ -44,21 +43,10 @@ export async function readSelection(identity: AuthenticationIdentity, maxBytes: 
 }
 
 export async function writeSelection(identity: AuthenticationIdentity, selection: AccountSelection): Promise<void> {
-  await mkdir(identity.directory, { recursive: true, mode: files.directory_mode });
-  const temporary = join(identity.directory, `${randomUUID()}${files.temporary_suffix}`);
-  try {
-    const file = await open(temporary, files.write_flag, files.file_mode);
-    try {
-      await file.writeFile(JSON.stringify(selection), files.encoding as BufferEncoding);
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await rename(temporary, identity.selectionPath);
-  } catch {
-    await unlink(temporary).catch(() => undefined);
-    throw refusal(errors.selection_unsaved);
-  }
+  await writeJson({
+    get directory() { return identity.directory; },
+    get path() { return identity.selectionPath; },
+  }, () => selection, files, () => refusal(errors.selection_unsaved));
 }
 
 export async function removeSelection(identity: AuthenticationIdentity): Promise<void> {
