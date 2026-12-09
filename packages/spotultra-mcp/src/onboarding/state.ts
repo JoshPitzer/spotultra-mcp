@@ -10,6 +10,9 @@ import { authDependencies } from "./auth-dependencies.js";
 import { programFor } from "../instructions/pages.js";
 import { dataConfig } from "../data/config.js";
 import { onboardingConfig } from "./config.js";
+import { lookupScopes, permissionName } from "../credentials/policy.js";
+
+export { lookupScopes, permissionName } from "../credentials/policy.js";
 
 const steps = onboardingConfig.steps;
 
@@ -72,16 +75,6 @@ export function onboardingStatus(configuration: ApplicationConfiguration, pendin
     actions: pending.map((step) => fill(configuration.settings.onboarding.actions[step], { program: programFor(configuration) })),
     next_step: onboardingNotice(configuration, pending),
   } satisfies OnboardingStatus;
-}
-
-export function permissionName(configuration: ApplicationConfiguration, scope: string): string {
-  return scope.slice(scope.lastIndexOf(configuration.settings.directory_lookup.scope_separator) + 1).toLowerCase();
-}
-
-export function lookupScopes(configuration: ApplicationConfiguration, recorded: readonly string[] | undefined): readonly string[] {
-  if (configuration.sign_in.settings.resources[configuration.settings.directory_lookup.resource] === undefined) return [];
-  const chosen = new Set((configuration.authentication.directory_lookup ?? []).flatMap((kind) => configuration.lookup_kinds[kind] ?? []).map((scope) => scope.toLowerCase()));
-  return (recorded ?? []).filter((scope) => chosen.has(permissionName(configuration, scope)));
 }
 
 interface DirectoryLookup {

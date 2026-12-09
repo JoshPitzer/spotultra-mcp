@@ -1,7 +1,7 @@
 import type { ApplicationAuthentication, Authentication } from "@spotultra/authentication";
 import { GatewayError } from "@spotultra/gateway-core";
 import type { ApplicationConfiguration } from "../configuration/types.js";
-import { lookupScopes } from "../onboarding/state.js";
+import { lookupScopes } from "./policy.js";
 
 export interface InvocationIdentity {
   readonly tenant_id: string;

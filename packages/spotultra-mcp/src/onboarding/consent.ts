@@ -5,7 +5,7 @@ import { fill } from "../configuration/text.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { programFor } from "../instructions/pages.js";
 import { consentConfig } from "./config.js";
-import { permissionName } from "./state.js";
+import { permissionName } from "../credentials/policy.js";
 
 export type ConsentState = "consented" | "incomplete" | "unverified" | "not_applicable";
 type ScopeState = "granted" | "not_granted" | "unverified";
