@@ -1,3 +1,4 @@
+import type { DispatcherRun } from "./dispatcher.js";
 import { executionLane } from "./identity.js";
 import { catalogConfig } from "../catalog/config.js";
 import { contractsConfig } from "../contracts/config.js";
@@ -78,7 +79,7 @@ function reviewDigest(ticket: ComposedTicket, displayDigest: string): string {
   return digestHex(JSON.stringify([ticket.operation.entry.contract_sha256, Object.entries(ticket.linked).sort(), method, url, headers, content, displayDigest]));
 }
 
-export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
+export function createOperationInvoker(parts: ExecutorParts, run: DispatcherRun): OperationInvoker {
   const tickets = new WeakMap<ComposedInvocation, ComposedTicket>();
   const preparations = new WeakMap<object, FilePreparation>();
   function withLimits(options: InvokeOptions): ExecutorParts {
@@ -125,17 +126,19 @@ export function createOperationInvoker(parts: ExecutorParts): OperationInvoker {
   async function attempt(composed: ComposedInvocation, context: InvocationContext, options: InvokeOptions, signal: AbortSignal | undefined, step: (local: ExecutorParts, ticket: ComposedTicket, observation: TransportObservation) => Promise<InvocationOutcome>): Promise<InvocationOutcome> {
     const ticket = tickets.get(composed);
     if (ticket === undefined) return { status: statuses.refused as InvocationStatus, sent: false, error: { code: codes.digest_unknown } };
-    const local = withLimits(options);
-    const observation: TransportObservation = { attempted: 0, successful_write_response: false, downloads: [] };
-    try {
-      requireOperationDigest({ [args.operation_sha256]: ticket.operation.entry.contract_sha256 }, await local.resolver.load(ticket.operation.entry.provider, ticket.operation.entry.reference_id));
-      await verifyLinkedDigests(ticket.linked, local.resolver);
-      return await step(local, ticket, observation);
-    } catch (error) {
-      return failure(local.input, ticket, observation, error, context, signal);
-    } finally {
-      await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
-    }
+    return run(async (dispatcher) => {
+      const local = { ...withLimits(options), dispatcher };
+      const observation: TransportObservation = { attempted: 0, successful_write_response: false, downloads: [] };
+      try {
+        requireOperationDigest({ [args.operation_sha256]: ticket.operation.entry.contract_sha256 }, await local.resolver.load(ticket.operation.entry.provider, ticket.operation.entry.reference_id));
+        await verifyLinkedDigests(ticket.linked, local.resolver);
+        return await step(local, ticket, observation);
+      } catch (error) {
+        return failure(local.input, ticket, observation, error, context, signal);
+      } finally {
+        await Promise.all(observation.downloads.map((body) => body.cancel().catch(() => undefined)));
+      }
+    });
   }
   const invoker: OperationInvoker = {
     async compose(target: InvocationTarget): Promise<ComposeAttempt> {

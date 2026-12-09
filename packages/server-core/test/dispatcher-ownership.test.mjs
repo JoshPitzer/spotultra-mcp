@@ -253,7 +253,4 @@ test("disposed public executors preserve validation and unrecognized invocation 
       : await owner.invoker.resume({ composed: {} }, context, undefined, {});
     assert.deepEqual(reply, { status: "refused", sent: false, error: { code: "digest_unknown_or_expired" } });
   }
-  const reply = await owner.send(request, context);
-  assert.equal(reply.outcome, "refused");
-  assert.equal(reply.code, "api_unavailable");
 });

@@ -2,6 +2,8 @@ import { Agent } from "undici";
 import { executionConfig } from "./config.js";
 import { OperationExecutorError } from "./errors.js";
 
+export type DispatcherRun = <T>(work: (dispatcher: () => Agent) => Promise<T>) => Promise<T>;
+
 interface SharedDispatcher {
   readonly agent: Agent;
   owners: number;
@@ -23,9 +25,14 @@ export function acquireDispatcher() {
       if (released) throw new OperationExecutorError(executionConfig.codes.ticket_store_closed);
       return pool.agent;
     },
-    async run<T>(work: () => Promise<T>): Promise<T> {
+    async run<T>(work: (dispatcher: () => Agent) => Promise<T>): Promise<T> {
+      if (released) {
+        let scoped: { getDispatcher(): Agent; close(): Promise<void> } | undefined;
+        try { return await work(() => (scoped ??= acquireDispatcher()).getDispatcher()); }
+        finally { await scoped?.close(); }
+      }
       active += 1;
-      try { return await work(); }
+      try { return await work(() => pool.agent); }
       finally {
         active -= 1;
         if (active === 0) drained?.();

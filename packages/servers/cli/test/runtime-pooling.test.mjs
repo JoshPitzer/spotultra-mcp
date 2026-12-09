@@ -23,6 +23,7 @@ async function setup(t) {
   const cli = await createCliRuntime({ corpus_root: corpusRoot, catalog_root: data.catalog, downloads_root: data.downloads, credentials, invocation: async () => context, redact: (value) => value, fetch });
   t.after(() => cli.close());
   const send = () => cli.environment.sessions.withSession(undefined, async ({ executor, context }) => {
+    t.mock.method(executor, "close");
     const reply = await executor.send(request, context);
     assert.equal(reply.outcome, "succeeded", reply.text);
     return executor;
@@ -40,10 +41,11 @@ test("sequential CLI sessions alone share the runtime's pool while each executor
   assert.equal(agents[1], agent);
   assert.equal(agent.closed, false);
   for (const executor of [first, second]) {
-    const reply = await executor.send(request, context);
-    assert.equal(reply.code, "api_unavailable");
+    assert.equal(executor.close.mock.callCount(), 1);
+    const reply = await executor.send(null, context);
+    assert.equal(reply.code, "invalid_input");
   }
-  assert.equal(agents.length, 2, "disposed session executors cannot dispatch through the runtime's retained pool");
+  assert.equal(agents.length, 2, "invalid calls on disposed session executors do not dispatch");
   await Promise.all([cli.close(), cli.close()]);
   assert.equal(agent.closed, true);
   const later = await setup(t);

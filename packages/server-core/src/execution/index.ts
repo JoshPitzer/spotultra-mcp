@@ -31,18 +31,14 @@ export function createOperationExecutor(input: OperationExecutorInput, requestMe
     results,
     uncertain,
   };
-  const invoker = createOperationInvoker(parts);
+  const invoker = createOperationInvoker(parts, transport.run);
   let closing: Promise<void> | undefined;
   return {
-    invoker: Object.freeze({
-      ...invoker,
-      send: (...args: Parameters<typeof invoker.send>) => transport.run(() => invoker.send(...args)),
-      resume: (...args: Parameters<typeof invoker.resume>) => transport.run(() => invoker.resume(...args)),
-    }),
+    invoker,
     form: async (request) => (await form(parts, request)).reply,
     resolvedForm: (request) => form(parts, request),
-    compose: (request, context, signal) => transport.run(() => compose(parts, request, context, signal)),
-    send: (request, context, signal) => transport.run(() => send(parts, request, context, signal)),
+    compose: (request, context, signal) => transport.run((dispatcher) => compose({ ...parts, dispatcher }, request, context, signal)),
+    send: (request, context, signal) => transport.run((dispatcher) => send({ ...parts, dispatcher }, request, context, signal)),
     read: (request, context, signal) => read(parts, request, context, signal),
     close() {
       closing ??= (async () => {
