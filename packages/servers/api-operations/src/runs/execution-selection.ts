@@ -1,47 +1,55 @@
+import { RunSelectionMatching } from "./selection-matching.js";
+import { RunSelectionTraversal } from "./selection-traversal.js";
 import type { RunCapability, RunSelectionState, RunItemView } from "./state.js";
-import { evidenceMembers, fallbackEvidence } from "./condition-evidence.js";
-import { evaluateChildren } from "./child-selection.js";
-import { conditionLeaves, conditionMembers, absentOnly, bindings, roles, goalsBefore, readable, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/execution-contract.js";
-import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, isObject, shortMember, type IdentitySource, type JsonObject, type JsonValue } from "@spotultra/server-core";
-import { appliesToItem, choiceItem, choiceScope, goneBefore, markGone, resultItem, sourceRef, recordOrigin, runsOnce, planStep } from "./run-facts.js";
+
+import { conditionLeaves, conditionMembers, absentOnly, bindings, roles, goalsBefore, type Question, type SelectSpec, type Plan, type PlanStep, type SetCondition } from "../planning/execution-contract.js";
+import { canonicalJson, KEYS, catalogConfig, compareModes, executionConfig, isObject, type IdentitySource, type JsonValue } from "@spotultra/server-core";
+import { appliesToItem, choiceItem, choiceScope, sourceRef, runsOnce, planStep } from "./run-facts.js";
 import { RunStop } from "./run-errors.js";
 import { listScopes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { recordShow, suppliedMember, selectionTruth, kinComplete, lookupCandidates, memberValues, recordIdentity, recordName, sentIdentity } from "./match.js";
-import type { GoneParent, ChildMatchProgress, Excluded, ListRead, NestedSelectionProgress, OuterRecord, OutsideList, ProbeRead, RecordConditionProgress, Selection } from "./types.js";
+import { kinComplete, recordName, sentIdentity } from "./match.js";
+import type { ListRead, OuterRecord, OutsideList, ProbeRead, Selection } from "./types.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import { chosen, RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import { type RunInputs, Waiting } from "./execution-inputs.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunTransport } from "./execution-transport.js";
-import { observedConditions, unmatchedConditions } from "./selection-evidence.js";
-import { emptySelectionExplanation, membersNotReturnedExplanation, outsideListExplanation, unmatchedConditionExplanation, unlistedNameExplanation, undecidedExplanation, ambiguousConditionExplanation, goneParentExplanation, unreadableValuesExplanation, unreadableChildExplanation, nestedItemName, childCountExplanation } from "./selection-explanation.js";
+import { observedConditions } from "./selection-evidence.js";
+import { emptySelectionExplanation, membersNotReturnedExplanation, outsideListExplanation, unlistedNameExplanation } from "./selection-explanation.js";
 import { RunSelectionLookup } from "./selection-lookup.js";
-import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionTracksRecordSelection, executionSelections, executionAccepted } from "./execution-facts.js";
-import { RunSelectionQuestions, incompleteSelectionRead, unreturnedSelectionMembers } from "./selection-questions.js";
-import { relateSelections, traverseNestedSelection, traverseChildSelection, traverseRecordTargets, type Matching, type NestedContext } from "./selection-relations.js";
+import { executionInput, executionHeld, executionGoals, executionSelections } from "./execution-facts.js";
+import { RunSelectionQuestions, unreturnedSelectionMembers } from "./selection-questions.js";
+import { relateSelections, type Matching, type NestedContext } from "./selection-relations.js";
 
-const { codes, limits, members } = runsConfig;
+const { codes } = runsConfig;
 
 const stops = codes.stop_reasons;
-const errorMembers = members.error;
 const invoked = executionConfig.invoke.statuses;
 const effects = catalogConfig.effects;
-const signInCodes: readonly string[] = [executionConfig.codes.delegated_identity_unavailable];
-const pausing: readonly string[] = [limits.paused_reason, ...signInCodes];
 
 export type { Matching } from "./selection-relations.js";
 
 export class RunSelection {
+  private readonly matches: RunSelectionMatching;
+  private readonly traversals: RunSelectionTraversal;
   private readonly questions: RunSelectionQuestions;
   private readonly lookups: RunSelectionLookup;
   private readonly waits = new Map<string, readonly string[]>();
   private readonly relatedEdges = new Set<string>();
 
-  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunCapability<"selections" | "lookups" | "chosen" | "unlisted" | "notes" | "childMatches" | "recordConditions" | "nestedSelection" | "goneParents" | "gone" | "unreadable" | "matched" | "childReads">, private readonly state: RunSelectionState, private readonly signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, private readonly lists: RunLists, transport: RunTransport, private readonly tokens: RunTokens) {
+  constructor(private readonly deps: Pick<RunnerDependencies, "corpus">, private readonly run: RunCapability<"selections" | "lookups" | "chosen" | "unlisted" | "notes" | "childMatches" | "recordConditions" | "nestedSelection" | "goneParents" | "gone" | "unreadable" | "matched" | "childReads">, private readonly state: RunSelectionState, signal: AbortSignal, private readonly catalog: RunCatalog, private readonly inputs: RunInputs, lists: RunLists, transport: RunTransport, private readonly tokens: RunTokens) {
     this.questions = new RunSelectionQuestions(tokens);
     this.lookups = new RunSelectionLookup(deps, run, catalog, inputs, lists, transport, signal);
+    this.traversals = new RunSelectionTraversal(deps, run, state, signal, inputs, lists, this.lookups, {
+      waited: (step) => this.waited(step),
+      selection: (step, source, read, found, callerScoped) => this.selection(step, source, read, found, callerScoped),
+      matching: (step, source, read, given, scope, context) => this.matching(step, source, read, given, scope, context),
+      unmatchedValues: (source, read, where) => this.matches.unmatchedValues(source, read, where),
+      unreadable: (records, address, where) => this.matches.unreadable(records, address, where),
+    });
+    this.matches = new RunSelectionMatching(run, state, catalog, this.lookups, tokens, this.traversals);
   }
 
   remember(ref: string, selection: Selection): void { this.state.remember(ref, selection); }
@@ -150,13 +158,15 @@ export class RunSelection {
   }
 
   async recordMatcher(step: PlanStep, source: IdentitySource, item?: RunItemView) {
-    const served = step.serves === undefined ? undefined : executionInput(this.run, step.serves);
-    const narrow = await this.lookups.narrowing(source);
-    const constraints = this.lookups.constraints(step, source, item);
-    const meanings = served === undefined ? undefined : this.catalog.memberDocument(served)?.[KEYS.meanings];
-    const fit = served === undefined ? undefined : this.catalog.preparedForm(planStep(this.run, served.step)?.operation ?? "")?.fit;
-    return (records: readonly unknown[], spec: Pick<SelectSpec, "match" | "id">) => lookupCandidates(records, source, spec, narrow, constraints, meanings,
-      fit === undefined || served === undefined ? undefined : (value) => typeof value === "string" ? fit(served.member, value).value : value);
+    return this.matches.recordMatcher(step, source, item);
+  }
+
+  async matching(step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[], scope?: number, context?: NestedContext): Promise<Matching> {
+    return this.matches.matching(step, source, read, given, scope, context);
+  }
+
+  async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
+    return this.traversals.nestedSelection(inner, outer);
   }
 
   async restoreChoices(question: Question): Promise<Question> {
@@ -190,10 +200,6 @@ export class RunSelection {
     return result;
   }
 
-  private incomplete(collection: string, read: ListRead): RunStop {
-    return incompleteSelectionRead(collection, read);
-  }
-
   matchQuestion(step: PlanStep, source: IdentitySource, read: ListRead, candidates: readonly unknown[], spec: { readonly match?: Readonly<Record<string, JsonValue>>; readonly id?: string }, item?: RunItemView, unconfirmed?: readonly ProbeRead[], previousQuestion?: Question, full = false): RunStop {
     return this.questions.build(step, source, read, candidates, spec, {
       constraints: () => this.lookups.constraints(step, source, item),
@@ -220,81 +226,13 @@ export class RunSelection {
     return this.selection(step, source, read, await this.matching(step, source, read), source[KEYS.scope] === listScopes.caller);
   }
 
-  async matching(step: PlanStep, source: IdentitySource, read: ListRead, given?: readonly SetCondition[], scope?: number, context?: NestedContext): Promise<Matching> {
-    const setInput = executionInput(this.run, step.key);
-    const stated: readonly SetCondition[] = given ?? (setInput?.binding?.kind === bindings.set ? setInput.binding.where : []);
-    const leaves = conditionLeaves(stated);
-    const where = leaves.filter((condition) => condition.compare !== compareModes.child_list);
-    const keyOf = (condition: SetCondition): string => canonicalJson([step.key, scope ?? null, condition.ref]);
-    if (!read.complete) throw this.incomplete(source[KEYS.collection], read);
-    const resolved = new Map(context?.conditionValues);
-    for (const condition of where.flatMap((entry) => [entry, ...entry.alternatives?.of ?? []])) {
-      if (condition.token !== undefined && condition.resource_step !== undefined) {
-        const picked = this.tokens.token(condition.token, condition.ref, condition.resource_operation ?? "");
-        resolved.set(condition.resource_step, picked.value);
-        if (!this.run.selections.has(condition.resource_step)) this.state.remember(condition.resource_step, chosen(picked));
-        continue;
-      }
-      if (condition.resource_step === undefined) continue;
-      const selection = this.run.selections.get(condition.resource_step);
-      if (selection !== undefined && !resolved.has(condition.resource_step)) resolved.set(condition.resource_step, selection.identities[0]!);
-    }
-    const unavailable = (record: unknown): ReadonlySet<string> => {
-      const origin = recordOrigin(this.run, record);
-      return new Set(origin === undefined ? [] : leaves.filter((condition) => condition.child === undefined && conditionMembers(condition).some((member) => !origin.members.has(member))).map((condition) => condition.member));
-    };
-    const unsupplied = (record: unknown): boolean => unavailable(record).size > 0;
-    const grouped = stated.some((condition) => condition.branches !== undefined);
-    const undecided = grouped ? [] : read.records.filter(unsupplied).map((record) => recordName(record, source));
-    const pending = where.filter((entry) => entry.resource_step !== undefined && !resolved.has(entry.resource_step));
-    let records = read.records.filter((record) => grouped || !unsupplied(record));
-    const perRecord = new Map<unknown, Map<string, JsonValue | undefined>>();
-    if (pending.length) {
-      for (const condition of pending) {
-        const eligible = records.filter((record) => selectionTruth(record, source[KEYS.records], stated, resolved, new Map(), new Set([...unavailable(record), ...pending.map((entry) => entry.member)])) !== false);
-        const targets = await this.perRecordTargets(source, eligible, condition, keyOf(condition), context);
-        if (targets === undefined) continue;
-        for (const [record, target] of targets) perRecord.set(record, new Map([...(perRecord.get(record) ?? resolved), [condition.resource_step!, target]]));
-      }
-    }
-    const children = new Map<string, ReadonlyMap<unknown, boolean | undefined>>();
-    for (const condition of leaves) if (condition.child !== undefined) {
-      const outcome = await this.childMatches(source, records.filter((record) => selectionTruth(record, source[KEYS.records], stated, perRecord.get(record) ?? resolved, new Map(), unavailable(record)) !== false), condition, keyOf(condition), context);
-      const kept = new Set(outcome.kept);
-      const uncertain = new Set(outcome.undecided);
-      children.set(condition.ref, new Map(read.records.map((record) => [record, uncertain.has(record) ? undefined : kept.has(record)])));
-    }
-    const truths = new Map(records.map((record) => [record, selectionTruth(record, source[KEYS.records], stated, perRecord.get(record) ?? resolved, children, unavailable(record))]));
-    const unresolved = [...truths].filter(([, truth]) => truth === undefined).map(([record]) => recordName(record, source));
-    undecided.push(...unresolved);
-    records = records.filter((record) => truths.get(record) === true);
-    if (unresolved.length && executionGoals(this.run).some((goal) => goal.effect === effects.write)) throw new RunStop(stops.child_list_unreadable, undecidedExplanation(undecided.length), undefined, undefined, { undecided });
-    this.unreadable(read.records, source[KEYS.records], stated);
-    for (const condition of leaves) {
-      this.run.childMatches?.delete(keyOf(condition));
-      this.run.recordConditions?.delete(keyOf(condition));
-    }
-    const member = setInput === undefined ? undefined : this.catalog.memberDocument(setInput);
-    const selectedBy = where.map((condition) => condition.member);
-    const excluded: Excluded[] = [];
-    const rules = member?.[KEYS.records];
-    for (const [taken, requirement] of [...(rules?.[KEYS.requires] ?? []).map((entry) => [true, entry] as const), ...(rules?.[KEYS.excludes] ?? []).map((entry) => [false, entry] as const)]) {
-      const keep = records.filter((record) => executionAccepted(record, source[KEYS.records], requirement, taken));
-      const kept = new Set(keep);
-      const dropped = records.filter((record) => !kept.has(record));
-      if (dropped.length) excluded.push({ member: shortMember(source[KEYS.records], requirement[KEYS.member]), values: requirement[KEYS.values], names: dropped.map((record) => recordName(record, source, selectedBy)), taken, reason: rules![KEYS.reason] });
-      records = keep;
-    }
-    return { records, where: stated, undecided, ...(excluded.length ? { excluded } : {}) };
-  }
-
   private selection(step: PlanStep, source: IdentitySource, read: ListRead, found: Matching, callerScoped: boolean): Selection {
     const { records, where, undecided, excluded, unverified } = found;
     const selectedBy = where.map((condition) => condition.member);
-    this.unreadableStop(source[KEYS.collection]);
+    this.matches.unreadableStop(source[KEYS.collection]);
     const unreadable = this.run.unreadable.filter((entry) => entry.count > 0);
     const gone = this.run.gone;
-    this.unmatchedValues(source, read, where);
+    this.matches.unmatchedValues(source, read, where);
     if (records.length === 0) {
       this.state.remember(step.key, { records, identities: [], names: [], read, ...(unverified?.length ? { unverified } : {}), ...(undecided.length ? { undecided } : {}) });
       const explanation = emptySelectionExplanation(source, read, found, observedConditions(step, source, read, where), unreadable, gone, callerScoped);
@@ -312,206 +250,6 @@ export class RunSelection {
       names: records.map((record) => recordName(record, source, selectedBy)), read, ...(unverified?.length ? { unverified } : {}), ...(excluded === undefined ? {} : { excluded }), ...(undecided.length ? { undecided } : {}),
       ...(unreadable.length ? { unreadable } : {}), ...(gone.length ? { gone: [...gone] } : {}),
     };
-  }
-
-  private unmatchedValues(source: IdentitySource, read: ListRead, where: readonly SetCondition[]): void {
-    for (const evidence of unmatchedConditions(source, read, where)) {
-      const detail = unmatchedConditionExplanation(evidence);
-      if (evidence.excluded) throw new RunStop(stops.exclusion_unmatched, detail);
-      this.run.notes.push(detail);
-    }
-  }
-
-  async nestedSelection(inner: string, outer: string): Promise<readonly OuterRecord[] | undefined> {
-    const step = planStep(this.run, sourceRef(this.run, inner));
-    const source = step?.source;
-    const outerSource = planStep(this.run, sourceRef(this.run, outer))?.source;
-    const selected = this.run.selections.get(outer);
-    if (step === undefined || source === undefined || outerSource === undefined || selected === undefined) return undefined;
-    const existing = this.run.selections.get(inner)?.owners;
-    if (existing) return existing;
-    const progress: NestedSelectionProgress = this.run.nestedSelection ??= {
-      cursor: 0, unverified: [...selected.unverified ?? []], owners: [], reads: [], readFor: [], found: { records: [], where: [], undecided: [], excluded: [] },
-    };
-    const { owners, reads, readFor, found } = progress;
-    await traverseNestedSelection(inner, outer, step, source, outerSource, selected, progress, this.signal, {
-      advance: () => { progress.cursor += 1; },
-      missed: (step, context) => this.waited(step).some((key) => {
-        const producer = resultItem(this.run, context, key);
-        return producer !== undefined && (producer.withheld !== undefined || executionFailedRecord(this.run, producer));
-      }),
-      resolveConditions: (inner, context) => this.resolveNestedConditions(inner, context),
-      lookup: (step, source, context) => this.lookup(step, source, context),
-      heldRead: (holder, context) => this.heldRead(holder, context),
-      parentGone: (error, parent, list) => this.parentGone(error, parent, list),
-      matching: (step, source, read, given, index, context) => this.matching(step, source, read, given, index, context),
-      accept: (read, owner, matched) => {
-        reads.push(read);
-        readFor.push(owner);
-        found.where = matched.where;
-        for (const name of matched.undecided) found.undecided.push(name);
-        for (const excluded of matched.excluded ?? []) found.excluded.push(excluded);
-        for (const match of matched.records) { found.records.push(match); owners.push(owner); }
-      },
-    });
-    const kin = reads.flatMap((read) => read.in_kind ?? []);
-    const all: ListRead = { records: reads.flatMap((read) => read.records), complete: true, first_page_only: false, pages: reads.reduce((count, read) => count + read.pages, 0), ...(kin.length ? { in_kind: kin } : {}), parents: reads.flatMap((read, index) => read.records.map(() => ({ name: readFor[index]!.name, id: readFor[index]!.identity }))) };
-    const excluded = new Map<string, Excluded & { names: string[] }>();
-    for (const entry of found.excluded) {
-      const key = canonicalJson([entry.member, entry.values, entry.taken, entry.reason]);
-      const group = excluded.get(key) ?? { ...entry, names: [] };
-      for (const name of entry.names) group.names.push(name);
-      excluded.set(key, group);
-    }
-    const { excluded: _excluded, ...matched } = found;
-    this.state.remember(inner, { owners, ...this.selection(step, source, all, { ...matched, unverified: progress.unverified, ...(excluded.size ? { excluded: [...excluded.values()] } : {}) }, source[KEYS.scope] === listScopes.caller || outerSource[KEYS.scope] === listScopes.caller) });
-    delete this.run.nestedSelection;
-    return owners;
-  }
-
-  private async resolveNestedConditions(inner: string, context: NestedContext): Promise<boolean> {
-    const binding = (executionInput(this.run, inner) ?? executionInput(this.run, sourceRef(this.run, inner)))?.binding;
-    if (binding?.kind !== bindings.set) return true;
-    for (const group of conditionLeaves(binding.where)) {
-      for (const condition of group.alternatives?.of ?? [group]) {
-        if (condition.resource_step === undefined || condition.token !== undefined) continue;
-        const step = planStep(this.run, condition.resource_step);
-        const resource = step?.source;
-        if (step === undefined || resource === undefined) throw new RunStop(stops.child_list_unreadable, condition.ref);
-        if (this.run.plan.inputs.some((input) => input.step === step.key && input.binding?.kind === bindings.record_member)) continue;
-        let matches: readonly unknown[];
-        try {
-          const read = await this.lookup(step, resource, context);
-          if (!read.complete) throw this.incomplete(resource[KEYS.collection], read);
-          matches = lookupCandidates(read.records, resource, step.condition_match ?? {}, await this.lookups.narrowing(resource), this.lookups.constraints(step, resource, context));
-        } catch (error) {
-          if (this.deniedLookup(error, step.operation, context)) return false;
-          throw error;
-        }
-        if (matches.length > 1) throw new RunStop(stops.record_condition_ambiguous, ambiguousConditionExplanation(context.name, resource[KEYS.collection], matches.map((record) => recordName(record, resource))));
-        context.conditionValues.set(step.key, matches.length ? this.inputs.bound(matches[0], resource[KEYS.records], resource[KEYS.identity], step.key) as JsonValue : undefined);
-      }
-    }
-    return true;
-  }
-
-  private deniedLookup(error: unknown, operation: string, context?: NestedContext, record?: { name: string; id: JsonValue }): boolean {
-    if (!context || !(error instanceof RunStop) || pausing.includes(error.reason)) return false;
-    const status = error.outcome?.http_status ?? error.facts?.http_status;
-    if (status !== codes.access_denied_status) return false;
-    const owner = { name: context.outer.name, id: context.outer.identity };
-    context.unverified.push({ owner, ...(record ? { record } : {}), operation, http_status: status });
-    return true;
-  }
-
-  private parentGone(error: unknown, parent: GoneParent, list: string): boolean {
-    const { record, name, id } = parent;
-    const outcome = error instanceof RunStop ? error.outcome : undefined;
-    if (outcome === undefined || outcome.status !== invoked.failed || !limits.parent_gone.http_statuses.includes(outcome.http_status ?? 0)) return false;
-    const code = outcome.error?.[errorMembers.error_code] ?? outcome.error?.[errorMembers.code];
-    if (goneBefore(this.run, parent, list)) return true;
-    markGone(this.run, parent, list);
-    this.run.gone.push({ name, id, list, ...(outcome.http_status === undefined ? {} : { http_status: outcome.http_status }), ...(typeof code === "string" ? { error_code: code } : {}) });
-    this.run.notes.push(goneParentExplanation(name, list, outcome.http_status));
-    return true;
-  }
-
-  private unreadable(records: readonly unknown[], address: string, where: readonly SetCondition[]): void {
-    const checked = new Set<string>();
-    for (const condition of conditionLeaves(where)) {
-      if (condition.compare !== compareModes.date && condition.compare !== compareModes.number || condition.tests?.some((test) => test.operator === "present")) continue;
-      for (const path of conditionMembers(condition)) {
-        const key = canonicalJson([condition.compare, path]);
-        if (checked.has(key)) continue;
-        checked.add(key);
-        const eligible = condition.coalesce === undefined ? records : records.filter((record) => suppliedMember(record, address, condition) === path);
-        const present = eligible.flatMap((record) => memberValues(record, address, path)).filter((value) => value !== undefined && value !== null);
-        const bad = present.filter((value) => !readable(condition.compare, value));
-        const member = shortMember(address, path);
-        const known = this.run.unreadable.findIndex((entry) => entry.member === member && entry.compare === condition.compare);
-        const before = known < 0 ? undefined : this.run.unreadable[known];
-        const entry = { member, compare: condition.compare, count: bad.length + (before?.count ?? 0), present: present.length + (before?.present ?? 0), example: (before?.example ?? bad[0] ?? null) as JsonValue };
-        if (known < 0) this.run.unreadable.push(entry); else this.run.unreadable[known] = entry;
-      }
-    }
-  }
-
-  private unreadableStop(collection: string): void {
-    const all = this.run.unreadable.find((entry) => entry.count > 0 && entry.count === entry.present);
-    if (all !== undefined) throw new RunStop(stops.values_unreadable, unreadableValuesExplanation(all, collection), undefined, undefined, { member: all.member, compare: all.compare, records: all.count, example: all.example });
-  }
-
-  private async childMatches(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext): Promise<{ kept: unknown[]; undecided: unknown[] }> {
-    const child = condition.child;
-    const step = child === undefined ? undefined : planStep(this.run, child.step);
-    const list = step?.list;
-    if (child === undefined || step === undefined || list === undefined || list[KEYS.records] !== child.records) throw new RunStop(stops.child_list_unreadable, unreadableChildExplanation(condition.ref));
-    const collection = this.deps.corpus.operation(step.operation)?.path ?? step.operation;
-    const saved = executionTracksRecordSelection(this.run) ? this.run.childMatches ??= new Map() : undefined;
-    const progress: ChildMatchProgress = saved?.get(key) ?? { cursor: 0, kept: [], undecided: [], seen: [], parents: [] };
-    saved?.set(key, progress);
-    const { kept, seen, parents } = progress;
-    if (progress.reported === true) return { kept, undecided: progress.undecided };
-    await traverseChildSelection(records, source, step, list, condition, collection, progress, this.signal, {
-      advance: () => { progress.cursor += 1; },
-      values: (record) => this.lookups.recordValues(step, source, record, context),
-      readList: (operation, records, paging, values, entries) => this.lists.readList(operation, records, paging, values, entries),
-      parentGone: (error, parent, list) => this.parentGone(error, parent, list),
-      denied: (error, record) => this.deniedLookup(error, step.operation, context, record),
-      accept: (record, read) => {
-        const parent = { name: context ? nestedItemName(recordName(record, source), context.name) : recordName(record, source), id: recordIdentity(record, source) ?? null };
-        for (const result of read.records) {
-          seen.push(result);
-          parents.push(parent);
-        }
-        this.unmatchedValues({ ...source, records: child.records, collection }, read, child.where);
-        const evaluated = evaluateChildren(condition, read.records, read.complete);
-        this.unreadable(child.latest === undefined ? read.records : evaluated.meeting, list[KEYS.records], child.where);
-        const meeting = evaluated.meeting;
-        if (record !== null && typeof record === "object") {
-          const members = [...new Set([...list[KEYS.show], ...evidenceMembers(child.where), ...(child.distinct_by === undefined ? [] : [child.distinct_by]), ...(child.latest === undefined ? [] : [child.latest.member])])];
-          this.run.matched.set(record, [...(this.run.matched.get(record) ?? []).filter((entry) => entry.condition_ref !== condition.ref), { condition_ref: condition.ref, list: step.name, count: evaluated.matching, records: meeting.slice(0, limits.max_matched_shown).map((candidate) => {
-            const fallback = fallbackEvidence(candidate, list[KEYS.records], child.where);
-            return { ...recordShow(candidate, list[KEYS.records], members), ...(fallback.length ? { coalesce: fallback } : {}) } as JsonObject;
-          }),
-            ...(evaluated.minimum === undefined ? {} : { says: childCountExplanation(evaluated.minimum, evaluated.maximum), lower_bound: evaluated.minimum, upper_bound: Number.isFinite(evaluated.maximum) ? evaluated.maximum! : null }),
-            ...(child.distinct_by === undefined ? {} : { distinct_count: evaluated.minimum!, missing_values: evaluated.missing! }),
-            ...(child.latest === undefined ? {} : { ordering: child.latest as unknown as JsonObject }),
-            outcome: evaluated.truth === undefined ? "undetermined" : evaluated.truth ? "match" : "no_match",
-          }]);
-        }
-        if (evaluated.truth === undefined && child.count === undefined && child.latest === undefined) throw this.incomplete(collection, read);
-        if (evaluated.truth === undefined) progress.undecided.push(record);
-        if (evaluated.truth === true) kept.push(record);
-      },
-    });
-    const lacking = this.unreturned({ records: seen, complete: true, first_page_only: false, pages: 0 }, list[KEYS.records], conditionLeaves(child.where).filter((entry) => !absentOnly(entry)).flatMap(conditionMembers));
-    const before = this.run.childReads.get(step.key);
-    this.run.childReads.set(step.key, { step: step.key, reads: records.length + (before?.reads ?? 0), records_read: seen.length + (before?.records_read ?? 0), parents_read: records.length + (before?.parents_read ?? 0), parents_matched: kept.length + (before?.parents_matched ?? 0), records: [...before?.records ?? [], ...seen], parents: [...before?.parents ?? [], ...parents] });
-    if (lacking.length) throw this.notReturned(collection, list[KEYS.records], lacking, seen.length);
-    progress.reported = true;
-    return { kept, undecided: progress.undecided };
-  }
-
-  private async perRecordTargets(source: IdentitySource, records: readonly unknown[], condition: SetCondition, key: string, context?: NestedContext): Promise<Map<unknown, JsonValue> | undefined> {
-    const step = planStep(this.run, condition.resource_step!);
-    const resource = step?.source;
-    if (step === undefined || resource === undefined) return undefined;
-    const saved = executionTracksRecordSelection(this.run) ? this.run.recordConditions ??= new Map() : undefined;
-    const progress: RecordConditionProgress = saved?.get(key) ?? { cursor: 0, targets: new Map() };
-    saved?.set(key, progress);
-    const { targets } = progress;
-    await traverseRecordTargets(source, records, condition, step, resource, progress, this.signal, context !== undefined, {
-      advance: () => { progress.cursor += 1; },
-      values: (record) => this.lookups.recordValues(step, source, record, context),
-      read: (values, entries) => this.lists.readList(step.operation, resource[KEYS.records], resource[KEYS.paging], values, entries),
-      unique: (read) => this.lookups.unique(read, resource, step),
-      incomplete: (collection, read) => this.incomplete(collection, read),
-      denied: (error, record) => this.deniedLookup(error, step.operation, context, record),
-      narrowing: () => this.lookups.narrowing(resource),
-      target: (record, value) => { targets.set(record, value); },
-    });
-    return targets;
   }
 
   ownSelections(goals: readonly PlanStep[], items: readonly RunItemView[]): void {
@@ -539,11 +277,6 @@ export class RunSelection {
 
   holds(goal: PlanStep): boolean {
     return this.run.plan.steps.some((step) => step.held === goal.key);
-  }
-
-  private heldRead(holder: string, context: NestedContext): ListRead {
-    const records = resultItem(this.run, context, holder)?.steps.get(holder)?.held ?? [];
-    return { records, complete: true, first_page_only: false, pages: 0 };
   }
 
   async relatedSelection(relation: NonNullable<NonNullable<Plan["set"]>["relations"]>[number]): Promise<void> {
