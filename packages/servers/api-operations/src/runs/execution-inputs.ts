@@ -40,10 +40,23 @@ class StandIn {
 
 type Resolved = unknown;
 
+type InputEvaluation = RehearsalEvaluation | undefined;
+
+class RehearsalEvaluation {
+  readonly substituted = new Set<string>();
+  incomplete = false;
+
+  constructor(private readonly placeholder: (input: PlanInput) => Resolved) {}
+
+  standIn(input: PlanInput): Resolved {
+    this.substituted.add(input.member);
+    const value = this.placeholder(input);
+    if (value === undefined) this.incomplete = true;
+    return value;
+  }
+}
+
 export class RunInputs {
-  private rehearsing = false;
-  private unrehearsed = false;
-  private readonly stoodIn = new Set<string>();
   private readonly allowed = new Map<number, readonly JsonValue[]>();
 
   constructor(private readonly deps: Pick<RunnerDependencies, "corpus" | "invoker">, private readonly run: RunCapability<"conversions" | "notes">, private readonly progress: Pick<RunProgressState, "forgetResult">, private readonly selections: Pick<RunSelectionState, "selectedAt">, private readonly catalog: RunCatalog, private readonly tokens: RunTokens) {}
@@ -61,6 +74,10 @@ export class RunInputs {
   }
 
   resolveBinding(input: PlanInput, binding: Binding | undefined, item?: RunItemView): Resolved {
+    return this.evaluateBinding(input, binding, item, undefined);
+  }
+
+  private evaluateBinding(input: PlanInput, binding: Binding | undefined, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
     if (binding === undefined) return undefined;
     const batch = item?.batches?.get(input.ref) ?? item?.batches?.get(sourceRef(this.run, input.ref));
     if (batch !== undefined) return batch.identities;
@@ -82,13 +99,13 @@ export class RunInputs {
       case bindings.same_as: {
         if (item?.setRef === input.ref) return item.batch?.identities ?? item.identity;
         const target = executionInput(this.run, binding.ref);
-        return target === undefined ? undefined : this.resolveBinding(target, target.binding, item);
+        return target === undefined ? undefined : this.evaluateBinding(target, target.binding, item, evaluation);
       }
       case bindings.context: {
         if (item?.conditionValues?.has(binding.ref)) return item.conditionValues.get(binding.ref);
         const target = executionInput(this.run, binding.ref);
         if (target === undefined) return this.selections.selectedAt(binding.ref, item)?.identities[0];
-        const value = this.resolveBinding(target, target.binding, item);
+        const value = this.evaluateBinding(target, target.binding, item, evaluation);
         return Array.isArray(value) ? this.placed(input, value) : value;
       }
       case bindings.from_record: {
@@ -112,7 +129,7 @@ export class RunInputs {
         return item?.record === undefined ? undefined : this.bound(item.record, set.source[KEYS.records], binding.member, input.ref);
       }
 
-      case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item), item);
+      case bindings.hand_over: return this.withCarried(input, binding.step, binding.carries, this.handedOver(input, binding.step, binding.returns, binding.state, item, evaluation), item, evaluation);
       case bindings.same_record: return this.allowedCopy(input, binding.allowed, this.sameRecord(binding.anchor, binding.record_member, item));
       default: return undefined;
     }
@@ -171,19 +188,19 @@ export class RunInputs {
     return found.many ? values : values[0];
   }
 
-  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item?: RunItemView): Resolved {
+  private handedOver(input: PlanInput, producer: string, returns: string, state: JobState | undefined, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
     const result = executionHeld(this.run, item, producer);
     const saved = result?.returned?.find((entry) => entry.ref === input.ref);
     if (saved !== undefined) return saved.value;
-    if (this.rehearsing && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
+    if (evaluation !== undefined && (result === undefined || result.outcome === outcomes.awaiting_confirmation)) return new StandIn(input.member);
     if (result === undefined || !(result.outcome === invoked.completed || result.outcome === invoked.accepted && state !== undefined)) throw new Waiting(producer);
     return this.tokens.extract(input, producer, returns, result);
   }
 
-  private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item?: RunItemView): Resolved {
+  private withCarried(input: PlanInput, producer: string, carries: readonly ContentCarry[] | undefined, value: Resolved, item: RunItemView | undefined, evaluation: InputEvaluation): Resolved {
     if (carries === undefined || !isObject(value)) return value;
     let sent: MemberValue[];
-    try { sent = this.memberValues(producer, resultItem(this.run, item, producer)); } catch { return value; }
+    try { sent = this.evaluateMembers(producer, resultItem(this.run, item, producer), evaluation); } catch { return value; }
     let filled: Record<string, unknown> = value as Record<string, unknown>;
     for (const carry of carries) {
       const path = carry[KEYS.input].startsWith(input.member + addresses.member_separator) ? carry[KEYS.input].slice(input.member.length + addresses.member_separator.length).split(addresses.member_separator) : [];
@@ -196,21 +213,18 @@ export class RunInputs {
   }
 
   memberValues(stepKey: string, item?: RunItemView): MemberValue[] {
+    return this.evaluateMembers(stepKey, item, undefined);
+  }
+
+  private evaluateMembers(stepKey: string, item: RunItemView | undefined, evaluation: InputEvaluation): MemberValue[] {
     const entries: MemberValue[] = [];
     for (const input of this.run.plan.inputs) {
       if (input.step !== stepKey) continue;
-      const resolved = this.resolveBinding(input, input.binding, item);
-      const value = resolved instanceof StandIn || this.rehearsing && resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value ? this.standIn(input) : resolved;
+      const resolved = this.evaluateBinding(input, input.binding, item, evaluation);
+      const value = evaluation !== undefined && (resolved instanceof StandIn || resolved === undefined && input.binding !== undefined && input.binding.kind !== bindings.value) ? evaluation.standIn(input) : resolved;
       if (value !== undefined) entries.push({ member: input.member, value: this.fitted(input, value) });
     }
     return entries;
-  }
-
-  private standIn(input: PlanInput): Resolved {
-    this.stoodIn.add(input.member);
-    const value = this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member);
-    if (value === undefined) this.unrehearsed = true;
-    return value;
   }
 
   async rehearse(goals: readonly PlanStep[], items: readonly RunItemView[], pending: readonly (PendingWrite | ReviewedWrite)[]): Promise<void> {
@@ -219,20 +233,17 @@ export class RunInputs {
       if (first === undefined || item.withheld !== undefined) continue;
       for (const goal of goals.slice(goals.indexOf(first) + 1)) {
         if (goal.effect !== effects.write || item.steps.get(goal.key) !== undefined || runsOnce(this.run, goal.key) !== (item === this.run.once)) continue;
-        this.rehearsing = true;
-        this.stoodIn.clear();
-        this.unrehearsed = false;
+        const evaluation = new RehearsalEvaluation((input) => this.catalog.preparedForm(planStep(this.run, input.step)?.operation ?? "")?.standIn?.(input.member));
         let entries: MemberValue[] | undefined;
-        try { entries = this.memberValues(goal.key, item); }
+        try { entries = this.evaluateMembers(goal.key, item, evaluation); }
         catch { entries = undefined; }
-        finally { this.rehearsing = false; }
-        if (entries === undefined || this.unrehearsed) continue;
+        if (entries === undefined || evaluation.incomplete) continue;
         const entry = this.deps.corpus.operation(goal.operation)!;
         const attempt = await this.deps.invoker.compose({ plane: entry.plane, id: entry.reference_id, ...splitFiles(assemble(entries, await this.catalog.slots(goal.operation)), executionConfig.files.key) });
         if (!("error" in attempt)) { this.deps.invoker.release(attempt.composed); continue; }
         const violations = Array.isArray(attempt.error.violations) ? attempt.error.violations.filter(isObject) : [];
         const slots = await this.catalog.slots(goal.operation);
-        const stood = new Set([...this.stoodIn].flatMap((member) => [slotKeyOf(member, slots) ?? member, ...slotKeysWithin(member, slots).map((inner) => inner.key)]));
+        const stood = new Set([...evaluation.substituted].flatMap((member) => [slotKeyOf(member, slots) ?? member, ...slotKeysWithin(member, slots).map((inner) => inner.key)]));
         const own = violations.filter((violation) => !stood.has(String(violation.key ?? "")));
         if (violations.length > 0 && own.length === 0) continue;
         for (const write of pending) if ("composed" in write) this.deps.invoker.release(write.composed);
