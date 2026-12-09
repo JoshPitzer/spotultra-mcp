@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createOperationTransport, heldBody } from "../dist/src/execution/transport.js";
+
+function setup({ fetch, credentials, limits = {} } = {}) {
+  const observation = { attempted: 0, successful_write_response: false, downloads: [] };
+  const input = { providers: { service: { origins: ["https://api.example"], resource: "resource" } }, credentials: credentials ?? { acquire: async () => "token" }, limits, fetch };
+  return { input, observation, dispatch: createOperationTransport(input, {}, "delegated", observation, true) };
+}
+const request = { method: "POST", url: "https://api.example/items", headers: {}, body: "{}" };
+
+test("credential and response decoding failures retain write observation timing", async () => {
+  const denied = setup({ credentials: { acquire: async () => { throw Error(); } }, fetch: () => assert.fail("not sent") });
+  await assert.rejects(denied.dispatch(request), { code: "delegated_identity_unavailable" });
+  assert.equal(denied.observation.attempted, 0);
+  assert.equal(denied.observation.write_attempted, undefined);
+  let state;
+  state = setup({ fetch: async () => {
+    assert.equal(state.observation.attempted, 1);
+    assert.equal(state.observation.write_attempted, true);
+    assert.equal(state.observation.write_response_status, undefined);
+    return new Response("invalid", { headers: { "content-type": "application/json" } });
+  } });
+  await assert.rejects(state.dispatch(request), { code: "api_response_invalid" });
+  assert.equal(state.observation.write_response_status, 200);
+  assert.equal(state.observation.successful_write_response, true);
+});
+
+test("response representations retain media and failed-response behavior", async () => {
+  for (const [status, media, content, expected] of [
+    [200, "Application/Problem+JSON; charset=utf-8", '{"ok":true}', { ok: true }],
+    [200, "application/xml", "<ok/>", "<ok/>"],
+    [400, "text/plain", "refused", "refused"],
+    [200, "application/octet-stream", "bytes", Buffer.from("bytes")],
+  ]) {
+    const state = setup({ fetch: async () => new Response(content, { status, headers: { "content-type": media } }) });
+    assert.deepEqual((await state.dispatch(request)).body, expected);
+  }
+});
+
+test("download ownership detaches caller cancellation and forwards stream cancellation", async () => {
+  let cancelled;
+  const control = new AbortController();
+  let sentSignal;
+  const response = new Response(new ReadableStream({ cancel(reason) { cancelled = reason; } }), { headers: { "content-type": "application/octet-stream" } });
+  const state = setup({ fetch: async (_url, sent) => { sentSignal = sent.signal; return response; } });
+  const result = await state.dispatch(request, control.signal, { download: () => true });
+  assert.equal(state.observation.downloads[0], result.body);
+  control.abort();
+  assert.equal(sentSignal.aborted, false);
+  await result.body.cancel("finished");
+  assert.equal(cancelled, "finished");
+  assert.equal(heldBody(new Response(null)), null);
+});
+
+test("body limits and HEAD suppression cancel bodies after recording response status", async () => {
+  for (const head of [false, true]) {
+    let cancelled = false;
+    const state = setup({ limits: { response_max_bytes: 1 }, fetch: async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { headers: { "content-length": "2" } }) });
+    const pending = state.dispatch({ ...request, method: head ? "HEAD" : "POST" });
+    if (head) assert.equal((await pending).body, null);
+    else await assert.rejects(pending, { code: "api_response_too_large" });
+    assert.equal(cancelled, true);
+    assert.equal(state.observation.last_status, 200);
+  }
+});
+
+test("abort during acquisition prevents dispatch and permission updates retain their timing", async () => {
+  const control = new AbortController();
+  const state = setup({ credentials: { acquire: async () => { control.abort(); return "token"; }, granted: async () => ["read"] }, fetch: () => assert.fail("not sent") });
+  await assert.rejects(state.dispatch(request, control.signal), { code: "operation_cancelled" });
+  assert.deepEqual(state.observation.granted, ["read"]);
+  assert.equal(state.observation.attempted, 0);
+});

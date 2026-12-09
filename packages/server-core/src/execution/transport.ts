@@ -1,70 +1,30 @@
 import { lanes, type ExecutionLane } from "./identity.js";
 import { Agent } from "undici";
 import { serviceWait } from "../shared/wait.js";
-import { statedThrottle, type LifecycleRequest, type LifecycleResponse } from "../lifecycle/index.js";
-import type { OperationExecutorInput, OperationExecutorLimits, ProviderPolicy } from "../ports/index.js";
+import { statedThrottle, type LifecycleRequest } from "../lifecycle/index.js";
+import type { OperationExecutorInput, ProviderPolicy } from "../ports/index.js";
 import type { StreamedBody } from "../requests/index.js";
-import { requestsConfig } from "../requests/config.js";
 import { shared } from "../shared/config.js";
 import { pattern } from "../shared/pattern.js";
 import type { InvocationContext } from "../ports/index.js";
 import { executionConfig } from "./config.js";
-import { isStreamed, markCount, withMarksFilled } from "./content.js";
+import { isStreamed } from "./content.js";
 import { active, OperationExecutorError } from "./errors.js";
 import { fileBody, readerOf, type Sending } from "./file-body.js";
-import { errorStatus, refusedServiceError } from "./service-error.js";
+import { errorStatus } from "./service-error.js";
 import type { ResponseOverlay } from "./wire.js";
+import { filledRequest, requestToken } from "./request-credentials.js";
+import { decodeResponse, type TransportResponse } from "./response-decoder.js";
+
+export type { TransportResponse } from "./response-decoder.js";
 
 const codes = executionConfig.codes;
 const transport = executionConfig.transport;
 const dispatcher = new Agent({ headersTimeout: transport.no_time_limit, bodyTimeout: transport.no_time_limit });
 const http = shared.http;
 const unsafeUrl = pattern(shared.patterns.unsafe_url_characters);
-const lineBreak = pattern(shared.patterns.line_break);
-const contentLength = pattern(transport.content_length);
 const reservedHeaders = [http.headers.authorization, ...transport.reserved_request_headers];
 const redirect = transport.redirect as RequestRedirect;
-const sqlToken = executionConfig.sql_token;
-const sqlTokenPattern = pattern(sqlToken.token);
-const placeholder = requestsConfig.sql_token.placeholder;
-
-function refuseToken(code: string, message: string, details: Readonly<Record<string, unknown>> = {}): never {
-  throw new OperationExecutorError(code, { ...details, message });
-}
-
-function scrubbed(text: string, token: string): string {
-  return text.split(token).join(sqlToken.withheld);
-}
-
-function filledText(bytes: Uint8Array, token: string): string | undefined {
-  try { return scrubbed(new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(bytes), token); } catch { return undefined; }
-}
-
-function jsonOrText(text: string): unknown {
-  try { return JSON.parse(text); } catch { return text; }
-}
-
-async function filledResponse(response: Response, headers: Readonly<Record<string, string>>, mediaType: string, token: string, limits: OperationExecutorLimits, deadline: AbortSignal): Promise<TransportResponse> {
-  const clean = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, scrubbed(value, token)]));
-  const bytes = await readBody(response, limits.response_max_bytes, deadline);
-  const text = bytes.byteLength ? filledText(bytes, token) : undefined;
-  if (errorStatus(response.status)) {
-    if (bytes.byteLength && text === undefined) refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { http_status: response.status, request_attempted: true });
-    const refused = { status: response.status, headers: clean, body: text === undefined ? null : jsonOrText(text), ...(text === undefined ? {} : { raw_text: text }) };
-    refuseToken(codes.sql_token_service_refused, sqlToken.messages.service_refused, { ...refusedServiceError(refused, limits), request_attempted: true });
-  }
-  if (!bytes.byteLength) return { status: response.status, headers: clean, body: null, media_type: mediaType };
-  if (text === undefined) refuseToken(codes.sql_token_response_refused, sqlToken.messages.response_refused, { http_status: response.status, request_attempted: true });
-  let parsed: unknown;
-  try { parsed = JSON.parse(text); }
-  catch { refuseToken(codes.sql_token_response_refused, sqlToken.messages.response_refused, { http_status: response.status, request_attempted: true }); }
-  return { status: response.status, headers: clean, body: parsed, raw_text: text, media_type: mediaType };
-}
-
-export interface TransportResponse extends LifecycleResponse {
-  readonly media_type: string;
-  readonly raw_text?: string;
-}
 
 export interface TransportObservation {
   attempted: number;
@@ -79,10 +39,6 @@ export interface TransportObservation {
   granted?: readonly string[];
   successful_write_response: boolean;
   readonly downloads: ReadableStream<Uint8Array>[];
-}
-
-function mediaTypeEssence(value: string): string {
-  return value.split(transport.media_type_parameter_separator)[0]!.trim().toLowerCase();
 }
 
 const owners = new WeakMap<ReadableStream<Uint8Array>, Response>();
@@ -110,34 +66,6 @@ function download(response: Response, headers: Readonly<Record<string, string>>,
   const body = heldBody(response);
   if (body) observation.downloads.push(body);
   return { status: response.status, headers, body, media_type: mediaType };
-}
-
-async function readBody(response: Response, maximum: number | undefined, deadline: AbortSignal): Promise<Buffer> {
-  const lengthText = response.headers.get(http.headers.content_length);
-  if (lengthText !== null && (!contentLength.test(lengthText) || !Number.isSafeInteger(Number(lengthText)) || maximum !== undefined && Number(lengthText) > maximum)) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
-  }
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  const reader = response.body?.getReader();
-  if (reader) {
-    try {
-      while (true) {
-        active(deadline);
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        length += chunk.value.byteLength;
-        if (maximum !== undefined && length > maximum) throw new OperationExecutorError(codes.api_response_too_large, { http_status: response.status });
-        chunks.push(chunk.value);
-      }
-    } catch (error) {
-      await reader.cancel().catch(() => undefined);
-      if (error instanceof OperationExecutorError) throw error;
-      throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
-    } finally { reader.releaseLock(); }
-  }
-  return Buffer.concat(chunks, length);
 }
 
 function streamOf(source: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
@@ -183,19 +111,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     const provider = policyFor(url);
     const headers = new Headers(request.headers);
     for (const name of reservedHeaders) if (headers.has(name)) throw new OperationExecutorError(codes.request_header_refused);
-    if (provider.optional === true && lane === lanes.delegated) {
-      let enabled: readonly string[] | undefined;
-      try { enabled = await input.credentials.optional?.(provider.resource); } catch { enabled = undefined; }
-      if (enabled === undefined) throw new OperationExecutorError(codes.optional_sign_in_not_enabled, { resource: provider.resource, reason: transport.optional_sign_in_refused });
-    }
-    let token: string;
-    try {
-      if (lane === lanes.application) {
-        if (!input.credentials.acquireApplication) throw new Error();
-        token = await input.credentials.acquireApplication(provider.resource, context, signal);
-      } else token = await input.credentials.acquire(provider.resource, context, signal);
-      if (typeof token !== "string" || !token.trim() || lineBreak.test(token)) throw new Error();
-    } catch { throw new OperationExecutorError(lane === lanes.application ? codes.application_identity_unavailable : codes.delegated_identity_unavailable); }
+    const token = await requestToken(input, context, lane, provider, signal);
     if (lane === lanes.delegated) {
       let held: readonly string[] | undefined;
       try { held = await input.credentials.granted?.(provider.resource, context); } catch { held = undefined; }
@@ -206,15 +122,7 @@ export function createOperationTransport(input: OperationExecutorInput, context:
     let filledToken: string | undefined;
     let body = request.body;
     if (fill !== undefined) {
-      if (lane !== lanes.delegated) refuseToken(codes.sql_token_identity_refused, sqlToken.messages.identity_refused);
-      if (markCount(body, placeholder) !== fill.fills.length) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unplaced);
-      try { filledToken = await input.credentials.acquire(sqlToken.resource, context, signal); } catch { filledToken = undefined; }
-      if (typeof filledToken !== "string" || !sqlTokenPattern.test(filledToken)) refuseToken(codes.sql_token_unavailable, sqlToken.messages.unavailable);
-      const size = Buffer.byteLength(filledToken);
-      if (fill.fills.some((entry) => entry.overhead + size > entry.limit)) refuseToken(codes.sql_token_too_large, sqlToken.messages.too_large);
-      const filledBody = withMarksFilled(body as string | StreamedBody, placeholder, filledToken);
-      body = filledBody;
-      headers.set(http.headers.content_length, String(typeof filledBody === "string" ? Buffer.byteLength(filledBody) : filledBody.bytes));
+      ({ body, filledToken } = await filledRequest(input, context, lane, fill, body, headers, signal));
     }
     active(signal);
     headers.set(http.headers.authorization, http.authorization_scheme + transport.authorization_separator + token);
@@ -258,35 +166,9 @@ export function createOperationTransport(input: OperationExecutorInput, context:
       else delete observation.write_request_id;
     }
     if (write && request.method !== http.methods.get && request.method !== http.methods.head && response.status >= http.success_status.minimum && response.status <= http.success_status.maximum) observation.successful_write_response = true;
-    const resultHeaders: Record<string, string> = {};
-    response.headers.forEach((value, key) => { resultHeaders[key.toLowerCase()] = value; });
-    const mediaType = mediaTypeEssence(response.headers.get(http.headers.content_type) ?? "");
-    if (fill !== undefined && filledToken !== undefined) return filledResponse(response, resultHeaders, mediaType, filledToken, input.limits, deadline);
-    const failed = errorStatus(response.status);
-    if (request.method === http.methods.head || !failed && (overlay.no_entity === true || overlay.headerTracked?.(response.status, resultHeaders) === true)) {
-      await response.body?.cancel().catch(() => undefined);
-      return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
-    }
-    if (!failed && (overlay.download?.(response.status) === true || overlay.final?.(response.status) === true)) {
+    return decodeResponse(response, request, overlay, input, deadline, fill !== undefined, filledToken, (headers, mediaType) => {
       bounds.onabort = null;
-      return download(response, resultHeaders, mediaType, overlay, observation);
-    }
-    const bytes = await readBody(response, input.limits.response_max_bytes, deadline);
-    if (!bytes.byteLength) return { status: response.status, headers: resultHeaders, body: null, media_type: mediaType };
-    if (!failed && overlay.media_types !== undefined && !overlay.media_types.includes(mediaType)) throw new OperationExecutorError(codes.api_response_media_type_refused, { http_status: response.status, media_type: mediaType });
-    const isText = mediaType === http.media_types.json || mediaType.endsWith(transport.text_media.json_suffix) || mediaType.includes(transport.text_media.xml_marker) || mediaType.startsWith(transport.text_media.text_prefix);
-    if (!isText) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
-    let text: string;
-    try { text = new TextDecoder(shared.text.decoder_label, { fatal: true }).decode(bytes); }
-    catch {
-      if (failed) return { status: response.status, headers: resultHeaders, body: bytes, media_type: mediaType };
-      throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
-    }
-    if (mediaType.includes(transport.text_media.xml_marker)) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
-    try { return { status: response.status, headers: resultHeaders, body: JSON.parse(text), raw_text: text, media_type: mediaType }; }
-    catch {
-      if (failed) return { status: response.status, headers: resultHeaders, body: text, raw_text: text, media_type: mediaType };
-      throw new OperationExecutorError(codes.api_response_invalid, { http_status: response.status });
-    }
+      return download(response, headers, mediaType, overlay, observation);
+    });
   }
 }
