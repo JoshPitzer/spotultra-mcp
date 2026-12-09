@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -406,4 +407,66 @@ test("ticket disposal and cancellation release files through the same spool owne
     assert.deepEqual(await readdir(dirname(location)), []);
   }
   await spool.close();
+});
+
+
+test("a completed writer transfers exact multibyte facts to one scope and rejects changed content", async (t) => {
+  const spool = await spoolIn(t);
+  const writer = await spool.open();
+  const text = "\u{FEFF}é漢\u{1F600}";
+  const bytes = Buffer.from(text);
+  for (const byte of bytes) await writer.write(Uint8Array.of(byte));
+  assert.equal(spool.scope(1, [writer.path]).entries.size, 0);
+  await writer.end();
+  const scope = spool.scope(1, [writer.path]);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  assert.deepEqual(scope.entries.get(writer.path), { characters: 4, bytes: bytes.length, sha256 });
+  assert.equal(spool.digest(text), sha256);
+  assert.equal(spool.scope(1, [writer.path]).entries.size, 0);
+  assert.equal(spool.within(scope, () => spool.read(writer.path)), text);
+  await writeFile(writer.path, Buffer.alloc(bytes.length, 97));
+  assert.throws(() => spool.within(scope, () => spool.read(writer.path)), (error) => error.code === "spooled_missing");
+  await assert.rejects(spool.within(scope, () => expandSpooled(writer.path, spool)), (error) => error.code === "spooled_missing");
+  await spool.close();
+});
+
+test("cancelling a prepared call releases its claimed file and removes its scope", async (t) => {
+  const spool = await spoolIn(t);
+  const writer = await spool.open();
+  await writer.write(Buffer.from("claimed content"));
+  await writer.end();
+  const scope = spool.scope(1, [writer.path]);
+  const location = await spool.within(scope, () => spool.claim(writer.path));
+  const controller = new AbortController();
+  await spool.within(scope, () => spool.prepared(controller.signal));
+  controller.abort();
+  await t.waitFor(() => assert.equal(spool.owns(location), false));
+  assert.equal(spool.find(scope.id), undefined);
+  await assert.rejects(stat(location));
+  assert.equal(await spool.within(scope, () => spool.claim(writer.path)), undefined);
+  await spool.close();
+});
+
+test("disconnecting stdio removes a prepared call's owned file before any reply is delivered", async (t) => {
+  const spool = await spoolIn(t);
+  const stdin = new PassThrough();
+  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool);
+  let received;
+  const arrived = new Promise((resolve) => {
+    transport.onmessage = (message) => { received = { message, scope: spool.current() }; resolve(); };
+  });
+  const closed = new Promise((resolve) => { transport.onclose = resolve; });
+  await transport.start();
+  stdin.write(line(gatewayCall(1, "d".repeat(100))));
+  await arrived;
+  const path = received.message.params.arguments.arguments.value;
+  const location = await spool.within(received.scope, () => spool.claim(path));
+  await spool.within(received.scope, () => spool.prepared(new AbortController().signal));
+  assert.equal(spool.owns(location), true);
+  stdin.end();
+  await closed;
+  assert.equal(spool.owns(location), false);
+  assert.equal(spool.find(received.scope.id), undefined);
+  await assert.rejects(stat(location));
+  await assert.rejects(stat(spool.folder));
 });
