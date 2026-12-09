@@ -1,17 +1,14 @@
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { ApiOperationsError, interleave, isObject, toolResult, type InvocationContext, type JsonObject, type OperationCredentialSource } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
-import { operationsConfig } from "../operations/config.js";
+import { createWorkDispatcher } from "../dispatch.js";
 import { workConfig } from "../work/config.js";
-import type { Entry } from "../outcomes/store.js";
 import { createCliRuntime, type CliRuntime } from "../runtime.js";
-import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
+import { errors, stepError, type StepError } from "../shared/errors.js";
 import { toolHandlers } from "../tools/index.js";
-import { begin, status, type ToolWork } from "../work/steps.js";
 import { serverConfig } from "./config.js";
 
 const { identity, result, tools } = serverConfig;
-const argumentNames: readonly string[] = Object.values(operationsConfig.arguments);
 
 interface ErrorReply {
   readonly error: StepError;
@@ -20,10 +17,6 @@ interface ErrorReply {
 function errorResult(error: unknown): JsonObject {
   const known: StepError = error instanceof ApiOperationsError ? { code: error.code, message: error.message } : stepError(errors.unavailable);
   return { error: known } satisfies ErrorReply;
-}
-
-function argumentsOf(entry: Entry): JsonObject {
-  return Object.fromEntries(Object.entries(entry.handle).filter(([key]) => argumentNames.includes(key)));
 }
 
 function guidance(text: string): string {
@@ -45,31 +38,8 @@ function schemaOf(schema: JsonObject): JsonObject {
   return { ...schema, properties };
 }
 
-function handlerFor(runtime: CliRuntime): (key: string, request: JsonObject, signal: AbortSignal) => Promise<JsonObject> {
-  const works = new Map<string, ToolWork>(Object.entries(toolHandlers));
-  const keys = new Set(tools.map((tool) => tool.key));
-  const started = tools.filter((tool) => tool.status_tool !== undefined);
-  if (started.some((tool) => toolHandlers[tool.key] === undefined) || Object.keys(toolHandlers).some((key) => !keys.has(key))) refuse(errors.tools_unmatched);
-  const reported = new Map<string, Set<string>>();
-  for (const tool of started) {
-    const set = reported.get(tool.status_tool!) ?? new Set<string>();
-    set.add(tool.key);
-    reported.set(tool.status_tool!, set);
-  }
-  if ([...reported.keys()].some((name) => !keys.has(name))) refuse(errors.tools_unmatched);
-  return async (key, request, signal) => {
-    const tool = tools.find((candidate) => candidate.key === key)!;
-    const handlers = toolHandlers[key];
-    if (handlers !== undefined) {
-      handlers.check?.(request);
-      return begin(runtime.environment, tool, request, handlers, (args) => args);
-    }
-    return status(runtime.environment, request, reported.get(key) ?? new Set(), works, argumentsOf, signal);
-  };
-}
-
 export function createCliServer(runtime: CliRuntime): McpServer {
-  const handle = handlerFor(runtime);
+  const handle = createWorkDispatcher(tools, toolHandlers, runtime);
   const server = new McpServer({ name: identity.name, version: identity.version }, { instructions: guidance(identity.instructions) });
   for (const tool of tools) {
     server.registerTool(tool.name, {

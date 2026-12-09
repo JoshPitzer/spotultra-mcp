@@ -36,7 +36,7 @@
       ["planning"], ["runs"], ["config", "composition", "runtime"], ["server"], ["index"]
     ],
     "@spotultra/server-cli": [
-      ["shared"], ["layout"], ["operations"], ["outcomes"], ["work"], ["tools"], ["runtime", "server"], ["index"]
+      ["shared"], ["layout"], ["operations"], ["outcomes"], ["work"], ["tools"], ["dispatch"], ["runtime", "server"], ["index"]
     ],
     "@spotultra/server-core": [
       ["shared"],
