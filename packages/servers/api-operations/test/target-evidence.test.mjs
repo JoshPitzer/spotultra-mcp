@@ -73,7 +73,6 @@ test("confirmation evidence and digests retain their pre-extraction values and i
   const review = new RunReview(run, () => 1000, () => [], () => { nonceCalls += 1; return "nonce"; });
   const writes = [{ step: "write", item: 0, composed: { sha256: "request" } }];
   review.confirm(writes);
-  // Characterized from the original presenter-owned target operation.
   assert.equal(run.confirmation.evidence, "133ed6755623321564718c116d02e26119e7803a6e9960757223404d5f87249f");
   assert.equal(run.confirmation.digest, "9507bcd4cac765e4c5b2eca389c0a950e500045bfdd54654fa2fe742dd944260");
   assert.equal(run.confirmation.skip_digest, "eff11418349a0948a20c397dc0df7de6e5f06053de1283dbd4e0412f7d3d3539");
