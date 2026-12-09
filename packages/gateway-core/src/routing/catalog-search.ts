@@ -2,8 +2,8 @@ import { contractsConfig } from "../contracts/config.js";
 import { assertActive, GatewayError } from "../contracts/errors.js";
 import { isObject, jsonObject, parsed } from "../contracts/json.js";
 import type { JsonObject, JsonValue, ResolvedUpstream, SearchToolDeclaration, UpstreamProvider, UpstreamTool } from "../contracts/types.js";
+import { redacted } from "../privacy/redaction.js";
 import { routingConfig } from "./config.js";
-import { redacted } from "./diagnostics.js";
 import { validateArguments } from "./argument-validation.js";
 
 const shared = contractsConfig.errors.codes;
