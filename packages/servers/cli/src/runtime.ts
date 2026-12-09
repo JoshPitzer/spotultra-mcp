@@ -1,4 +1,4 @@
-import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, executorSettings, isObject, loadOperationCorpus, randomHex, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep, WorkRegistry } from "@spotultra/server-core";
+import { ApiOperationsError, createCorpusExecutor, createReplacingWriter, defaultSleep, executorSettings, isObject, loadOperationCorpus, randomHex, validInvocationContext, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type Sleep } from "@spotultra/server-core";
 import { createPayloadReader } from "./layout/payload-files.js";
 import { createDownloadedArtifactReader } from "./operations/artifact-files.js";
 import { layoutConfig } from "./layout/config.js";
@@ -8,6 +8,7 @@ import type { OperationStatusClassifier } from "./operations/lifecycle.js";
 import { checkOperations } from "./operations/table.js";
 import { SubjectLocks } from "./outcomes/subject-locks.js";
 import { errors, refuse, stepError } from "./shared/errors.js";
+import { CliWorkLifetime } from "./work/lifetime.js";
 import type { Environment } from "./work/steps.js";
 
 export interface CliRuntimeInput {
@@ -34,6 +35,7 @@ export interface CliRuntimeEnvironment extends Environment {
 
 export interface CliRuntime {
   readonly environment: CliRuntimeEnvironment;
+  readonly run?: <T>(work: () => Promise<T>) => Promise<T>;
   close(): Promise<void>;
 }
 
@@ -42,7 +44,7 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
   const corpus = await loadOperationCorpus({ corpus_root: input.corpus_root });
   const identities = checkOperations(corpus.catalog);
   let closed = false;
-  const registry = new WorkRegistry();
+  const registry = new CliWorkLifetime();
   const downloads = createReplacingWriter(input.downloads_root);
   const environment: CliRuntimeEnvironment = {
     corpus,
@@ -80,29 +82,33 @@ export async function createCliRuntime(input: CliRuntimeInput): Promise<CliRunti
       return Object.freeze({ tenant_id: context.tenant_id.toLowerCase(), account_id: context.account_id });
     },
     sessions: {
-      async withSession(filesRoot, work) {
-        const raw = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
-        const executor = createCorpusExecutor({
-          corpus: environment.corpus,
-          ...(environment.uncertain_root === undefined ? {} : { uncertain_root: environment.uncertain_root }),
-          downloads_root: await environment.downloads.make(raw),
-          ...(filesRoot === undefined ? {} : { files_root: filesRoot }),
-          credentials: environment.credentials,
-          ...(environment.fetch === undefined ? {} : { fetch: environment.fetch }),
-          ...(environment.sleep === undefined ? {} : { sleep: environment.sleep }),
+      withSession(filesRoot, work) {
+        return registry.run(async () => {
+          const raw = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
+          const executor = createCorpusExecutor({
+            corpus: environment.corpus,
+            ...(environment.uncertain_root === undefined ? {} : { uncertain_root: environment.uncertain_root }),
+            downloads_root: await environment.downloads.make(raw),
+            ...(filesRoot === undefined ? {} : { files_root: filesRoot }),
+            credentials: environment.credentials,
+            ...(environment.fetch === undefined ? {} : { fetch: environment.fetch }),
+            ...(environment.sleep === undefined ? {} : { sleep: environment.sleep }),
+          });
+          try { return await work({ executor, context: await environment.invocation(), sleep: environment.sleep ?? defaultSleep }); }
+          finally {
+            await executor.close();
+            await environment.downloads.remove(raw);
+          }
         });
-        try { return await work({ executor, context: await environment.invocation(), sleep: environment.sleep ?? defaultSleep }); }
-        finally {
-          await executor.close();
-          await environment.downloads.remove(raw);
-        }
       },
     },
   };
   return Object.freeze({
     environment,
-    async close() {
+    run: <T>(work: () => Promise<T>) => registry.run(work),
+    close() {
       closed = true;
+      return registry.drain();
     },
   });
 }

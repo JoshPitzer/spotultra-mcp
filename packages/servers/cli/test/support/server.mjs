@@ -11,7 +11,7 @@ export async function server(t, fake, { corpusRoot, folder, redact = (value) => 
   const mcp = createCliServer(runtime);
   await mcp.connect(serverTransport);
   await client.connect(clientTransport);
-  t.after(async () => { await client.close(); await runtime.environment.registry.idle(); await runtime.close(); });
+  t.after(async () => { await client.close(); await runtime.close(); });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
     return JSON.parse(result.content[0].text);

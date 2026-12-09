@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { readFileSync } from "node:fs";
 import test, { mock } from "node:test";
 import * as core from "@spotultra/server-core";
@@ -42,6 +43,7 @@ mock.module("@spotultra/server-core", { namedExports: {
     if (state.failure === "construct") throw state.error;
     const executor = { async close() {
       state.events.push("close");
+      await state.closeGate;
       if (state.failure === "close") throw state.error;
     } };
     state.executors.push(executor);
@@ -189,4 +191,33 @@ test("runtime status classification retains raw equality, precedence and unknown
     Object.assign(policy, original);
     executorSettings.lifecycle.default_delay_ms = originalDelay;
   }
+});
+
+
+test("close accounts for an inline session through executor cleanup and retains its rejection", async () => {
+  const cli = await runtime("work");
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const cleanup = Promise.withResolvers();
+  state.closeGate = cleanup.promise;
+  const session = withCall(cli.environment, undefined, async () => {
+    entered.resolve();
+    await finish.promise;
+    throw state.error;
+  });
+  const rejected = assert.rejects(session, (error) => error === state.error);
+  await entered.promise;
+  let closed = false;
+  const closing = cli.close().then(() => { closed = true; });
+  await setImmediate();
+  assert.equal(closed, false);
+  finish.resolve();
+  await setImmediate();
+  assert.equal(state.events.at(-1), "close");
+  assert.equal(closed, false);
+  cleanup.resolve();
+  await rejected;
+  await closing;
+  assert.equal(state.events.at(-1), "remove");
+  await cli.close();
 });
