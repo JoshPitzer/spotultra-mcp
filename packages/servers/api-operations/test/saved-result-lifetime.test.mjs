@@ -1,21 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
 async function connect(t, runtime) {
-  const server = createApiOperationsServer(runtime);
-  const client = new Client({ name: "saved-result-test", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [requests, replies] = InMemoryTransport.createLinkedPair();
-  await server.connect(replies);
-  await client.connect(requests);
+  const client = await connectApiOperations(t, runtime, { name: "saved-result-test", version: "0.0.0" });
   async function call(name, args) {
     const reply = await client.callTool({ name, arguments: args });
-    return reply.structuredContent ?? JSON.parse(reply.content[0].text);
+    return decodeToolReply(reply);
   }
   async function operation(id) {
     return { id, operation_sha256: (await call("operation_form", { id })).operation_sha256 };

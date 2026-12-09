@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { assemblyConfig, executionConfig } from "@spotultra/server-core";
-import { createApiOperationsRuntime, createApiOperationsServer } from "../dist/src/index.js";
+import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { connectApiOperations, decodeToolText } from "./support/public-api.mjs";
 import { running, settledRun } from "./support/runs.mjs";
 import { context, corpusRoot, signal } from "./support/corpus.mjs";
 import { answered } from "./support/driver.mjs";
@@ -67,15 +67,10 @@ async function corpusRuntime(t, fetch, { files_root }) {
 }
 
 async function publicTools(t, api) {
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "file-set-test", version: "0.0.0" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  const client = await connectApiOperations(t, api, { name: "file-set-test", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
-    const payload = JSON.parse(result.content[0].text);
+    const payload = decodeToolText(result);
     if (result.isError) throw Object.assign(new Error(result.content[0].text), { code: payload.error?.code ?? payload.code });
     if (name !== runTool || payload.status !== running || args.read !== undefined || args.status !== undefined) return payload;
     await api.runner.idle();

@@ -3,9 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
 import { createRunDisk } from "../dist/src/runs/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -30,15 +29,10 @@ test("a saved Power BI review survives 32 later Fabric inventories and rechecks 
     return json({ value: [{ id: guid(1), displayName: "ABC", description: "" }] });
   }, { runs_root: root });
   t.after(() => rm(root, { recursive: true, force: true }));
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "capacity-review", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "capacity-review", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const draft = async (goal, answers) => {
     const plan = await call("operation_plan", { goal, answers });

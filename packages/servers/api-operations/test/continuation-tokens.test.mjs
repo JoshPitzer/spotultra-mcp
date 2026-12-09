@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json, signal } from "./support/corpus.mjs";
 import { settledRun } from "./support/runs.mjs";
 import { guid } from "./support/generate.mjs";
@@ -62,15 +61,10 @@ test("one Fabric inventory follows service-issued tokens on either side of 8 KiB
     if (mode === "refused") return json({ errorCode: "RequestUriTooLong", message: "The service refused the paging URL." }, 414);
     return json({ value: [{ id: guid(2), displayName: "Finance", description: "" }], ...(mode === "repeated" ? controls : {}) });
   });
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "paging-token-test", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "paging-token-test", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const id = "fabric/106";
   const form = await call("operation_form", { id });

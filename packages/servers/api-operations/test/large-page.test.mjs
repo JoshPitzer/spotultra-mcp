@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -11,15 +10,10 @@ const description = "x".repeat(4096);
 const select = ["response:value[].displayName"];
 
 async function connect(t, api) {
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "large-response-test", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "large-response-test", version: "0.0.0" });
   return async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
 }
 

@@ -3,21 +3,16 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { context, corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
 async function tools(t, fetch, extra = {}) {
   const api = await corpusRuntime(t, fetch, extra);
-  const server = createApiOperationsServer(api), client = new Client({ name: "uncertain-write-test", version: "0.0.0" });
-  const [c, s] = InMemoryTransport.createLinkedPair();
-  await server.connect(s);
-  await client.connect(c);
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
+  const client = await connectApiOperations(t, api, { name: "uncertain-write-test", version: "0.0.0" });
   const call = async (name, args) => {
     const reply = await client.callTool({ name, arguments: args });
-    return reply.structuredContent ?? JSON.parse(reply.content[0].text);
+    return decodeToolReply(reply);
   };
   async function prepare(id, input, choice = {}) {
     const form = await call("operation_form", { id });

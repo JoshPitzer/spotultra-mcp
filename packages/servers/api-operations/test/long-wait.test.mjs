@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { executorSettings } from "@spotultra/server-core";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -29,16 +28,11 @@ test("a single Fabric getDefinition call returns the result when check 1801 succ
     results++;
     return json({ definition });
   });
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "long-wait-test", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "long-wait-test", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, result.content[0]?.text);
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const id = "fabric/586";
   const form = await call("operation_form", { id });

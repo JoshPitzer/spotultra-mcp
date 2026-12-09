@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { apiOperationsServer, createApiOperationsServer } from "../dist/src/index.js";
+import { apiOperationsServer } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
+import { connectApiOperations } from "./support/public-api.mjs";
 import { corpusRuntime, signal } from "./support/corpus.mjs";
 import { fakeService } from "./support/service.mjs";
 import { catalogConfig, executionConfig } from "@spotultra/server-core";
@@ -30,12 +30,7 @@ function references(node, path = [], found = []) {
 const at = (node, path) => path.reduce((current, key) => current?.[key], node);
 
 async function listed(t, api) {
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "schema-test", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  const client = await connectApiOperations(t, api, { name: "schema-test", version: "0.0.0" });
   return (await client.listTools()).tools;
 }
 

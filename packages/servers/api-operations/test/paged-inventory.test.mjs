@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -23,16 +22,11 @@ test("one ordinary direct call collects and saves every workspace across record 
     });
     return json({ value, ...(pagesRead < pageSizes.length ? { continuationToken: String(pagesRead) } : {}) });
   });
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "paged-inventory-test", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  const client = await connectApiOperations(t, api, { name: "paged-inventory-test", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, result.content[0]?.text);
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const id = "fabric/106";
   const form = await call("operation_form", { id });

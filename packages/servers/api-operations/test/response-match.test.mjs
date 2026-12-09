@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { createApiOperationsServer } from "../dist/src/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -9,16 +8,11 @@ test("the public matcher can verify a report beyond record 1,000 and distinguish
   let body;
   let serviceCalls = 0;
   const api = await corpusRuntime(t, () => { serviceCalls++; return json(body); });
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "response-match-test", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "response-match-test", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, result.content[0]?.text);
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const id = "power-bi/198";
   const form = await call("operation_form", { id });
@@ -95,16 +89,11 @@ test("one direct search follows Fabric pages to a verified outcome beyond all th
     bytes += Buffer.byteLength(JSON.stringify(body));
     return json(body);
   });
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "paged-search-test", version: "0.0.0" });
-  t.after(async () => { await Promise.allSettled([client.close(), server.close()]); });
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "paged-search-test", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, result.content[0]?.text);
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const id = "fabric/106";
   const form = await call("operation_form", { id });

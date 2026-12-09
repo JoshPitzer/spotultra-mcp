@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { executorSettings } from "@spotultra/server-core";
-import { createApiOperationsServer } from "../dist/src/index.js";
 import { createRunDisk } from "../dist/src/runs/index.js";
+import { connectApiOperations, decodeToolReply } from "./support/public-api.mjs";
 import { corpusRuntime, json } from "./support/corpus.mjs";
 import { guid } from "./support/generate.mjs";
 
@@ -49,16 +48,11 @@ test("forty notebook runs finish under their original IDs when pending Fabric op
     }
     return json({ status: "Succeeded" });
   }, { runs_root: root });
-  const server = createApiOperationsServer(api);
-  const client = new Client({ name: "run-liveness", version: "0.0.0" });
-  t.after(() => Promise.allSettled([client.close(), server.close()]));
-  const [request, reply] = InMemoryTransport.createLinkedPair();
-  await server.connect(reply);
-  await client.connect(request);
+  const client = await connectApiOperations(t, api, { name: "run-liveness", version: "0.0.0" });
   const call = async (name, args) => {
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, result.content[0]?.text);
-    return result.structuredContent ?? JSON.parse(result.content[0].text);
+    return decodeToolReply(result);
   };
   const goal = { operations: ["fabric/513"] };
   const answers = {
