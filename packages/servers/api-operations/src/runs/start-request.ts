@@ -1,4 +1,5 @@
-import { planRequestMembers, runRequestMembers, roles } from "../planning/execution-contract.js";
+import { runRequestMembers } from "../protocol/runs.js";
+import { planRequestMembers, roles } from "../planning/execution-contract.js";
 import { ApiOperationsError, executionConfig, interleave, resolveSelect, type InvocationContext, type JsonObject } from "@spotultra/server-core";
 import { runsConfig } from "./config.js";
 import { refuse } from "./run-errors.js";

@@ -12,5 +12,6 @@ import runtime from "../../config/planning/runtime.json" with { type: "json" };
 import texts from "../../config/planning/texts.json" with { type: "json" };
 import where from "../../config/planning/where.json" with { type: "json" };
 import words from "../../config/planning/words.json" with { type: "json" };
+import { runRequestMembers } from "../protocol/runs.js";
 
-export const planningConfig = { expressions, answers, arguments: argumentNames, codes, content, errors, formats, limits, readers, refs, runtime, texts, where, words };
+export const planningConfig = { expressions, answers, arguments: { ...argumentNames, ...runRequestMembers }, codes, content, errors, formats, limits, readers, refs, runtime, texts, where, words };

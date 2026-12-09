@@ -1,4 +1,5 @@
-import { runRequestMembers, repeatsPerRecord, type Answer } from "../planning/execution-contract.js";
+import { runRequestMembers } from "../protocol/runs.js";
+import { repeatsPerRecord, type Answer } from "../planning/execution-contract.js";
 import { RunLifecycle } from "./lifecycle.js";
 import { updateRecordProgress } from "./progress.js";
 import { ended } from "./codes.js";

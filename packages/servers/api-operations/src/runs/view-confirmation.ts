@@ -1,4 +1,5 @@
-import { runReadMembers, bindings, roles, type PlanStep } from "../planning/execution-contract.js";
+import { runReadMembers } from "../protocol/runs.js";
+import { bindings, roles, type PlanStep } from "../planning/execution-contract.js";
 import type { RunView, RunItemView } from "./state.js";
 import { KEYS, catalogConfig, interleave, type JsonObject, type JsonValue } from "@spotultra/server-core";
 import { bytePage, capped, conditionsReadAs, json, kinView, origin, outsideView, pageBytes, pendingItem, reviewedRecordRequest, reviewedRequest, skipSays, withheldView, writeRequest, type Targets } from "./view-common.js";

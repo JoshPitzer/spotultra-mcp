@@ -33,7 +33,7 @@
   },
   "folderOrder": {
     "@spotultra/server-api-operations": [
-      ["planning"], ["runs"], ["config", "composition", "runtime"], ["server"], ["index"]
+      ["protocol"], ["planning"], ["runs"], ["config", "composition", "runtime"], ["server"], ["index"]
     ],
     "@spotultra/server-cli": [
       ["shared"], ["layout"], ["operations"], ["outcomes"], ["work"], ["tools"], ["dispatch"], ["runtime", "server"], ["index"]

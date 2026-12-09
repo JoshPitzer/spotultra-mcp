@@ -1,4 +1,5 @@
-import { planRequestMembers, runRequestMembers, bindings, requestAnswers, roles, parsePlanRequest } from "../planning/execution-contract.js";
+import { runRequestMembers } from "../protocol/runs.js";
+import { planRequestMembers, bindings, requestAnswers, roles, parsePlanRequest } from "../planning/execution-contract.js";
 import { RunStateOwner } from "./state.js";
 import { RunLifecycle } from "./lifecycle.js";
 import { choiceItem, choiceScope, inputOf } from "./run-facts.js";

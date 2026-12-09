@@ -3,29 +3,5 @@
   "input": "input",
   "query": "query",
   "offset": "offset",
-  "limit": "limit",
-  "run_id": "run_id",
-  "plan_sha256": "plan_sha256",
-  "start_token": "start_token",
-  "modes": {
-    "confirm": "confirm",
-    "continue": "continue",
-    "discard": "discard",
-    "read": "read",
-    "status": "status",
-    "wait": "wait",
-    "cancel": "cancel"
-  },
-  "read": {
-    "offset": "offset",
-    "limit": "limit",
-    "step": "step",
-    "records_read": "records_read",
-    "choices": "choices",
-    "evidence": "evidence",
-    "targets": "targets",
-    "confirmation": "confirmation",
-    "items": "items",
-    "not_completed": "not_completed"
-  }
+  "limit": "limit"
 }
