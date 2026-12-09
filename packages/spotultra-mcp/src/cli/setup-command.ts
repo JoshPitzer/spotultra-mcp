@@ -1,5 +1,5 @@
 import type { JsonObject } from "@spotultra/gateway-core";
-import { corpusInspector } from "../composition/application.js";
+import { corpusInspector } from "../composition/corpus.js";
 import { privateJsonEncoding } from "../configuration/files.js";
 import { recordedDataRoot, saveDataLocation } from "../configuration/load.js";
 import type { ApplicationConfiguration } from "../configuration/types.js";

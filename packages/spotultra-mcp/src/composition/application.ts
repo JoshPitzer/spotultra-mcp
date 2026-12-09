@@ -2,12 +2,12 @@ import { createAuthentication, createApplicationAuthentication, type Authenticat
 import { randomBytes } from "node:crypto";
 import { contractsConfig, createGateway, GatewayError, type Gateway, type JsonObject, type ResolvedUpstream, type UpstreamDefinition, type UpstreamProvider } from "@spotultra/gateway-core";
 import { createUpstreamProvider, lifecycleConfig } from "@spotultra/upstream-mcp";
-import { apiOperationsServer, corpusChange, corpusContent, corpusIndexFile, corpusRevision, inspectCorpus } from "@spotultra/server-api-operations";
+import { apiOperationsServer } from "@spotultra/server-api-operations";
 import type { ApplicationConfiguration } from "../configuration/types.js";
 import { availableDataPaths, spoolFolder } from "../data/setup.js";
 import { createDiagnosticStore } from "../data/diagnostics.js";
 import { createSpool, expandSpooled, type Spool } from "../data/spool.js";
-import { corpusAvailable, corpusCommit, corpusInstallStep, type CorpusInspector } from "../data/corpus.js";
+import { corpusAvailable, corpusCommit, corpusInstallStep } from "../data/corpus.js";
 import { fill } from "../configuration/text.js";
 import { programFor } from "../instructions/pages.js";
 import { dataLocationState, dataStatus, downloadsNotice } from "../data/status.js";
@@ -24,6 +24,9 @@ import { endpointFolder } from "../data/endpoints.js";
 import { cliNotice, cliRegistration, type RegisteredCli } from "../data/cli-discovery.js";
 import { openDirectEndpoint, type DirectEndpoint } from "./direct.js";
 import { createEndpointDiscovery } from "./discovery.js";
+import { corpusInspector } from "./corpus.js";
+
+export { corpusInspector } from "./corpus.js";
 
 const { codes, readiness_cancelled: readinessCancelled } = compositionConfig.errors;
 const abortEvent = contractsConfig.platform.events.abort;
@@ -73,8 +76,6 @@ async function waiting<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   try { return await Promise.race([promise, cancellation]); }
   finally { if (abort) signal.removeEventListener(abortEvent, abort); }
 }
-
-export const corpusInspector: CorpusInspector = Object.freeze({ index_file: corpusIndexFile(), content: corpusContent, inspect: inspectCorpus, revision: corpusRevision, change: corpusChange });
 
 async function restartKey(configuration: ApplicationConfiguration, signIn: JsonObject): Promise<string> {
   return JSON.stringify([configuration.authentication, configuration.data_home ?? null, configuration.corpus_root ?? null, await corpusAvailable(configuration), await corpusCommit(configuration), signIn.account_selected ?? null, signIn.account ?? null]);
