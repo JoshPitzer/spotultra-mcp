@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createCorpusExecutor, defaultSleep, executorSettings, isObject, randomHex, type InvocationContext, type JsonObject, type OperationCorpus, type OperationCredentialSource, type OperationExecutor, type ReplacingWriter, type Sleep } from "@spotultra/server-core";
+import { executorSettings, isObject, type InvocationContext, type JsonObject, type OperationExecutor, type Sleep } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
-import { rawFolder } from "../layout/paths.js";
 import { errors, refuse, stepError, type StepError } from "../shared/errors.js";
 import { operationsConfig } from "./config.js";
 import type { ConfiguredOperation, OperationIdentities, OperationIdentity } from "./table.js";
@@ -10,24 +9,25 @@ import type { ConfiguredOperation, OperationIdentities, OperationIdentity } from
 const { executor: outcomes, item_not_found: notFound, collection_member: collection, failure_details: failureDetails } = operationsConfig;
 const encoding = layoutConfig.encoding as BufferEncoding;
 
-export interface CallEnvironment {
-  readonly uncertain_root?: string;
-  readonly corpus: OperationCorpus;
-  readonly credentials: OperationCredentialSource;
-  readonly invocation: () => Promise<InvocationContext>;
-  readonly downloads: ReplacingWriter;
-  readonly identities: OperationIdentities;
-  readonly redact: (value: JsonObject) => JsonObject;
-  readonly fetch?: typeof fetch;
-  readonly sleep?: Sleep;
-}
-
-export interface Call {
+export interface CallSession {
   readonly executor: OperationExecutor;
   readonly context: InvocationContext;
+  readonly sleep: Sleep;
+}
+
+export interface CallSessionFactory {
+  withSession<T>(filesRoot: string | undefined, work: (session: CallSession) => Promise<T>): Promise<T>;
+}
+
+export interface CallEnvironment {
+  readonly sessions: CallSessionFactory;
   readonly identities: OperationIdentities;
   readonly redact: (value: JsonObject) => JsonObject;
-  readonly sleep: Sleep;
+}
+
+export interface Call extends CallSession {
+  readonly identities: OperationIdentities;
+  readonly redact: (value: JsonObject) => JsonObject;
 }
 
 export interface Reply {
@@ -45,21 +45,7 @@ export class ReplyUnread extends Error {
 }
 
 export async function withCall<T>(environment: CallEnvironment, filesRoot: string | undefined, work: (call: Call) => Promise<T>): Promise<T> {
-  const raw = rawFolder(randomHex(layoutConfig.raw_folder_bytes));
-  const executor = createCorpusExecutor({
-    corpus: environment.corpus,
-    ...(environment.uncertain_root === undefined ? {} : { uncertain_root: environment.uncertain_root }),
-    downloads_root: await environment.downloads.make(raw),
-    ...(filesRoot === undefined ? {} : { files_root: filesRoot }),
-    credentials: environment.credentials,
-    ...(environment.fetch === undefined ? {} : { fetch: environment.fetch }),
-    ...(environment.sleep === undefined ? {} : { sleep: environment.sleep }),
-  });
-  try { return await work({ executor, context: await environment.invocation(), identities: environment.identities, redact: environment.redact, sleep: environment.sleep ?? defaultSleep }); }
-  finally {
-    await executor.close();
-    await environment.downloads.remove(raw);
-  }
+  return environment.sessions.withSession(filesRoot, (session) => work({ ...session, identities: environment.identities, redact: environment.redact }));
 }
 
 function target(call: Call, operation: ConfiguredOperation): OperationIdentity {
