@@ -18,7 +18,8 @@ import { RunItems } from "./execution-items.js";
 import { RunDispatch } from "./execution-dispatch.js";
 import { RunBatches } from "./execution-batches.js";
 import { RunTransport } from "./execution-transport.js";
-import { executionGoals, executionStagedScopes, executionFileSet, executionInterrupted } from "./execution-facts.js";
+import { executionGoals, executionStagedScopes, executionFileSet } from "./execution-facts.js";
+import { executionInterrupted } from "./execution-interruption.js";
 import { RunRecovery } from "./execution-recovery.js";
 import type { Restored } from "./recovery-contracts.js";
 

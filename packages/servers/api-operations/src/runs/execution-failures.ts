@@ -1,0 +1,43 @@
+import { RunStop } from "./run-errors.js";
+import { interleave, isObject, pattern, type InvocationOutcome, type JsonObject } from "@spotultra/server-core";
+import { runsConfig } from "./config.js";
+
+const { limits, members, texts } = runsConfig;
+const messageEnd = pattern(limits.message_end);
+const errorMembers = members.error;
+
+export function executionFirstLine(message: string): string {
+  const line = message.split(pattern(limits.line_break))[0]!.replace(messageEnd, "");
+  return line.length > limits.max_message_length ? line.slice(0, limits.max_message_length) + texts.message_cut : line;
+}
+
+export function executionViolationsSay(error: Readonly<Record<string, unknown>>): string {
+  const says: Readonly<Record<string, readonly string[]>> = texts.compose_violations;
+  const bounds: Readonly<Record<string, string>> = texts.compose_bounds;
+  const violations = Array.isArray(error.violations) ? error.violations.filter(isObject) : [];
+  if (!violations.length) return interleave(texts.compose_code, [String(error[errorMembers.code] ?? texts.no_code)]);
+  return violations.slice(0, limits.max_values_seen).map((violation) => {
+    const known = says[String(violation.code)];
+    const bound = typeof violation.bound === "string" ? bounds[violation.bound] ?? violation.bound : Array.isArray(violation.members) ? violation.members.map(String).join(texts.list_separator) : "";
+    const input = String(violation.path ?? violation.key ?? "");
+    return known === undefined ? interleave(says.other!, [input, String(violation.code)]) : interleave(known, [input, bound]);
+  }).join(texts.sentence_separator);
+}
+
+export function executionAnswer(operation: string, outcome: InvocationOutcome, error: Readonly<Record<string, unknown>>): { readonly facts: JsonObject; readonly http: string; readonly code: string; readonly message: string } {
+  const stated = error[errorMembers.http_status];
+  const errorCode = error[errorMembers.error_code];
+  const plainCode = error[errorMembers.code];
+  const httpStatus = typeof stated === "number" ? stated : outcome.http_status;
+  const code = typeof errorCode === "string" || typeof errorCode === "number" ? String(errorCode) : typeof plainCode === "string" ? plainCode : undefined;
+  const said = [error[errorMembers.error_message], error[errorMembers.reason], error[errorMembers.message]].find((value): value is string => typeof value === "string" && value.length > 0);
+  return {
+    facts: { operation, ...(httpStatus === undefined ? {} : { http_status: httpStatus }), ...(code === undefined ? {} : { error_code: code }), ...(said === undefined ? {} : { message: said }) },
+    http: httpStatus === undefined ? texts.unknown_status : String(httpStatus), code: code ?? texts.no_code, message: said === undefined ? "" : interleave(texts.message_part, [executionFirstLine(said)]),
+  };
+}
+
+export function executionFailure(operation: string, outcome: InvocationOutcome): RunStop {
+  const answer = executionAnswer(operation, outcome, outcome.error ?? {});
+  return new RunStop(outcome.status, interleave(texts.read_failed, [operation, answer.http, answer.code, answer.message]), undefined, outcome, { ...answer.facts, resumable: false });
+}

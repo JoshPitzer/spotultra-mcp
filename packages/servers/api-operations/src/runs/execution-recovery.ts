@@ -10,7 +10,8 @@ import type { RunnerDependencies } from "./runner-types.js";
 import { inventoryFiles, fileStage } from "./file-inventory.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunItems } from "./execution-items.js";
-import { executionGoals, executionPassed, executionScopes, executionStagedScopes, executionFileSet, executionWorkBudget } from "./execution-facts.js";
+import { executionGoals, executionPassed, executionScopes, executionStagedScopes, executionFileSet } from "./execution-facts.js";
+import { executionWorkBudget } from "./execution-interruption.js";
 
 export type { Restored } from "./recovery-contracts.js";
 

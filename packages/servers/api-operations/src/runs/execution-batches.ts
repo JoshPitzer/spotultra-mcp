@@ -12,7 +12,9 @@ import { inventoryFiles, fileStage, batchEnd } from "./file-inventory.js";
 import type { RunSelection } from "./execution-selection.js";
 import type { RunItems } from "./execution-items.js";
 import type { RunDispatch } from "./execution-dispatch.js";
-import { executionHeld, executionGoals, executionFailedRecord, executionSettled, executionScopes, executionOrderedScopes, executionStagedScopes, executionWorkBudget, executionFirstLine } from "./execution-facts.js";
+import { executionHeld, executionGoals, executionFailedRecord, executionSettled, executionScopes, executionOrderedScopes, executionStagedScopes } from "./execution-facts.js";
+import { executionWorkBudget } from "./execution-interruption.js";
+import { executionFirstLine } from "./execution-failures.js";
 
 const { codes, limits, members, texts } = runsConfig;
 const statuses = codes.statuses;

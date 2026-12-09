@@ -2,7 +2,7 @@ import { KEYS, executionConfig, isObject, readPath, recordMemberPath, type Ident
 import { readerKinds, type UnlistedProbe } from "../planning/execution-contract.js";
 import { pagingModes } from "./codes.js";
 import { runsConfig } from "./config.js";
-import { executionFailure } from "./execution-facts.js";
+import { executionFailure } from "./execution-failures.js";
 import type { RunLists } from "./execution-lists.js";
 import type { RunTransport } from "./execution-transport.js";
 import { equalValue } from "./match.js";

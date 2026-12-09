@@ -12,7 +12,7 @@ import type { RunTransport } from "./execution-transport.js";
 import type { RunTokens } from "./tokens.js";
 import type { RunReview } from "./review.js";
 import type { RunTrackedReads } from "./execution-tracked-reads.js";
-import { executionInterrupted, executionUnsigned, executionSignInPause } from "./execution-facts.js";
+import { executionInterrupted, executionUnsigned, executionSignInPause } from "./execution-interruption.js";
 import { TraversalOutcome, type RunStepResults, type PassOverStep } from "./execution-step-results.js";
 
 const { codes, disk, limits, members, texts } = runsConfig;

@@ -11,7 +11,8 @@ import { assemble, FileReference, splitFiles, type MemberValue } from "./values.
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunTokens } from "./tokens.js";
 import type { RunCatalog } from "./execution-catalog.js";
-import { executionInput, executionHeld, executionGoals, executionViolationsSay, executionAccepted } from "./execution-facts.js";
+import { executionInput, executionHeld, executionGoals, executionAccepted } from "./execution-facts.js";
+import { executionViolationsSay } from "./execution-failures.js";
 
 const { codes, limits, texts } = runsConfig;
 const { addresses } = sourcesConfig;

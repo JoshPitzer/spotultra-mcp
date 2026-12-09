@@ -12,7 +12,8 @@ import { inventoryFileSelection } from "./file-inventory.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunInputs } from "./execution-inputs.js";
 import type { RunSelection } from "./execution-selection.js";
-import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionScopes, executionWorkBudget } from "./execution-facts.js";
+import { executionInput, executionHeld, executionGoals, executionFailedRecord, executionScopes } from "./execution-facts.js";
+import { executionWorkBudget } from "./execution-interruption.js";
 
 const { codes, limits, members, texts } = runsConfig;
 

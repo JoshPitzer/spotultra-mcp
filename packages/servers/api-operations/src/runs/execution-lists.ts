@@ -10,7 +10,9 @@ import { assemble, type MemberValue } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
 import type { RunCatalog } from "./execution-catalog.js";
 import type { RunTransport } from "./execution-transport.js";
-import { executionTracksRecordSelection, executionInterrupted, executionWorkBudget, executionFailure } from "./execution-facts.js";
+import { executionTracksRecordSelection } from "./execution-facts.js";
+import { executionInterrupted, executionWorkBudget } from "./execution-interruption.js";
+import { executionFailure } from "./execution-failures.js";
 
 const { codes, limits, members, texts } = runsConfig;
 

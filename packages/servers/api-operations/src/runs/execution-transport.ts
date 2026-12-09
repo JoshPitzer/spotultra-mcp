@@ -5,7 +5,8 @@ import { catalogConfig, executionConfig, interleave, type ComposedInvocation, ty
 import { runsConfig } from "./config.js";
 import { splitFiles } from "./values.js";
 import type { RunnerDependencies } from "./runner-types.js";
-import { executionInterrupted, executionWorkBudget, executionUnsigned, executionSignInPause, executionViolationsSay } from "./execution-facts.js";
+import { executionInterrupted, executionWorkBudget, executionUnsigned, executionSignInPause } from "./execution-interruption.js";
+import { executionViolationsSay } from "./execution-failures.js";
 
 const { codes, limits, texts } = runsConfig;
 const stops = codes.stop_reasons;

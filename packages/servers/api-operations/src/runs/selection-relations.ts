@@ -1,7 +1,7 @@
 import { KEYS, canonicalJson, executionConfig, interleave, type IdentitySource, type JsonValue } from "@spotultra/server-core";
 import { type Plan, type PlanStep, type SetCondition, normalized } from "../planning/execution-contract.js";
 import { runsConfig } from "./config.js";
-import { executionWorkBudget } from "./execution-facts.js";
+import { executionWorkBudget } from "./execution-interruption.js";
 import { RunStop } from "./run-errors.js";
 import type { GoneParent, ListRead, NestedSelectionProgress, OuterRecord, RunItem, Selection, UnverifiedLookup } from "./types.js";
 import { lookupCandidates, memberValue, memberValues, recordIdentity, recordName, type Narrowing } from "./match.js";
