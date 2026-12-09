@@ -47,6 +47,42 @@ for (const [name, info] of packages) {
     const [top, child] = local.split(sep);
     return child === undefined ? top.slice(0, top.length - extname(top).length) : top;
   }
+  function evaluateImportRules(file, specifier) {
+    if (specifier !== undefined && policy.importFreeFolders[name]?.includes(layer(file))) {
+      failures.push(interleave(messages.importFree, [portable(root, file), specifier]));
+    }
+    if (specifier?.startsWith(".")) {
+      evaluateRelativeImportRules(file, specifier);
+    } else if (specifier && (isAbsolute(specifier) || specifier.startsWith("file:"))) {
+      failures.push(interleave(messages.absoluteImport, [portable(root, file)]));
+    } else if (specifier && !specifier.startsWith("node:")) {
+      evaluatePackageImportRules(file, specifier);
+    }
+  }
+  function evaluateRelativeImportRules(file, specifier) {
+    const target = resolve(dirname(file), specifier);
+    if (order) {
+      const from = layer(file);
+      const to = layer(target);
+      if (to !== undefined && from !== to) {
+        const fromRank = order.findIndex((tier) => tier.includes(from));
+        const toRank = order.findIndex((tier) => tier.includes(to));
+        const peers = wiring?.[portable(sourceRoot, file)];
+        const wired = toRank === fromRank && peers?.includes(portable(sourceRoot, target));
+        if (fromRank < 0 || toRank < 0 || (toRank >= fromRank && !wired)) failures.push(interleave(messages.folderOrder, [portable(root, file), from, to]));
+      }
+    }
+    const outside = relative(info.path, target);
+    if (outside === ".." || outside.startsWith(`..${sep}`)) failures.push(interleave(messages.crossPackageImport, [portable(root, file)]));
+  }
+  function evaluatePackageImportRules(file, specifier) {
+    const dependency = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
+    if (packages.has(dependency)) {
+      if (specifier !== dependency) failures.push(interleave(messages.deepImport, [portable(root, file)]));
+      if (!info.allowed.includes(dependency)) failures.push(interleave(messages.forbiddenImport, [portable(root, file), dependency]));
+    }
+    if (!(dependency in declared)) failures.push(interleave(messages.undeclaredDependency, [portable(root, file), dependency]));
+  }
   for (const file of await sourceFiles(sourceRoot)) {
     const source = parse(await readFile(file, policy.encoding), { sourceType: policy.parserSourceType, plugins: policy.parserPlugins });
     function inspect(node) {
@@ -60,34 +96,7 @@ for (const [name, info] of packages) {
         if (node.arguments.length !== 1 || node.arguments[0].type !== "StringLiteral") failures.push(interleave(messages.dynamicModuleName, [portable(root, file)]));
         else specifier = node.arguments[0].value;
       }
-      if (specifier !== undefined && policy.importFreeFolders[name]?.includes(layer(file))) {
-        failures.push(interleave(messages.importFree, [portable(root, file), specifier]));
-      }
-      if (specifier?.startsWith(".")) {
-        const target = resolve(dirname(file), specifier);
-        if (order) {
-          const from = layer(file);
-          const to = layer(target);
-          if (to !== undefined && from !== to) {
-            const fromRank = order.findIndex((tier) => tier.includes(from));
-            const toRank = order.findIndex((tier) => tier.includes(to));
-            const peers = wiring?.[portable(sourceRoot, file)];
-            const wired = toRank === fromRank && peers?.includes(portable(sourceRoot, target));
-            if (fromRank < 0 || toRank < 0 || (toRank >= fromRank && !wired)) failures.push(interleave(messages.folderOrder, [portable(root, file), from, to]));
-          }
-        }
-        const outside = relative(info.path, target);
-        if (outside === ".." || outside.startsWith(`..${sep}`)) failures.push(interleave(messages.crossPackageImport, [portable(root, file)]));
-      } else if (specifier && (isAbsolute(specifier) || specifier.startsWith("file:"))) {
-        failures.push(interleave(messages.absoluteImport, [portable(root, file)]));
-      } else if (specifier && !specifier.startsWith("node:")) {
-        const dependency = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
-        if (packages.has(dependency)) {
-          if (specifier !== dependency) failures.push(interleave(messages.deepImport, [portable(root, file)]));
-          if (!info.allowed.includes(dependency)) failures.push(interleave(messages.forbiddenImport, [portable(root, file), dependency]));
-        }
-        if (!(dependency in declared)) failures.push(interleave(messages.undeclaredDependency, [portable(root, file), dependency]));
-      }
+      evaluateImportRules(file, specifier);
       for (const value of Object.values(node)) if (value && typeof value === "object") inspect(value);
     }
     inspect(source);
