@@ -50,4 +50,4 @@ jobs:
       - run: npm run check:boundaries
       - run: npm run check:source
       - run: npm run check:literals
-      - run: node --experimental-test-module-mocks --test --test-concurrency=3 --test-timeout=30000 packages/*/test/*.test.mjs packages/servers/*/test/*.test.mjs
+      - run: node --experimental-test-module-mocks --test --test-concurrency=3 --test-timeout=30000 packages/*/test/*.test.mjs packages/servers/*/test/*.test.mjs test/integration/*.test.mjs
