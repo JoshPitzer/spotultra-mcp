@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlan, conditionForms, parsePlanRequest } from "../dist/src/planning/index.js";
-import { planningCorpus } from "./fixtures/chains.mjs";
+import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { inputEntries, stepEntries } from "./support/plan-groups.mjs";
 import { planningConfig } from "../dist/src/planning/config.js";
 

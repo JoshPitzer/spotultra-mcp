@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { canonicalJson, digestHex } from "@spotultra/server-core";
 import { buildPlan, conditionForms, parsePlanRequest, planView, requestAnswers } from "../dist/src/planning/index.js";
 import { runCatalogView } from "../dist/src/runs/view.js";
-import { planningCorpus } from "./fixtures/chains.mjs";
+import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { resolveValues } from "./support/catalog.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
 

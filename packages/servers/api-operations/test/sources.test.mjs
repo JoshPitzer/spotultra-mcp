@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadValueSources, slotKeyOf, sourcesConfig, valueSourceView } from "@spotultra/server-core";
 import { mapAllowedValue } from "../dist/src/planning/index.js";
-import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains.mjs";
+import { documentOf, operationIds, rulesDocument, shape } from "./fixtures/chains/catalog.mjs";
 
 const layout = sourcesConfig.layout;
 const rulesPath = layout.rules_file;

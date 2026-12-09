@@ -1,0 +1,46 @@
+import { createHash } from "node:crypto";
+import { parentReaders } from "../../../dist/src/planning/index.js";
+import { documentOf, enums, operationIds, operations } from "./catalog.mjs";
+
+function slotKey(name) {
+  const [section, path] = name.split(":");
+  const location = { path_parameters: "path", query_parameters: "query", header_parameters: "header", body: "body" }[section];
+  return `${location}:${path.split(/[.[]/u)[0]}`;
+}
+
+export const noKin = Object.freeze({ status: "absent", file: "in-kind-lists.json", count: 0, reads: () => [] });
+
+export function planningCorpus({ status = "available", kin = noKin, deprecated = {}, deprecatedInputs = {} } = {}) {
+  const loaded = new Map(operationIds.map((id) => [id, { id, file: `${id}/value-source.json`, sha256: createHash("sha256").update(JSON.stringify(documentOf(id))).digest("hex"), document: documentOf(id) }]));
+  const index = parentReaders(operationIds.map((id) => ({ id, path: operations[id].path, method: operations[id].effect === "read" ? "GET" : "POST", effect: operations[id].effect })), (id) => loaded.get(id));
+  return {
+    readers: (source) => index.readers(source),
+    layer: { status, failures: [], rules_sha256: "r".repeat(64), rules_file: "value-source-rules.json", ...(status === "unavailable" ? { code: "value_sources_unavailable", reason: "no rules" } : {}), operation: (id) => loaded.get(id) },
+    operation(id) {
+      const entry = operations[id];
+      if (!entry) return undefined;
+      const [plane, reference_id] = id.split("/");
+      return { id, plane, reference_id, path: entry.path, name: entry.name, summary: entry.name, effect: entry.effect, contract_sha256: "c".repeat(64) };
+    },
+    kin,
+    valueSource: (id) => loaded.get(id),
+    results(producer) {
+      const found = [];
+      for (const entry of loaded.values()) {
+        for (const item of entry.document.members) {
+          const state = item.source?.state;
+          if (item.source?.produced_by === producer && state?.result && !found.some((result) => result.result_operation === state.result.operation)) {
+            found.push({ state_operation: state.operation, result_operation: state.result.operation, result_context: state.result.context, evidence: state.result.evidence });
+          }
+        }
+      }
+      return found;
+    },
+    async enumValues(ref) { return [...enums[ref] ?? [], ...(deprecated[ref] ?? []).map((entry) => entry.value)]; },
+    async enumChoices(ref) { return { values: enums[ref] ?? [], ...(deprecated[ref] === undefined ? {} : { deprecated_values: deprecated[ref] }) }; },
+    async form(id) {
+      const keys = new Set(operations[id].slots ?? operations[id].members.map((entry) => slotKey(entry.member)));
+      return { slot_keys: keys, server_keys: new Set(), deprecated: (member) => deprecatedInputs[id]?.[member] };
+    },
+  };
+}

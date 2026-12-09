@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { buildPlan, parsePlanRequest } from "../dist/src/planning/index.js";
 import { plannedConditions } from "../dist/src/runs/condition-sentences.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
-import { planningCorpus } from "./fixtures/chains.mjs";
+import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 import { sharedRuntime } from "./support/corpus.mjs";
 import { stepEntries } from "./support/plan-groups.mjs";
 

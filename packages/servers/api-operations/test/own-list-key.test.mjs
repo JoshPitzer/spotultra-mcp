@@ -6,7 +6,7 @@ import { recordIdentity, recordNaming } from "../dist/src/runs/match.js";
 import { readFile } from "node:fs/promises";
 
 const texts = JSON.parse(await readFile(new URL("../config/runs/texts.json", import.meta.url), "utf8"));
-import { planningCorpus } from "./fixtures/chains.mjs";
+import { planningCorpus } from "./fixtures/chains/planning-corpus.mjs";
 
 const goal = { operations: ["power-bi/160"] };
 const answers = { "g1/path_parameters:groupId": { match: { name: "ABC" } }, "g1/list": { set: { where: { name: "Sales" } } } };
