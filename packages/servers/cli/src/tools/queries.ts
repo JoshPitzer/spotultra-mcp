@@ -1,7 +1,8 @@
 import { performance } from "node:perf_hooks";
-import { isObject, pattern, shared } from "@spotultra/server-core";
+import { isObject, pattern } from "@spotultra/server-core";
 import { layoutConfig } from "../layout/config.js";
-import { itemFolder, jsonFile, places, relativePath } from "../layout/paths.js";
+import { itemFolder, jsonFile, places } from "../layout/paths.js";
+import { queryFileLocation, queryFolderLocation } from "../layout/query-paths.js";
 import { body, read, withCall, type Call } from "../operations/call.js";
 import { operationsConfig } from "../operations/config.js";
 import { type ConfiguredOperation, operationFor, operations, slotValues } from "../operations/table.js";
@@ -17,8 +18,6 @@ const columnName = pattern(settings.column_name);
 const daxValue = pattern(settings.dax_error.value);
 const digits = pattern(settings.dax_error.digits);
 const markup = pattern(settings.dax_error.markup);
-const safeSegment = pattern(shared.patterns.safe_filename);
-const limits = layoutConfig.query_location_limits;
 
 interface QueryAnswer {
   readonly answer: { readonly answer: unknown } | { readonly error: string; readonly error_code: string | null };
@@ -88,27 +87,9 @@ interface Listed {
   readonly fallback: readonly Listed[];
 }
 
-function plainLocation(value: unknown): readonly string[] | undefined {
-  if (typeof value !== "string") return undefined;
-  const segments = relativePath(value);
-  return segments.every((segment) => safeSegment.test(segment) && segment !== shared.paths.current_segment && segment !== shared.paths.parent_segment) ? segments : undefined;
-}
-
-function folderLocation(value: unknown): readonly string[] | undefined {
-  const segments = plainLocation(value);
-  return segments !== undefined && segments.join(layoutConfig.path_separator).length <= limits.folder_characters ? segments : undefined;
-}
-
-function fileLocation(value: unknown): readonly string[] | undefined {
-  const segments = plainLocation(value);
-  if (segments === undefined) return undefined;
-  const folder = segments.slice(0, -1).join(layoutConfig.path_separator);
-  return folder.length <= limits.folder_characters && segments.at(-1)!.length <= limits.file_characters ? segments : undefined;
-}
-
 function listed(value: unknown, nested: boolean): Listed | string {
   if (!isObject(value)) return JSON.stringify(value);
-  const file = fileLocation(value.file);
+  const file = queryFileLocation(value.file);
   if (file === undefined) return String(value.file);
   if (typeof value.query !== "string") return String(value.file);
   const fallback = nested || value.fallback === undefined ? [] : Array.isArray(value.fallback) ? value.fallback.map((entry) => listed(entry, true)) : [JSON.stringify(value.fallback)];
@@ -122,7 +103,7 @@ export async function runQueries(step: StepContext): Promise<Final> {
   const subject = requireSubject(step);
   const cleared = step.args[operationsConfig.arguments.clear];
   const asked = step.args[operationsConfig.arguments.queries];
-  const clear = Array.isArray(cleared) ? cleared.map(folderLocation) : [];
+  const clear = Array.isArray(cleared) ? cleared.map(queryFolderLocation) : [];
   const entries = Array.isArray(asked) ? asked.map((entry) => listed(entry, false)) : [];
   const badFolder = (Array.isArray(cleared) ? cleared : []).find((_value, index) => clear[index] === undefined);
   if (badFolder !== undefined) return failed(stepError(errors.query_location_invalid, String(badFolder)));
@@ -145,4 +126,3 @@ export async function runQueries(step: StepContext): Promise<Final> {
     return completed();
   });
 }
-
