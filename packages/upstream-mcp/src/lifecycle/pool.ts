@@ -1,7 +1,8 @@
 import { ProtocolError, type Client, type Transport } from "@modelcontextprotocol/client";
 import { GatewayError, type ResolvedUpstream, type UpstreamLimits } from "@spotultra/gateway-core";
-import { abortable, deadlineSignal, upstreamError } from "./abort.js";
+import { abortable, deadlineSignal } from "./abort.js";
 import { lifecycleConfig } from "./config.js";
+import { upstreamError } from "./errors.js";
 import { RequestQueue } from "./request-queue.js";
 
 const { codes, messages, operations } = lifecycleConfig.errors;
