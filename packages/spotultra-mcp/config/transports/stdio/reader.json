@@ -55,18 +55,5 @@
     "end": "end",
     "close": "close",
     "drain": "drain"
-  },
-  "carried": {
-    "method": "tools/call",
-    "name": [
-      "params",
-      "name"
-    ],
-    "arguments": [
-      "params",
-      "arguments",
-      "arguments"
-    ],
-    "method_member": "method"
   }
 }

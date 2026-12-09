@@ -4,13 +4,9 @@ import type { Spool } from "../../data/spool.js";
 import { stdioConfig } from "./config.js";
 import { createLineReader, type LineReader, type LineReaderSettings } from "./reader.js";
 
-const { messages, events, carried, line_end: lineEnd } = stdioConfig.reader;
+const { messages, events, line_end: lineEnd } = stdioConfig.reader;
 
-function member(value: unknown, path: readonly string[]): unknown {
-  let current = value;
-  for (const name of path) current = current !== null && typeof current === "object" && !Array.isArray(current) ? (current as Record<string, unknown>)[name] : undefined;
-  return current;
-}
+export type MessageProcessor = (value: unknown, spooled: readonly string[]) => Promise<readonly string[]>;
 
 export class SpoolingStdioTransport implements Transport {
   onclose?: () => void;
@@ -21,7 +17,7 @@ export class SpoolingStdioTransport implements Transport {
   private started = false;
   private closed = false;
 
-  constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Spool | undefined, settings: LineReaderSettings, private readonly gatewayTool: string) {
+  constructor(private readonly stdin: Readable, private readonly stdout: Writable, private readonly spool: Spool | undefined, settings: LineReaderSettings, private readonly processMessage: MessageProcessor) {
     this.reader = createLineReader(settings, async () => spool?.open(), (paths) => this.remove(paths));
   }
 
@@ -44,37 +40,6 @@ export class SpoolingStdioTransport implements Transport {
     if (paths.length) await this.spool?.remove(paths);
   }
 
-  private async carriedOnly(value: unknown, spooled: readonly string[]): Promise<readonly string[]> {
-    if (!spooled.length || this.spool === undefined) return spooled;
-    const spool = this.spool;
-    const candidates = new Set(spooled);
-    for (const path of [carried.name, [carried.method_member]]) {
-      const named = member(value, path);
-      const owner = member(value, path.slice(0, path.length - 1));
-      if (typeof named !== "string" || !candidates.has(named) || owner === null || typeof owner !== "object") continue;
-      candidates.delete(named);
-      (owner as Record<string, unknown>)[path[path.length - 1]!] = await spool.take(named);
-    }
-    const region = member(value, carried.name) === this.gatewayTool && member(value, [carried.method_member]) === carried.method ? member(value, carried.arguments) : undefined;
-    const kept: string[] = [];
-    const walk = async (entry: unknown, inside: boolean): Promise<unknown> => {
-      if (typeof entry === "string") {
-        if (!candidates.has(entry)) return entry;
-        candidates.delete(entry);
-        if (inside) { kept.push(entry); return entry; }
-        return spool.take(entry);
-      }
-      if (entry === null || typeof entry !== "object") return entry;
-      const within = inside || entry === region;
-      const container = entry as Record<string, unknown>;
-      for (const key of Object.keys(container)) container[key] = await walk(container[key], within);
-      return entry;
-    };
-    await walk(value, false);
-    await spool.remove([...candidates]);
-    return kept;
-  }
-
   private async take(chunk: Buffer): Promise<void> {
     let lines;
     try { lines = await this.reader.push(chunk); }
@@ -90,7 +55,7 @@ export class SpoolingStdioTransport implements Transport {
       try {
         if (!line.valid) throw new SyntaxError();
         const value: unknown = JSON.parse(line.text);
-        spooled = await this.carriedOnly(value, line.spooled);
+        spooled = await this.processMessage(value, line.spooled);
         message = parseJSONRPCMessage(value);
       } catch (error) {
         await this.remove(spooled);

@@ -1,0 +1,13 @@
+{
+  "method": "tools/call",
+  "name": [
+    "params",
+    "name"
+  ],
+  "arguments": [
+    "params",
+    "arguments",
+    "arguments"
+  ],
+  "method_member": "method"
+}

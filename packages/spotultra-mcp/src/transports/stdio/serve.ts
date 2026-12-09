@@ -1,3 +1,4 @@
+import { gatewayMessageProcessor } from "../../server/process-message.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio, type StdioServerHandle } from "@modelcontextprotocol/server/stdio";
 import type { Application } from "../../composition/application.js";
@@ -43,7 +44,7 @@ export function serveApplication(configuration: ApplicationConfiguration, applic
     });
     return identifyClient(server, application);
   }, {
-    transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, settings.tool.name),
+    transport: new SpoolingStdioTransport(process.stdin, process.stdout, spool, settings.stdio.spool, gatewayMessageProcessor(spool, settings.tool.name)),
     maxSubscriptions: settings.stdio.max_subscriptions,
     onerror: () => process.stderr.write(`${JSON.stringify(errorResult(undefined))}${presentationConfig.format.line_end}`),
   });

@@ -1,3 +1,4 @@
+import { gatewayMessageProcessor } from "../../dist/server/process-message.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -79,7 +80,7 @@ export function createStreamingUploadHarness({ loadConfiguration, createApplicat
     const stdin = new PassThrough();
     const stdout = new PassThrough();
     const handle = serveStdio(() => createGatewayServer(configuration, application.gateway, { instructions: application.instructions, status: application.status, ...callServices(application.spool) }), {
-      transport: new SpoolingStdioTransport(stdin, stdout, application.spool, spoolSettings, settings.tool.name),
+      transport: new SpoolingStdioTransport(stdin, stdout, application.spool, spoolSettings, gatewayMessageProcessor(application.spool, settings.tool.name)),
       maxSubscriptions: settings.stdio.max_subscriptions,
     });
     t.after(async () => { stdin.end(); await handle.close(); await application.close(); });

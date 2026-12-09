@@ -1,3 +1,4 @@
+import { gatewayMessageProcessor } from "../dist/server/process-message.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -53,7 +54,7 @@ async function both(t, chunks, reader = { threshold_bytes: 8, chunk_bytes: 5 }) 
   const seen = [];
   const original = spool.open.bind(spool);
   spool.open = async () => { const writer = await original(); if (writer !== undefined) seen.push(writer.path); return writer; };
-  const after = await delivered(new SpoolingStdioTransport(ourIn, new PassThrough(), spool, reader, gatewayTool), ourIn, chunks, spool.folder);
+  const after = await delivered(new SpoolingStdioTransport(ourIn, new PassThrough(), spool, reader, gatewayMessageProcessor(spool, gatewayTool)), ourIn, chunks, spool.folder);
   return { before, after, spool, seen };
 }
 
@@ -168,7 +169,7 @@ test("a long value with an invalid escape, a raw control character or no closing
 test("a long value outside the gateway's call arguments reaches the message as its text, and only the gateway's call arguments carry a spool path, known only inside its own call", async (t) => {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
-  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayTool);
+  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
   const received = [];
   const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
   transport.onmessage = (message) => received.push({ message, scope: spool.current() });
@@ -196,7 +197,7 @@ test("a spooled string is written to a file only the user can read and is remove
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   stdout.resume();
-  const transport = new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool);
+  const transport = new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
   const received = [];
   const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
   transport.onmessage = (message) => received.push({ message, scope: spool.current() });
@@ -228,7 +229,7 @@ test("a spooled string is written to a file only the user can read and is remove
 test("a cancellation releases nothing while its call runs; the content goes when the call ends, and the input ending mid-line removes the spool folder", async (t) => {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
-  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayTool);
+  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
   const received = [];
   const closed = new Promise((resolve) => { transport.onclose = resolve; });
   const arrived = (count) => new Promise((resolve) => { const check = () => received.length >= count ? resolve() : setImmediate(check); check(); });
@@ -253,7 +254,7 @@ test("without a data folder nothing is spooled and long strings stay in the mess
   t.after(() => rm(root, { recursive: true, force: true }));
   const spool = createSpool(join(root, "absent", "spool", String(process.pid)), 1024);
   const stdin = new PassThrough();
-  const events = await delivered(new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool), stdin, [line(gatewayCall(14, "s".repeat(100)))]);
+  const events = await delivered(new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool)), stdin, [line(gatewayCall(14, "s".repeat(100)))]);
   assert.equal(events[0][1].params.arguments.arguments.value, "s".repeat(100));
 });
 
@@ -285,7 +286,7 @@ async function gatedGateway(t) {
     }
   });
   const server = createGatewayServer(configuration, gateway, callServices(spool));
-  await server.connect(new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayTool));
+  await server.connect(new SpoolingStdioTransport(stdin, stdout, spool, { threshold_bytes: 32, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool)));
   t.after(() => server.close());
   const until = (condition) => new Promise((resolve) => { const check = () => condition() ? resolve() : setImmediate(check); check(); });
   stdin.write(line({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stdio-calls", version: "0.0.0" } } }));
@@ -450,7 +451,7 @@ test("cancelling a prepared call releases its claimed file and removes its scope
 test("disconnecting stdio removes a prepared call's owned file before any reply is delivered", async (t) => {
   const spool = await spoolIn(t);
   const stdin = new PassThrough();
-  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayTool);
+  const transport = new SpoolingStdioTransport(stdin, new PassThrough(), spool, { threshold_bytes: 16, chunk_bytes: 8 }, gatewayMessageProcessor(spool, gatewayTool));
   let received;
   const arrived = new Promise((resolve) => {
     transport.onmessage = (message) => { received = { message, scope: spool.current() }; resolve(); };
