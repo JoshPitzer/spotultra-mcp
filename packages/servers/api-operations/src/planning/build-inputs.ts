@@ -21,7 +21,7 @@ import type { PlanConditions } from "./build-conditions.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { containerOf, baseInput } from "./build-facts.js";
+import { containerOf, baseInput } from "./input-facts.js";
 import { PlanInputRelations } from "./build-input-relations.js";
 import type { Known } from "./build-types.js";
 

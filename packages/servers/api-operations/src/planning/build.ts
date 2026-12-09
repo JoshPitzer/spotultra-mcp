@@ -16,7 +16,8 @@ import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
 
 const { errors, refs } = planningConfig;
 
-export { enclosingAddress, readPrerequisites, goalsBefore } from "./build-facts.js";
+export { enclosingAddress } from "./input-facts.js";
+export { readPrerequisites, goalsBefore } from "./graph-queries.js";
 
 class Planner {
   private readonly registry = new PlanInputRegistry();

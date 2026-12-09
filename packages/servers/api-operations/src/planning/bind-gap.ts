@@ -10,7 +10,7 @@ import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { baseInput } from "./build-facts.js";
+import { baseInput } from "./input-facts.js";
 import type { Known } from "./build-types.js";
 import type { PersonBinding } from "./bind-person.js";
 

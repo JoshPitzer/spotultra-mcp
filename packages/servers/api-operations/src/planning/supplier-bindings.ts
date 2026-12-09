@@ -3,7 +3,7 @@ import { listLabel } from "./identity-inputs.js";
 import { ref } from "./references.js";
 import { absenceRules, appliedModes, bindings, roles, states } from "./codes.js";
 import { planningConfig } from "./config.js";
-import { filterText } from "./build-facts.js";
+import { filterText } from "./input-facts.js";
 import type { Deferred } from "./build-types.js";
 import type { Binding, Blocked, PlanInput, SelectSpec, SetCondition } from "./types.js";
 

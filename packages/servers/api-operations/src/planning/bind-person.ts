@@ -9,7 +9,7 @@ import { blank } from "./words.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputRegistry } from "./build-state.js";
-import { baseInput } from "./build-facts.js";
+import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 
 const { errors, texts } = planningConfig;

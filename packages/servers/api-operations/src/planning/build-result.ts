@@ -14,7 +14,7 @@ import type { PlanGraph } from "./build-graph.js";
 import type { PlanSets } from "./build-sets.js";
 import type { PlanInputPlanner } from "./build-inputs.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { readPrerequisites, goalsBefore } from "./build-facts.js";
+import { readPrerequisites, goalsBefore } from "./graph-queries.js";
 
 const { texts } = planningConfig;
 

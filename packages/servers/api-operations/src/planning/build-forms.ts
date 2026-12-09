@@ -1,7 +1,9 @@
 import { inputLabel, inputReason } from "./input-forms.js";
 import { type StepContext, ref } from "./step-context.js";
 import { type Choice, type FixedSource, KEYS, compareModes, enumChoicesView, interleave, isArrayMember, isGapResource, isLoaded, shortMember, type ChildList, type IdentitySource, type JsonObject, type JsonValue, type ListCondition, type ListEntry, type Lookup, type ValueMember } from "@spotultra/server-core";
-import { conditionName, listedValues, conditionKey, inChildList, fragmentOperators, perRecord, comparisonsCompatible, selectionRecordMembers, selectionShortMember } from "./build-facts.js";
+import { listedValues } from "./input-facts.js";
+import { conditionName, conditionKey, inChildList, fragmentOperators, perRecord, comparisonsCompatible } from "./condition-facts.js";
+import { selectionRecordMembers, selectionShortMember } from "./build-facts.js";
 import { listLabel, matchNames } from "./identity-inputs.js";
 import { answerableStates, questionKinds, states, valueKinds } from "./codes.js";
 import { planningConfig } from "./config.js";

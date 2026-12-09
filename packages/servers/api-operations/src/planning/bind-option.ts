@@ -6,7 +6,7 @@ import { planningConfig } from "./config.js";
 import { formInvalid } from "./request.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanInputRegistry } from "./build-state.js";
-import { baseInput } from "./build-facts.js";
+import { baseInput } from "./input-facts.js";
 import type { PersonBinding } from "./bind-person.js";
 
 const { errors } = planningConfig;

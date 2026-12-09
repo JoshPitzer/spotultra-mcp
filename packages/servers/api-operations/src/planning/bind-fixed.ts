@@ -10,7 +10,7 @@ import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { leaves, reshaped, baseInput } from "./build-facts.js";
+import { leaves, reshaped, baseInput } from "./input-facts.js";
 
 const { errors } = planningConfig;
 const reasons = errors.reasons;

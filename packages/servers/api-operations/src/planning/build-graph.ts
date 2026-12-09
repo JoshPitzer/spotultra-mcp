@@ -7,7 +7,7 @@ import { conditionLeaves } from "./where.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanAnswers } from "./build-answers.js";
 import { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { resourceSteps } from "./build-facts.js";
+import { resourceSteps } from "./condition-facts.js";
 import type { StepView, MutableStep, Deferred } from "./build-types.js";
 import { resolveSupplierBindings } from "./supplier-bindings.js";
 

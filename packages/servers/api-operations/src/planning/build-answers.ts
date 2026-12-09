@@ -10,7 +10,7 @@ import { CredentialInputs } from "./credential-inputs.js";
 import type { PlanCatalog } from "./build-catalog.js";
 import type { PlanForms } from "./build-forms.js";
 import type { PlanFeedback } from "./build-state.js";
-import { elementValue, elementKey, leaves } from "./build-facts.js";
+import { elementValue, elementKey, leaves } from "./input-facts.js";
 import type { ChoiceStatus, Known } from "./build-types.js";
 
 const { errors, refs, texts } = planningConfig;

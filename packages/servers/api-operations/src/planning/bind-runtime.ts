@@ -6,7 +6,7 @@ import { planningConfig } from "./config.js";
 import type { PlanAnswers } from "./build-answers.js";
 import type { PlanGraph } from "./build-graph.js";
 import type { PlanInputRegistry, PlanFeedback } from "./build-state.js";
-import { baseInput } from "./build-facts.js";
+import { baseInput } from "./input-facts.js";
 import type { PlanInputRelations } from "./build-input-relations.js";
 import type { PersonBinding } from "./bind-person.js";
 

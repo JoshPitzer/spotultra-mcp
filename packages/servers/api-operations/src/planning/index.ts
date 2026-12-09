@@ -1,5 +1,6 @@
 export { listLabel } from "./identity-inputs.js";
-export { buildPlan, goalsBefore, readPrerequisites } from "./build.js";
+export { buildPlan } from "./build.js";
+export { goalsBefore, readPrerequisites } from "./graph-queries.js";
 export { absenceRules, appliedModes, bindings, choiceApplies, choiceRules, effects, manyFills, ownerships, questionKinds, readerKinds, roles, states, valueKinds, wholeSet } from "./codes.js";
 export { parsePlanRequest, requestAnswers } from "./request.js";
 export { fittingValues, mapAllowedValue, sameName, normalized } from "./words.js";
