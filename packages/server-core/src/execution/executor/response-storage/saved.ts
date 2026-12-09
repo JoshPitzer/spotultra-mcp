@@ -1,11 +1,17 @@
-import type { DownloadedFile } from "../../../ports/index.js";
+import type { DownloadedFile, OperationExecutorLimits } from "../../../ports/index.js";
 import { shared } from "../../../shared/config.js";
 import { itemsOf, type ResponseCollection } from "../../collection.js";
 import { executionConfig } from "../../config.js";
 import { active, OperationExecutorError } from "../../errors.js";
-import { savedJson, scanSavedJson, type CollectionVisitor } from "../../saved-json.js";
+import { savedJson, scanSavedJson, type CollectionVisitor, type SavedDownloadReader } from "../../saved-json.js";
 import { executorConfig } from "../config.js";
-import type { ExecutorParts } from "../parts.js";
+
+export interface SavedBodyDependencies {
+  readonly input: {
+    readonly downloads: SavedDownloadReader;
+    readonly limits: Pick<OperationExecutorLimits, "response_max_bytes">;
+  };
+}
 
 const textFiles = executorConfig.downloads.text_files;
 
@@ -13,12 +19,12 @@ function streamingJson(file: DownloadedFile): boolean {
   return file.bytes > executionConfig.downloads.stream_json_after_bytes && textFiles.some((rule) => !rule.raw && file.media_type.includes(rule.marker));
 }
 
-function checkExplicitLimit(parts: ExecutorParts, file: DownloadedFile): void {
+function checkExplicitLimit(parts: SavedBodyDependencies, file: DownloadedFile): void {
   const limit = parts.input.limits.response_max_bytes;
   if (limit !== undefined && file.bytes > limit) throw new OperationExecutorError(executionConfig.codes.api_response_too_large, { download: file });
 }
 
-export async function inline(parts: ExecutorParts, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
+export async function inline(parts: SavedBodyDependencies, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
   const rule = textFiles.find((candidate) => file.media_type.includes(candidate.marker));
   if (!rule) return undefined;
   active(signal);
@@ -35,7 +41,7 @@ export async function inline(parts: ExecutorParts, file: DownloadedFile, signal?
   }
 }
 
-export async function scanCollection(parts: ExecutorParts, file: DownloadedFile, collection: ResponseCollection, visit: CollectionVisitor, signal?: AbortSignal): Promise<unknown> {
+export async function scanCollection(parts: SavedBodyDependencies, file: DownloadedFile, collection: ResponseCollection, visit: CollectionVisitor, signal?: AbortSignal): Promise<unknown> {
   checkExplicitLimit(parts, file);
   if (streamingJson(file)) {
     try { return await scanSavedJson(parts.input.downloads, file, collection, visit, signal); }

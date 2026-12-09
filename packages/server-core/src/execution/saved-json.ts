@@ -8,9 +8,11 @@ import { collectionHead, collectionKey, itemsOf, withItems, type ResponseCollect
 import { executionConfig } from "./config.js";
 import { active, OperationExecutorError } from "./errors.js";
 
+export type SavedDownloadReader = Pick<OperationDownloadWriter, "read" | "chunks">;
+
 export type CollectionVisitor = (body: unknown, records: readonly unknown[]) => void;
 
-async function* decoded(downloads: OperationDownloadWriter, file: DownloadedFile, signal?: AbortSignal) {
+async function* decoded(downloads: SavedDownloadReader, file: DownloadedFile, signal?: AbortSignal) {
   const chunks = downloads.chunks ? downloads.chunks(file, signal) : [await downloads.read(file)];
   const decoder = new TextDecoder(shared.text.decoder_label, { fatal: true });
   const digest = runningDigest();
@@ -23,7 +25,7 @@ async function* decoded(downloads: OperationDownloadWriter, file: DownloadedFile
   if (digest.hex() !== file.sha256) throw new OperationExecutorError(shared.codes.file_changed);
 }
 
-async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, collection?: ResponseCollection, visitor?: (ordinal: number, record: unknown) => void, signal?: AbortSignal, loosely = false) {
+async function parse(downloads: SavedDownloadReader, file: DownloadedFile, collection?: ResponseCollection, visitor?: (ordinal: number, record: unknown) => void, signal?: AbortSignal, loosely = false) {
   const document = new Assembler();
   const ordinals = new WeakMap<unknown[], number>();
   const loose = new Set<string>();
@@ -57,11 +59,11 @@ async function parse(downloads: OperationDownloadWriter, file: DownloadedFile, c
   return { body, ordinal: Array.isArray(array) ? ordinals.get(array) : undefined, loose };
 }
 
-export async function savedJson(downloads: OperationDownloadWriter, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
+export async function savedJson(downloads: SavedDownloadReader, file: DownloadedFile, signal?: AbortSignal): Promise<unknown> {
   return (await parse(downloads, file, undefined, undefined, signal)).body;
 }
 
-export async function scanSavedJson(downloads: OperationDownloadWriter, file: DownloadedFile, collection: ResponseCollection, visit: CollectionVisitor, signal?: AbortSignal): Promise<unknown> {
+export async function scanSavedJson(downloads: SavedDownloadReader, file: DownloadedFile, collection: ResponseCollection, visit: CollectionVisitor, signal?: AbortSignal): Promise<unknown> {
   const metadata = await parse(downloads, file, collection, undefined, signal, true);
   if (metadata.loose.size === 0) {
     if (metadata.ordinal !== undefined) {

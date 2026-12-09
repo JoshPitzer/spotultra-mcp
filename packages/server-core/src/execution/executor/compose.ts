@@ -8,7 +8,7 @@ import { shared } from "../../shared/config.js";
 import type { ComposedTicket } from "../state.js";
 import { active, finiteJson, object } from "../errors.js";
 import { run } from "./outcome.js";
-import { referencedValues } from "./stored.js";
+import { referencedValues } from "./references.js";
 import { requestRecord, type ExecutorParts } from "./parts.js";
 import { checkApproval, writeKey } from "../uncertain.js";
 import { followVerifiedRefresh } from "./dispatch.js";
