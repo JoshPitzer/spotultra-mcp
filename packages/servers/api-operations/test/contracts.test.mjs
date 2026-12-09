@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { enclosingAddress } from "../dist/src/planning/build.js";
 import { createPlanningCorpus } from "../dist/src/composition/planning.js";
@@ -29,11 +30,6 @@ const contract = {
   document: "operation-contract", plane: "Fabric", spotultra_id: "70", operation: "Things_Get", method: "GET", path: "/v1/things", host: "api.fabric.microsoft.com", execution_identity: "either",
   response: { variants: [{ status: 200, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [member, member] }] },
 };
-
-async function write(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 async function corpus(t, document = contract) {
   const root = await mkdtemp(join(tmpdir(), "contract-corpus-"));

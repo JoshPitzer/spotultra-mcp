@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as put } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -46,11 +47,6 @@ const undeclared = [
   { kind: "an empty JSON object", body: "{}", type: "application/json", media: "application/json" },
   { kind: "a plain-text body", body: "Thing t-1 was processed.", type: "text/plain", media: "text/plain" },
 ];
-
-async function put(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 async function files(root) {
   const found = [];

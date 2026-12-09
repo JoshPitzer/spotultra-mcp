@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -53,11 +54,6 @@ function payload(bytes) {
 
 function definition(largest) {
   return { format: "PBIR-Legacy", parts: [{ path: "definition.pbir", payload: payload(600), payloadType: "InlineBase64" }, { path: "report.json", payload: payload(largest), payloadType: "InlineBase64" }] };
-}
-
-async function write(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
 }
 
 async function setup(t, largest = 30000, extend = async () => {}) {

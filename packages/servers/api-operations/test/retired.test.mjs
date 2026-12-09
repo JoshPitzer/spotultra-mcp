@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { corpusChange, corpusRevision, createApiOperationsRuntime, inspectCorpus } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { gapLayerView, kinLayerView, sourcesConfig, valueSourceLayerView } from "@spotultra/server-core";
@@ -23,11 +24,6 @@ function rules() {
     document: shape.documents.rules, kinds: Object.fromEntries(shape.vocabularies.kind.map((kind) => [kind, "meaning"])), meanings: "meanings", encoded: "encoded",
     choices: lines, reading_a_list: lines, context: lines, scope: lines, matching: lines, sets: lines, hand_over: lines, content: lines, same_record: lines, person: lines, basis: "basis",
   };
-}
-
-async function write(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
 }
 
 async function corpus(t, { retired = retirements } = {}) {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { requestsConfig, sourcesConfig } from "@spotultra/server-core";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
@@ -140,11 +141,6 @@ const synthetic = {
   },
   response: { variants: [{ status: 201, lifecycle: { kind: "terminal" }, root: { type: "object" }, members: [{ name: "id", type: "string", always_present: true }] }] },
 };
-
-async function write(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 async function syntheticRuntime(t) {
   const root = await mkdtemp(join(tmpdir(), "secret-inputs-corpus-"));

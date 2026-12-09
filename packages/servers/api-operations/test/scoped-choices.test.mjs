@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { createCorpusExecutor, executionConfig, interleave, sourcesConfig } from "@spotultra/server-core";
@@ -142,11 +143,6 @@ const operations = {
   "fabric/72": schedules("72"),
   ...Object.fromEntries(Object.entries({ ...disagreeing, ...malformed }).map(([key, entry]) => [key, entry.build(key.split("/")[1])])),
 };
-
-async function write(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), "scoped-corpus-"));

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
+import { writeCorpusFile as write } from "./support/synthetic-corpus.mjs";
 import { createApiOperationsRuntime } from "../dist/src/index.js";
 import { operationHandlers } from "../dist/src/server/operations.js";
 import { executionConfig, sourcesConfig } from "@spotultra/server-core";
@@ -111,11 +112,6 @@ const valueSources = {
   },
 };
 const scopes = { "microsoft-graph/1": "User.ReadBasic.All or User.Read.All", "microsoft-graph/2": "GroupMember.Read.All or Group.Read.All" };
-
-async function write(root, path, content) {
-  await mkdir(dirname(join(root, path)), { recursive: true });
-  await writeFile(join(root, path), typeof content === "string" ? content : JSON.stringify(content));
-}
 
 function matching(records, expression) {
   const tests = expression.split(" and ").map((part) => /^(\w+) eq '(.*)'$/u.exec(part)).map((found) => [found[1], found[2].replaceAll("''", "'").toLowerCase()]);
